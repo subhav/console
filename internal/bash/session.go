@@ -222,9 +222,16 @@ func (s *Session) Run(id int, command string) error {
 	if s.running != 0 {
 		return ErrBusy
 	}
-	line := fmt.Sprintf("__rc_start %d %s; "+
-		`source <(printf '{\n%%s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`+"\n",
-		id, ansiCQuote(command))
+	// The command runs as one brace group, so bash parses all of it before
+	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
+	// "{" shares the first line so error messages give the right line number.
+	// An empty group is a syntax error, so a command with nothing to run only
+	// goes through __rc_start, which keeps $? and adds it to history.
+	line := fmt.Sprintf("__rc_start %d %s", id, ansiCQuote(command))
+	if !onlyComments(command) {
+		line += `; source <(printf '{ %s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`
+	}
+	line += "\n"
 	if _, err := io.WriteString(s.req, line); err != nil {
 		return err
 	}
@@ -432,6 +439,19 @@ func (s *Session) wait() {
 
 // ansiCQuote quotes s as a bash $'...' string, which can represent any byte
 // except NUL and keeps the request on one line.
+// onlyComments reports whether command is blank lines and comments, which
+// bash would parse as nothing to run. A "#" only starts a comment at the
+// start of a word, and the first word of a line is what's checked here.
+func onlyComments(command string) bool {
+	for _, line := range strings.Split(command, "\n") {
+		line = strings.TrimLeft(line, " \t\r")
+		if line != "" && line[0] != '#' {
+			return false
+		}
+	}
+	return true
+}
+
 func ansiCQuote(s string) string {
 	var b strings.Builder
 	b.WriteString("$'")

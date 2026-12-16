@@ -170,6 +170,44 @@ func TestQuoting(t *testing.T) {
 	}
 }
 
+func TestMalformedCommands(t *testing.T) {
+	h := start(t)
+	for i, c := range []struct {
+		cmd, stdout, stderr string // stderr: a substring
+		code                int
+	}{
+		{cmd: "{", stderr: "syntax error", code: 2},
+		{cmd: "}", stderr: "syntax error", code: 2},
+		{cmd: "echo a; }; echo b; {", stderr: "syntax error", code: 2},
+		{cmd: "echo 'unterminated", stderr: "unexpected EOF", code: 2},
+		{cmd: "echo a \\", stderr: "unexpected end of file", code: 2},
+		{cmd: "cat <<EOF\nunterminated", stderr: "here-document", code: 2},
+		{cmd: "echo first\nif then", stderr: "line 2: syntax error", code: 2}, // nothing runs
+		{cmd: "echo hi # comment", stdout: "hi\r\n"},
+		{cmd: "echo $'\\x7d'", stdout: "}\r\n"},
+	} {
+		e := h.run(i+1, c.cmd)
+		out := h.out[i+1]
+		if e.Code != c.code || out["stdout"] != c.stdout || !strings.Contains(out["stderr"], c.stderr) {
+			t.Errorf("%q: code %d stdout %q stderr %q", c.cmd, e.Code, out["stdout"], out["stderr"])
+		}
+	}
+}
+
+func TestEmptyCommandsKeepStatus(t *testing.T) {
+	h := start(t)
+	h.run(1, "false")
+	for i, cmd := range []string{"", "  \n\t\n", "# just a comment", "  # one\n\n# two"} {
+		if e := h.run(i+2, cmd); e.Code != 1 || len(h.out[i+2]) != 0 {
+			t.Errorf("%q: code %d output %q", cmd, e.Code, h.out[i+2])
+		}
+	}
+	h.run(10, `echo "$?"`)
+	if got := h.out[10]["stdout"]; got != "1\r\n" {
+		t.Errorf("$? after empty commands: %q", got)
+	}
+}
+
 func TestPromptSemantics(t *testing.T) {
 	h := start(t)
 	h.run(1, "declare -A m=([a]=1); declare n=2")
