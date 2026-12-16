@@ -70,12 +70,12 @@ class Chunk {
         this.live = document.createElement("div");
         body.append(this.head, this.note, this.tail, this.live);
         this.el.append(gutter, body);
+        this.gutter = gutter;
         if (!isShell) {
             // Clicking the gutter folds the output into a chip; the chip
-            // unfolds it.
-            this.el.classList.add("foldable");
-            gutter.title = "Collapse output";
+            // unfolds it. (Once there's more than a line: see flush.)
             gutter.addEventListener("click", () => {
+                if (!this.foldable) return;
                 this.setCollapsed(true);
                 onFold();
             });
@@ -103,8 +103,14 @@ class Chunk {
         this.blockLines = 0;
     }
 
+    /** Whether it can be folded: output of a command, of more than a line. */
+    get foldable() {
+        return this.el.classList.contains("foldable");
+    }
+
     /** @param {boolean} collapsed */
     setCollapsed(collapsed) {
+        if (collapsed && !this.foldable) return;
         this.el.classList.toggle("collapsed", collapsed);
         if (!this.expand) return;
         if (collapsed) {
@@ -148,7 +154,13 @@ class Chunk {
             appendLine(line, this.live);
         });
         // A chunk whose only line is the prompt has nothing to show here.
-        this.el.hidden = live.length === 0 && this.headLines + this.tailLines + this.omitted === 0;
+        const shown = this.headLines + this.tailLines + this.omitted + live.length;
+        this.el.hidden = shown === 0;
+        // A line folded would take as much room as it does.
+        if (this.expand && !this.foldable && shown > 1) {
+            this.el.classList.add("foldable");
+            this.gutter.title = "Collapse output";
+        }
     }
 
     /**
@@ -248,7 +260,7 @@ export class OutputView {
 
     /** Chunks that show something, which can be folded. */
     get foldable() {
-        return this.chunks.filter((c) => !c.el.hidden && c.expand);
+        return this.chunks.filter((c) => !c.el.hidden && c.foldable);
     }
 
     /** Whether there's output, all of it collapsed. */

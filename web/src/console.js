@@ -69,6 +69,12 @@ function paging(c) {
     return c.pager !== null && ["open", "paused", "reading"].includes(c.pager.state);
 }
 
+/** A line of output, in px (13px * 1.45, from app.css). */
+const LINE = 19;
+
+/** @type {Record<string, "line+" | "line-" | "page+" | "page-" | "top" | "bottom">} less's keys */
+const READ_KEYS = {f: "page+", b: "page-", j: "line+", k: "line-", g: "top", G: "bottom"};
+
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
 
@@ -367,7 +373,8 @@ export class ConsoleElement extends LitElement {
         el.tabIndex = -1;
         el.focus({preventScroll: true});
         this.selected = c;
-        this.anchor = null;
+        // A paged command keeps its place at the top as its output comes in.
+        if (this.anchor !== c) this.anchor = null;
         this.following = false;
         this.requestUpdate();
         this.scrollToCommand(el, true);
@@ -396,7 +403,7 @@ export class ConsoleElement extends LitElement {
      */
     scrollToCommand(el, always) {
         const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
-        if (always || el.offsetTop < cells.scrollTop) cells.scrollTop = el.offsetTop;
+        if (always || el.offsetTop < cells.scrollTop) this.scrollCells(el.offsetTop);
     }
 
     /**
@@ -431,36 +438,74 @@ export class ConsoleElement extends LitElement {
                 if (!plain) return;
                 fold(e.key === "ArrowLeft");
                 break;
-            case " ":
-                if (!plain || e.shiftKey) return;
-                fold(!c.output.collapsed);
-                break;
             case "Escape":
-                this.unselect(true);
+                // Back to the prompt, and to the end, unless that would read
+                // on through paged output.
+                this.unselect(!this.commands.some(paging));
                 break;
             case "c":
             case "C":
                 // Ctrl-C (Cmd-C): copy, unless there's text selected to copy.
-                if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return this.typed(e);
+                if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
                 if (!getSelection()?.isCollapsed) return;
                 this.copy(c);
                 break;
+            // Reading, as in less: within the selected command's output.
+            case " ":
+                if (!plain) return;
+                this.scrollOutput(el, e.shiftKey ? "page-" : "page+");
+                break;
+            case "f":
+            case "b":
+            case "j":
+            case "k":
+            case "g":
+            case "G":
+                if (!plain) return;
+                this.scrollOutput(el, READ_KEYS[e.key]);
+                break;
+            case "/":
+                if (!plain) return;
+                this.openFind();
+                break;
+            case "q":
+                // Quit the pager, as in less.
+                if (!plain || !paging(c)) return;
+                this.conn.send({type: "pager", id: c.id, action: "close"});
+                break;
             default:
-                return this.typed(e);
+                return;
         }
         e.preventDefault();
     }
 
     /**
-     * Typing while a command is selected: back to the prompt, with what was
-     * typed.
-     * @param {KeyboardEvent} e
+     * Scrolls the view within a command's output: by a line or a page, or to
+     * its top or bottom. Paged output reads on as the view nears its end.
+     * @param {HTMLElement} el the command
+     * @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how
      */
-    typed(e) {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-        this.unselect(false);
-        this.prompt.dispatch(this.prompt.state.replaceSelection(e.key));
-        e.preventDefault();
+    scrollOutput(el, how) {
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        // What covers the view: the command's input, stuck at the top, and
+        // the shell's prompt, stuck at the bottom.
+        const input = /** @type {HTMLElement | null} */ (el.querySelector(":scope > .cell.input"));
+        const prompt = /** @type {HTMLElement | null} */ (this.querySelector(".cell.current.idle"));
+        const view = cells.clientHeight - (prompt?.offsetHeight ?? 0);
+        const min = el.offsetTop;
+        const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
+        // A page keeps a line of the last in view.
+        const page = Math.max(LINE, view - (input?.offsetHeight ?? 0) - LINE);
+        let top = cells.scrollTop;
+        if (how === "line+") top += LINE;
+        else if (how === "line-") top -= LINE;
+        else if (how === "page+") top += page;
+        else if (how === "page-") top -= page;
+        else if (how === "top") top = min;
+        else top = max;
+        this.anchor = null;
+        this.following = false;
+        cells.scrollTop = Math.min(max, Math.max(min, top));
     }
 
     /**
@@ -537,7 +582,8 @@ export class ConsoleElement extends LitElement {
                 this.requestUpdate();
             }
             // Paged output isn't followed: it would read on without end.
-            this.following = !this.commands.some(paging)
+            // Nor is anything while a command is selected: the user is reading.
+            this.following = !this.commands.some(paging) && !this.selected
                 && cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
             this.markStuck();
             this.readAhead();
@@ -700,7 +746,12 @@ export class ConsoleElement extends LitElement {
                 // Keep the command at the top of the view while it pages,
                 // unless the user had scrolled away.
                 if (u.state === "open" && this.following) this.anchor = c;
+                // The first time it waits to be read, it's what to read: it
+                // takes the keyboard, unless the user is typing.
+                const read = u.state === "paused" && c.pager?.state === "open" && !this.selected
+                    && this.prompt.hasFocus && this.prompt.state.doc.length === 0;
                 c.pager = {state: u.state, lines: u.lines};
+                if (read) this.updateComplete.then(() => this.select(c));
                 this.following = false;
                 this.requestUpdate();
                 this.updateComplete.then(() => {
