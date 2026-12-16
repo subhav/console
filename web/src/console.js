@@ -83,6 +83,11 @@ export class ConsoleElement extends LitElement {
         this.following = true;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
+        /** @type {string[]} the shell's history, oldest first, plus commands run since */
+        this.history = [];
+        /** @type {Map<number, (c: import("./editor.js").Completions) => void>} waiting completion requests */
+        this.completing = new Map();
+        this.nextRequest = 1;
         this.conn = new Connection();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
@@ -101,6 +106,15 @@ export class ConsoleElement extends LitElement {
                 if (!c) return false;
                 this.stop(c);
                 return true;
+            },
+            // While a command runs, the prompt is its input: no shell history
+            // or completion.
+            history: () => (this.running ? [] : this.history),
+            complete: (before) => {
+                if (this.running || !this.connected) return Promise.resolve(null);
+                const id = this.nextRequest++;
+                this.conn.send({type: "complete", id, command: before});
+                return new Promise((resolve) => this.completing.set(id, resolve));
             },
         });
         this.resizeObserver = new ResizeObserver(() => this.sendSize());
@@ -183,6 +197,7 @@ export class ConsoleElement extends LitElement {
         }
         if (text.trim() === "") return;
         const id = this.nextId++;
+        if (this.history.at(-1) !== text) this.history.push(text);
         this.commands.push(new Command(id, text, this.newOutput(false)));
         this.following = true;
         this.requestUpdate();
@@ -267,6 +282,16 @@ export class ConsoleElement extends LitElement {
             case "hello":
                 this.shellName = u.shell;
                 this.setDir(u.dir);
+                this.conn.send({type: "history"});
+                return;
+            case "history":
+                // Commands run while it was on its way were run after bash
+                // answered, so they follow.
+                this.history = [...(u.entries ?? []), ...this.history];
+                return;
+            case "completions":
+                this.completing.get(u.id)?.({word: u.word ?? "", items: u.items ?? []});
+                this.completing.delete(u.id);
                 return;
             case "output":
                 if (u.id === 0) {
@@ -294,6 +319,8 @@ export class ConsoleElement extends LitElement {
                 this.mode = {echo: u.echo, canonical: u.canonical};
                 return;
             case "closed":
+                for (const resolve of this.completing.values()) resolve({word: "", items: []});
+                this.completing.clear();
                 this.closed = u.code;
                 for (const c of this.commands) c.done = true;
                 this.requestUpdate();

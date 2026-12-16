@@ -1,11 +1,13 @@
 package main
 
+import "github.com/raggedy/console/internal/bash"
+
 // Messages exchanged over the session WebSocket, as JSON.
 // Keep in sync with web/src/protocol.d.ts.
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete"
 	ID      int    `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
@@ -15,19 +17,22 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "closed" | "error"
-	ID        *int   `json:"id,omitempty"`
-	Shell     string `json:"shell,omitempty"`
-	Dir       string `json:"dir,omitempty"`
-	Stream    string `json:"stream,omitempty"` // "stdout" | "stderr"
-	Data      string `json:"data,omitempty"`
-	Code      *int   `json:"code,omitempty"`
-	Echo      *bool  `json:"echo,omitempty"`
-	Canonical *bool  `json:"canonical,omitempty"`
-	Alternate *bool  `json:"alternate,omitempty"`
-	Pgid      *int   `json:"pgid,omitempty"`
-	Name      string `json:"name,omitempty"`
-	Message   string `json:"message,omitempty"`
+	Type      string            `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "closed" | "error"
+	ID        *int              `json:"id,omitempty"`
+	Shell     string            `json:"shell,omitempty"`
+	Dir       string            `json:"dir,omitempty"`
+	Stream    string            `json:"stream,omitempty"` // "stdout" | "stderr"
+	Data      string            `json:"data,omitempty"`
+	Code      *int              `json:"code,omitempty"`
+	Echo      *bool             `json:"echo,omitempty"`
+	Canonical *bool             `json:"canonical,omitempty"`
+	Alternate *bool             `json:"alternate,omitempty"`
+	Pgid      *int              `json:"pgid,omitempty"`
+	Name      string            `json:"name,omitempty"`
+	Entries   []string          `json:"entries,omitempty"`
+	Word      string            `json:"word,omitempty"`
+	Items     []bash.Completion `json:"items,omitempty"`
+	Message   string            `json:"message,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }

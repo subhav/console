@@ -50,7 +50,20 @@ const (
 	// pipeline its own group, so a command can go through several. It's
 	// polled, so short-lived groups may never be reported.
 	Job
+	// History: the shell's history, oldest first, answering History().
+	History
+	// Completions: candidates answering Complete(ID, ...). Word is the end
+	// of the command line they replace, as typed; each Completion says what
+	// to put in its place.
+	Completions
 )
+
+// Completion is one candidate for the word being completed.
+type Completion struct {
+	Label   string `json:"label"`  // as shown: a file name, a command
+	Insert  string `json:"insert"` // replaces Word, quoted as needed
+	NoSpace bool   `json:"nospace,omitempty"`
+}
 
 type Event struct {
 	Kind      EventKind
@@ -64,6 +77,9 @@ type Event struct {
 	Alternate bool
 	Pgid      int
 	Name      string // the group leader's command name, if known
+	Entries   []string
+	Word      string
+	Items     []Completion
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -83,7 +99,8 @@ type Session struct {
 	started int              // ID of the command bash has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 	closed  bool
-	halting int // ID of the command Stop is ending, 0 if none
+	halting int          // ID of the command Stop is ending, 0 if none
+	words   map[int]word // completion requests: the word each completes
 
 	readers sync.WaitGroup
 	stop    chan struct{}
@@ -191,6 +208,7 @@ func Start(opts Options) (*Session, error) {
 		respR:   respR,
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
+		words:   make(map[int]word),
 		stop:    make(chan struct{}),
 	}
 
@@ -247,6 +265,54 @@ func (s *Session) Run(id int, command string) error {
 	s.running = id
 	s.pending[id] = &pending{}
 	return nil
+}
+
+// History asks for the shell's history, answered by a History event. Like
+// Complete, it's answered by bash between commands.
+func (s *Session) History() error {
+	return s.request("__rc_history </dev/null >/dev/null 2>&1\n")
+}
+
+// Complete asks for completions of the last word of before, the command line
+// up to the cursor, answered by a Completions event with the same id.
+func (s *Session) Complete(id int, before string) error {
+	if strings.ContainsRune(before, 0) {
+		return errors.New("command contains a NUL byte")
+	}
+	words, cur, line := splitWords(before)
+	var b strings.Builder
+	fmt.Fprintf(&b, "__rc_complete %d %d %s", id, len(words), ansiCQuote(line))
+	for _, w := range append(words, cur.value) {
+		b.WriteString(" " + ansiCQuote(w))
+	}
+	// Completion functions run with stdin off our request pipe, so they
+	// can't read requests, and their output is discarded.
+	b.WriteString(" </dev/null >/dev/null 2>&1\n")
+	s.mu.Lock()
+	s.words[id] = cur
+	s.mu.Unlock()
+	if err := s.request(b.String()); err != nil {
+		s.mu.Lock()
+		delete(s.words, id)
+		s.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// request writes a line that isn't a command. Bash only reads it between
+// commands, so it's refused while one runs.
+func (s *Session) request(line string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("session is closed")
+	}
+	if s.running != 0 {
+		return ErrBusy
+	}
+	_, err := io.WriteString(s.req, line)
+	return err
 }
 
 var ErrNotStarted = errors.New("no command has started")
@@ -436,6 +502,31 @@ func (s *Session) readControl(r io.Reader) {
 			id, _ := strconv.Atoi(idStr)
 			code, _ := strconv.Atoi(codeStr)
 			s.signal(id, &pending{code: code, dir: dir})
+		case "history":
+			text, err := field()
+			if err != nil {
+				return
+			}
+			s.emit(Event{Kind: History, Entries: parseHistory(text)})
+		case "completions":
+			idStr, _ := field()
+			opts, _ := field()
+			id, _ := strconv.Atoi(idStr)
+			countStr, _ := field()
+			count, _ := strconv.Atoi(countStr)
+			items := make([]string, 0, min(count, 1000))
+			for range count {
+				f, err := field()
+				if err != nil {
+					return
+				}
+				items = append(items, f)
+			}
+			s.mu.Lock()
+			w := s.words[id]
+			delete(s.words, id)
+			s.mu.Unlock()
+			s.emit(Event{Kind: Completions, ID: id, Word: w.raw, Items: completions(w, items, opts)})
 		}
 	}
 }

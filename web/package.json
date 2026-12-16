@@ -10,6 +10,7 @@
     "vendor": "esbuild vendor-src/*.js --bundle --format=esm --minify --outdir=vendor"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/legacy-modes": "^6.5.5",

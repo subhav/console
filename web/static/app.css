@@ -64,6 +64,9 @@ rag-console {
 .cell.current > .body { display: flex; align-items: baseline; }
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1; min-width: 0; }
 .cell .prompt-text { white-space: pre; flex: none; }
+/* Tab completion list (editor.js) */
+.cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
+
 /* Status markers on the right of a command's input: shown on hover, and
    while it runs. */
 .cell.input { grid-template-columns: 22px 1fr auto; }

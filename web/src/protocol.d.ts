@@ -17,7 +17,15 @@ export type Request =
    */
   | {type: "stop"}
   /** The width (and height) of the output area, in characters. */
-  | {type: "resize"; cols: number; rows: number};
+  | {type: "resize"; cols: number; rows: number}
+  /** Ask for the shell's history. Answered between commands. */
+  | {type: "history"}
+  /**
+   * Ask for completions of the last word of command, the text before the
+   * cursor. Always answered with "completions" and the same id (no items
+   * while a command runs).
+   */
+  | {type: "complete"; id: number; command: string};
 
 /** Server → client */
 export type Update =
@@ -42,8 +50,21 @@ export type Update =
    * group may not be reported, and one may arrive just after "exit".
    */
   | {type: "job"; id: number; pgid: number; name?: string}
+  /** The shell's history, oldest first. */
+  | {type: "history"; entries?: string[]}
+  /** Completions replace word, the end of the text before the cursor. */
+  | {type: "completions"; id: number; word?: string; items?: Completion[]}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
 
 export type Stream = "stdout" | "stderr";
+
+export interface Completion {
+  /** As shown: a file's name without its directory, a command. */
+  label: string;
+  /** Replaces the word, quoted as needed. */
+  insert: string;
+  /** Don't add a space after it, e.g. a directory. */
+  nospace?: boolean;
+}

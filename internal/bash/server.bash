@@ -21,15 +21,21 @@
 # on it: Go interrupts a command by writing ^C to the pty, programs can open
 # /dev/tty, and resizing the pty sends SIGWINCH. No LD_PRELOAD hooks needed.
 #
-# Requests (Go quotes the command with $'...'):
+# Requests (Go quotes arguments with $'...'):
 #   __rc_start <id> <command>; source <(...) <redirections>
+#   __rc_history <redirections>
+#   __rc_complete <request id> <cword> <line> <words...> <redirections>
 #
 # Responses:
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
+#   history NUL <output of `history`> NUL
+#   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # Bash runs PROMPT_COMMAND every time it returns to the top level, whether the
 # command finished or ^C abandoned it, so that's where "done" is reported.
+# History and completion requests aren't commands: they leave $? alone, and
+# the user's own PROMPT_COMMAND hooks only run after commands.
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, so Go can attribute output exactly even though the streams are
@@ -72,16 +78,98 @@ __rc_save() {
 	return "$1"
 }
 
+# The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
+# top level (so their declarations are global), after commands only.
+__rc_hooks=()
+__rc_run_hooks='if [[ -v __rc_id ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_save "$__rc_status"; eval "$__rc_h"; done; unset __rc_h; fi'
+
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
 	[[ -v __rc_id ]] || return 0
+	__rc_adopt_hooks
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	unset __rc_id __rc_cmd
 	[[ -n $HISTFILE ]] && history -a
 	return 0
+}
+
+# Moves hooks a command added to PROMPT_COMMAND (as `eval "$(direnv hook
+# bash)"` does) into __rc_hooks, keeping ours at the ends.
+__rc_adopt_hooks() {
+	local h ours=('__rc_save $?' "$__rc_run_hooks" __rc_finish)
+	for h in "${PROMPT_COMMAND[@]}"; do
+		[[ $h == "${ours[0]}" || $h == "${ours[1]}" || $h == "${ours[2]}" ]] || __rc_hooks+=("$h")
+	done
+	PROMPT_COMMAND=("${ours[@]}")
+}
+
+# __rc_history: send the last 1000 history entries. The marker in place of a
+# timestamp ("??" for entries without one) tells Go where each entry starts,
+# since entries can span lines.
+__rc_history() {
+	__rc_send history "$(HISTTIMEFORMAT=$'\x1f' history 1000)"
+	return "$__rc_status"
+}
+
+# __rc_complete <request id> <cword> <line> <words...>: complete words[cword],
+# unquoted and up to the cursor, as programmable completion would at a prompt:
+# with the command's compspec (`complete -p`), the default one (`complete -D`,
+# which lets bash-completion load compspecs lazily), or file names. <line> is
+# the command up to the cursor, for COMP_LINE.
+__rc_complete() {
+	local __rc_req=$1 __rc_cword=$2 __rc_line=$3
+	shift 3
+	local -a __rc_words=("$@") __rc_reply=() __rc_spec __rc_args=()
+	local __rc_cur=${__rc_words[__rc_cword]} __rc_func= __rc_opts= __rc_i __rc_try
+	if ((__rc_cword == 0)) && [[ $__rc_cur != */* ]]; then
+		mapfile -t __rc_reply < <(compgen -c -- "$__rc_cur")
+	elif [[ $__rc_cur == '$'* && $__rc_cur != *[/\ ]* ]]; then
+		mapfile -t __rc_reply < <(compgen -v -P '$' -- "${__rc_cur:1}")
+	elif ((__rc_cword > 0)); then
+		for __rc_try in 1 2; do # twice: the default compspec may load the real one
+			eval "__rc_spec=($(complete -p -- "${__rc_words[0]}" 2>/dev/null || complete -p -D 2>/dev/null))"
+			((${#__rc_spec[@]} > 1)) || break
+			__rc_func= __rc_opts= __rc_args=()
+			for ((__rc_i = 1; __rc_i < ${#__rc_spec[@]} - 1; __rc_i++)); do
+				case ${__rc_spec[__rc_i]} in
+				-F) __rc_func=${__rc_spec[++__rc_i]} ;;
+				-o) __rc_opts+=" ${__rc_spec[++__rc_i]}" ;;
+				-D | -E | -I) ;;
+				-[ACGPSWX]) __rc_args+=("${__rc_spec[__rc_i]}" "${__rc_spec[++__rc_i]}") ;;
+				*) __rc_args+=("${__rc_spec[__rc_i]}") ;;
+				esac
+			done
+			if ((${#__rc_args[@]})); then
+				mapfile -t __rc_reply < <(compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null)
+			fi
+			[[ -n $__rc_func ]] || break
+			local COMP_WORDS=("${__rc_words[@]}") COMP_CWORD=$__rc_cword COMP_LINE=$__rc_line
+			local COMP_POINT=${#__rc_line} COMP_TYPE=9 COMP_KEY=9 COMPREPLY=()
+			"$__rc_func" "${__rc_words[0]}" "$__rc_cur" "${__rc_words[__rc_cword - 1]}"
+			(($? == 124)) && continue
+			__rc_reply+=("${COMPREPLY[@]}")
+			break
+		done
+	fi
+	if [[ $__rc_opts == *' dirnames'* && ${#__rc_reply[@]} == 0 || $__rc_opts == *' plusdirs'* ]]; then
+		mapfile -t -O "${#__rc_reply[@]}" __rc_reply < <(compgen -d -- "$__rc_cur")
+		__rc_opts+=' filenames'
+	fi
+	# Like bash: file names if there's no compspec, or it asks for them.
+	if ((${#__rc_reply[@]} == 0)) && [[ ${#__rc_spec[@]} == 0 || $__rc_opts == *default* || $__rc_cword == 0 ]]; then
+		mapfile -t __rc_reply < <(compgen -f -- "$__rc_cur")
+		__rc_opts+=' filenames'
+	fi
+	if [[ $__rc_opts == *' filenames'* ]]; then
+		for __rc_i in "${!__rc_reply[@]}"; do
+			[[ -d ${__rc_reply[__rc_i]/#\~/$HOME} ]] && __rc_reply[__rc_i]+=/
+		done
+	fi
+	__rc_send completions "$__rc_req" "$__rc_opts" "${#__rc_reply[@]}" "${__rc_reply[@]}"
+	return "$__rc_status"
 }
 
 # Startup files, as for a login shell. They run at the top level so their
@@ -96,6 +184,6 @@ unset __rc_f
 # Request lines aren't history; __rc_start adds the commands with `history -s`.
 set +o history
 PS1= PS2= PS0=
-PROMPT_COMMAND=('__rc_save $?' "${PROMPT_COMMAND[@]}" __rc_finish)
+__rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
 
 __rc_send ready "$PWD"

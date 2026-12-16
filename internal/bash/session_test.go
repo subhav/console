@@ -2,6 +2,7 @@ package bash
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,12 @@ type harness struct {
 
 func start(t *testing.T) *harness {
 	t.Helper()
-	home := t.TempDir()
+	return startIn(t, t.TempDir())
+}
+
+// startIn starts a session with home as $HOME and the working directory.
+func startIn(t *testing.T, home string) *harness {
+	t.Helper()
 	s, err := Start(Options{
 		Dir: home,
 		Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")},
@@ -369,5 +375,87 @@ func TestStop(t *testing.T) {
 				t.Errorf("after stop: %q", h.out[2]["stdout"])
 			}
 		})
+	}
+}
+
+func TestHistoryAndCompletionRequests(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(home+"/.profile", []byte(`
+HISTFILE=~/.hist
+PROMPT_COMMAND='echo hook >> ~/hooks'
+complete -W 'start stop status' svc
+_mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
+complete -F _mycomp my
+`), 0o644)
+	os.WriteFile(home+"/.hist", []byte("echo from file\n"), 0o644)
+	for _, f := range []string{"alpha.txt", "alpha beta.txt", "adir/x"} {
+		os.MkdirAll(home+"/"+f[:strings.LastIndex("/"+f, "/")], 0o755)
+		os.WriteFile(home+"/"+f, nil, 0o644)
+	}
+	h := startIn(t, home)
+	h.run(1, "false")
+	h.run(2, "echo 'multi\nline' >/dev/null; false")
+
+	if err := h.s.History(); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == History })
+	want := []string{"echo from file", "false", "echo 'multi\nline' >/dev/null; false"}
+	if !reflect.DeepEqual(e.Entries, want) {
+		t.Errorf("history %q", e.Entries)
+	}
+
+	complete := func(id int, before string) Event {
+		t.Helper()
+		if err := h.s.Complete(id, before); err != nil {
+			t.Fatal(err)
+		}
+		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
+	}
+	inserts := func(e Event) (out []string) {
+		for _, c := range e.Items {
+			out = append(out, c.Insert)
+		}
+		return out
+	}
+	for i, c := range []struct {
+		before string
+		want   []string
+	}{
+		{"svc st", []string{"start", "status", "stop"}},
+		{"my t", []string{"1:my", "one", "t-x", "two"}},
+		{"cat al", []string{`alpha\ beta.txt`, "alpha.txt"}},
+		{"cat 'alpha b", []string{"'alpha beta.txt'"}},
+		{"cat ad", []string{"adir/"}},
+		{"cat adir/", []string{"adir/x"}},
+		{"echo $HOM", []string{"$HOME"}},
+		{"ls; ech", []string{"echo"}},
+	} {
+		e := complete(10+i, c.before)
+		if got := inserts(e); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q: %q", c.before, got)
+		}
+	}
+	if e := complete(30, "cat adir/"); e.Word != "adir/" || e.Items[0].Label != "x" || e.Items[0].NoSpace {
+		t.Errorf("file in a directory: word %q, %+v", e.Word, e.Items)
+	}
+	if e := complete(31, "cat ad"); !e.Items[0].NoSpace {
+		t.Error("a directory should take no space after it")
+	}
+
+	// Neither kind of request changes $? or runs the user's hooks.
+	h.run(3, `echo "$?"; cat ~/hooks | wc -l`)
+	if got := h.out[3]["stdout"]; got != "1\r\n2\r\n" {
+		t.Errorf("$? and hook runs after requests: %q", got)
+	}
+
+	if err := h.s.Run(4, "sleep 5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Complete(40, "ec"); err != ErrBusy {
+		t.Errorf("completing while busy: %v", err)
+	}
+	if err := h.s.History(); err != ErrBusy {
+		t.Errorf("history while busy: %v", err)
 	}
 }
