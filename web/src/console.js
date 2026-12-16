@@ -898,7 +898,7 @@ export class ConsoleElement extends LitElement {
         if (this.secret) {
             return html`
                 <div class="cell current stdin prompting">
-                    <span class="gutter">⚿</span>
+                    <span class="gutter">›</span>
                     <form class="body" @submit=${this.submitSecret}>
                         ${this.running?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
@@ -911,7 +911,7 @@ export class ConsoleElement extends LitElement {
         return html`
             <div class="cell current ${running ? "stdin" : "idle"} ${this.prompting ? "prompting" : ""} ${!running && this.promptStuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
+                <span class="gutter">${running ? "›" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
                 <div class="body">${this.running ? this.running.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
