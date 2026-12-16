@@ -5,7 +5,7 @@ package main
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "resize"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize"
 	ID      int    `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
@@ -15,7 +15,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "closed" | "error"
+	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "closed" | "error"
 	ID        *int   `json:"id,omitempty"`
 	Shell     string `json:"shell,omitempty"`
 	Dir       string `json:"dir,omitempty"`
@@ -25,6 +25,8 @@ type Update struct {
 	Echo      *bool  `json:"echo,omitempty"`
 	Canonical *bool  `json:"canonical,omitempty"`
 	Alternate *bool  `json:"alternate,omitempty"`
+	Pgid      *int   `json:"pgid,omitempty"`
+	Name      string `json:"name,omitempty"`
 	Message   string `json:"message,omitempty"`
 }
 

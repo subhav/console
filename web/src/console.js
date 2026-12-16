@@ -29,6 +29,10 @@ class Command {
         this.done = id === 0;
         /** @type {number | undefined} */
         this.exitCode = undefined;
+        /** @type {{pgid: number, name?: string} | null} foreground job, while running */
+        this.job = null;
+        /** Set once the user asked to stop it. */
+        this.stopping = false;
     }
 }
 
@@ -159,6 +163,31 @@ export class ConsoleElement extends LitElement {
         this.conn.send({type: "run", id, command: text});
     }
 
+    stop() {
+        const c = this.running;
+        if (!c) return;
+        c.stopping = true;
+        this.conn.send({type: "stop"});
+        this.requestUpdate();
+        this.prompt.focus();
+    }
+
+    renderStop() {
+        const stopping = Boolean(this.running?.stopping);
+        return html`<button class="stop" @click=${() => this.stop()} ?disabled=${stopping}
+            title="Signal the running program to end: SIGINT, then SIGTERM, then SIGKILL, until it does. Ctrl-C only sends ^C, which programs may ignore."
+            >${stopping ? "Stopping…" : "Stop"}</button>`;
+    }
+
+    /** What the status bar says is running: the foreground program, or the shell. */
+    renderJob() {
+        const job = this.running?.job;
+        if (!job) return nothing;
+        return job.pgid === 0
+            ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
+            : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`;
+    }
+
     /** @param {SubmitEvent} e */
     submitSecret(e) {
         e.preventDefault();
@@ -188,6 +217,14 @@ export class ConsoleElement extends LitElement {
             case "screen":
                 this.find(u.id)?.output.setFullScreen(u.alternate);
                 return;
+            case "job": {
+                const c = this.find(u.id);
+                if (c && !c.done) {
+                    c.job = {pgid: u.pgid, name: u.name};
+                    this.requestUpdate();
+                }
+                return;
+            }
             case "mode":
                 this.mode = {echo: u.echo, canonical: u.canonical};
                 return;
@@ -225,6 +262,7 @@ export class ConsoleElement extends LitElement {
         if (!c) return;
         c.done = true;
         c.exitCode = code;
+        c.job = null;
         c.output.flush();
         this.requestUpdate();
     }
@@ -276,6 +314,7 @@ export class ConsoleElement extends LitElement {
                         <input class="secret-input" type="password" autocomplete="off" autofocus
                             aria-label="Hidden input for the running command">
                     </form>
+                    ${this.renderStop()}
                 </div>`;
         }
         return html`
@@ -283,6 +322,7 @@ export class ConsoleElement extends LitElement {
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : "›"}</span>
                 <div class="body">${this.prompt.dom}</div>
+                ${running ? this.renderStop() : nothing}
             </div>`;
     }
 
@@ -294,7 +334,7 @@ export class ConsoleElement extends LitElement {
                 <span class="measure" aria-hidden="true">0000000000</span>
             </div>
             <div class="status">
-                <span>${this.shellName || "…"}${this.running && !this.mode.canonical
+                <span>${this.shellName || "…"}${this.renderJob()}${this.running && !this.mode.canonical
                     ? html` · <span title="This program reads keys directly; it may need a terminal, which isn't supported yet.">raw input</span>`
                     : nothing}</span>
                 <span>${this.connected ? `Connected · ${this.dir}` : "Disconnected"}</span>

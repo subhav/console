@@ -171,6 +171,8 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			}
 		case "interrupt":
 			sess.Interrupt()
+		case "stop":
+			sess.Stop()
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})
@@ -193,6 +195,8 @@ func toUpdate(e bash.Event) Update {
 		return Update{Type: "mode", Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
 	case bash.Screen:
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
+	case bash.Job:
+		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
 	case bash.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	}

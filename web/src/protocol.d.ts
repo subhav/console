@@ -9,8 +9,13 @@ export type Request =
   | {type: "run"; id: number; command: string}
   /** Write to the running command's terminal, as if typed. */
   | {type: "input"; data: string}
-  /** ^C the running command. */
+  /** ^C the running command, through its terminal, as if typed. */
   | {type: "interrupt"}
+  /**
+   * End the running command: signal its foreground process group with
+   * SIGINT, then SIGTERM, then SIGKILL, a second apart, until it finishes.
+   */
+  | {type: "stop"}
   /** The width (and height) of the output area, in characters. */
   | {type: "resize"; cols: number; rows: number};
 
@@ -30,6 +35,13 @@ export type Update =
    * programs (vim, top) do. Its output in between is meant for a terminal.
    */
   | {type: "screen"; id: number; alternate: boolean}
+  /**
+   * The terminal's foreground process group changed while the command runs.
+   * pgid 0 means bash itself (a builtin, function or loop); otherwise name is
+   * the group leader's command name, if known. Polled, so a short-lived
+   * group may not be reported, and one may arrive just after "exit".
+   */
+  | {type: "job"; id: number; pgid: number; name?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

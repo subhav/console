@@ -44,6 +44,12 @@ const (
 	// alternate screen, as full-screen programs do. Alternate is set. It
 	// follows the Output that includes the switch.
 	Screen
+	// Job: the terminal's foreground process group changed while command ID
+	// runs. Pgid and Name are set; Pgid is 0 when bash itself is in the
+	// foreground, running a builtin, function or loop. Bash gives each
+	// pipeline its own group, so a command can go through several. It's
+	// polled, so short-lived groups may never be reported.
+	Job
 )
 
 type Event struct {
@@ -56,6 +62,8 @@ type Event struct {
 	Echo      bool
 	Canonical bool
 	Alternate bool
+	Pgid      int
+	Name      string // the group leader's command name, if known
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -75,6 +83,7 @@ type Session struct {
 	started int              // ID of the command bash has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 	closed  bool
+	halting int // ID of the command Stop is ending, 0 if none
 
 	readers sync.WaitGroup
 	stop    chan struct{}
@@ -189,7 +198,7 @@ func Start(opts Options) (*Session, error) {
 	go s.readStream(ptmx, "stdout", nonce)
 	go s.readStream(errR, "stderr", nonce)
 	go s.readControl(respR)
-	go s.pollMode()
+	go s.poll()
 	go s.wait()
 	return s, nil
 }
@@ -266,6 +275,80 @@ func (s *Session) Interrupt() error {
 		return err
 	}
 	return nil
+}
+
+// Stop ends the running command, escalating until it has finished: the
+// foreground process group gets SIGINT, then SIGTERM after a second, then
+// SIGKILL after another. Each new group the command starts (as in "a; b") is
+// stopped the same way, and SIGINT, unlike the others, also makes bash abandon
+// the rest of a list or loop. While bash itself is in the foreground (a
+// builtin or function), it gets ^C, since signalling bash's own group would
+// end the session.
+//
+// Unlike Interrupt, the signals don't go through the terminal, so they work
+// on programs that read keys themselves.
+func (s *Session) Stop() {
+	s.mu.Lock()
+	id := s.running
+	if id == 0 || s.halting == id || s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.halting = id
+	s.mu.Unlock()
+	go s.halt(id)
+}
+
+func (s *Session) halt(id int) {
+	const step = time.Second
+	ladder := []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
+	var target int     // group being stopped
+	var rung int       // next signal in the ladder for target
+	var next time.Time // when to send it
+	t := time.NewTicker(100 * time.Millisecond)
+	defer t.Stop()
+	for {
+		s.mu.Lock()
+		running, started := s.running, s.started
+		if running != id {
+			s.halting = 0
+		}
+		s.mu.Unlock()
+		if running != id {
+			return
+		}
+		if started == id {
+			if pgid, ok := s.foreground(); ok && time.Now().After(next) {
+				if pgid != target {
+					target, rung = pgid, 0
+				}
+				if pgid == 0 {
+					s.Input("\x03")
+				} else if rung < len(ladder) {
+					syscall.Kill(-pgid, ladder[rung])
+					rung++
+				}
+				next = time.Now().Add(step)
+			}
+		}
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// foreground returns the pty's foreground process group, or 0 if it's bash's.
+func (s *Session) foreground() (int, bool) {
+	pgid, err := unix.IoctlGetInt(s.ptyFd, unix.TIOCGPGRP)
+	if err != nil || pgid <= 0 {
+		return 0, false
+	}
+	if pgid == s.cmd.Process.Pid {
+		return 0, true
+	}
+	return pgid, true
 }
 
 // Resize sets the pty size, which signals SIGWINCH to the foreground job.
@@ -382,13 +465,16 @@ func (s *Session) signal(id int, result *pending) {
 	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
 }
 
-// pollMode watches the pty's termios flags. A program that turns off echo
-// but keeps line editing on is almost always asking for a password; one that
-// turns off canonical mode is reading keys itself.
+// poll watches the pty's termios flags and foreground process group.
 //
-// Polling is crude, but Linux has no notification for termios changes.
-func (s *Session) pollMode() {
+// A program that turns off echo but keeps line editing on is almost always
+// asking for a password; one that turns off canonical mode is reading keys
+// itself. The foreground group says which pipeline of a command is running.
+//
+// Polling is crude, but Linux has no notification for either.
+func (s *Session) poll() {
 	var last *Event
+	lastJob := Event{ID: -1}
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -397,20 +483,47 @@ func (s *Session) pollMode() {
 			return
 		case <-t.C:
 		}
-		tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
-		if err != nil {
+		if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+			e := Event{
+				Kind:      Mode,
+				Echo:      tio.Lflag&unix.ECHO != 0,
+				Canonical: tio.Lflag&unix.ICANON != 0,
+			}
+			if last == nil || last.Echo != e.Echo || last.Canonical != e.Canonical {
+				last = &e
+				s.emit(e)
+			}
+		}
+
+		s.mu.Lock()
+		id := s.running
+		if s.started != id {
+			id = 0
+		}
+		s.mu.Unlock()
+		if id == 0 {
 			continue
 		}
-		e := Event{
-			Kind:      Mode,
-			Echo:      tio.Lflag&unix.ECHO != 0,
-			Canonical: tio.Lflag&unix.ICANON != 0,
+		pgid, ok := s.foreground()
+		if !ok || (id == lastJob.ID && pgid == lastJob.Pgid) {
+			continue
 		}
-		if last == nil || last.Echo != e.Echo || last.Canonical != e.Canonical {
-			last = &e
-			s.emit(e)
+		lastJob = Event{Kind: Job, ID: id, Pgid: pgid}
+		if pgid != 0 {
+			lastJob.Name = processName(pgid)
 		}
+		s.emit(lastJob)
 	}
+}
+
+// processName returns a process's command name, or "" where /proc isn't
+// available.
+func processName(pid int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func (s *Session) wait() {

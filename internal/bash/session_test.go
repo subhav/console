@@ -320,3 +320,54 @@ func TestAltScreenEvents(t *testing.T) {
 		t.Errorf("screen events %v", got)
 	}
 }
+
+func TestJobEvents(t *testing.T) {
+	h := start(t)
+	h.run(1, "sleep 0.4; sleep 0.4")
+	groups := map[int]bool{}
+	for _, e := range h.log {
+		if e.Kind == Job && e.ID == 1 && e.Pgid != 0 {
+			if e.Name != "sleep" {
+				t.Errorf("job name %q", e.Name)
+			}
+			groups[e.Pgid] = true
+		}
+	}
+	if len(groups) != 2 {
+		t.Errorf("want two foreground groups, got %v; events %+v", groups, h.log)
+	}
+}
+
+func TestStop(t *testing.T) {
+	for _, c := range []struct {
+		name, cmd string
+		code      int
+		within    time.Duration
+	}{
+		{"SIGINT", "sleep 30", 130, time.Second},
+		{"ignores SIGINT", `bash -c 'trap "" INT; sleep 30'`, 143, 2 * time.Second},
+		{"ignores SIGINT and SIGTERM", `bash -c 'trap "" INT TERM; sleep 30'`, 137, 3 * time.Second},
+		{"rest of list", "sleep 30; echo reached", 130, time.Second},
+		{"builtin loop", "while :; do :; done", 130, time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := start(t)
+			if err := h.s.Run(1, c.cmd); err != nil {
+				t.Fatal(err)
+			}
+			began := time.Now()
+			h.s.Stop() // before bash has started it: Stop waits
+			e := h.until(func(e Event) bool { return e.Kind == Exit })
+			if took := time.Since(began); e.Code != c.code || took > c.within+500*time.Millisecond {
+				t.Errorf("code %d after %v; want %d within %v", e.Code, took, c.code, c.within)
+			}
+			if strings.Contains(h.out[1]["stdout"], "reached") {
+				t.Error("stop let the rest of the list run")
+			}
+			h.run(2, "echo alive")
+			if h.out[2]["stdout"] != "alive\r\n" {
+				t.Errorf("after stop: %q", h.out[2]["stdout"])
+			}
+		})
+	}
+}
