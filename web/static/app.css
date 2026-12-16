@@ -99,10 +99,10 @@ rag-console {
 
 .cell.shell { color: var(--muted); }
 .cell.current.stdin { background: #fffbe6; }
-/* While output pages, the prompt stays in view at the bottom. */
-.cell.current.pinned {
-  position: sticky; bottom: 0; z-index: 2; background: #fff; box-shadow: 0 -1px 0 var(--border);
-}
+/* Scrolled up past it, the shell's prompt stays in view at the bottom.
+   (A running command's input stays where it is.) */
+.cell.current.idle { position: sticky; bottom: 0; z-index: 2; background: #fff; }
+.cell.current.idle.stuck { box-shadow: 0 -1px 0 var(--border); }
 .cell.current.stdin > .gutter { color: #a68f00; }
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }

@@ -110,6 +110,8 @@ export class ConsoleElement extends LitElement {
         this.anchor = null;
         /** Where follow() last scrolled the view, to tell the user's scrolling apart. */
         this.scrolledTo = -1;
+        /** Whether the shell's prompt is held at the bottom, scrolled up past. */
+        this.promptStuck = false;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -206,6 +208,7 @@ export class ConsoleElement extends LitElement {
         } else if (this.following) {
             this.scrollCells(cells.scrollHeight);
         }
+        this.markStuck();
     }
 
     /** @param {number} top */
@@ -285,6 +288,14 @@ export class ConsoleElement extends LitElement {
             const command = /** @type {HTMLElement} */ (el);
             const stuck = command.offsetTop < top && command.offsetTop + command.offsetHeight > top;
             command.querySelector(":scope > .cell.input")?.classList.toggle("stuck", stuck);
+        }
+        // The prompt is sticky, so where it would be is where the spacer
+        // after it starts.
+        const spacer = /** @type {HTMLElement | null} */ (this.querySelector(".spacer"));
+        const promptStuck = Boolean(spacer) && /** @type {HTMLElement} */ (spacer).offsetTop > top + cells.clientHeight + 1;
+        if (promptStuck !== this.promptStuck) {
+            this.promptStuck = promptStuck;
+            this.requestUpdate();
         }
     }
 
@@ -612,10 +623,6 @@ export class ConsoleElement extends LitElement {
                 this.closed ? ` (${this.closed})` : ""}.</div></div>`;
         }
         const running = Boolean(this.running);
-        // The shell is free but the view is on a finished command's paged
-        // output: keep the prompt in view at the bottom. (While a command
-        // runs, the prompt is its input, wherever it is.)
-        const pinned = !running && this.commands.some((c) => paging(c) || c === this.anchor);
         if (this.secret) {
             return html`
                 <div class="cell current stdin">
@@ -630,7 +637,7 @@ export class ConsoleElement extends LitElement {
         }
         const dir = this.dir && (this.dir.split("/").at(-1) || "/");
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"} ${pinned ? "pinned" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${!running && this.promptStuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
                 <div class="body">${running ? this.running?.output.promptEl : nothing}${this.prompt.dom}</div>
