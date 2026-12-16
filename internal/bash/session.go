@@ -64,7 +64,8 @@ const (
 	// reading changed State: "open" (Output with Stream "pager" follows),
 	// "paused" (read as far as wanted; PagerMore reads on), "end" (read to
 	// the end) or "closed" (PagerClose, or another command ran, before the
-	// end). Lines counts the lines read.
+	// end). Lines counts the lines read. PagerSearch is answered with
+	// "found" (Lines is the matching line) or "notfound".
 	Pager
 )
 
@@ -595,10 +596,17 @@ func (s *Session) acceptPagers() {
 }
 
 func (s *Session) readPager(id int, stream *pager.Stream) {
-	eof, lines := stream.Run(
-		func(data []byte) { s.emit(Event{Kind: Output, ID: id, Stream: "pager", Data: string(data)}) },
-		func(lines int) { s.emit(Event{Kind: Pager, ID: id, State: "paused", Lines: lines}) },
-	)
+	eof, lines := stream.Run(pager.Handler{
+		Out:    func(data []byte) { s.emit(Event{Kind: Output, ID: id, Stream: "pager", Data: string(data)}) },
+		Paused: func(lines int) { s.emit(Event{Kind: Pager, ID: id, State: "paused", Lines: lines}) },
+		Found: func(line int, found bool) {
+			if found {
+				s.emit(Event{Kind: Pager, ID: id, State: "found", Lines: line})
+			} else {
+				s.emit(Event{Kind: Pager, ID: id, State: "notfound"})
+			}
+		},
+	})
 	s.mu.Lock()
 	if s.pagers[id] == stream {
 		delete(s.pagers, id)
@@ -617,6 +625,22 @@ func (s *Session) PagerMore(id, lines int) {
 	defer s.mu.Unlock()
 	if p := s.pagers[id]; p != nil && lines > 0 {
 		p.More(lines)
+	}
+}
+
+// searchLimit is how many lines a search looks through before giving up, so
+// one search sends at most this much more output to the client.
+const searchLimit = 200_000
+
+// PagerSearch reads command id's paged output on until a line contains
+// query (see pager.Matcher), then a screen more. A Pager event with State
+// "found" (Lines is the line) or "notfound" (not in the next searchLimit
+// lines, or before the end) answers it.
+func (s *Session) PagerSearch(id int, query string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.pagers[id]; p != nil && query != "" {
+		p.Search(query, searchLimit, s.rows)
 	}
 }
 

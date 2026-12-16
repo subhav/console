@@ -136,3 +136,23 @@ func (h *harness) seen(match func(Event) bool) bool {
 	}
 	return false
 }
+
+func TestPagerSearch(t *testing.T) {
+	h := startPaged(t)
+	if err := h.s.Run(1, `{ seq 1000; echo needle; seq 100000; } | sh -c "$PAGER"`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(pagerState(1, "paused"))
+	h.s.PagerSearch(1, "needle")
+	if e := h.until(pagerState(1, "found")); e.Lines != 1001 {
+		t.Errorf("found at line %d, want 1001", e.Lines)
+	}
+	// Then a screen more (10 rows), and it waits again.
+	if e := h.until(pagerState(1, "paused")); e.Lines != 1011 {
+		t.Errorf("paused after %d lines, want 1011", e.Lines)
+	}
+	h.s.PagerSearch(1, "absent")
+	h.until(pagerState(1, "notfound"))
+	h.s.PagerClose(1)
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+}

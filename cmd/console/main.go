@@ -208,6 +208,8 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			switch req.Action {
 			case "more":
 				sess.PagerMore(req.ID, req.Lines)
+			case "search":
+				sess.PagerSearch(req.ID, req.Query)
 			case "close":
 				sess.PagerClose(req.ID)
 			default:

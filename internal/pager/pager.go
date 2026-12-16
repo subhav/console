@@ -15,9 +15,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
+
+	"github.com/raggedy/console/internal/vt"
 )
 
 // EnvSocket names the environment variable holding the server's socket path.
@@ -141,8 +145,16 @@ type Stream struct {
 	f      *os.File
 	mu     sync.Mutex
 	cond   *sync.Cond
-	want   int // lines still wanted
+	want   int     // lines still wanted
+	search *search // a search reading on until a line matches
 	closed bool
+}
+
+type search struct {
+	match func(line string) bool
+	limit int // lines to look through, at most
+	after int // lines to read after the match, so it's seen in context
+	read  int
 }
 
 func newStream(f *os.File, lines int) *Stream {
@@ -155,6 +167,16 @@ func newStream(f *os.File, lines int) *Stream {
 func (s *Stream) More(lines int) {
 	s.mu.Lock()
 	s.want += lines
+	s.mu.Unlock()
+	s.cond.Broadcast()
+}
+
+// Search reads on, as less's "/" does, until a line matches query (see
+// Matcher) or it has looked through limit lines, then reads after lines
+// more. It replaces a search in progress.
+func (s *Stream) Search(query string, limit, after int) {
+	s.mu.Lock()
+	s.search = &search{match: Matcher(query), limit: limit, after: after}
 	s.mu.Unlock()
 	s.cond.Broadcast()
 }
@@ -173,51 +195,174 @@ func (s *Stream) Close() {
 	s.f.Close()
 }
 
+// idle reports whether there's nothing to read for. s.mu is held.
+func (s *Stream) idle() bool {
+	return s.want <= 0 && s.search == nil && !s.closed
+}
+
+// endSearch clears sr if it's still the search in progress. If found, the
+// lines it reads after the match are what's wanted next.
+func (s *Stream) endSearch(sr *search, found bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.search != sr {
+		return
+	}
+	s.search = nil
+	if found {
+		s.want = sr.after
+	}
+}
+
 // maxLine is how many bytes without a newline count as a line, so output
-// with no newlines can't be read without limit.
-const maxLine = 1024
+// with no newlines can't be read without limit. A search looks at lines up
+// to maxSearchLine bytes long.
+const (
+	maxLine       = 1024
+	maxSearchLine = 1 << 20
+)
+
+// Handler receives what a Stream reads.
+type Handler struct {
+	Out func(data []byte)
+	// Paused: it has read all the lines wanted, and waits for More or
+	// Search.
+	Paused func(lines int)
+	// Found: a search ended, with a match at line line (counting from 1), or
+	// none within its limit or before the end.
+	Found func(line int, found bool)
+}
 
 // Run reads until the end of the output or Close, passing what it reads to
-// out. Whenever it has read all the lines wanted it calls paused and waits
-// for More. It returns whether it reached the end, and how many lines it
-// read.
-func (s *Stream) Run(out func([]byte), paused func(lines int)) (eof bool, lines int) {
+// h. It returns whether it reached the end, and how many lines it read.
+func (s *Stream) Run(h Handler) (eof bool, lines int) {
 	defer s.Close()
 	buf := make([]byte, 32<<10)
-	var rest []byte // read but not yet wanted
+	var rest []byte // read but not yet passed on
+	out := func(b []byte) {
+		if len(b) > 0 {
+			h.Out(b)
+			_, n := cut(b, len(b))
+			lines += n
+		}
+	}
 	for {
 		s.mu.Lock()
-		if s.want <= 0 && !s.closed {
+		if s.idle() {
 			s.mu.Unlock()
-			paused(lines)
+			h.Paused(lines)
 			s.mu.Lock()
-			for s.want <= 0 && !s.closed {
+			for s.idle() {
 				s.cond.Wait()
 			}
 		}
-		closed, want := s.closed, s.want
+		closed, want, sr := s.closed, s.want, s.search
 		s.mu.Unlock()
 		if closed {
 			return false, lines
 		}
-		if len(rest) == 0 {
-			n, err := s.f.Read(buf)
-			if n == 0 {
-				s.mu.Lock()
-				closed = s.closed
-				s.mu.Unlock()
-				return err != nil && !closed, lines
+
+		// A search looks at whole lines, so it reads on until it has one.
+		if len(rest) == 0 || (sr != nil && bytes.IndexByte(rest, '\n') < 0 && len(rest) < maxSearchLine) {
+			n, _ := s.f.Read(buf)
+			if n > 0 {
+				rest = append(rest, buf[:n]...)
+				continue
 			}
-			rest = append([]byte(nil), buf[:n]...)
+			s.mu.Lock()
+			closed = s.closed
+			s.mu.Unlock()
+			if closed {
+				return false, lines
+			}
+			// The end (or a read error): what's left is the last line.
+			if sr != nil {
+				found := len(rest) > 0 && sr.match(plain(rest))
+				out(rest)
+				s.endSearch(sr, found)
+				if found {
+					h.Found(lines, true)
+				} else {
+					h.Found(0, false)
+				}
+			} else {
+				out(rest)
+			}
+			return true, lines
 		}
+
+		if sr != nil {
+			i, found := 0, false
+			for !found && sr.read < sr.limit {
+				k := bytes.IndexByte(rest[i:], '\n')
+				if k < 0 {
+					if len(rest)-i < maxSearchLine {
+						break
+					}
+					k = len(rest) - i - 1
+				}
+				found = sr.match(plain(rest[i : i+k]))
+				i += k + 1
+				sr.read++
+			}
+			out(rest[:i])
+			rest = rest[i:]
+			switch {
+			case found:
+				s.endSearch(sr, true)
+				h.Found(lines, true)
+			case sr.read >= sr.limit:
+				s.endSearch(sr, false)
+				h.Found(0, false)
+			}
+			continue
+		}
+
 		piece, n := cut(rest, want)
 		rest = rest[len(piece):]
-		out(piece)
+		h.Out(piece)
 		lines += n
 		s.mu.Lock()
 		s.want -= n
 		s.mu.Unlock()
 	}
+}
+
+// Matcher returns whether a line contains query, ignoring case unless query
+// has a capital letter. (The client matches the same way.)
+func Matcher(query string) func(line string) bool {
+	if strings.ToLower(query) != query {
+		return func(line string) bool { return strings.Contains(line, query) }
+	}
+	return func(line string) bool { return strings.Contains(strings.ToLower(line), query) }
+}
+
+// plain is a line's text as shown: without escape sequences, and with
+// backspace overstrikes (man's bold and underline) applied.
+func plain(b []byte) string {
+	var sc vt.Scanner
+	out := make([]byte, 0, len(b))
+	for _, c := range b {
+		if sc.Step(c) {
+			continue
+		}
+		if _, pending := sc.Pending(); pending {
+			continue
+		}
+		switch {
+		case c == '\b':
+			if len(out) > 0 {
+				_, size := utf8.DecodeLastRune(out)
+				out = out[:len(out)-size]
+			}
+		case c == '\t':
+			out = append(out, c)
+		case c < 0x20 || c == 0x7f:
+		default:
+			out = append(out, c)
+		}
+	}
+	return string(out)
 }
 
 // cut returns the start of b holding at most want lines, and how many lines

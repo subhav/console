@@ -32,23 +32,39 @@ func TestCut(t *testing.T) {
 
 // run starts s.Run, collecting output, and reports pauses on a channel.
 func run(s *Stream) (*strings.Builder, *sync.Mutex, chan int, chan [2]int) {
+	out, mu, paused, _, done := runSearch(s)
+	return out, mu, paused, done
+}
+
+// runSearch is run, also reporting searches' ends: the line found, or 0.
+func runSearch(s *Stream) (*strings.Builder, *sync.Mutex, chan int, chan int, chan [2]int) {
 	var out strings.Builder
 	var mu sync.Mutex
 	paused := make(chan int, 10)
+	found := make(chan int, 10)
 	done := make(chan [2]int, 1)
 	go func() {
-		eof, lines := s.Run(func(b []byte) {
-			mu.Lock()
-			out.Write(b)
-			mu.Unlock()
-		}, func(lines int) { paused <- lines })
+		eof, lines := s.Run(Handler{
+			Out: func(b []byte) {
+				mu.Lock()
+				out.Write(b)
+				mu.Unlock()
+			},
+			Paused: func(lines int) { paused <- lines },
+			Found: func(line int, ok bool) {
+				if !ok {
+					line = 0
+				}
+				found <- line
+			},
+		})
 		e := 0
 		if eof {
 			e = 1
 		}
 		done <- [2]int{e, lines}
 	}()
-	return &out, &mu, paused, done
+	return &out, &mu, paused, found, done
 }
 
 func lines(n int) string {
@@ -151,6 +167,69 @@ func TestHandoff(t *testing.T) {
 		out, _, _, done := run(s)
 		if d := <-done; d != [2]int{1, 1} || out.String() != "hello\n" {
 			t.Errorf("Run = %v, %q", d, out.String())
+		}
+	}
+}
+
+func TestSearchReadsOnToTheMatch(t *testing.T) {
+	r, w, _ := os.Pipe()
+	// Coloured, as git's is: the match must ignore the escapes.
+	go func() {
+		w.WriteString(lines(500) + "\x1b[33mcommit\x1b[m Needle here\n" + lines(5000))
+		w.Close()
+	}()
+	s := newStream(r, 10)
+	out, mu, paused, found, _ := runSearch(s)
+	<-paused
+	s.Search("needle", 100000, 3)
+	if line := <-found; line != 501 {
+		t.Fatalf("found at line %d, want 501", line)
+	}
+	if got := <-paused; got != 504 {
+		t.Errorf("paused after %d lines, want the match and 3 more: 504", got)
+	}
+	mu.Lock()
+	if !strings.HasSuffix(out.String(), "Needle here\n1\n2\n3\n") {
+		t.Errorf("output ends %q", out.String()[out.Len()-40:])
+	}
+	mu.Unlock()
+
+	// Case matters once the query has a capital.
+	s.Search("NEEDLE", 100, 0)
+	if line := <-found; line != 0 {
+		t.Errorf("found %q at line %d", "NEEDLE", line)
+	}
+	if got := <-paused; got != 604 {
+		t.Errorf("paused after %d lines, want the 100 searched: 604", got)
+	}
+	s.Close()
+}
+
+func TestSearchToTheEnd(t *testing.T) {
+	r, w, _ := os.Pipe()
+	go func() { w.WriteString(lines(50) + "last line, no newline"); w.Close() }()
+	s := newStream(r, 5)
+	_, _, paused, found, done := runSearch(s)
+	<-paused
+	s.Search("no newline", 1000, 10)
+	if line := <-found; line != 50 {
+		t.Errorf("found at line %d, want the partial line after line 50", line)
+	}
+	if d := <-done; d[0] != 1 {
+		t.Errorf("Run = %v, want the end", d)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		"\x1b[1;31mred\x1b[0m text":            "red text",
+		"N\bNA\bAM\bME\bE":                     "NAME",
+		"_\bu_\bl":                             "ul",
+		"a\tb\r":                               "a\tb",
+		"\x1b]8;;http://x\x07link\x1b]8;;\x07": "link",
+	} {
+		if got := plain([]byte(in)); got != want {
+			t.Errorf("plain(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

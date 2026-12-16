@@ -15,6 +15,7 @@ html, body { margin: 0; height: 100%; }
 body { font: 13px/1.45 var(--ui); color: #1b1b1b; background: #fff; }
 
 rag-console {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -146,3 +147,23 @@ rag-console .cells { position: relative; }
 /* Command output (output.js) */
 .cell .block.complete { content-visibility: auto; }
 .cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; }
+
+/* Find (Ctrl-F), over the top right of the output. */
+.find {
+  position: absolute; top: 6px; right: 14px; z-index: 3;
+  display: flex; align-items: center; gap: 4px; padding: 4px 6px;
+  background: #fff; border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px var(--ui);
+  & input {
+    width: 200px; padding: 2px 6px; font: 12px var(--mono);
+    border: 1px solid var(--border); border-radius: 3px; outline: none;
+    &:focus { border-color: var(--accent); }
+  }
+  & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  & .icon {
+    padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: #555; cursor: pointer; font: inherit;
+    &:hover { background: #eaeaea; }
+  }
+}
+::highlight(find) { background-color: #fde68a; }
+::highlight(find-current) { background-color: #f59e0b; color: #000; }

@@ -50,7 +50,9 @@ class Chunk {
      */
     constructor(stream, isShell, rows) {
         this.stream = stream;
-        this.renderer = new Renderer(rows);
+        // Paged output comes through a pipe, not the terminal, so nothing
+        // goes back to change a finished line.
+        this.renderer = new Renderer(stream === "pager" ? 1 : rows);
 
         this.el = document.createElement("div");
         this.el.className = `cell ${stream}${isShell ? " shell" : ""}`;

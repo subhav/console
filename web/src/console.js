@@ -8,6 +8,10 @@ import {LitElement, html, nothing} from "lit";
 import {Connection} from "./connection.js";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
+import {findIn, MAX_MATCHES} from "./find.js";
+
+/** What find skips: the prompt, controls, and notes that aren't output. */
+const FIND_SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, .collapsed, [hidden]";
 
 /**
  * A command and its output. Mutable: output arrives in many small pieces,
@@ -57,6 +61,25 @@ function paging(c) {
 
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
+
+/**
+ * Where a match is on screen. Inside a block content-visibility skips, the
+ * block's place stands in.
+ * @param {import("./find.js").Match} m
+ */
+function matchRect(m) {
+    try {
+        const range = document.createRange();
+        range.setStart(m.range.startContainer, m.range.startOffset);
+        range.setEnd(m.range.endContainer, m.range.endOffset);
+        const r = range.getBoundingClientRect();
+        if (r.height) return r;
+    } catch {
+        // The output changed under it.
+    }
+    const el = m.range.startContainer.parentElement;
+    return (el?.closest(".block") ?? el ?? document.body).getBoundingClientRect();
+}
 
 /** @param {number} ms */
 function formatDuration(ms) {
@@ -112,6 +135,25 @@ export class ConsoleElement extends LitElement {
         this.scrolledTo = -1;
         /** Whether the shell's prompt is held at the bottom, scrolled up past. */
         this.promptStuck = false;
+        /** Counts changes to the output, so find knows when its matches are stale. */
+        this.outputVersion = 0;
+        this.renderedCommands = 0;
+        /** The find bar (Ctrl-F). */
+        this.search = {
+            open: false,
+            query: "",
+            /** @type {import("./find.js").Match[]} */
+            matches: [],
+            current: -1,
+            /** outputVersion when matches were found */
+            version: -1,
+            /** @type {number | null} the command whose pager is searching on */
+            waiting: null,
+            /** @type {Command | null} the command whose pager last found nothing */
+            notFound: null,
+            wrapped: false,
+            timer: 0,
+        };
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -181,7 +223,11 @@ export class ConsoleElement extends LitElement {
 
     /** @param {boolean} isShell */
     newOutput(isShell) {
-        return new OutputView({isShell, rows: this.lastRows || 24, onRender: () => this.follow()});
+        return new OutputView({isShell, rows: this.lastRows || 24, onRender: () => {
+            this.outputVersion++;
+            this.follow();
+            this.findLater();
+        }});
     }
 
     /**
@@ -314,6 +360,12 @@ export class ConsoleElement extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        this.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
+                e.preventDefault();
+                this.openFind();
+            }
+        });
         this.conn.addEventListener("open", () => {
             this.connected = true;
             this.sendSize();
@@ -490,6 +542,10 @@ export class ConsoleElement extends LitElement {
             case "pager": {
                 const c = this.find(u.id);
                 if (!c) return;
+                if (u.state === "found" || u.state === "notfound") {
+                    this.findAnswered(c, u.state === "found");
+                    return;
+                }
                 // Keep the command at the top of the view while it pages,
                 // unless the user had scrolled away.
                 if (u.state === "open" && this.following) this.anchor = c;
@@ -644,8 +700,207 @@ export class ConsoleElement extends LitElement {
             </div>`;
     }
 
+    /** Opens the find bar, with the selected text if there's a short one. */
+    openFind() {
+        const s = this.search;
+        const selected = window.getSelection()?.toString() ?? "";
+        if (selected && !selected.includes("\n") && selected.length < 200) {
+            s.query = selected;
+            s.version = -1;
+        }
+        s.open = true;
+        this.requestUpdate();
+        this.updateComplete.then(() => {
+            const input = /** @type {HTMLInputElement | null} */ (this.querySelector(".find input"));
+            input?.focus();
+            input?.select();
+            if (s.version !== this.outputVersion) this.refreshFind(true);
+        });
+    }
+
+    closeFind() {
+        const s = this.search;
+        s.open = false;
+        s.matches = [];
+        s.current = -1;
+        s.version = -1;
+        this.highlightMatches();
+        this.requestUpdate();
+        this.prompt.focus();
+    }
+
+    /** @param {Event} e */
+    findInput(e) {
+        const s = this.search;
+        s.query = /** @type {HTMLInputElement} */ (e.target).value;
+        s.notFound = null;
+        clearTimeout(s.timer);
+        s.timer = setTimeout(() => this.refreshFind(true), 120);
+    }
+
+    /** @param {KeyboardEvent} e */
+    findKey(e) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            clearTimeout(this.search.timer);
+            this.findStep(e.shiftKey ? -1 : 1);
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            this.closeFind();
+        }
+    }
+
+    /**
+     * Finds the query again. With jump, the current match becomes the first
+     * one from the top of the view down, and is scrolled to; otherwise it
+     * stays the same match as before, as output changes around it.
+     * @param {boolean} jump
+     */
+    refreshFind(jump) {
+        const s = this.search;
+        const cells = /** @type {HTMLElement | null} */ (this.querySelector(".cells"));
+        if (!cells) return;
+        const before = s.matches[s.current]?.offset ?? -1;
+        s.matches = s.query ? findIn(cells, s.query, FIND_SKIP) : [];
+        s.version = this.outputVersion;
+        s.wrapped = false;
+        if (jump) {
+            const top = cells.getBoundingClientRect().top;
+            const i = s.matches.findIndex((m) => matchRect(m).bottom > top);
+            this.goToMatch(i >= 0 ? i : s.matches.length - 1);
+        } else {
+            const i = s.matches.findIndex((m) => m.offset >= before);
+            s.current = before < 0 ? -1 : i >= 0 ? i : s.matches.length - 1;
+            this.highlightMatches();
+            this.requestUpdate();
+        }
+    }
+
+    /** While find is open, keeps its matches up to date as output arrives. */
+    findLater() {
+        const s = this.search;
+        if (!s.open || s.timer) return;
+        s.timer = setTimeout(() => {
+            s.timer = 0;
+            if (s.open && s.version !== this.outputVersion && s.waiting === null) this.refreshFind(false);
+        }, 200);
+    }
+
+    /**
+     * Enter and Shift-Enter in the find bar. Past the last match, a command's
+     * paged output that hasn't all been read is searched on by the server,
+     * as less's "/" would; otherwise find wraps around.
+     * @param {number} by 1 or -1
+     */
+    findStep(by) {
+        const s = this.search;
+        if (!s.query || s.waiting !== null) return;
+        if (s.version !== this.outputVersion) this.refreshFind(false);
+        const n = s.matches.length;
+        s.wrapped = false;
+        if (by > 0 && s.current >= n - 1) {
+            const c = this.commands.findLast(paging);
+            if (c?.pager && s.notFound !== c) {
+                s.waiting = c.id;
+                c.pager.state = "reading";
+                this.conn.send({type: "pager", id: c.id, action: "search", query: s.query});
+                this.requestUpdate();
+                return;
+            }
+            s.wrapped = n > 0;
+            this.goToMatch(n ? 0 : -1);
+        } else if (by < 0 && s.current <= 0) {
+            s.wrapped = n > 0;
+            this.goToMatch(n - 1);
+        } else {
+            this.goToMatch(s.current + by);
+        }
+    }
+
+    /**
+     * The server's answer to a search of c's paged output.
+     * @param {Command} c
+     * @param {boolean} found
+     */
+    findAnswered(c, found) {
+        const s = this.search;
+        if (s.waiting !== c.id) return;
+        s.waiting = null;
+        if (!found) {
+            s.notFound = c;
+            this.requestUpdate();
+            return;
+        }
+        // What it read on the way is in; the match is the first after the
+        // last one known.
+        c.output.flush();
+        const last = s.matches.at(-1)?.offset ?? -1;
+        this.refreshFind(false);
+        const i = s.matches.findIndex((m) => m.offset > last);
+        this.goToMatch(i >= 0 ? i : s.matches.length - 1);
+    }
+
+    /** @param {number} i */
+    goToMatch(i) {
+        const s = this.search;
+        s.current = i;
+        this.highlightMatches();
+        this.requestUpdate();
+        const m = s.matches[i];
+        const cells = /** @type {HTMLElement | null} */ (this.querySelector(".cells"));
+        if (!m || !cells) return;
+        // A block skipped by content-visibility has no layout inside until
+        // it's on screen: bring it there, then place the match itself.
+        const el = m.range.startContainer.parentElement;
+        (el?.closest(".block") ?? el)?.scrollIntoView({block: "center"});
+        requestAnimationFrame(() => {
+            const r = matchRect(m);
+            if (r.height) cells.scrollTop += r.top - cells.getBoundingClientRect().top - cells.clientHeight / 3;
+        });
+    }
+
+    /** Highlights the matches, if the browser can (the CSS Custom Highlight API). */
+    highlightMatches() {
+        if (!("highlights" in CSS)) return;
+        const s = this.search;
+        CSS.highlights.delete("find");
+        CSS.highlights.delete("find-current");
+        if (!s.open || !s.matches.length) return;
+        CSS.highlights.set("find", new Highlight(...s.matches.map((m) => m.range)));
+        const current = s.matches[s.current];
+        if (current) CSS.highlights.set("find-current", new Highlight(current.range));
+    }
+
+    renderFind() {
+        const s = this.search;
+        if (!s.open) return nothing;
+        const n = s.matches.length;
+        let status = "";
+        if (s.waiting !== null) status = "Searching…";
+        else if (s.query && n === 0 && !s.notFound) {
+            status = this.commands.some(paging) ? "None read yet; Enter searches on" : "No matches";
+        }
+        else if (n) status = `${s.current + 1} of ${n.toLocaleString()}${n >= MAX_MATCHES ? "+" : ""}`;
+        let note = "";
+        if (s.notFound) {
+            note = paging(s.notFound) ? "Not in the next 200,000 lines; Enter searches on" : "No more matches";
+        } else if (s.wrapped) {
+            note = "Wrapped";
+        }
+        return html`
+            <div class="find" role="search">
+                <input type="text" placeholder="Find in output" aria-label="Find in output" spellcheck="false"
+                    .value=${s.query} @input=${this.findInput} @keydown=${this.findKey}>
+                <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>
+                <button class="icon" title="Previous match (Shift+Enter)" aria-label="Previous match" @click=${() => this.findStep(-1)}>↑</button>
+                <button class="icon" title="Next match (Enter)" aria-label="Next match" @click=${() => this.findStep(1)}>↓</button>
+                <button class="icon" title="Close (Escape)" aria-label="Close find" @click=${this.closeFind}>✕</button>
+            </div>`;
+    }
+
     render() {
         return html`
+            ${this.renderFind()}
             <div class="cells" @click=${this.clickCells}>
                 ${this.commands.map((c) => this.renderCommand(c))}
                 ${this.renderPrompt()}
@@ -662,6 +917,12 @@ export class ConsoleElement extends LitElement {
 
     /** @param {import("lit").PropertyValues} changed */
     updated(changed) {
+        // A command added is new text to find in. (Output counts itself.)
+        if (this.commands.length !== this.renderedCommands) {
+            this.renderedCommands = this.commands.length;
+            this.outputVersion++;
+            this.findLater();
+        }
         // While a command reads lines, its prompt ("Name: ") goes in front of
         // the input. Programs in raw mode echo typing themselves.
         const running = this.running;

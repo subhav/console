@@ -13,8 +13,9 @@ type Request struct {
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
 	Rows    uint16 `json:"rows,omitempty"`
-	Action  string `json:"action,omitempty"` // pager: "more" | "close"
+	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"
 	Lines   int    `json:"lines,omitempty"`
+	Query   string `json:"query,omitempty"`
 }
 
 // Update is a server → client message. Type selects which fields are used.

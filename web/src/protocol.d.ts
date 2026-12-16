@@ -33,7 +33,12 @@ export type Request =
    * would.
    */
   | {type: "pager"; id: number; action: "more"; lines: number}
-  | {type: "pager"; id: number; action: "close"};
+  | {type: "pager"; id: number; action: "close"}
+  /**
+   * Read on until a line contains query (ignoring case unless it has a
+   * capital), then a screen more: answered by "found" or "notfound".
+   */
+  | {type: "pager"; id: number; action: "search"; query: string};
 
 /** Server → client */
 export type Update =
@@ -70,6 +75,13 @@ export type Update =
    * the end, by "close" or by the next command. lines counts what was read.
    */
   | {type: "pager"; id: number; state: "open" | "paused" | "end" | "closed"; lines: number}
+  /**
+   * The answer to a search: "found" (lines is the matching line's number,
+   * and the output up to it and a screen more has been sent) or "notfound"
+   * (not in the next 200,000 lines, or before the end).
+   */
+  | {type: "pager"; id: number; state: "found"; lines: number}
+  | {type: "pager"; id: number; state: "notfound"; lines?: number}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
