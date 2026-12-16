@@ -40,7 +40,8 @@ rag-console {
   &.input > .gutter { color: #555; }
   &.stderr { background: var(--err-bg); color: var(--err-fg); }
   &.info { color: var(--muted); font-style: italic; }
-  &.current { border-bottom: 0; }
+  /* Output is dense, like a terminal's; the rows you type in get room. */
+  &.current { border-bottom: 0; padding: 5px 0; }
   &.current > .gutter { color: var(--accent); }
   &.current .cm-editor { outline: none; }
   /* CodeMirror's base theme sets font-family: monospace and line-height: 1.4
@@ -61,7 +62,7 @@ rag-console {
 .command:hover, .command:hover > .cell.input { background: #fafafa; }
 /* The input stays at the top while its output scrolls past; console.js
    marks it stuck then. */
-.command > .cell.input { position: sticky; top: 0; z-index: 1; background: #fff; }
+.command > .cell.input { position: sticky; top: 0; z-index: 1; background: #fff; padding: 2px 0; }
 /* Pinned, it floats over the output scrolling under it: a line, and a soft
    shadow cast onto the output. Likewise the prompt below. */
 .command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
