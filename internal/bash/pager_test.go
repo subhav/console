@@ -153,6 +153,13 @@ func TestPagerSearch(t *testing.T) {
 	}
 	h.s.PagerSearch(1, "absent")
 	h.until(pagerState(1, "notfound"))
+	// Searching read to the end, so the command may have exited already.
+	exited := func(e Event) bool { return e.Kind == Exit && e.ID == 1 }
+	for _, e := range h.log {
+		if exited(e) {
+			return
+		}
+	}
 	h.s.PagerClose(1)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	h.until(exited)
 }
