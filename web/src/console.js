@@ -11,6 +11,8 @@ import {OutputView} from "./output.js";
 import {findIn, MAX_MATCHES} from "./find.js";
 
 /** What find skips: the prompt, controls, and notes that aren't output. */
+/** How long a command runs before it shows as running. */
+const SLOW_MS = 200;
 const FIND_SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, [hidden]";
 
 /**
@@ -46,6 +48,8 @@ class Command {
          *     reading, if it went to the pager
          */
         this.pager = null;
+        /** Running long enough to show as running (see SLOW_MS). */
+        this.slow = false;
     }
 }
 
@@ -139,6 +143,8 @@ export class ConsoleElement extends LitElement {
         /** Counts changes to the output, so find knows when its matches are stale. */
         this.outputVersion = 0;
         this.renderedCommands = 0;
+        /** Until the running command shows as running; see willUpdate. */
+        this.slowTimer = 0;
         /** The find bar (Ctrl-F). */
         this.search = {
             open: false,
@@ -754,7 +760,7 @@ export class ConsoleElement extends LitElement {
         const hasOutput = c.output.foldable.length > 0;
         // A tree item: only the selected one takes the focus (by script), so
         // clicking into output to select text doesn't select its command.
-        return html`<div class="command ${c.done ? "" : "running"} ${selected ? "selected" : ""}" data-id=${c.id}
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${selected ? "selected" : ""}" data-id=${c.id}
                 role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
@@ -786,7 +792,8 @@ export class ConsoleElement extends LitElement {
             return html`<div class="cell info"><span class="gutter"></span><div class="body">Shell exited${
                 this.closed ? ` (${this.closed})` : ""}.</div></div>`;
         }
-        const running = Boolean(this.running);
+        // Input to a command, until it's run a while, looks like the prompt.
+        const running = Boolean(this.running?.slow);
         if (this.secret) {
             return html`
                 <div class="cell current stdin">
@@ -804,7 +811,7 @@ export class ConsoleElement extends LitElement {
             <div class="cell current ${running ? "stdin" : "idle"} ${!running && this.promptStuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
-                <div class="body">${running ? this.running?.output.promptEl : nothing}${this.prompt.dom}</div>
+                <div class="body">${this.running ? this.running.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
 
@@ -1026,6 +1033,20 @@ export class ConsoleElement extends LitElement {
                     : nothing}</span>
                 <span>${this.connected ? `Connected · ${this.dir}` : "Disconnected"}</span>
             </div>`;
+    }
+
+    /**
+     * A command shows as running (input cell for it, stop button) only once
+     * it's run SLOW_MS: most finish sooner, and would flash.
+     */
+    willUpdate() {
+        const c = this.running;
+        if (!c || c.slow || this.slowTimer) return;
+        this.slowTimer = setTimeout(() => {
+            this.slowTimer = 0;
+            c.slow = true;
+            this.requestUpdate();
+        }, Math.max(0, c.startedAt + SLOW_MS - Date.now()));
     }
 
     /** @param {import("lit").PropertyValues} changed */
