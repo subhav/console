@@ -186,6 +186,16 @@ class Chunk {
         block.classList.add("complete");
     }
 
+    /**
+     * The text it shows, collapsed or not, with a line saying where lines
+     * were dropped.
+     */
+    text() {
+        const note = this.omitted ? `${this.note.textContent}\n` : "";
+        const live = this.live.textContent ?? "";
+        return `${this.head.textContent}${note}${this.tail.textContent}${live}${live ? "\n" : ""}`;
+    }
+
     /** @param {number} n */
     omit(n) {
         if (n <= 0) return;
@@ -228,6 +238,12 @@ export class OutputView {
         this.promptEl = document.createElement("span");
         this.promptEl.className = "prompt-text";
         this.inline = false;
+    }
+
+    /** All of its text, as shown, in order. */
+    text() {
+        this.flush();
+        return this.chunks.filter((c) => !c.el.hidden).map((c) => c.text()).join("");
     }
 
     /** Chunks that show something, which can be folded. */

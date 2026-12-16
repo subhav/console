@@ -317,6 +317,14 @@ export class ConsoleElement extends LitElement {
         this.follow();
     }
 
+    /**
+     * Copies a command and its output, as a transcript.
+     * @param {Command} c
+     */
+    copy(c) {
+        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n");
+    }
+
     /** Commands proper, without the shell's output between them. */
     get commandList() {
         return this.commands.filter((c) => c.inputView);
@@ -420,15 +428,28 @@ export class ConsoleElement extends LitElement {
             case "Escape":
                 this.unselect(true);
                 break;
+            case "c":
+            case "C":
+                // Ctrl-C (Cmd-C): copy, unless there's text selected to copy.
+                if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return this.typed(e);
+                if (!getSelection()?.isCollapsed) return;
+                this.copy(c);
+                break;
             default:
-                if (plain && e.key.length === 1) {
-                    // Typing: back to the prompt, with what was typed.
-                    this.unselect(false);
-                    this.prompt.dispatch(this.prompt.state.replaceSelection(e.key));
-                    break;
-                }
-                return;
+                return this.typed(e);
         }
+        e.preventDefault();
+    }
+
+    /**
+     * Typing while a command is selected: back to the prompt, with what was
+     * typed.
+     * @param {KeyboardEvent} e
+     */
+    typed(e) {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+        this.unselect(false);
+        this.prompt.dispatch(this.prompt.state.replaceSelection(e.key));
         e.preventDefault();
     }
 
@@ -589,8 +610,8 @@ export class ConsoleElement extends LitElement {
             ${c.endedAt === undefined ? nothing
                 : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
             ${time}
-            <button class="icon" title="Copy command" aria-label="Copy command"
-                @click=${() => navigator.clipboard.writeText(c.input)}>${copyIcon}</button>
+            <button class="icon" title="Copy command and output" aria-label="Copy command and output"
+                @click=${() => this.copy(c)}>${copyIcon}</button>
         </span>`;
     }
 
