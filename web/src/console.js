@@ -110,8 +110,6 @@ export class ConsoleElement extends LitElement {
         this.anchor = null;
         /** Where follow() last scrolled the view, to tell the user's scrolling apart. */
         this.scrolledTo = -1;
-        /** @type {string | null} a command to run once the paged one quits */
-        this.queued = null;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -123,19 +121,19 @@ export class ConsoleElement extends LitElement {
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
             onInterrupt: () => {
-                // Like q in less. Its program may have finished already,
-                // leaving the rest in the pipe.
-                const paged = this.commands.find(paging);
-                if (paged) {
-                    this.conn.send({type: "pager", id: paged.id, action: "close"});
+                if (this.running) {
+                    this.conn.send({type: "interrupt"});
                     return true;
                 }
-                if (!this.running) return false;
-                this.conn.send({type: "interrupt"});
+                // A finished command's output still paging: close it, like
+                // q in less.
+                const paged = this.commands.find(paging);
+                if (!paged) return false;
+                this.conn.send({type: "pager", id: paged.id, action: "close"});
                 return true;
             },
             onEOF: () => {
-                if (!this.running || this.paged) return false;
+                if (!this.running) return false;
                 this.conn.send({type: "input", data: "\x04"});
                 return true;
             },
@@ -150,9 +148,9 @@ export class ConsoleElement extends LitElement {
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
-            history: () => (this.running && !this.paged ? [] : this.history),
+            history: () => (this.running ? [] : this.history),
             complete: (before) => {
-                if (!this.connected || this.paged || (this.running && this.mode.canonical)) return Promise.resolve(null);
+                if (!this.connected || (this.running && this.mode.canonical)) return Promise.resolve(null);
                 const id = this.nextRequest++;
                 this.conn.send({type: "complete", id, command: before});
                 return new Promise((resolve) => this.completing.set(id, resolve));
@@ -174,18 +172,9 @@ export class ConsoleElement extends LitElement {
         return this.commands.find((c) => !c.done);
     }
 
-    /**
-     * The running command, if it's waiting on its pager: the prompt is the
-     * shell's then, and running a command quits the pager first.
-     */
-    get paged() {
-        const c = this.running;
-        return c && paging(c) ? c : null;
-    }
-
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
-        return Boolean(this.running) && !this.paged && !this.mode.echo && this.mode.canonical;
+        return Boolean(this.running) && !this.mode.echo && this.mode.canonical;
     }
 
     /** @param {boolean} isShell */
@@ -331,7 +320,10 @@ export class ConsoleElement extends LitElement {
         this.resizeObserver.observe(cells);
         cells.addEventListener("scroll", () => {
             // The user scrolled: let go of a paged command.
-            if (Math.abs(cells.scrollTop - this.scrolledTo) > 1) this.anchor = null;
+            if (this.anchor && Math.abs(cells.scrollTop - this.scrolledTo) > 1) {
+                this.anchor = null;
+                this.requestUpdate();
+            }
             // Paged output isn't followed: it would read on without end.
             this.following = !this.commands.some(paging)
                 && cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
@@ -363,14 +355,6 @@ export class ConsoleElement extends LitElement {
      */
     submit(text) {
         if (this.closed !== null) return;
-        const paged = this.paged;
-        if (paged) {
-            // Quit the pager, which ends its program, then run this.
-            if (text.trim() === "") return;
-            this.queued = text;
-            this.conn.send({type: "pager", id: paged.id, action: "close"});
-            return;
-        }
         if (this.running) {
             this.conn.send({type: "input", data: text + "\n"});
             return;
@@ -561,11 +545,6 @@ export class ConsoleElement extends LitElement {
         c.job = null;
         c.output.flush();
         this.requestUpdate();
-        if (this.queued !== null && !this.running) {
-            const text = this.queued;
-            this.queued = null;
-            this.submit(text);
-        }
     }
 
     /**
@@ -632,10 +611,11 @@ export class ConsoleElement extends LitElement {
             return html`<div class="cell info"><span class="gutter"></span><div class="body">Shell exited${
                 this.closed ? ` (${this.closed})` : ""}.</div></div>`;
         }
-        // While a command waits on its pager, the prompt is the shell's, and
-        // stays in view at the bottom.
-        const running = Boolean(this.running) && !this.paged;
-        const pinned = this.commands.some(paging);
+        const running = Boolean(this.running);
+        // The shell is free but the view is on a finished command's paged
+        // output: keep the prompt in view at the bottom. (While a command
+        // runs, the prompt is its input, wherever it is.)
+        const pinned = !running && this.commands.some((c) => paging(c) || c === this.anchor);
         if (this.secret) {
             return html`
                 <div class="cell current stdin">
@@ -678,7 +658,7 @@ export class ConsoleElement extends LitElement {
         // While a command reads lines, its prompt ("Name: ") goes in front of
         // the input. Programs in raw mode echo typing themselves.
         const running = this.running;
-        for (const c of this.commands) c.output.setInlinePrompt(c === running && !this.paged && this.mode.canonical);
+        for (const c of this.commands) c.output.setInlinePrompt(c === running && this.mode.canonical);
         // Tick the running command's duration.
         if (running && !this.ticker) {
             this.ticker = setInterval(() => this.requestUpdate(), 1000);
