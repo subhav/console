@@ -11,7 +11,7 @@ import {OutputView} from "./output.js";
 import {findIn, MAX_MATCHES} from "./find.js";
 
 /** What find skips: the prompt, controls, and notes that aren't output. */
-const FIND_SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, .collapsed, [hidden]";
+const FIND_SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, [hidden]";
 
 /**
  * A command and its output. Mutable: output arrives in many small pieces,
@@ -77,8 +77,9 @@ function matchRect(m) {
     } catch {
         // The output changed under it.
     }
+    // In collapsed output, the chip stands for it.
     const el = m.range.startContainer.parentElement;
-    return (el?.closest(".block") ?? el ?? document.body).getBoundingClientRect();
+    return (el?.closest(".cell.collapsed") ?? el?.closest(".block") ?? el ?? document.body).getBoundingClientRect();
 }
 
 /** @param {number} ms */
@@ -959,6 +960,8 @@ export class ConsoleElement extends LitElement {
         // A block skipped by content-visibility has no layout inside until
         // it's on screen: bring it there, then place the match itself.
         const el = m.range.startContainer.parentElement;
+        // Collapsed output still has its matches: landing on one unfolds it.
+        el?.closest(".cell.collapsed")?.querySelector(":scope > .expand")?.dispatchEvent(new MouseEvent("click"));
         (el?.closest(".block") ?? el)?.scrollIntoView({block: "center"});
         requestAnimationFrame(() => {
             const r = matchRect(m);
