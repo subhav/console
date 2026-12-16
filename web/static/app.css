@@ -112,9 +112,10 @@ rag-console {
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }
-.cell.current > .body { display: flex; align-items: baseline; }
-.cell.current > .body > .cm-editor, .cell .secret-input { flex: 1; min-width: 0; }
-.cell .prompt-text { white-space: pre; flex: none; }
+.cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
+/* A long prompt wraps, and the input goes on below it if there's no room. */
+.cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
+.cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
 
