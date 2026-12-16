@@ -47,8 +47,9 @@ class Chunk {
      * @param {Stream} stream
      * @param {boolean} isShell output of the shell itself, not a command
      * @param {number} rows
+     * @param {() => void} onFold called when the user folds or unfolds it
      */
-    constructor(stream, isShell, rows) {
+    constructor(stream, isShell, rows, onFold) {
         this.stream = stream;
         // Paged output comes through a pipe, not the terminal, so nothing
         // goes back to change a finished line.
@@ -74,11 +75,17 @@ class Chunk {
             // unfolds it.
             this.el.classList.add("foldable");
             gutter.title = "Collapse output";
-            gutter.addEventListener("click", () => this.setCollapsed(true));
+            gutter.addEventListener("click", () => {
+                this.setCollapsed(true);
+                onFold();
+            });
             this.expand = document.createElement("button");
             this.expand.className = "expand";
             this.expand.textContent = "…";
-            this.expand.addEventListener("click", () => this.setCollapsed(false));
+            this.expand.addEventListener("click", () => {
+                this.setCollapsed(false);
+                onFold();
+            });
             this.el.append(this.expand);
         }
 
@@ -194,11 +201,13 @@ export class OutputView {
      * @param {boolean} [opts.isShell] output of the shell, between commands
      * @param {number} [opts.rows] terminal height: how many lines programs can redraw
      * @param {() => void} [opts.onRender] called after the DOM changes
+     * @param {() => void} [opts.onFold] called when the user folds or unfolds a chunk
      */
-    constructor({isShell = false, rows = 24, onRender = () => {}} = {}) {
+    constructor({isShell = false, rows = 24, onRender = () => {}, onFold = () => {}} = {}) {
         this.isShell = isShell;
         this.rows = rows;
         this.onRender = onRender;
+        this.onFold = onFold;
         this.el = document.createElement("div");
         this.el.className = "output";
         /** @type {Chunk[]} */
@@ -221,11 +230,25 @@ export class OutputView {
         this.inline = false;
     }
 
-    /** Collapses every visible chunk, or expands them all if all are collapsed. */
+    /** Chunks that show something, which can be folded. */
+    get foldable() {
+        return this.chunks.filter((c) => !c.el.hidden && c.expand);
+    }
+
+    /** Whether there's output, all of it collapsed. */
+    get collapsed() {
+        const shown = this.foldable;
+        return shown.length > 0 && shown.every((c) => c.el.classList.contains("collapsed"));
+    }
+
+    /** @param {boolean} collapsed */
+    setCollapsed(collapsed) {
+        for (const c of this.foldable) c.setCollapsed(collapsed);
+    }
+
+    /** Collapses all of it, or expands it all if it's all collapsed. */
     toggleCollapsed() {
-        const shown = this.chunks.filter((c) => !c.el.hidden);
-        const collapse = shown.some((c) => !c.el.classList.contains("collapsed"));
-        for (const c of shown) c.setCollapsed(collapse);
+        this.setCollapsed(!this.collapsed);
     }
 
     /**
@@ -258,7 +281,7 @@ export class OutputView {
                 chunk.inline = false;
                 this.dirty.add(chunk);
             }
-            chunk = new Chunk(stream, this.isShell, this.rows);
+            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold());
             chunk.inline = this.inline;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);

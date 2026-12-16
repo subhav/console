@@ -68,6 +68,7 @@ rag-console {
 .command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
 /* The command Ctrl-Up and Ctrl-Down moved to. */
 .command.selected, .command.selected > .cell.input { background: #edf4fc; }
+.command:focus { outline: none; } /* the highlight shows it */
 
 /* Foldable output (output.js): hovering the gutter draws a line along the
    output; clicking it collapses the output to a chip. */

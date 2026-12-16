@@ -223,7 +223,7 @@ export class ConsoleElement extends LitElement {
 
     /** @param {boolean} isShell */
     newOutput(isShell) {
-        return new OutputView({isShell, rows: this.lastRows || 24, onRender: () => {
+        return new OutputView({isShell, rows: this.lastRows || 24, onFold: () => this.requestUpdate(), onRender: () => {
             this.outputVersion++;
             this.follow();
             this.findLater();
@@ -299,31 +299,131 @@ export class ConsoleElement extends LitElement {
         this.follow();
     }
 
+    /** Commands proper, without the shell's output between them. */
+    get commandList() {
+        return this.commands.filter((c) => c.inputView);
+    }
+
     /**
-     * Ctrl-Up and Ctrl-Down: selects the command before or after the
-     * selected one (from the prompt, the last command) and scrolls it to the
-     * top. Past the last command, back to the prompt.
+     * Ctrl-Up and Ctrl-Down, and Up and Down while a command is selected:
+     * selects the command before or after the selected one (from the prompt,
+     * the last command). Past the last command, back to the prompt.
      * @param {number} by -1 or 1
      */
     navigate(by) {
-        const commands = this.commands.filter((c) => c.inputView);
+        const commands = this.commandList;
         const i = this.selected ? commands.indexOf(this.selected) : commands.length;
-        const next = Math.max(0, i + by);
-        this.selected = commands[next] ?? null;
+        const next = commands[Math.max(0, i + by)];
+        if (next) this.select(next);
+        else this.unselect(true);
+    }
+
+    /**
+     * Selects a command: it takes the keyboard focus, for commandKey, and is
+     * scrolled to the top of the view.
+     * @param {Command} c
+     */
+    select(c) {
+        // Focus first: a re-render removing the old command's tabindex while
+        // it has the focus would blur it, and blurring unselects.
+        const el = this.commandEl(c);
+        if (!el) return;
+        el.tabIndex = -1;
+        el.focus({preventScroll: true});
+        this.selected = c;
         this.anchor = null;
+        this.following = false;
         this.requestUpdate();
-        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
-        if (!this.selected) {
+        this.scrollToCommand(el, true);
+    }
+
+    /**
+     * Back to the prompt, and with follow, to the end of the output.
+     * @param {boolean} follow
+     */
+    unselect(follow) {
+        this.selected = null;
+        this.requestUpdate();
+        this.prompt.focus();
+        if (follow) {
             this.following = true;
+            this.anchor = null;
             this.follow();
-            return;
         }
-        this.updateComplete.then(() => {
-            const el = this.selected && this.commandEl(this.selected);
-            if (!el) return;
-            cells.scrollTop = el.offsetTop;
-            this.following = false;
-        });
+    }
+
+    /**
+     * Scrolls a command's top into view: to the top of the view if always,
+     * otherwise only if it's above it.
+     * @param {HTMLElement} el
+     * @param {boolean} always
+     */
+    scrollToCommand(el, always) {
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        if (always || el.offsetTop < cells.scrollTop) cells.scrollTop = el.offsetTop;
+    }
+
+    /**
+     * Keys while a command is selected. Typing goes back to the prompt.
+     * @param {KeyboardEvent} e
+     */
+    commandKey(e) {
+        const c = this.selected;
+        const el = c && this.commandEl(c);
+        if (!c || !el || e.target !== el) return;
+        const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+        /** @param {boolean} collapsed */
+        const fold = (collapsed) => {
+            for (const target of e.shiftKey ? this.commandList : [c]) target.output.setCollapsed(collapsed);
+            this.requestUpdate();
+            this.scrollToCommand(el, e.shiftKey);
+        };
+        switch (e.key) {
+            case "ArrowUp":
+            case "ArrowDown":
+                if (e.altKey || e.metaKey || e.shiftKey) return;
+                this.navigate(e.key === "ArrowUp" ? -1 : 1);
+                break;
+            case "Home":
+            case "End": {
+                const commands = this.commandList;
+                this.select(/** @type {Command} */ (e.key === "Home" ? commands[0] : commands.at(-1)));
+                break;
+            }
+            case "ArrowLeft":
+            case "ArrowRight":
+                if (!plain) return;
+                fold(e.key === "ArrowLeft");
+                break;
+            case " ":
+                if (!plain || e.shiftKey) return;
+                fold(!c.output.collapsed);
+                break;
+            case "Escape":
+                this.unselect(true);
+                break;
+            default:
+                if (plain && e.key.length === 1) {
+                    // Typing: back to the prompt, with what was typed.
+                    this.unselect(false);
+                    this.prompt.dispatch(this.prompt.state.replaceSelection(e.key));
+                    break;
+                }
+                return;
+        }
+        e.preventDefault();
+    }
+
+    /**
+     * Leaving the selected command (clicking elsewhere, Tab) unselects it.
+     * @param {FocusEvent} e
+     */
+    commandBlur(e) {
+        const to = /** @type {Element | null} */ (e.relatedTarget);
+        if (this.selected && !to?.closest(".command")) {
+            this.selected = null;
+            this.requestUpdate();
+        }
     }
 
     /** Marks the input of the command scrolled partly out of view as stuck. */
@@ -643,12 +743,19 @@ export class ConsoleElement extends LitElement {
         // The double-click also selected a word; that's not what it was for.
         getSelection()?.removeAllRanges();
         c.output.toggleCollapsed();
+        this.requestUpdate();
     }
 
     /** @param {Command} c */
     renderCommand(c) {
         if (!c.inputView) return c.output.el; // the shell's own output
-        return html`<div class="command ${c.done ? "" : "running"} ${c === this.selected ? "selected" : ""}" data-id=${c.id}>
+        const selected = c === this.selected;
+        const hasOutput = c.output.foldable.length > 0;
+        // A tree item: only the selected one takes the focus (by script), so
+        // clicking into output to select text doesn't select its command.
+        return html`<div class="command ${c.done ? "" : "running"} ${selected ? "selected" : ""}" data-id=${c.id}
+                role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
+                aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">›</span>
                 <div class="body">${c.inputView}</div>
@@ -902,7 +1009,10 @@ export class ConsoleElement extends LitElement {
         return html`
             ${this.renderFind()}
             <div class="cells" @click=${this.clickCells}>
-                ${this.commands.map((c) => this.renderCommand(c))}
+                <div class="commands" role="tree" aria-label="Commands"
+                    @keydown=${this.commandKey} @focusout=${this.commandBlur}>
+                    ${this.commands.map((c) => this.renderCommand(c))}
+                </div>
                 ${this.renderPrompt()}
                 <div class="spacer" aria-hidden="true"></div>
                 <span class="measure" aria-hidden="true">0000000000</span>
