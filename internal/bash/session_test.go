@@ -25,10 +25,14 @@ func start(t *testing.T) *harness {
 // startIn starts a session with home as $HOME and the working directory.
 func startIn(t *testing.T, home string) *harness {
 	t.Helper()
-	s, err := Start(Options{
-		Dir: home,
-		Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")},
-	})
+	return startWith(t, Options{Dir: home})
+}
+
+// startWith starts a session with opts, and opts.Dir as $HOME.
+func startWith(t *testing.T, opts Options) *harness {
+	t.Helper()
+	opts.Env = []string{"HOME=" + opts.Dir, "PATH=" + os.Getenv("PATH")}
+	s, err := Start(opts)
 	if err != nil {
 		t.Fatal(err)
 	}

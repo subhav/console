@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
 )
 
@@ -58,6 +60,12 @@ const (
 	// of the command line they replace, as typed; each Completion says what
 	// to put in its place.
 	Completions
+	// Pager: command ID's output went to the pager (Options.Pager), and its
+	// reading changed State: "open" (Output with Stream "pager" follows),
+	// "paused" (read as far as wanted; PagerMore reads on), "end" (read to
+	// the end) or "closed" (PagerClose, or another command ran, before the
+	// end). Lines counts the lines read.
+	Pager
 )
 
 // Completion is one candidate for the word being completed.
@@ -70,7 +78,7 @@ type Completion struct {
 type Event struct {
 	Kind      EventKind
 	ID        int
-	Stream    string // "stdout" or "stderr"
+	Stream    string // "stdout", "stderr" or "pager"
 	Data      string
 	Code      int
 	Dir       string
@@ -82,6 +90,8 @@ type Event struct {
 	Entries   []string
 	Word      string
 	Items     []Completion
+	State     string
+	Lines     int
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -111,6 +121,10 @@ type Session struct {
 	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
 	inputrc   string     // file given to programs as $INPUTRC
 
+	pagerLn *pager.Listener       // nil without Options.Pager
+	pagers  map[int]*pager.Stream // open pager streams, by command ID
+	rows    int
+
 	readers sync.WaitGroup
 	stop    chan struct{}
 }
@@ -130,6 +144,10 @@ type Options struct {
 	Env  []string // environment; defaults to os.Environ()
 	Cols uint16
 	Rows uint16
+	// Pager is a shell command to set as $PAGER and $GIT_PAGER, one that runs
+	// pager.Main. Paged output then comes as Output with Stream "pager", read
+	// as far as PagerMore asks. Without it, $PAGER is cat.
+	Pager string
 }
 
 // Start launches bash. Read events from Events until a Closed event.
@@ -165,8 +183,28 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
+	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", pager.EnvSocket)
+	var pagerLn *pager.Listener
+	if opts.Pager != "" {
+		if pagerLn, err = pager.Listen(); err != nil {
+			os.Remove(inputrc.Name())
+			return nil, err
+		}
+		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager, pager.EnvSocket+"="+pagerLn.Path())
+	} else {
+		// Pagers take over the screen; print straight into the output.
+		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
+	}
+	cleanup := func() {
+		os.Remove(inputrc.Name())
+		if pagerLn != nil {
+			pagerLn.Close()
+		}
+	}
+
 	ptmx, tty, err := pty.Open()
 	if err != nil {
+		cleanup()
 		return nil, err
 	}
 	if err := pty.Setsize(ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}); err != nil {
@@ -187,15 +225,11 @@ func Start(opts Options) (*Session, error) {
 	// (as for a login shell) so it controls their stdin and the prompts.
 	cmd := exec.Command(opts.Bash, "--noediting", "--rcfile", "/dev/fd/5", "-i")
 	cmd.Dir = opts.Dir
-	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PROMPT_COMMAND", "INPUTRC"),
+	cmd.Env = append(env,
 		// Advertise a capable terminal and degrade gracefully, rather than
 		// TERM=dumb, which turns off colour in most programs.
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
-		// Pagers take over the screen; until full-screen programs get a real
-		// terminal emulator, print straight into the output instead.
-		"PAGER=cat",
-		"GIT_PAGER=cat",
 		"RAGGEDY_NONCE="+nonce,
 		"INPUTRC="+inputrc.Name(),
 	)
@@ -211,7 +245,7 @@ func Start(opts Options) (*Session, error) {
 	}
 	if err != nil {
 		ptmx.Close()
-		os.Remove(inputrc.Name())
+		cleanup()
 		return nil, err
 	}
 	// The script is smaller than the pipe buffer, so this doesn't block.
@@ -233,6 +267,9 @@ func Start(opts Options) (*Session, error) {
 		pending: make(map[int]*pending),
 		words:   make(map[int]word),
 		inputrc: inputrc.Name(),
+		pagerLn: pagerLn,
+		pagers:  make(map[int]*pager.Stream),
+		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
 	}
 
@@ -241,6 +278,9 @@ func Start(opts Options) (*Session, error) {
 	go s.readStream(errR, "stderr", nonce)
 	go s.readControl(respR)
 	go s.poll()
+	if pagerLn != nil {
+		go s.acceptPagers()
+	}
 	go s.wait()
 	return s, nil
 }
@@ -273,6 +313,9 @@ func (s *Session) Run(id int, command string) error {
 	if s.running != 0 {
 		return ErrBusy
 	}
+	// What earlier commands left unread in their pagers goes, as when the
+	// next command quits less.
+	s.closePagers()
 	// The command runs as one brace group, so bash parses all of it before
 	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
 	// "{" shares the first line so error messages give the right line number.
@@ -515,7 +558,83 @@ func (s *Session) Resize(cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
 		return errors.New("invalid size")
 	}
+	s.mu.Lock()
+	s.rows = int(rows)
+	s.mu.Unlock()
 	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
+}
+
+// acceptPagers takes the pipes of pagers that commands start. Output paged
+// outside a command (none is running) is left to the pager, which prints it.
+func (s *Session) acceptPagers() {
+	for {
+		h, err := s.pagerLn.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil {
+			continue
+		}
+		s.mu.Lock()
+		id := s.running
+		if id == 0 || s.closed {
+			s.mu.Unlock()
+			h.Decline()
+			continue
+		}
+		// A few screens at first: short output reads to the end at once.
+		stream := h.Accept(3 * s.rows)
+		if old := s.pagers[id]; old != nil {
+			old.Close()
+		}
+		s.pagers[id] = stream
+		s.mu.Unlock()
+		s.emit(Event{Kind: Pager, ID: id, State: "open"})
+		go s.readPager(id, stream)
+	}
+}
+
+func (s *Session) readPager(id int, stream *pager.Stream) {
+	eof, lines := stream.Run(
+		func(data []byte) { s.emit(Event{Kind: Output, ID: id, Stream: "pager", Data: string(data)}) },
+		func(lines int) { s.emit(Event{Kind: Pager, ID: id, State: "paused", Lines: lines}) },
+	)
+	s.mu.Lock()
+	if s.pagers[id] == stream {
+		delete(s.pagers, id)
+	}
+	s.mu.Unlock()
+	state := "closed"
+	if eof {
+		state = "end"
+	}
+	s.emit(Event{Kind: Pager, ID: id, State: state, Lines: lines})
+}
+
+// PagerMore reads lines more lines of command id's paged output.
+func (s *Session) PagerMore(id, lines int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.pagers[id]; p != nil && lines > 0 {
+		p.More(lines)
+	}
+}
+
+// PagerClose stops reading command id's paged output, which ends the program
+// writing it as quitting less would.
+func (s *Session) PagerClose(id int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.pagers[id]; p != nil {
+		p.Close()
+	}
+}
+
+// closePagers closes every pager stream. s.mu is held.
+func (s *Session) closePagers() {
+	for _, p := range s.pagers {
+		p.Close()
+	}
 }
 
 // Close hangs up the pty, which makes bash pass SIGHUP to its jobs and exit,
@@ -721,7 +840,11 @@ func (s *Session) wait() {
 	}
 	s.mu.Lock()
 	s.closed = true
+	s.closePagers()
 	s.mu.Unlock()
+	if s.pagerLn != nil {
+		s.pagerLn.Close()
+	}
 	// Deliver remaining output, but jobs bash left running may hold the pty
 	// or stderr pipe open, so don't wait on them forever.
 	done := make(chan struct{})

@@ -37,7 +37,22 @@ class Command {
         this.startedAt = Date.now();
         /** @type {number | undefined} */
         this.endedAt = undefined;
+        /**
+         * @type {{state: PagerState, lines: number} | null} its output's
+         *     reading, if it went to the pager
+         */
+        this.pager = null;
     }
+}
+
+/**
+ * @typedef {"open" | "paused" | "reading" | "end" | "closed"} PagerState
+ *     the server's states, and "reading": asked for more, not yet paused
+ */
+
+/** @param {Command} c whether its pager may still read more */
+function paging(c) {
+    return c.pager !== null && ["open", "paused", "reading"].includes(c.pager.state);
 }
 
 /** The least room kept below the prompt, as a fraction of the view's height. */
@@ -88,6 +103,15 @@ export class ConsoleElement extends LitElement {
         this.clearedAt = null;
         /** @type {Command | null} the command Ctrl-Up and Ctrl-Down moved to */
         this.selected = null;
+        /**
+         * @type {Command | null} a paged command kept at the top of the view
+         *     while its output grows, until the user scrolls
+         */
+        this.anchor = null;
+        /** Where follow() last scrolled the view, to tell the user's scrolling apart. */
+        this.scrolledTo = -1;
+        /** @type {string | null} a command to run once the paged one quits */
+        this.queued = null;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -99,12 +123,19 @@ export class ConsoleElement extends LitElement {
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
             onInterrupt: () => {
+                // Like q in less. Its program may have finished already,
+                // leaving the rest in the pipe.
+                const paged = this.commands.find(paging);
+                if (paged) {
+                    this.conn.send({type: "pager", id: paged.id, action: "close"});
+                    return true;
+                }
                 if (!this.running) return false;
                 this.conn.send({type: "interrupt"});
                 return true;
             },
             onEOF: () => {
-                if (!this.running) return false;
+                if (!this.running || this.paged) return false;
                 this.conn.send({type: "input", data: "\x04"});
                 return true;
             },
@@ -119,9 +150,9 @@ export class ConsoleElement extends LitElement {
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
-            history: () => (this.running ? [] : this.history),
+            history: () => (this.running && !this.paged ? [] : this.history),
             complete: (before) => {
-                if (!this.connected || (this.running && this.mode.canonical)) return Promise.resolve(null);
+                if (!this.connected || this.paged || (this.running && this.mode.canonical)) return Promise.resolve(null);
                 const id = this.nextRequest++;
                 this.conn.send({type: "complete", id, command: before});
                 return new Promise((resolve) => this.completing.set(id, resolve));
@@ -143,9 +174,18 @@ export class ConsoleElement extends LitElement {
         return this.commands.find((c) => !c.done);
     }
 
+    /**
+     * The running command, if it's waiting on its pager: the prompt is the
+     * shell's then, and running a command quits the pager first.
+     */
+    get paged() {
+        const c = this.running;
+        return c && paging(c) ? c : null;
+    }
+
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
-        return Boolean(this.running) && !this.mode.echo && this.mode.canonical;
+        return Boolean(this.running) && !this.paged && !this.mode.echo && this.mode.canonical;
     }
 
     /** @param {boolean} isShell */
@@ -171,7 +211,41 @@ export class ConsoleElement extends LitElement {
             if (height === reserve) this.clearedAt = null; // filled: back to following
         }
         spacer.style.height = `${height}px`;
-        if (this.following) cells.scrollTop = cells.scrollHeight;
+        if (this.anchor) {
+            const el = this.commandEl(this.anchor);
+            if (el) this.scrollCells(el.offsetTop); // or as far as there is
+        } else if (this.following) {
+            this.scrollCells(cells.scrollHeight);
+        }
+    }
+
+    /** @param {number} top */
+    scrollCells(top) {
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        cells.scrollTop = top;
+        this.scrolledTo = cells.scrollTop;
+    }
+
+    /** @param {Command} c */
+    commandEl(c) {
+        return /** @type {HTMLElement | null} */ (this.querySelector(`.command[data-id="${c.id}"]`));
+    }
+
+    /**
+     * Paged output is read as the view nears its end: within two screens,
+     * three more screens are read.
+     */
+    readAhead() {
+        const c = this.commands.find((c) => c.pager?.state === "paused");
+        const el = c && this.commandEl(c);
+        const cells = /** @type {HTMLElement | null} */ (this.querySelector(".cells"));
+        if (!c?.pager || !el || !cells) return;
+        // Measure what has been read, not what the next frame would show.
+        c.output.flush();
+        const below = el.offsetTop + el.offsetHeight - (cells.scrollTop + cells.clientHeight);
+        if (below > 2 * cells.clientHeight) return;
+        c.pager.state = "reading";
+        this.conn.send({type: "pager", id: c.id, action: "more", lines: 3 * (this.lastRows || 24)});
     }
 
     /**
@@ -183,6 +257,7 @@ export class ConsoleElement extends LitElement {
         if (!(top instanceof HTMLElement)) return;
         this.clearedAt = top.offsetTop;
         this.following = true;
+        this.anchor = null;
         this.follow();
     }
 
@@ -197,6 +272,7 @@ export class ConsoleElement extends LitElement {
         const i = this.selected ? commands.indexOf(this.selected) : commands.length;
         const next = Math.max(0, i + by);
         this.selected = commands[next] ?? null;
+        this.anchor = null;
         this.requestUpdate();
         const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
         if (!this.selected) {
@@ -205,7 +281,7 @@ export class ConsoleElement extends LitElement {
             return;
         }
         this.updateComplete.then(() => {
-            const el = /** @type {HTMLElement | null} */ (this.querySelectorAll(".command")[this.commands.indexOf(/** @type {Command} */ (this.selected))]);
+            const el = this.selected && this.commandEl(this.selected);
             if (!el) return;
             cells.scrollTop = el.offsetTop;
             this.following = false;
@@ -254,8 +330,13 @@ export class ConsoleElement extends LitElement {
         const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
         this.resizeObserver.observe(cells);
         cells.addEventListener("scroll", () => {
-            this.following = cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+            // The user scrolled: let go of a paged command.
+            if (Math.abs(cells.scrollTop - this.scrolledTo) > 1) this.anchor = null;
+            // Paged output isn't followed: it would read on without end.
+            this.following = !this.commands.some(paging)
+                && cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
             this.markStuck();
+            this.readAhead();
         });
     }
 
@@ -282,6 +363,14 @@ export class ConsoleElement extends LitElement {
      */
     submit(text) {
         if (this.closed !== null) return;
+        const paged = this.paged;
+        if (paged) {
+            // Quit the pager, which ends its program, then run this.
+            if (text.trim() === "") return;
+            this.queued = text;
+            this.conn.send({type: "pager", id: paged.id, action: "close"});
+            return;
+        }
         if (this.running) {
             this.conn.send({type: "input", data: text + "\n"});
             return;
@@ -292,6 +381,9 @@ export class ConsoleElement extends LitElement {
         this.commands.push(new Command(id, text, this.newOutput(false)));
         this.following = true;
         this.selected = null;
+        this.anchor = null;
+        // The server closes earlier pagers before running this.
+        for (const c of this.commands) if (c.pager && paging(c)) c.pager.state = "closed";
         this.requestUpdate();
         this.conn.send({type: "run", id, command: text});
     }
@@ -400,6 +492,21 @@ export class ConsoleElement extends LitElement {
                 this.finish(u.id, u.code);
                 this.setDir(u.dir);
                 return;
+            case "pager": {
+                const c = this.find(u.id);
+                if (!c) return;
+                // Keep the command at the top of the view while it pages,
+                // unless the user had scrolled away.
+                if (u.state === "open" && this.following) this.anchor = c;
+                c.pager = {state: u.state, lines: u.lines};
+                this.following = false;
+                this.requestUpdate();
+                this.updateComplete.then(() => {
+                    this.follow();
+                    this.readAhead();
+                });
+                return;
+            }
             case "screen":
                 this.find(u.id)?.output.setFullScreen(u.alternate);
                 return;
@@ -454,6 +561,11 @@ export class ConsoleElement extends LitElement {
         c.job = null;
         c.output.flush();
         this.requestUpdate();
+        if (this.queued !== null && !this.running) {
+            const text = this.queued;
+            this.queued = null;
+            this.submit(text);
+        }
     }
 
     /**
@@ -490,13 +602,14 @@ export class ConsoleElement extends LitElement {
     /** @param {Command} c */
     renderCommand(c) {
         if (!c.inputView) return c.output.el; // the shell's own output
-        return html`<div class="command ${c.done ? "" : "running"} ${c === this.selected ? "selected" : ""}">
+        return html`<div class="command ${c.done ? "" : "running"} ${c === this.selected ? "selected" : ""}" data-id=${c.id}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">›</span>
                 <div class="body">${c.inputView}</div>
                 ${this.renderMarkers(c)}
             </div>
             ${c.output.el}
+            ${this.renderPagerNote(c)}
             ${c.done && c.exitCode !== undefined && c.exitCode !== 0
                 ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
                     c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`
@@ -504,12 +617,25 @@ export class ConsoleElement extends LitElement {
         </div>`;
     }
 
+    /** @param {Command} c */
+    renderPagerNote(c) {
+        const state = c.pager?.state;
+        let note = "";
+        if (state === "paused" || state === "reading") note = "More below…";
+        else if (state === "closed") note = `Stopped reading after ${c.pager?.lines.toLocaleString()} lines`;
+        else return nothing;
+        return html`<div class="cell info"><span class="gutter"></span><div class="body">${note}</div></div>`;
+    }
+
     renderPrompt() {
         if (this.closed !== null) {
             return html`<div class="cell info"><span class="gutter"></span><div class="body">Shell exited${
                 this.closed ? ` (${this.closed})` : ""}.</div></div>`;
         }
-        const running = Boolean(this.running);
+        // While a command waits on its pager, the prompt is the shell's, and
+        // stays in view at the bottom.
+        const running = Boolean(this.running) && !this.paged;
+        const pinned = this.commands.some(paging);
         if (this.secret) {
             return html`
                 <div class="cell current stdin">
@@ -524,10 +650,10 @@ export class ConsoleElement extends LitElement {
         }
         const dir = this.dir && (this.dir.split("/").at(-1) || "/");
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${pinned ? "pinned" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
-                <div class="body">${this.running?.output.promptEl}${this.prompt.dom}</div>
+                <div class="body">${running ? this.running?.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
 
@@ -552,7 +678,7 @@ export class ConsoleElement extends LitElement {
         // While a command reads lines, its prompt ("Name: ") goes in front of
         // the input. Programs in raw mode echo typing themselves.
         const running = this.running;
-        for (const c of this.commands) c.output.setInlinePrompt(c === running && this.mode.canonical);
+        for (const c of this.commands) c.output.setInlinePrompt(c === running && !this.paged && this.mode.canonical);
         // Tick the running command's duration.
         if (running && !this.ticker) {
             this.ticker = setInterval(() => this.requestUpdate(), 1000);

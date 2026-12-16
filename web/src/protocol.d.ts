@@ -26,7 +26,14 @@ export type Request =
    * waiting for a line in GNU readline. Always answered with "completions"
    * and the same id, with no items if there's nothing to ask.
    */
-  | {type: "complete"; id: number; command: string};
+  | {type: "complete"; id: number; command: string}
+  /**
+   * A command's paged output (see the "pager" update): read lines more
+   * lines, or close it, which ends the program writing it as quitting less
+   * would.
+   */
+  | {type: "pager"; id: number; action: "more"; lines: number}
+  | {type: "pager"; id: number; action: "close"};
 
 /** Server → client */
 export type Update =
@@ -55,11 +62,19 @@ export type Update =
   | {type: "history"; entries?: string[]}
   /** Completions replace word, the end of the text before the cursor. */
   | {type: "completions"; id: number; word?: string; items?: Completion[]}
+  /**
+   * The command's output went through $PAGER, and comes as output with
+   * stream "pager", read only as far as asked. "open": it started, and the
+   * first few screens follow. "paused": read as far as asked ("more" reads
+   * on); the program waits. "end": read to the end. "closed": closed before
+   * the end, by "close" or by the next command. lines counts what was read.
+   */
+  | {type: "pager"; id: number; state: "open" | "paused" | "end" | "closed"; lines: number}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
 
-export type Stream = "stdout" | "stderr";
+export type Stream = "stdout" | "stderr" | "pager";
 
 export interface Completion {
   /** As shown: a file's name without its directory, a command. */

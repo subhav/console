@@ -7,21 +7,23 @@ import "github.com/raggedy/console/internal/bash"
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "pager"
 	ID      int    `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
 	Rows    uint16 `json:"rows,omitempty"`
+	Action  string `json:"action,omitempty"` // pager: "more" | "close"
+	Lines   int    `json:"lines,omitempty"`
 }
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type      string            `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "closed" | "error"
+	Type      string            `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "pager" | "closed" | "error"
 	ID        *int              `json:"id,omitempty"`
 	Shell     string            `json:"shell,omitempty"`
 	Dir       string            `json:"dir,omitempty"`
-	Stream    string            `json:"stream,omitempty"` // "stdout" | "stderr"
+	Stream    string            `json:"stream,omitempty"` // "stdout" | "stderr" | "pager"
 	Data      string            `json:"data,omitempty"`
 	Code      *int              `json:"code,omitempty"`
 	Echo      *bool             `json:"echo,omitempty"`
@@ -32,6 +34,8 @@ type Update struct {
 	Entries   []string          `json:"entries,omitempty"`
 	Word      string            `json:"word,omitempty"`
 	Items     []bash.Completion `json:"items,omitempty"`
+	State     string            `json:"state,omitempty"`
+	Lines     *int              `json:"lines,omitempty"`
 	Message   string            `json:"message,omitempty"`
 }
 

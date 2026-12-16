@@ -33,6 +33,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/raggedy/console/internal/bash"
+	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/web"
 )
 
@@ -43,6 +44,10 @@ var (
 )
 
 func main() {
+	// Shells' programs run this binary as their $PAGER.
+	if len(os.Args) > 1 && os.Args[1] == "pager" {
+		os.Exit(pager.Main())
+	}
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 	unignoreSignalsForChildren()
@@ -138,7 +143,7 @@ func sessionHandler(token string) http.Handler {
 // TODO: sessions should outlive connections, so that reloading the page or
 // opening a second window reattaches instead of starting a new shell.
 func serveSession(ctx context.Context, conn *websocket.Conn) {
-	sess, err := bash.Start(bash.Options{Dir: *startDir})
+	sess, err := bash.Start(bash.Options{Dir: *startDir, Pager: pagerCommand()})
 	if err != nil {
 		log.Println("starting bash:", err)
 		conn.Close(websocket.StatusInternalError, "could not start bash")
@@ -199,6 +204,15 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			if err := sess.Complete(req.ID, req.Command); err != nil {
 				send(Update{Type: "completions", ID: ptr(req.ID), Items: []bash.Completion{}})
 			}
+		case "pager":
+			switch req.Action {
+			case "more":
+				sess.PagerMore(req.ID, req.Lines)
+			case "close":
+				sess.PagerClose(req.ID)
+			default:
+				send(Update{Type: "error", Message: "unknown pager action " + strconv.Quote(req.Action)})
+			}
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})
@@ -227,8 +241,21 @@ func toUpdate(e bash.Event) Update {
 		return Update{Type: "history", Entries: e.Entries}
 	case bash.Completions:
 		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
+	case bash.Pager:
+		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
 	case bash.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	}
 	return Update{Type: "error", Message: fmt.Sprintf("unknown event %d", e.Kind)}
+}
+
+// pagerCommand is the shell command that runs this binary as a pager, or ""
+// to page with cat if the binary can't be found.
+func pagerCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		log.Println("paging with cat:", err)
+		return ""
+	}
+	return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "' pager"
 }

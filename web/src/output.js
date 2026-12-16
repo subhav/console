@@ -80,6 +80,8 @@ class Chunk {
             this.el.append(this.expand);
         }
 
+        // Paged output is read only as far as wanted, so it all stays.
+        this.headLimit = stream === "pager" ? Infinity : HEAD_LINES;
         this.headLines = 0;
         this.tailLines = 0;
         this.omitted = 0;
@@ -111,7 +113,7 @@ class Chunk {
         const lines = this.renderer.takeFinal();
         let i = 0;
         // Fill the head first.
-        while (i < lines.length && this.headLines < HEAD_LINES) {
+        while (i < lines.length && this.headLines < this.headLimit) {
             this.addLine(lines[i++], this.head);
             this.headLines++;
         }
@@ -128,8 +130,6 @@ class Chunk {
             this.tailLines -= BLOCK_LINES;
             this.omit(BLOCK_LINES);
         }
-
-        if (this.block) this.sizeBlock(this.blockLines);
 
         const live = this.renderer.liveLines();
         this.prompt = this.inline && this.renderer.atPrompt() ? live.pop() ?? null : null;
@@ -148,9 +148,9 @@ class Chunk {
      */
     addLine(line, section) {
         if (!this.block || this.block.parentNode !== section || this.blockLines >= BLOCK_LINES) {
+            if (this.block) this.complete(this.block, this.blockLines);
             this.block = document.createElement("div");
             this.block.className = "block";
-            this.sizeBlock(BLOCK_LINES);
             section.appendChild(this.block);
             this.blockLines = 0;
         }
@@ -161,15 +161,20 @@ class Chunk {
     }
 
     /**
-     * Sets the size content-visibility assumes for the current block before
-     * it's first rendered; after that, "auto" makes the browser remember the
-     * real size. An estimate avoids forcing layout.
+     * Lets the browser skip rendering a block that's off screen, once no
+     * more lines go in it. (A block still filling keeps rendering: skipped,
+     * it would keep the size it had when last on screen, and the output would
+     * seem shorter than it is.) The size it's given until first rendered is
+     * an estimate, which avoids forcing layout; after that, "auto" makes the
+     * browser remember its real size.
+     * @param {HTMLElement} block
      * @param {number} lines
      */
-    sizeBlock(lines) {
+    complete(block, lines) {
         // Height only: contain-intrinsic-size with one length sets the width
         // too, and a block that wide would widen the whole column.
-        /** @type {HTMLElement} */ (this.block).style.containIntrinsicHeight = `auto ${lines * LINE_HEIGHT}px`;
+        block.style.containIntrinsicHeight = `auto ${lines * LINE_HEIGHT}px`;
+        block.classList.add("complete");
     }
 
     /** @param {number} n */
