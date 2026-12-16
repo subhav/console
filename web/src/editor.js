@@ -21,12 +21,13 @@ import {
  * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
  * @param {() => boolean} opts.onStop Ctrl-\ (in a terminal, SIGQUIT).
  * @param {() => void} opts.onClear Ctrl-L.
+ * @param {(by: number) => void} opts.onNavigate Ctrl-Up (-1) and Ctrl-Down (1).
  * @param {() => string[]} opts.history entries, oldest first
  * @param {(before: string) => Promise<Completions | null>} opts.complete
  *     completions for the text before the cursor, or null for none
  * @returns {EditorView}
  */
-export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, history: entries, complete}) {
+export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, onNavigate, history: entries, complete}) {
     const submitKeys = Prec.highest(keymap.of([
         {
             key: "Enter",
@@ -46,6 +47,8 @@ export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, his
         },
         {key: "Ctrl-\\", run: () => onStop()},
         {key: "Ctrl-l", run: () => (onClear(), true)},
+        {key: "Ctrl-ArrowUp", run: () => (onNavigate(-1), true)},
+        {key: "Ctrl-ArrowDown", run: () => (onNavigate(1), true)},
         {
             key: "Ctrl-d",
             run: (view) => view.state.doc.length === 0 && onEOF(),

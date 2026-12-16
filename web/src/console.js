@@ -86,6 +86,8 @@ export class ConsoleElement extends LitElement {
         this.following = true;
         /** @type {number | null} after Ctrl-L, where the view's top was put */
         this.clearedAt = null;
+        /** @type {Command | null} the command Ctrl-Up and Ctrl-Down moved to */
+        this.selected = null;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -113,6 +115,7 @@ export class ConsoleElement extends LitElement {
                 return true;
             },
             onClear: () => this.clear(),
+            onNavigate: (by) => this.navigate(by),
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
@@ -184,6 +187,43 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * Ctrl-Up and Ctrl-Down: selects the command before or after the
+     * selected one (from the prompt, the last command) and scrolls it to the
+     * top. Past the last command, back to the prompt.
+     * @param {number} by -1 or 1
+     */
+    navigate(by) {
+        const commands = this.commands.filter((c) => c.inputView);
+        const i = this.selected ? commands.indexOf(this.selected) : commands.length;
+        const next = Math.max(0, i + by);
+        this.selected = commands[next] ?? null;
+        this.requestUpdate();
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        if (!this.selected) {
+            this.following = true;
+            this.follow();
+            return;
+        }
+        this.updateComplete.then(() => {
+            const el = /** @type {HTMLElement | null} */ (this.querySelectorAll(".command")[this.commands.indexOf(/** @type {Command} */ (this.selected))]);
+            if (!el) return;
+            cells.scrollTop = el.offsetTop;
+            this.following = false;
+        });
+    }
+
+    /** Marks the input of the command scrolled partly out of view as stuck. */
+    markStuck() {
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        const top = cells.scrollTop;
+        for (const el of this.querySelectorAll(".command")) {
+            const command = /** @type {HTMLElement} */ (el);
+            const stuck = command.offsetTop < top && command.offsetTop + command.offsetHeight > top;
+            command.querySelector(":scope > .cell.input")?.classList.toggle("stuck", stuck);
+        }
+    }
+
+    /**
      * A click in the empty space below the prompt focuses it, unless it ends
      * a text selection.
      * @param {MouseEvent} e
@@ -215,6 +255,7 @@ export class ConsoleElement extends LitElement {
         this.resizeObserver.observe(cells);
         cells.addEventListener("scroll", () => {
             this.following = cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+            this.markStuck();
         });
     }
 
@@ -250,6 +291,7 @@ export class ConsoleElement extends LitElement {
         if (this.history.at(-1) !== text) this.history.push(text);
         this.commands.push(new Command(id, text, this.newOutput(false)));
         this.following = true;
+        this.selected = null;
         this.requestUpdate();
         this.conn.send({type: "run", id, command: text});
     }
@@ -314,6 +356,8 @@ export class ConsoleElement extends LitElement {
             this.conn.send({type: "interrupt"});
         } else if (e.key === "\\") {
             this.stop(c);
+        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            this.navigate(e.key === "ArrowUp" ? -1 : 1);
         } else {
             return;
         }
@@ -446,7 +490,7 @@ export class ConsoleElement extends LitElement {
     /** @param {Command} c */
     renderCommand(c) {
         if (!c.inputView) return c.output.el; // the shell's own output
-        return html`<div class="command ${c.done ? "" : "running"}">
+        return html`<div class="command ${c.done ? "" : "running"} ${c === this.selected ? "selected" : ""}">
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">›</span>
                 <div class="body">${c.inputView}</div>

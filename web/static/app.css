@@ -44,17 +44,23 @@ rag-console {
   &.current .cm-editor { outline: none; }
   /* CodeMirror's base theme sets font-family: monospace and line-height: 1.4
      on .cm-scroller; inherit the cell's font so the editor matches output. */
-  &.current .cm-editor .cm-scroller { font: inherit; }
-  &.current .cm-content { padding: 0; }
+  & .cm-editor .cm-scroller { font: inherit; }
+  /* No CodeMirror padding, so command text lines up with its output. */
+  & .cm-content, & .cm-line { padding: 0; }
 }
 
-.cell.input.sticky { position: sticky; top: 0; background: #fff; z-index: 1; }
 
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
 .command .cell { border-bottom: 0; }
-.command:hover, .command:hover .cell.input.sticky { background: #fafafa; }
+.command:hover, .command:hover > .cell.input { background: #fafafa; }
+/* The input stays at the top while its output scrolls past; console.js
+   marks it stuck then. */
+.command > .cell.input { position: sticky; top: 0; z-index: 1; background: #fff; }
+.command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border); }
+/* The command Ctrl-Up and Ctrl-Down moved to. */
+.command.selected > .cell.input > .gutter { color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
 
 /* Foldable output (output.js): hovering the gutter draws a line along the
    output; clicking it collapses the output to a chip. */
