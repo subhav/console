@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"strconv"
@@ -122,12 +121,20 @@ type Session struct {
 	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
 	inputrc   string     // file given to programs as $INPUTRC
 
-	pagerLn *pager.Listener       // nil without Options.Pager
-	pagers  map[int]*pager.Stream // open pager streams, by command ID
-	rows    int
+	pagerToken string                // "" without Options.Pager
+	pagers     map[int]*pager.Stream // open pager streams, by command ID
+	paging     *paging               // the pager whose output is coming in
+	rows       int
 
 	readers sync.WaitGroup
 	stop    chan struct{}
+}
+
+// paging is a pager (pager.Main) writing paged output to the terminal.
+type paging struct {
+	id     int // command
+	pid    int
+	stream *pager.Stream
 }
 
 // A command has finished once the control channel, the pty and the stderr
@@ -147,7 +154,8 @@ type Options struct {
 	Rows uint16
 	// Pager is a shell command to set as $PAGER and $GIT_PAGER, one that runs
 	// pager.Main. Paged output then comes as Output with Stream "pager", read
-	// as far as PagerMore asks. Without it, $PAGER is cat.
+	// as far as PagerMore asks; reading no further holds up the program
+	// writing it. Without it, $PAGER is cat.
 	Pager string
 }
 
@@ -171,6 +179,13 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	nonce := hex.EncodeToString(nonceBytes)
+	var pagerToken string
+	if opts.Pager != "" {
+		if _, err := rand.Read(nonceBytes); err != nil {
+			return nil, err
+		}
+		pagerToken = hex.EncodeToString(nonceBytes)
+	}
 
 	// Programs using readline load this, so completion can talk to them.
 	inputrc, err := os.CreateTemp("", "console-inputrc-")
@@ -184,24 +199,14 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", pager.EnvSocket)
-	var pagerLn *pager.Listener
-	if opts.Pager != "" {
-		if pagerLn, err = pager.Listen(); err != nil {
-			os.Remove(inputrc.Name())
-			return nil, err
-		}
-		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager, pager.EnvSocket+"="+pagerLn.Path())
+	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", pager.EnvToken)
+	if pagerToken != "" {
+		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager, pager.EnvToken+"="+pagerToken)
 	} else {
 		// Pagers take over the screen; print straight into the output.
 		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
 	}
-	cleanup := func() {
-		os.Remove(inputrc.Name())
-		if pagerLn != nil {
-			pagerLn.Close()
-		}
-	}
+	cleanup := func() { os.Remove(inputrc.Name()) }
 
 	ptmx, tty, err := pty.Open()
 	if err != nil {
@@ -258,20 +263,20 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	s := &Session{
-		cmd:     cmd,
-		ptmx:    ptmx,
-		ptyFd:   int(ptmx.Fd()),
-		req:     reqW,
-		errR:    errR,
-		respR:   respR,
-		events:  make(chan Event, 64),
-		pending: make(map[int]*pending),
-		words:   make(map[int]word),
-		inputrc: inputrc.Name(),
-		pagerLn: pagerLn,
-		pagers:  make(map[int]*pager.Stream),
-		rows:    int(opts.Rows),
-		stop:    make(chan struct{}),
+		cmd:        cmd,
+		ptmx:       ptmx,
+		ptyFd:      int(ptmx.Fd()),
+		req:        reqW,
+		errR:       errR,
+		respR:      respR,
+		events:     make(chan Event, 64),
+		pending:    make(map[int]*pending),
+		words:      make(map[int]word),
+		inputrc:    inputrc.Name(),
+		pagerToken: pagerToken,
+		pagers:     make(map[int]*pager.Stream),
+		rows:       int(opts.Rows),
+		stop:       make(chan struct{}),
 	}
 
 	s.readers.Add(3)
@@ -279,9 +284,6 @@ func Start(opts Options) (*Session, error) {
 	go s.readStream(errR, "stderr", nonce)
 	go s.readControl(respR)
 	go s.poll()
-	if pagerLn != nil {
-		go s.acceptPagers()
-	}
 	go s.wait()
 	return s, nil
 }
@@ -474,10 +476,24 @@ func (s *Session) Input(data string) error {
 // Interrupt sends ^C to the running command, as if typed at a terminal.
 // Like Input, it does nothing until the command has started.
 func (s *Session) Interrupt() error {
-	if err := s.Input("\x03"); err != ErrNotStarted {
-		return err
+	err := s.Input("\x03")
+	if err == ErrNotStarted {
+		return nil
 	}
-	return nil
+	if err == nil {
+		s.closeRunningPager()
+	}
+	return err
+}
+
+// closeRunningPager closes the running command's pager, if it's paging, so
+// output held for it stops holding up the command once it's interrupted.
+func (s *Session) closeRunningPager() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running != 0 {
+		s.closePager(s.running)
+	}
 }
 
 // Stop ends the running command, escalating until it has finished: the
@@ -498,6 +514,7 @@ func (s *Session) Stop() {
 		return
 	}
 	s.halting = id
+	s.closePager(id)
 	s.mu.Unlock()
 	go s.halt(id)
 }
@@ -565,33 +582,50 @@ func (s *Session) Resize(cols, rows uint16) error {
 	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
 }
 
-// acceptPagers takes the pipes of pagers that commands start. Output paged
-// outside a command (none is running) is left to the pager, which prints it.
-func (s *Session) acceptPagers() {
-	for {
-		h, err := s.pagerLn.Accept()
-		if errors.Is(err, net.ErrClosed) {
-			return
-		}
-		if err != nil {
-			continue
-		}
-		s.mu.Lock()
-		id := s.running
-		if id == 0 || s.closed {
-			s.mu.Unlock()
-			h.Decline()
-			continue
-		}
-		// A few screens at first: short output reads to the end at once.
-		stream := h.Accept(3 * s.rows)
-		if old := s.pagers[id]; old != nil {
-			old.Close()
-		}
-		s.pagers[id] = stream
+// startPaging takes the output of the pager pid, which command id started,
+// until it ends. Paged output outside a command (none is running) is left to
+// print.
+func (s *Session) startPaging(id, pid int) {
+	s.endPaging()
+	s.mu.Lock()
+	if id == 0 || id != s.running || s.closed {
 		s.mu.Unlock()
-		s.emit(Event{Kind: Pager, ID: id, State: "open"})
-		go s.readPager(id, stream)
+		return
+	}
+	// A few screens at first: short output reads to the end at once.
+	stream := pager.NewStream(3 * s.rows)
+	if old := s.pagers[id]; old != nil {
+		old.Close()
+	}
+	s.pagers[id] = stream
+	s.paging = &paging{id: id, pid: pid, stream: stream}
+	s.mu.Unlock()
+	s.emit(Event{Kind: Pager, ID: id, State: "open"})
+	go s.readPager(id, stream)
+}
+
+// paged passes output of command id to its pager stream, if it's paged, and
+// reports whether it was. This can block until the client wants more, which
+// holds up the program writing it.
+func (s *Session) paged(id int, data []byte) bool {
+	s.mu.Lock()
+	p := s.paging
+	s.mu.Unlock()
+	if p == nil || p.id != id {
+		return false
+	}
+	p.stream.Write(data)
+	return true
+}
+
+// endPaging ends the paged output coming in, if any.
+func (s *Session) endPaging() {
+	s.mu.Lock()
+	p := s.paging
+	s.paging = nil
+	s.mu.Unlock()
+	if p != nil {
+		p.stream.EndInput()
 	}
 }
 
@@ -649,15 +683,24 @@ func (s *Session) PagerSearch(id int, query string) {
 func (s *Session) PagerClose(id int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closePager(id)
+}
+
+// closePager closes command id's pager stream, discarding what's still to
+// come, and asks the pager to quit if it's still writing. s.mu is held.
+func (s *Session) closePager(id int) {
 	if p := s.pagers[id]; p != nil {
 		p.Close()
+	}
+	if p := s.paging; p != nil && p.id == id {
+		syscall.Kill(p.pid, syscall.SIGTERM)
 	}
 }
 
 // closePagers closes every pager stream. s.mu is held.
 func (s *Session) closePagers() {
-	for _, p := range s.pagers {
-		p.Close()
+	for id := range s.pagers {
+		s.closePager(id)
 	}
 }
 
@@ -684,7 +727,7 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 	defer s.readers.Done()
 	sp := newSplitter(nonce,
 		func(id int, data []byte) {
-			if r == s.ptmx && s.captured(id, data) {
+			if r == s.ptmx && (s.captured(id, data) || s.paged(id, data)) {
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
@@ -699,6 +742,22 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		}
 		sp.screen = func(id int, alternate bool) {
 			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
+		}
+		if s.pagerToken != "" {
+			sp.pagerToken = []byte(s.pagerToken)
+			sp.page = func(id, pid int, end bool) {
+				if end {
+					s.endPaging()
+				} else {
+					s.startPaging(id, pid)
+				}
+			}
+			// A pager that was killed never says it ended.
+			done := sp.done
+			sp.done = func(id int) {
+				s.endPaging()
+				done(id)
+			}
 		}
 	}
 	buf := make([]byte, 32*1024)
@@ -866,9 +925,6 @@ func (s *Session) wait() {
 	s.closed = true
 	s.closePagers()
 	s.mu.Unlock()
-	if s.pagerLn != nil {
-		s.pagerLn.Close()
-	}
 	// Deliver remaining output, but jobs bash left running may hold the pty
 	// or stderr pipe open, so don't wait on them forever.
 	done := make(chan struct{})

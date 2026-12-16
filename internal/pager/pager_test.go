@@ -136,38 +136,47 @@ func TestStreamCloseEndsWriter(t *testing.T) {
 	}
 }
 
-func TestHandoff(t *testing.T) {
-	l, err := Listen()
-	if err != nil {
-		t.Fatal(err)
+func TestStreamBuffers(t *testing.T) {
+	s := NewStream(10)
+	out, _, paused, done := run(s)
+	// Output that fits in the buffer doesn't block its writer.
+	s.Write([]byte(lines(1000)))
+	s.EndInput()
+	<-paused
+	if out.String() != lines(10) {
+		t.Errorf("handed on %q, want 10 lines", out.String())
 	}
-	defer l.Close()
-	for _, accept := range []bool{true, false} {
-		r, w, _ := os.Pipe()
-		took := make(chan bool, 1)
-		go func() { took <- handOff(l.Path(), int(r.Fd())) }()
-		h, err := l.Accept()
-		if err != nil {
-			t.Fatal(err)
+	s.More(1000)
+	if d := <-done; d != [2]int{1, 1000} || out.String() != lines(1000) {
+		t.Errorf("Run = %v", d)
+	}
+}
+
+func TestStreamWriteBlocksWhenFull(t *testing.T) {
+	s := NewStream(0)
+	_, _, paused, done := run(s)
+	<-paused
+	wrote := make(chan struct{})
+	go func() {
+		for range 2 * bufferSize / 4096 {
+			s.Write(make([]byte, 4096))
 		}
-		w.WriteString("hello\n")
-		w.Close()
-		if !accept {
-			h.Decline()
-			if <-took {
-				t.Error("handOff reported success after Decline")
-			}
-			continue
-		}
-		s := h.Accept(10)
-		if !<-took {
-			t.Error("handOff reported failure after Accept")
-		}
-		r.Close() // the pager's copy; the server has its own
-		out, _, _, done := run(s)
-		if d := <-done; d != [2]int{1, 1} || out.String() != "hello\n" {
-			t.Errorf("Run = %v, %q", d, out.String())
-		}
+		close(wrote)
+	}()
+	select {
+	case <-wrote:
+		t.Fatal("writes past a full buffer didn't block")
+	case <-time.After(200 * time.Millisecond):
+	}
+	// Closed, it discards writes.
+	s.Close()
+	select {
+	case <-wrote:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer still blocked after Close")
+	}
+	if d := <-done; d[0] != 0 {
+		t.Errorf("Run = %v, want closed, not eof", d)
 	}
 }
 

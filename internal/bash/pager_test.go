@@ -30,7 +30,7 @@ func startPaged(t *testing.T) *harness {
 func seq(from, to int) string {
 	var b strings.Builder
 	for i := from; i <= to; i++ {
-		fmt.Fprintf(&b, "%d\n", i)
+		fmt.Fprintf(&b, "%d\r\n", i) // through the terminal
 	}
 	return b.String()
 }
@@ -64,7 +64,7 @@ func (h *harness) noExit(id int) {
 
 func TestPagerReadsAsWanted(t *testing.T) {
 	h := startPaged(t)
-	if err := h.s.Run(1, `seq 100000 | sh -c "$PAGER"; echo after $?`); err != nil {
+	if err := h.s.Run(1, `seq 1000000 | sh -c "$PAGER"; echo after $?`); err != nil {
 		t.Fatal(err)
 	}
 	h.until(pagerState(1, "open"))
@@ -162,4 +162,44 @@ func TestPagerSearch(t *testing.T) {
 	}
 	h.s.PagerClose(1)
 	h.until(exited)
+}
+
+func TestInterruptWhilePaged(t *testing.T) {
+	h := startPaged(t)
+	if err := h.s.Run(1, `seq 1000000 | sh -c "$PAGER"`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(pagerState(1, "paused"))
+	h.noExit(1)
+	// ^C ends the command, and what it left unread goes.
+	if err := h.s.Interrupt(); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if !h.seen(pagerState(1, "closed")) {
+		h.until(pagerState(1, "closed"))
+	}
+}
+
+func TestForgedPageMarkerIgnored(t *testing.T) {
+	h := startPaged(t)
+	// Output that only contains a page marker, without the session's token.
+	h.run(1, `printf '\e]6973;page;0123456789abcdef;1\a'; echo hi`)
+	if h.seen(func(e Event) bool { return e.Kind == Pager }) {
+		t.Error("pager event for a forged marker")
+	}
+	if !strings.Contains(h.out[1]["stdout"], "hi") {
+		t.Errorf("stdout %q", h.out[1]["stdout"])
+	}
+}
+
+func TestPagerIntoFileCopies(t *testing.T) {
+	h := startPaged(t)
+	h.run(1, `seq 3 | sh -c "$PAGER" > f; od -c f | head -2`)
+	if h.seen(func(e Event) bool { return e.Kind == Pager }) {
+		t.Error("pager event for output into a file")
+	}
+	if got := h.out[1]["stdout"]; strings.Contains(got, "033") || !strings.Contains(got, `1  \n   2  \n   3  \n`) {
+		t.Errorf("file %q", got)
+	}
 }

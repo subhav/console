@@ -1,148 +1,164 @@
 // Package pager stands in for a terminal pager such as less.
 //
-// Programs like git and man pipe long output through $PAGER. Here $PAGER is
-// this package's Main, which hands the read end of that pipe to the console
-// server over a Unix socket and exits. The server then reads the pipe only as
-// far as the client has scrolled (Stream), so the program blocks in its
-// writes until more is wanted, as it would with less, and closing the pipe
-// ends it the way quitting less does.
+// Programs like git pipe long output through $PAGER. Here $PAGER runs this
+// package's Main, which writes a marker to the terminal saying that paged
+// output follows, copies its input to the terminal like cat, and writes
+// another marker at the end. The server, reading the terminal, passes what
+// comes between the markers to a Stream, which hands it on only as far as the
+// client has scrolled. Unread, it fills the Stream's buffer, then the
+// terminal's, and the program blocks in its writes until more is wanted, as
+// it would with less. Quitting signals Main, which exits, so the program's
+// next write fails the way it does when less quits.
 package pager
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 	"io"
-	"net"
 	"os"
-	"path/filepath"
+	"os/signal"
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/raggedy/console/internal/vt"
 )
 
-// EnvSocket names the environment variable holding the server's socket path.
-const EnvSocket = "RAGGEDY_PAGER"
+// EnvToken names the environment variable holding the token that page
+// markers carry, so that output that merely contains one (a file being
+// printed) isn't taken for paged output.
+const EnvToken = "RAGGEDY_PAGER"
 
-// Main is the pager program. It hands its stdin to the server, or, outside a
-// console or if the server declines, copies it to stdout like cat.
+// Marker is the sequence that starts (kind "page") or ends ("page-end") paged
+// output: an OSC, like the markers around commands.
+func Marker(kind, token string, pid int) string {
+	return fmt.Sprintf("\x1b]6973;%s;%s;%d\a", kind, token, pid)
+}
+
+// Main is the pager program. In a console, it marks its input as paged
+// output and copies it to the terminal until the input ends or SIGTERM asks
+// it to quit. Elsewhere (or into a file) it just copies, like cat.
 func Main() int {
-	if path := os.Getenv(EnvSocket); path != "" && handOff(path, 0) {
+	token := os.Getenv(EnvToken)
+	if _, err := unix.IoctlGetTermios(1, unix.TCGETS); token == "" || err != nil {
+		if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
+			return 1
+		}
 		return 0
 	}
-	if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
-		return 1
+	pid := os.Getpid()
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGTERM)
+	os.Stdout.WriteString(Marker("page", token, pid))
+
+	// Writes are whole and in order: one under way finishes (the server
+	// discards what it no longer wants), then nothing more after quitting.
+	var mu sync.Mutex
+	quitting := false
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				mu.Lock()
+				if !quitting {
+					os.Stdout.Write(buf[:n])
+				}
+				mu.Unlock()
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-ended:
+		mu.Lock()
+	case <-quit:
+		mu.Lock()
+		quitting = true
 	}
+	os.Stdout.WriteString(Marker("page-end", token, pid))
+	// Exiting closes the input, so the program's next write fails.
 	return 0
 }
 
-// handOff sends descriptor fd (stdin) to the server and reports whether it
-// took it.
-func handOff(path string, fd int) bool {
-	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		return false
-	}
-	defer c.Close()
-	if _, _, err := c.WriteMsgUnix([]byte{0}, syscall.UnixRights(fd), nil); err != nil {
-		return false
-	}
-	c.SetReadDeadline(time.Now().Add(5 * time.Second))
-	reply := make([]byte, 1)
-	n, _ := c.Read(reply)
-	return n == 1 && reply[0] == 'y'
+// bufferSize is how much paged output a Stream holds beyond what it has
+// handed on. Output that fits doesn't hold up its program, which can finish.
+const bufferSize = 1 << 20
+
+// buffer is a pipe in memory: Write blocks while it's full.
+type buffer struct {
+	mu     sync.Mutex
+	cond   *sync.Cond
+	data   []byte
+	eof    bool // no more writes
+	closed bool // no more reads: writes are discarded
 }
 
-// Listener receives pipes from pagers.
-type Listener struct {
-	dir string
-	ln  *net.UnixListener
+func newBuffer() *buffer {
+	b := &buffer{}
+	b.cond = sync.NewCond(&b.mu)
+	return b
 }
 
-// Listen opens a socket in a new directory only this user can enter.
-func Listen() (*Listener, error) {
-	dir, err := os.MkdirTemp("", "console-pager-")
-	if err != nil {
-		return nil, err
+func (b *buffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for len(b.data) >= bufferSize && !b.closed {
+		b.cond.Wait()
 	}
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "socket"), Net: "unix"})
-	if err != nil {
-		os.RemoveAll(dir)
-		return nil, err
+	if !b.closed && !b.eof {
+		b.data = append(b.data, p...)
+		b.cond.Broadcast()
 	}
-	return &Listener{dir: dir, ln: ln}, nil
+	return len(p), nil
 }
 
-// Path is the socket's path, for EnvSocket.
-func (l *Listener) Path() string { return l.ln.Addr().String() }
-
-// Close stops listening and removes the socket.
-func (l *Listener) Close() error {
-	err := l.ln.Close()
-	os.RemoveAll(l.dir)
-	return err
-}
-
-// Handoff is a pager's pipe, waiting for Accept or Decline.
-type Handoff struct {
-	conn *net.UnixConn
-	file *os.File
-}
-
-// Accept waits for the next pager. It returns net.ErrClosed once the
-// listener is closed; other errors concern one pager only.
-func (l *Listener) Accept() (*Handoff, error) {
-	conn, err := l.ln.AcceptUnix()
-	if err != nil {
-		return nil, err
+func (b *buffer) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for len(b.data) == 0 && !b.eof && !b.closed {
+		b.cond.Wait()
 	}
-	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	buf := make([]byte, 1)
-	oob := make([]byte, syscall.CmsgSpace(4))
-	_, oobn, _, _, err := conn.ReadMsgUnix(buf, oob)
-	if err != nil {
-		conn.Close()
-		return nil, err
+	if b.closed {
+		return 0, io.ErrClosedPipe
 	}
-	msgs, err := syscall.ParseSocketControlMessage(oob[:oobn])
-	if err != nil || len(msgs) != 1 {
-		conn.Close()
-		return nil, errors.New("pager sent no descriptor")
+	if len(b.data) == 0 {
+		return 0, io.EOF
 	}
-	fds, err := syscall.ParseUnixRights(&msgs[0])
-	if err != nil || len(fds) != 1 {
-		for _, fd := range fds {
-			syscall.Close(fd)
-		}
-		conn.Close()
-		return nil, errors.New("pager sent no descriptor")
-	}
-	// Non-blocking, so the file is pollable and Close interrupts a Read.
-	syscall.SetNonblock(fds[0], true)
-	return &Handoff{conn: conn, file: os.NewFile(uintptr(fds[0]), "pager")}, nil
+	n := copy(p, b.data)
+	b.data = b.data[n:]
+	b.cond.Broadcast()
+	return n, nil
 }
 
-// Accept takes the pipe: the pager exits, and the returned Stream has read
-// nothing yet and wants lines lines.
-func (h *Handoff) Accept(lines int) *Stream {
-	h.conn.Write([]byte{'y'})
-	h.conn.Close()
-	return newStream(h.file, lines)
+// closeWrite ends the input: reads return EOF once it's all read.
+func (b *buffer) closeWrite() {
+	b.mu.Lock()
+	b.eof = true
+	b.mu.Unlock()
+	b.cond.Broadcast()
 }
 
-// Decline leaves the pipe to the pager, which copies it to its stdout.
-func (h *Handoff) Decline() {
-	h.file.Close()
-	h.conn.Write([]byte{'n'})
-	h.conn.Close()
+func (b *buffer) Close() error {
+	b.mu.Lock()
+	b.closed = true
+	b.data = nil
+	b.mu.Unlock()
+	b.cond.Broadcast()
+	return nil
 }
 
-// Stream reads a pager's pipe as far as wanted.
+// Stream passes on paged output as far as wanted: Write puts output in, and
+// Run hands it on.
 type Stream struct {
-	f      *os.File
+	f      io.ReadCloser
 	mu     sync.Mutex
 	cond   *sync.Cond
 	want   int     // lines still wanted
@@ -157,10 +173,31 @@ type search struct {
 	read  int
 }
 
-func newStream(f *os.File, lines int) *Stream {
+// NewStream makes a Stream that wants lines lines at first.
+func NewStream(lines int) *Stream {
+	return newStream(newBuffer(), lines)
+}
+
+func newStream(f io.ReadCloser, lines int) *Stream {
 	s := &Stream{f: f, want: lines}
 	s.cond = sync.NewCond(&s.mu)
 	return s
+}
+
+// Write adds paged output. It blocks while the Stream holds as much as it
+// will, and discards output once the Stream is closed.
+func (s *Stream) Write(p []byte) (int, error) {
+	if b, ok := s.f.(*buffer); ok {
+		return b.Write(p)
+	}
+	return len(p), nil
+}
+
+// EndInput says the paged output has ended: Run reads to its end.
+func (s *Stream) EndInput() {
+	if b, ok := s.f.(*buffer); ok {
+		b.closeWrite()
+	}
 }
 
 // More asks for lines more lines.
@@ -181,8 +218,7 @@ func (s *Stream) Search(query string, limit, after int) {
 	s.cond.Broadcast()
 }
 
-// Close stops reading and closes the pipe, so the writer's next write fails
-// with EPIPE, as when quitting less.
+// Close stops passing output on, and discards what's written after.
 func (s *Stream) Close() {
 	s.mu.Lock()
 	if s.closed {
