@@ -167,7 +167,9 @@ class Chunk {
      * @param {number} lines
      */
     sizeBlock(lines) {
-        /** @type {HTMLElement} */ (this.block).style.containIntrinsicSize = `auto ${lines * LINE_HEIGHT}px`;
+        // Height only: contain-intrinsic-size with one length sets the width
+        // too, and a block that wide would widen the whole column.
+        /** @type {HTMLElement} */ (this.block).style.containIntrinsicHeight = `auto ${lines * LINE_HEIGHT}px`;
     }
 
     /** @param {number} n */
