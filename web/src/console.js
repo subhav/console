@@ -33,8 +33,25 @@ class Command {
         this.job = null;
         /** Set once the user asked to stop it. */
         this.stopping = false;
+        /** When it was sent, and when its exit arrived, in ms (client clock). */
+        this.startedAt = Date.now();
+        /** @type {number | undefined} */
+        this.endedAt = undefined;
     }
 }
+
+/** @param {number} ms */
+function formatDuration(ms) {
+    if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ${s % 60}s`;
+    return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
+const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
     // No decorators: reactive properties are declared statically, and fields
@@ -64,6 +81,8 @@ export class ConsoleElement extends LitElement {
         this.lastRows = 0;
         /** Whether to keep the view scrolled to the bottom as output arrives. */
         this.following = true;
+        /** Interval that re-renders while a command runs, for its duration. */
+        this.ticker = 0;
         this.conn = new Connection();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
@@ -75,6 +94,12 @@ export class ConsoleElement extends LitElement {
             onEOF: () => {
                 if (!this.running) return false;
                 this.conn.send({type: "input", data: "\x04"});
+                return true;
+            },
+            onStop: () => {
+                const c = this.running;
+                if (!c) return false;
+                this.stop(c);
                 return true;
             },
         });
@@ -156,6 +181,7 @@ export class ConsoleElement extends LitElement {
             this.conn.send({type: "input", data: text + "\n"});
             return;
         }
+        if (text.trim() === "") return;
         const id = this.nextId++;
         this.commands.push(new Command(id, text, this.newOutput(false)));
         this.following = true;
@@ -163,20 +189,44 @@ export class ConsoleElement extends LitElement {
         this.conn.send({type: "run", id, command: text});
     }
 
-    stop() {
-        const c = this.running;
-        if (!c) return;
+    /** @param {Command} c */
+    stop(c) {
+        if (c !== this.running) return;
         c.stopping = true;
         this.conn.send({type: "stop"});
         this.requestUpdate();
         this.prompt.focus();
     }
 
-    renderStop() {
-        const stopping = Boolean(this.running?.stopping);
-        return html`<button class="stop" @click=${() => this.stop()} ?disabled=${stopping}
-            title="Signal the running program to end: SIGINT, then SIGTERM, then SIGKILL, until it does. Ctrl-C only sends ^C, which programs may ignore."
-            >${stopping ? "Stopping…" : "Stop"}</button>`;
+    /**
+     * Status markers on the right of a command's input, shown on hover and
+     * while it runs: exit status, duration, time, and copy or stop.
+     * @param {Command} c
+     */
+    renderMarkers(c) {
+        const started = new Date(c.startedAt);
+        const time = html`<span class="time" title=${started.toLocaleString()}>${
+            started.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;
+        if (!c.done) {
+            return html`<span class="markers">
+                <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>
+                ${time}
+                <button class="icon stop" @click=${() => this.stop(c)} ?disabled=${c.stopping}
+                    title=${c.stopping ? "Stopping…" : "Stop: signal the program to end (SIGINT, then SIGTERM, then SIGKILL) until it does. Ctrl-C only sends ^C, which programs may ignore."}
+                    aria-label="Stop">${stopIcon}</button>
+            </span>`;
+        }
+        const code = c.exitCode;
+        return html`<span class="markers">
+            ${code === undefined ? nothing : code === 0
+                ? html`<span class="exit ok" title="Exit status 0">✓</span>`
+                : html`<span class="exit failed" title=${`Exit status ${code}`}>${code}</span>`}
+            ${c.endedAt === undefined ? nothing
+                : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
+            ${time}
+            <button class="icon" title="Copy command" aria-label="Copy command"
+                @click=${() => navigator.clipboard.writeText(c.input)}>${copyIcon}</button>
+        </span>`;
     }
 
     /** What the status bar says is running: the foreground program, or the shell. */
@@ -186,6 +236,21 @@ export class ConsoleElement extends LitElement {
         return job.pgid === 0
             ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
             : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`;
+    }
+
+    /** Ctrl-C and Ctrl-\ in the password field, as in the editor. @param {KeyboardEvent} e */
+    secretKey(e) {
+        if (!e.ctrlKey || e.altKey || e.metaKey) return;
+        const c = this.running;
+        if (!c) return;
+        if (e.key === "c") {
+            this.conn.send({type: "interrupt"});
+        } else if (e.key === "\\") {
+            this.stop(c);
+        } else {
+            return;
+        }
+        e.preventDefault();
     }
 
     /** @param {SubmitEvent} e */
@@ -262,6 +327,7 @@ export class ConsoleElement extends LitElement {
         if (!c) return;
         c.done = true;
         c.exitCode = code;
+        c.endedAt = Date.now();
         c.job = null;
         c.output.flush();
         this.requestUpdate();
@@ -289,15 +355,19 @@ export class ConsoleElement extends LitElement {
 
     /** @param {Command} c */
     renderCommand(c) {
-        return html`
-            ${c.inputView
-                ? html`<div class="cell input"><span class="gutter">›</span><div class="body">${c.inputView}</div></div>`
-                : nothing}
+        if (!c.inputView) return c.output.el; // the shell's own output
+        return html`<div class="command ${c.done ? "" : "running"}">
+            <div class="cell input">
+                <span class="gutter">›</span>
+                <div class="body">${c.inputView}</div>
+                ${this.renderMarkers(c)}
+            </div>
             ${c.output.el}
             ${c.done && c.exitCode !== undefined && c.exitCode !== 0
                 ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
                     c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`
-                : nothing}`;
+                : nothing}
+        </div>`;
     }
 
     renderPrompt() {
@@ -313,9 +383,9 @@ export class ConsoleElement extends LitElement {
                     <form class="body" @submit=${this.submitSecret}>
                         ${this.running?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
+                            @keydown=${this.secretKey}
                             aria-label="Hidden input for the running command">
                     </form>
-                    ${this.renderStop()}
                 </div>`;
         }
         return html`
@@ -323,7 +393,6 @@ export class ConsoleElement extends LitElement {
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : "›"}</span>
                 <div class="body">${this.running?.output.promptEl}${this.prompt.dom}</div>
-                ${running ? this.renderStop() : nothing}
             </div>`;
     }
 
@@ -348,6 +417,13 @@ export class ConsoleElement extends LitElement {
         // the input. Programs in raw mode echo typing themselves.
         const running = this.running;
         for (const c of this.commands) c.output.setInlinePrompt(c === running && this.mode.canonical);
+        // Tick the running command's duration.
+        if (running && !this.ticker) {
+            this.ticker = setInterval(() => this.requestUpdate(), 1000);
+        } else if (!running && this.ticker) {
+            clearInterval(this.ticker);
+            this.ticker = 0;
+        }
         this.follow();
         if (this.secret) {
             /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();

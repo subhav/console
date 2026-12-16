@@ -61,15 +61,27 @@ rag-console {
 .cell.shell { color: var(--muted); }
 .cell.current.stdin { background: #fffbe6; }
 .cell.current.stdin > .gutter { color: #a68f00; }
-.cell.current.stdin { grid-template-columns: 22px 1fr auto; }
 .cell.current > .body { display: flex; align-items: baseline; }
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1; min-width: 0; }
 .cell .prompt-text { white-space: pre; flex: none; }
-.cell .stop {
-  font: 12px var(--ui); margin: 0 6px; padding: 0 8px; align-self: start;
-  border: 1px solid var(--border); border-radius: 3px; background: #fff; cursor: pointer;
-  &:hover:not(:disabled) { border-color: var(--err-fg); color: var(--err-fg); }
-  &:disabled { cursor: default; color: var(--muted); }
+/* Status markers on the right of a command's input: shown on hover, and
+   while it runs. */
+.cell.input { grid-template-columns: 22px 1fr auto; }
+.cell.input .markers {
+  display: flex; align-items: center; gap: 8px; padding: 0 8px; align-self: start;
+  font: 11px/18.85px var(--ui); color: var(--muted); white-space: nowrap;
+  visibility: hidden;
+}
+.command:hover .markers, .command.running .markers, .markers:focus-within { visibility: visible; }
+.markers .exit.ok { color: #2e9a2e; }
+.markers .exit.failed { color: var(--err-fg); font-weight: 600; }
+.markers .duration { font-variant-numeric: tabular-nums; }
+.markers .icon {
+  display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px;
+  background: none; color: inherit; cursor: pointer;
+  &:hover:not(:disabled) { background: #eaeaea; color: #333; }
+  &:disabled { cursor: default; opacity: .5; }
+  &.stop:hover:not(:disabled) { color: var(--err-fg); }
 }
 .cell .secret-input {
   font: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
