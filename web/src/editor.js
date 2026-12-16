@@ -7,7 +7,7 @@
  * @typedef {{word: string, items: Completion[]}} Completions
  */
 import {
-    EditorState, EditorView, Prec, Annotation, keymap, drawSelection, placeholder,
+    EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
     defaultKeymap, history, historyKeymap, insertNewline,
     StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion,
@@ -68,7 +68,9 @@ export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, onN
                 StreamLanguage.define(shell),
                 syntaxHighlighting(defaultHighlightStyle),
                 EditorView.lineWrapping,
-                placeholder("command"),
+                // No placeholder: the prompt says what it's for, and while a
+                // command runs, the input goes to it.
+                EditorView.contentAttributes.of({"aria-label": "Command line"}),
             ],
         }),
     });
