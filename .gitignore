@@ -1,0 +1,14 @@
+client/**/build/
+client/dist/
+client/node_modules/
+client/web_modules/
+client/src/proto/
+client/src/**/*.js
+client/src/**/*.js.map
+server/server
+server/api/
+**/vendor/
+
+# No-build client: vendor/ is generated but committed, so `go build` needs no Node.
+!web/vendor/
+web/node_modules/

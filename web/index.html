@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console</title>
+<link rel="icon" type="image/png" href="./static/favicon@2x.png">
+<link rel="stylesheet" href="./static/app.css">
+<!--
+  The import map is the whole "build system": bare specifiers map to files.
+  Third-party code is pre-bundled into vendor/ (npm run vendor); our own code
+  in src/ is served as-is.
+-->
+<script type="importmap">
+{
+  "imports": {
+    "lit": "./vendor/lit.js",
+    "@vendor/codemirror": "./vendor/codemirror.js"
+  }
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</head>
+<body>
+<rag-console></rag-console>
+</body>
+</html>

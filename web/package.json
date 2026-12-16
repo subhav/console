@@ -1,0 +1,23 @@
+{
+  "name": "raggedy-console-web",
+  "private": true,
+  "description": "No-build web client. npm is used only to download dependencies, type-check, and vendor.",
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "vendor": "esbuild vendor-src/*.js --bundle --format=esm --minify --outdir=vendor"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
