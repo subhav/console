@@ -432,11 +432,22 @@ export class ConsoleElement extends LitElement {
         document.title = `${dir.split("/").at(-1) || "/"} - Console`;
     }
 
+    /**
+     * @param {MouseEvent} e
+     * @param {Command} c
+     */
+    toggleOutput(e, c) {
+        if ((/** @type {Element} */ (e.target)).closest(".markers")) return;
+        // The double-click also selected a word; that's not what it was for.
+        getSelection()?.removeAllRanges();
+        c.output.toggleCollapsed();
+    }
+
     /** @param {Command} c */
     renderCommand(c) {
         if (!c.inputView) return c.output.el; // the shell's own output
         return html`<div class="command ${c.done ? "" : "running"}">
-            <div class="cell input">
+            <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">›</span>
                 <div class="body">${c.inputView}</div>
                 ${this.renderMarkers(c)}

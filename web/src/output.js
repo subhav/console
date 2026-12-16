@@ -67,6 +67,18 @@ class Chunk {
         this.live = document.createElement("div");
         body.append(this.head, this.note, this.tail, this.live);
         this.el.append(gutter, body);
+        if (!isShell) {
+            // Clicking the gutter folds the output into a chip; the chip
+            // unfolds it.
+            this.el.classList.add("foldable");
+            gutter.title = "Collapse output";
+            gutter.addEventListener("click", () => this.setCollapsed(true));
+            this.expand = document.createElement("button");
+            this.expand.className = "expand";
+            this.expand.textContent = "…";
+            this.expand.addEventListener("click", () => this.setCollapsed(false));
+            this.el.append(this.expand);
+        }
 
         this.headLines = 0;
         this.tailLines = 0;
@@ -78,6 +90,16 @@ class Chunk {
         /** @type {HTMLElement | null} block being filled */
         this.block = null;
         this.blockLines = 0;
+    }
+
+    /** @param {boolean} collapsed */
+    setCollapsed(collapsed) {
+        this.el.classList.toggle("collapsed", collapsed);
+        if (!this.expand) return;
+        if (collapsed) {
+            const lines = this.headLines + this.omitted + this.tailLines + this.renderer.liveLines().length;
+            this.expand.title = `Show ${lines.toLocaleString()} line${lines === 1 ? "" : "s"}`;
+        }
     }
 
     /** @param {string} data */
@@ -188,6 +210,13 @@ export class OutputView {
         this.promptEl = document.createElement("span");
         this.promptEl.className = "prompt-text";
         this.inline = false;
+    }
+
+    /** Collapses every visible chunk, or expands them all if all are collapsed. */
+    toggleCollapsed() {
+        const shown = this.chunks.filter((c) => !c.el.hidden);
+        const collapse = shown.some((c) => !c.el.classList.contains("collapsed"));
+        for (const c of shown) c.setCollapsed(collapse);
     }
 
     /**
