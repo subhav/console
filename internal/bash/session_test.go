@@ -239,12 +239,32 @@ func TestExitClosesSession(t *testing.T) {
 	}
 }
 
-func TestHistoryExcludesScript(t *testing.T) {
-	h := start(t)
+func TestHistory(t *testing.T) {
+	home := t.TempDir()
+	// The profile moves the history file; bash should load and append to it.
+	os.WriteFile(home+"/.profile", []byte("HISTFILE=~/custom_history\n"), 0o644)
+	os.WriteFile(home+"/custom_history", []byte("from last time\n"), 0o644)
+	s, err := Start(Options{Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
+	h.until(func(e Event) bool { return e.Kind == Ready })
+
 	h.run(1, "echo one")
 	h.run(2, "history")
 	got := h.out[2]["stdout"]
-	if strings.Contains(got, "__rc") || !strings.Contains(got, "echo one") {
-		t.Errorf("history:\n%s", got)
+	for _, want := range []string{"from last time", "echo one", "history"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("history missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "__rc") || strings.Contains(got, "source") {
+		t.Errorf("history has protocol lines:\n%s", got)
+	}
+	saved, _ := os.ReadFile(home + "/custom_history")
+	if !strings.Contains(string(saved), "echo one") {
+		t.Errorf("history file: %q", saved)
 	}
 }

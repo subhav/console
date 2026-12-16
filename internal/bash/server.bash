@@ -1,17 +1,21 @@
-set +o history  # first line: keep this script out of the user's history
 # Raggedy Console command server.
 #
-# Go starts `bash --noprofile --norc --noediting -i` as the leader of a new
-# session whose controlling terminal is a pty, and writes this script to bash's
-# stdin, followed by one line per command. Bash reads them exactly like lines
-# typed at a prompt, which gives commands the same semantics as at a prompt:
-# ^C abandons the whole line, `declare` makes globals, and so on.
+# Go starts `bash --noediting --rcfile /dev/fd/5 -i` as the leader of a new
+# session whose controlling terminal is a pty, with this script as the rcfile.
+# After it runs, bash reads one line per command from stdin, exactly like
+# lines typed at a prompt, which gives commands the same semantics as at a
+# prompt: ^C abandons the whole line, `declare` makes globals, and so on.
+#
+# Running as the rcfile means none of this script's lines enter history, no
+# prompt is printed until it's done, and bash loads history afterwards with
+# whatever HISTFILE and HISTSIZE the user's startup files set.
 #
 # File descriptors on entry:
-#   0     requests from Go (this script, then one line per command)
+#   0     requests from Go, one line per command
 #   1, 2  the pty; bash's own messages go here
 #   3     responses to Go: NUL-terminated fields
 #   4     stderr of commands (a pipe, so it stays separate from stdout)
+#   5     this script
 #
 # Because the pty is our controlling terminal, bash does ordinary job control
 # on it: Go interrupts a command by writing ^C to the pty, programs can open
@@ -38,7 +42,7 @@ unset RAGGEDY_NONCE
 
 # Move our descriptors out of the way of user commands, and open the terminal
 # that commands use for stdin and stdout.
-exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}<>/dev/tty
+exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- 5<&- {__rc_tty}<>/dev/tty
 
 __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"
@@ -82,16 +86,16 @@ __rc_finish() {
 
 # Startup files, as for a login shell. They run at the top level so their
 # declarations are global, with stdin on the terminal so nothing they run can
-# read our requests. Each line clears the prompts they may set, so bash doesn't
-# print one before reading the next line.
-if [[ -r /etc/profile ]]; then . /etc/profile; fi <&"$__rc_tty"; PS1= PS2=
+# read our requests.
+if [[ -r /etc/profile ]]; then . /etc/profile; fi <&"$__rc_tty"
 for __rc_f in ~/.bash_profile ~/.bash_login ~/.profile; do
 	if [[ -r $__rc_f ]]; then . "$__rc_f"; break; fi
-done <&"$__rc_tty"; unset __rc_f; PS1= PS2=
+done <&"$__rc_tty"
+unset __rc_f
 
-# Startup files may change these. Reload history with the user's HISTFILE and
-# HISTSIZE (bash loaded it with the defaults, since we skipped them earlier).
-set +o history; history -c; history -r; PS1= PS2= PS0=
+# Request lines aren't history; __rc_start adds the commands with `history -s`.
+set +o history
+PS1= PS2= PS0=
 PROMPT_COMMAND=('__rc_save $?' "${PROMPT_COMMAND[@]}" __rc_finish)
 
 __rc_send ready "$PWD"

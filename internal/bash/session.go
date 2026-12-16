@@ -121,22 +121,21 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	// Bash reads requests on stdin and gets fds 3 and 4 for responses and
-	// command stderr; we keep the other ends.
+	// Bash reads requests on stdin, and gets fds 3 and 4 for responses and
+	// command stderr and fd 5 for server.bash; we keep the other ends.
 	reqR, reqW, _ := os.Pipe()
 	respR, respW, _ := os.Pipe()
-	errR, errW, err := os.Pipe()
+	errR, errW, _ := os.Pipe()
+	scriptR, scriptW, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
 
-	// Startup files are sourced by server.bash, so it controls when prompts
-	// are printed.
-	cmd := exec.Command(opts.Bash, "--noprofile", "--norc", "--noediting", "-i")
+	// server.bash is the rcfile. It sources the user's startup files itself
+	// (as for a login shell) so it controls their stdin and the prompts.
+	cmd := exec.Command(opts.Bash, "--noediting", "--rcfile", "/dev/fd/5", "-i")
 	cmd.Dir = opts.Dir
-	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PS1", "PS2", "PROMPT_COMMAND"),
-		// No prompts while bash reads server.bash.
-		"PS1=", "PS2=",
+	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PROMPT_COMMAND"),
 		// Advertise a capable terminal and degrade gracefully, rather than
 		// TERM=dumb, which turns off colour in most programs.
 		"TERM=xterm-256color",
@@ -148,13 +147,13 @@ func Start(opts Options) (*Session, error) {
 		"RAGGEDY_NONCE="+nonce,
 	)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
-	cmd.ExtraFiles = []*os.File{respW, errW}
+	cmd.ExtraFiles = []*os.File{respW, errW, scriptR}
 	// A new session with the pty (stdout, fd 1) as its controlling terminal,
 	// so bash does job control on it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
 
 	err = cmd.Start()
-	for _, f := range []*os.File{tty, reqR, respW, errW} {
+	for _, f := range []*os.File{tty, reqR, respW, errW, scriptR} {
 		f.Close()
 	}
 	if err != nil {
@@ -162,7 +161,9 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	// The script is smaller than the pipe buffer, so this doesn't block.
-	if _, err := io.WriteString(reqW, serverScript); err != nil {
+	_, err = io.WriteString(scriptW, serverScript)
+	scriptW.Close()
+	if err != nil {
 		cmd.Process.Kill()
 		return nil, err
 	}
