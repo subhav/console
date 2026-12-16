@@ -15,7 +15,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "closed" | "error"
+	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "closed" | "error"
 	ID        *int   `json:"id,omitempty"`
 	Shell     string `json:"shell,omitempty"`
 	Dir       string `json:"dir,omitempty"`
@@ -24,6 +24,7 @@ type Update struct {
 	Code      *int   `json:"code,omitempty"`
 	Echo      *bool  `json:"echo,omitempty"`
 	Canonical *bool  `json:"canonical,omitempty"`
+	Alternate *bool  `json:"alternate,omitempty"`
 	Message   string `json:"message,omitempty"`
 }
 

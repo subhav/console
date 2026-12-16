@@ -1,0 +1,219 @@
+/**
+ * The output of one command, as DOM that it updates itself.
+ *
+ * Output arrives as many small messages, so this doesn't go through Lit:
+ * text is fed to an incremental Renderer, lines that become final are added
+ * to the DOM once, in blocks, and the few live lines are redrawn at most once
+ * per animation frame.
+ *
+ * Very long outputs keep their first HEAD_LINES and last TAIL_LINES lines in
+ * each stream chunk, with a note in between. Blocks use content-visibility so
+ * the browser skips layout and paint for those scrolled out of view.
+ *
+ * @typedef {import("./protocol").Stream} Stream
+ * @typedef {import("./ansi.js").Line} Line
+ */
+import {Renderer, styleToCSS} from "./ansi.js";
+
+const BLOCK_LINES = 200;
+const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
+const HEAD_LINES = 1000;
+const TAIL_LINES = 10000;
+/** Flush synchronously past this many unrendered final lines, so a hidden tab
+ * (where animation frames don't run) can't buffer without limit. */
+const MAX_UNFLUSHED = 5000;
+
+/**
+ * @param {Line} line
+ * @param {Node} parent
+ */
+function appendLine(line, parent) {
+    for (const span of line) {
+        const css = styleToCSS(span.style);
+        if (css) {
+            const el = document.createElement("span");
+            el.style.cssText = css;
+            el.textContent = span.text;
+            parent.appendChild(el);
+        } else {
+            parent.appendChild(document.createTextNode(span.text));
+        }
+    }
+}
+
+/** A run of output from one stream, shown as one cell. */
+class Chunk {
+    /**
+     * @param {Stream} stream
+     * @param {boolean} isShell output of the shell itself, not a command
+     * @param {number} rows
+     */
+    constructor(stream, isShell, rows) {
+        this.stream = stream;
+        this.renderer = new Renderer(rows);
+
+        this.el = document.createElement("div");
+        this.el.className = `cell ${stream}${isShell ? " shell" : ""}`;
+        const gutter = document.createElement("span");
+        gutter.className = "gutter";
+        gutter.textContent = stream === "stderr" ? "⨯" : isShell ? "" : "‹";
+        const body = document.createElement("div");
+        body.className = "body";
+        this.head = document.createElement("div");
+        this.note = document.createElement("div");
+        this.note.className = "omitted";
+        this.note.hidden = true;
+        this.tail = document.createElement("div");
+        this.live = document.createElement("div");
+        body.append(this.head, this.note, this.tail, this.live);
+        this.el.append(gutter, body);
+
+        this.headLines = 0;
+        this.tailLines = 0;
+        this.omitted = 0;
+        /** @type {HTMLElement | null} block being filled */
+        this.block = null;
+        this.blockLines = 0;
+    }
+
+    /** @param {string} data */
+    write(data) {
+        this.renderer.write(data);
+    }
+
+    flush() {
+        const lines = this.renderer.takeFinal();
+        let i = 0;
+        // Fill the head first.
+        while (i < lines.length && this.headLines < HEAD_LINES) {
+            this.addLine(lines[i++], this.head);
+            this.headLines++;
+        }
+        // Lines that would be dropped from the tail anyway aren't rendered.
+        const skip = Math.max(0, lines.length - i - TAIL_LINES);
+        this.omit(skip);
+        for (i += skip; i < lines.length; i++) {
+            this.addLine(lines[i], this.tail);
+            this.tailLines++;
+        }
+        // Keep the tail to its limit by whole blocks.
+        while (this.tailLines - BLOCK_LINES >= TAIL_LINES && this.tail.firstElementChild) {
+            this.tail.firstElementChild.remove();
+            this.tailLines -= BLOCK_LINES;
+            this.omit(BLOCK_LINES);
+        }
+
+        if (this.block) this.sizeBlock(this.blockLines);
+
+        this.live.replaceChildren();
+        this.renderer.liveLines().forEach((line, k) => {
+            if (k) this.live.appendChild(document.createTextNode("\n"));
+            appendLine(line, this.live);
+        });
+    }
+
+    /**
+     * @param {Line} line
+     * @param {HTMLElement} section head or tail
+     */
+    addLine(line, section) {
+        if (!this.block || this.block.parentNode !== section || this.blockLines >= BLOCK_LINES) {
+            this.block = document.createElement("div");
+            this.block.className = "block";
+            this.sizeBlock(BLOCK_LINES);
+            section.appendChild(this.block);
+            this.blockLines = 0;
+        }
+        appendLine(line, this.block);
+        // Each final line ends in a newline, so empty lines keep their height.
+        this.block.appendChild(document.createTextNode("\n"));
+        this.blockLines++;
+    }
+
+    /**
+     * Sets the size content-visibility assumes for the current block before
+     * it's first rendered; after that, "auto" makes the browser remember the
+     * real size. An estimate avoids forcing layout.
+     * @param {number} lines
+     */
+    sizeBlock(lines) {
+        /** @type {HTMLElement} */ (this.block).style.containIntrinsicSize = `auto ${lines * LINE_HEIGHT}px`;
+    }
+
+    /** @param {number} n */
+    omit(n) {
+        if (n <= 0) return;
+        this.omitted += n;
+        this.note.hidden = false;
+        this.note.textContent = `… ${this.omitted.toLocaleString()} lines not shown …`;
+    }
+}
+
+export class OutputView {
+    /**
+     * @param {object} opts
+     * @param {boolean} [opts.isShell] output of the shell, between commands
+     * @param {number} [opts.rows] terminal height: how many lines programs can redraw
+     * @param {() => void} [opts.onRender] called after the DOM changes
+     */
+    constructor({isShell = false, rows = 24, onRender = () => {}} = {}) {
+        this.isShell = isShell;
+        this.rows = rows;
+        this.onRender = onRender;
+        this.el = document.createElement("div");
+        this.el.className = "output";
+        /** @type {Chunk[]} */
+        this.chunks = [];
+        /** @type {Set<Chunk>} */
+        this.dirty = new Set();
+        this.frame = 0;
+        /** Set while the program uses the alternate screen. */
+        this.fullScreen = false;
+        this.screenNote = document.createElement("div");
+        this.screenNote.className = "cell info";
+        this.screenNote.innerHTML = `<span class="gutter"></span><div class="body"></div>`;
+    }
+
+    /**
+     * @param {Stream} stream
+     * @param {string} data
+     */
+    append(stream, data) {
+        if (this.fullScreen) return; // meant for a terminal emulator; not supported yet
+        let chunk = this.chunks.at(-1);
+        if (!chunk || chunk.stream !== stream) {
+            chunk = new Chunk(stream, this.isShell, this.rows);
+            this.chunks.push(chunk);
+            this.el.appendChild(chunk.el);
+        }
+        chunk.write(data);
+        this.dirty.add(chunk);
+        if (chunk.renderer.final.length > MAX_UNFLUSHED) {
+            this.flush();
+        } else if (!this.frame) {
+            this.frame = requestAnimationFrame(() => this.flush());
+        }
+    }
+
+    /** @param {boolean} on */
+    setFullScreen(on) {
+        this.fullScreen = on;
+        if (on) {
+            /** @type {HTMLElement} */ (this.screenNote.querySelector(".body")).textContent =
+                "This program uses the full screen, which isn't supported yet. " +
+                "Its screen isn't shown; type its quit command (e.g. :q) or press Ctrl-C.";
+            this.el.appendChild(this.screenNote);
+        } else {
+            this.screenNote.remove();
+        }
+        this.onRender();
+    }
+
+    flush() {
+        if (this.frame) cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        for (const chunk of this.dirty) chunk.flush();
+        this.dirty.clear();
+        this.onRender();
+    }
+}

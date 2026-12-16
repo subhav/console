@@ -191,6 +191,8 @@ func toUpdate(e bash.Event) Update {
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case bash.Mode:
 		return Update{Type: "mode", Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
+	case bash.Screen:
+		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
 	case bash.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	}

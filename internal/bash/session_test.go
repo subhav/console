@@ -268,3 +268,17 @@ func TestHistory(t *testing.T) {
 		t.Errorf("history file: %q", saved)
 	}
 }
+
+func TestAltScreenEvents(t *testing.T) {
+	h := start(t)
+	h.run(1, `printf 'before\e[?1049hfull screen\e[?1049lafter\n'`)
+	var got []bool
+	for _, e := range h.log {
+		if e.Kind == Screen && e.ID == 1 {
+			got = append(got, e.Alternate)
+		}
+	}
+	if len(got) != 2 || !got[0] || got[1] {
+		t.Errorf("screen events %v", got)
+	}
+}

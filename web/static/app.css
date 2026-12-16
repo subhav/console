@@ -65,3 +65,7 @@ rag-console {
   font: 13px/1.45 var(--mono);
 }
 rag-console .cells { position: relative; }
+
+/* Command output (output.js) */
+.cell .block { content-visibility: auto; }
+.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; }

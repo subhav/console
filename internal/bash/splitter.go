@@ -4,29 +4,39 @@ import (
 	"bytes"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/raggedy/console/internal/vt"
 )
 
-// markerPrefix starts the OSC sequences that server.bash writes around each
-// command's output: ESC ] 6973 ; <kind> ; <nonce> ; <id> BEL
-const markerPrefix = "\x1b]6973;"
+// markerID is the OSC number of the sequences that server.bash writes around
+// each command's output: ESC ] 6973 ; <kind> ; <nonce> ; <id> BEL
+const markerID = "6973"
 
-// maxMarkerLen bounds how long we wait for a marker's BEL before deciding the
-// bytes were ordinary output that happened to look like a marker's start.
-const maxMarkerLen = 128
+// maxMarkerLen bounds how long an unfinished escape sequence is held back in
+// case it's a marker. Anything longer is passed through as it arrives.
+const maxMarkerLen = 64
 
 // splitter turns one output stream (the pty, or the stderr pipe) into chunks
-// attributed to command IDs, using the start/done markers. Output outside any
-// command, like startup messages or job notifications, gets ID 0.
+// attributed to command IDs, using the start/done markers, and removes the
+// markers. Output outside any command, like startup messages or job
+// notifications, gets ID 0.
 //
-// It also holds back incomplete UTF-8 sequences and partial markers at the end
-// of a read, so a chunk never ends in the middle of either.
+// It never ends a chunk in the middle of a UTF-8 sequence or of a short
+// escape sequence, so the client never has to reassemble them.
 type splitter struct {
-	nonce  []byte
-	buf    []byte
-	cur    int
+	nonce []byte
+	sc    vt.Scanner
+	buf   []byte // bytes not yet emitted
+	base  int64  // stream offset of buf[0]
+	cur   int
+
 	output func(id int, data []byte)
 	start  func(id int) // optional
 	done   func(id int)
+	// screen is called when the running program switches to or from the
+	// alternate screen, after the output up to and including the switch.
+	// Optional.
+	screen func(id int, alternate bool)
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -34,80 +44,82 @@ func newSplitter(nonce string, output func(id int, data []byte), done func(id in
 }
 
 func (s *splitter) Write(p []byte) {
-	s.buf = append(s.buf, p...)
-	for {
-		i := bytes.Index(s.buf, []byte(markerPrefix))
-		if i < 0 {
-			s.flush(len(s.buf) - holdBack(s.buf))
-			return
-		}
-		s.flush(i)
-
-		end := bytes.IndexByte(s.buf, '\a')
-		if end < 0 {
-			if len(s.buf) < maxMarkerLen {
-				return // wait for the rest of the marker
-			}
-			end = 0 // not a marker after all
-		}
-		if end > 0 && s.marker(s.buf[len(markerPrefix):end]) {
-			s.buf = s.buf[end+1:]
+	for _, c := range p {
+		s.buf = append(s.buf, c)
+		if !s.sc.Step(c) {
 			continue
 		}
-		// Not one of ours: pass the ESC through as output and keep scanning.
-		s.emit(s.buf[:1])
-		s.buf = s.buf[1:]
-	}
-}
-
-// marker handles "<kind>;<nonce>;<id>" and reports whether it was valid.
-func (s *splitter) marker(body []byte) bool {
-	parts := bytes.Split(body, []byte(";"))
-	if len(parts) != 3 || !bytes.Equal(parts[1], s.nonce) {
-		return false
-	}
-	id, err := strconv.Atoi(string(parts[2]))
-	if err != nil {
-		return false
-	}
-	switch string(parts[0]) {
-	case "start":
-		s.cur = id
-		if s.start != nil {
-			s.start(id)
+		seq := &s.sc.Seq
+		if seq.Start < s.base {
+			continue // started before bytes we already passed through
 		}
-	case "done":
-		s.cur = 0
-		s.done(id)
-	default:
-		return false
+		if kind, id, ok := s.marker(seq); ok {
+			s.emitTo(seq.Start)
+			s.discardTo(seq.End)
+			switch kind {
+			case "start":
+				s.cur = id
+				if s.start != nil {
+					s.start(id)
+				}
+			case "done":
+				s.cur = 0
+				s.done(id)
+			}
+		} else if on, ok := seq.AltScreen(); ok && s.screen != nil {
+			s.emitTo(seq.End)
+			s.screen(s.cur, on)
+		}
 	}
-	return true
+
+	// Emit everything except an unfinished escape sequence that could still
+	// be a marker, and an incomplete UTF-8 sequence.
+	end := s.base + int64(len(s.buf))
+	if start, ok := s.sc.Pending(); ok && start >= s.base && end-start <= maxMarkerLen {
+		end = start
+	}
+	end -= int64(incompleteUTF8(s.buf[:end-s.base]))
+	s.emitTo(end)
 }
 
-// flush emits the first n bytes of the buffer.
-func (s *splitter) flush(n int) {
+// marker parses one of our OSC markers: "6973;<kind>;<nonce>;<id>".
+func (s *splitter) marker(seq *vt.Sequence) (kind string, id int, ok bool) {
+	if seq.Kind != vt.OSC {
+		return "", 0, false
+	}
+	parts := bytes.Split(seq.Data, []byte(";"))
+	if len(parts) != 4 || string(parts[0]) != markerID || !bytes.Equal(parts[2], s.nonce) {
+		return "", 0, false
+	}
+	id, err := strconv.Atoi(string(parts[3]))
+	kind = string(parts[1])
+	if err != nil || (kind != "start" && kind != "done") {
+		return "", 0, false
+	}
+	return kind, id, true
+}
+
+// emitTo emits buffered bytes up to stream offset off.
+func (s *splitter) emitTo(off int64) {
+	n := int(off - s.base)
 	if n > 0 {
-		s.emit(s.buf[:n])
-		s.buf = s.buf[n:]
+		s.output(s.cur, bytes.Clone(s.buf[:n]))
 	}
+	s.discardTo(off)
 }
 
-func (s *splitter) emit(p []byte) {
-	if len(p) > 0 {
-		s.output(s.cur, bytes.Clone(p))
+func (s *splitter) discardTo(off int64) {
+	n := int(off - s.base)
+	if n <= 0 {
+		return
 	}
+	s.buf = append(s.buf[:0], s.buf[n:]...)
+	s.base = off
 }
 
-// holdBack returns how many bytes at the end of b to keep for the next write:
-// a possible start of a marker, or an incomplete UTF-8 sequence.
-func holdBack(b []byte) int {
-	for n := min(len(markerPrefix)-1, len(b)); n > 0; n-- {
-		if bytes.HasPrefix([]byte(markerPrefix), b[len(b)-n:]) {
-			return n
-		}
-	}
-	// Look back at most 3 bytes for the start of a multi-byte rune.
+// incompleteUTF8 returns the length of an incomplete UTF-8 sequence at the end
+// of b, or 0.
+func incompleteUTF8(b []byte) int {
 	for n := 1; n <= 3 && n <= len(b); n++ {
 		c := b[len(b)-n]
 		if c < utf8.RuneSelf {

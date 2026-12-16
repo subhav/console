@@ -25,21 +25,13 @@ export type Update =
    * means a password prompt; canonical=false means the program reads keys.
    */
   | {type: "mode"; echo: boolean; canonical: boolean}
+  /**
+   * The command switched to or from the alternate screen, as full-screen
+   * programs (vim, top) do. Its output in between is meant for a terminal.
+   */
+  | {type: "screen"; id: number; alternate: boolean}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
 
 export type Stream = "stdout" | "stderr";
-
-/** One command and everything it printed, as the UI holds it. id 0 is the shell. */
-export interface Command {
-  id: number;
-  input: string;
-  /**
-   * Output chunks in arrival order. stdout (a pty) and stderr (a pipe) travel
-   * separately, so writes to both in quick succession can arrive reordered.
-   */
-  chunks: {stream: Stream; data: string}[];
-  state: "pending" | "done";
-  exitCode?: number;
-}

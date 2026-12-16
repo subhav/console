@@ -1,34 +1,35 @@
 /**
  * <rag-console>: the list of command cells plus the prompt.
  *
- * @typedef {import("./protocol").Command} Command
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./protocol").Stream} Stream
  */
 import {LitElement, html, nothing} from "lit";
 import {Connection} from "./connection.js";
 import {createPrompt, highlighted} from "./editor.js";
-import {renderANSI, styleToCSS} from "./ansi.js";
+import {OutputView} from "./output.js";
 
-/** @typedef {Command["chunks"][number]} Chunk */
-
-/** Parsed output, cached per chunk object (chunks are replaced, not mutated). */
-const rendered = new WeakMap();
-
-/** @param {Chunk} chunk */
-function renderChunk(chunk) {
-    let out = rendered.get(chunk);
-    if (!out) {
-        const lines = renderANSI(chunk.data);
-        // A trailing newline leaves an empty last line; don't draw it.
-        if (lines.length > 1 && lines.at(-1)?.length === 0) lines.pop();
-        out = lines.map((line, i) => html`${i ? "\n" : ""}${line.map((span) => {
-            const css = styleToCSS(span.style);
-            return css ? html`<span style=${css}>${span.text}</span>` : span.text;
-        })}`);
-        rendered.set(chunk, out);
+/**
+ * A command and its output. Mutable: output arrives in many small pieces,
+ * and the OutputView updates its own DOM, so Lit only re-renders the list
+ * when a command is added or finishes.
+ */
+class Command {
+    /**
+     * @param {number} id 0 for output of the shell between commands
+     * @param {string} input
+     * @param {OutputView} output
+     */
+    constructor(id, input, output) {
+        this.id = id;
+        this.input = input;
+        this.output = output;
+        /** @type {HTMLElement | null} highlighted input, made once */
+        this.inputView = id === 0 ? null : highlighted(input);
+        this.done = id === 0;
+        /** @type {number | undefined} */
+        this.exitCode = undefined;
     }
-    return out;
 }
 
 export class ConsoleElement extends LitElement {
@@ -36,7 +37,6 @@ export class ConsoleElement extends LitElement {
     // are assigned in the constructor. (A native class field would shadow
     // Lit's accessor and silently break re-rendering.)
     static properties = {
-        commands: {state: true},
         connected: {state: true},
         closed: {state: true},
         dir: {state: true},
@@ -46,7 +46,7 @@ export class ConsoleElement extends LitElement {
 
     constructor() {
         super();
-        /** @type {Command[]} */
+        /** @type {Command[]} mutated in place; call requestUpdate() after */
         this.commands = [];
         this.connected = false;
         /** @type {number | null} exit code once the shell has exited */
@@ -55,11 +55,11 @@ export class ConsoleElement extends LitElement {
         this.shellName = "";
         this.mode = {echo: true, canonical: true};
 
-        /** @type {Map<number, HTMLElement>} cached highlighted inputs */
-        this.inputViews = new Map();
         this.nextId = 1;
         this.lastCols = 0;
         this.lastRows = 0;
+        /** Whether to keep the view scrolled to the bottom as output arrives. */
+        this.following = true;
         this.conn = new Connection();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
@@ -84,12 +84,23 @@ export class ConsoleElement extends LitElement {
 
     /** The command that hasn't finished yet, if any. */
     get running() {
-        return this.commands.find((c) => c.id !== 0 && c.state === "pending");
+        return this.commands.find((c) => !c.done);
     }
 
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
         return Boolean(this.running) && !this.mode.echo && this.mode.canonical;
+    }
+
+    /** @param {boolean} isShell */
+    newOutput(isShell) {
+        return new OutputView({isShell, rows: this.lastRows || 24, onRender: () => this.follow()});
+    }
+
+    /** Scrolls to the bottom if the user hasn't scrolled up. */
+    follow() {
+        const cells = this.querySelector(".cells");
+        if (cells && this.following) cells.scrollTop = cells.scrollHeight;
     }
 
     connectedCallback() {
@@ -107,7 +118,11 @@ export class ConsoleElement extends LitElement {
 
     firstUpdated() {
         this.prompt.focus();
-        this.resizeObserver.observe(/** @type {Element} */ (this.querySelector(".cells")));
+        const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
+        this.resizeObserver.observe(cells);
+        cells.addEventListener("scroll", () => {
+            this.following = cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        });
     }
 
     /** Tells the server how many columns fit, so programs wrap and size bars to fit. */
@@ -138,7 +153,9 @@ export class ConsoleElement extends LitElement {
             return;
         }
         const id = this.nextId++;
-        this.commands = [...this.commands, {id, input: text, chunks: [], state: "pending"}];
+        this.commands.push(new Command(id, text, this.newOutput(false)));
+        this.following = true;
+        this.requestUpdate();
         this.conn.send({type: "run", id, command: text});
     }
 
@@ -159,28 +176,30 @@ export class ConsoleElement extends LitElement {
                 return;
             case "output":
                 if (u.id === 0) {
-                    this.appendShellOutput(u.stream, u.data);
+                    this.shellOutput().append(u.stream, u.data);
                 } else {
-                    this.update1(u.id, (c) => ({...c, chunks: appendChunk(c.chunks, u.stream, u.data)}));
+                    this.find(u.id)?.output.append(u.stream, u.data);
                 }
                 return;
             case "exit":
-                this.update1(u.id, (c) => ({...c, state: "done", exitCode: u.code}));
+                this.finish(u.id, u.code);
                 this.setDir(u.dir);
+                return;
+            case "screen":
+                this.find(u.id)?.output.setFullScreen(u.alternate);
                 return;
             case "mode":
                 this.mode = {echo: u.echo, canonical: u.canonical};
                 return;
             case "closed":
                 this.closed = u.code;
-                this.commands = this.commands.map((c) => (c.state === "pending" ? {...c, state: "done"} : c));
+                for (const c of this.commands) c.done = true;
+                this.requestUpdate();
                 return;
             case "error":
                 if (u.id !== undefined) {
-                    this.update1(u.id, (c) => ({
-                        ...c, state: "done", exitCode: -1,
-                        chunks: appendChunk(c.chunks, "stderr", `console: ${u.message}\n`),
-                    }));
+                    this.find(u.id)?.output.append("stderr", `console: ${u.message}\n`);
+                    this.finish(u.id, -1);
                 } else {
                     console.warn("server:", u.message);
                 }
@@ -192,55 +211,52 @@ export class ConsoleElement extends LitElement {
         }
     }
 
+    /** @param {number} id */
+    find(id) {
+        return this.commands.find((c) => c.id === id);
+    }
+
+    /**
+     * @param {number} id
+     * @param {number} code
+     */
+    finish(id, code) {
+        const c = this.find(id);
+        if (!c) return;
+        c.done = true;
+        c.exitCode = code;
+        c.output.flush();
+        this.requestUpdate();
+    }
+
+    /**
+     * Output of the shell itself, between commands: the current shell block,
+     * or a new one if a command ran since the last.
+     */
+    shellOutput() {
+        let last = this.commands.at(-1);
+        if (last?.id !== 0) {
+            last = new Command(0, "", this.newOutput(true));
+            this.commands.push(last);
+            this.requestUpdate();
+        }
+        return last.output;
+    }
+
     /** @param {string} dir */
     setDir(dir) {
         this.dir = dir;
         document.title = `${dir.split("/").at(-1) || "/"} - Console`;
     }
 
-    /**
-     * Output from the shell itself, between commands. Shown as its own block,
-     * merged with the previous block if nothing ran in between.
-     * @param {Stream} stream
-     * @param {string} data
-     */
-    appendShellOutput(stream, data) {
-        const last = this.commands.at(-1);
-        if (last?.id === 0) {
-            this.commands = [...this.commands.slice(0, -1), {...last, chunks: appendChunk(last.chunks, stream, data)}];
-        } else {
-            this.commands = [...this.commands, {id: 0, input: "", chunks: [{stream, data}], state: "done"}];
-        }
-    }
-
-    /**
-     * @param {number} id
-     * @param {(c: Command) => Command} fn
-     */
-    update1(id, fn) {
-        this.commands = this.commands.map((c) => (c.id === id ? fn(c) : c));
-    }
-
     /** @param {Command} c */
     renderCommand(c) {
-        /** @type {unknown} */
-        let input = nothing;
-        if (c.id !== 0) {
-            let view = this.inputViews.get(c.id);
-            if (!view) {
-                view = highlighted(c.input);
-                this.inputViews.set(c.id, view);
-            }
-            input = html`<div class="cell input"><span class="gutter">›</span><div class="body">${view}</div></div>`;
-        }
         return html`
-            ${input}
-            ${c.chunks.map((ch) => html`
-                <div class="cell ${ch.stream} ${c.id === 0 ? "shell" : ""}">
-                    <span class="gutter">${ch.stream === "stderr" ? "⨯" : c.id === 0 ? "" : "‹"}</span>
-                    <div class="body">${renderChunk(ch)}</div>
-                </div>`)}
-            ${c.state === "done" && c.exitCode !== undefined && c.exitCode !== 0
+            ${c.inputView
+                ? html`<div class="cell input"><span class="gutter">›</span><div class="body">${c.inputView}</div></div>`
+                : nothing}
+            ${c.output.el}
+            ${c.done && c.exitCode !== undefined && c.exitCode !== 0
                 ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
                     c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`
                 : nothing}`;
@@ -287,32 +303,13 @@ export class ConsoleElement extends LitElement {
 
     /** @param {import("lit").PropertyValues} changed */
     updated(changed) {
-        if (changed.has("commands") || changed.has("mode")) {
-            const cells = this.querySelector(".cells");
-            if (cells) cells.scrollTop = cells.scrollHeight;
-        }
+        this.follow();
         if (this.secret) {
             /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
         } else if (changed.has("mode") && !this.prompt.hasFocus) {
             this.prompt.focus();
         }
     }
-}
-
-/**
- * Appends output, merging with the previous chunk when it's the same stream,
- * so interleaved stdout/stderr stays in order.
- * @param {Command["chunks"]} chunks
- * @param {Stream} stream
- * @param {string} data
- * @returns {Command["chunks"]}
- */
-function appendChunk(chunks, stream, data) {
-    const last = chunks.at(-1);
-    if (last && last.stream === stream) {
-        return [...chunks.slice(0, -1), {stream, data: last.data + data}];
-    }
-    return [...chunks, {stream, data}];
 }
 
 customElements.define("rag-console", ConsoleElement);

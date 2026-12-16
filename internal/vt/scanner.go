@@ -1,0 +1,237 @@
+// Package vt finds escape sequences in terminal output.
+//
+// It is a scanner, not a terminal emulator: it tracks where each escape
+// sequence starts and ends and what it says, and nothing else. Rendering is
+// the client's job. The server only needs to act on a few sequences, such as
+// the switch to the alternate screen.
+//
+// The states follow the DEC ANSI parser at https://vt100.net/emu/dec_ansi_parser,
+// which defines a transition for every byte in every state, so the scanner
+// never gets stuck. 8-bit C1 controls aren't supported: in UTF-8 output, bytes
+// 0x80 and above are always text.
+package vt
+
+// Kind is the kind of a dispatched sequence.
+type Kind uint8
+
+const (
+	ESC Kind = iota + 1 // ESC <intermediates> <final>, e.g. ESC 7
+	CSI                 // ESC [ <private> <params> <intermediates> <final>
+	OSC                 // ESC ] <data> (BEL | ESC \)
+	DCS                 // ESC P ... ST, and SOS, PM and APC strings; contents ignored
+)
+
+// Sequence describes the sequence most recently dispatched. Its slices are
+// only valid until the next call to Step.
+type Sequence struct {
+	Kind Kind
+	// Stream offsets of the sequence's first byte (the ESC) and one past its
+	// last byte.
+	Start, End int64
+
+	Private       byte   // CSI: '<', '=', '>' or '?' before the parameters, or 0
+	Params        []byte // CSI: raw parameter bytes, e.g. "1;31"
+	Intermediates []byte // ESC and CSI: bytes 0x20-0x2f before the final byte
+	Final         byte   // ESC and CSI
+	Data          []byte // OSC: everything between "ESC ]" and the terminator
+	// Truncated is set if Params, Intermediates or Data overflowed and were
+	// cut short.
+	Truncated bool
+}
+
+type state uint8
+
+const (
+	ground state = iota
+	escape
+	escapeIntermediate
+	csi
+	csiIgnore // malformed CSI: consume until the final byte
+	oscString
+	ignoreString // DCS, SOS, PM, APC
+	stringEsc    // ESC inside a string: ST if followed by '\'
+)
+
+const (
+	maxParams = 64
+	maxData   = 512
+)
+
+// Scanner is fed one byte at a time. The zero value is ready to use.
+type Scanner struct {
+	Seq Sequence
+
+	pos        int64 // offset of the next byte
+	state      state
+	stringKind Kind // OSC or DCS, while in a string state
+
+	params        [maxParams]byte
+	intermediates [4]byte
+	data          [maxData]byte
+}
+
+// Step advances by one byte. It reports whether that byte completed a
+// sequence, which is then described by s.Seq.
+func (s *Scanner) Step(c byte) bool {
+	pos := s.pos
+	s.pos++
+
+	// CAN and SUB abort any sequence; ESC starts a new one, except inside
+	// a string, where it may begin the terminator.
+	switch {
+	case c == 0x18 || c == 0x1a:
+		s.state = ground
+		return false
+	case c == 0x1b && s.state != oscString && s.state != ignoreString:
+		s.begin(pos)
+		return false
+	}
+
+	switch s.state {
+	case ground:
+		return false
+
+	case escape:
+		switch {
+		case c < 0x20, c == 0x7f:
+			return false // controls are executed and don't affect the sequence
+		case c <= 0x2f:
+			s.collectIntermediate(c)
+			s.state = escapeIntermediate
+		case c == '[':
+			s.state = csi
+		case c == ']':
+			s.state, s.stringKind = oscString, OSC
+		case c == 'P', c == 'X', c == '^', c == '_':
+			s.state, s.stringKind = ignoreString, DCS
+		default:
+			return s.dispatch(ESC, c)
+		}
+
+	case escapeIntermediate:
+		switch {
+		case c < 0x20, c == 0x7f:
+		case c <= 0x2f:
+			s.collectIntermediate(c)
+		default:
+			return s.dispatch(ESC, c)
+		}
+
+	case csi:
+		switch {
+		case c < 0x20, c == 0x7f:
+		case c >= 0x3c && c <= 0x3f: // private marker: only valid first
+			if len(s.Seq.Params) == 0 && s.Seq.Private == 0 && len(s.Seq.Intermediates) == 0 {
+				s.Seq.Private = c
+			} else {
+				s.state = csiIgnore
+			}
+		case c >= 0x30 && c <= 0x3b: // digits, ':' and ';'
+			if len(s.Seq.Intermediates) > 0 {
+				s.state = csiIgnore
+			} else if len(s.Seq.Params) < maxParams {
+				s.Seq.Params = append(s.Seq.Params, c)
+			} else {
+				s.Seq.Truncated = true
+			}
+		case c <= 0x2f:
+			s.collectIntermediate(c)
+		default:
+			return s.dispatch(CSI, c)
+		}
+
+	case csiIgnore:
+		if c >= 0x40 && c <= 0x7e {
+			s.state = ground
+		}
+
+	case oscString, ignoreString:
+		switch c {
+		case 0x07: // BEL, which xterm accepts in place of ST
+			return s.dispatch(s.stringKind, 0)
+		case 0x1b:
+			s.state = stringEsc
+		default:
+			if s.stringKind == OSC && c >= 0x20 {
+				if len(s.Seq.Data) < maxData {
+					s.Seq.Data = append(s.Seq.Data, c)
+				} else {
+					s.Seq.Truncated = true
+				}
+			}
+		}
+
+	case stringEsc:
+		if c == '\\' {
+			return s.dispatch(s.stringKind, 0)
+		}
+		// Not ST: the string is abandoned, and the ESC starts a new
+		// sequence with this byte as its second.
+		s.begin(pos - 1)
+		s.pos--
+		return s.Step(c)
+	}
+	return false
+}
+
+// Pending reports the offset where an unfinished sequence starts.
+func (s *Scanner) Pending() (start int64, ok bool) {
+	if s.state == ground {
+		return 0, false
+	}
+	return s.Seq.Start, true
+}
+
+func (s *Scanner) begin(pos int64) {
+	s.state = escape
+	s.Seq = Sequence{
+		Start:         pos,
+		Params:        s.params[:0],
+		Intermediates: s.intermediates[:0],
+		Data:          s.data[:0],
+	}
+}
+
+func (s *Scanner) collectIntermediate(c byte) {
+	if len(s.Seq.Intermediates) < len(s.intermediates) {
+		s.Seq.Intermediates = append(s.Seq.Intermediates, c)
+	} else {
+		s.Seq.Truncated = true
+	}
+}
+
+func (s *Scanner) dispatch(k Kind, final byte) bool {
+	s.state = ground
+	s.Seq.Kind = k
+	s.Seq.Final = final
+	s.Seq.End = s.pos
+	return true
+}
+
+// AltScreen reports whether seq switches to (on) or from (off) the alternate
+// screen buffer, which full-screen programs use: CSI ? 1049 h, or the older
+// modes 47 and 1047.
+func (seq *Sequence) AltScreen() (on, ok bool) {
+	if seq.Kind != CSI || seq.Private != '?' || len(seq.Intermediates) != 0 ||
+		(seq.Final != 'h' && seq.Final != 'l') {
+		return false, false
+	}
+	for _, p := range splitParams(seq.Params) {
+		if p == "1049" || p == "47" || p == "1047" {
+			return seq.Final == 'h', true
+		}
+	}
+	return false, false
+}
+
+func splitParams(b []byte) []string {
+	var out []string
+	start := 0
+	for i := 0; i <= len(b); i++ {
+		if i == len(b) || b[i] == ';' {
+			out = append(out, string(b[start:i]))
+			start = i + 1
+		}
+	}
+	return out
+}

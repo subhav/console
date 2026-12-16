@@ -1,13 +1,19 @@
 /**
- * Renders terminal output (text with ANSI escape sequences) into styled lines.
+ * Renders terminal output (text with ANSI escape sequences) into styled lines,
+ * incrementally.
+ *
+ * Like a terminal, only the last `rows` lines can change: the cursor can't
+ * move above them. Lines that scroll past that are final, which keeps long
+ * outputs cheap. Each byte is parsed once and each line is converted to spans
+ * once.
  *
  * This deliberately supports only what line-oriented programs use:
  * - SGR colors and styles (16, 256 and 24-bit colors)
  * - carriage return and backspace (progress bars, spinners)
- * - cursor up/down/left/right/column within the output (multi-line progress)
+ * - cursor up/down/left/right/column within the live lines
  * - erase in line / erase below
  * Other sequences, including OSC (window titles etc.), are dropped rather
- * than shown. Full-screen programs will get a real terminal emulator.
+ * than shown. Full-screen programs need a real terminal emulator.
  */
 
 /**
@@ -23,6 +29,7 @@
  *
  * @typedef {{text: string, style: Style}} Span
  * @typedef {Span[]} Line
+ * @typedef {{chars: string[], styles: Style[]}} Cells
  */
 
 /** @type {Style} */
@@ -89,115 +96,215 @@ function applySGR(style, params) {
     return Object.keys(s).length ? s : PLAIN;
 }
 
+/** @returns {Cells} */
+const emptyLine = () => ({chars: [], styles: []});
+
 /**
+ * @param {Cells} cells
+ * @returns {Line}
+ */
+function toSpans({chars, styles}) {
+    /** @type {Line} */
+    const spans = [];
+    for (let k = 0; k < chars.length; k++) {
+        const last = spans.at(-1);
+        if (last && last.style === styles[k]) last.text += chars[k];
+        else spans.push({text: chars[k], style: styles[k]});
+    }
+    return spans;
+}
+
+/** Matches the end of a CSI sequence's parameters and intermediates. */
+const CSI_FINAL = /[\x40-\x7e]/g;
+
+export class Renderer {
+    /** @param {number} rows how many lines at the end can still change */
+    constructor(rows = 24) {
+        this.rows = Math.max(1, rows);
+        /** @type {Cells[]} the last lines, which can still change */
+        this.live = [emptyLine()];
+        this.row = 0; // cursor, as an index into this.live
+        this.col = 0;
+        /** @type {Style} */
+        this.style = PLAIN;
+        /** @type {Line[]} lines that became final since the last takeFinal() */
+        this.final = [];
+        /** An escape sequence left unfinished by the previous write. */
+        this.pending = "";
+    }
+
+    /** @param {string} text */
+    write(text) {
+        if (this.pending) {
+            text = this.pending + text;
+            this.pending = "";
+        }
+        const n = text.length;
+        for (let i = 0; i < n; i++) {
+            const code = text.charCodeAt(i);
+            if (code === 0x1b) {
+                const end = this.escape(text, i);
+                if (end < 0) {
+                    this.pending = text.slice(i);
+                    return;
+                }
+                i = end;
+            } else if (code === 0x0d) {
+                this.col = 0;
+            } else if (code === 0x0a) {
+                this.down(1);
+                this.col = 0;
+            } else if (code === 0x08) {
+                this.col = Math.max(0, this.col - 1);
+            } else if (code === 0x09) {
+                const stop = (Math.floor(this.col / 8) + 1) * 8;
+                while (this.col < stop) this.put(" ");
+            } else if (code < 0x20 || code === 0x7f) {
+                // other control characters: ignore
+            } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < n) {
+                this.put(text.slice(i, i + 2)); // surrogate pair
+                i++;
+            } else {
+                this.put(text[i]);
+            }
+        }
+    }
+
+    /**
+     * Handles the escape sequence starting at text[i].
+     * @param {string} text
+     * @param {number} i
+     * @returns {number} index of its last character, or -1 if unfinished
+     */
+    escape(text, i) {
+        const next = text[i + 1];
+        if (next === undefined) return -1;
+        if (next === "[") {
+            CSI_FINAL.lastIndex = i + 2;
+            const m = CSI_FINAL.exec(text);
+            if (!m) return -1;
+            this.csi(text.slice(i + 2, m.index), m[0]);
+            return m.index;
+        }
+        if (next === "]" || next === "P" || next === "X" || next === "^" || next === "_") {
+            // Strings run to BEL or ST (ESC \)
+            for (let j = i + 2; j < text.length; j++) {
+                if (text[j] === "\x07") return j;
+                if (text[j] === "\x1b") {
+                    if (j + 1 >= text.length) return -1;
+                    return text[j + 1] === "\\" ? j + 1 : j - 1; // ESC without \ starts a new sequence
+                }
+            }
+            return -1;
+        }
+        // ESC with intermediates, then a final byte
+        let j = i + 1;
+        while (j < text.length && text.charCodeAt(j) >= 0x20 && text.charCodeAt(j) <= 0x2f) j++;
+        return j < text.length ? j : -1;
+    }
+
+    /**
+     * @param {string} body parameters and intermediates
+     * @param {string} final
+     */
+    csi(body, final) {
+        if (/^[<=>?]/.test(body)) return; // private modes
+        const nums = body === "" ? [] : body.split(/[;:]/).map((v) => (v === "" ? 0 : Number(v) || 0));
+        const n = Math.max(1, nums[0] ?? 1);
+        switch (final) {
+            case "m": this.style = applySGR(this.style, nums); break;
+            case "A": this.row = Math.max(0, this.row - n); break;
+            case "B": this.down(n); break;
+            case "C": this.col += n; break;
+            case "D": this.col = Math.max(0, this.col - n); break;
+            case "G": this.col = n - 1; break;
+            case "E": this.down(n); this.col = 0; break;
+            case "F": this.row = Math.max(0, this.row - n); this.col = 0; break;
+            case "K": {
+                const line = this.live[this.row];
+                const mode = nums[0] ?? 0;
+                if (mode === 0) this.truncate(line, this.col);
+                else if (mode === 1) for (let k = 0; k <= this.col && k < line.chars.length; k++) line.chars[k] = " ";
+                else this.truncate(line, 0);
+                break;
+            }
+            case "J":
+                if ((nums[0] ?? 0) === 0) {
+                    this.truncate(this.live[this.row], this.col);
+                    this.live.length = this.row + 1;
+                }
+                break;
+            // Anything else (absolute positioning, scroll regions...) is for
+            // full-screen programs.
+        }
+    }
+
+    /**
+     * @param {Cells} line
+     * @param {number} at
+     */
+    truncate(line, at) {
+        if (line.chars.length > at) {
+            line.chars.length = at;
+            line.styles.length = at;
+        }
+    }
+
+    /** @param {number} n */
+    down(n) {
+        this.row += n;
+        while (this.live.length <= this.row) this.live.push(emptyLine());
+        // Lines that scroll above the live region become final.
+        const excess = this.live.length - this.rows;
+        if (excess > 0) {
+            for (const line of this.live.splice(0, excess)) this.final.push(toSpans(line));
+            this.row -= excess;
+        }
+    }
+
+    /** @param {string} ch */
+    put(ch) {
+        const line = this.live[this.row];
+        while (line.chars.length < this.col) {
+            line.chars.push(" ");
+            line.styles.push(PLAIN);
+        }
+        line.chars[this.col] = ch;
+        line.styles[this.col] = this.style;
+        this.col++;
+    }
+
+    /**
+     * Returns the lines that became final since the last call.
+     * @returns {Line[]}
+     */
+    takeFinal() {
+        const out = this.final;
+        this.final = [];
+        return out;
+    }
+
+    /**
+     * The lines that can still change. A last line that's empty with the
+     * cursor on it (the usual state after a trailing newline) is omitted.
+     * @returns {Line[]}
+     */
+    liveLines() {
+        const lines = this.live.map(toSpans);
+        if (lines.length > 0 && lines.at(-1)?.length === 0 && this.row === lines.length - 1) lines.pop();
+        return lines;
+    }
+}
+
+/**
+ * Renders a complete text at once. Convenient for tests and short output.
  * @param {string} text
  * @returns {Line[]}
  */
 export function renderANSI(text) {
-    /** @type {{chars: string[], styles: Style[]}[]} */
-    const lines = [{chars: [], styles: []}];
-    let row = 0;
-    let col = 0;
-    /** @type {Style} */
-    let style = PLAIN;
-
-    const line = () => {
-        while (lines.length <= row) lines.push({chars: [], styles: []});
-        return lines[row];
-    };
-    /** @param {string} ch */
-    const put = (ch) => {
-        const l = line();
-        while (l.chars.length < col) {
-            l.chars.push(" ");
-            l.styles.push(PLAIN);
-        }
-        l.chars[col] = ch;
-        l.styles[col] = style;
-        col++;
-    };
-
-    const chars = Array.from(text); // by code point
-    for (let i = 0; i < chars.length; i++) {
-        const ch = chars[i];
-        if (ch === "\x1b") {
-            const next = chars[i + 1];
-            if (next === "[") {
-                // CSI: parameters, intermediates, final byte
-                let j = i + 2;
-                let body = "";
-                while (j < chars.length && !/[\x40-\x7e]/.test(chars[j])) body += chars[j++];
-                const final = chars[j];
-                i = j;
-                if (body.startsWith("?") || body.startsWith(">")) continue; // private modes
-                const nums = body === "" ? [] : body.split(/[;:]/).map((v) => (v === "" ? 0 : Number(v)));
-                const n = Math.max(1, nums[0] ?? 1);
-                switch (final) {
-                    case "m": style = applySGR(style, nums); break;
-                    case "A": row = Math.max(0, row - n); break;
-                    case "B": row += n; line(); break;
-                    case "C": col += n; break;
-                    case "D": col = Math.max(0, col - n); break;
-                    case "G": col = n - 1; break;
-                    case "E": row += n; col = 0; line(); break;
-                    case "F": row = Math.max(0, row - n); col = 0; break;
-                    case "K": {
-                        const l = line();
-                        const mode = nums[0] ?? 0;
-                        if (mode === 0) { l.chars.length = Math.min(l.chars.length, col); l.styles.length = l.chars.length; }
-                        else if (mode === 1) for (let k = 0; k <= col && k < l.chars.length; k++) l.chars[k] = " ";
-                        else { l.chars = []; l.styles = []; }
-                        break;
-                    }
-                    case "J": {
-                        if ((nums[0] ?? 0) === 0) {
-                            const l = line();
-                            l.chars.length = Math.min(l.chars.length, col);
-                            l.styles.length = l.chars.length;
-                            lines.length = row + 1;
-                        }
-                        break;
-                    }
-                    // Anything else (absolute positioning, scroll regions...)
-                    // is for full-screen programs.
-                }
-            } else if (next === "]" || next === "P" || next === "_" || next === "^") {
-                // OSC/DCS/APC/PM strings run to BEL or ST (ESC \)
-                let j = i + 2;
-                while (j < chars.length && chars[j] !== "\x07" && !(chars[j] === "\x1b" && chars[j + 1] === "\\")) j++;
-                i = chars[j] === "\x1b" ? j + 1 : j;
-            } else {
-                i++; // two-character escape
-            }
-        } else if (ch === "\r") {
-            col = 0;
-        } else if (ch === "\n") {
-            row++;
-            col = 0;
-            line();
-        } else if (ch === "\b") {
-            col = Math.max(0, col - 1);
-        } else if (ch === "\t") {
-            const stop = (Math.floor(col / 8) + 1) * 8;
-            while (col < stop) put(" ");
-        } else if (ch < " " || ch === "\x7f") {
-            // other control characters: ignore
-        } else {
-            put(ch);
-        }
-    }
-
-    // Collapse runs of characters with the same style into spans.
-    return lines.map(({chars, styles}) => {
-        /** @type {Line} */
-        const spans = [];
-        for (let k = 0; k < chars.length; k++) {
-            const last = spans.at(-1);
-            if (last && last.style === styles[k]) last.text += chars[k];
-            else spans.push({text: chars[k], style: styles[k]});
-        }
-        return spans;
-    });
+    const r = new Renderer(Infinity);
+    r.write(text);
+    return [...r.takeFinal(), ...r.liveLines()];
 }
 
 /**

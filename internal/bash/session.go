@@ -40,6 +40,10 @@ const (
 	Mode
 	// Closed: bash exited. Code is set. No events follow.
 	Closed
+	// Screen: the program running as command ID switched to or from the
+	// alternate screen, as full-screen programs do. Alternate is set. It
+	// follows the Output that includes the switch.
+	Screen
 )
 
 type Event struct {
@@ -51,6 +55,7 @@ type Event struct {
 	Dir       string
 	Echo      bool
 	Canonical bool
+	Alternate bool
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -296,6 +301,9 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			s.mu.Lock()
 			s.started = id
 			s.mu.Unlock()
+		}
+		sp.screen = func(id int, alternate bool) {
+			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
 		}
 	}
 	buf := make([]byte, 32*1024)

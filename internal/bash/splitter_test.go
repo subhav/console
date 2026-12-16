@@ -89,3 +89,27 @@ func TestSplitterUnterminatedLookalike(t *testing.T) {
 		t.Errorf("got %q", chunks)
 	}
 }
+
+func TestSplitterAltScreen(t *testing.T) {
+	var log []string
+	s := newSplitter("n0nce",
+		func(id int, d []byte) { log = append(log, fmt.Sprintf("%d:%q", id, d)) },
+		func(id int) { log = append(log, fmt.Sprintf("done %d", id)) })
+	s.screen = func(id int, on bool) { log = append(log, fmt.Sprintf("screen %d %v", id, on)) }
+	s.Write([]byte(mark("start", 3) + "a\x1b[?1049hb\x1b[?1049lc" + mark("done", 3)))
+	want := []string{`3:"a\x1b[?1049h"`, "screen 3 true", `3:"b\x1b[?1049l"`, "screen 3 false", `3:"c"`, "done 3"}
+	if fmt.Sprint(log) != fmt.Sprint(want) {
+		t.Errorf("got  %q\nwant %q", log, want)
+	}
+}
+
+func TestSplitterHoldsShortSequences(t *testing.T) {
+	// A color sequence split across reads is never split across chunks.
+	var got []string
+	s := newSplitter("n0nce", func(_ int, d []byte) { got = append(got, string(d)) }, func(int) {})
+	s.Write([]byte("x\x1b[3"))
+	s.Write([]byte("1my"))
+	if fmt.Sprint(got) != fmt.Sprint([]string{"x", "\x1b[31my"}) {
+		t.Errorf("got %q", got)
+	}
+}
