@@ -62,7 +62,9 @@ rag-console {
 /* The input stays at the top while its output scrolls past; console.js
    marks it stuck then. */
 .command > .cell.input { position: sticky; top: 0; z-index: 1; background: #fff; }
-.command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border); }
+/* Pinned, it floats over the output scrolling under it: a line, and a soft
+   shadow cast onto the output. Likewise the prompt below. */
+.command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
 /* The command Ctrl-Up and Ctrl-Down moved to. */
 .command.selected, .command.selected > .cell.input { background: #edf4fc; }
 
@@ -103,7 +105,7 @@ rag-console {
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
    (A running command's input stays where it is.) */
 .cell.current.idle { position: sticky; bottom: 0; z-index: 2; background: #fff; }
-.cell.current.idle.stuck { box-shadow: 0 -1px 0 var(--border); }
+.cell.current.idle.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px rgb(0 0 0 / 6%); }
 .cell.current.stdin > .gutter { color: #a68f00; }
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
