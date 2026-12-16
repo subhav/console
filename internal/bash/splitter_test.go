@@ -1,0 +1,91 @@
+package bash
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+type chunk struct {
+	id   int
+	data string
+}
+
+func split(t *testing.T, writes ...string) ([]chunk, []int) {
+	t.Helper()
+	var chunks []chunk
+	var done []int
+	s := newSplitter("n0nce", func(id int, data []byte) {
+		// Merge adjacent chunks for the same ID so tests don't depend on
+		// where reads happened to break.
+		if l := len(chunks); l > 0 && chunks[l-1].id == id {
+			chunks[l-1].data += string(data)
+			return
+		}
+		chunks = append(chunks, chunk{id, string(data)})
+	}, func(id int) { done = append(done, id) })
+	for _, w := range writes {
+		s.Write([]byte(w))
+	}
+	return chunks, done
+}
+
+func mark(kind string, id int) string {
+	return fmt.Sprintf("\x1b]6973;%s;n0nce;%d\a", kind, id)
+}
+
+func TestSplitterAttributesOutput(t *testing.T) {
+	in := "motd\r\n" + mark("start", 1) + "hello\r\n" + mark("done", 1) + "[1]+ Done\r\n"
+	chunks, done := split(t, in)
+	want := []chunk{{0, "motd\r\n"}, {1, "hello\r\n"}, {0, "[1]+ Done\r\n"}}
+	if fmt.Sprint(chunks) != fmt.Sprint(want) || fmt.Sprint(done) != "[1]" {
+		t.Errorf("got %q done %v, want %q done [1]", chunks, done, want)
+	}
+}
+
+func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
+	in := mark("start", 7) + "out" + mark("done", 7)
+	for i := 1; i < len(in); i++ {
+		chunks, done := split(t, in[:i], in[i:])
+		if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{7, "out"}}) || fmt.Sprint(done) != "[7]" {
+			t.Fatalf("split at %d: got %q done %v", i, chunks, done)
+		}
+	}
+}
+
+func TestSplitterUTF8SplitAcrossWrites(t *testing.T) {
+	in := "héllo → 世界"
+	for i := 1; i < len(in); i++ {
+		var got []string
+		s := newSplitter("n0nce", func(_ int, d []byte) { got = append(got, string(d)) }, func(int) {})
+		s.Write([]byte(in[:i]))
+		s.Write([]byte(in[i:]))
+		if strings.Join(got, "") != in {
+			t.Fatalf("split at %d: %q", i, got)
+		}
+		for _, g := range got {
+			if !strings.ContainsRune(g, '�') && !isValid(g) {
+				t.Fatalf("split at %d: chunk %q is not valid UTF-8", i, g)
+			}
+		}
+	}
+}
+
+func isValid(s string) bool { return strings.ToValidUTF8(s, "�") == s }
+
+func TestSplitterIgnoresForeignMarkers(t *testing.T) {
+	other := "\x1b]6973;done;wrong;1\a"
+	osc := "\x1b]0;title\a"
+	chunks, done := split(t, mark("start", 2)+other+osc+"x"+mark("done", 2))
+	if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{2, other + osc + "x"}}) || len(done) != 1 {
+		t.Errorf("got %q done %v", chunks, done)
+	}
+}
+
+func TestSplitterUnterminatedLookalike(t *testing.T) {
+	long := "\x1b]6973;" + strings.Repeat("x", 200)
+	chunks, _ := split(t, long)
+	if len(chunks) != 1 || chunks[0].data != long {
+		t.Errorf("got %q", chunks)
+	}
+}

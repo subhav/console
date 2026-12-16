@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -29,12 +30,14 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/raggedy/console/internal/bash"
 	"github.com/raggedy/console/web"
 )
 
 var (
-	addr   = flag.String("addr", "127.0.0.1:14501", "Address to listen on")
-	webDir = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
+	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on")
+	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
+	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 )
 
 func main() {
@@ -113,21 +116,39 @@ func sessionHandler(token string) http.Handler {
 	})
 }
 
-// serveSession speaks the JSON protocol on one connection.
+// serveSession runs one bash session for the life of a connection.
 //
-// STUB: there is no shell behind this yet. The next step is to move
-// web_shell's bash command server in here (pty for stdout, pipe for stderr,
-// the tcsetpgrp hook for the foreground process group) and stream real output.
+// TODO: sessions should outlive connections, so that reloading the page or
+// opening a second window reattaches instead of starting a new shell.
 func serveSession(ctx context.Context, conn *websocket.Conn) {
-	dir, _ := os.Getwd()
+	sess, err := bash.Start(bash.Options{Dir: *startDir})
+	if err != nil {
+		log.Println("starting bash:", err)
+		conn.Close(websocket.StatusInternalError, "could not start bash")
+		return
+	}
+	defer sess.Close()
+
 	send := func(u Update) error {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		return wsjson.Write(ctx, conn, u)
 	}
-	if err := send(Update{Type: "hello", Shell: "stub", Dir: dir}); err != nil {
-		return
-	}
+
+	// Forward session events. Keep draining after errors so the session
+	// can always deliver its final Closed event.
+	go func() {
+		ok := true
+		for e := range sess.Events() {
+			if ok {
+				ok = send(toUpdate(e)) == nil
+			}
+			if e.Kind == bash.Closed {
+				conn.Close(websocket.StatusNormalClosure, "shell exited")
+				return
+			}
+		}
+	}()
 
 	for {
 		var req Request
@@ -141,19 +162,37 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 		}
 		switch req.Type {
 		case "run":
-			code := 0
-			send(Update{Type: "started", ID: req.ID})
-			send(Update{Type: "output", ID: req.ID, Stream: "stdout",
-				Data: "no shell attached yet; received " + strconv.Quote(req.Command) + "\n"})
-			if strings.Contains(req.Command, "fail") {
-				send(Update{Type: "output", ID: req.ID, Stream: "stderr", Data: "stub: asked to fail\n"})
-				code = 1
+			if err := sess.Run(req.ID, req.Command); err != nil {
+				send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
 			}
-			send(Update{Type: "exit", ID: req.ID, Code: &code, Dir: dir})
-		case "cancel":
-			// Nothing runs long enough to cancel yet.
+		case "input":
+			if err := sess.Input(req.Data); err != nil {
+				send(Update{Type: "error", Message: err.Error()})
+			}
+		case "interrupt":
+			sess.Interrupt()
+		case "resize":
+			if err := sess.Resize(req.Cols, req.Rows); err != nil {
+				send(Update{Type: "error", Message: err.Error()})
+			}
 		default:
-			send(Update{Type: "error", ID: req.ID, Message: "unknown request type " + strconv.Quote(req.Type)})
+			send(Update{Type: "error", Message: "unknown request type " + strconv.Quote(req.Type)})
 		}
 	}
+}
+
+func toUpdate(e bash.Event) Update {
+	switch e.Kind {
+	case bash.Ready:
+		return Update{Type: "hello", Shell: "bash", Dir: e.Dir}
+	case bash.Output:
+		return Update{Type: "output", ID: ptr(e.ID), Stream: e.Stream, Data: e.Data}
+	case bash.Exit:
+		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
+	case bash.Mode:
+		return Update{Type: "mode", Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
+	case bash.Closed:
+		return Update{Type: "closed", Code: ptr(e.Code)}
+	}
+	return Update{Type: "error", Message: fmt.Sprintf("unknown event %d", e.Kind)}
 }

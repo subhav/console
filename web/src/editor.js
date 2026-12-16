@@ -10,10 +10,13 @@ import {
 
 /**
  * @param {object} opts
- * @param {(command: string) => void} opts.onSubmit
+ * @param {(text: string) => void} opts.onSubmit
+ * @param {() => boolean} opts.onInterrupt Ctrl-C with nothing selected. Return
+ *     false to let the key through (e.g. to copy).
+ * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
  * @returns {EditorView}
  */
-export function createPrompt({onSubmit}) {
+export function createPrompt({onSubmit, onInterrupt, onEOF}) {
     const submitKeys = Prec.highest(keymap.of([
         {
             key: "Enter",
@@ -26,6 +29,14 @@ export function createPrompt({onSubmit}) {
             },
         },
         {key: "Shift-Enter", run: insertNewline},
+        {
+            key: "Ctrl-c",
+            run: (view) => view.state.selection.main.empty && onInterrupt(),
+        },
+        {
+            key: "Ctrl-d",
+            run: (view) => view.state.doc.length === 0 && onEOF(),
+        },
     ]));
 
     return new EditorView({

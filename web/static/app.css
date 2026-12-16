@@ -42,3 +42,26 @@ rag-console {
 }
 
 .cell.input.sticky { position: sticky; top: 0; background: #fff; z-index: 1; }
+
+/* Standard terminal colors, used by ansi.js. */
+:root {
+  --fg: #1b1b1b; --bg: #fff;
+  --ansi-0: #1b1b1b; --ansi-1: #c91b00; --ansi-2: #00a600; --ansi-3: #a68f00;
+  --ansi-4: #0225c7; --ansi-5: #b225b2; --ansi-6: #00a5b2; --ansi-7: #b2b2b2;
+  --ansi-8: #686868; --ansi-9: #ff6e67; --ansi-10: #2fb82f; --ansi-11: #c7b400;
+  --ansi-12: #5c74ff; --ansi-13: #ff77ff; --ansi-14: #00c5c7; --ansi-15: #e5e5e5;
+}
+
+.cell.shell { color: var(--muted); }
+.cell.current.stdin { background: #fffbe6; }
+.cell.current.stdin > .gutter { color: #a68f00; }
+.cell .secret-input {
+  font: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
+}
+
+/* Hidden ten-character sample used to measure the character width. */
+.measure {
+  position: absolute; visibility: hidden; white-space: pre;
+  font: 13px/1.45 var(--mono);
+}
+rag-console .cells { position: relative; }

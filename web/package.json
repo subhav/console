@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc",
+    "test": "node --test",
     "vendor": "esbuild vendor-src/*.js --bundle --format=esm --minify --outdir=vendor"
   },
   "dependencies": {

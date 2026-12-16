@@ -1,0 +1,250 @@
+package bash
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// harness collects a session's events and answers questions about them.
+type harness struct {
+	t   *testing.T
+	s   *Session
+	out map[int]map[string]string
+	log []Event
+}
+
+func start(t *testing.T) *harness {
+	t.Helper()
+	home := t.TempDir()
+	s, err := Start(Options{
+		Dir: home,
+		Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
+	t.Cleanup(func() { s.Close() })
+	h.until(func(e Event) bool { return e.Kind == Ready })
+	return h
+}
+
+// until consumes events until match returns true.
+func (h *harness) until(match func(Event) bool) Event {
+	h.t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case e := <-h.s.Events():
+			h.log = append(h.log, e)
+			if e.Kind == Output {
+				if h.out[e.ID] == nil {
+					h.out[e.ID] = map[string]string{}
+				}
+				h.out[e.ID][e.Stream] += e.Data
+			}
+			if match(e) {
+				return e
+			}
+		case <-timeout:
+			h.t.Fatalf("timed out; events: %+v", h.log)
+		}
+	}
+}
+
+func (h *harness) run(id int, cmd string) Event {
+	h.t.Helper()
+	if err := h.s.Run(id, cmd); err != nil {
+		h.t.Fatal(err)
+	}
+	return h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+}
+
+func TestRunSeparatesStreams(t *testing.T) {
+	h := start(t)
+	e := h.run(1, "echo out; echo err >&2; false")
+	if e.Code != 1 {
+		t.Errorf("exit code %d, want 1", e.Code)
+	}
+	if got := h.out[1]["stdout"]; got != "out\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+	if got := h.out[1]["stderr"]; got != "err\n" {
+		t.Errorf("stderr %q", got)
+	}
+}
+
+func TestStatePersists(t *testing.T) {
+	h := start(t)
+	h.run(1, "x=hello; mkdir sub; cd sub")
+	e := h.run(2, `echo "$x" $?`)
+	if got := h.out[2]["stdout"]; got != "hello 0\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+	if !strings.HasSuffix(e.Dir, "/sub") {
+		t.Errorf("dir %q", e.Dir)
+	}
+}
+
+func TestStdinAndStdoutAreTerminal(t *testing.T) {
+	h := start(t)
+	h.run(1, `[ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi > /dev/tty`)
+	if got := h.out[1]["stdout"]; got != "yes\r\nhi\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+func TestInputAndPasswordMode(t *testing.T) {
+	h := start(t)
+	if err := h.s.Run(1, `read -s -p "pw: " pw; echo; echo "got $pw"`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo && e.Canonical })
+	h.s.Input("secret\n")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	got := h.out[1]["stdout"] + h.out[1]["stderr"]
+	if !strings.Contains(got, "got secret") || strings.Contains(got, "pw: secret") {
+		t.Errorf("output %q", got)
+	}
+}
+
+func TestInterrupt(t *testing.T) {
+	for _, cmd := range []string{
+		"for i in 1 2 3; do echo $i; sleep 5; done; echo after", // job in a loop
+		"while :; do :; done; echo after",                       // builtins only: bash itself gets SIGINT
+		"f() { sleep 5; echo after; }; f; echo after",           // job in a function
+		`read -p "say: " x; echo after`,                         // builtin waiting on input
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			h := start(t)
+			if err := h.s.Run(1, cmd); err != nil {
+				t.Fatal(err)
+			}
+			// Interrupt is a no-op until bash has started the command, so
+			// keep pressing ^C like a user would.
+			stop := make(chan struct{})
+			defer close(stop)
+			go func() {
+				for {
+					h.s.Interrupt()
+					select {
+					case <-stop:
+						return
+					case <-time.After(20 * time.Millisecond):
+					}
+				}
+			}()
+			e := h.until(func(e Event) bool { return (e.Kind == Exit && e.ID == 1) || e.Kind == Closed })
+			if e.Kind != Exit || e.Code != 130 || strings.Contains(h.out[1]["stdout"], "after") {
+				t.Fatalf("got %+v, stdout %q", e, h.out[1]["stdout"])
+			}
+			// The session still works afterwards.
+			h.run(2, "echo ok")
+			if got := h.out[2]["stdout"]; got != "ok\r\n" {
+				t.Errorf("after interrupt: %q", got)
+			}
+		})
+	}
+}
+
+func TestInputBeforeStartIsRefused(t *testing.T) {
+	h := start(t)
+	h.s.Run(1, "echo hi")
+	if err := h.s.Input("\x03"); err != ErrNotStarted {
+		t.Errorf("Input before start: %v", err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.out[1]["stdout"]; got != "hi\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+func TestQuoting(t *testing.T) {
+	h := start(t)
+	weird := "it's \\ \"q\" $HOME `x` \x01\t é 世界 \\x41"
+	h.run(1, "cat <<'EOF'\n"+weird+"\nEOF")
+	if got := h.out[1]["stdout"]; got != strings.ReplaceAll(weird, "\t", "\t")+"\r\n" {
+		t.Errorf("got %q want %q", got, weird)
+	}
+}
+
+func TestPromptSemantics(t *testing.T) {
+	h := start(t)
+	h.run(1, "declare -A m=([a]=1); declare n=2")
+	h.run(2, `echo "${m[a]} $n [$1] [$#]"`)
+	if got := h.out[2]["stdout"]; got != "1 2 [] [0]\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+	e := h.run(3, "return 4")
+	if e.Code != 4 {
+		t.Errorf("return: code %d", e.Code)
+	}
+}
+
+func TestStartupFiles(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(home+"/.profile", []byte(`
+echo "profile loaded"
+PS1='MYPROMPT$ '
+PROMPT_COMMAND='echo "hook sees $?"'
+export FROM_PROFILE=yes
+`), 0o644)
+	s, err := Start(Options{Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
+	h.until(func(e Event) bool { return e.Kind == Ready })
+	h.run(1, "echo $FROM_PROFILE; false")
+	all := h.out[0]["stdout"] + h.out[1]["stdout"]
+	if !strings.Contains(h.out[0]["stdout"], "profile loaded") {
+		t.Errorf("startup output %q", h.out[0]["stdout"])
+	}
+	if h.out[1]["stdout"] != "yes\r\nhook sees 1\r\n" {
+		t.Errorf("command output %q", h.out[1]["stdout"])
+	}
+	if strings.Contains(all, "MYPROMPT") {
+		t.Errorf("prompt was printed: %q", all)
+	}
+}
+
+func TestBusy(t *testing.T) {
+	h := start(t)
+	if err := h.s.Run(1, "sleep 0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Run(2, "true"); err != ErrBusy {
+		t.Errorf("got %v, want ErrBusy", err)
+	}
+}
+
+func TestExecRedirectDoesNotBreakSession(t *testing.T) {
+	h := start(t)
+	h.run(1, "exec >/dev/null 2>&1")
+	h.run(2, "echo still here")
+	if got := h.out[2]["stdout"]; got != "still here\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+func TestExitClosesSession(t *testing.T) {
+	h := start(t)
+	h.s.Run(1, "exit 3")
+	e := h.until(func(e Event) bool { return e.Kind == Closed })
+	if e.Code != 3 {
+		t.Errorf("code %d", e.Code)
+	}
+}
+
+func TestHistoryExcludesScript(t *testing.T) {
+	h := start(t)
+	h.run(1, "echo one")
+	h.run(2, "history")
+	got := h.out[2]["stdout"]
+	if strings.Contains(got, "__rc") || !strings.Contains(got, "echo one") {
+		t.Errorf("history:\n%s", got)
+	}
+}

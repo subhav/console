@@ -25,7 +25,7 @@ go run ./cmd/console -web_dir=web
 Open the printed URL (it carries a per-launch token), edit files, refresh.
 
 ```bash
-cd web && npm install && npm run check
+cd web && npm install && npm run check && npm test
 ```
 
 ## Release

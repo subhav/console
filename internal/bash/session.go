@@ -1,0 +1,456 @@
+// Package bash runs an interactive Bash as a headless session: commands go in
+// over a control channel, and their stdout and stderr come back separately and
+// attributed to the command that produced them.
+package bash
+
+import (
+	"bufio"
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
+)
+
+//go:embed server.bash
+var serverScript string
+
+// EventKind says which fields of an Event are set.
+type EventKind int
+
+const (
+	// Ready: bash has started. Dir is set.
+	Ready EventKind = iota
+	// Output: ID (0 for output outside any command), Stream and Data are set.
+	Output
+	// Exit: command ID finished. Code and Dir are set.
+	Exit
+	// Mode: the pty's line discipline changed. Echo and Canonical are set.
+	Mode
+	// Closed: bash exited. Code is set. No events follow.
+	Closed
+)
+
+type Event struct {
+	Kind      EventKind
+	ID        int
+	Stream    string // "stdout" or "stderr"
+	Data      string
+	Code      int
+	Dir       string
+	Echo      bool
+	Canonical bool
+}
+
+var ErrBusy = errors.New("a command is already running")
+
+// Session is one Bash process and its pty.
+type Session struct {
+	cmd    *exec.Cmd
+	ptmx   *os.File
+	ptyFd  int // ptmx's descriptor, read once so polling never races Close
+	req    *os.File
+	errR   *os.File
+	respR  *os.File
+	events chan Event
+
+	mu      sync.Mutex
+	running int              // ID of the running command, 0 if idle
+	started int              // ID of the command bash has actually started
+	pending map[int]*pending // commands waiting for all three "done" signals
+	closed  bool
+
+	readers sync.WaitGroup
+	stop    chan struct{}
+}
+
+// A command has finished once the control channel, the pty and the stderr
+// pipe have each reported it done. Waiting for all three guarantees every
+// byte of its output was delivered before its Exit event.
+type pending struct {
+	signals int
+	code    int
+	dir     string
+}
+
+type Options struct {
+	Bash string   // path to bash; defaults to "bash" on $PATH
+	Dir  string   // starting directory
+	Env  []string // environment; defaults to os.Environ()
+	Cols uint16
+	Rows uint16
+}
+
+// Start launches bash. Read events from Events until a Closed event.
+func Start(opts Options) (*Session, error) {
+	if opts.Bash == "" {
+		opts.Bash = "bash"
+	}
+	if opts.Env == nil {
+		opts.Env = os.Environ()
+	}
+	if opts.Cols == 0 {
+		opts.Cols = 80
+	}
+	if opts.Rows == 0 {
+		opts.Rows = 24
+	}
+
+	nonceBytes := make([]byte, 8)
+	if _, err := rand.Read(nonceBytes); err != nil {
+		return nil, err
+	}
+	nonce := hex.EncodeToString(nonceBytes)
+
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		return nil, err
+	}
+	if err := pty.Setsize(ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}); err != nil {
+		return nil, err
+	}
+
+	// Bash reads requests on stdin and gets fds 3 and 4 for responses and
+	// command stderr; we keep the other ends.
+	reqR, reqW, _ := os.Pipe()
+	respR, respW, _ := os.Pipe()
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+
+	// Startup files are sourced by server.bash, so it controls when prompts
+	// are printed.
+	cmd := exec.Command(opts.Bash, "--noprofile", "--norc", "--noediting", "-i")
+	cmd.Dir = opts.Dir
+	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PS1", "PS2", "PROMPT_COMMAND"),
+		// No prompts while bash reads server.bash.
+		"PS1=", "PS2=",
+		// Advertise a capable terminal and degrade gracefully, rather than
+		// TERM=dumb, which turns off colour in most programs.
+		"TERM=xterm-256color",
+		"COLORTERM=truecolor",
+		// Pagers take over the screen; until full-screen programs get a real
+		// terminal emulator, print straight into the output instead.
+		"PAGER=cat",
+		"GIT_PAGER=cat",
+		"RAGGEDY_NONCE="+nonce,
+	)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
+	cmd.ExtraFiles = []*os.File{respW, errW}
+	// A new session with the pty (stdout, fd 1) as its controlling terminal,
+	// so bash does job control on it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
+
+	err = cmd.Start()
+	for _, f := range []*os.File{tty, reqR, respW, errW} {
+		f.Close()
+	}
+	if err != nil {
+		ptmx.Close()
+		return nil, err
+	}
+	// The script is smaller than the pipe buffer, so this doesn't block.
+	if _, err := io.WriteString(reqW, serverScript); err != nil {
+		cmd.Process.Kill()
+		return nil, err
+	}
+
+	s := &Session{
+		cmd:     cmd,
+		ptmx:    ptmx,
+		ptyFd:   int(ptmx.Fd()),
+		req:     reqW,
+		errR:    errR,
+		respR:   respR,
+		events:  make(chan Event, 64),
+		pending: make(map[int]*pending),
+		stop:    make(chan struct{}),
+	}
+
+	s.readers.Add(3)
+	go s.readStream(ptmx, "stdout", nonce)
+	go s.readStream(errR, "stderr", nonce)
+	go s.readControl(respR)
+	go s.pollMode()
+	go s.wait()
+	return s, nil
+}
+
+// Events delivers everything that happens in the session, in order, ending
+// with a Closed event.
+func (s *Session) Events() <-chan Event { return s.events }
+
+// emit sends an event unless the session has shut down.
+func (s *Session) emit(e Event) {
+	select {
+	case s.events <- e:
+	case <-s.stop:
+	}
+}
+
+// Run starts a command. Only one runs at a time.
+func (s *Session) Run(id int, command string) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid command id %d", id)
+	}
+	if strings.ContainsRune(command, 0) {
+		return errors.New("command contains a NUL byte")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("session is closed")
+	}
+	if s.running != 0 {
+		return ErrBusy
+	}
+	line := fmt.Sprintf("__rc_start %d %s; "+
+		`source <(printf '{\n%%s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`+"\n",
+		id, ansiCQuote(command))
+	if _, err := io.WriteString(s.req, line); err != nil {
+		return err
+	}
+	s.running = id
+	s.pending[id] = &pending{}
+	return nil
+}
+
+var ErrNotStarted = errors.New("no command has started")
+
+// Input writes to the running command's terminal as if typed.
+// "\x04" at the start of a line is EOF.
+//
+// It fails until bash has started the command: input that reaches the
+// terminal while bash is still reading the request line could interrupt
+// that read (^C) or end up as stdin of the wrong command.
+func (s *Session) Input(data string) error {
+	s.mu.Lock()
+	ok := s.running != 0 && s.started == s.running
+	s.mu.Unlock()
+	if !ok {
+		return ErrNotStarted
+	}
+	_, err := io.WriteString(s.ptmx, data)
+	return err
+}
+
+// Interrupt sends ^C to the running command, as if typed at a terminal.
+// Like Input, it does nothing until the command has started.
+func (s *Session) Interrupt() error {
+	if err := s.Input("\x03"); err != ErrNotStarted {
+		return err
+	}
+	return nil
+}
+
+// Resize sets the pty size, which signals SIGWINCH to the foreground job.
+func (s *Session) Resize(cols, rows uint16) error {
+	if cols == 0 || rows == 0 {
+		return errors.New("invalid size")
+	}
+	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
+}
+
+// Close hangs up the pty, which makes bash pass SIGHUP to its jobs and exit,
+// and kills bash if it hasn't exited shortly after.
+func (s *Session) Close() error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.mu.Unlock()
+	s.req.Close()
+	s.cmd.Process.Signal(syscall.SIGHUP)
+	select {
+	case <-s.stop:
+	case <-time.After(2 * time.Second):
+		s.cmd.Process.Kill()
+	}
+	return nil
+}
+
+func (s *Session) readStream(r *os.File, stream, nonce string) {
+	defer s.readers.Done()
+	sp := newSplitter(nonce,
+		func(id int, data []byte) {
+			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
+		},
+		func(id int) { s.signal(id, nil) },
+	)
+	if r == s.ptmx {
+		sp.start = func(id int) {
+			s.mu.Lock()
+			s.started = id
+			s.mu.Unlock()
+		}
+	}
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			sp.Write(buf[:n])
+		}
+		if err != nil {
+			// The pty returns EIO once bash and everything it started
+			// have closed the terminal.
+			return
+		}
+	}
+}
+
+func (s *Session) readControl(r io.Reader) {
+	defer s.readers.Done()
+	br := bufio.NewReader(r)
+	field := func() (string, error) {
+		f, err := br.ReadString(0)
+		return strings.TrimSuffix(f, "\x00"), err
+	}
+	for {
+		kind, err := field()
+		if err != nil {
+			return
+		}
+		switch kind {
+		case "ready":
+			dir, _ := field()
+			s.emit(Event{Kind: Ready, Dir: dir})
+		case "done":
+			idStr, _ := field()
+			codeStr, _ := field()
+			dir, err := field()
+			if err != nil {
+				return
+			}
+			id, _ := strconv.Atoi(idStr)
+			code, _ := strconv.Atoi(codeStr)
+			s.signal(id, &pending{code: code, dir: dir})
+		}
+	}
+}
+
+// signal records one of the three "done" signals for a command, with the
+// result if it came from the control channel, and emits Exit after the last.
+func (s *Session) signal(id int, result *pending) {
+	s.mu.Lock()
+	p, ok := s.pending[id]
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	p.signals++
+	if result != nil {
+		p.code, p.dir = result.code, result.dir
+	}
+	if p.signals < 3 {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.pending, id)
+	if s.running == id {
+		s.running = 0
+	}
+	s.mu.Unlock()
+	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
+}
+
+// pollMode watches the pty's termios flags. A program that turns off echo
+// but keeps line editing on is almost always asking for a password; one that
+// turns off canonical mode is reading keys itself.
+//
+// Polling is crude, but Linux has no notification for termios changes.
+func (s *Session) pollMode() {
+	var last *Event
+	t := time.NewTicker(100 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+		}
+		tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
+		if err != nil {
+			continue
+		}
+		e := Event{
+			Kind:      Mode,
+			Echo:      tio.Lflag&unix.ECHO != 0,
+			Canonical: tio.Lflag&unix.ICANON != 0,
+		}
+		if last == nil || last.Echo != e.Echo || last.Canonical != e.Canonical {
+			last = &e
+			s.emit(e)
+		}
+	}
+}
+
+func (s *Session) wait() {
+	err := s.cmd.Wait()
+	code := 0
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		code = exitErr.ExitCode()
+	}
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	// Deliver remaining output, but jobs bash left running may hold the pty
+	// or stderr pipe open, so don't wait on them forever.
+	done := make(chan struct{})
+	go func() { s.readers.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+	}
+	s.events <- Event{Kind: Closed, Code: code}
+	close(s.stop)
+	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
+		f.Close()
+	}
+}
+
+// ansiCQuote quotes s as a bash $'...' string, which can represent any byte
+// except NUL and keeps the request on one line.
+func ansiCQuote(s string) string {
+	var b strings.Builder
+	b.WriteString("$'")
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' || c == '\'':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < 0x20 || c == 0x7f:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
+
+func withoutVars(env []string, names ...string) []string {
+	out := make([]string, 0, len(env))
+outer:
+	for _, kv := range env {
+		for _, n := range names {
+			if strings.HasPrefix(kv, n+"=") {
+				continue outer
+			}
+		}
+		out = append(out, kv)
+	}
+	return out
+}

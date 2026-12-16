@@ -5,19 +5,26 @@ package main
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "cancel"
-	ID      int    `json:"id"`
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "resize"
+	ID      int    `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
+	Data    string `json:"data,omitempty"`
+	Cols    uint16 `json:"cols,omitempty"`
+	Rows    uint16 `json:"rows,omitempty"`
 }
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "started" | "output" | "exit" | "error"
-	ID      int    `json:"id,omitempty"`
-	Shell   string `json:"shell,omitempty"`
-	Dir     string `json:"dir,omitempty"`
-	Stream  string `json:"stream,omitempty"` // "stdout" | "stderr"
-	Data    string `json:"data,omitempty"`
-	Code    *int   `json:"code,omitempty"`
-	Message string `json:"message,omitempty"`
+	Type      string `json:"type"` // "hello" | "output" | "exit" | "mode" | "closed" | "error"
+	ID        *int   `json:"id,omitempty"`
+	Shell     string `json:"shell,omitempty"`
+	Dir       string `json:"dir,omitempty"`
+	Stream    string `json:"stream,omitempty"` // "stdout" | "stderr"
+	Data      string `json:"data,omitempty"`
+	Code      *int   `json:"code,omitempty"`
+	Echo      *bool  `json:"echo,omitempty"`
+	Canonical *bool  `json:"canonical,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
+
+func ptr[T any](v T) *T { return &v }
