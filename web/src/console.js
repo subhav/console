@@ -13,6 +13,12 @@ import {findIn, MAX_MATCHES} from "./find.js";
 /** What find skips: the prompt, controls, and notes that aren't output. */
 /** How long a command runs before it shows as running. */
 const SLOW_MS = 200;
+/**
+ * How long a running command's output and terminal mode must stay still
+ * before it counts as waiting for input. A progress loop that writes and
+ * reads with a timeout (read -t) keeps changing both, and isn't.
+ */
+const QUIET_MS = SLOW_MS;
 const FIND_SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, [hidden]";
 
 /**
@@ -121,6 +127,11 @@ export class ConsoleElement extends LitElement {
         this.dir = "";
         this.shellName = "";
         this.mode = {echo: true, canonical: true};
+        /** When the running command last wrote or changed the mode. */
+        this.stirredAt = 0;
+        /** Whether the running command waits for line input; see settle. */
+        this.waiting = false;
+        this.settleTimer = 0;
 
         this.nextId = 1;
         this.lastCols = 0;
@@ -225,7 +236,7 @@ export class ConsoleElement extends LitElement {
 
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
-        return Boolean(this.running) && !this.mode.echo && this.mode.canonical;
+        return this.waiting && !this.mode.echo;
     }
 
     /** @param {boolean} isShell */
@@ -533,6 +544,7 @@ export class ConsoleElement extends LitElement {
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
         this.commands.push(new Command(id, text, this.newOutput(false)));
+        this.stir();
         this.following = true;
         this.selected = null;
         this.anchor = null;
@@ -640,6 +652,7 @@ export class ConsoleElement extends LitElement {
                     this.shellOutput().append(u.stream, u.data);
                 } else {
                     this.find(u.id)?.output.append(u.stream, u.data);
+                    this.stir();
                 }
                 return;
             case "exit":
@@ -678,6 +691,7 @@ export class ConsoleElement extends LitElement {
             }
             case "mode":
                 this.mode = {echo: u.echo, canonical: u.canonical};
+                this.stir();
                 return;
             case "closed":
                 for (const resolve of this.completing.values()) resolve({word: "", items: []});
@@ -718,6 +732,7 @@ export class ConsoleElement extends LitElement {
         c.endedAt = Date.now();
         c.job = null;
         c.output.flush();
+        this.settle();
         this.requestUpdate();
     }
 
@@ -793,7 +808,7 @@ export class ConsoleElement extends LitElement {
                 this.closed ? ` (${this.closed})` : ""}.</div></div>`;
         }
         // Input to a command, until it's run a while, looks like the prompt.
-        const running = Boolean(this.running?.slow);
+        const running = Boolean(this.running && (this.running.slow || this.waiting));
         if (this.secret) {
             return html`
                 <div class="cell current stdin">
@@ -1049,6 +1064,32 @@ export class ConsoleElement extends LitElement {
         }, Math.max(0, c.startedAt + SLOW_MS - Date.now()));
     }
 
+    /** The running command wrote, or changed the mode: it isn't waiting. */
+    stir() {
+        this.stirredAt = Date.now();
+        this.settle();
+    }
+
+    /**
+     * Works out whether the running command waits for line input: in
+     * canonical mode, with output and mode still for QUIET_MS. Only then is
+     * its partial line a prompt, and no echo a password.
+     */
+    settle() {
+        const quietFor = Date.now() - this.stirredAt;
+        const waiting = Boolean(this.running) && this.mode.canonical && quietFor >= QUIET_MS;
+        if (!waiting && this.running && this.mode.canonical && !this.settleTimer) {
+            this.settleTimer = setTimeout(() => {
+                this.settleTimer = 0;
+                this.settle();
+            }, QUIET_MS - quietFor);
+        }
+        if (waiting !== this.waiting) {
+            this.waiting = waiting;
+            this.requestUpdate();
+        }
+    }
+
     /** @param {import("lit").PropertyValues} changed */
     updated(changed) {
         // A command added is new text to find in. (Output counts itself.)
@@ -1060,7 +1101,7 @@ export class ConsoleElement extends LitElement {
         // While a command reads lines, its prompt ("Name: ") goes in front of
         // the input. Programs in raw mode echo typing themselves.
         const running = this.running;
-        for (const c of this.commands) c.output.setInlinePrompt(c === running && this.mode.canonical);
+        for (const c of this.commands) c.output.setInlinePrompt(c === running && this.waiting);
         // Tick the running command's duration.
         if (running && !this.ticker) {
             this.ticker = setInterval(() => this.requestUpdate(), 1000);
