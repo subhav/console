@@ -23,8 +23,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -43,6 +45,7 @@ var (
 func main() {
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	unignoreSignalsForChildren()
 
 	var client fs.FS
 	if *webDir != "" {
@@ -62,6 +65,20 @@ func main() {
 	}
 	log.Printf("Open http://%s/#token=%s", ln.Addr(), token)
 	log.Fatal(http.Serve(ln, mux))
+}
+
+// unignoreSignalsForChildren keeps signals the server was started with
+// ignored from being ignored by shells and their programs. Ignored signals
+// stay ignored across exec: started with `&` from a script (SIGINT and
+// SIGQUIT) or under nohup (SIGHUP), every program in every shell would ignore
+// ^C. A handled signal is reset to its default by exec, so this handles
+// them, and the server still ignores them, since nothing reads the channel.
+func unignoreSignalsForChildren() {
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+		if signal.Ignored(sig) {
+			signal.Notify(make(chan os.Signal, 1), sig)
+		}
+	}
 }
 
 // newToken returns a random per-launch secret. Any web page can send requests
@@ -173,6 +190,15 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			sess.Interrupt()
 		case "stop":
 			sess.Stop()
+		case "history":
+			if err := sess.History(); err != nil {
+				send(Update{Type: "error", Message: "history: " + err.Error()})
+			}
+		case "complete":
+			// Always answer, so the client isn't left waiting.
+			if err := sess.Complete(req.ID, req.Command); err != nil {
+				send(Update{Type: "completions", ID: ptr(req.ID), Items: []bash.Completion{}})
+			}
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})
@@ -197,6 +223,10 @@ func toUpdate(e bash.Event) Update {
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
 	case bash.Job:
 		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
+	case bash.History:
+		return Update{Type: "history", Entries: e.Entries}
+	case bash.Completions:
+		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
 	case bash.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	}
