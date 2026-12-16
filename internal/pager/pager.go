@@ -27,23 +27,21 @@ import (
 	"github.com/raggedy/console/internal/vt"
 )
 
-// EnvToken names the environment variable holding the token that page
-// markers carry, so that output that merely contains one (a file being
-// printed) isn't taken for paged output.
-const EnvToken = "RAGGEDY_PAGER"
-
 // Marker is the sequence that starts (kind "page") or ends ("page-end") paged
-// output: an OSC, like the markers around commands.
-func Marker(kind, token string, pid int) string {
-	return fmt.Sprintf("\x1b]6973;%s;%s;%d\a", kind, token, pid)
+// output: an OSC, like the markers around commands. Any program can write
+// one. pid, if not 0, is the process to send SIGTERM to when the user is done
+// reading, as when quitting less; the console only signals it while it's in
+// the terminal's foreground process group.
+func Marker(kind string, pid int) string {
+	return fmt.Sprintf("\x1b]6973;%s;%d\a", kind, pid)
 }
 
-// Main is the pager program. In a console, it marks its input as paged
-// output and copies it to the terminal until the input ends or SIGTERM asks
-// it to quit. Elsewhere (or into a file) it just copies, like cat.
+// Main is the pager program. Writing to a terminal, it marks its input as
+// paged output and copies it until the input ends or SIGTERM asks it to
+// quit. (A terminal other than the console ignores the markers.) Into a file,
+// it just copies, like cat.
 func Main() int {
-	token := os.Getenv(EnvToken)
-	if _, err := unix.IoctlGetTermios(1, unix.TCGETS); token == "" || err != nil {
+	if _, err := unix.IoctlGetTermios(1, unix.TCGETS); err != nil {
 		if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
 			return 1
 		}
@@ -52,7 +50,7 @@ func Main() int {
 	pid := os.Getpid()
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM)
-	os.Stdout.WriteString(Marker("page", token, pid))
+	os.Stdout.WriteString(Marker("page", pid))
 
 	// Writes are whole and in order: one under way finishes (the server
 	// discards what it no longer wants), then nothing more after quitting.
@@ -83,7 +81,7 @@ func Main() int {
 		mu.Lock()
 		quitting = true
 	}
-	os.Stdout.WriteString(Marker("page-end", token, pid))
+	os.Stdout.WriteString(Marker("page-end", pid))
 	// Exiting closes the input, so the program's next write fails.
 	return 0
 }

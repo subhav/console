@@ -181,15 +181,35 @@ func TestInterruptWhilePaged(t *testing.T) {
 	}
 }
 
-func TestForgedPageMarkerIgnored(t *testing.T) {
+func TestProgramPagesItself(t *testing.T) {
 	h := startPaged(t)
-	// Output that only contains a page marker, without the session's token.
-	h.run(1, `printf '\e]6973;page;0123456789abcdef;1\a'; echo hi`)
-	if h.seen(func(e Event) bool { return e.Kind == Pager }) {
-		t.Error("pager event for a forged marker")
+	// Any program can mark its output as paged, without a pid to signal.
+	if err := h.s.Run(1, `printf '\e]6973;page\a'; seq 1000000; printf '\e]6973;page-end\a'; echo after`); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(h.out[1]["stdout"], "hi") {
-		t.Errorf("stdout %q", h.out[1]["stdout"])
+	h.until(pagerState(1, "paused"))
+	h.noExit(1)
+	// Closed, the rest is discarded, and the command goes on.
+	h.s.PagerClose(1)
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.out[1]["stdout"]; got != "after\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
+	h := startPaged(t)
+	// A marker naming a process outside the running command, here a
+	// background job: closing doesn't signal it.
+	if err := h.s.Run(1, `sleep 30 & bg=$!; printf '\e]6973;page;%d\a' $bg; seq 1000000`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(pagerState(1, "paused"))
+	h.s.PagerClose(1)
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	h.run(2, `kill -0 $bg && echo alive; kill $bg`)
+	if got := h.out[2]["stdout"]; got != "alive\r\n" {
+		t.Errorf("stdout %q", got)
 	}
 }
 

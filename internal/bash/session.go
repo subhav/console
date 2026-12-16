@@ -121,10 +121,10 @@ type Session struct {
 	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
 	inputrc   string     // file given to programs as $INPUTRC
 
-	pagerToken string                // "" without Options.Pager
-	pagers     map[int]*pager.Stream // open pager streams, by command ID
-	paging     *paging               // the pager whose output is coming in
-	rows       int
+	pagerOn bool                  // whether Options.Pager was given
+	pagers  map[int]*pager.Stream // open pager streams, by command ID
+	paging  *paging               // the pager whose output is coming in
+	rows    int
 
 	readers sync.WaitGroup
 	stop    chan struct{}
@@ -179,13 +179,6 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	nonce := hex.EncodeToString(nonceBytes)
-	var pagerToken string
-	if opts.Pager != "" {
-		if _, err := rand.Read(nonceBytes); err != nil {
-			return nil, err
-		}
-		pagerToken = hex.EncodeToString(nonceBytes)
-	}
 
 	// Programs using readline load this, so completion can talk to them.
 	inputrc, err := os.CreateTemp("", "console-inputrc-")
@@ -199,9 +192,9 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", pager.EnvToken)
-	if pagerToken != "" {
-		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager, pager.EnvToken+"="+pagerToken)
+	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC")
+	if opts.Pager != "" {
+		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager)
 	} else {
 		// Pagers take over the screen; print straight into the output.
 		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
@@ -263,20 +256,20 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	s := &Session{
-		cmd:        cmd,
-		ptmx:       ptmx,
-		ptyFd:      int(ptmx.Fd()),
-		req:        reqW,
-		errR:       errR,
-		respR:      respR,
-		events:     make(chan Event, 64),
-		pending:    make(map[int]*pending),
-		words:      make(map[int]word),
-		inputrc:    inputrc.Name(),
-		pagerToken: pagerToken,
-		pagers:     make(map[int]*pager.Stream),
-		rows:       int(opts.Rows),
-		stop:       make(chan struct{}),
+		cmd:     cmd,
+		ptmx:    ptmx,
+		ptyFd:   int(ptmx.Fd()),
+		req:     reqW,
+		errR:    errR,
+		respR:   respR,
+		events:  make(chan Event, 64),
+		pending: make(map[int]*pending),
+		words:   make(map[int]word),
+		inputrc: inputrc.Name(),
+		pagerOn: opts.Pager != "",
+		pagers:  make(map[int]*pager.Stream),
+		rows:    int(opts.Rows),
+		stop:    make(chan struct{}),
 	}
 
 	s.readers.Add(3)
@@ -692,8 +685,14 @@ func (s *Session) closePager(id int) {
 	if p := s.pagers[id]; p != nil {
 		p.Close()
 	}
-	if p := s.paging; p != nil && p.id == id {
-		syscall.Kill(p.pid, syscall.SIGTERM)
+	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
+		// Anything can write a marker, so only signal a process that's part
+		// of what's running: in the terminal's foreground process group.
+		if pgid, err := syscall.Getpgid(p.pid); err == nil {
+			if fg, ok := s.foreground(); ok && fg != 0 && fg == pgid {
+				syscall.Kill(p.pid, syscall.SIGTERM)
+			}
+		}
 	}
 }
 
@@ -743,8 +742,7 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		sp.screen = func(id int, alternate bool) {
 			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
 		}
-		if s.pagerToken != "" {
-			sp.pagerToken = []byte(s.pagerToken)
+		if s.pagerOn {
 			sp.page = func(id, pid int, end bool) {
 				if end {
 					s.endPaging()

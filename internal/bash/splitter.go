@@ -10,8 +10,8 @@ import (
 
 // markerID is the OSC number of the sequences that server.bash writes around
 // each command's output: ESC ] 6973 ; <kind> ; <nonce> ; <id> BEL. The pager
-// writes the same around paged output, with its own token and its pid (see
-// pager.Marker).
+// writes ESC ] 6973 ; page ; <pid> BEL and the same with page-end around
+// paged output (see pager.Marker).
 const markerID = "6973"
 
 // maxMarkerLen bounds how long an unfinished escape sequence is held back in
@@ -39,10 +39,9 @@ type splitter struct {
 	// alternate screen, after the output up to and including the switch.
 	// Optional.
 	screen func(id int, alternate bool)
-	// page is called when the pager with process ID pid starts or ends paged
-	// output, which page markers with pagerToken bracket. Optional.
-	page       func(id, pid int, end bool)
-	pagerToken []byte
+	// page is called when paged output starts or ends, with the pid the
+	// marker gave (0 if none). Optional.
+	page func(id, pid int, end bool)
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -96,20 +95,25 @@ func (s *splitter) marker(seq *vt.Sequence) (kind string, id int, ok bool) {
 		return "", 0, false
 	}
 	parts := bytes.Split(seq.Data, []byte(";"))
-	if len(parts) != 4 || string(parts[0]) != markerID {
+	if len(parts) < 2 || string(parts[0]) != markerID {
 		return "", 0, false
 	}
-	id, err := strconv.Atoi(string(parts[3]))
-	if err != nil {
-		return "", 0, false
+	switch kind = string(parts[1]); {
+	case (kind == "start" || kind == "done") && len(parts) == 4 && bytes.Equal(parts[2], s.nonce):
+		id, err := strconv.Atoi(string(parts[3]))
+		return kind, id, err == nil
+	case (kind == "page" || kind == "page-end") && len(parts) <= 3 && s.page != nil:
+		// The pid is optional.
+		pid := 0
+		if len(parts) == 3 && len(parts[2]) > 0 {
+			var err error
+			if pid, err = strconv.Atoi(string(parts[2])); err != nil || pid < 0 {
+				return "", 0, false
+			}
+		}
+		return kind, pid, true
 	}
-	switch kind = string(parts[1]); kind {
-	case "start", "done":
-		ok = bytes.Equal(parts[2], s.nonce)
-	case "page", "page-end":
-		ok = s.page != nil && len(s.pagerToken) > 0 && bytes.Equal(parts[2], s.pagerToken) && id > 0
-	}
-	return kind, id, ok
+	return "", 0, false
 }
 
 // emitTo emits buffered bytes up to stream offset off.
