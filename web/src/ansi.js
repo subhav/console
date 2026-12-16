@@ -285,6 +285,15 @@ export class Renderer {
     }
 
     /**
+     * Whether the cursor is at the end of the last line, after some text: where
+     * the terminal would echo typed input, as after a prompt like "Name: ".
+     */
+    atPrompt() {
+        const line = this.live[this.row];
+        return this.row === this.live.length - 1 && line.chars.length > 0 && this.col === line.chars.length;
+    }
+
+    /**
      * The lines that can still change. A last line that's empty with the
      * cursor on it (the usual state after a trailing newline) is omitted.
      * @returns {Line[]}

@@ -10,6 +10,8 @@
 }
 
 html, body { margin: 0; height: 100%; }
+/* Keep the hidden attribute working on elements that set display. */
+[hidden] { display: none !important; }
 body { font: 13px/1.45 var(--ui); color: #1b1b1b; background: #fff; }
 
 rag-console {
@@ -60,6 +62,9 @@ rag-console {
 .cell.current.stdin { background: #fffbe6; }
 .cell.current.stdin > .gutter { color: #a68f00; }
 .cell.current.stdin { grid-template-columns: 22px 1fr auto; }
+.cell.current > .body { display: flex; align-items: baseline; }
+.cell.current > .body > .cm-editor, .cell .secret-input { flex: 1; min-width: 0; }
+.cell .prompt-text { white-space: pre; flex: none; }
 .cell .stop {
   font: 12px var(--ui); margin: 0 6px; padding: 0 8px; align-self: start;
   border: 1px solid var(--border); border-radius: 3px; background: #fff; cursor: pointer;

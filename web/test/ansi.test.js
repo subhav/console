@@ -77,3 +77,17 @@ test("a long output is linear", () => {
     assert.equal(finals + r.liveLines().length, 100_000);
     assert.ok(performance.now() - start < 2000, "100k lines in under 2s");
 });
+
+test("atPrompt: cursor at the end of a partial last line", () => {
+    const at = (/** @type {string} */ text) => {
+        const r = new Renderer(24);
+        r.write(text);
+        return r.atPrompt();
+    };
+    assert.equal(at("Name: "), true);
+    assert.equal(at("done\n"), false);
+    assert.equal(at(""), false);
+    assert.equal(at("\x1b[1;35m>>> \x1b[0m"), true);
+    assert.equal(at("abc\b"), false); // cursor moved back: typing would overwrite
+    assert.equal(at("one\ntwo\x1b[Aup"), false); // cursor not on the last line
+});

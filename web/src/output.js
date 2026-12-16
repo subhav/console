@@ -71,6 +71,10 @@ class Chunk {
         this.headLines = 0;
         this.tailLines = 0;
         this.omitted = 0;
+        /** Show the cursor's line as the input's prompt instead of here. */
+        this.inline = false;
+        /** @type {Line | null} the line shown as the prompt, if inline */
+        this.prompt = null;
         /** @type {HTMLElement | null} block being filled */
         this.block = null;
         this.blockLines = 0;
@@ -105,11 +109,15 @@ class Chunk {
 
         if (this.block) this.sizeBlock(this.blockLines);
 
+        const live = this.renderer.liveLines();
+        this.prompt = this.inline && this.renderer.atPrompt() ? live.pop() ?? null : null;
         this.live.replaceChildren();
-        this.renderer.liveLines().forEach((line, k) => {
+        live.forEach((line, k) => {
             if (k) this.live.appendChild(document.createTextNode("\n"));
             appendLine(line, this.live);
         });
+        // A chunk whose only line is the prompt has nothing to show here.
+        this.el.hidden = live.length === 0 && this.headLines + this.tailLines + this.omitted === 0;
     }
 
     /**
@@ -172,6 +180,31 @@ export class OutputView {
         this.screenNote = document.createElement("div");
         this.screenNote.className = "cell info";
         this.screenNote.innerHTML = `<span class="gutter"></span><div class="body"></div>`;
+        /**
+         * The partial line the program left the cursor after, such as
+         * "Name: ", while setInlinePrompt is on. Shown in front of the input,
+         * as a terminal would echo typing after it; updated in place.
+         */
+        this.promptEl = document.createElement("span");
+        this.promptEl.className = "prompt-text";
+        this.inline = false;
+    }
+
+    /**
+     * Whether the last line, if the cursor is at its end, belongs in front of
+     * the input (promptEl) instead of in the output. Turn it on while the
+     * command waits for line input: in raw mode the program echoes itself.
+     * @param {boolean} on
+     */
+    setInlinePrompt(on) {
+        if (on === this.inline) return;
+        this.inline = on;
+        const last = this.chunks.at(-1);
+        if (last) {
+            last.inline = on;
+            this.dirty.add(last);
+            this.flush();
+        }
     }
 
     /**
@@ -182,7 +215,13 @@ export class OutputView {
         if (this.fullScreen) return; // meant for a terminal emulator; not supported yet
         let chunk = this.chunks.at(-1);
         if (!chunk || chunk.stream !== stream) {
+            if (chunk?.inline) {
+                // Only the last chunk can hold the prompt.
+                chunk.inline = false;
+                this.dirty.add(chunk);
+            }
             chunk = new Chunk(stream, this.isShell, this.rows);
+            chunk.inline = this.inline;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
         }
@@ -214,6 +253,9 @@ export class OutputView {
         this.frame = 0;
         for (const chunk of this.dirty) chunk.flush();
         this.dirty.clear();
+        const prompt = this.chunks.at(-1)?.prompt;
+        this.promptEl.replaceChildren();
+        if (prompt) appendLine(prompt, this.promptEl);
         this.onRender();
     }
 }

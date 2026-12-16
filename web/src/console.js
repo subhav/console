@@ -311,6 +311,7 @@ export class ConsoleElement extends LitElement {
                 <div class="cell current stdin">
                     <span class="gutter">⚿</span>
                     <form class="body" @submit=${this.submitSecret}>
+                        ${this.running?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
                             aria-label="Hidden input for the running command">
                     </form>
@@ -321,7 +322,7 @@ export class ConsoleElement extends LitElement {
             <div class="cell current ${running ? "stdin" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : "›"}</span>
-                <div class="body">${this.prompt.dom}</div>
+                <div class="body">${this.running?.output.promptEl}${this.prompt.dom}</div>
                 ${running ? this.renderStop() : nothing}
             </div>`;
     }
@@ -343,6 +344,10 @@ export class ConsoleElement extends LitElement {
 
     /** @param {import("lit").PropertyValues} changed */
     updated(changed) {
+        // While a command reads lines, its prompt ("Name: ") goes in front of
+        // the input. Programs in raw mode echo typing themselves.
+        const running = this.running;
+        for (const c of this.commands) c.output.setInlinePrompt(c === running && this.mode.canonical);
         this.follow();
         if (this.secret) {
             /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
