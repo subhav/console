@@ -36,10 +36,10 @@ rag-console {
   & > .gutter { color: var(--muted); text-align: center; user-select: none; }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
-  &.input { border-bottom: 0; }
   &.input > .gutter { color: #555; }
   &.stderr { background: var(--err-bg); color: var(--err-fg); }
   &.info { color: var(--muted); font-style: italic; }
+  &.current { border-bottom: 0; }
   &.current > .gutter { color: var(--accent); }
   &.current .cm-editor { outline: none; }
   /* CodeMirror's base theme sets font-family: monospace and line-height: 1.4
