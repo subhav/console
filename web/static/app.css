@@ -36,6 +36,7 @@ rag-console {
   & > .gutter { color: var(--muted); text-align: center; user-select: none; }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
+  &.input { border-bottom: 0; }
   &.input > .gutter { color: #555; }
   &.stderr { background: var(--err-bg); color: var(--err-fg); }
   &.info { color: var(--muted); font-style: italic; }
@@ -61,6 +62,9 @@ rag-console {
 .cell.shell { color: var(--muted); }
 .cell.current.stdin { background: #fffbe6; }
 .cell.current.stdin > .gutter { color: #a68f00; }
+/* The idle prompt: the directory's name, then ›. */
+.cell.current.idle { grid-template-columns: auto 1fr; }
+.cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }
 .cell.current > .body { display: flex; align-items: baseline; }
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1; min-width: 0; }
 .cell .prompt-text { white-space: pre; flex: none; }
@@ -92,7 +96,7 @@ rag-console {
 
 /* Hidden ten-character sample used to measure the character width. */
 .measure {
-  position: absolute; visibility: hidden; white-space: pre;
+  position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre;
   font: 13px/1.45 var(--mono);
 }
 rag-console .cells { position: relative; }

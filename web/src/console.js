@@ -40,6 +40,9 @@ class Command {
     }
 }
 
+/** The least room kept below the prompt, as a fraction of the view's height. */
+const RESERVE = 0.25;
+
 /** @param {number} ms */
 function formatDuration(ms) {
     if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
@@ -81,6 +84,8 @@ export class ConsoleElement extends LitElement {
         this.lastRows = 0;
         /** Whether to keep the view scrolled to the bottom as output arrives. */
         this.following = true;
+        /** @type {number | null} after Ctrl-L, where the view's top was put */
+        this.clearedAt = null;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -107,6 +112,7 @@ export class ConsoleElement extends LitElement {
                 this.stop(c);
                 return true;
             },
+            onClear: () => this.clear(),
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
@@ -118,7 +124,10 @@ export class ConsoleElement extends LitElement {
                 return new Promise((resolve) => this.completing.set(id, resolve));
             },
         });
-        this.resizeObserver = new ResizeObserver(() => this.sendSize());
+        this.resizeObserver = new ResizeObserver(() => {
+            this.sendSize();
+            this.follow();
+        });
     }
 
     // Render into light DOM so app.css applies directly.
@@ -141,10 +150,50 @@ export class ConsoleElement extends LitElement {
         return new OutputView({isShell, rows: this.lastRows || 24, onRender: () => this.follow()});
     }
 
-    /** Scrolls to the bottom if the user hasn't scrolled up. */
+    /**
+     * Keeps the end of the output in view, terminal-style. A spacer after the
+     * prompt keeps some room below it, at least RESERVE of the view. After
+     * Ctrl-L the spacer also fills the rest of the view below where it put
+     * the prompt, so the view stays put while output fills it, and follows
+     * once it's full. Scrolling up stops following until back at the bottom.
+     */
     follow() {
-        const cells = this.querySelector(".cells");
-        if (cells && this.following) cells.scrollTop = cells.scrollHeight;
+        const cells = /** @type {HTMLElement | null} */ (this.querySelector(".cells"));
+        const spacer = /** @type {HTMLElement | null} */ (this.querySelector(".spacer"));
+        if (!cells || !spacer) return;
+        const reserve = Math.round(cells.clientHeight * RESERVE);
+        let height = reserve;
+        if (this.clearedAt !== null) {
+            height = Math.max(reserve, this.clearedAt + cells.clientHeight - spacer.offsetTop);
+            if (height === reserve) this.clearedAt = null; // filled: back to following
+        }
+        spacer.style.height = `${height}px`;
+        if (this.following) cells.scrollTop = cells.scrollHeight;
+    }
+
+    /**
+     * Ctrl-L: like clear in a terminal, but nothing is lost: scrolls so the
+     * prompt, or the running command, is at the top of the view.
+     */
+    clear() {
+        const top = this.running ? [...this.querySelectorAll(".command")].at(-1) : this.querySelector(".cell.current");
+        if (!(top instanceof HTMLElement)) return;
+        this.clearedAt = top.offsetTop;
+        this.following = true;
+        this.follow();
+    }
+
+    /**
+     * A click in the empty space below the prompt focuses it, unless it ends
+     * a text selection.
+     * @param {MouseEvent} e
+     */
+    clickCells(e) {
+        const target = /** @type {HTMLElement} */ (e.target);
+        if (!target.matches(".cells, .spacer") || !window.getSelection()?.isCollapsed) return;
+        const secret = /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"));
+        if (secret) secret.focus();
+        else this.prompt.focus();
     }
 
     connectedCallback() {
@@ -254,12 +303,14 @@ export class ConsoleElement extends LitElement {
             : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`;
     }
 
-    /** Ctrl-C and Ctrl-\ in the password field, as in the editor. @param {KeyboardEvent} e */
+    /** Ctrl-C, Ctrl-\ and Ctrl-L in the password field, as in the editor. @param {KeyboardEvent} e */
     secretKey(e) {
         if (!e.ctrlKey || e.altKey || e.metaKey) return;
         const c = this.running;
         if (!c) return;
-        if (e.key === "c") {
+        if (e.key === "l") {
+            this.clear();
+        } else if (e.key === "c") {
             this.conn.send({type: "interrupt"});
         } else if (e.key === "\\") {
             this.stop(c);
@@ -416,19 +467,21 @@ export class ConsoleElement extends LitElement {
                     </form>
                 </div>`;
         }
+        const dir = this.dir && (this.dir.split("/").at(-1) || "/");
         return html`
-            <div class="cell current ${running ? "stdin" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${running ? "⌨" : "›"}</span>
+                <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
                 <div class="body">${this.running?.output.promptEl}${this.prompt.dom}</div>
             </div>`;
     }
 
     render() {
         return html`
-            <div class="cells">
+            <div class="cells" @click=${this.clickCells}>
                 ${this.commands.map((c) => this.renderCommand(c))}
                 ${this.renderPrompt()}
+                <div class="spacer" aria-hidden="true"></div>
                 <span class="measure" aria-hidden="true">0000000000</span>
             </div>
             <div class="status">
