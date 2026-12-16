@@ -446,9 +446,13 @@ export class ConsoleElement extends LitElement {
             case "c":
             case "C":
                 // Ctrl-C (Cmd-C): copy, unless there's text selected to copy.
+                // But as at the prompt, Ctrl-C interrupts a command still
+                // running, or closes its pager. Cmd-C always copies.
                 if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
                 if (!getSelection()?.isCollapsed) return;
-                this.copy(c);
+                if (e.metaKey || e.ctrlKey && c.done && !paging(c)) this.copy(c);
+                else if (!c.done) this.conn.send({type: "interrupt"});
+                else this.conn.send({type: "pager", id: c.id, action: "close"});
                 break;
             // Reading, as in less: within the selected command's output.
             case " ":
