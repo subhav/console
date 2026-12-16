@@ -107,11 +107,12 @@ export class ConsoleElement extends LitElement {
                 this.stop(c);
                 return true;
             },
-            // While a command runs, the prompt is its input: no shell history
-            // or completion.
+            // While a command runs, the prompt is its input: no shell history,
+            // and completion only from a program reading keys, which the
+            // server completes in if it's waiting in readline.
             history: () => (this.running ? [] : this.history),
             complete: (before) => {
-                if (this.running || !this.connected) return Promise.resolve(null);
+                if (!this.connected || (this.running && this.mode.canonical)) return Promise.resolve(null);
                 const id = this.nextRequest++;
                 this.conn.send({type: "complete", id, command: before});
                 return new Promise((resolve) => this.completing.set(id, resolve));

@@ -3,6 +3,7 @@ package bash
 import (
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -457,5 +458,52 @@ complete -F _mycomp my
 	}
 	if err := h.s.History(); err != ErrBusy {
 		t.Errorf("history while busy: %v", err)
+	}
+}
+
+func TestCompleteInReadlineProgram(t *testing.T) {
+	const python = "/usr/bin/python3" // linked with GNU readline on Debian and Ubuntu
+	if _, err := os.Stat(python); err != nil {
+		t.Skip("no " + python)
+	}
+	h := start(t)
+	if err := h.s.Complete(50, "ec"); err != nil {
+		t.Fatal(err) // idle: bash completes
+	}
+	h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 50 })
+
+	h.s.Run(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
+	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], ">>> ") })
+	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
+
+	if err := h.s.Complete(51, "x = pri"); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 51 })
+	var labels []string
+	for _, c := range e.Items {
+		labels = append(labels, c.Label)
+	}
+	if e.Word != "pri" || !slices.Contains(labels, "print(") {
+		t.Errorf("word %q, items %q", e.Word, labels)
+	}
+	if out := h.out[1]["stdout"]; strings.Contains(out, "print(") || strings.Contains(out, "__rc_") {
+		t.Errorf("the exchange showed in the output: %q", out)
+	}
+
+	// Readline's line is empty again, and the REPL works.
+	h.s.Input("print(6*7)\n")
+	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], "42") })
+	if out := h.out[1]["stdout"]; strings.Contains(out, "pri"+"print") {
+		t.Errorf("leftover text in readline's line: %q", out)
+	}
+	h.s.Input("\x04")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+
+	// A program that isn't in readline is refused.
+	h.s.Run(2, "sleep 5")
+	time.Sleep(200 * time.Millisecond)
+	if err := h.s.Complete(52, "x"); err != ErrNoPrompt {
+		t.Errorf("completing in sleep: %v", err)
 	}
 }

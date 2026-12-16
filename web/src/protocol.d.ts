@@ -22,8 +22,9 @@ export type Request =
   | {type: "history"}
   /**
    * Ask for completions of the last word of command, the text before the
-   * cursor. Always answered with "completions" and the same id (no items
-   * while a command runs).
+   * cursor: from the shell, or while a command runs, from its program if it's
+   * waiting for a line in GNU readline. Always answered with "completions"
+   * and the same id, with no items if there's nothing to ask.
    */
   | {type: "complete"; id: number; command: string};
 

@@ -21,6 +21,8 @@ import (
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
+
+	"github.com/raggedy/console/internal/readline"
 )
 
 //go:embed server.bash
@@ -102,6 +104,13 @@ type Session struct {
 	halting int          // ID of the command Stop is ending, 0 if none
 	words   map[int]word // completion requests: the word each completes
 
+	// While completing in a program (completeInProgram), the running
+	// command's terminal output goes to capture instead of to Events.
+	capture   *readline.Completion
+	captureID int
+	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
+	inputrc   string     // file given to programs as $INPUTRC
+
 	readers sync.WaitGroup
 	stop    chan struct{}
 }
@@ -144,6 +153,18 @@ func Start(opts Options) (*Session, error) {
 	}
 	nonce := hex.EncodeToString(nonceBytes)
 
+	// Programs using readline load this, so completion can talk to them.
+	inputrc, err := os.CreateTemp("", "console-inputrc-")
+	if err != nil {
+		return nil, err
+	}
+	_, err = inputrc.WriteString(readline.Inputrc(opts.Env))
+	inputrc.Close()
+	if err != nil {
+		os.Remove(inputrc.Name())
+		return nil, err
+	}
+
 	ptmx, tty, err := pty.Open()
 	if err != nil {
 		return nil, err
@@ -166,7 +187,7 @@ func Start(opts Options) (*Session, error) {
 	// (as for a login shell) so it controls their stdin and the prompts.
 	cmd := exec.Command(opts.Bash, "--noediting", "--rcfile", "/dev/fd/5", "-i")
 	cmd.Dir = opts.Dir
-	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PROMPT_COMMAND"),
+	cmd.Env = append(withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "PROMPT_COMMAND", "INPUTRC"),
 		// Advertise a capable terminal and degrade gracefully, rather than
 		// TERM=dumb, which turns off colour in most programs.
 		"TERM=xterm-256color",
@@ -176,6 +197,7 @@ func Start(opts Options) (*Session, error) {
 		"PAGER=cat",
 		"GIT_PAGER=cat",
 		"RAGGEDY_NONCE="+nonce,
+		"INPUTRC="+inputrc.Name(),
 	)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
 	cmd.ExtraFiles = []*os.File{respW, errW, scriptR}
@@ -189,6 +211,7 @@ func Start(opts Options) (*Session, error) {
 	}
 	if err != nil {
 		ptmx.Close()
+		os.Remove(inputrc.Name())
 		return nil, err
 	}
 	// The script is smaller than the pipe buffer, so this doesn't block.
@@ -209,6 +232,7 @@ func Start(opts Options) (*Session, error) {
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
 		words:   make(map[int]word),
+		inputrc: inputrc.Name(),
 		stop:    make(chan struct{}),
 	}
 
@@ -274,10 +298,18 @@ func (s *Session) History() error {
 }
 
 // Complete asks for completions of the last word of before, the command line
-// up to the cursor, answered by a Completions event with the same id.
+// up to the cursor, answered by a Completions event with the same id. While a
+// command runs, it completes in the program the command is running, if that
+// program is waiting for a line in readline, and fails otherwise.
 func (s *Session) Complete(id int, before string) error {
 	if strings.ContainsRune(before, 0) {
 		return errors.New("command contains a NUL byte")
+	}
+	s.mu.Lock()
+	running := s.running
+	s.mu.Unlock()
+	if running != 0 {
+		return s.completeInProgram(id, before)
 	}
 	words, cur, line := splitWords(before)
 	var b strings.Builder
@@ -298,6 +330,65 @@ func (s *Session) Complete(id int, before string) error {
 		return err
 	}
 	return nil
+}
+
+var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
+
+// completeInProgram asks readline in the foreground program for completions,
+// through the terminal (see package readline), without showing the exchange.
+func (s *Session) completeInProgram(id int, before string) error {
+	pgid, ok := s.foreground()
+	tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
+	// Readline turns off line editing and echo while it reads a line.
+	if !ok || pgid == 0 || err != nil || tio.Lflag&(unix.ICANON|unix.ECHO) != 0 || !readline.AtPrompt(pgid) {
+		return ErrNoPrompt
+	}
+	marker := make([]byte, 8)
+	rand.Read(marker)
+	c := readline.NewCompletion("__rc_" + hex.EncodeToString(marker))
+
+	s.mu.Lock()
+	if s.capture != nil {
+		s.mu.Unlock()
+		return ErrBusy
+	}
+	s.capture, s.captureID = c, s.running
+	s.mu.Unlock()
+
+	go func() {
+		s.ptyMu.Lock()
+		if _, err := io.WriteString(s.ptmx, c.Request(before)); err == nil {
+			select {
+			case <-c.Done():
+			case <-time.After(2 * time.Second):
+			case <-s.stop:
+			}
+		}
+		s.ptyMu.Unlock()
+		s.mu.Lock()
+		s.capture = nil
+		s.mu.Unlock()
+
+		matches := c.Matches()
+		items := make([]Completion, 0, len(matches))
+		for _, m := range matches {
+			// Readline programs mostly append nothing (python adds "(" to callables).
+			items = append(items, Completion{Label: m, Insert: m, NoSpace: true})
+		}
+		s.emit(Event{Kind: Completions, ID: id, Word: readline.Word(before, matches), Items: items})
+	}()
+	return nil
+}
+
+// captured hands output of a command to the capture, if one is under way.
+func (s *Session) captured(id int, data []byte) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.capture == nil || id != s.captureID {
+		return false
+	}
+	s.capture.Write(data)
+	return true
 }
 
 // request writes a line that isn't a command. Bash only reads it between
@@ -330,6 +421,8 @@ func (s *Session) Input(data string) error {
 	if !ok {
 		return ErrNotStarted
 	}
+	s.ptyMu.Lock()
+	defer s.ptyMu.Unlock()
 	_, err := io.WriteString(s.ptmx, data)
 	return err
 }
@@ -448,6 +541,9 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 	defer s.readers.Done()
 	sp := newSplitter(nonce,
 		func(id int, data []byte) {
+			if r == s.ptmx && s.captured(id, data) {
+				return
+			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
 		},
 		func(id int) { s.signal(id, nil) },
@@ -639,6 +735,7 @@ func (s *Session) wait() {
 	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
 		f.Close()
 	}
+	os.Remove(s.inputrc)
 }
 
 // ansiCQuote quotes s as a bash $'...' string, which can represent any byte
