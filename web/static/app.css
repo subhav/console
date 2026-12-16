@@ -1,6 +1,6 @@
 :root {
   /* ui-monospace is only supported by Safari; other browsers skip it. */
-  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ui: system-ui, sans-serif;
   --border: #e3e3e3;
   --accent: #2b7cd3;
