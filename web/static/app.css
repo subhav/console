@@ -47,6 +47,9 @@ rag-console {
   & .cm-editor .cm-scroller { font: inherit; }
   /* No CodeMirror padding, so command text lines up with its output. */
   & .cm-content, & .cm-line { padding: 0; }
+  /* CodeMirror nudges the cursor 0.6px left, which with no padding puts it
+     outside the editor, clipped away at the start of a line. */
+  & .cm-editor .cm-cursor { margin-left: 0; }
 }
 
 
