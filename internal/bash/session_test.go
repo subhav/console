@@ -453,7 +453,7 @@ complete -F _mycomp my
 	if err := h.s.Run(4, "sleep 5"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.Complete(40, "ec"); err != ErrBusy {
+	if err := h.s.Complete(40, "ec"); err != ErrNoPrompt {
 		t.Errorf("completing while busy: %v", err)
 	}
 	if err := h.s.History(); err != ErrBusy {
