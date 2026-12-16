@@ -234,6 +234,16 @@ export class ConsoleElement extends LitElement {
         return this.commands.find((c) => !c.done);
     }
 
+    /**
+     * Whether the running command seems to be asking for something: waiting
+     * for input after a prompt ("Name: ", "Continue? [Y/n] ") or with echo
+     * off (a password). Only then is the input highlighted: plenty of
+     * commands run a while, waiting on nothing the user could type.
+     */
+    get prompting() {
+        return this.waiting && (!this.mode.echo || Boolean(this.running?.output.promptEl.textContent));
+    }
+
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
         return this.waiting && !this.mode.echo;
@@ -832,7 +842,7 @@ export class ConsoleElement extends LitElement {
         const running = Boolean(this.running && (this.running.slow || this.waiting));
         if (this.secret) {
             return html`
-                <div class="cell current stdin">
+                <div class="cell current stdin prompting">
                     <span class="gutter">⚿</span>
                     <form class="body" @submit=${this.submitSecret}>
                         ${this.running?.output.promptEl}
@@ -844,7 +854,7 @@ export class ConsoleElement extends LitElement {
         }
         const dir = this.dir && (this.dir.split("/").at(-1) || "/");
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"} ${!running && this.promptStuck ? "stuck" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${this.prompting ? "prompting" : ""} ${!running && this.promptStuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
                 <span class="gutter">${running ? "⌨" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
                 <div class="body">${this.running ? this.running.output.promptEl : nothing}${this.prompt.dom}</div>
@@ -1107,6 +1117,8 @@ export class ConsoleElement extends LitElement {
         }
         if (waiting !== this.waiting) {
             this.waiting = waiting;
+            // Now, not in updated, so that render sees the prompt.
+            this.running?.output.setInlinePrompt(waiting);
             this.requestUpdate();
         }
     }

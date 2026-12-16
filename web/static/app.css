@@ -103,12 +103,14 @@ rag-console {
 }
 
 .cell.shell { color: var(--muted); }
-.cell.current.stdin { background: #fffbe6; }
+/* Highlighted only when the command seems to ask for something. */
+.cell.current.prompting { background: #fffbe6; }
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
    (A running command's input stays where it is.) */
 .cell.current.idle { position: sticky; bottom: 0; z-index: 2; background: #fff; }
 .cell.current.idle.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px rgb(0 0 0 / 6%); }
-.cell.current.stdin > .gutter { color: #a68f00; }
+.cell.current.stdin > .gutter { color: var(--muted); }
+.cell.current.prompting > .gutter { color: #a68f00; }
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }
