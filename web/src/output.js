@@ -81,7 +81,8 @@ class Chunk {
             });
             this.expand = document.createElement("button");
             this.expand.className = "expand";
-            this.expand.textContent = "…";
+            // Three periods: heavier than an ellipsis, for a button.
+            this.expand.textContent = "...";
             this.expand.addEventListener("click", () => {
                 this.setCollapsed(false);
                 onFold();

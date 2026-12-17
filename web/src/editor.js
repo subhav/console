@@ -1,6 +1,7 @@
 /**
  * The prompt: a CodeMirror 6 editor with shell highlighting.
- * Enter submits; Shift-Enter inserts a newline. Up and Down go through the
+ * Enter submits; Shift-Enter inserts a newline. (Keys that work everywhere,
+ * like Ctrl-C and Ctrl-L, are the console's: see globalKey.) Up and Down go through the
  * shell's history, and Tab completes, both supplied by the caller.
  *
  * @typedef {import("./protocol").Completion} Completion
@@ -16,18 +17,13 @@ import {
 /**
  * @param {object} opts
  * @param {(text: string) => void} opts.onSubmit
- * @param {() => boolean} opts.onInterrupt Ctrl-C with nothing selected. Return
- *     false to let the key through (e.g. to copy).
  * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
- * @param {() => boolean} opts.onStop Ctrl-\ (in a terminal, SIGQUIT).
- * @param {() => void} opts.onClear Ctrl-L.
- * @param {(by: number) => void} opts.onNavigate Ctrl-Up (-1) and Ctrl-Down (1).
  * @param {() => string[]} opts.history entries, oldest first
  * @param {(before: string) => Promise<Completions | null>} opts.complete
  *     completions for the text before the cursor, or null for none
  * @returns {EditorView}
  */
-export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, onNavigate, history: entries, complete}) {
+export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
     const submitKeys = Prec.highest(keymap.of([
         {
             key: "Enter",
@@ -41,14 +37,6 @@ export function createPrompt({onSubmit, onInterrupt, onEOF, onStop, onClear, onN
             },
         },
         {key: "Shift-Enter", run: insertNewline},
-        {
-            key: "Ctrl-c",
-            run: (view) => view.state.selection.main.empty && onInterrupt(),
-        },
-        {key: "Ctrl-\\", run: () => onStop()},
-        {key: "Ctrl-l", run: () => (onClear(), true)},
-        {key: "Ctrl-ArrowUp", run: () => (onNavigate(-1), true)},
-        {key: "Ctrl-ArrowDown", run: () => (onNavigate(1), true)},
         {
             key: "Ctrl-d",
             run: (view) => view.state.doc.length === 0 && onEOF(),

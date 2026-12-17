@@ -9,6 +9,7 @@ import {Connection} from "./connection.js";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
 import {findIn, MAX_MATCHES} from "./find.js";
+import {dispatch} from "./keys.js";
 
 /** What find skips: the prompt, controls, and notes that aren't output. */
 /** How long a command runs before it shows as running. */
@@ -162,6 +163,8 @@ export class ConsoleElement extends LitElement {
         this.renderedCommands = 0;
         /** Until the running command shows as running; see willUpdate. */
         this.slowTimer = 0;
+        /** Whether the password field was there at the last update. */
+        this.hadSecret = false;
         /** The find bar (Ctrl-F). */
         this.search = {
             open: false,
@@ -188,31 +191,11 @@ export class ConsoleElement extends LitElement {
         this.conn = new Connection();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
-            onInterrupt: () => {
-                if (this.running) {
-                    this.conn.send({type: "interrupt"});
-                    return true;
-                }
-                // A finished command's output still paging: close it, like
-                // q in less.
-                const paged = this.commands.find(paging);
-                if (!paged) return false;
-                this.conn.send({type: "pager", id: paged.id, action: "close"});
-                return true;
-            },
             onEOF: () => {
                 if (!this.running) return false;
                 this.conn.send({type: "input", data: "\x04"});
                 return true;
             },
-            onStop: () => {
-                const c = this.running;
-                if (!c) return false;
-                this.stop(c);
-                return true;
-            },
-            onClear: () => this.clear(),
-            onNavigate: (by) => this.navigate(by),
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
@@ -407,80 +390,52 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Keys while a command is selected. Typing goes back to the prompt.
+     * Keys while a command is selected: moving between commands, folding,
+     * and reading, as in less, within its output.
      * @param {KeyboardEvent} e
      */
     commandKey(e) {
         const c = this.selected;
         const el = c && this.commandEl(c);
         if (!c || !el || e.target !== el) return;
-        const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-        /** @param {boolean} collapsed */
-        const fold = (collapsed) => {
-            for (const target of e.shiftKey ? this.commandList : [c]) target.output.setCollapsed(collapsed);
+        /**
+         * @param {boolean} collapsed
+         * @param {boolean} all every command's output, not just c's
+         */
+        const fold = (collapsed, all) => {
+            for (const target of all ? this.commandList : [c]) target.output.setCollapsed(collapsed);
             this.requestUpdate();
-            this.scrollToCommand(el, e.shiftKey);
+            this.scrollToCommand(el, all);
         };
-        switch (e.key) {
-            case "ArrowUp":
-            case "ArrowDown":
-                if (e.altKey || e.metaKey || e.shiftKey) return;
-                this.navigate(e.key === "ArrowUp" ? -1 : 1);
-                break;
-            case "Home":
-            case "End": {
-                const commands = this.commandList;
-                this.select(/** @type {Command} */ (e.key === "Home" ? commands[0] : commands.at(-1)));
-                break;
-            }
-            case "ArrowLeft":
-            case "ArrowRight":
-                if (!plain) return;
-                fold(e.key === "ArrowLeft");
-                break;
-            case "Escape":
-                // Back to the prompt, and to the end, unless that would read
-                // on through paged output.
-                this.unselect(!this.commands.some(paging));
-                break;
-            case "c":
-            case "C":
-                // Ctrl-C (Cmd-C): copy, unless there's text selected to copy.
-                // But as at the prompt, Ctrl-C interrupts a command still
-                // running, or closes its pager. Cmd-C always copies.
-                if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-                if (!getSelection()?.isCollapsed) return;
-                if (e.metaKey || e.ctrlKey && c.done && !paging(c)) this.copy(c);
-                else if (!c.done) this.conn.send({type: "interrupt"});
-                else this.conn.send({type: "pager", id: c.id, action: "close"});
-                break;
-            // Reading, as in less: within the selected command's output.
-            case " ":
-                if (!plain) return;
-                this.scrollOutput(el, e.shiftKey ? "page-" : "page+");
-                break;
-            case "f":
-            case "b":
-            case "j":
-            case "k":
-            case "g":
-            case "G":
-                if (!plain) return;
-                this.scrollOutput(el, READ_KEYS[e.key]);
-                break;
-            case "/":
-                if (!plain) return;
-                this.openFind();
-                break;
-            case "q":
-                // Quit the pager, as in less.
-                if (!plain || !paging(c)) return;
-                this.conn.send({type: "pager", id: c.id, action: "close"});
-                break;
-            default:
-                return;
-        }
-        e.preventDefault();
+        /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
+        const read = (how) => () => this.scrollOutput(el, how);
+        const commands = this.commandList;
+        dispatch(e, [
+            {key: "ArrowUp", run: () => this.navigate(-1)},
+            {key: "ArrowDown", run: () => this.navigate(1)},
+            {key: "Home", run: () => this.select(/** @type {Command} */ (commands[0]))},
+            {key: "End", run: () => this.select(/** @type {Command} */ (commands.at(-1)))},
+            {key: "ArrowLeft", run: () => fold(true, false)},
+            {key: "ArrowRight", run: () => fold(false, false)},
+            {key: "Shift-ArrowLeft", run: () => fold(true, true)},
+            {key: "Shift-ArrowRight", run: () => fold(false, true)},
+            // Back to the prompt, and to the end, unless that would read on
+            // through paged output.
+            {key: "Escape", run: () => this.unselect(!this.commands.some(paging))},
+            {key: "Space", run: read("page+")},
+            {key: "f", run: read("page+")},
+            {key: "PageDown", run: read("page+")},
+            {key: "Shift-Space", run: read("page-")},
+            {key: "b", run: read("page-")},
+            {key: "PageUp", run: read("page-")},
+            {key: "j", run: read("line+")},
+            {key: "k", run: read("line-")},
+            {key: "g", run: read("top")},
+            {key: "G", run: read("bottom")},
+            {key: "/", run: () => this.openFind()},
+            // Quit the pager, as in less.
+            {key: "q", run: () => paging(c) && this.conn.send({type: "pager", id: c.id, action: "close"})},
+        ]);
     }
 
     /**
@@ -556,14 +511,68 @@ export class ConsoleElement extends LitElement {
         else this.prompt.focus();
     }
 
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        window.removeEventListener("keydown", this.globalKey, true);
+    }
+
+    /**
+     * Keys that work everywhere: at the prompt, in the password field, on a
+     * selected command, in the find bar, or with the focus nowhere.
+     * @param {KeyboardEvent} e
+     */
+    globalKey = (e) => {
+        if (e.isComposing) return;
+        dispatch(e, [
+            {key: "Ctrl-l", run: () => this.backToPrompt()},
+            {key: "Mod-c", run: (e) => this.interruptOrCopy(e)},
+            {key: "Ctrl-\\", run: () => (this.running ? this.stop(this.running) : false)},
+            {key: "Ctrl-ArrowUp", run: () => this.navigate(-1)},
+            {key: "Ctrl-ArrowDown", run: () => this.navigate(1)},
+            {key: "Mod-f", run: () => this.openFind()},
+        ]);
+    };
+
+    /**
+     * Ctrl-L: back to the prompt from wherever, and, like clear in a
+     * terminal, it goes to the top of the view.
+     */
+    backToPrompt() {
+        if (this.selected) this.unselect(false);
+        const secret = /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"));
+        if (secret) secret.focus();
+        else this.prompt.focus();
+        this.clear();
+    }
+
+    /**
+     * Ctrl-C copies selected text, as usual. Otherwise it interrupts the
+     * running command, or closes a finished one's pager (q in less), or
+     * copies the selected command and its output. Cmd-C only copies.
+     * @param {KeyboardEvent} e
+     */
+    interruptOrCopy(e) {
+        const t = e.target;
+        if (t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed) return false;
+        const c = this.selected && document.activeElement === this.commandEl(this.selected) ? this.selected : null;
+        if (!e.metaKey && this.running) {
+            this.conn.send({type: "interrupt"});
+            return true;
+        }
+        const paged = c && paging(c) ? c : this.commands.find(paging);
+        if (!e.metaKey && paged) {
+            this.conn.send({type: "pager", id: paged.id, action: "close"});
+            return true;
+        }
+        if (!c) return false;
+        this.copy(c);
+        return true;
+    }
+
     connectedCallback() {
         super.connectedCallback();
-        this.addEventListener("keydown", (e) => {
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
-                e.preventDefault();
-                this.openFind();
-            }
-        });
+        // Before anything else gets the key, wherever the focus is.
+        window.addEventListener("keydown", this.globalKey, true);
         this.conn.addEventListener("open", () => {
             this.connected = true;
             this.sendSize();
@@ -641,7 +650,6 @@ export class ConsoleElement extends LitElement {
         c.stopping = true;
         this.conn.send({type: "stop"});
         this.requestUpdate();
-        this.prompt.focus();
     }
 
     /**
@@ -657,7 +665,10 @@ export class ConsoleElement extends LitElement {
             return html`<span class="markers">
                 <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>
                 ${time}
-                <button class="icon stop" @click=${() => this.stop(c)} ?disabled=${c.stopping}
+                <button class="icon stop" @click=${() => {
+                    this.stop(c);
+                    this.prompt.focus();
+                }} ?disabled=${c.stopping}
                     title=${c.stopping ? "Stopping…" : "Stop: signal the program to end (SIGINT, then SIGTERM, then SIGKILL) until it does. Ctrl-C only sends ^C, which programs may ignore."}
                     aria-label="Stop">${stopIcon}</button>
             </span>`;
@@ -684,24 +695,6 @@ export class ConsoleElement extends LitElement {
             : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`;
     }
 
-    /** Ctrl-C, Ctrl-\ and Ctrl-L in the password field, as in the editor. @param {KeyboardEvent} e */
-    secretKey(e) {
-        if (!e.ctrlKey || e.altKey || e.metaKey) return;
-        const c = this.running;
-        if (!c) return;
-        if (e.key === "l") {
-            this.clear();
-        } else if (e.key === "c") {
-            this.conn.send({type: "interrupt"});
-        } else if (e.key === "\\") {
-            this.stop(c);
-        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            this.navigate(e.key === "ArrowUp" ? -1 : 1);
-        } else {
-            return;
-        }
-        e.preventDefault();
-    }
 
     /** @param {SubmitEvent} e */
     submitSecret(e) {
@@ -902,7 +895,6 @@ export class ConsoleElement extends LitElement {
                     <form class="body" @submit=${this.submitSecret}>
                         ${this.running?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
-                            @keydown=${this.secretKey}
                             aria-label="Hidden input for the running command">
                     </form>
                 </div>`;
@@ -956,14 +948,16 @@ export class ConsoleElement extends LitElement {
 
     /** @param {KeyboardEvent} e */
     findKey(e) {
-        if (e.key === "Enter") {
-            e.preventDefault();
+        /** @param {number} by */
+        const step = (by) => () => {
             clearTimeout(this.search.timer);
-            this.findStep(e.shiftKey ? -1 : 1);
-        } else if (e.key === "Escape") {
-            e.preventDefault();
-            this.closeFind();
-        }
+            this.findStep(by);
+        };
+        dispatch(e, [
+            {key: "Enter", run: step(1)},
+            {key: "Shift-Enter", run: step(-1)},
+            {key: "Escape", run: () => this.closeFind()},
+        ]);
     }
 
     /**
@@ -1198,9 +1192,14 @@ export class ConsoleElement extends LitElement {
             this.ticker = 0;
         }
         this.follow();
+        // The input follows the mode: the password field while there is one,
+        // and the prompt when it goes, or when a program starts or stops
+        // reading. But not away from a selected command or the find bar.
+        const lost = this.hadSecret && !this.secret;
+        this.hadSecret = this.secret;
         if (this.secret) {
             /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
-        } else if (changed.has("mode") && !this.prompt.hasFocus) {
+        } else if (lost || changed.has("mode") && !this.prompt.hasFocus && !this.selected && !this.search.open) {
             this.prompt.focus();
         }
     }
