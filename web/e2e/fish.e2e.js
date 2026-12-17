@@ -1,0 +1,67 @@
+// The console on fish, where it's installed: $FISH, or fish on $PATH.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {startServer, open, skip} from "./harness.js";
+
+const fish = process.env.FISH || "fish";
+const noFish = (() => {
+    try {
+        execFileSync(fish, ["--version"], {stdio: "ignore"});
+        return false;
+    } catch {
+        return "fish isn't installed";
+    }
+})();
+
+test("fish", {skip: skip || noFish}, async (t) => {
+    const {url} = await startServer({args: ["-addr", "127.0.0.1:0", "-shell", fish]});
+    const c = await open(url);
+    const clear = () => c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
+
+    await t.test("runs commands, and says it's fish", async () => {
+        await c.run("set greeting hello; echo $greeting");
+        assert.equal(await c.lastOutput(), "hello");
+        // Shift-Enter for a new line; Enter runs it.
+        await c.prompt.click();
+        for (const line of ["for f in a b", "    echo item $f"]) {
+            await c.page.keyboard.type(line);
+            await c.press("Shift+Enter");
+        }
+        await c.page.keyboard.type("end");
+        await c.press("Enter");
+        await c.idle();
+        assert.equal(await c.lastOutput(), "item a\nitem b");
+        assert.match(await c.page.locator("rag-status").innerText(), /^fish/);
+    });
+
+    await t.test("Tab completes with fish's quoting and descriptions", async () => {
+        await c.run("mkdir 'some dir'");
+        await c.prompt.click();
+        await c.page.keyboard.type("cd so");
+        await c.press("Tab");
+        await c.page.waitForFunction(() => document.querySelector("rag-console").prompt.state.doc.toString() !== "cd so");
+        assert.equal(await c.doc(), "cd some\\ dir/");
+        await clear();
+
+        await c.page.keyboard.type("ls --c");
+        await c.press("Tab");
+        const detail = c.page.locator(".cm-tooltip-autocomplete .cm-completionDetail").first();
+        await detail.waitFor();
+        assert.notEqual(await detail.innerText(), "");
+        await c.press("Escape");
+        await clear();
+    });
+
+    await t.test("a new session has fish's history", async () => {
+        // Fish stamps an entry to the nearest second, and a fish started
+        // before that stamp takes it for another, newer session's.
+        await c.page.waitForTimeout(1000);
+        await c.page.reload();
+        await c.page.waitForFunction(() => document.querySelector("rag-console")?.session.history.length > 0);
+        await c.prompt.click();
+        await c.press("ArrowUp");
+        assert.equal(await c.doc(), "mkdir 'some dir'");
+        await clear();
+    });
+});

@@ -195,6 +195,9 @@ rag-status {
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
 /* The letters a fuzzy search (Ctrl-R) matched. */
 .cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
+/* What a candidate is, as fish describes it: muted, after a gap. */
+.cm-tooltip-autocomplete .cm-completionDetail { font-style: normal; color: var(--muted); margin-left: 1.5ch; }
+.cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
 
 /* Status markers on the right of a command's input: shown on hover, and
    while it runs. */

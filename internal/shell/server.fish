@@ -1,0 +1,178 @@
+# Raggedy Console command server for fish.
+#
+# Go starts `fish --login --init-command 'source </dev/fd/5'` as the leader of
+# a new session whose controlling terminal is a pty, so this script runs after
+# the user's config files. Unlike bash, fish keeps its line editor: it reads
+# keys from the terminal, as it would from a terminal emulator, and Go types
+# a request key, U+F6973, after writing a request to fd 4. The key runs
+# __rc_request, which reads the request and puts a command on the command line
+# and executes it as if typed, so commands get fish's own semantics: history,
+# abbreviations, fish_preexec and fish_postexec, ^C. What the line editor
+# draws between commands is for nobody; Go drops it.
+#
+# File descriptors on entry:
+#   0, 1  the pty
+#   2     stderr of commands (a pipe, so it stays separate from stdout)
+#   3     responses to Go: NUL-terminated fields
+#   4     requests from Go: NUL-terminated fields
+#   5     this script
+#
+# Requests:
+#   run NUL <id> NUL <command> NUL
+#   history NUL
+#   complete NUL <request id> NUL <command line up to the cursor> NUL
+#
+# Responses:
+#   ready NUL <pwd> NUL
+#   done NUL <id> NUL <status> NUL <pwd> NUL
+#   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
+#   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
+#       (<insert> NUL <candidate> NUL <description> NUL) ...
+#
+# Each command's output is bracketed by markers written to the pty and to the
+# stderr pipe, as for bash:
+#   ESC ] 6973 ; start ; <nonce> ; <id> BEL
+#   ESC ] 6973 ; done ; <nonce> ; <id> BEL
+
+set -g __rc_nonce $RAGGEDY_NONCE
+set -e RAGGEDY_NONCE
+set -g __rc_status 0
+
+function __rc_send
+    printf '%s\0' $argv >&3
+end
+
+function __rc_mark
+    printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >/dev/tty
+    printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >&2
+end
+
+function __rc_request
+    set -l kind
+    set -l id
+    set -l text
+    # read on a block reads a byte at a time; read redirected itself would
+    # read ahead, into the next request.
+    begin
+        read -z kind
+        switch $kind
+            case run complete
+                read -z id
+                read -z text
+        end
+    end </dev/fd/4
+    switch $kind
+        case run
+            __rc_run $id $text
+        case history
+            set -l entries (history search --null | string split0)
+            __rc_send fishhistory (count $entries) $entries
+        case complete
+            __rc_complete $id $text
+    end
+end
+
+# __rc_run <id> <command>: run a command as if typed and executed.
+function __rc_run
+    set -g __rc_id $argv[1]
+    # Executing a blank command line does nothing at all.
+    if test -z (string trim -- $argv[2] | string collect)
+        __rc_mark start $__rc_id
+        __rc_finish
+        return
+    end
+    commandline -r -- $argv[2]
+    # Executing a command line with an error in it only reports the error,
+    # without the events that bracket a command, and executing an incomplete
+    # one starts a new line in it. Fish's parser reports both, as bash
+    # reports syntax errors.
+    if not commandline --is-valid
+        commandline -r ''
+        __rc_mark start $__rc_id
+        set -l fish (status fish-path)
+        $fish --no-execute --command $argv[2]
+        set -g __rc_status $status
+        __rc_finish
+        return
+    end
+    commandline -f execute
+end
+
+# Last of the handlers (it's defined after the user's), so the start marker
+# follows what theirs print.
+function __rc_preexec --on-event fish_preexec
+    set -q __rc_id; and __rc_mark start $__rc_id
+end
+
+function __rc_postexec --on-event fish_postexec
+    set -g __rc_status $status
+    set -q __rc_id; and __rc_finish
+end
+
+function __rc_finish
+    __rc_mark done $__rc_id
+    __rc_send done $__rc_id $__rc_status $PWD
+    set -e __rc_id
+end
+
+# __rc_complete <request id> <line>: complete the last word of line, as Tab
+# would at the end of it. The candidates are whole words; insert is one
+# quoted for the command line, where word is the word as typed.
+function __rc_complete
+    commandline -r -- $argv[2]
+    set -l word (commandline -ct)
+    set -l out
+    for c in (complete --do-complete=$argv[2])
+        set -l parts (string split -m 1 \t -- $c)
+        set -a out (__rc_quote $word $parts[1]) $parts[1] "$parts[2]"
+    end
+    commandline -r ''
+    __rc_send candidates $argv[1] "$word" (count $out) $out
+end
+
+# __rc_quote <word> <candidate>: the candidate quoted as it would be put in
+# place of word: in the word's open quote, if it has one; unquoted for a
+# variable; and otherwise escaped, but for a leading ~.
+function __rc_quote
+    set -l word $argv[1]
+    set -l c $argv[2]
+    switch $word
+        case '$*'
+            printf '%s\n' $c
+        case "'*"
+            printf "'%s\n" (string replace -a -- "'" "\\'" $c)
+        case '"*'
+            printf '"%s\n' (string replace -a -r -- '(["$\\\\])' '\\\\$1' $c)
+        case '*'
+            set -l rest $c
+            set -l tilde
+            if string match -q -- '~*' $c
+                set tilde '~'
+                set rest (string sub -s 2 -- $c)
+            end
+            printf '%s%s\n' $tilde (string escape --no-quoted -- $rest)
+    end
+end
+
+# Nothing the line editor draws is seen, so it needn't take any time. The
+# title would be part of a command's output.
+function fish_prompt
+end
+function fish_title
+end
+function fish_right_prompt
+end
+function fish_mode_prompt
+end
+set -g fish_greeting
+set -g fish_autosuggestion_enabled 0
+
+bind \U000F6973 __rc_request
+# Vi mode's insert mode, too.
+bind -M insert \U000F6973 __rc_request 2>/dev/null
+
+# Ready once the line editor is reading keys.
+function __rc_ready --on-event fish_prompt
+    functions -e __rc_ready
+    __rc_send ready $PWD
+end

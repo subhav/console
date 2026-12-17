@@ -1,0 +1,198 @@
+package shell
+
+import (
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// escapes matches terminal escape sequences, which fish writes around
+// commands: colour resets, character sets, OSC 133 marks.
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
+
+// text is a command's stdout without escape sequences.
+func (h *harness) text(id int) string {
+	return escapes.ReplaceAllString(h.out[id]["stdout"], "")
+}
+
+// startFish starts a fish session, $FISH or fish on $PATH, in a new home.
+func startFish(t *testing.T) *harness {
+	t.Helper()
+	return startFishIn(t, t.TempDir())
+}
+
+func startFishIn(t *testing.T, home string) *harness {
+	t.Helper()
+	fish := os.Getenv("FISH")
+	if fish == "" {
+		fish = "fish"
+	}
+	if _, err := exec.LookPath(fish); err != nil {
+		t.Skip("no fish")
+	}
+	return startWith(t, Options{Shell: fish, Dir: home})
+}
+
+func TestFishRun(t *testing.T) {
+	h := startFish(t)
+	e := h.run(1, "echo out; echo err >&2; false")
+	if e.Code != 1 {
+		t.Errorf("exit code %d, want 1", e.Code)
+	}
+	if got := h.text(1); got != "out\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+	if got := h.out[1]["stderr"]; got != "err\n" {
+		t.Errorf("stderr %q", got)
+	}
+	// What fish's line editor draws isn't output.
+	if got := h.text(0); got != "" {
+		t.Errorf("output outside commands %q", got)
+	}
+}
+
+func TestFishStatePersists(t *testing.T) {
+	h := startFish(t)
+	h.run(1, "set x hello; mkdir sub; cd sub")
+	e := h.run(2, "echo $x $status")
+	if got := h.text(2); got != "hello 0\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+	if !strings.HasSuffix(e.Dir, "/sub") {
+		t.Errorf("dir %q", e.Dir)
+	}
+	h.run(3, "for i in 1 2\n  echo line $i\nend")
+	if got := h.text(3); got != "line 1\r\nline 2\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+func TestFishMalformed(t *testing.T) {
+	h := startFish(t)
+	for id, cmd := range map[int]string{1: "echo (", 2: "echo 'open", 3: "nosuchcommand", 8: "for f in a b", 9: "echo )"} {
+		e := h.run(id, cmd)
+		if e.Code == 0 {
+			t.Errorf("%q: code 0", cmd)
+		}
+		if h.out[id]["stderr"] == "" {
+			t.Errorf("%q: no error", cmd)
+		}
+	}
+	for id, cmd := range map[int]string{4: "", 5: "  ", 6: "# a comment"} {
+		h.run(id, cmd)
+	}
+	if e := h.run(7, "echo ok"); e.Code != 0 || h.text(7) != "ok\r\n" {
+		t.Errorf("after: %+v %q", e, h.out[7])
+	}
+}
+
+func TestFishInterrupt(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, "sleep 5; echo after"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
+	h.s.Interrupt()
+	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if e.Code == 0 || strings.Contains(h.text(1), "after") {
+		t.Errorf("code %d, output %q", e.Code, h.out[1])
+	}
+	if e := h.run(2, "echo alive"); h.text(2) != "alive\r\n" {
+		t.Errorf("after interrupt: %+v %q", e, h.out[2])
+	}
+}
+
+func TestFishInputAndPasswordMode(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, `read -s -P "pw: " pw; echo "got $pw"`); err != nil {
+		t.Fatal(err)
+	}
+	// fish's read is its own line editor, with the terminal in raw mode.
+	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
+	time.Sleep(100 * time.Millisecond)
+	h.s.Input("secret\r")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.text(1); !strings.Contains(got, "got secret") {
+		t.Errorf("output %q", got)
+	}
+}
+
+func TestFishHistory(t *testing.T) {
+	h := startFish(t)
+	h.run(1, "echo one")
+	h.run(2, "echo two\necho three")
+	if err := h.s.History(); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == History })
+	if want := []string{"echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
+		t.Errorf("history %q, want %q", e.Entries, want)
+	}
+}
+
+func TestFishComplete(t *testing.T) {
+	home := t.TempDir()
+	os.Mkdir(home+"/my dir", 0o755)
+	os.WriteFile(home+"/my file", nil, 0o644)
+	h := startFishIn(t, home)
+	complete := func(id int, line string) Event {
+		t.Helper()
+		if err := h.s.Complete(id, line); err != nil {
+			t.Fatal(err)
+		}
+		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
+	}
+
+	e := complete(1, "ls my")
+	got := map[string]Completion{}
+	for _, c := range e.Items {
+		got[c.Label] = c
+	}
+	if e.Word != "my" || got["my dir/"].Insert != `my\ dir/` || !got["my dir/"].NoSpace || got["my file"].Insert != `my\ file` {
+		t.Errorf("word %q, items %+v", e.Word, e.Items)
+	}
+
+	e = complete(2, "ls 'my f")
+	if len(e.Items) != 1 || e.Word != "'my f" || e.Items[0].Insert != "'my file" {
+		t.Errorf("quoted: word %q, items %+v", e.Word, e.Items)
+	}
+
+	// Commands come with fish's descriptions.
+	e = complete(3, "string spl")
+	if len(e.Items) == 0 || e.Items[0].Label != "split" && e.Items[0].Label != "split0" {
+		t.Errorf("string: %+v", e.Items)
+	}
+	e = complete(4, "ls --colo")
+	if len(e.Items) == 0 || e.Items[0].Detail == "" {
+		t.Errorf("descriptions: %+v", e.Items)
+	}
+
+	// Completion leaves the command line empty: the next command runs as is.
+	if h.run(5, "echo ok"); h.text(5) != "ok\r\n" {
+		t.Errorf("after completing: %q", h.out[5])
+	}
+}
+
+func TestFishStop(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, "while true; sleep 1; end"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
+	h.s.Stop()
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	h.run(2, "echo alive")
+}
+
+func TestFishExit(t *testing.T) {
+	h := startFish(t)
+	h.s.Run(1, "exit 3")
+	e := h.until(func(e Event) bool { return e.Kind == Closed })
+	if e.Code != 3 {
+		t.Errorf("code %d", e.Code)
+	}
+}

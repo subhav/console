@@ -105,4 +105,6 @@ export interface Completion {
   insert: string;
   /** Don't add a space after it, e.g. a directory. */
   nospace?: boolean;
+  /** What it is, if the shell says: fish describes options and commands. */
+  detail?: string;
 }

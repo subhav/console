@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,8 +35,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/raggedy/console/internal/bash"
 	"github.com/raggedy/console/internal/pager"
+	"github.com/raggedy/console/internal/shell"
 	"github.com/raggedy/console/web"
 )
 
@@ -43,6 +44,7 @@ var (
 	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
+	shellCmd = flag.String("shell", defaultShell(), "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
 	app      = flag.Bool("app", false, "Open a window for the console, as an app, and exit once no window is open. Listens on a free port unless -addr is given")
 )
 
@@ -120,18 +122,18 @@ func flagSet(name string) bool {
 }
 
 // sessions are the open sessions, to close when the server stops.
-var sessions = openSessions{m: map[*bash.Session]bool{}}
+var sessions = openSessions{m: map[*shell.Session]bool{}}
 
 type openSessions struct {
 	mu sync.Mutex
-	m  map[*bash.Session]bool
+	m  map[*shell.Session]bool
 	// With whenIdle: what to do, and when, once no session is open.
 	idle      func()
 	idleAfter time.Duration
 	idleTimer *time.Timer
 }
 
-func (o *openSessions) add(s *bash.Session) {
+func (o *openSessions) add(s *shell.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.m[s] = true
@@ -140,7 +142,7 @@ func (o *openSessions) add(s *bash.Session) {
 	}
 }
 
-func (o *openSessions) remove(s *bash.Session) {
+func (o *openSessions) remove(s *shell.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	delete(o.m, s)
@@ -241,15 +243,24 @@ func sessionHandler(token string) http.Handler {
 	})
 }
 
-// serveSession runs one bash session for the life of a connection.
+// defaultShell is the user's shell if it's fish, which sessions can run as
+// well as bash, and bash otherwise.
+func defaultShell() string {
+	if sh := os.Getenv("SHELL"); shell.IsFish(sh) {
+		return sh
+	}
+	return "bash"
+}
+
+// serveSession runs one shell session for the life of a connection.
 //
 // TODO: sessions should outlive connections, so that reloading the page or
 // opening a second window reattaches instead of starting a new shell.
 func serveSession(ctx context.Context, conn *websocket.Conn) {
-	sess, err := bash.Start(bash.Options{Dir: *startDir, Pager: pagerCommand()})
+	sess, err := shell.Start(shell.Options{Shell: *shellCmd, Dir: *startDir, Pager: pagerCommand()})
 	if err != nil {
-		log.Println("starting bash:", err)
-		conn.Close(websocket.StatusInternalError, "could not start bash")
+		log.Printf("starting %s: %v", *shellCmd, err)
+		conn.Close(websocket.StatusInternalError, "could not start "+*shellCmd)
 		return
 	}
 	sessions.add(sess)
@@ -272,7 +283,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			if ok {
 				ok = send(toUpdate(e)) == nil
 			}
-			if e.Kind == bash.Closed {
+			if e.Kind == shell.Closed {
 				conn.Close(websocket.StatusNormalClosure, "shell exited")
 				return
 			}
@@ -309,7 +320,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 		case "complete":
 			// Always answer, so the client isn't left waiting.
 			if err := sess.Complete(req.ID, req.Command); err != nil {
-				send(Update{Type: "completions", ID: ptr(req.ID), Items: []bash.Completion{}})
+				send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
 			}
 		case "pager":
 			switch req.Action {
@@ -345,27 +356,27 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 	}
 }
 
-func toUpdate(e bash.Event) Update {
+func toUpdate(e shell.Event) Update {
 	switch e.Kind {
-	case bash.Ready:
-		return Update{Type: "hello", Shell: "bash", Dir: e.Dir}
-	case bash.Output:
+	case shell.Ready:
+		return Update{Type: "hello", Shell: filepath.Base(*shellCmd), Dir: e.Dir}
+	case shell.Output:
 		return Update{Type: "output", ID: ptr(e.ID), Stream: e.Stream, Data: e.Data}
-	case bash.Exit:
+	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
-	case bash.Mode:
+	case shell.Mode:
 		return Update{Type: "mode", Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
-	case bash.Screen:
+	case shell.Screen:
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
-	case bash.Job:
+	case shell.Job:
 		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
-	case bash.History:
+	case shell.History:
 		return Update{Type: "history", Entries: e.Entries}
-	case bash.Completions:
+	case shell.Completions:
 		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
-	case bash.Pager:
+	case shell.Pager:
 		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
-	case bash.Closed:
+	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	}
 	return Update{Type: "error", Message: fmt.Sprintf("unknown event %d", e.Kind)}

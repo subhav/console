@@ -219,7 +219,7 @@ function completions(complete, entries) {
         if (prefix.length > result.word.length) insert(view, from, pos, prefix);
         pending = {
             from,
-            options: items.map((c) => ({label: c.insert, displayLabel: c.label, apply: text(c)})),
+            options: items.map((c) => ({label: c.insert, displayLabel: c.label, detail: c.detail, apply: text(c)})),
             validFor: /^\S*$/,
         };
         startCompletion(view);

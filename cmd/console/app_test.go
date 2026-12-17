@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/raggedy/console/internal/bash"
+	"github.com/raggedy/console/internal/shell"
 )
 
 func TestAppCommand(t *testing.T) {
@@ -46,10 +46,10 @@ func TestAppCommand(t *testing.T) {
 // whenIdle waits for the first session, and then for a gap with none, which
 // a reload (one closing, the next opening) isn't.
 func TestWhenIdle(t *testing.T) {
-	o := openSessions{m: map[*bash.Session]bool{}}
+	o := openSessions{m: map[*shell.Session]bool{}}
 	var idle atomic.Int32
 	o.whenIdle(50*time.Millisecond, 50*time.Millisecond, func() { idle.Add(1) })
-	a, b := &bash.Session{}, &bash.Session{}
+	a, b := &shell.Session{}, &shell.Session{}
 	o.add(a)
 	time.Sleep(100 * time.Millisecond)
 	if idle.Load() != 0 {
@@ -67,7 +67,7 @@ func TestWhenIdle(t *testing.T) {
 		t.Fatalf("idle %d times after the last session closed", idle.Load())
 	}
 
-	o = openSessions{m: map[*bash.Session]bool{}}
+	o = openSessions{m: map[*shell.Session]bool{}}
 	idle.Store(0)
 	o.whenIdle(50*time.Millisecond, time.Hour, func() { idle.Add(1) })
 	time.Sleep(100 * time.Millisecond)

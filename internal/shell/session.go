@@ -1,10 +1,11 @@
-// Package bash runs an interactive Bash as a headless session: commands go in
-// over a control channel, and their stdout and stderr come back separately and
-// attributed to the command that produced them.
-package bash
+// Package shell runs an interactive bash or fish as a headless session:
+// commands go in over a control channel, and their stdout and stderr come back
+// separately and attributed to the command that produced them.
+package shell
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
@@ -13,6 +14,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,14 +29,11 @@ import (
 	"github.com/raggedy/console/internal/readline"
 )
 
-//go:embed server.bash
-var serverScript string
-
 // EventKind says which fields of an Event are set.
 type EventKind int
 
 const (
-	// Ready: bash has started. Dir is set.
+	// Ready: the shell has started. Dir is set.
 	Ready EventKind = iota
 	// Output: ID (0 for output outside any command), Stream and Data are set.
 	Output
@@ -41,7 +41,7 @@ const (
 	Exit
 	// Mode: the pty's line discipline changed. Echo and Canonical are set.
 	Mode
-	// Closed: bash exited. Code is set. No events follow.
+	// Closed: the shell exited. Code is set. No events follow.
 	Closed
 	// Screen: the program running as command ID switched to or from the
 	// alternate screen, as full-screen programs do. Alternate is set. It
@@ -73,6 +73,7 @@ type Completion struct {
 	Label   string `json:"label"`  // as shown: a file name, a command
 	Insert  string `json:"insert"` // replaces Word, quoted as needed
 	NoSpace bool   `json:"nospace,omitempty"`
+	Detail  string `json:"detail,omitempty"` // what it is, if the shell says
 }
 
 type Event struct {
@@ -96,9 +97,10 @@ type Event struct {
 
 var ErrBusy = errors.New("a command is already running")
 
-// Session is one Bash process and its pty.
+// Session is one shell process and its pty.
 type Session struct {
 	cmd    *exec.Cmd
+	fish   bool // the shell is fish, not bash
 	ptmx   *os.File
 	ptyFd  int // ptmx's descriptor, read once so polling never races Close
 	req    *os.File
@@ -108,7 +110,7 @@ type Session struct {
 
 	mu      sync.Mutex
 	running int              // ID of the running command, 0 if idle
-	started int              // ID of the command bash has actually started
+	started int              // ID of the command the shell has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 	closed  bool
 	halting int          // ID of the command Stop is ending, 0 if none
@@ -147,11 +149,13 @@ type pending struct {
 }
 
 type Options struct {
-	Bash string   // path to bash; defaults to "bash" on $PATH
-	Dir  string   // starting directory
-	Env  []string // environment; defaults to os.Environ()
-	Cols uint16
-	Rows uint16
+	// Shell is the path to bash or fish, or its name on $PATH; it's fish if
+	// its name starts with "fish". The default is bash.
+	Shell string
+	Dir   string   // starting directory
+	Env   []string // environment; defaults to os.Environ()
+	Cols  uint16
+	Rows  uint16
 	// Pager is a shell command to set as $PAGER and $GIT_PAGER, one that runs
 	// pager.Main. Paged output then comes as Output with Stream "pager", read
 	// as far as PagerMore asks; reading no further holds up the program
@@ -159,10 +163,15 @@ type Options struct {
 	Pager string
 }
 
-// Start launches bash. Read events from Events until a Closed event.
+// IsFish reports whether a shell (Options.Shell) is fish.
+func IsFish(shell string) bool {
+	return strings.HasPrefix(filepath.Base(shell), "fish")
+}
+
+// Start launches the shell. Read events from Events until a Closed event.
 func Start(opts Options) (*Session, error) {
-	if opts.Bash == "" {
-		opts.Bash = "bash"
+	if opts.Shell == "" {
+		opts.Shell = "bash"
 	}
 	if opts.Env == nil {
 		opts.Env = os.Environ()
@@ -173,6 +182,7 @@ func Start(opts Options) (*Session, error) {
 	if opts.Rows == 0 {
 		opts.Rows = 24
 	}
+	fish := IsFish(opts.Shell)
 
 	nonceBytes := make([]byte, 8)
 	if _, err := rand.Read(nonceBytes); err != nil {
@@ -210,8 +220,6 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	// Bash reads requests on stdin, and gets fds 3 and 4 for responses and
-	// command stderr and fd 5 for server.bash; we keep the other ends.
 	reqR, reqW, _ := os.Pipe()
 	respR, respW, _ := os.Pipe()
 	errR, errW, _ := os.Pipe()
@@ -220,9 +228,26 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	// server.bash is the rcfile. It sources the user's startup files itself
-	// (as for a login shell) so it controls their stdin and the prompts.
-	cmd := exec.Command(opts.Bash, "--noediting", "--rcfile", "/dev/fd/5", "-i")
+	var cmd *exec.Cmd
+	script := bashScript
+	if fish {
+		// Fish reads keys from the terminal in its own line editor, which
+		// runs the requests on fd 4 (see server.fish). Commands' stderr is
+		// fish's: the pipe. Fd 3 is for responses and fd 5 is the script,
+		// run after the user's config files.
+		script = fishScript
+		cmd = exec.Command(opts.Shell, "--login", "--init-command", "source </dev/fd/5")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, errW
+		cmd.ExtraFiles = []*os.File{respW, reqR, scriptR}
+	} else {
+		// Bash reads requests on stdin, and gets fds 3 and 4 for responses
+		// and command stderr and fd 5 for server.bash. server.bash is the
+		// rcfile. It sources the user's startup files itself (as for a login
+		// shell) so it controls their stdin and the prompts.
+		cmd = exec.Command(opts.Shell, "--noediting", "--rcfile", "/dev/fd/5", "-i")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
+		cmd.ExtraFiles = []*os.File{respW, errW, scriptR}
+	}
 	cmd.Dir = opts.Dir
 	cmd.Env = append(env,
 		// Advertise a capable terminal and degrade gracefully, rather than
@@ -232,10 +257,8 @@ func Start(opts Options) (*Session, error) {
 		"RAGGEDY_NONCE="+nonce,
 		"INPUTRC="+inputrc.Name(),
 	)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
-	cmd.ExtraFiles = []*os.File{respW, errW, scriptR}
-	// A new session with the pty (stdout, fd 1) as its controlling terminal,
-	// so bash does job control on it.
+	// A new session with the pty (fd 1) as its controlling terminal, so the
+	// shell does job control on it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
 
 	err = cmd.Start()
@@ -248,7 +271,7 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	// The script is smaller than the pipe buffer, so this doesn't block.
-	_, err = io.WriteString(scriptW, serverScript)
+	_, err = io.WriteString(scriptW, script)
 	scriptW.Close()
 	if err != nil {
 		cmd.Process.Kill()
@@ -257,6 +280,7 @@ func Start(opts Options) (*Session, error) {
 
 	s := &Session{
 		cmd:     cmd,
+		fish:    fish,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
 		req:     reqW,
@@ -312,17 +336,13 @@ func (s *Session) Run(id int, command string) error {
 	// What earlier commands left unread in their pagers goes, as when the
 	// next command quits less.
 	s.closePagers()
-	// The command runs as one brace group, so bash parses all of it before
-	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
-	// "{" shares the first line so error messages give the right line number.
-	// An empty group is a syntax error, so a command with nothing to run only
-	// goes through __rc_start, which keeps $? and adds it to history.
-	line := fmt.Sprintf("__rc_start %d %s", id, ansiCQuote(command))
-	if !onlyComments(command) {
-		line += `; source <(printf '{ %s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`
+	var err error
+	if s.fish {
+		err = s.fishRequest("run", strconv.Itoa(id), command)
+	} else {
+		err = s.bashRun(id, command)
 	}
-	line += "\n"
-	if _, err := io.WriteString(s.req, line); err != nil {
+	if err != nil {
 		return err
 	}
 	s.running = id
@@ -331,9 +351,12 @@ func (s *Session) Run(id int, command string) error {
 }
 
 // History asks for the shell's history, answered by a History event. Like
-// Complete, it's answered by bash between commands.
+// Complete, it's answered by the shell between commands.
 func (s *Session) History() error {
-	return s.request("__rc_history </dev/null >/dev/null 2>&1\n")
+	if s.fish {
+		return s.request("history")
+	}
+	return s.bashHistory()
 }
 
 // Complete asks for completions of the last word of before, the command line
@@ -350,38 +373,10 @@ func (s *Session) Complete(id int, before string) error {
 	if running != 0 {
 		return s.completeInProgram(id, before)
 	}
-	words, cur, line := splitWords(before)
-	var b strings.Builder
-	// As readline gives them to completion functions: the words as typed,
-	// and the word being completed ($2) as typed but for an open quote. The
-	// command's name and the word, unquoted, are for finding its compspec
-	// and for compgen.
-	arg := cur.raw
-	if cur.quote != 0 {
-		arg = cur.value
+	if s.fish {
+		return s.request("complete", strconv.Itoa(id), before)
 	}
-	name := cur.value
-	if len(words) > 0 {
-		name = words[0].value
-	}
-	fmt.Fprintf(&b, "__rc_complete %d %d %s %s %s %s", id, len(words), ansiCQuote(line), ansiCQuote(name), ansiCQuote(cur.value), ansiCQuote(arg))
-	for _, w := range words {
-		b.WriteString(" " + ansiCQuote(w.raw))
-	}
-	b.WriteString(" " + ansiCQuote(cur.raw))
-	// Completion functions run with stdin off our request pipe, so they
-	// can't read requests, and their output is discarded.
-	b.WriteString(" </dev/null >/dev/null 2>&1\n")
-	s.mu.Lock()
-	s.words[id] = cur
-	s.mu.Unlock()
-	if err := s.request(b.String()); err != nil {
-		s.mu.Lock()
-		delete(s.words, id)
-		s.mu.Unlock()
-		return err
-	}
-	return nil
+	return s.bashComplete(id, before)
 }
 
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
@@ -443,9 +438,10 @@ func (s *Session) captured(id int, data []byte) bool {
 	return true
 }
 
-// request writes a line that isn't a command. Bash only reads it between
-// commands, so it's refused while one runs.
-func (s *Session) request(line string) error {
+// request sends a request that isn't a command: a line for bash, or fields
+// for fish. The shell only reads it between commands, so it's refused while
+// one runs.
+func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -454,7 +450,10 @@ func (s *Session) request(line string) error {
 	if s.running != 0 {
 		return ErrBusy
 	}
-	_, err := io.WriteString(s.req, line)
+	if s.fish {
+		return s.fishRequest(fields...)
+	}
+	_, err := io.WriteString(s.req, fields[0])
 	return err
 }
 
@@ -565,7 +564,7 @@ func (s *Session) halt(id int) {
 	}
 }
 
-// foreground returns the pty's foreground process group, or 0 if it's bash's.
+// foreground returns the pty's foreground process group, or 0 if it's the shell's.
 func (s *Session) foreground() (int, bool) {
 	pgid, err := unix.IoctlGetInt(s.ptyFd, unix.TIOCGPGRP)
 	if err != nil || pgid <= 0 {
@@ -743,6 +742,11 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			if r == s.ptmx && (s.captured(id, data) || s.paged(id, data)) {
 				return
 			}
+			// Fish's line editor draws its prompt and command line between
+			// commands, for no one.
+			if r == s.ptmx && s.fish && id == 0 {
+				return
+			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
 		},
 		func(id int) { s.signal(id, nil) },
@@ -773,9 +777,13 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		}
 	}
 	buf := make([]byte, 32*1024)
+	var queries deviceQueries
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
+			if r == s.ptmx && queries.scan(buf[:n]) {
+				go s.answerDevice()
+			}
 			sp.Write(buf[:n])
 		}
 		if err != nil {
@@ -786,12 +794,55 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 	}
 }
 
+// deviceQueries finds a terminal's Primary Device Attributes query, which
+// programs, fish among them, send to learn what the terminal can do. Fish
+// waits for the answer before it reads any keys.
+type deviceQueries struct{ tail []byte }
+
+// scan reports whether data, after what was scanned before, has a query.
+func (q *deviceQueries) scan(data []byte) bool {
+	b := append(q.tail, data...)
+	found := bytes.Contains(b, []byte("\x1b[c")) || bytes.Contains(b, []byte("\x1b[0c"))
+	// Keep enough to find a query split across reads, but not one found.
+	keep := b[max(0, len(b)-3):]
+	if found {
+		keep = nil
+	}
+	q.tail = append(q.tail[:0], keep...)
+	return found
+}
+
+// answerDevice answers a Primary Device Attributes query as a VT220 with
+// colour would, as typed on the terminal.
+func (s *Session) answerDevice() {
+	s.ptyMu.Lock()
+	defer s.ptyMu.Unlock()
+	s.ptmx.WriteString("\x1b[?62;22c")
+}
+
 func (s *Session) readControl(r io.Reader) {
 	defer s.readers.Done()
 	br := bufio.NewReader(r)
 	field := func() (string, error) {
 		f, err := br.ReadString(0)
 		return strings.TrimSuffix(f, "\x00"), err
+	}
+	// fields reads a count, then that many fields.
+	fields := func() ([]string, error) {
+		n, err := field()
+		if err != nil {
+			return nil, err
+		}
+		count, _ := strconv.Atoi(n)
+		out := make([]string, 0, min(count, 1000))
+		for range count {
+			f, err := field()
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, f)
+		}
+		return out, nil
 	}
 	for {
 		kind, err := field()
@@ -818,6 +869,22 @@ func (s *Session) readControl(r io.Reader) {
 				return
 			}
 			s.emit(Event{Kind: History, Entries: parseHistory(text)})
+		case "fishhistory":
+			entries, err := fields()
+			if err != nil {
+				return
+			}
+			slices.Reverse(entries) // fish gives the newest first
+			s.emit(Event{Kind: History, Entries: entries})
+		case "candidates":
+			idStr, _ := field()
+			word, _ := field()
+			id, _ := strconv.Atoi(idStr)
+			items, err := fields()
+			if err != nil {
+				return
+			}
+			s.emit(Event{Kind: Completions, ID: id, Word: word, Items: fishCompletions(items)})
 		case "completions":
 			idStr, _ := field()
 			opts, _ := field()
@@ -884,6 +951,17 @@ func (s *Session) poll() {
 			return
 		case <-t.C:
 		}
+		s.mu.Lock()
+		id := s.running
+		if s.started != id {
+			id = 0
+		}
+		s.mu.Unlock()
+		if id == 0 {
+			continue
+		}
+		// Only a command's modes: between commands, fish's line editor
+		// has the terminal in raw mode.
 		if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
 			e := Event{
 				Kind:      Mode,
@@ -896,15 +974,6 @@ func (s *Session) poll() {
 			}
 		}
 
-		s.mu.Lock()
-		id := s.running
-		if s.started != id {
-			id = 0
-		}
-		s.mu.Unlock()
-		if id == 0 {
-			continue
-		}
 		pgid, ok := s.foreground()
 		if !ok || (id == lastJob.ID && pgid == lastJob.Pgid) {
 			continue
@@ -951,39 +1020,6 @@ func (s *Session) wait() {
 		f.Close()
 	}
 	os.Remove(s.inputrc)
-}
-
-// ansiCQuote quotes s as a bash $'...' string, which can represent any byte
-// except NUL and keeps the request on one line.
-// onlyComments reports whether command is blank lines and comments, which
-// bash would parse as nothing to run. A "#" only starts a comment at the
-// start of a word, and the first word of a line is what's checked here.
-func onlyComments(command string) bool {
-	for _, line := range strings.Split(command, "\n") {
-		line = strings.TrimLeft(line, " \t\r")
-		if line != "" && line[0] != '#' {
-			return false
-		}
-	}
-	return true
-}
-
-func ansiCQuote(s string) string {
-	var b strings.Builder
-	b.WriteString("$'")
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '\\' || c == '\'':
-			b.WriteByte('\\')
-			b.WriteByte(c)
-		case c < 0x20 || c == 0x7f:
-			fmt.Fprintf(&b, `\x%02x`, c)
-		default:
-			b.WriteByte(c)
-		}
-	}
-	b.WriteByte('\'')
-	return b.String()
 }
 
 func withoutVars(env []string, names ...string) []string {

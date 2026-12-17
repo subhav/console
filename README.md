@@ -1,10 +1,10 @@
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. Bash runs headless behind a
-WebSocket, and each command becomes a cell: its input, its output (stdout
-and stderr apart), its exit status and duration. Output can be folded,
-searched, selected and copied like any other text, links in it open, and
-paged output (`git log`, `man`) reads on as you scroll. Keys follow the
+A shell with a GUI, not a terminal emulator. Bash or fish runs headless
+behind a WebSocket, and each command becomes a cell: its input, its output
+(stdout and stderr apart), its exit status and duration. Output can be
+folded, searched, selected and copied like any other text, links in it open,
+and paged output (`git log`, `man`) reads on as you scroll. Keys follow the
 platform first and terminal habits only where they don't clash; see
 [docs/2-design/keyboard.md](docs/2-design/keyboard.md).
 
@@ -18,7 +18,8 @@ go run ./cmd/console
 ```
 
 Open the URL it prints: it carries a per-launch token. `-addr` sets where it
-listens (default `127.0.0.1:14501`) and `-dir` where shells start.
+listens (default `127.0.0.1:14501`), `-dir` where shells start, and `-shell`
+which shell runs: bash, or fish (the default if it's your `$SHELL`).
 
 Or run it as an app, in a window of its own:
 
@@ -43,11 +44,13 @@ conhost.exe --headless wsl.exe --cd ~ -- ~/.local/bin/console -app
 
 ## Layout
 
-- `cmd/console`: the server. One bash session per connection, the WebSocket
+- `cmd/console`: the server. One shell session per connection, the WebSocket
   protocol (`protocol.go`, mirrored in `web/src/protocol.d.ts`), and opening
   file links on the desktop.
-- `internal/bash`: runs bash on a pty and tells commands, their output and
-  their exit apart (`server.bash` is its rcfile), plus completion.
+- `internal/shell`: runs bash or fish on a pty and tells commands, their
+  output and their exit apart, plus completion. `server.bash` and
+  `server.fish` are the shells' halves: bash reads requests as lines without
+  line editing; fish keeps its line editor, which runs requests typed to it.
 - `internal/pager`: `$PAGER` for commands run in the console, so paged output
   comes to the client as it's read.
 - `internal/readline`, `internal/vt`: completion from programs reading lines,
