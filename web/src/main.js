@@ -29,7 +29,8 @@ function keepWindowPlace(report) {
         moveTo(x, y);
         resizeTo(width, height);
     }
-    // A window has no event for moving, so it's checked now and then.
+    // A window has no event for moving, so it's checked now and then: once
+    // a second while it's visible. Hidden (minimized), it can't be moved.
     let last = "";
     let timer = 0;
     const check = () => {
@@ -42,7 +43,16 @@ function keepWindowPlace(report) {
     };
     last = JSON.stringify({x: screenX, y: screenY, width: outerWidth, height: outerHeight});
     addEventListener("resize", check);
-    setInterval(check, 1000);
+    let interval = 0;
+    const watch = () => {
+        clearInterval(interval);
+        interval = 0;
+        if (document.visibilityState !== "visible") return;
+        check();
+        interval = setInterval(check, 1000);
+    };
+    document.addEventListener("visibilitychange", watch);
+    watch();
 }
 
 const conn = new Connection();

@@ -139,6 +139,7 @@ type Session struct {
 
 	readers sync.WaitGroup
 	stop    chan struct{}
+	wake    chan struct{} // a command was sent to run: see poll
 }
 
 // paging is a pager (pager.Main) writing paged output to the terminal.
@@ -303,6 +304,7 @@ func Start(opts Options) (*Session, error) {
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
+		wake:    make(chan struct{}, 1),
 	}
 
 	s.readers.Add(3)
@@ -356,6 +358,10 @@ func (s *Session) Run(id int, command string) error {
 	}
 	s.running = id
 	s.pending[id] = &pending{}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -1034,13 +1040,28 @@ func (s *Session) signal(id int, result *pending) {
 // asking for a password; one that turns off canonical mode is reading keys
 // itself. The foreground group says which pipeline of a command is running.
 //
-// Polling is crude, but Linux has no notification for either.
+// Polling is crude, but Linux has no notification for either. It's done only
+// while a command runs: between commands there's nothing to watch, and a
+// timer waking the CPU ten times a second for nothing costs battery.
 func (s *Session) poll() {
+	const every = 100 * time.Millisecond
 	last := Event{ID: -1} // the last Mode
 	lastJob := Event{ID: -1}
-	t := time.NewTicker(100 * time.Millisecond)
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
+		s.mu.Lock()
+		idle := s.running == 0
+		s.mu.Unlock()
+		if idle {
+			t.Stop()
+			select {
+			case <-s.stop:
+				return
+			case <-s.wake:
+			}
+			t.Reset(every)
+		}
 		select {
 		case <-s.stop:
 			return
