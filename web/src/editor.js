@@ -8,9 +8,9 @@
  * @typedef {{word: string, items: Completion[]}} Completions
  */
 import {
-    EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
+    EditorState, EditorView, Prec, Annotation, Compartment, keymap, drawSelection,
     defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
-    StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
+    StreamLanguage, syntaxHighlighting, classHighlighter, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
@@ -56,9 +56,10 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         deleteWord: deleteGroupBackward,
     };
 
-    return new EditorView({
+    const view = new EditorView({
         state: EditorState.create({
             extensions: [
+                appearance.of(EditorView.darkTheme.of(dark.matches)),
                 // Before the prompt's keys, so the list's win while it's open.
                 lists.extension,
                 Prec.highest(keymap.of(bindings("prompt", actions))),
@@ -67,7 +68,7 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
                 drawSelection(),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 StreamLanguage.define(shell),
-                syntaxHighlighting(defaultHighlightStyle),
+                syntaxHighlighting(classHighlighter),
                 EditorView.lineWrapping,
                 // No placeholder: the prompt says what it's for, and while a
                 // command runs, the input goes to it.
@@ -75,7 +76,19 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
             ],
         }),
     });
+    dark.addEventListener("change", () => {
+        view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark.matches))});
+    });
+    return view;
 }
+
+/**
+ * The system's appearance. Colors are CSS variables that follow it (app.css),
+ * syntax colors included (classHighlighter's tok-* classes); CodeMirror's own
+ * theme (cursor, selection, completion list) is told whether it's dark.
+ */
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const appearance = new Compartment();
 
 /** Marks the changes history navigation makes, so typing can be told apart. */
 const fromHistory = Annotation.define();
@@ -265,7 +278,7 @@ export function highlighted(text) {
                 EditorState.readOnly.of(true),
                 EditorView.editable.of(false),
                 StreamLanguage.define(shell),
-                syntaxHighlighting(defaultHighlightStyle),
+                syntaxHighlighting(classHighlighter),
                 EditorView.lineWrapping,
             ],
         }),

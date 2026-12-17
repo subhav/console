@@ -2,17 +2,95 @@
   /* ui-monospace is only supported by Safari; other browsers skip it. */
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ui: system-ui, sans-serif;
+}
+
+/* Colors follow the system's light or dark appearance. Every color is one of
+   these; the dark set below overrides them. */
+:root {
+  color-scheme: light dark; /* scrollbars and form fields too */
+  --fg: #1b1b1b; --bg: #fff;
+  --surface: #fff;          /* things floating over the output: find, chips */
+  --bar: #f4f4f4;           /* the status bar */
   --border: #e3e3e3;
   --accent: #2b7cd3;
-  --err-bg: #fdeeee;
-  --err-fg: #d0021b;
   --muted: #8a8a8a;
+  --dim-fg: #555;           /* gutters and icons a step above muted */
+  --err-bg: #fdeeee; --err-fg: #d0021b;
+  --ok: #2e9a2e;
+  --hover: #fafafa;         /* a command under the pointer */
+  --button-hover: #eaeaea; --button-hover-fg: #333;
+  --selected: #edf4fc;      /* the selected command */
+  --fold: #b9d4f2;          /* the fold line, and the folded chip's border */
+  --chip-hover: #eef5fd;
+  --prompting: #fffbe6; --prompting-fg: #a68f00;
+  --shadow: rgb(0 0 0 / 6%); --popup-shadow: rgb(0 0 0 / 8%);
+  --find: #fde68a; --find-current: #f59e0b; --find-current-fg: #000;
+
+  /* Standard terminal colors, used by ansi.js. */
+  --ansi-0: #1b1b1b; --ansi-1: #c91b00; --ansi-2: #00a600; --ansi-3: #a68f00;
+  --ansi-4: #0225c7; --ansi-5: #b225b2; --ansi-6: #00a5b2; --ansi-7: #b2b2b2;
+  --ansi-8: #686868; --ansi-9: #ff6e67; --ansi-10: #2fb82f; --ansi-11: #c7b400;
+  --ansi-12: #5c74ff; --ansi-13: #ff77ff; --ansi-14: #00c5c7; --ansi-15: #e5e5e5;
+
+  /* Shell syntax in the prompt and command inputs (CodeMirror's tok-*
+     classes), as CodeMirror's default style colors them. */
+  --syn-keyword: #708; --syn-atom: #219; --syn-number: #164; --syn-string: #a11;
+  --syn-string2: #e40; --syn-def: #00f; --syn-local: #30a; --syn-special: #256;
+  --syn-type: #085; --syn-meta: #404740; --syn-comment: #940; --syn-invalid: #f00;
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #d4d4d4; --bg: #1e1e1e;
+    --surface: #2a2a2a;
+    --bar: #252526;
+    --border: #353535;
+    --accent: #5aa5e8;
+    --muted: #8b8b8b;
+    --dim-fg: #ababab;
+    --err-bg: #3a1e1e; --err-fg: #ff7b72;
+    --ok: #4cbb4c;
+    --hover: #232324;
+    --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
+    --selected: #1d3147;
+    --fold: #2f5a86;
+    --chip-hover: #1d3147;
+    --prompting: #2c2814; --prompting-fg: #d6b94a;
+    --shadow: rgb(0 0 0 / 35%); --popup-shadow: rgb(0 0 0 / 45%);
+    --find: #6b5416; --find-current: #f59e0b; --find-current-fg: #000;
+
+    /* Black stays readable on the dark background. */
+    --ansi-0: #666; --ansi-1: #e5534b; --ansi-2: #23c46e; --ansi-3: #d7ba3a;
+    --ansi-4: #4a8fe0; --ansi-5: #c56ed1; --ansi-6: #2bb7c9; --ansi-7: #d4d4d4;
+    --ansi-8: #8a8a8a; --ansi-9: #ff7b72; --ansi-10: #4fe08f; --ansi-11: #f2e05a;
+    --ansi-12: #79b4ff; --ansi-13: #ee8ff5; --ansi-14: #5fd6e6; --ansi-15: #fff;
+
+    --syn-keyword: #c586c0; --syn-atom: #569cd6; --syn-number: #b5cea8; --syn-string: #ce9178;
+    --syn-string2: #d7ba7d; --syn-def: #9cdcfe; --syn-local: #9cdcfe; --syn-special: #4fc1ff;
+    --syn-type: #4ec9b0; --syn-meta: #9a9a9a; --syn-comment: #6a9955; --syn-invalid: #f44747;
+  }
+}
+
+.tok-keyword { color: var(--syn-keyword); }
+.tok-atom, .tok-bool, .tok-url, .tok-labelName { color: var(--syn-atom); }
+.tok-literal, .tok-number, .tok-inserted { color: var(--syn-number); }
+.tok-string, .tok-deleted { color: var(--syn-string); }
+.tok-string2 { color: var(--syn-string2); }
+.tok-variableName.tok-definition { color: var(--syn-def); }
+.tok-variableName.tok-local { color: var(--syn-local); }
+.tok-variableName2 { color: var(--syn-special); }
+.tok-typeName, .tok-namespace, .tok-className { color: var(--syn-type); }
+.tok-meta { color: var(--syn-meta); }
+.tok-comment { color: var(--syn-comment); }
+.tok-invalid { color: var(--syn-invalid); }
+.tok-link { text-decoration: underline; }
+.tok-strong { font-weight: bold; }
+.tok-emphasis { font-style: italic; }
 
 html, body { margin: 0; height: 100%; }
 /* Keep the hidden attribute working on elements that set display. */
 [hidden] { display: none !important; }
-body { font: 13px/1.45 var(--ui); color: #1b1b1b; background: #fff; }
+body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 
 rag-console {
   position: relative;
@@ -24,7 +102,7 @@ rag-console {
   & .status {
     display: flex; justify-content: space-between;
     padding: 2px 10px; border-top: 1px solid var(--border);
-    background: #f4f4f4; font-size: 12px;
+    background: var(--bar); font-size: 12px;
     & .notice { font-weight: 600; }
     & .notice::after { content: " · "; font-weight: normal; }
   }
@@ -39,7 +117,7 @@ rag-console {
   & > .gutter { color: var(--muted); text-align: center; user-select: none; }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
-  &.input > .gutter { color: #555; }
+  &.input > .gutter { color: var(--dim-fg); }
   &.stderr { background: var(--err-bg); color: var(--err-fg); }
   &.info { color: var(--muted); font-style: italic; }
   /* Output is dense, like a terminal's; the rows you type in get room. */
@@ -61,15 +139,15 @@ rag-console {
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
 .command .cell { border-bottom: 0; }
-.command:hover, .command:hover > .cell.input { background: #fafafa; }
+.command:hover, .command:hover > .cell.input { background: var(--hover); }
 /* The input stays at the top while its output scrolls past; console.js
    marks it stuck then. */
-.command > .cell.input { position: sticky; top: 0; z-index: 1; background: #fff; padding: 2px 0; }
+.command > .cell.input { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 2px 0; }
 /* Pinned, it floats over the output scrolling under it: a line, and a soft
    shadow cast onto the output. Likewise the prompt below. */
-.command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px rgb(0 0 0 / 6%); }
+.command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px var(--shadow); }
 /* The command Ctrl-Up and Ctrl-Down moved to. */
-.command.selected, .command.selected > .cell.input { background: #edf4fc; }
+.command.selected, .command.selected > .cell.input { background: var(--selected); }
 .command:focus { outline: none; } /* the highlight shows it */
 
 /* Foldable output (output.js): hovering the gutter draws a line along the
@@ -80,7 +158,7 @@ rag-console {
   border-radius: 1px;
 }
 .cell.foldable > .gutter:hover { color: var(--accent); }
-.cell.foldable > .gutter:hover::after { background: #b9d4f2; }
+.cell.foldable > .gutter:hover::after { background: var(--fold); }
 .cell > .expand { display: none; } /* until collapsed */
 .cell.foldable.collapsed {
   & > .gutter { cursor: default; }
@@ -89,30 +167,21 @@ rag-console {
   & > .expand {
     display: inline-block; justify-self: start; align-self: center; margin: 2px 0;
     padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
-    background: #fff; border: 1px solid #9cc2ec; border-radius: 3px;
-    &:hover { background: #eef5fd; }
+    background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
+    &:hover { background: var(--chip-hover); }
     &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   }
 }
 
-/* Standard terminal colors, used by ansi.js. */
-:root {
-  --fg: #1b1b1b; --bg: #fff;
-  --ansi-0: #1b1b1b; --ansi-1: #c91b00; --ansi-2: #00a600; --ansi-3: #a68f00;
-  --ansi-4: #0225c7; --ansi-5: #b225b2; --ansi-6: #00a5b2; --ansi-7: #b2b2b2;
-  --ansi-8: #686868; --ansi-9: #ff6e67; --ansi-10: #2fb82f; --ansi-11: #c7b400;
-  --ansi-12: #5c74ff; --ansi-13: #ff77ff; --ansi-14: #00c5c7; --ansi-15: #e5e5e5;
-}
-
 .cell.shell { color: var(--muted); }
 /* Highlighted only when the command seems to ask for something. */
-.cell.current.prompting { background: #fffbe6; }
+.cell.current.prompting { background: var(--prompting); }
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
    (A running command's input stays where it is.) */
-.cell.current.idle, .cell.current.paused { position: sticky; bottom: 0; z-index: 2; background: #fff; }
-.cell.current.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px rgb(0 0 0 / 6%); }
+.cell.current.idle, .cell.current.paused { position: sticky; bottom: 0; z-index: 2; background: var(--bg); }
+.cell.current.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px var(--shadow); }
 .cell.current.stdin > .gutter { color: var(--muted); }
-.cell.current.prompting > .gutter { color: #a68f00; }
+.cell.current.prompting > .gutter { color: var(--prompting-fg); }
 /* A paged command, waiting for its output to be read. */
 .cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
 /* The idle prompt: the directory's name, then ›. */
@@ -136,18 +205,18 @@ rag-console {
   visibility: hidden;
 }
 .command:hover .markers, .command.running .markers, .markers:focus-within { visibility: visible; }
-.markers .exit.ok { color: #2e9a2e; }
+.markers .exit.ok { color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }
 .markers .icon {
   display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px;
   background: none; color: inherit; cursor: pointer;
-  &:hover:not(:disabled) { background: #eaeaea; color: #333; }
+  &:hover:not(:disabled) { background: var(--button-hover); color: var(--button-hover-fg); }
   &:disabled { cursor: default; opacity: .5; }
   &.stop:hover:not(:disabled) { color: var(--err-fg); }
 }
 .cell .secret-input {
-  font: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
+  font: inherit; color: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
 }
 
 /* Hidden ten-character sample used to measure the character width. */
@@ -165,21 +234,22 @@ rag-console .cells { position: relative; }
 .find {
   position: absolute; top: 6px; right: 14px; z-index: 3;
   display: flex; align-items: center; gap: 4px; padding: 4px 6px;
-  background: #fff; border: 1px solid var(--border); border-radius: 6px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font: 12px var(--ui);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px var(--popup-shadow); font: 12px var(--ui);
   & input {
     width: 200px; padding: 2px 6px; font: 12px var(--mono);
     border: 1px solid var(--border); border-radius: 3px; outline: none;
+    color: var(--fg); background: var(--bg);
     &:focus { border-color: var(--accent); }
   }
   & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   & .icon {
-    padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: #555; cursor: pointer; font: inherit;
-    &:hover { background: #eaeaea; }
+    padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer; font: inherit;
+    &:hover { background: var(--button-hover); }
   }
 }
-::highlight(find) { background-color: #fde68a; }
-::highlight(find-current) { background-color: #f59e0b; color: #000; }
+::highlight(find) { background-color: var(--find); }
+::highlight(find-current) { background-color: var(--find-current); color: var(--find-current-fg); }
 
 /* Hyperlinks in output (OSC 8): the program's colors, underlined faintly
    until pointed at. */
