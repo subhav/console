@@ -22,6 +22,10 @@ function keepWindowPlace(report) {
     if (!sessionStorage.getItem("app")) return;
     const [x, y, width, height] = (params.get("window") ?? "").split(",").map(Number);
     if (width && height) {
+        // The browser keeps a window on screen, so moving a window that is
+        // still its first, bigger size can push it up or left. Size it
+        // first; and size it again in case the first was too big where it was.
+        resizeTo(width, height);
         moveTo(x, y);
         resizeTo(width, height);
     }
