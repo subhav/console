@@ -108,6 +108,8 @@ function __rc_run
         set -l fish (status fish-path)
         $fish --no-execute --command $argv[2]
         set -g __rc_status $status
+        # Before 3.7, fish says 0 all the same.
+        test $__rc_status -eq 0; and set -g __rc_status 127
         __rc_finish
         return
     end
