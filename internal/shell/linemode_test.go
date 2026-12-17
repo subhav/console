@@ -187,6 +187,28 @@ func TestPyreplIsntReadline(t *testing.T) {
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 }
 
+// A program with readline loaded that reads keys itself isn't in readline.
+func TestKeysWithReadlineLoaded(t *testing.T) {
+	const python = "/usr/bin/python3"
+	if exec.Command(python, "-c", "import readline").Run() != nil {
+		t.Skip("no " + python + " with readline")
+	}
+	h := start(t)
+	h.s.Run(1, python+` -c 'import readline, tty, sys; tty.setcbreak(0); print("key", sys.stdin.read(1))'`)
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	time.Sleep(300 * time.Millisecond)
+	for _, m := range h.log {
+		if m.Kind == Mode && m.ID == 1 && m.LineEditor {
+			t.Fatal("taken for readline")
+		}
+	}
+	h.s.Input(1, "k")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if !strings.Contains(h.text(1), "key k") {
+		t.Errorf("output %q", h.text(1))
+	}
+}
+
 // readlineIn reports whether a program exists and links GNU readline.
 func readlineIn(path string) bool {
 	out, err := exec.Command("ldd", path).Output()

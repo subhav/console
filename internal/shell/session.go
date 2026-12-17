@@ -445,8 +445,7 @@ var ErrNoPrompt = errors.New("the running program isn't waiting for a line in re
 func (s *Session) completeInProgram(id int, before string) error {
 	pgid, ok := s.foreground()
 	tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
-	// Readline turns off line editing and echo while it reads a line.
-	if !ok || pgid == 0 || err != nil || tio.Lflag&(unix.ICANON|unix.ECHO) != 0 || !readline.InUse(pgid) {
+	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
 		return ErrNoPrompt
 	}
 	marker := make([]byte, 8)
@@ -1079,7 +1078,7 @@ func (s *Session) poll() {
 	lastJob := Event{ID: -1}
 	// Whether the foreground process group's leader reads lines in
 	// readline, as last looked up (reading /proc, so not at every tick).
-	editorPgid, editor := 0, false
+	editorPgid, editor, editorAt := 0, false, time.Time{}
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -1123,10 +1122,14 @@ func (s *Session) poll() {
 				Echo:      tio.Lflag&unix.ECHO != 0,
 				Canonical: tio.Lflag&unix.ICANON != 0,
 			}
-			// Readline turns off line editing and echo while it reads a line.
-			if !e.Echo && !e.Canonical && ok && pgid != 0 {
-				if pgid != editorPgid {
-					editorPgid, editor = pgid, readline.InUse(pgid)
+			// Waiting in readline: its terminal modes, and readline loaded.
+			// Mistaking a program that reads keys for one in readline would
+			// break it, where the other way round it only gets keys as
+			// typed, so both must hold. The libraries loaded are looked at
+			// again at most every second: pyrepl loads its curses late.
+			if readline.Modes(tio) && ok && pgid != 0 {
+				if pgid != editorPgid || time.Since(editorAt) > time.Second {
+					editorPgid, editorAt, editor = pgid, time.Now(), readline.InUse(pgid)
 				}
 				e.LineEditor = editor
 			}
