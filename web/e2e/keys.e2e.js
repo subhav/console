@@ -71,6 +71,10 @@ for (const mac of [false, true]) {
             assert.equal(await cur(), first + 1);
             await c.press("Shift+Enter");
             assert.equal(await cur(), first);
+            await c.press(`${Mod}+g`);
+            assert.equal(await cur(), first + 1);
+            await c.press(`${Mod}+Shift+G`);
+            assert.equal(await cur(), first);
             await c.press("Escape");
             assert.equal(await c.eval((el) => el.finder.open), false);
         });

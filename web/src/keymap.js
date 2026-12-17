@@ -33,8 +33,8 @@ export const CONTEXTS = {
 export const KEYMAP = {
     everywhere: [
         {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only"},
-        {keys: ["F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
-        {keys: ["Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
+        {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
+        {keys: ["Ctrl-Shift-g", "Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
         {keys: ["Ctrl-c"], action: "interrupt", does: "Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command"},
         {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], action: "copy", does: "Copy the selected text, or else the focused command and its output"},
         {keys: ["Ctrl-v", "Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste"},
