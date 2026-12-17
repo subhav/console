@@ -1,6 +1,6 @@
 /**
  * The prompt: a CodeMirror 6 editor with shell highlighting.
- * Enter submits; Shift-Enter inserts a newline. (Keys that work everywhere,
+ * Enter submits; Shift-Enter inserts a newline. Ctrl-R searches history. (Keys that work everywhere,
  * like Ctrl-C and Ctrl-L, are the console's: see globalKey.) Up and Down go through the
  * shell's history, and Tab completes, both supplied by the caller.
  *
@@ -11,7 +11,7 @@ import {
     EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
     defaultKeymap, history, historyKeymap, insertNewline,
     StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
-    autocompletion, startCompletion, completionStatus, acceptCompletion,
+    autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
 } from "@vendor/codemirror";
 
 /**
@@ -47,7 +47,7 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         state: EditorState.create({
             extensions: [
                 // Before submitKeys, so its keys win while the list is open.
-                tabCompletion(complete),
+                completions(complete, entries),
                 submitKeys,
                 shellHistory(entries),
                 history(),
@@ -119,13 +119,59 @@ function shellHistory(entries) {
 }
 
 /**
- * Tab completes the word before the cursor, as in bash: one candidate is
- * inserted; several insert their common prefix and open a list.
+ * The completion lists: Tab completes the word before the cursor, as in
+ * bash: one candidate is inserted; several insert their common prefix and
+ * open a list. Ctrl-R searches history for the line, fuzzily.
  * @param {(before: string) => Promise<Completions | null>} complete
+ * @param {() => string[]} entries history, oldest first
  */
-function tabCompletion(complete) {
+function completions(complete, entries) {
     /** @type {import("@codemirror/autocomplete").CompletionResult | null} */
     let pending = null;
+
+    /**
+     * Ctrl-R: a list of past commands, newest first, narrowed fuzzily by the
+     * line as typed. Recency orders matches that are equally good. Again,
+     * Ctrl-R goes to the next.
+     * @param {EditorView} view
+     */
+    function searchHistory(view) {
+        if (completionStatus(view.state) === "active") return moveCompletionSelection(true)(view);
+        const seen = new Set();
+        /** @type {string[]} */
+        const recent = [];
+        const list = entries();
+        for (let i = list.length - 1; i >= 0 && recent.length < MAX_HISTORY; i--) {
+            const entry = list[i];
+            if (entry.trim() && !seen.has(entry)) {
+                seen.add(entry);
+                recent.push(entry);
+            }
+        }
+        if (!recent.length) return true;
+        // Boosts run from 99 to -99: spread them by log of the age, so
+        // recent commands are told apart more finely than old ones.
+        const scale = 198 / Math.log(recent.length + 1);
+        pending = {
+            from: 0,
+            options: recent.map((entry, age) => ({
+                label: entry,
+                // As long as the label, so the matched letters line up.
+                displayLabel: entry.replaceAll("\n", "↵"),
+                boost: Math.round(99 - scale * Math.log(age + 1)),
+                apply: (/** @type {EditorView} */ v) => v.dispatch({
+                    changes: {from: 0, to: v.state.doc.length, insert: entry},
+                    selection: {anchor: entry.length},
+                }),
+            })),
+            validFor: () => true,
+            // The display labels line up with the labels, so the letters
+            // matched in one are the ones to mark in the other.
+            getMatch: (_, matched) => matched ?? [],
+        };
+        startCompletion(view);
+        return true;
+    }
 
     /** @param {EditorView} view */
     async function tab(view) {
@@ -158,7 +204,7 @@ function tabCompletion(complete) {
             activateOnTyping: false,
             icons: false,
         }),
-        keymap.of([{
+        keymap.of([{key: "Ctrl-r", run: searchHistory}, {
             key: "Tab",
             run(view) {
                 if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -169,6 +215,9 @@ function tabCompletion(complete) {
         }]),
     ];
 }
+
+/** How many distinct past commands Ctrl-R searches, newest first. */
+const MAX_HISTORY = 10_000;
 
 /**
  * @param {EditorView} view

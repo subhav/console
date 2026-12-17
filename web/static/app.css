@@ -120,6 +120,8 @@ rag-console {
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
+/* The letters a fuzzy search (Ctrl-R) matched. */
+.cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
 
 /* Status markers on the right of a command's input: shown on hover, and
    while it runs. */
