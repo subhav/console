@@ -8,7 +8,7 @@
  * @typedef {{word: string, items: Completion[]}} Completions
  */
 import {
-    EditorState, EditorView, Prec, Annotation, Compartment, keymap, drawSelection,
+    EditorState, EditorView, Prec, Annotation, Compartment, keymap,
     defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     StreamLanguage, syntaxHighlighting, classHighlighter, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
@@ -64,7 +64,8 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
                 Prec.highest(keymap.of(bindings("prompt", actions))),
                 past.extension,
                 history(),
-                drawSelection(),
+                // No drawSelection: the browser's own selection and caret,
+                // which look like the rest of the platform's.
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 StreamLanguage.define(shell),
                 syntaxHighlighting(classHighlighter),
