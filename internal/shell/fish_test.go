@@ -257,3 +257,19 @@ func TestFishModesReset(t *testing.T) {
 		}
 	}
 }
+
+func TestFishEchoIsStdin(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, "head -n1"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "head" })
+	h.s.Input(1, "bob\n")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.out[1]["stdin"]; got != "bob\r\n" {
+		t.Errorf("stdin %q", got)
+	}
+	if got := h.text(1); got != "bob\r\n" {
+		t.Errorf("stdout %q", got)
+	}
+}

@@ -83,7 +83,7 @@ type Completion struct {
 type Event struct {
 	Kind      EventKind
 	ID        int
-	Stream    string // "stdout", "stderr" or "pager"
+	Stream    string // "stdout", "stderr", "pager", or "stdin": the terminal's echo of input
 	Data      string
 	Code      int
 	Dir       string
@@ -130,6 +130,7 @@ type Session struct {
 	capture   *readline.Completion
 	captureID int
 	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
+	echo      echo       // the echo expected of input; guarded by ptyMu
 	inputrc   string     // file given to programs as $INPUTRC
 
 	pagerOn bool                  // whether Options.Pager was given
@@ -524,6 +525,15 @@ func (s *Session) Input(id int, data string) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
+	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+		if want := expectEcho(data, tio); len(want) > 0 {
+			// After what's still expected of earlier input.
+			if s.echo.id == id && len(s.echo.want) > 0 {
+				want = append(append([]byte{}, s.echo.want...), want...)
+			}
+			s.echo = echo{id: id, want: want, written: time.Now(), begun: s.echo.id == id && s.echo.begun}
+		}
+	}
 	_, err := io.WriteString(s.ptmx, data)
 	return err
 }
@@ -787,6 +797,20 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			// Fish's line editor draws its prompt and command line between
 			// commands, for no one.
 			if r == s.ptmx && s.fish && id == 0 {
+				return
+			}
+			if r == s.ptmx {
+				s.ptyMu.Lock()
+				before, echoed, after := s.echo.split(id, data)
+				s.ptyMu.Unlock()
+				for _, part := range []struct {
+					stream string
+					data   []byte
+				}{{stream, before}, {"stdin", echoed}, {stream, after}} {
+					if len(part.data) > 0 {
+						s.emit(Event{Kind: Output, ID: id, Stream: part.stream, Data: string(part.data)})
+					}
+				}
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})

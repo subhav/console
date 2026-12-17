@@ -16,6 +16,10 @@ test("input to running commands", {skip}, async (t) => {
         await c.press("Enter");
         await c.idle();
         assert.match(await c.lastOutput(), /hi Ada/);
+        // What was typed is a cell of its own, input, between the output.
+        const cells = await c.page.locator(".command").last().locator(".cell:not(.input)").evaluateAll((els) =>
+            els.map((el) => [el.classList[1], el.querySelector(".body").textContent.trim()]));
+        assert.deepEqual(cells, [["stderr", "Your name:"], ["stdin", "Ada"], ["stdout", "hi Ada"]]);
     });
 
     await t.test("a password gets a hidden field", async () => {
@@ -26,6 +30,7 @@ test("input to running commands", {skip}, async (t) => {
         await c.idle();
         assert.match(await c.lastOutput(), /7 chars/);
         assert.doesNotMatch(await c.lastOutput(), /hunter2/);
+        assert.equal(await c.page.locator(".command").last().locator(".cell.stdin").count(), 0);
         assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
     });
 

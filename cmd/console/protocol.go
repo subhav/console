@@ -27,7 +27,7 @@ type Update struct {
 	ID        *int               `json:"id,omitempty"`
 	Shell     string             `json:"shell,omitempty"`
 	Dir       string             `json:"dir,omitempty"`
-	Stream    string             `json:"stream,omitempty"` // "stdout" | "stderr" | "pager"
+	Stream    string             `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
 	Data      string             `json:"data,omitempty"`
 	Code      *int               `json:"code,omitempty"`
 	Echo      *bool              `json:"echo,omitempty"`

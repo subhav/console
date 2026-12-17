@@ -78,7 +78,7 @@ class Chunk {
         this.el.className = `cell ${stream}${isShell ? " shell" : ""}`;
         const gutter = document.createElement("span");
         gutter.className = "gutter";
-        gutter.textContent = stream === "stderr" ? "⨯" : isShell ? "" : "‹";
+        gutter.textContent = stream === "stderr" ? "⨯" : stream === "stdin" ? "›" : isShell ? "" : "‹";
         const body = document.createElement("div");
         body.className = "body";
         this.head = document.createElement("div");

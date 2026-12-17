@@ -115,7 +115,12 @@ export type Update =
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
 
-export type Stream = "stdout" | "stderr" | "pager";
+/**
+ * stdin is what was typed to the command, as its terminal echoed it, where it
+ * came among the output: in line mode, as a program reading lines has it. A
+ * program reading keys echoes as it likes: that's its output.
+ */
+export type Stream = "stdout" | "stderr" | "pager" | "stdin";
 
 export interface Completion {
   /** As shown: a file's name without its directory, a command. */
