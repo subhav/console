@@ -16,10 +16,12 @@ test("input to running commands", {skip}, async (t) => {
         await c.press("Enter");
         await c.idle();
         assert.match(await c.lastOutput(), /hi Ada/);
-        // What was typed is a cell of its own, input, between the output.
-        const cells = await c.page.locator(".command").last().locator(".cell:not(.input)").evaluateAll((els) =>
+        // What was typed is a cell of its own, input, between the output,
+        // after its prompt, as it was typed.
+        const cells = await c.page.locator(".command").last().locator(".cell:not(.input):not([hidden])").evaluateAll((els) =>
             els.map((el) => [el.classList[1], el.querySelector(".body").textContent.trim()]));
-        assert.deepEqual(cells, [["stderr", "Your name:"], ["stdin", "Ada"], ["stdout", "hi Ada"]]);
+        assert.deepEqual(cells, [["stdin", "Your name: Ada"], ["stdout", "hi Ada"]]);
+        assert.equal(await c.page.locator(".command").last().locator(".cell.stdin .lead.stderr").innerText(), "Your name: ");
     });
 
     await t.test("a password gets a hidden field", async () => {

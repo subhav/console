@@ -118,6 +118,13 @@ class Chunk {
         this.inline = false;
         /** @type {Line | null} the line shown as the prompt, if inline */
         this.prompt = null;
+        /**
+         * Its cursor's line went to the next chunk, input, as that input's
+         * prompt: as a terminal shows it, "Name: " and what was typed after.
+         */
+        this.gave = false;
+        /** @type {HTMLElement | null} the prompt a stdin chunk was given */
+        this.lead = null;
         /** @type {HTMLElement | null} block being filled */
         this.block = null;
         this.blockLines = 0;
@@ -167,8 +174,10 @@ class Chunk {
         }
 
         const live = this.renderer.liveLines();
-        this.prompt = this.inline && this.renderer.atPrompt() ? live.pop() ?? null : null;
+        this.prompt = (this.inline || this.gave) && this.renderer.atPrompt() ? live.pop() ?? null : null;
         this.live.replaceChildren();
+        // Goes before the first line, final or not; addLine moves it there.
+        if (this.lead && !this.lead.parentElement?.classList.contains("block")) this.live.appendChild(this.lead);
         live.forEach((line, k) => {
             if (k) this.live.appendChild(document.createTextNode("\n"));
             appendLine(line, this.live);
@@ -195,6 +204,7 @@ class Chunk {
             section.appendChild(this.block);
             this.blockLines = 0;
         }
+        if (this.lead && this.headLines === 0 && this.blockLines === 0) this.block.appendChild(this.lead);
         appendLine(line, this.block);
         // Each final line ends in a newline, so empty lines keep their height.
         this.block.appendChild(document.createTextNode("\n"));
@@ -334,8 +344,10 @@ export class OutputView {
                 chunk.inline = false;
                 this.dirty.add(chunk);
             }
+            const lead = stream === "stdin" ? this.give() : null;
             chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold());
             chunk.inline = this.inline;
+            chunk.lead = lead;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
         }
@@ -346,6 +358,24 @@ export class OutputView {
         } else if (!this.frame) {
             this.frame = requestAnimationFrame(() => this.flush());
         }
+    }
+
+    /**
+     * Takes the line the last chunk's cursor is at the end of, such as
+     * "Name: ", to show in front of what's typed next.
+     * @returns {HTMLElement | null} the line, in its stream's style
+     */
+    give() {
+        const last = this.chunks.at(-1);
+        if (!last || last.stream === "stdin" || last.stream === "pager" || !last.renderer.atPrompt()) return null;
+        last.gave = true;
+        last.flush();
+        this.dirty.delete(last);
+        if (!last.prompt) return null;
+        const el = document.createElement("span");
+        el.className = `lead ${last.stream}`;
+        appendLine(last.prompt, el);
+        return el;
     }
 
     /** @param {boolean} on */
