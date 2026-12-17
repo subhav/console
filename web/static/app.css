@@ -79,7 +79,7 @@ rag-console {
 }
 .cell.foldable > .gutter:hover { color: var(--accent); }
 .cell.foldable > .gutter:hover::after { background: #b9d4f2; }
-.cell.foldable > .expand { display: none; }
+.cell > .expand { display: none; } /* until collapsed */
 .cell.foldable.collapsed {
   & > .gutter { cursor: default; }
   & > .gutter::after { display: none; }
