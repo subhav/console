@@ -25,6 +25,8 @@ rag-console {
     display: flex; justify-content: space-between;
     padding: 2px 10px; border-top: 1px solid var(--border);
     background: #f4f4f4; font-size: 12px;
+    & .notice { font-weight: 600; }
+    & .notice::after { content: " · "; font-weight: normal; }
   }
 }
 
@@ -107,10 +109,12 @@ rag-console {
 .cell.current.prompting { background: #fffbe6; }
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
    (A running command's input stays where it is.) */
-.cell.current.idle { position: sticky; bottom: 0; z-index: 2; background: #fff; }
-.cell.current.idle.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px rgb(0 0 0 / 6%); }
+.cell.current.idle, .cell.current.paused { position: sticky; bottom: 0; z-index: 2; background: #fff; }
+.cell.current.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px rgb(0 0 0 / 6%); }
 .cell.current.stdin > .gutter { color: var(--muted); }
 .cell.current.prompting > .gutter { color: #a68f00; }
+/* A paged command, waiting for its output to be read. */
+.cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }

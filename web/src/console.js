@@ -9,7 +9,8 @@ import {Connection} from "./connection.js";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
 import {findIn, MAX_MATCHES} from "./find.js";
-import {dispatch} from "./keys.js";
+import {dispatch, MAC} from "./keys.js";
+import {bindings} from "./keymap.js";
 
 /** What find skips: the prompt, controls, and notes that aren't output. */
 /** How long a command runs before it shows as running. */
@@ -70,11 +71,20 @@ function paging(c) {
     return c.pager !== null && ["open", "paused", "reading"].includes(c.pager.state);
 }
 
+/** How long a note shows in the status bar. */
+const NOTICE_MS = 2000;
+
+/**
+ * Whether the key comes with text selected: in a text field, or on the page.
+ * @param {KeyboardEvent} e
+ */
+function textSelected(e) {
+    const t = e.target;
+    return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
+}
+
 /** A line of output, in px (13px * 1.45, from app.css). */
 const LINE = 19;
-
-/** @type {Record<string, "line+" | "line-" | "page+" | "page-" | "top" | "bottom">} less's keys */
-const READ_KEYS = {f: "page+", b: "page-", j: "line+", k: "line-", g: "top", G: "bottom"};
 
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
@@ -165,6 +175,9 @@ export class ConsoleElement extends LitElement {
         this.slowTimer = 0;
         /** Whether the password field was there at the last update. */
         this.hadSecret = false;
+        /** A note in the status bar, like "Copied", until noticeTimer. */
+        this.notice = "";
+        this.noticeTimer = 0;
         /** The find bar (Ctrl-F). */
         this.search = {
             open: false,
@@ -321,7 +334,23 @@ export class ConsoleElement extends LitElement {
      * @param {Command} c
      */
     copy(c) {
-        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n");
+        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n")
+            .then(() => this.note("Copied the command and its output"), () => this.note("Couldn't copy"));
+    }
+
+    /**
+     * Says something briefly in the status bar: feedback for an action
+     * with nothing else to show for it.
+     * @param {string} text
+     */
+    note(text) {
+        this.notice = text;
+        clearTimeout(this.noticeTimer);
+        this.noticeTimer = setTimeout(() => {
+            this.notice = "";
+            this.requestUpdate();
+        }, NOTICE_MS);
+        this.requestUpdate();
     }
 
     /** Commands proper, without the shell's output between them. */
@@ -391,7 +420,7 @@ export class ConsoleElement extends LitElement {
 
     /**
      * Keys while a command is selected: moving between commands, folding,
-     * and reading, as in less, within its output.
+     * and reading within its output.
      * @param {KeyboardEvent} e
      */
     commandKey(e) {
@@ -410,36 +439,24 @@ export class ConsoleElement extends LitElement {
         /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
         const read = (how) => () => this.scrollOutput(el, how);
         const commands = this.commandList;
-        dispatch(e, [
-            // Ctrl-Up and Ctrl-Down (globalKey) move between commands, and so
-            // do Ctrl-K and Ctrl-J here, beside k and j.
-            {key: "Ctrl-k", run: () => this.navigate(-1)},
-            {key: "Ctrl-j", run: () => this.navigate(1)},
-            {key: "Home", run: () => this.select(/** @type {Command} */ (commands[0]))},
-            {key: "End", run: () => this.select(/** @type {Command} */ (commands.at(-1)))},
-            {key: "ArrowLeft", run: () => fold(true, false)},
-            {key: "ArrowRight", run: () => fold(false, false)},
-            {key: "Shift-ArrowLeft", run: () => fold(true, true)},
-            {key: "Shift-ArrowRight", run: () => fold(false, true)},
+        dispatch(e, bindings("selection", {
+            lineDown: read("line+"),
+            lineUp: read("line-"),
+            pageDown: read("page+"),
+            pageUp: read("page-"),
+            top: read("top"),
+            bottom: read("bottom"),
+            first: () => this.select(/** @type {Command} */ (commands[0])),
+            last: () => this.select(/** @type {Command} */ (commands.at(-1))),
+            fold: () => fold(true, false),
+            unfold: () => fold(false, false),
+            foldAll: () => fold(true, true),
+            unfoldAll: () => fold(false, true),
+            find: () => this.openFind(),
             // Back to the prompt, and to the end, unless that would read on
             // through paged output.
-            {key: "Escape", run: () => this.unselect(!this.commands.some(paging))},
-            {key: "Space", run: read("page+")},
-            {key: "f", run: read("page+")},
-            {key: "PageDown", run: read("page+")},
-            {key: "Shift-Space", run: read("page-")},
-            {key: "b", run: read("page-")},
-            {key: "PageUp", run: read("page-")},
-            {key: "ArrowDown", run: read("line+")},
-            {key: "j", run: read("line+")},
-            {key: "ArrowUp", run: read("line-")},
-            {key: "k", run: read("line-")},
-            {key: "g", run: read("top")},
-            {key: "G", run: read("bottom")},
-            {key: "/", run: () => this.openFind()},
-            // Quit the pager, as in less.
-            {key: "q", run: () => paging(c) && this.conn.send({type: "pager", id: c.id, action: "close"})},
-        ]);
+            unselect: () => this.unselect(!this.commands.some(paging)),
+        }));
     }
 
     /**
@@ -453,7 +470,7 @@ export class ConsoleElement extends LitElement {
         // What covers the view: the command's input, stuck at the top, and
         // the shell's prompt, stuck at the bottom.
         const input = /** @type {HTMLElement | null} */ (el.querySelector(":scope > .cell.input"));
-        const prompt = /** @type {HTMLElement | null} */ (this.querySelector(".cell.current.idle"));
+        const prompt = /** @type {HTMLElement | null} */ (this.querySelector(".cell.current.idle, .cell.current.paused"));
         const view = cells.clientHeight - (prompt?.offsetHeight ?? 0);
         const min = el.offsetTop;
         const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
@@ -527,14 +544,23 @@ export class ConsoleElement extends LitElement {
      */
     globalKey = (e) => {
         if (e.isComposing) return;
-        dispatch(e, [
-            {key: "Ctrl-l", run: () => this.backToPrompt()},
-            {key: "Mod-c", run: (e) => this.interruptOrCopy(e)},
-            {key: "Ctrl-\\", run: () => (this.running ? this.stop(this.running) : false)},
-            {key: "Ctrl-ArrowUp", run: () => this.navigate(-1)},
-            {key: "Ctrl-ArrowDown", run: () => this.navigate(1)},
-            {key: "Mod-f", run: () => this.openFind()},
-        ]);
+        /** @param {number} by */
+        const findStep = (by) => () => {
+            if (!this.search.open || !this.search.query) return this.openFind();
+            clearTimeout(this.search.timer);
+            this.findStep(by);
+        };
+        dispatch(e, bindings("everywhere", {
+            find: () => this.openFind(),
+            findNext: findStep(1),
+            findPrevious: findStep(-1),
+            interrupt: (e) => this.interrupt(e),
+            copy: (e) => this.copyKey(e),
+            stop: () => (this.running ? this.stop(this.running) : false),
+            previousCommand: () => this.navigate(-1),
+            nextCommand: () => this.navigate(1),
+            backToPrompt: () => this.backToPrompt(),
+        }));
     };
 
     /**
@@ -550,27 +576,49 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Ctrl-C copies selected text, as usual. Otherwise it interrupts the
-     * running command, or closes a finished one's pager (q in less), or
-     * copies the selected command and its output. Cmd-C only copies.
+     * Ctrl-C. Off a Mac, with text selected, it copies, as usual there.
+     * Otherwise it interrupts the running command, or closes a finished
+     * one's pager, or copies the focused command and its output.
      * @param {KeyboardEvent} e
      */
-    interruptOrCopy(e) {
-        const t = e.target;
-        if (t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed) return false;
-        const c = this.selected && document.activeElement === this.commandEl(this.selected) ? this.selected : null;
-        if (!e.metaKey && this.running) {
+    interrupt(e) {
+        if (!MAC && textSelected(e)) return false;
+        if (this.running) {
             this.conn.send({type: "interrupt"});
             return true;
         }
+        const c = this.focusedCommand();
         const paged = c && paging(c) ? c : this.commands.find(paging);
-        if (!e.metaKey && paged) {
+        if (paged) {
             this.conn.send({type: "pager", id: paged.id, action: "close"});
             return true;
         }
         if (!c) return false;
         this.copy(c);
         return true;
+    }
+
+    /**
+     * Cmd-C, or Ctrl-Shift-C: copies the selected text, or else the focused
+     * command and its output. Never interrupts.
+     * @param {KeyboardEvent} e
+     */
+    copyKey(e) {
+        if (textSelected(e)) {
+            if (MAC) return false; // the browser's own Cmd-C
+            document.execCommand("copy");
+            return true;
+        }
+        const c = this.focusedCommand();
+        if (!c) return false;
+        this.copy(c);
+        return true;
+    }
+
+    /** The selected command, if it has the focus (not the find bar, say). */
+    focusedCommand() {
+        const c = this.selected;
+        return c && document.activeElement === this.commandEl(c) ? c : null;
     }
 
     connectedCallback() {
@@ -904,11 +952,17 @@ export class ConsoleElement extends LitElement {
                 </div>`;
         }
         const dir = this.dir && (this.dir.split("/").at(-1) || "/");
+        // A paged command is waiting on the reader: it says so, held in view
+        // at the bottom, wherever the reading is.
+        const paused = running && this.running ? paging(this.running) : false;
+        const stuck = (!running || paused) && this.promptStuck;
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"} ${this.prompting ? "prompting" : ""} ${!running && this.promptStuck ? "stuck" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${this.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${running ? "›" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
-                <div class="body">${this.running ? this.running.output.promptEl : nothing}${this.prompt.dom}</div>
+                <span class="gutter">${paused ? "⏸" : running ? "›" : html`<span class="dir" title=${this.dir}>${dir}</span> ›`}</span>
+                <div class="body">${paused
+                    ? html`<span class="paused-note">Paused · more output loads as you read</span>`
+                    : this.running ? this.running.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
 
@@ -957,13 +1011,11 @@ export class ConsoleElement extends LitElement {
             clearTimeout(this.search.timer);
             this.findStep(by);
         };
-        dispatch(e, [
-            {key: "Enter", run: step(1)},
-            {key: "Shift-Enter", run: step(-1)},
-            {key: "Ctrl-j", run: step(1)},
-            {key: "Ctrl-k", run: step(-1)},
-            {key: "Escape", run: () => this.closeFind()},
-        ]);
+        dispatch(e, bindings("find", {
+            next: step(1),
+            previous: step(-1),
+            close: () => this.closeFind(),
+        }));
     }
 
     /**
@@ -1129,7 +1181,7 @@ export class ConsoleElement extends LitElement {
                 <span class="measure" aria-hidden="true">0000000000</span>
             </div>
             <div class="status">
-                <span>${this.shellName || "…"}${this.renderJob()}${this.running && !this.mode.canonical
+                <span role="status">${this.notice ? html`<span class="notice">${this.notice}</span>` : nothing}${this.shellName || "…"}${this.renderJob()}${this.running && !this.mode.canonical
                     ? html` · <span title="This program reads keys directly; it may need a terminal, which isn't supported yet.">raw input</span>`
                     : nothing}</span>
                 <span>${this.connected ? `Connected · ${this.dir}` : "Disconnected"}</span>

@@ -26,11 +26,19 @@ test("Ctrl with a letter ignores the letter's case", () => {
     assert.ok(!matches(ev("l", {metaKey: true}), "Ctrl-l"));
 });
 
-test("Mod is Ctrl or Cmd", () => {
-    assert.ok(matches(ev("f", {ctrlKey: true}), "Mod-f"));
-    assert.ok(matches(ev("f", {metaKey: true}), "Mod-f"));
-    assert.ok(!matches(ev("f"), "Mod-f"));
-    assert.ok(!matches(ev("f", {ctrlKey: true, metaKey: true}), "Mod-f"));
+test("Mod is Cmd on a Mac and Ctrl elsewhere", () => {
+    assert.ok(matches(ev("f", {ctrlKey: true}), "Mod-f", false));
+    assert.ok(!matches(ev("f", {metaKey: true}), "Mod-f", false));
+    assert.ok(matches(ev("f", {metaKey: true}), "Mod-f", true));
+    assert.ok(!matches(ev("f", {ctrlKey: true}), "Mod-f", true));
+    assert.ok(!matches(ev("f"), "Mod-f", true));
+});
+
+test("with Ctrl, Shift counts for a letter too", () => {
+    assert.ok(matches(ev("C", {ctrlKey: true, shiftKey: true}), "Ctrl-Shift-c"));
+    assert.ok(!matches(ev("c", {ctrlKey: true}), "Ctrl-Shift-c"));
+    assert.ok(!matches(ev("C", {ctrlKey: true, shiftKey: true}), "Ctrl-c"));
+    assert.ok(matches(ev("G", {metaKey: true, shiftKey: true}), "Mod-Shift-g", true));
 });
 
 test("named keys check Shift", () => {

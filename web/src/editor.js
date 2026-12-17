@@ -1,18 +1,19 @@
 /**
- * The prompt: a CodeMirror 6 editor with shell highlighting.
- * Enter submits; Shift-Enter inserts a newline. Ctrl-R searches history. (Keys that work everywhere,
- * like Ctrl-C and Ctrl-L, are the console's: see globalKey.) Up and Down go through the
- * shell's history, and Tab completes, both supplied by the caller.
+ * The prompt: a CodeMirror 6 editor with shell highlighting. Its keys are
+ * the "prompt" ones in keymap.js; the rest are CodeMirror's, which follow
+ * the platform. (Keys that work everywhere, like Ctrl-C and Ctrl-L, are the
+ * console's: see globalKey.)
  *
  * @typedef {import("./protocol").Completion} Completion
  * @typedef {{word: string, items: Completion[]}} Completions
  */
 import {
     EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
-    defaultKeymap, history, historyKeymap, insertNewline, deleteToLineEnd,
+    defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward,
     StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
 } from "@vendor/codemirror";
+import {bindings} from "./keymap.js";
 
 /**
  * @param {object} opts
@@ -33,34 +34,27 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         onSubmit(text);
         return true;
     };
-    /**
-     * In a completion list (Tab, Ctrl-R), Ctrl-J and Ctrl-K are next and
-     * previous, as in fzf; otherwise run.
-     * @param {boolean} forward
-     * @param {(view: EditorView) => boolean} run
-     */
-    const inList = (forward, run) => (/** @type {EditorView} */ view) =>
-        completionStatus(view.state) === "active" ? moveCompletionSelection(forward)(view) : run(view);
-    // Readline's keys where they're the shell's habits: Ctrl-J is Enter
-    // (accept-line), and Ctrl-K deletes to the end of the line (kill-line).
-    const submitKeys = Prec.highest(keymap.of([
-        {key: "Enter", run: submit},
-        {key: "Ctrl-j", run: inList(true, submit)},
-        {key: "Ctrl-k", run: inList(false, deleteToLineEnd)},
-        {key: "Shift-Enter", run: insertNewline},
-        {
-            key: "Ctrl-d",
-            run: (view) => view.state.doc.length === 0 && onEOF(),
-        },
-    ]));
+    const lists = completions(complete, entries);
+    const past = shellHistory(entries);
+    /** @type {Record<string, (view: EditorView) => boolean>} */
+    const actions = {
+        run: submit,
+        newline: insertNewline,
+        complete: lists.tab,
+        historyBack: past.back,
+        historyForward: past.forward,
+        searchHistory: lists.searchHistory,
+        eof: (view) => view.state.doc.length === 0 && onEOF(),
+        deleteWord: deleteGroupBackward,
+    };
 
     return new EditorView({
         state: EditorState.create({
             extensions: [
-                // Before submitKeys, so its keys win while the list is open.
-                completions(complete, entries),
-                submitKeys,
-                shellHistory(entries),
+                // Before the prompt's keys, so the list's win while it's open.
+                lists.extension,
+                Prec.highest(keymap.of(bindings("prompt", actions))),
+                past.extension,
                 history(),
                 drawSelection(),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -121,12 +115,13 @@ function shellHistory(entries) {
         return true;
     };
 
-    return [
-        keymap.of([{key: "ArrowUp", run: move(-1)}, {key: "ArrowDown", run: move(1)}]),
-        EditorView.updateListener.of((u) => {
+    return {
+        back: move(-1),
+        forward: move(1),
+        extension: EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromHistory))) index = -1;
         }),
-    ];
+    };
 }
 
 /**
@@ -185,7 +180,7 @@ function completions(complete, entries) {
     }
 
     /** @param {EditorView} view */
-    async function tab(view) {
+    async function completeWord(view) {
         const pos = view.state.selection.main.head;
         const before = view.state.sliceDoc(0, pos);
         const result = await complete(before);
@@ -209,23 +204,21 @@ function completions(complete, entries) {
         startCompletion(view);
     }
 
-    return [
-        autocompletion({
+    return {
+        searchHistory,
+        /** @param {EditorView} view */
+        tab(view) {
+            if (completionStatus(view.state) === "active") return acceptCompletion(view);
+            if (!view.state.selection.main.empty) return false;
+            completeWord(view);
+            return true; // even when nothing comes back: Tab never leaves the prompt
+        },
+        extension: autocompletion({
             override: [(context) => (context.explicit ? pending : null)],
             activateOnTyping: false,
             icons: false,
         }),
-        keymap.of([{key: "Ctrl-r", run: searchHistory}]),
-        keymap.of([{
-            key: "Tab",
-            run(view) {
-                if (completionStatus(view.state) === "active") return acceptCompletion(view);
-                if (!view.state.selection.main.empty) return false;
-                tab(view);
-                return true; // even when nothing comes back: Tab never leaves the prompt
-            },
-        }]),
-    ];
+    };
 }
 
 /** How many distinct past commands Ctrl-R searches, newest first. */

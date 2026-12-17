@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -259,5 +260,13 @@ func pagerCommand() string {
 		log.Println("paging with cat:", err)
 		return ""
 	}
-	return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "' pager"
+	// Quoted only if it must be: unquoted, `cmd | $PAGER` works too, as
+	// the shell doesn't remove quotes from a variable it expands.
+	if !plainWord.MatchString(exe) {
+		exe = "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'"
+	}
+	return exe + " pager"
 }
+
+// plainWord matches a word the shell reads as itself, needing no quotes.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)

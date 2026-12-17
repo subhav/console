@@ -1,12 +1,13 @@
 /**
- * Key bindings as tables, so each context's keys read as a list and the
- * app-wide ones live in one place.
+ * Matching keys against specs, and running the first binding that matches.
+ * Which keys do what is in keymap.js.
  *
  * A key is written like CodeMirror's: modifiers, then the key's name as
  * KeyboardEvent.key gives it, joined by "-": "Ctrl-l", "Shift-ArrowLeft",
- * "Space", "G". "Mod" is Ctrl or Cmd (Meta), whichever is pressed. A
- * single character, like "G" or "/", already says whether Shift was down,
- * so Shift isn't checked for it (but is for "Space").
+ * "Space", "G". "Mod" is Cmd on a Mac and Ctrl elsewhere, as in
+ * CodeMirror. A character typed on its own, like "G" or "/", already says
+ * whether Shift was down, so Shift isn't checked for it; with Ctrl, Cmd or
+ * Alt it is, and the letter's case is ignored: "Ctrl-Shift-c".
  *
  * @typedef {Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">} KeyLike
  * @typedef {{key: string, run: (e: KeyboardEvent) => boolean | void}} Binding
@@ -14,23 +15,25 @@
  *     browser.
  */
 
+/** Whether this is a Mac, where app commands use Cmd. */
+export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
 /**
  * @param {KeyLike} e
  * @param {string} spec
+ * @param {boolean} [mac] which platform's Mod
  */
-export function matches(e, spec) {
+export function matches(e, spec, mac = MAC) {
     const parts = spec.split("-");
     const named = parts.pop() ?? "";
     const name = named === "Space" ? " " : named;
     const mods = new Set(parts);
-    const key = e.key.length === 1 && (mods.has("Ctrl") || mods.has("Mod") || mods.has("Alt")) ? e.key.toLowerCase() : e.key;
+    if (mods.delete("Mod")) mods.add(mac ? "Meta" : "Ctrl");
+    const chord = mods.has("Ctrl") || mods.has("Meta") || mods.has("Alt");
+    const key = e.key.length === 1 && chord ? e.key.toLowerCase() : e.key;
     if (key !== name) return false;
-    const mod = mods.has("Mod");
-    if (mod ? !(e.ctrlKey || e.metaKey) : e.ctrlKey !== mods.has("Ctrl")) return false;
-    if (!mod && e.metaKey !== mods.has("Meta")) return false;
-    if (mod && e.ctrlKey && e.metaKey) return false;
-    if (e.altKey !== mods.has("Alt")) return false;
-    if (named.length !== 1 && e.shiftKey !== mods.has("Shift")) return false;
+    if (e.ctrlKey !== mods.has("Ctrl") || e.metaKey !== mods.has("Meta") || e.altKey !== mods.has("Alt")) return false;
+    if ((named.length !== 1 || chord) && e.shiftKey !== mods.has("Shift")) return false;
     return true;
 }
 

@@ -1,0 +1,121 @@
+Keyboard
+========
+
+Status: in use. The tables below are written from `web/src/keymap.js`,
+which the code binds from, so they're what the console does.
+
+This is a shell GUI, not a terminal. Its keys follow the platform's
+conventions first (CUA on Windows and Linux, Apple's on the Mac), and keep
+a shell or terminal habit only where it's worth it and doesn't fight them.
+
+Rules
+-----
+
+1. **The platform comes first.** Ctrl-F finds, Ctrl-A selects all,
+   Ctrl-Z undoes, Ctrl-Backspace deletes a word. On a Mac, Cmd is for the
+   app, and Ctrl-letters are the text system's Emacs-style editing keys,
+   so readline's keys mostly work there already.
+2. **A terminal habit stays only if** the key means nothing natively in
+   our context, or the clash is settled by something the user can see.
+   Kept: Ctrl-C interrupts (with text selected, off a Mac, it copies, as in
+   Windows Terminal and VS Code), Ctrl-D sends EOF on an empty line,
+   Ctrl-\ stops, Ctrl-R searches history, Up and Down go through history
+   from the first and last line, Tab completes, Ctrl-L goes back to the
+   prompt, Alt-Backspace deletes a word everywhere. Not kept, off a Mac:
+   readline's Ctrl-A, E, B, F, K, U, W, Y, T, and Ctrl-J and K.
+3. **Ctrl-Shift is the app's, wherever the focus is** (Cmd on a Mac).
+   Ctrl-Shift-F finds and Ctrl-Shift-C copies even where plain Ctrl means
+   something else, as in terminal emulators.
+4. **Single letters only in selection mode,** where there's no text to
+   type into.
+5. **No key changes meaning with state the user can't see.** A key with
+   nothing visible to show for it gets feedback: copying a command says
+   so in the status bar.
+6. **A key does what a visible control does.** No key for an action the
+   UI doesn't show. (`q` to close a pager went: the pager is invisible
+   here, and ending it is stopping the command, which Ctrl-C and the stop
+   button do.)
+
+A new key goes in `keymap.js` and must follow these; `npm run keymap`
+updates the tables here, and `npm test` fails until it's run.
+
+Keys
+----
+
+<!-- keymap: written by `npm run keymap` from web/src/keymap.js -->
+
+### Everywhere
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Find | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
+| Next match | `F3` | `Cmd-G`, `F3` |
+| Previous match | `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
+| Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command | `Ctrl-C` | same |
+| Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
+| Paste *(built in)* | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
+| Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
+| Select the previous command | `Ctrl-↑` | `Cmd-↑` |
+| Select the next command; past the last, back to the prompt | `Ctrl-↓` | `Cmd-↓` |
+| Back to the prompt, scrolled to the top of the view | `Ctrl-L` | same |
+
+### At the prompt, and in a running command's input
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Run the command, or send the line to the running one | `Enter` | same |
+| New line | `Shift-Enter` | same |
+| Complete the word, as bash does | `Tab` | same |
+| On the first line: the previous command in history (starting with what's typed) | `↑` | same |
+| On the last line: the next command in history | `↓` | same |
+| Search history, fuzzily | `Ctrl-R` | same |
+| On an empty line: end of input (EOF) | `Ctrl-D` | same |
+| Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
+| The platform's own editing keys *(built in)* | `Ctrl-A`, `Home`, `End`, `Ctrl-←`, `Ctrl-→`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-E`, `Ctrl-F`, `Ctrl-B`, `Ctrl-K`, `Ctrl-T`, `Option-←`, `Option-→`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+
+### In a completion or history list
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Move through the list *(built in)* | `↑`, `↓`, `PageUp`, `PageDown` | same |
+| Next match, in a history search *(built in)* | `Ctrl-R` | same |
+| Choose *(built in)* | `Enter`, `Tab` | same |
+| Close the list *(built in)* | `Esc` | same |
+
+### In the find bar
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Next match | `Enter` | same |
+| Previous match | `Shift-Enter` | same |
+| Close the find bar | `Esc` | same |
+
+### In selection mode (a command is focused)
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Scroll the output down a line | `↓`, `j` | same |
+| Scroll the output up a line | `↑`, `k` | same |
+| Scroll the output down a page; paged output reads on | `Space`, `PageDown` | same |
+| Scroll the output up a page | `Shift-Space`, `PageUp` | same |
+| Top of the output | `g` | same |
+| Bottom of the output | `G` | same |
+| Select the first command | `Home` | same |
+| Select the last command | `End` | same |
+| Fold the output | `←` | same |
+| Unfold the output | `→` | same |
+| Fold every command's output | `Shift-←` | same |
+| Unfold every command's output | `Shift-→` | same |
+| Find | `/` | same |
+| Back to the prompt | `Esc` | same |
+
+<!-- /keymap -->
+
+Paging
+------
+
+A command writing to `$PAGER` shows its output as it's read: scrolling
+toward the end reads on. While it waits on the reader, the input row at
+the bottom says "Paused", held in view wherever the reading is. Stopping
+it is stopping the command: Ctrl-C, or the stop button on its input line,
+which sticks to the top while its output scrolls.
