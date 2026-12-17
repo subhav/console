@@ -15,7 +15,7 @@
   --accent: #2b7cd3;
   --muted: #8a8a8a;
   --dim-fg: #555;           /* gutters and icons a step above muted */
-  --err-bg: #fdeeee; --err-fg: #d0021b;
+  --err-fg: #d0021b;
   --ok: #2e9a2e;
   --hover: #fafafa;         /* a command under the pointer */
   --button-hover: #eaeaea; --button-hover-fg: #333;
@@ -48,7 +48,7 @@
     --accent: #5aa5e8;
     --muted: #8b8b8b;
     --dim-fg: #ababab;
-    --err-bg: #3a1e1e; --err-fg: #ff7b72;
+    --err-fg: #ff7b72;
     --ok: #4cbb4c;
     --hover: #232324;
     --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
@@ -121,7 +121,9 @@ rag-status {
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
   &.input > .gutter { color: var(--dim-fg); }
-  &.stderr { background: var(--err-bg); color: var(--err-fg); }
+  /* Red text marks the stream, with no background: plenty of stderr isn't an
+     error (progress, warnings, logs), and the exit status says if it failed. */
+  &.stderr { color: var(--err-fg); }
   &.info { color: var(--muted); font-style: italic; }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
@@ -201,15 +203,16 @@ rag-status {
 .cm-tooltip-autocomplete .cm-completionDetail { font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
 
-/* Status markers on the right of a command's input: shown on hover, and
-   while it runs. */
+/* Status markers on the right of a command's input: shown on hover, while
+   it runs, and while it's selected. */
 .cell.input { grid-template-columns: 22px 1fr auto; }
 .cell.input .markers {
   display: flex; align-items: center; gap: 8px; padding: 0 8px; align-self: start;
   font: 11px/18.85px var(--ui); color: var(--muted); white-space: nowrap;
   visibility: hidden;
 }
-.command:hover .markers, .command.running .markers, .markers:focus-within { visibility: visible; }
+.command:hover .markers, .command.running .markers, .command.selected .markers,
+.markers:focus-within { visibility: visible; }
 .markers .exit.ok { color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }

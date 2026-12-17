@@ -375,8 +375,9 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Status markers on the right of a command's input, shown on hover and
-     * while it runs: exit status, duration, time, and copy or stop.
+     * Status markers on the right of a command's input, shown on hover, while
+     * it runs, and while it's selected: exit status, duration, time, and
+     * copy or stop.
      * @param {Command} c
      */
     renderMarkers(c) {
