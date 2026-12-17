@@ -20,13 +20,59 @@ function takeToken() {
     return sessionStorage.getItem("token") ?? "";
 }
 
+/**
+ * A connection to the server, which reconnects (to a new shell) when it's
+ * lost without the shell exiting: after the computer sleeps, say. It retries
+ * with backoff, and at once when the window comes back into use.
+ */
 export class Connection extends EventTarget {
     /** @type {WebSocket | null} */
     #ws = null;
     /** @type {Request[]} */
     #queue = [];
+    #retries = 0;
+    #timer = 0;
+    /** Whether to reconnect once lost: not once the shell exited, or the page is going. */
+    #keep = true;
+
+    constructor() {
+        super();
+        const now = () => this.#reconnect(0);
+        addEventListener("online", now);
+        addEventListener("focus", now);
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") now();
+        });
+        // Going (closed, reloaded, navigated away): tell the server, so in
+        // app mode it doesn't wait for this window to come back. A beacon is
+        // what browsers reliably send as a page goes.
+        addEventListener("pagehide", () => {
+            this.#keep = false;
+            navigator.sendBeacon(`/bye?token=${encodeURIComponent(takeToken())}`);
+        });
+        // Back from the back/forward cache.
+        addEventListener("pageshow", (e) => {
+            if (!e.persisted) return;
+            this.#keep = true;
+            now();
+        });
+    }
+
+    /** Stops reconnecting: the shell exited. */
+    stop() {
+        this.#keep = false;
+        clearTimeout(this.#timer);
+    }
+
+    /** @param {number} delay ms */
+    #reconnect(delay) {
+        if (!this.#keep || (this.#ws && this.#ws.readyState !== WebSocket.CLOSED)) return;
+        clearTimeout(this.#timer);
+        this.#timer = setTimeout(() => this.connect(), delay);
+    }
 
     connect() {
+        if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
         const url = new URL("/ws", location.href);
         url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
         url.searchParams.set("token", takeToken());
@@ -34,10 +80,15 @@ export class Connection extends EventTarget {
         const ws = new WebSocket(url);
         this.#ws = ws;
         ws.onopen = () => {
+            this.#retries = 0;
             for (const req of this.#queue.splice(0)) ws.send(JSON.stringify(req));
             this.dispatchEvent(new Event("open"));
         };
-        ws.onclose = () => this.dispatchEvent(new Event("close"));
+        ws.onclose = () => {
+            this.dispatchEvent(new Event("close"));
+            // 0.5s, 1s, 2s, ... up to 15s apart.
+            this.#reconnect(Math.min(15000, 500 * 2 ** this.#retries++));
+        };
         ws.onmessage = (e) => {
             /** @type {Update} */
             const update = JSON.parse(e.data);

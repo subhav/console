@@ -32,6 +32,10 @@ bar), and exits a few seconds after its last window closes. On WSL it opens
 Windows' Edge or Chrome. Without one of those it opens a tab in the default
 browser. It remembers where its window was.
 
+A window that loses its connection without closing, as when the computer
+sleeps, reconnects when it can, to a new shell: the old one, and whatever it
+was running, is gone. The server waits up to 12 hours for it.
+
 To start it from a Windows shortcut when it runs in WSL, build it somewhere
 fixed (`go build -o ~/.local/bin/console ./cmd/console`), copy
 `web/static/console.ico` to the Windows side for the shortcut's icon, and give

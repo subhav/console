@@ -53,7 +53,10 @@ const view = new ConsoleElement(session);
 const status = new StatusElement(session);
 
 conn.addEventListener("open", () => session.setConnected(true));
-conn.addEventListener("close", () => session.setConnected(false));
+conn.addEventListener("close", () => {
+    session.setConnected(false);
+    if (session.closed !== null) conn.stop(); // the shell exited: nothing to reconnect to
+});
 conn.addEventListener("update", (e) => session.apply(/** @type {CustomEvent<import("./protocol").Update>} */ (e).detail));
 
 // Notes from the server, and from the console's own actions.

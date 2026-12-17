@@ -68,6 +68,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/", noCache(http.FileServerFS(client)))
 	mux.Handle("/ws", requireLocalHost(sessionHandler(token)))
+	mux.Handle("POST /bye", requireLocalHost(byeHandler(token)))
 
 	listen := *addr
 	if *app && !flagSet("addr") {
@@ -129,9 +130,14 @@ type openSessions struct {
 	m  map[*shell.Session]bool
 	// With whenIdle: what to do, and when, once no session is open.
 	idle      func()
-	idleAfter time.Duration
+	idleAfter time.Duration // after a goodbye
+	idleLost  time.Duration // after a connection lost without one
 	idleTimer *time.Timer
+	byeAt     time.Time // the last goodbye
 }
+
+// A goodbye explains a connection that closes within this of it.
+const byeFresh = 10 * time.Second
 
 func (o *openSessions) add(s *shell.Session) {
 	o.mu.Lock()
@@ -147,16 +153,33 @@ func (o *openSessions) remove(s *shell.Session) {
 	defer o.mu.Unlock()
 	delete(o.m, s)
 	if o.idle != nil && len(o.m) == 0 {
+		if time.Since(o.byeAt) < byeFresh {
+			o.startIdle(o.idleAfter)
+		} else {
+			o.startIdle(o.idleLost)
+		}
+	}
+}
+
+// goodbye records that a window went on purpose (closed, reloaded), or its
+// shell exited: the connection that closes with it wasn't lost, so not
+// waited for. It may come just before that or just after.
+func (o *openSessions) goodbye() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.byeAt = time.Now()
+	if o.idle != nil && len(o.m) == 0 {
 		o.startIdle(o.idleAfter)
 	}
 }
 
 // whenIdle calls idle if no session opens within first, or once none has
-// been open for after.
-func (o *openSessions) whenIdle(first, after time.Duration, idle func()) {
+// been open for after, after a goodbye, or for lost, after a connection
+// closed without one: lost, as the computer slept, and to come back.
+func (o *openSessions) whenIdle(first, after, lost time.Duration, idle func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.idle, o.idleAfter = idle, after
+	o.idle, o.idleAfter, o.idleLost = idle, after, lost
 	if len(o.m) == 0 {
 		o.startIdle(first)
 	}
@@ -226,6 +249,19 @@ func noCache(next http.Handler) http.Handler {
 	})
 }
 
+// byeHandler takes a page's goodbye as it goes: see openSessions.goodbye.
+func byeHandler(token string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.URL.Query().Get("token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		sessions.goodbye()
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
 func sessionHandler(token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := r.URL.Query().Get("token")
@@ -284,6 +320,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 				ok = send(toUpdate(e)) == nil
 			}
 			if e.Kind == shell.Closed {
+				sessions.goodbye() // nothing to come back to
 				conn.Close(websocket.StatusNormalClosure, "shell exited")
 				return
 			}

@@ -9,11 +9,13 @@ import (
 	"time"
 )
 
-// How long app mode waits for its window to connect, and after the last
-// window closes, for another (a reload) before the server exits.
+// How long app mode waits for its window to connect; after the last window
+// closes, for another (a reload) before the server exits; and after it loses
+// the last without a goodbye, as the computer sleeps, for it to reconnect.
 const (
 	appFirstWindow = time.Minute
 	appLastWindow  = 3 * time.Second
+	appLostWindow  = 12 * time.Hour
 )
 
 // windowsBrowsers are where Edge and Chrome install on Windows, as WSL
@@ -93,7 +95,7 @@ func launchApp(url string) {
 		return
 	}
 	go cmd.Wait() // the browser may hand off and exit at once, or not
-	sessions.whenIdle(appFirstWindow, appLastWindow, func() {
+	sessions.whenIdle(appFirstWindow, appLastWindow, appLostWindow, func() {
 		log.Print("no window open: exiting")
 		os.Exit(0)
 	})

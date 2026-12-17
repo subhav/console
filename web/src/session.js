@@ -125,7 +125,10 @@ export class Session extends EventTarget {
         /** @type {number | null} exit code once the shell has exited */
         this.closed = null;
         this.dir = "";
+        /** The shell's name, once it says hello; "" again once it's lost. */
         this.shellName = "";
+        /** Whether a shell was lost with the connection, until the next. */
+        this.lost = false;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
         /** Whether the running command waits for line input; see settle. */
@@ -202,11 +205,39 @@ export class Session extends EventTarget {
         return this.commands.find((c) => c.id === id);
     }
 
-    /** @param {boolean} on */
+    /**
+     * The connection opened or closed. Its shell lives only as long as the
+     * connection: closed without the shell exiting, the shell is lost, and
+     * reconnecting starts a new one.
+     * @param {boolean} on
+     */
     setConnected(on) {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
+        if (!on && this.shellName && this.closed === null) this.lose();
         this.emit("change");
+    }
+
+    /** The shell went with the connection. */
+    lose() {
+        this.shellName = "";
+        this.lost = true;
+        this.answerAll();
+        for (const c of this.commands) {
+            if (c.done) continue;
+            c.output.append("stderr", "console: the connection was lost, and the shell with it\n");
+            this.finish(c.id, -1);
+        }
+        // The next shell's history replaces it.
+        this.history = [];
+    }
+
+    /** Answers requests waiting on the shell with nothing. */
+    answerAll() {
+        for (const resolve of this.completing.values()) resolve({word: "", items: []});
+        this.completing.clear();
+        for (const resolve of this.suggesting.values()) resolve("");
+        this.suggesting.clear();
     }
 
     /**
@@ -333,6 +364,10 @@ export class Session extends EventTarget {
                 this.shellName = u.shell;
                 this.dir = u.dir;
                 this.send({type: "history"});
+                if (this.lost) {
+                    this.lost = false;
+                    this.emit("note", `Reconnected, to a new ${u.shell}`);
+                }
                 break;
             case "history":
                 // Commands run while it was on its way were run after bash
@@ -388,10 +423,7 @@ export class Session extends EventTarget {
                 break;
             }
             case "closed":
-                for (const resolve of this.completing.values()) resolve({word: "", items: []});
-                this.completing.clear();
-                for (const resolve of this.suggesting.values()) resolve("");
-                this.suggesting.clear();
+                this.answerAll();
                 this.closed = u.code;
                 for (const c of this.commands) c.done = true;
                 this.settle();
