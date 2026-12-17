@@ -77,9 +77,11 @@ export type Update =
   /**
    * Command id's terminal changed its line discipline, which starts with
    * both on. echo=false with canonical=true usually means a password prompt;
-   * canonical=false means the program reads keys.
+   * canonical=false means the program reads keys, unless lineEditor: it
+   * reads a line in a line editor the server drives (readline), so input
+   * to it is lines, as in canonical mode.
    */
-  | {type: "mode"; id: number; echo: boolean; canonical: boolean}
+  | {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor?: boolean}
   /**
    * The command switched to or from the alternate screen, as full-screen
    * programs (vim, top) do. Its output in between is meant for a terminal.

@@ -1,10 +1,13 @@
 package shell
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/raggedy/console/internal/readline"
 	"golang.org/x/sys/unix"
 )
 
@@ -102,4 +105,102 @@ func (s *Session) interrupt(id int) error {
 	}
 	_, err = io.WriteString(s.ptmx, "\x03")
 	return err
+}
+
+// toLineEditor turns input for command id into lines for readline, if its
+// program reads lines in it (see Mode.LineEditor): each line pasted into
+// readline's line, as typed text, and accepted. A line is shown as stdin
+// when it's sent, and readline's own echo of it is dropped (dropEchoes).
+//
+// A program reads one line at a time and answers it before the next, so
+// one line goes now and the rest wait, each until the one before has been
+// answered (sendQueued). What follows the last newline (^D, say) waits
+// with them. Not ok if the program doesn't read lines in readline, or
+// there's no line in data.
+func (s *Session) toLineEditor(id int, data string) (now string, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	end := strings.LastIndexByte(data, '\n')
+	if s.lineEditor != id || end < 0 {
+		return "", false
+	}
+	if s.queuedFor != id { // left from a command that's gone
+		s.queued, s.queuedFor, s.echoes = nil, id, 0
+	}
+	for _, line := range strings.Split(data[:end], "\n") {
+		s.queued = append(s.queued, queuedInput{text: line, line: true})
+	}
+	if rest := data[end+1:]; rest != "" {
+		s.queued = append(s.queued, queuedInput{text: rest})
+	}
+	if s.echoes == 0 {
+		now = s.nextQueued(id)
+	}
+	return now, true
+}
+
+// queuedInput is input for a line editor, waiting its turn: a line, or
+// other keys, sent as they are.
+type queuedInput struct {
+	text string
+	line bool
+}
+
+// nextQueued takes the next of s.queued, and returns what to type for it.
+// Called with s.mu held, and the pty written to before it's released.
+func (s *Session) nextQueued(id int) string {
+	if len(s.queued) == 0 {
+		return ""
+	}
+	q := s.queued[0]
+	s.queued = s.queued[1:]
+	if !q.line {
+		return q.text
+	}
+	go s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
+	s.echoes = 1
+	s.echoesUntil = time.Now().Add(time.Second)
+	return readline.Line(q.text)
+}
+
+// sendQueued sends the next line waiting for command id's line editor, once
+// it's had its answer to the last: the echo of it is gone, readline has the
+// terminal again, and output has been quiet a moment. Poll calls it.
+func (s *Session) sendQueued(id int) {
+	s.ptyMu.Lock()
+	defer s.ptyMu.Unlock()
+	s.mu.Lock()
+	var now string
+	if s.lineEditor == id && s.echoes == 0 && time.Since(s.outputAt) >= 50*time.Millisecond {
+		now = s.nextQueued(id)
+	} else if s.lineEditor != id {
+		s.queued = nil // it doesn't read lines anymore
+	}
+	s.mu.Unlock()
+	if now != "" {
+		io.WriteString(s.ptmx, now)
+	}
+}
+
+// dropEchoes drops readline's echo of the line last sent to it, up to the
+// newline it ends it with when it accepts the line, from command id's
+// terminal output; and returns the rest. It gives up after a second, in
+// case an echo never comes.
+func (s *Session) dropEchoes(id int, data []byte) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.outputAt = time.Now()
+	if s.echoes == 0 || id != s.running {
+		return data
+	}
+	if time.Now().After(s.echoesUntil) {
+		s.echoes = 0
+		return data
+	}
+	i := bytes.IndexByte(data, '\n')
+	if i < 0 {
+		return nil
+	}
+	s.echoes = 0
+	return data[i+1:]
 }

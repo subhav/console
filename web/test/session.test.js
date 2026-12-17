@@ -117,16 +117,30 @@ test("no echo while waiting is a password", (t) => {
     s.apply({type: "exit", id: 1, code: 0, dir: "/"});
     s.run("cat");
     s.apply({type: "mode", id: 1, echo: false, canonical: true});
-    assert.deepEqual(s.mode, {echo: true, canonical: true});
+    assert.deepEqual(s.mode, {echo: true, canonical: true, lineEditor: false});
 });
 
-test("a program reading keys is never waiting for a line", (t) => {
-    const {s, clock, sent} = setup(t);
+test("a program reading keys is never waiting for a line", async (t) => {
+    const {s, clock} = setup(t);
     s.run("vi");
     s.apply({type: "mode", id: 1, echo: false, canonical: false});
     clock.tick(10 * QUIET_MS);
     assert.equal(s.waiting, false);
-    // But it can be asked for completions.
+    assert.equal(s.raw, true);
+    // Its keys go to it, Tab too: nothing to complete here.
+    s.connected = true;
+    assert.equal(await s.complete("ab"), null);
+});
+
+test("a program reading a line in readline is given lines", (t) => {
+    const {s, clock, sent} = setup(t);
+    s.run("python3");
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
+    clock.tick(QUIET_MS);
+    assert.equal(s.raw, false);
+    assert.equal(s.waiting, true);
+    assert.equal(s.secret, false, "no echo, but not a password");
+    // Readline completes.
     s.connected = true;
     const done = s.complete("ab");
     assert.deepEqual(sent.at(-1), {type: "complete", id: 1, command: "ab", in: 1});

@@ -38,10 +38,13 @@ export const QUIET_MS = SLOW_MS;
  */
 
 /**
- * A terminal's line discipline, as a command's starts.
- * @type {Readonly<{echo: boolean, canonical: boolean}>}
+ * A terminal's line discipline, as a command's starts. lineEditor: the
+ * program reads a line in a line editor the server drives (readline), so
+ * it's given lines, as in canonical mode.
+ * @typedef {Readonly<{echo: boolean, canonical: boolean, lineEditor: boolean}>} Mode
+ * @type {Mode}
  */
-const COOKED = Object.freeze({echo: true, canonical: true});
+const COOKED = Object.freeze({echo: true, canonical: true, lineEditor: false});
 
 /**
  * A command and its output. Mutable: output arrives in many small pieces,
@@ -168,7 +171,7 @@ export class Session extends EventTarget {
      * commands run a while, waiting on nothing the user could type.
      */
     get prompting() {
-        return this.waiting && (!this.mode.echo || Boolean(this.running?.output.promptText()));
+        return this.waiting && (this.secret || Boolean(this.running?.output.promptText()));
     }
 
     /**
@@ -178,12 +181,12 @@ export class Session extends EventTarget {
      */
     get raw() {
         const c = this.running;
-        return Boolean(c && !c.mode.canonical);
+        return Boolean(c && !c.mode.canonical && !c.mode.lineEditor);
     }
 
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
-        return this.waiting && !this.mode.echo;
+        return this.waiting && this.mode.canonical && !this.mode.echo;
     }
 
     /** Commands proper, without the shell's output between them. */
@@ -323,7 +326,7 @@ export class Session extends EventTarget {
      */
     complete(before) {
         const running = this.running;
-        if (!this.connected || (running && running.mode.canonical)) return Promise.resolve(null);
+        if (!this.connected || (running && !running.mode.lineEditor)) return Promise.resolve(null);
         const id = this.nextRequest++;
         this.send(running ? {type: "complete", id, command: before, in: running.id} : {type: "complete", id, command: before});
         return new Promise((resolve) => this.completing.set(id, resolve));
@@ -428,7 +431,7 @@ export class Session extends EventTarget {
             case "mode": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
-                c.mode = {echo: u.echo, canonical: u.canonical};
+                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: Boolean(u.lineEditor)};
                 this.stir();
                 break;
             }
@@ -501,8 +504,9 @@ export class Session extends EventTarget {
     settle() {
         const running = this.running;
         const quietFor = Date.now() - this.stirredAt;
-        const waiting = Boolean(running) && this.mode.canonical && quietFor >= QUIET_MS;
-        if (!waiting && running && this.mode.canonical && !this.settleTimer) {
+        const lines = this.mode.canonical || this.mode.lineEditor;
+        const waiting = Boolean(running) && lines && quietFor >= QUIET_MS;
+        if (!waiting && running && lines && !this.settleTimer) {
             this.settleTimer = setTimeout(() => {
                 this.settleTimer = 0;
                 this.settle();

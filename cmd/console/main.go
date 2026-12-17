@@ -407,7 +407,7 @@ func toUpdate(e shell.Event) Update {
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:
-		return Update{Type: "mode", ID: ptr(e.ID), Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
+		return Update{Type: "mode", ID: ptr(e.ID), Echo: ptr(e.Echo), Canonical: ptr(e.Canonical), LineEditor: ptr(e.LineEditor)}
 	case shell.Screen:
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
 	case shell.Job:

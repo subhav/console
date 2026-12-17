@@ -1,6 +1,7 @@
 // Input to running commands: prompts, passwords, paging.
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
 import {startServer, open, skip} from "./harness.js";
 
 test("input to running commands", {skip}, async (t) => {
@@ -80,6 +81,24 @@ test("input to running commands", {skip}, async (t) => {
         assert.match(await c.lastOutput(), /picked 2/);
         assert.equal(await c.page.locator(".caret").count(), 0, "no cursor once it's done");
         assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
+    });
+
+
+    // bc reads lines with GNU readline where it's linked with it (Debian, Ubuntu).
+    const bc = spawnSync("sh", ["-c", "ldd \"$(command -v bc)\" | grep -q libreadline"]).status === 0;
+    await t.test("a program reading lines in readline gets them as input", {skip: !bc && "no bc with readline"}, async () => {
+        await c.run("bc -q", {wait: false});
+        await c.page.waitForFunction(() => document.querySelector(".cell.current")?.classList.contains("stdin"));
+        assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "our editor, not raw keys");
+        await c.page.keyboard.type("6*7");
+        await c.press("Enter");
+        for (let i = 0; i < 50 && !(await c.lastOutput()).includes("42"); i++) await c.page.waitForTimeout(50);
+        await c.page.keyboard.type("quit");
+        await c.press("Enter");
+        await c.idle();
+        const cells = await c.page.locator(".command").last().locator(".cell:not(.input):not([hidden])").evaluateAll((els) =>
+            els.map((el) => [el.classList[1], el.querySelector(".body").textContent.trim()]));
+        assert.deepEqual(cells, [["stdin", "6*7"], ["stdout", "42"], ["stdin", "quit"]]);
     });
 
 });

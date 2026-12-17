@@ -43,7 +43,10 @@ Rules
 7. **A program reading keys gets them,** as a terminal sends them, with
    nothing between: it's in non-canonical mode (a REPL, a menu, fzf,
    `read -n1`), shows what's typed itself, and its cursor is where typing
-   goes. The app keeps only what rule 3 gives it and the keys it can't do
+   goes. (Not one that reads a line in GNU readline, such as bc, gdb or
+   python's basic REPL: the server drives readline, so that gets lines
+   from the prompt, with Tab completing through readline, as any program
+   reading lines does.) The app keeps only what rule 3 gives it and the keys it can't do
    without: Ctrl-C (which interrupts, as ^C would), Ctrl-\, Ctrl-V off a
    Mac, and Ctrl-Up and Ctrl-Down. Ctrl-J, Ctrl-K and Ctrl-L are the
    program's there: fzf moves with them, and REPLs clear with Ctrl-L.

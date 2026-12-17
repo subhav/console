@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -141,4 +143,57 @@ func TestEnterReachesKeyReader(t *testing.T) {
 	if got := h.text(1); got != "enter\r\n" {
 		t.Errorf("output %q", got)
 	}
+}
+
+// A program reading a line in readline is given lines: each pasted into
+// readline and accepted, shown as stdin, with readline's echo of it gone.
+func TestLinesToReadline(t *testing.T) {
+	const bc = "/usr/bin/bc" // linked with GNU readline on Debian and Ubuntu
+	if !readlineIn(bc) {
+		t.Skip("no " + bc + " with readline")
+	}
+	h := start(t)
+	h.s.Run(1, bc+" -q")
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	h.s.Input(1, "1+2\n")
+	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.text(1), "3") })
+	h.s.Input(1, "2*21\nquit\n")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.out[1]["stdin"]; got != "1+2\r\n2*21\r\nquit\r\n" {
+		t.Errorf("stdin %q", got)
+	}
+	if got := strings.ReplaceAll(stripCSI(h.text(1)), "\r", ""); got != "3\n42\n" {
+		t.Errorf("stdout %q", got)
+	}
+}
+
+// Python 3.13's REPL loads readline but edits lines itself: it reads keys.
+func TestPyreplIsntReadline(t *testing.T) {
+	const python = "/usr/bin/python3"
+	if out, err := exec.Command(python, "-c", "import sys, readline; print(sys.version_info >= (3, 13))").Output(); err != nil || strings.TrimSpace(string(out)) != "True" {
+		t.Skip("no " + python + " 3.13 with readline")
+	}
+	h := start(t)
+	h.s.Run(1, python+" -q")
+	e := h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	time.Sleep(300 * time.Millisecond) // a later Mode would say otherwise
+	for _, m := range h.log {
+		if m.Kind == Mode && m.ID == 1 && m.LineEditor {
+			t.Fatalf("pyrepl taken for readline: %+v", e)
+		}
+	}
+	h.s.Interrupt(1)
+	h.s.Input(1, "\x04")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+}
+
+// readlineIn reports whether a program exists and links GNU readline.
+func readlineIn(path string) bool {
+	out, err := exec.Command("ldd", path).Output()
+	return err == nil && strings.Contains(string(out), "libreadline")
+}
+
+// stripCSI removes CSI sequences, which readline writes around its lines.
+func stripCSI(s string) string {
+	return regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`).ReplaceAllString(s, "")
 }

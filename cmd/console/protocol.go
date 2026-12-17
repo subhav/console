@@ -23,24 +23,25 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type      string             `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "closed" | "error"
-	ID        *int               `json:"id,omitempty"`
-	Shell     string             `json:"shell,omitempty"`
-	Dir       string             `json:"dir,omitempty"`
-	Stream    string             `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
-	Data      string             `json:"data,omitempty"`
-	Code      *int               `json:"code,omitempty"`
-	Echo      *bool              `json:"echo,omitempty"`
-	Canonical *bool              `json:"canonical,omitempty"`
-	Alternate *bool              `json:"alternate,omitempty"`
-	Pgid      *int               `json:"pgid,omitempty"`
-	Name      string             `json:"name,omitempty"`
-	Entries   []string           `json:"entries,omitempty"`
-	Word      string             `json:"word,omitempty"`
-	Items     []shell.Completion `json:"items,omitempty"`
-	State     string             `json:"state,omitempty"`
-	Lines     *int               `json:"lines,omitempty"`
-	Message   string             `json:"message,omitempty"`
+	Type       string             `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "closed" | "error"
+	ID         *int               `json:"id,omitempty"`
+	Shell      string             `json:"shell,omitempty"`
+	Dir        string             `json:"dir,omitempty"`
+	Stream     string             `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
+	Data       string             `json:"data,omitempty"`
+	Code       *int               `json:"code,omitempty"`
+	Echo       *bool              `json:"echo,omitempty"`
+	Canonical  *bool              `json:"canonical,omitempty"`
+	LineEditor *bool              `json:"lineEditor,omitempty"` // mode: it reads lines in a line editor we drive
+	Alternate  *bool              `json:"alternate,omitempty"`
+	Pgid       *int               `json:"pgid,omitempty"`
+	Name       string             `json:"name,omitempty"`
+	Entries    []string           `json:"entries,omitempty"`
+	Word       string             `json:"word,omitempty"`
+	Items      []shell.Completion `json:"items,omitempty"`
+	State      string             `json:"state,omitempty"`
+	Lines      *int               `json:"lines,omitempty"`
+	Message    string             `json:"message,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }

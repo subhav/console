@@ -41,6 +41,9 @@ const (
 	Exit
 	// Mode: command ID's terminal changed its line discipline. Echo and
 	// Canonical are set. A command's terminal starts with both on.
+	// LineEditor is set when it reads a line in a line editor we drive
+	// (readline), so input to it is lines, as in canonical mode, though
+	// its terminal is raw.
 	Mode
 	// Closed: the shell exited. Code is set. No events follow.
 	Closed
@@ -89,14 +92,16 @@ type Event struct {
 	Dir       string
 	Echo      bool
 	Canonical bool
-	Alternate bool
-	Pgid      int
-	Name      string // the group leader's command name, if known
-	Entries   []string
-	Word      string
-	Items     []Completion
-	State     string
-	Lines     int
+	// LineEditor: see Mode.
+	LineEditor bool
+	Alternate  bool
+	Pgid       int
+	Name       string // the group leader's command name, if known
+	Entries    []string
+	Word       string
+	Items      []Completion
+	State      string
+	Lines      int
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -129,8 +134,16 @@ type Session struct {
 	// command's terminal output goes to capture instead of to Events.
 	capture   *readline.Completion
 	captureID int
-	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
-	inputrc   string     // file given to programs as $INPUTRC
+	// The command whose program reads lines in readline, by poll; and,
+	// once lines are sent to it, how many of its echoes of them to drop.
+	lineEditor  int
+	echoes      int
+	echoesUntil time.Time
+	queued      []queuedInput // input waiting for the line editor
+	queuedFor   int           // the command it's for
+	outputAt    time.Time     // when the pty last had output
+	ptyMu       sync.Mutex    // held while writing to the pty, and through a capture
+	inputrc     string        // file given to programs as $INPUTRC
 
 	pagerOn bool                  // whether Options.Pager was given
 	pagers  map[int]*pager.Stream // open pager streams, by command ID
@@ -433,7 +446,7 @@ func (s *Session) completeInProgram(id int, before string) error {
 	pgid, ok := s.foreground()
 	tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
 	// Readline turns off line editing and echo while it reads a line.
-	if !ok || pgid == 0 || err != nil || tio.Lflag&(unix.ICANON|unix.ECHO) != 0 || !readline.AtPrompt(pgid) {
+	if !ok || pgid == 0 || err != nil || tio.Lflag&(unix.ICANON|unix.ECHO) != 0 || !readline.InUse(pgid) {
 		return ErrNoPrompt
 	}
 	marker := make([]byte, 8)
@@ -527,7 +540,9 @@ func (s *Session) Input(id int, data string) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil && tio.Lflag&unix.EXTPROC != 0 {
+	if now, ok := s.toLineEditor(id, data); ok {
+		data = now
+	} else if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil && tio.Lflag&unix.EXTPROC != 0 {
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
@@ -794,6 +809,11 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			if r == s.ptmx && (s.captured(id, data) || s.paged(id, data)) {
 				return
 			}
+			if r == s.ptmx {
+				if data = s.dropEchoes(id, data); len(data) == 0 {
+					return
+				}
+			}
 			// Fish's line editor draws its prompt and command line between
 			// commands, for no one.
 			if r == s.ptmx && s.fish && id == 0 {
@@ -1057,6 +1077,9 @@ func (s *Session) poll() {
 	const every = 100 * time.Millisecond
 	last := Event{ID: -1} // the last Mode
 	lastJob := Event{ID: -1}
+	// Whether the foreground process group's leader reads lines in
+	// readline, as last looked up (reading /proc, so not at every tick).
+	editorPgid, editor := 0, false
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -1086,6 +1109,7 @@ func (s *Session) poll() {
 		if id == 0 {
 			continue
 		}
+		pgid, ok := s.foreground()
 		// Only a command's modes: between commands, fish's line editor
 		// has the terminal in raw mode.
 		if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
@@ -1099,13 +1123,30 @@ func (s *Session) poll() {
 				Echo:      tio.Lflag&unix.ECHO != 0,
 				Canonical: tio.Lflag&unix.ICANON != 0,
 			}
-			if e.ID != last.ID || e.Echo != last.Echo || e.Canonical != last.Canonical {
+			// Readline turns off line editing and echo while it reads a line.
+			if !e.Echo && !e.Canonical && ok && pgid != 0 {
+				if pgid != editorPgid {
+					editorPgid, editor = pgid, readline.InUse(pgid)
+				}
+				e.LineEditor = editor
+			}
+			s.mu.Lock()
+			if e.LineEditor {
+				s.lineEditor = id
+			} else if s.lineEditor == id {
+				s.lineEditor = 0
+			}
+			waiting := len(s.queued) > 0
+			s.mu.Unlock()
+			if waiting {
+				s.sendQueued(id)
+			}
+			if e.ID != last.ID || e.Echo != last.Echo || e.Canonical != last.Canonical || e.LineEditor != last.LineEditor {
 				last = e
 				s.emit(e)
 			}
 		}
 
-		pgid, ok := s.foreground()
 		if !ok || (id == lastJob.ID && pgid == lastJob.Pgid) {
 			continue
 		}

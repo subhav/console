@@ -88,12 +88,24 @@ func userInputrc(env []string) string {
 
 func escape(key string) string { return strings.ReplaceAll(key, "\x1b", `\e`) }
 
-// AtPrompt reports whether process pid uses GNU readline. Combined with the
-// terminal in raw mode, it means the program is waiting in readline().
-// It needs /proc (Linux), and misses programs that link readline statically.
-func AtPrompt(pid int) bool {
+// InUse reports whether process pid reads lines with GNU readline.
+// Combined with the terminal in raw mode, it means the program is waiting
+// in readline(). It needs /proc (Linux), and misses programs that link
+// readline statically.
+//
+// Python 3.13's REPL loads readline but edits lines itself (pyrepl), with
+// the help of its curses module: a program with that loaded isn't taken
+// for one that reads lines with readline.
+func InUse(pid int) bool {
 	maps, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/maps")
-	return err == nil && bytes.Contains(maps, []byte("/libreadline.so"))
+	return err == nil && bytes.Contains(maps, []byte("/libreadline.so")) && !bytes.Contains(maps, []byte("/_curses."))
+}
+
+// Line is what to type into the terminal to give readline a line, as typed
+// text, whatever keys are bound to its characters: it empties readline's
+// line, pastes the line in, and accepts it.
+func Line(line string) string {
+	return keyKillLine + paste(line) + "\n"
 }
 
 // Completion is one exchange with readline. Write the terminal output to it
