@@ -43,6 +43,7 @@ var (
 	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
+	app      = flag.Bool("app", false, "Open a window for the console, as an app, and exit once no window is open. Listens on a free port unless -addr is given")
 )
 
 func main() {
@@ -66,11 +67,19 @@ func main() {
 	mux.Handle("/", noCache(http.FileServerFS(client)))
 	mux.Handle("/ws", requireLocalHost(sessionHandler(token)))
 
-	ln, err := net.Listen("tcp", *addr)
+	listen := *addr
+	if *app && !flagSet("addr") {
+		listen = "127.0.0.1:0"
+	}
+	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Open http://%s/#token=%s", ln.Addr(), token)
+	url := fmt.Sprintf("http://%s/#token=%s", ln.Addr(), token)
+	log.Printf("Open %s", url)
+	if *app {
+		launchApp(url)
+	}
 	log.Fatal(http.Serve(ln, mux))
 }
 
@@ -97,24 +106,67 @@ func handleSignals() {
 	}()
 }
 
+// flagSet reports whether the flag was given on the command line.
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
 // sessions are the open sessions, to close when the server stops.
 var sessions = openSessions{m: map[*bash.Session]bool{}}
 
 type openSessions struct {
 	mu sync.Mutex
 	m  map[*bash.Session]bool
+	// With whenIdle: what to do, and when, once no session is open.
+	idle      func()
+	idleAfter time.Duration
+	idleTimer *time.Timer
 }
 
 func (o *openSessions) add(s *bash.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.m[s] = true
+	if o.idleTimer != nil {
+		o.idleTimer.Stop()
+	}
 }
 
 func (o *openSessions) remove(s *bash.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	delete(o.m, s)
+	if o.idle != nil && len(o.m) == 0 {
+		o.startIdle(o.idleAfter)
+	}
+}
+
+// whenIdle calls idle if no session opens within first, or once none has
+// been open for after.
+func (o *openSessions) whenIdle(first, after time.Duration, idle func()) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.idle, o.idleAfter = idle, after
+	if len(o.m) == 0 {
+		o.startIdle(first)
+	}
+}
+
+// startIdle calls o.idle after d, if no session is open then. o.mu is held.
+func (o *openSessions) startIdle(d time.Duration) {
+	if o.idleTimer != nil {
+		o.idleTimer.Stop()
+	}
+	o.idleTimer = time.AfterFunc(d, func() {
+		o.mu.Lock()
+		empty := len(o.m) == 0
+		o.mu.Unlock()
+		if empty {
+			o.idle()
+		}
+	})
 }
 
 func (o *openSessions) closeAll() {

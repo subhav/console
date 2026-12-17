@@ -20,6 +20,17 @@ go run ./cmd/console
 Open the URL it prints: it carries a per-launch token. `-addr` sets where it
 listens (default `127.0.0.1:14501`) and `-dir` where shells start.
 
+Or run it as an app, in a window of its own:
+
+```bash
+go run ./cmd/console -app
+```
+
+It opens Chrome, Edge, Chromium or Brave in app mode (no tabs or address
+bar), and exits a few seconds after its last window closes. On WSL it opens
+Windows' Edge or Chrome. Without one of those it opens a tab in the default
+browser.
+
 ## Layout
 
 - `cmd/console`: the server. One bash session per connection, the WebSocket

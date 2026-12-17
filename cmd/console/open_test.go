@@ -64,3 +64,26 @@ func TestOpenFile(t *testing.T) {
 		t.Errorf("a failing opener: %v", err)
 	}
 }
+
+// On WSL, Windows opens the file, by its Windows path.
+func TestWindowsOpener(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fake := func(name, script string) {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake("wslpath", `printf '\\\\wsl.localhost\\Ubuntu%s' "$(printf %s "$2" | tr / '\\\\')"`)
+	fake("explorer.exe", `printf '%s\n' "$@" >> `+log+`; exit 1`)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	path := "/home/me/a b; $(rm -rf x).txt"
+	if err := windowsOpener(path).Run(); err != nil {
+		t.Fatalf("explorer.exe exits 1 even when it worked: %v", err)
+	}
+	got, _ := os.ReadFile(log)
+	if want := `\\wsl.localhost\Ubuntu\home\me\a b; $(rm -rf x).txt` + "\n"; string(got) != want {
+		t.Errorf("explorer.exe got %q, want %q", got, want)
+	}
+}

@@ -33,13 +33,14 @@ function build() {
 
 /**
  * Starts a server, closed after the test file.
- * @param {{env?: Record<string, string>}} [opts]
+ * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
+ *     replace the default listening address
  */
-export async function startServer({env = {}} = {}) {
+export async function startServer({env = {}, args = ["-addr", "127.0.0.1:0"]} = {}) {
     const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
     const dir = join(home, "project");
     mkdirSync(dir);
-    const proc = spawn(build(), ["-addr", "127.0.0.1:0", "-web_dir", join(root, "web"), "-dir", dir], {
+    const proc = spawn(build(), [...args, "-web_dir", join(root, "web"), "-dir", dir], {
         env: {...process.env, HOME: home, LANG: "C.UTF-8", ...env},
         stdio: ["ignore", "ignore", "pipe"],
     });
@@ -53,7 +54,7 @@ export async function startServer({env = {}} = {}) {
         });
         proc.on("exit", (code) => reject(new Error(`server exited ${code}: ${log}`)));
     });
-    return {url, home, dir};
+    return {url, home, dir, proc};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);

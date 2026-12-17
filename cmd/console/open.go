@@ -15,10 +15,31 @@ import (
 // opener is the command that opens a path with the desktop's default
 // application, as double-clicking it in a file manager would.
 var opener = func(path string) *exec.Cmd {
-	if runtime.GOOS == "darwin" {
+	switch {
+	case runtime.GOOS == "darwin":
 		return exec.Command("open", "--", path)
+	case isWSL():
+		return windowsOpener(path)
 	}
 	return exec.Command("xdg-open", path)
+}
+
+// windowsOpener opens a path with Windows' default application, from WSL,
+// given its Windows path (\\wsl.localhost\... for a file in Linux).
+// explorer.exe takes the path as it is, where cmd.exe's start would parse
+// it, and exits 1 even when it worked.
+func windowsOpener(path string) *exec.Cmd {
+	return exec.Command("sh", "-c", `explorer.exe "$(wslpath -w "$1")"; exit 0`, "sh", path)
+}
+
+// isWSL reports whether this is Linux under Windows (WSL), where the
+// desktop, its browsers and its default applications are Windows'.
+func isWSL() bool {
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	_, err := os.Stat("/proc/sys/fs/binfmt_misc/WSLInterop")
+	return err == nil
 }
 
 // runnable are extensions of things that opening would run rather than
