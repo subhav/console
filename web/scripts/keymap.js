@@ -37,7 +37,7 @@ export function render() {
         ...entries.map((e) => {
             const other = cell(e.keys, false);
             const mac = cell(keysFor(e, true), true);
-            return `| ${e.does}${e.action ? "" : " *(built in)*"} | ${other} | ${mac === other ? "same" : mac} |`;
+            return `| ${e.does} | ${other} | ${mac === other ? "same" : mac} |`;
         }),
     ].join("\n")).join("\n\n");
 }

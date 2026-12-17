@@ -5,8 +5,8 @@
  * key must follow.
  *
  * An entry with an action is bound here, by bindings(). One without
- * describes what the browser or CodeMirror already does, so the table
- * tells the whole story.
+ * describes what's done elsewhere (the browser, CodeMirror, or another
+ * context's action), so the table tells the whole story.
  *
  * @typedef {"everywhere" | "prompt" | "list" | "find" | "selection"} Context
  * @typedef {{
@@ -47,19 +47,19 @@ export const KEYMAP = {
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
         {keys: ["Shift-Enter"], action: "newline", does: "New line"},
         {keys: ["Tab"], action: "complete", does: "Complete the word, as bash does"},
-        {keys: ["ArrowUp"], action: "historyBack", does: "On the first line: the previous command in history (starting with what's typed)"},
-        {keys: ["ArrowDown"], action: "historyForward", does: "On the last line: the next command in history"},
+        {keys: ["ArrowUp", "Ctrl-k"], action: "up", does: "Up a line; from the first, the previous command in history (starting with what's typed)"},
+        {keys: ["ArrowDown", "Ctrl-j"], action: "down", does: "Down a line; from the last, the next command in history"},
         {keys: ["Ctrl-r"], action: "searchHistory", does: "Search history, fuzzily"},
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF)"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
             keys: ["Ctrl-a", "Home", "End", "Ctrl-ArrowLeft", "Ctrl-ArrowRight", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-z", "Ctrl-y"],
-            mac: ["Mod-a", "Ctrl-a", "Ctrl-e", "Ctrl-f", "Ctrl-b", "Ctrl-k", "Ctrl-t", "Alt-ArrowLeft", "Alt-ArrowRight", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
+            mac: ["Mod-a", "Ctrl-a", "Ctrl-e", "Ctrl-f", "Ctrl-b", "Ctrl-t", "Alt-ArrowLeft", "Alt-ArrowRight", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },
     ],
     list: [
-        {keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown"], does: "Move through the list"},
+        {keys: ["ArrowUp", "ArrowDown", "Ctrl-k", "Ctrl-j", "PageUp", "PageDown"], does: "Move through the list"},
         {keys: ["Ctrl-r"], does: "Next match, in a history search"},
         {keys: ["Enter", "Tab"], does: "Choose"},
         {keys: ["Escape"], does: "Close the list"},
@@ -70,8 +70,8 @@ export const KEYMAP = {
         {keys: ["Escape"], action: "close", does: "Close the find bar"},
     ],
     selection: [
-        {keys: ["ArrowDown", "j"], action: "lineDown", does: "Scroll the output down a line"},
-        {keys: ["ArrowUp", "k"], action: "lineUp", does: "Scroll the output up a line"},
+        {keys: ["ArrowDown", "j", "Ctrl-j"], action: "lineDown", does: "Scroll the output down a line"},
+        {keys: ["ArrowUp", "k", "Ctrl-k"], action: "lineUp", does: "Scroll the output up a line"},
         {keys: ["Space", "PageDown"], action: "pageDown", does: "Scroll the output down a page; paged output reads on"},
         {keys: ["Shift-Space", "PageUp"], action: "pageUp", does: "Scroll the output up a page"},
         {keys: ["g"], action: "top", does: "Top of the output"},

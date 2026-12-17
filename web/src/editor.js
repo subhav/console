@@ -9,7 +9,7 @@
  */
 import {
     EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
-    defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward,
+    defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
 } from "@vendor/codemirror";
@@ -34,6 +34,12 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         onSubmit(text);
         return true;
     };
+    /**
+     * Moves through the open completion list, if there is one.
+     * @param {EditorView} view
+     * @param {boolean} forward
+     */
+    const inList = (view, forward) => completionStatus(view.state) === "active" && moveCompletionSelection(forward)(view);
     const lists = completions(complete, entries);
     const past = shellHistory(entries);
     /** @type {Record<string, (view: EditorView) => boolean>} */
@@ -41,8 +47,10 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         run: submit,
         newline: insertNewline,
         complete: lists.tab,
-        historyBack: past.back,
-        historyForward: past.forward,
+        // Ctrl-K and Ctrl-J too, so they also move in a list and between
+        // lines, which CodeMirror does for the arrows.
+        up: (view) => inList(view, false) || past.back(view) || cursorLineUp(view),
+        down: (view) => inList(view, true) || past.forward(view) || cursorLineDown(view),
         searchHistory: lists.searchHistory,
         eof: (view) => view.state.doc.length === 0 && onEOF(),
         deleteWord: deleteGroupBackward,

@@ -391,6 +391,10 @@ PROMPT_COMMAND='echo hook >> ~/hooks'
 complete -W 'start stop status' svc
 _mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
 complete -F _mycomp my
+_fd() { local IFS=$'\n'; compopt -o filenames; COMPREPLY=($(compgen -f -- "$2")); }
+complete -F _fd fd
+_ns() { compopt -o nospace; COMPREPLY=(--opt=); }
+complete -F _ns ns
 `), 0o644)
 	os.WriteFile(home+"/.hist", []byte("echo from file\n"), 0o644)
 	for _, f := range []string{"alpha.txt", "alpha beta.txt", "adir/x"} {
@@ -435,6 +439,10 @@ complete -F _mycomp my
 		{"cat adir/", []string{"adir/x"}},
 		{"echo $HOM", []string{"$HOME"}},
 		{"ls; ech", []string{"echo"}},
+		// bash-completion's way: options set by the function with compopt.
+		{"fd ad", []string{"adir/"}},
+		{"fd al", []string{`alpha\ beta.txt`, "alpha.txt"}},
+		{"ns -", []string{"--opt="}},
 	} {
 		e := complete(10+i, c.before)
 		if got := inserts(e); !reflect.DeepEqual(got, c.want) {
@@ -446,6 +454,9 @@ complete -F _mycomp my
 	}
 	if e := complete(31, "cat ad"); !e.Items[0].NoSpace {
 		t.Error("a directory should take no space after it")
+	}
+	if e := complete(32, "ns -"); !e.Items[0].NoSpace {
+		t.Error("compopt -o nospace should leave no space")
 	}
 
 	// Neither kind of request changes $? or runs the user's hooks.

@@ -21,8 +21,10 @@ Rules
    Windows Terminal and VS Code), Ctrl-D sends EOF on an empty line,
    Ctrl-\ stops, Ctrl-R searches history, Up and Down go through history
    from the first and last line, Tab completes, Ctrl-L goes back to the
-   prompt, Alt-Backspace deletes a word everywhere. Not kept, off a Mac:
-   readline's Ctrl-A, E, B, F, K, U, W, Y, T, and Ctrl-J and K.
+   prompt, Alt-Backspace deletes a word everywhere, and Ctrl-J and Ctrl-K
+   are Down and Up wherever those move (as in vim and fzf; on a Mac this
+   takes Ctrl-K from kill-line). Not kept, off a Mac: readline's Ctrl-A,
+   E, B, F, K, U, W, Y, T.
 3. **Ctrl-Shift is the app's, wherever the focus is** (Cmd on a Mac).
    Ctrl-Shift-F finds and Ctrl-Shift-C copies even where plain Ctrl means
    something else, as in terminal emulators.
@@ -53,7 +55,7 @@ Keys
 | Previous match | `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
 | Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command | `Ctrl-C` | same |
 | Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
-| Paste *(built in)* | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
+| Paste | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
 | Select the previous command | `Ctrl-↑` | `Cmd-↑` |
 | Select the next command; past the last, back to the prompt | `Ctrl-↓` | `Cmd-↓` |
@@ -66,21 +68,21 @@ Keys
 | Run the command, or send the line to the running one | `Enter` | same |
 | New line | `Shift-Enter` | same |
 | Complete the word, as bash does | `Tab` | same |
-| On the first line: the previous command in history (starting with what's typed) | `↑` | same |
-| On the last line: the next command in history | `↓` | same |
+| Up a line; from the first, the previous command in history (starting with what's typed) | `↑`, `Ctrl-K` | same |
+| Down a line; from the last, the next command in history | `↓`, `Ctrl-J` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
 | On an empty line: end of input (EOF) | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
-| The platform's own editing keys *(built in)* | `Ctrl-A`, `Home`, `End`, `Ctrl-←`, `Ctrl-→`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-E`, `Ctrl-F`, `Ctrl-B`, `Ctrl-K`, `Ctrl-T`, `Option-←`, `Option-→`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+| The platform's own editing keys | `Ctrl-A`, `Home`, `End`, `Ctrl-←`, `Ctrl-→`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-E`, `Ctrl-F`, `Ctrl-B`, `Ctrl-T`, `Option-←`, `Option-→`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
 
 ### In a completion or history list
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Move through the list *(built in)* | `↑`, `↓`, `PageUp`, `PageDown` | same |
-| Next match, in a history search *(built in)* | `Ctrl-R` | same |
-| Choose *(built in)* | `Enter`, `Tab` | same |
-| Close the list *(built in)* | `Esc` | same |
+| Move through the list | `↑`, `↓`, `Ctrl-K`, `Ctrl-J`, `PageUp`, `PageDown` | same |
+| Next match, in a history search | `Ctrl-R` | same |
+| Choose | `Enter`, `Tab` | same |
+| Close the list | `Esc` | same |
 
 ### In the find bar
 
@@ -94,8 +96,8 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Scroll the output down a line | `↓`, `j` | same |
-| Scroll the output up a line | `↑`, `k` | same |
+| Scroll the output down a line | `↓`, `j`, `Ctrl-J` | same |
+| Scroll the output up a line | `↑`, `k`, `Ctrl-K` | same |
 | Scroll the output down a page; paged output reads on | `Space`, `PageDown` | same |
 | Scroll the output up a page | `Shift-Space`, `PageUp` | same |
 | Top of the output | `g` | same |

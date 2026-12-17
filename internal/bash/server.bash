@@ -124,6 +124,7 @@ __rc_complete() {
 	shift 3
 	local -a __rc_words=("$@") __rc_reply=() __rc_spec __rc_args=()
 	local __rc_cur=${__rc_words[__rc_cword]} __rc_func= __rc_opts= __rc_i __rc_try
+	local __rc_completing=1 # for compopt
 	if ((__rc_cword == 0)) && [[ $__rc_cur != */* ]]; then
 		mapfile -t __rc_reply < <(compgen -c -- "$__rc_cur")
 	elif [[ $__rc_cur == '$'* && $__rc_cur != *[/\ ]* ]]; then
@@ -170,6 +171,23 @@ __rc_complete() {
 	fi
 	__rc_send completions "$__rc_req" "$__rc_opts" "${#__rc_reply[@]}" "${__rc_reply[@]}"
 	return "$__rc_status"
+}
+
+# compopt with no command name changes the options of the completion under
+# way, from inside a completion function: bash-completion's turn on
+# filenames (quoting, and "/" after directories) and nospace that way. Bash
+# allows it only in its own completion, so in ours it changes __rc_opts.
+compopt() {
+	[[ -v __rc_completing ]] || { builtin compopt "$@"; return; }
+	local __rc_args=("$@")
+	while (($#)); do
+		case $1 in
+		-o) __rc_opts+=" $2"; shift 2 ;;
+		+o) __rc_opts=${__rc_opts// "$2"/}; shift 2 ;;
+		-D | -E | -I) shift ;;
+		*) builtin compopt "${__rc_args[@]}"; return ;; # a command's compspec
+		esac
+	done
 }
 
 # Startup files, as for a login shell. They run at the top level so their
