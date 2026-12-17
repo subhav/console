@@ -27,9 +27,9 @@ test("output", {skip}, async (t) => {
     await t.test("file links open through the server; programs don't", async () => {
         await c.run("touch 'a b.txt' && cp /bin/true prog && ls --hyperlink=always");
         await c.page.click("a.link.file >> text=a b.txt");
-        await c.page.waitForFunction(() => document.querySelector(".status .notice")?.textContent.startsWith("Opening"));
+        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.startsWith("Opening"));
         await c.page.click("a.link.file >> text=prog");
-        await c.page.waitForFunction(() => document.querySelector(".status .notice")?.textContent.includes("program"));
+        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.includes("program"));
         for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "a b.txt")}\n`);
     });

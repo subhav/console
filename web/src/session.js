@@ -2,7 +2,8 @@
  * The shell session as the client knows it: its commands and their state,
  * the terminal's mode, history, pagers, and the rules for when a running
  * command waits for input. No DOM: it's given a way to send to the server
- * and a View to tell, and fed the server's updates through apply().
+ * and a way to make each command's output, fed the server's updates
+ * through apply(), and tells whoever listens with on().
  *
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./protocol").Request} Request
@@ -88,28 +89,28 @@ export function paging(c) {
 }
 
 /**
- * What the session tells its view.
+ * What the session tells, with on().
  * @template {Output} O
- * @typedef {object} View
- * @property {(isShell: boolean) => O} newOutput for a new command
- * @property {() => void} changed anything shown may have changed
- * @property {(c: Command<O>, from: PagerState | null) => void} pagerChanged
- *     a command's pager changed state, from the one before (null at first)
- * @property {(c: Command<O>, found: boolean) => void} searched the server's
+ * @typedef {object} Events
+ * @property {undefined} change anything shown may have changed
+ * @property {{command: Command<O>, from: PagerState | null}} pager a
+ *     command's pager changed state, from the one before (null at first)
+ * @property {{command: Command<O>, found: boolean}} searched the server's
  *     answer to pagerSearch
- * @property {(text: string) => void} note something to tell the user, with
- *     nowhere else to show
+ * @property {string} note something to tell the user, with nowhere else
+ *     to show
  */
 
 /** @template {Output} [O=Output] */
-export class Session {
+export class Session extends EventTarget {
     /**
      * @param {(r: Request) => void} send to the server
-     * @param {View<O>} view
+     * @param {(isShell: boolean) => O} newOutput for a new command
      */
-    constructor(send, view) {
+    constructor(send, newOutput) {
+        super();
         this.send = send;
-        this.view = view;
+        this.newOutput = newOutput;
         /** @type {Command<O>[]} */
         this.commands = [];
         this.connected = false;
@@ -164,6 +165,25 @@ export class Session {
         return this.commands.filter((c) => c.isCommand);
     }
 
+    /**
+     * Calls f with each event of a type, and its detail.
+     * @template {keyof Events<O>} K
+     * @param {K} type
+     * @param {(detail: Events<O>[K]) => void} f
+     */
+    on(type, f) {
+        this.addEventListener(type, (e) => f(/** @type {CustomEvent} */ (e).detail));
+    }
+
+    /**
+     * @template {keyof Events<O>} K
+     * @param {K} type
+     * @param {Events<O>[K]} [detail]
+     */
+    emit(type, detail) {
+        this.dispatchEvent(new CustomEvent(type, {detail}));
+    }
+
     /** @param {number} id */
     find(id) {
         return this.commands.find((c) => c.id === id);
@@ -173,7 +193,7 @@ export class Session {
     setConnected(on) {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
-        this.view.changed();
+        this.emit("change");
     }
 
     /**
@@ -197,18 +217,18 @@ export class Session {
         if (this.closed !== null || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.view.newOutput(false), Date.now());
+        const c = new Command(id, text, this.newOutput(false), Date.now());
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
         this.slowTimer = setTimeout(() => {
             this.slowTimer = 0;
             c.slow = true;
-            this.view.changed();
+            this.emit("change");
         }, SLOW_MS);
         this.stir();
         this.send({type: "run", id, command: text});
-        this.view.changed();
+        this.emit("change");
         return c;
     }
 
@@ -235,7 +255,7 @@ export class Session {
         if (!c) return false;
         c.stopping = true;
         this.send({type: "stop"});
-        this.view.changed();
+        this.emit("change");
         return true;
     }
 
@@ -273,7 +293,7 @@ export class Session {
         if (!c.pager || !paging(c)) return;
         c.pager.state = "reading";
         this.send({type: "pager", id: c.id, action: "search", query});
-        this.view.changed();
+        this.emit("change");
     }
 
     /** @param {Update} u */
@@ -309,12 +329,12 @@ export class Session {
                 const c = this.find(u.id);
                 if (!c) return;
                 if (u.state === "found" || u.state === "notfound") {
-                    this.view.searched(c, u.state === "found");
+                    this.emit("searched", {command: c, found: u.state === "found"});
                     return;
                 }
                 const from = c.pager?.state ?? null;
                 c.pager = {state: u.state, lines: u.lines};
-                this.view.pagerChanged(c, from);
+                this.emit("pager", {command: c, from});
                 break;
             }
             case "screen":
@@ -342,7 +362,7 @@ export class Session {
                     this.find(u.id)?.output.append("stderr", `console: ${u.message}\n`);
                     this.finish(u.id, -1);
                 } else {
-                    this.view.note(u.message);
+                    this.emit("note", u.message);
                 }
                 return;
             default: {
@@ -351,7 +371,7 @@ export class Session {
                 return unreachable;
             }
         }
-        this.view.changed();
+        this.emit("change");
     }
 
     /**
@@ -369,7 +389,7 @@ export class Session {
         clearTimeout(this.slowTimer);
         this.slowTimer = 0;
         this.settle();
-        this.view.changed();
+        this.emit("change");
     }
 
     /**
@@ -379,9 +399,9 @@ export class Session {
     shellOutput() {
         let last = this.commands.at(-1);
         if (last?.id !== 0) {
-            last = new Command(0, "", this.view.newOutput(true), Date.now());
+            last = new Command(0, "", this.newOutput(true), Date.now());
             this.commands.push(last);
-            this.view.changed();
+            this.emit("change");
         }
         return last.output;
     }
@@ -417,7 +437,7 @@ export class Session {
         }
         if (waiting !== this.waiting) {
             this.waiting = waiting;
-            this.view.changed();
+            this.emit("change");
         }
     }
 }

@@ -88,6 +88,7 @@
 .tok-emphasis { font-style: italic; }
 
 html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; }
 /* Keep the hidden attribute working on elements that set display. */
 [hidden] { display: none !important; }
 body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
@@ -96,16 +97,18 @@ rag-console {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 
   & .cells { flex: 1; overflow-y: auto; }
-  & .status {
-    display: flex; justify-content: space-between;
-    padding: 2px 10px; border-top: 1px solid var(--border);
-    background: var(--bar); font-size: 12px;
-    & .notice { font-weight: 600; }
-    & .notice::after { content: " · "; font-weight: normal; }
-  }
+}
+
+rag-status {
+  display: flex; justify-content: space-between;
+  padding: 2px 10px; border-top: 1px solid var(--border);
+  background: var(--bar); font-size: 12px;
+  & .notice { font-weight: 600; }
+  & .notice::after { content: " · "; font-weight: normal; }
 }
 
 .cell {

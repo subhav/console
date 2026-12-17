@@ -29,20 +29,13 @@ function setup(t) {
     t.mock.timers.enable({apis: ["setTimeout", "Date"], now: 1000});
     const clock = t.mock.timers;
     const sent = [];
-    const view = {
-        changes: 0,
-        /** @type {any[]} */
-        pagers: [],
-        /** @type {any} */
-        answer: null,
-        notes: [],
-        newOutput: fakeOutput,
-        changed() { this.changes++; },
-        pagerChanged(command, from) { this.pagers.push({command, from}); },
-        searched(command, found) { this.answer = {command, found}; },
-        note(text) { this.notes.push(text); },
-    };
-    const s = new Session((r) => sent.push(r), view);
+    const s = new Session((r) => sent.push(r), fakeOutput);
+    /** What the session told. */
+    const view = {changes: 0, pagers: [], answer: null, notes: []};
+    s.on("change", () => view.changes++);
+    s.on("pager", (p) => view.pagers.push(p));
+    s.on("searched", (a) => { view.answer = a; });
+    s.on("note", (text) => view.notes.push(text));
     return {s, clock, sent, view};
 }
 

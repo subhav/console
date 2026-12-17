@@ -2,25 +2,22 @@
  * <rag-console>: the list of command cells plus the prompt.
  *
  * The shell session's state is in a Session (session.js), which renders
- * nothing; this element draws it. What's only the view's is in controllers:
- * the Scroller (scroller.js), the Selection (selection.js)
- * and the find bar (find-bar.js).
+ * nothing; this element draws its commands. What's only the view's is in
+ * controllers: the Scroller (scroller.js), the Selection (selection.js)
+ * and the find bar (find-bar.js). Feedback with nowhere else to show, like
+ * "Copied", goes out as a "note" event, for the status bar.
  */
 import {LitElement, html, nothing} from "lit";
-import {Connection} from "./connection.js";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, MAC} from "./keys.js";
 import {bindings} from "./keymap.js";
-import {Session, paging} from "./session.js";
+import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
-
-/** How long a note shows in the status bar. */
-const NOTICE_MS = 2000;
 
 /**
  * Whether the key comes with text selected: in a text field, or on the page.
@@ -45,34 +42,13 @@ const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidde
 const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
-    constructor() {
+    /** @param {import("./session.js").Session<OutputView>} session */
+    constructor(session) {
         super();
-        this.conn = new Connection();
-        /** @type {Session<OutputView>} */
-        const session = this.session = new Session((r) => this.conn.send(r), {
-            newOutput: (isShell) => new OutputView({
-                isShell,
-                rows: session.rows || 24,
-                onFold: () => this.requestUpdate(),
-                onRender: () => {
-                    this.scroller.follow();
-                    this.finder.outputChanged();
-                },
-            }),
-            changed: () => this.requestUpdate(),
-            pagerChanged: (c, from) => this.pagerChanged(c, from),
-            searched: (c, found) => this.finder.answered(c, found),
-            note: (message) => {
-                console.warn("server:", message);
-                this.note(message);
-            },
-        });
+        this.session = session;
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
-        /** A note in the status bar, like "Copied", until noticeTimer. */
-        this.notice = "";
-        this.noticeTimer = 0;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** The mode at the last update, to tell when it changes. */
@@ -90,15 +66,9 @@ export class ConsoleElement extends LitElement {
             history: () => (session.running ? [] : session.history),
             complete: (before) => session.complete(before),
         });
-
-        this.conn.addEventListener("open", () => {
-            session.setConnected(true);
-            this.scroller.sendSize();
-        });
-        this.conn.addEventListener("close", () => session.setConnected(false));
-        this.conn.addEventListener("update", (e) => {
-            session.apply(/** @type {CustomEvent<import("./protocol").Update>} */ (e).detail);
-        });
+        session.on("change", () => this.requestUpdate());
+        session.on("pager", ({command, from}) => this.pagerChanged(command, from));
+        session.on("searched", ({command, found}) => this.finder.answered(command, found));
     }
 
     // Render into light DOM so app.css applies directly.
@@ -110,7 +80,6 @@ export class ConsoleElement extends LitElement {
         super.connectedCallback();
         // Before anything else gets the key, wherever the focus is.
         window.addEventListener("keydown", this.globalKey, true);
-        this.conn.connect();
     }
 
     disconnectedCallback() {
@@ -120,6 +89,22 @@ export class ConsoleElement extends LitElement {
 
     firstUpdated() {
         this.prompt.focus();
+    }
+
+    /**
+     * The output of a new command, for the session.
+     * @param {boolean} isShell
+     */
+    newOutput(isShell) {
+        return new OutputView({
+            isShell,
+            rows: this.session.rows || 24,
+            onFold: () => this.requestUpdate(),
+            onRender: () => {
+                this.scroller.follow();
+                this.finder.outputChanged();
+            },
+        });
     }
 
     /** @param {Command} c */
@@ -211,18 +196,12 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Says something briefly in the status bar: feedback for an action
+     * Says something briefly, in the status bar: feedback for an action
      * with nothing else to show for it.
      * @param {string} text
      */
     note(text) {
-        this.notice = text;
-        clearTimeout(this.noticeTimer);
-        this.noticeTimer = setTimeout(() => {
-            this.notice = "";
-            this.requestUpdate();
-        }, NOTICE_MS);
-        this.requestUpdate();
+        this.dispatchEvent(new CustomEvent("note", {detail: text, bubbles: true}));
     }
 
     /**
@@ -306,11 +285,6 @@ export class ConsoleElement extends LitElement {
         this.requestUpdate();
     }
 
-    willUpdate() {
-        const dir = this.session.dir;
-        if (dir) document.title = `${dir.split("/").at(-1) || "/"} - Console`;
-    }
-
     updated() {
         const session = this.session;
         // Tick the running command's duration.
@@ -347,13 +321,6 @@ export class ConsoleElement extends LitElement {
                 ${this.renderPrompt()}
                 <div class="spacer" aria-hidden="true"></div>
                 <span class="measure" aria-hidden="true">0000000000</span>
-            </div>
-            <div class="status">
-                <span role="status">${this.notice ? html`<span class="notice">${this.notice}</span>` : nothing}${
-                    session.shellName || "…"}${this.renderJob()}${session.running && !session.mode.canonical
-                    ? html` · <span title="This program reads keys directly; it may need a terminal, which isn't supported yet.">raw input</span>`
-                    : nothing}</span>
-                <span>${session.connected ? `Connected · ${session.dir}` : "Disconnected"}</span>
             </div>`;
     }
 
@@ -428,15 +395,6 @@ export class ConsoleElement extends LitElement {
         else if (state === "closed") note = `Stopped reading after ${c.pager?.lines.toLocaleString()} lines`;
         else return nothing;
         return html`<div class="cell info"><span class="gutter"></span><div class="body">${note}</div></div>`;
-    }
-
-    /** What the status bar says is running: the foreground program, or the shell. */
-    renderJob() {
-        const job = this.session.running?.job;
-        if (!job) return nothing;
-        return job.pgid === 0
-            ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
-            : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`;
     }
 
     renderPrompt() {
