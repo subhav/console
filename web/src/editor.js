@@ -79,7 +79,9 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
                 EditorView.lineWrapping,
                 // No placeholder: the prompt says what it's for, and while a
                 // command runs, the input goes to it.
-                EditorView.contentAttributes.of({"aria-label": "Command line"}),
+                // Nor the browser's writing help (Edge's Compose, Chrome's
+                // suggestions): it's a command line.
+                EditorView.contentAttributes.of({"aria-label": "Command line", writingsuggestions: "false"}),
             ],
         }),
     });

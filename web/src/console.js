@@ -506,7 +506,7 @@ export class ConsoleElement extends LitElement {
             return html`
                 <div class="cell current raw">
                     <textarea class="raw-input" aria-label=${`Keys for ${name}`} rows="1"
-                        autocapitalize="off" autocomplete="off" spellcheck="false"
+                        autocapitalize="off" autocomplete="off" spellcheck="false" writingsuggestions="false"
                         @keydown=${this.rawKey} @input=${this.rawInput} @compositionend=${this.rawInput}></textarea>
                 </div>`;
         }
