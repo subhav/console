@@ -17,7 +17,7 @@ type Request struct {
 	Action  string  `json:"action,omitempty"` // pager: "more" | "search" | "close"
 	Lines   int     `json:"lines,omitempty"`
 	Query   string  `json:"query,omitempty"`
-	URI     string  `json:"uri,omitempty"`    // open: a file:// link from output
+	URI     string  `json:"uri,omitempty"`    // open: a file:// link from output, #line:col for a location
 	Window  *Bounds `json:"window,omitempty"` // window: an app window moved or resized
 }
 

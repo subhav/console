@@ -100,6 +100,7 @@ export class ConsoleElement extends LitElement {
         return new OutputView({
             isShell,
             rows: this.session.rows || 24,
+            dir: this.session.dir,
             onFold: () => this.requestUpdate(),
             onRender: () => {
                 this.scroller.follow();
@@ -278,8 +279,10 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * A click on a file link from output (OSC 8) asks the server to open the
-     * file, as a file manager would: the browser won't open file:// links.
+     * A click on a file link from output (OSC 8, or a location such as
+     * main.go:12 found in it) asks the server to open the file, as a file
+     * manager would, or in an editor at the line: the browser won't open
+     * file:// links.
      * @param {MouseEvent} e
      */
     clickLink(e) {
@@ -289,7 +292,7 @@ export class ConsoleElement extends LitElement {
         if (e.button > 1) return true;
         this.session.send({type: "open", uri: a.href});
         const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
-        this.note(`Opening ${name}…`);
+        this.note(`Opening ${name}${a.hash ? `:${a.hash.slice(1)}` : ""}…`);
         return true;
     }
 

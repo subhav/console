@@ -8,13 +8,20 @@
 //     a terminal's URL detection does. All of them apply.
 //
 // Both give marks, ranges of the line's text, which annotate() applies to the
-// line's styled spans. A program's own links (OSC 8) win over any found.
+// line's styled spans. A program's own links (OSC 8) win over any found, and
+// the first link found for a range wins over later ones.
+//
+// Every line is looked at, so each recognizer has a guard, which says
+// cheaply which lines it could find something in: the characters such a
+// line starts with, or text it must contain. Lines are dispatched by their
+// first character, so a recognizer costs nothing on lines it can't match.
 //
 // Line recognizers so far: Go's log records, from the log package and from
 // log/slog's text and JSON handlers; and the lines many tools start with a
 // level, such as git's "hint:" or a compiler's "main.c:3:5: warning:".
 // Neither is an error, on stderr or not, unless its level says so, and a
-// record's timestamp and source are less to read than its message.
+// record's timestamp and source are less to read than its message. Range
+// recognizers: URLs, and file locations (path:line:col).
 
 /**
  * @typedef {import("./ansi.js").Line} Line
@@ -26,33 +33,96 @@
  *   a link, or both
  * @typedef {{kind: "log", level: Level | null, marks: Mark[]}} Kind
  * @typedef {{kind: "log" | null, level: Level | null, marks: Mark[]}} Found
+ * @typedef {{starts: string} | {contains: string}} Guard the characters a
+ *   line it can recognize starts with, or text the line contains
+ * @typedef {{dir?: string}} Context where the output came from: dir, the
+ *   directory its relative paths are in
+ * @typedef {{guard: Guard, find: (text: string) => Kind | null}} LineRecognizer
+ * @typedef {{guard: {contains: string}, find: (text: string, context: Context) => Mark[]}} RangeRecognizer
  */
 
-/** @type {((text: string) => Kind | null)[]} */
-const LINE_RECOGNIZERS = [goLog, slogText, slogJSON, levelled];
+const DIGITS = "0123456789";
+/** The first letters of the level words, either case. */
+const LEVEL_STARTS = "efwhnidEFWHNID";
+
+/** @type {LineRecognizer[]} In order: the first to find something wins. */
+export const LINE_RECOGNIZERS = [
+    {guard: {starts: DIGITS}, find: goLog},
+    {guard: {starts: "tl"}, find: slogText},
+    {guard: {starts: "{"}, find: slogJSON},
+    {guard: {starts: LEVEL_STARTS}, find: levelled},
+    // A compiler's diagnostic starts with the file it's about.
+    {guard: {contains: ": "}, find: located},
+];
+
+/** @type {RangeRecognizer[]} */
+export const RANGE_RECOGNIZERS = [
+    {guard: {contains: "://"}, find: urls},
+    {guard: {contains: ":"}, find: locations},
+];
 
 /** Longer lines aren't log records or diagnostics, or not worth the look. */
 const MAX_RECOGNIZED = 4096;
 
-/** @type {((text: string) => Mark[])[]} */
-const RANGE_RECOGNIZERS = [urls];
+/**
+ * Line recognizers by the first character of the lines they could match,
+ * in order; and those for a line that starts with any other.
+ * @type {Map<string, LineRecognizer[]>}
+ */
+const BY_START = new Map();
+/** @type {LineRecognizer[]} */
+const ANY_START = LINE_RECOGNIZERS.filter((r) => "contains" in r.guard);
+for (const r of LINE_RECOGNIZERS) {
+    if (!("starts" in r.guard)) continue;
+    for (const ch of r.guard.starts) BY_START.set(ch, []);
+}
+for (const [ch, list] of BY_START) {
+    for (const r of LINE_RECOGNIZERS) if ("contains" in r.guard || r.guard.starts.includes(ch)) list.push(r);
+}
 
 /**
  * @param {string} text a line, without its newline
+ * @param {Context} [context]
  * @returns {Found}
  */
-export function recognize(text) {
+export function recognize(text, context = {}) {
     /** @type {Found} */
     let found = {kind: null, level: null, marks: []};
-    for (const r of text.length <= MAX_RECOGNIZED ? LINE_RECOGNIZERS : []) {
-        const kind = r(text);
-        if (kind) {
-            found = {...kind, marks: [...kind.marks]};
-            break;
+    if (text.length <= MAX_RECOGNIZED) {
+        for (const r of BY_START.get(text[0]) ?? ANY_START) {
+            if ("contains" in r.guard && !text.includes(r.guard.contains)) continue;
+            const kind = r.find(text);
+            if (kind) {
+                found = {...kind, marks: [...kind.marks]};
+                break;
+            }
         }
     }
-    for (const r of RANGE_RECOGNIZERS) found.marks.push(...r(text));
+    /** @type {Mark[]} in order, none overlapping */
+    let links = [];
+    for (const r of RANGE_RECOGNIZERS) {
+        if (!text.includes(r.guard.contains)) continue;
+        const more = r.find(text, context).filter((m) => !overlaps(links, m));
+        if (more.length) links = [...links, ...more].sort((a, b) => a.start - b.start);
+    }
+    found.marks.push(...links);
     return found;
+}
+
+/**
+ * Whether a mark overlaps any of marks, which are in order and don't overlap.
+ * @param {Mark[]} marks
+ * @param {Mark} m
+ */
+function overlaps(marks, m) {
+    // The first that ends after m starts.
+    let [lo, hi] = [0, marks.length];
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (marks[mid].end <= m.start) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < marks.length && marks[lo].start < m.end;
 }
 
 /**
@@ -136,7 +206,6 @@ const LOG_HEADER =
  * @returns {Kind | null}
  */
 function goLog(text) {
-    if (!/^\d/.test(text)) return null;
     const m = LOG_HEADER.exec(text);
     if (!m?.indices?.groups) return null;
     const g = m.indices.groups;
@@ -197,7 +266,6 @@ const SLOG_TEXT = /^(?:time=\S+ )?level=(\S+) /;
  * @returns {Kind | null}
  */
 function slogText(text) {
-    if (!(text.startsWith("time=") || text.startsWith("level="))) return null;
     const m = SLOG_TEXT.exec(text);
     const lvl = m && level(m[1]);
     if (!lvl) return null;
@@ -220,7 +288,7 @@ function slogText(text) {
  * @returns {Kind | null}
  */
 function slogJSON(text) {
-    if (!text.startsWith("{") || !text.includes('"level"')) return null;
+    if (!text.includes('"level"')) return null;
     let rec;
     try {
         rec = JSON.parse(text);
@@ -234,12 +302,13 @@ function slogJSON(text) {
 
 // A level word and a colon, at the start of a line, as git, cargo, gcc and
 // many others write a diagnostic: "error: …", "warning[E0001]: …",
-// "error TS2322: …" (tsc). A compiler puts the file it's about first:
-// "main.c:3:5: error: …", "a.ts(3,5): error TS2322: …". npm writes
-// "npm WARN …" and "npm ERR! …".
-const LEVELLED =
-    /^(?:(?<source>[^\s:()]+(?::\d+(?::\d+)?:|\(\d+,\d+\):)) )?(?<level>error|fatal|warning|warn|hint|note|info|debug)(?:\[[\w-]+\]| [A-Z]+\d+)?: /di;
+// "error TS2322: …" (tsc). npm writes "npm WARN …" and "npm ERR! …".
+const LEVEL = "(?<level>error|fatal|warning|warn|hint|note|info|debug)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
+const LEVELLED = new RegExp(`^${LEVEL}`, "di");
 const NPM = /^npm (?<level>ERR!|WARN|notice) /d;
+// A compiler puts the file it's about first: "main.c:3:5: error: …",
+// "a.ts(3,5): error TS2322: …".
+const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?:|\\(\\d+,\\d+\\):)) ${LEVEL}`, "di");
 
 /** @type {Record<string, Level>} */
 const WORDS = {error: "error", fatal: "error", "err!": "error", warning: "warn", warn: "warn", hint: "info", note: "info", info: "info", notice: "info", debug: "debug"};
@@ -249,7 +318,22 @@ const WORDS = {error: "error", fatal: "error", "err!": "error", warning: "warn",
  * @returns {Kind | null}
  */
 function levelled(text) {
-    const m = LEVELLED.exec(text) ?? NPM.exec(text);
+    return diagnostic(LEVELLED.exec(text) ?? NPM.exec(text));
+}
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function located(text) {
+    return diagnostic(LOCATED.exec(text));
+}
+
+/**
+ * @param {RegExpExecArray | null} m
+ * @returns {Kind | null}
+ */
+function diagnostic(m) {
     const g = m?.indices?.groups;
     if (!m?.groups || !g) return null;
     /** @type {Mark[]} */
@@ -272,7 +356,6 @@ const URL_TEXT = /\b(?:https?|ftp|file):\/\/[^\s<>"'`]+/g;
  * @returns {Mark[]}
  */
 function urls(text) {
-    if (!text.includes("://")) return [];
     /** @type {Mark[]} */
     const marks = [];
     for (const m of text.matchAll(URL_TEXT)) {
@@ -295,4 +378,59 @@ function trimURL(url) {
         else if (open && url.split(open).length <= url.split(last).length - 1) url = url.slice(0, -1);
         else return url;
     }
+}
+
+// A file location, as compilers, linters, grep -n, test runners and stack
+// traces write one: path:line or path:line:col. To tell it from a time
+// (10:30:00) or a port (localhost:8080), the path has a slash in it or ends
+// in an extension. It doesn't start in the middle of a word, path or URL.
+//
+// Found from each ":line" back to the path's start, so the cost is one look
+// at each colon followed by a digit, not a regex tried at every position.
+const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)/g;
+const PATH_CHAR = /[\w.@+\/-]/;
+const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9})$/;
+
+/**
+ * File locations in a line's text, as links to the file at that line: a
+ * file:// URI whose fragment is the line and column ("#12" or "#12:5").
+ * @param {string} text
+ * @param {Context} context
+ * @returns {Mark[]}
+ */
+function locations(text, context) {
+    /** @type {Mark[]} */
+    const marks = [];
+    let after = 0; // the end of the last one found
+    for (const m of text.matchAll(LINE_NUMBER)) {
+        let start = m.index;
+        while (start > after && PATH_CHAR.test(text[start - 1])) start--;
+        if (start === m.index || text[start - 1] === ":" || !PATH.test(text.slice(start, m.index))) continue;
+        const path = absolute(text.slice(start, m.index), context.dir);
+        if (!path) continue;
+        const uri = `file://${path.split("/").map(encodeURIComponent).join("/")}#${m[1]}${m[2] ? `:${m[2]}` : ""}`;
+        after = m.index + m[0].length;
+        marks.push({start, end: after, link: uri});
+    }
+    return marks;
+}
+
+/**
+ * A path made absolute from dir, without "." and ".." in it; or null if
+ * it's relative and there's no dir.
+ * @param {string} path
+ * @param {string} [dir]
+ */
+function absolute(path, dir) {
+    if (!path.startsWith("/")) {
+        if (!dir) return null;
+        path = `${dir}/${path}`;
+    }
+    /** @type {string[]} */
+    const parts = [];
+    for (const p of path.split("/")) {
+        if (p === "..") parts.pop();
+        else if (p && p !== ".") parts.push(p);
+    }
+    return `/${parts.join("/")}`;
 }

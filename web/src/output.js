@@ -27,9 +27,10 @@ const MAX_UNFLUSHED = 5000;
 /**
  * @param {Line} line
  * @param {Node} parent
+ * @param {import("./recognize.js").Context} context
  */
-function appendLine(line, parent) {
-    const found = recognize(line.map((s) => s.text).join(""));
+function appendLine(line, parent, context) {
+    const found = recognize(line.map((s) => s.text).join(""), context);
     if (found.kind) {
         // The line in an element of its own, to style as what it is.
         const el = document.createElement("span");
@@ -91,9 +92,11 @@ class Chunk {
      * @param {boolean} isShell output of the shell itself, not a command
      * @param {number} rows
      * @param {() => void} onFold called when the user folds or unfolds it
+     * @param {import("./recognize.js").Context} context
      */
-    constructor(stream, isShell, rows, onFold) {
+    constructor(stream, isShell, rows, onFold, context) {
         this.stream = stream;
+        this.context = context;
         // Paged output comes through a pipe, not the terminal, so nothing
         // goes back to change a finished line.
         this.renderer = new Renderer(stream === "pager" ? 1 : rows);
@@ -204,7 +207,7 @@ class Chunk {
         if (this.lead && !this.lead.parentElement?.classList.contains("block")) this.live.appendChild(this.lead);
         live.forEach((line, k) => {
             if (k) this.live.appendChild(document.createTextNode("\n"));
-            appendLine(line, this.live);
+            appendLine(line, this.live, this.context);
         });
         // A chunk whose only line is the prompt has nothing to show here.
         const shown = this.headLines + this.tailLines + this.omitted + live.length;
@@ -229,7 +232,7 @@ class Chunk {
             this.blockLines = 0;
         }
         if (this.lead && this.headLines === 0 && this.blockLines === 0) this.block.appendChild(this.lead);
-        appendLine(line, this.block);
+        appendLine(line, this.block, this.context);
         // Each final line ends in a newline, so empty lines keep their height.
         this.block.appendChild(document.createTextNode("\n"));
         this.blockLines++;
@@ -278,9 +281,11 @@ export class OutputView {
      * @param {number} [opts.rows] terminal height: how many lines programs can redraw
      * @param {() => void} [opts.onRender] called after the DOM changes
      * @param {() => void} [opts.onFold] called when the user folds or unfolds a chunk
+     * @param {string} [opts.dir] the directory it ran in, for relative paths in it
      */
-    constructor({isShell = false, rows = 24, onRender = () => {}, onFold = () => {}} = {}) {
+    constructor({isShell = false, rows = 24, onRender = () => {}, onFold = () => {}, dir = ""} = {}) {
         this.isShell = isShell;
+        this.context = {dir};
         this.rows = rows;
         this.onRender = onRender;
         this.onFold = onFold;
@@ -369,7 +374,7 @@ export class OutputView {
                 this.dirty.add(chunk);
             }
             const lead = stream === "stdin" ? this.give() : null;
-            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold());
+            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context);
             chunk.inline = this.inline;
             chunk.lead = lead;
             this.chunks.push(chunk);
@@ -398,7 +403,7 @@ export class OutputView {
         if (!last.prompt) return null;
         const el = document.createElement("span");
         el.className = `lead ${last.stream}`;
-        appendLine(last.prompt, el);
+        appendLine(last.prompt, el, this.context);
         return el;
     }
 
@@ -423,7 +428,7 @@ export class OutputView {
         this.dirty.clear();
         const prompt = this.chunks.at(-1)?.prompt;
         this.promptEl.replaceChildren();
-        if (prompt) appendLine(prompt, this.promptEl);
+        if (prompt) appendLine(prompt, this.promptEl, this.context);
         this.onRender();
     }
 }

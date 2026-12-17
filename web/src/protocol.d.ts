@@ -56,8 +56,10 @@ export type Request =
    */
   | {type: "pager"; id: number; action: "search"; query: string}
   /**
-   * Open a file:// link from output with the desktop's default application.
-   * Answered only by an "error" if it can't be.
+   * Open a file:// link from output with the desktop's default application;
+   * or, with a line in its fragment ("#12" or "#12:5"), as a file location
+   * found in output has, in an editor at that line if there's one that can
+   * go to a line. Answered only by an "error" if it can't be.
    */
   | {type: "open"; uri: string}
   /**

@@ -1,7 +1,7 @@
 // Output rendering: links, folding, the appearance.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync} from "node:fs";
+import {chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {startServer, open, skip} from "./harness.js";
@@ -13,7 +13,7 @@ test("output", {skip}, async (t) => {
     const opened = join(bin, "opened");
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$@" >> '${opened}'\n`);
     chmodSync(join(bin, "xdg-open"), 0o755);
-    const {url, dir} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}});
+    const {url, dir} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`, VISUAL: "", EDITOR: ""}});
     const c = await open(url);
 
     await t.test("web links open in a new tab; unsafe ones don't link", async () => {
@@ -44,6 +44,18 @@ test("output", {skip}, async (t) => {
         await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.includes("program"));
         for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "a b.txt")}\n`);
+    });
+
+    await t.test("file locations in output link to the file", async () => {
+        rmSync(opened, {force: true});
+        await c.run("touch notes.txt && echo 'notes.txt:3:1: note: here'");
+        const link = c.page.locator(".command").last().locator("a.link.file");
+        assert.equal(await link.innerText(), "notes.txt:3:1");
+        await link.click();
+        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.startsWith("Opening notes.txt:3:1"));
+        // No editor here, so it opens as any file does.
+        for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
+        assert.equal(readFileSync(opened, "utf8"), `${join(dir, "notes.txt")}\n`);
     });
 
     await t.test("long output folds, and single lines don't", async () => {

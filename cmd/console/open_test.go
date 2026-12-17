@@ -87,3 +87,77 @@ func TestWindowsOpener(t *testing.T) {
 		t.Errorf("explorer.exe got %q, want %q", got, want)
 	}
 }
+
+// A location opens in an editor at its line, if there's one that can go to
+// a line; else as any file does.
+func TestOpenAtLine(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.go")
+	script := filepath.Join(dir, "run.sh")
+	for _, p := range []string{src, script} {
+		if err := os.WriteFile(p, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(dir, "log")
+	fake := filepath.Join(dir, "editor")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var found []string // what's installed
+	lookPath = func(name string) (string, error) {
+		if slices.Contains(found, name) {
+			return fake, nil
+		}
+		return "", exec.ErrNotFound
+	}
+	defer func() { lookPath = exec.LookPath }()
+	var opened []string
+	opener = func(path string) *exec.Cmd {
+		opened = append(opened, path)
+		return exec.Command("true")
+	}
+	edited := func() string {
+		b, _ := os.ReadFile(log)
+		os.Remove(log)
+		return strings.TrimSpace(string(b))
+	}
+
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "vim")
+	found = []string{"vim", "code"}
+	if err := openFile("file://" + src + "#12:5"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := edited(), "--goto "+src+":12:5"; got != want {
+		t.Errorf("code got %q, want %q", got, want)
+	}
+
+	// A script is a file to an editor, not a program.
+	t.Setenv("VISUAL", "subl -n")
+	found = []string{"subl"}
+	if err := openFile("file://" + script + "#3"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := edited(), "-n "+script+":3"; got != want {
+		t.Errorf("subl got %q, want %q", got, want)
+	}
+
+	// No editor that goes to a line: opened as a file, but not a program.
+	found = nil
+	if err := openFile("file://" + src + "#bad"); err == nil {
+		t.Error("an executable opened without an editor")
+	}
+	if err := os.Chmod(src, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := openFile("file://" + src + "#12"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(opened, []string{src}) || edited() != "" {
+		t.Errorf("opened %q", opened)
+	}
+	if err := openFile("file://" + dir + "/gone.go#1"); err == nil || !strings.Contains(err.Error(), "there's no") {
+		t.Errorf("a missing file: %v", err)
+	}
+}

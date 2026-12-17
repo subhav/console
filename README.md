@@ -46,6 +46,16 @@ the shortcut a target that opens no console window, such as:
 conhost.exe --headless wsl.exe --cd ~ -- ~/.local/bin/console -app
 ```
 
+## Links in output
+
+URLs in output are links, as a program's own (OSC 8) are. So are file
+locations, such as `main.go:12:5` from a compiler, `grep -n` or a stack
+trace: clicking one opens the file at that line in `$VISUAL` or `$EDITOR`,
+if it's an editor with a window of its own that can go to a line (VS Code
+and its forks, Sublime Text, Zed, gedit, Kate), or else in VS Code if
+`code` is installed. Otherwise the file opens as any file link does, with
+the desktop's default application.
+
 ## Layout
 
 - `cmd/console`: the server. One shell session per connection, the WebSocket

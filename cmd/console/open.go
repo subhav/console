@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -46,9 +47,12 @@ func isWSL() bool {
 // show: app bundles and launchers.
 var runnable = map[string]bool{".app": true, ".command": true, ".desktop": true, ".terminal": true, ".tool": true, ".workflow": true}
 
-// openFile opens a file:// hyperlink from a program's output (OSC 8). The
-// program chose where the link points and the user sees only its text, so
-// it opens files and folders on this machine, never programs.
+// openFile opens a file:// link from a program's output: one it made
+// (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
+// is the line and column ("#12:5"). The program chose where the link points
+// and the user may see only its text, so it opens files and folders on this
+// machine, never programs: a location in an editor at its line, if there's
+// one that can go to a line, and anything else as a file manager would.
 func openFile(uri string) error {
 	path, err := localPath(uri)
 	if err != nil {
@@ -56,12 +60,21 @@ func openFile(uri string) error {
 	}
 	info, err := os.Stat(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("there's no %s", path)
+		}
 		return err
 	}
-	if runnable[strings.ToLower(filepath.Ext(path))] || info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-		return fmt.Errorf("not opening %s: it's a program", filepath.Base(path))
+	var cmd *exec.Cmd
+	if line, col, ok := lineOf(uri); ok && info.Mode().IsRegular() {
+		cmd = editorAt(path, line, col)
 	}
-	cmd := opener(path)
+	if cmd == nil {
+		if runnable[strings.ToLower(filepath.Ext(path))] || info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return fmt.Errorf("not opening %s: it's a program", filepath.Base(path))
+		}
+		cmd = opener(path)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	// Its own session, so ^C to the server doesn't reach the application.
@@ -94,3 +107,58 @@ func isThisHost(host string) bool {
 	name, err := os.Hostname()
 	return err == nil && strings.EqualFold(host, name)
 }
+
+// lineOf is the line and column (0 if none) a link's fragment names.
+func lineOf(uri string) (line, col int, ok bool) {
+	u, err := url.Parse(uri)
+	if err != nil || u.Fragment == "" {
+		return 0, 0, false
+	}
+	l, c, _ := strings.Cut(u.Fragment, ":")
+	line, err = strconv.Atoi(l)
+	if err != nil || line < 1 {
+		return 0, 0, false
+	}
+	if c != "" {
+		if col, err = strconv.Atoi(c); err != nil || col < 1 {
+			col = 0
+		}
+	}
+	return line, col, true
+}
+
+// editorAt is the command that opens path at a line in an editor that
+// runs in its own window: $VISUAL's or $EDITOR's, if it's one known to go
+// to a line, or else VS Code if it's installed. A terminal's editor, such
+// as vim, would need a terminal of its own. Nil if there's none.
+func editorAt(path string, line, col int) *exec.Cmd {
+	at := fmt.Sprintf("%s:%d", path, line)
+	if col > 0 {
+		at += fmt.Sprintf(":%d", col)
+	}
+	candidates := []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "code"}
+	for _, c := range candidates {
+		args := strings.Fields(c)
+		if len(args) == 0 {
+			continue
+		}
+		bin, err := lookPath(args[0])
+		if err != nil {
+			continue
+		}
+		switch strings.TrimSuffix(filepath.Base(args[0]), ".exe") {
+		case "code", "code-insiders", "codium", "cursor", "windsurf":
+			return exec.Command(bin, append(args[1:], "--goto", at)...)
+		case "subl", "zed":
+			return exec.Command(bin, append(args[1:], at)...)
+		case "gedit", "gnome-text-editor":
+			return exec.Command(bin, append(args[1:], fmt.Sprintf("+%d", line), path)...)
+		case "kate":
+			return exec.Command(bin, append(args[1:], "--line", strconv.Itoa(line), path)...)
+		}
+	}
+	return nil
+}
+
+// lookPath finds a program, as exec.LookPath does; tests replace it.
+var lookPath = exec.LookPath

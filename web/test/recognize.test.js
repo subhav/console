@@ -75,10 +75,11 @@ test("not a log record", () => {
 /**
  * The first line of s, as rendered, with what's recognized in it.
  * @param {string} s
+ * @param {string} [dir]
  */
-function annotated(s) {
+function annotated(s, dir = "") {
     const line = renderANSI(s)[0];
-    return annotate(line, recognize(line.map((sp) => sp.text).join("")).marks);
+    return annotate(line, recognize(line.map((sp) => sp.text).join(""), {dir}).marks);
 }
 
 test("URLs in plain text become links", () => {
@@ -103,4 +104,25 @@ test("a line's parts and links together", () => {
     const pieces = annotated("2026/12/17 19:20:01 main.go:82: Open http://x.org/a").map((p) => [p.span.text, p.parts.join(","), p.span.style.link ?? null]);
     assert.deepEqual(pieces, [
         ["2026/12/17 19:20:01", "time", null], [" ", "", null], ["main.go:82", "source", null], [": Open ", "", null], ["http://x.org/a", "", "http://x.org/a"]]);
+});
+
+test("file locations link to the file at the line", () => {
+    /** @param {string} s @param {string} [dir] */
+    const links = (s, dir = "/home/u/proj") => recognize(s, {dir}).marks.filter((m) => m.link).map((m) => [s.slice(m.start, m.end), m.link]);
+    assert.deepEqual(links("./main.go:12:5: undefined: x"), [["./main.go:12:5", "file:///home/u/proj/main.go#12:5"]]);
+    assert.deepEqual(links("src/a b.js:3:const x"), [["b.js:3", "file:///home/u/proj/b.js#3"]]);
+    assert.deepEqual(links("\t/usr/lib/go/src/runtime/panic.go:770 +0x132"), [["/usr/lib/go/src/runtime/panic.go:770", "file:///usr/lib/go/src/runtime/panic.go#770"]]);
+    assert.deepEqual(links("    at Object.<anonymous> (../app/index.js:12:5)"), [["../app/index.js:12:5", "file:///home/u/app/index.js#12:5"]]);
+    assert.deepEqual(links("src/a.ts(3,5): error TS2322"), []);
+    assert.deepEqual(links("my dir/a.txt:1"), [["dir/a.txt:1", "file:///home/u/proj/dir/a.txt#1"]]);
+    // Not files: times, ports, versions, URLs (which are links of their own).
+    assert.deepEqual(links("at 10:30:00, localhost:8080 and 127.0.0.1:22, v1.2:3"), []);
+    assert.deepEqual(links("see http://x.org/a.js:12 now"), [["http://x.org/a.js:12", "http://x.org/a.js:12"]]);
+    // Relative paths need a directory to be in.
+    assert.deepEqual(links("main.go:1", ""), []);
+});
+
+test("a log record's source is a link too", () => {
+    const pieces = annotated("main.c:3:5: warning: unused x", "/src").map((p) => [p.span.text, p.parts.join(","), p.span.style.link ?? null]);
+    assert.deepEqual(pieces.slice(0, 2), [["main.c:3:5", "source", "file:///src/main.c#3:5"], [": ", "", null]]);
 });
