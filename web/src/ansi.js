@@ -343,17 +343,20 @@ export function renderANSI(text) {
 const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "ftp:"]);
 
 /**
- * Where a hyperlink may go, or null if it's not somewhere a click should
- * open: a file:// link, say, which a web page can't open.
+ * What a click on a hyperlink should do: open a web page, ask the server to
+ * open a file (a page can't open file:// itself), or nothing.
  * @param {string} uri
+ * @returns {{kind: "web" | "file", href: string} | null}
  */
-export function linkHref(uri) {
+export function linkTarget(uri) {
     try {
         const url = new URL(uri);
-        return SAFE_SCHEMES.has(url.protocol) ? url.href : null;
+        if (SAFE_SCHEMES.has(url.protocol)) return {kind: "web", href: url.href};
+        if (url.protocol === "file:") return {kind: "file", href: url.href};
     } catch {
-        return null;
+        // not a URL
     }
+    return null;
 }
 
 /**

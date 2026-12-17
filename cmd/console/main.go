@@ -216,6 +216,13 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			default:
 				send(Update{Type: "error", Message: "unknown pager action " + strconv.Quote(req.Action)})
 			}
+		case "open":
+			// In the background: the application may take a while to start.
+			go func() {
+				if err := openFile(req.URI); err != nil {
+					send(Update{Type: "error", Message: err.Error()})
+				}
+			}()
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})

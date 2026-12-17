@@ -1,7 +1,7 @@
 // Run with: node --test   (no build step here either)
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Renderer, renderANSI, styleToCSS, linkHref} from "../src/ansi.js";
+import {Renderer, renderANSI, styleToCSS, linkTarget} from "../src/ansi.js";
 
 /** @param {import("../src/ansi.js").Line[]} lines */
 const join = (lines) => lines.map((l) => l.map((sp) => sp.text).join("")).join("\n");
@@ -113,9 +113,9 @@ test("a hyperlink split across writes", () => {
 });
 
 test("only safe links open", () => {
-    assert.equal(linkHref("https://example.com/x"), "https://example.com/x");
-    assert.equal(linkHref("mailto:a@b.test"), "mailto:a@b.test");
-    assert.equal(linkHref("javascript:alert(1)"), null);
-    assert.equal(linkHref("file:///etc/passwd"), null);
-    assert.equal(linkHref("not a url"), null);
+    assert.deepEqual(linkTarget("https://example.com/x"), {kind: "web", href: "https://example.com/x"});
+    assert.deepEqual(linkTarget("mailto:a@b.test"), {kind: "web", href: "mailto:a@b.test"});
+    assert.deepEqual(linkTarget("file://host/a%20b.txt"), {kind: "file", href: "file://host/a%20b.txt"});
+    assert.equal(linkTarget("javascript:alert(1)"), null);
+    assert.equal(linkTarget("not a url"), null);
 });

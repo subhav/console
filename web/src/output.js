@@ -13,7 +13,7 @@
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
  */
-import {Renderer, styleToCSS, linkHref} from "./ansi.js";
+import {Renderer, styleToCSS, linkTarget} from "./ansi.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
@@ -32,16 +32,18 @@ function appendLine(line, parent) {
         const css = styleToCSS(span.style);
         const link = span.style.link;
         if (link) {
-            // A link opens in a new tab. One a click can't open (file://)
-            // still shows where it goes.
-            const href = linkHref(link);
-            const el = document.createElement(href ? "a" : "span");
-            el.className = href ? "link" : "link dead";
-            if (href) {
+            // A web link opens in a new tab; a file link, through the server
+            // (see Console.clickLink). Any other still shows where it goes.
+            const target = linkTarget(link);
+            const el = document.createElement(target ? "a" : "span");
+            el.className = target ? `link ${target.kind}` : "link dead";
+            if (target) {
                 const a = /** @type {HTMLAnchorElement} */ (el);
-                a.href = href;
-                a.target = "_blank";
-                a.rel = "noopener noreferrer";
+                a.href = target.href;
+                if (target.kind === "web") {
+                    a.target = "_blank";
+                    a.rel = "noopener noreferrer";
+                }
             }
             el.title = link;
             el.style.cssText = css;

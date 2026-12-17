@@ -7,7 +7,7 @@ import "github.com/raggedy/console/internal/bash"
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "pager"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "pager" | "open"
 	ID      int    `json:"id,omitempty"`
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
@@ -16,6 +16,7 @@ type Request struct {
 	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"
 	Lines   int    `json:"lines,omitempty"`
 	Query   string `json:"query,omitempty"`
+	URI     string `json:"uri,omitempty"` // open: a file:// link from output
 }
 
 // Update is a server → client message. Type selects which fields are used.

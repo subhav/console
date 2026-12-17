@@ -38,7 +38,12 @@ export type Request =
    * Read on until a line contains query (ignoring case unless it has a
    * capital), then a screen more: answered by "found" or "notfound".
    */
-  | {type: "pager"; id: number; action: "search"; query: string};
+  | {type: "pager"; id: number; action: "search"; query: string}
+  /**
+   * Open a file:// link from output with the desktop's default application.
+   * Answered only by an "error" if it can't be.
+   */
+  | {type: "open"; uri: string};
 
 /** Server → client */
 export type Update =

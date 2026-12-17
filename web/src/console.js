@@ -526,10 +526,27 @@ export class ConsoleElement extends LitElement {
      */
     clickCells(e) {
         const target = /** @type {HTMLElement} */ (e.target);
+        if (this.clickLink(e)) return;
         if (!target.matches(".cells, .spacer") || !window.getSelection()?.isCollapsed) return;
         const secret = /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"));
         if (secret) secret.focus();
         else this.prompt.focus();
+    }
+
+    /**
+     * A click on a file link from output (OSC 8) asks the server to open the
+     * file, as a file manager would: the browser won't open file:// links.
+     * @param {MouseEvent} e
+     */
+    clickLink(e) {
+        const a = /** @type {HTMLElement} */ (e.target).closest("a.link.file");
+        if (!(a instanceof HTMLAnchorElement)) return false;
+        e.preventDefault();
+        if (e.button > 1) return true;
+        this.conn.send({type: "open", uri: a.href});
+        const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
+        this.note(`Opening ${name}…`);
+        return true;
     }
 
     disconnectedCallback() {
@@ -837,6 +854,7 @@ export class ConsoleElement extends LitElement {
                     this.finish(u.id, -1);
                 } else {
                     console.warn("server:", u.message);
+                    this.note(u.message);
                 }
                 return;
             default:
@@ -1171,7 +1189,7 @@ export class ConsoleElement extends LitElement {
     render() {
         return html`
             ${this.renderFind()}
-            <div class="cells" @click=${this.clickCells}>
+            <div class="cells" @click=${this.clickCells} @auxclick=${this.clickLink}>
                 <div class="commands" role="tree" aria-label="Commands"
                     @keydown=${this.commandKey} @focusout=${this.commandBlur}>
                     ${this.commands.map((c) => this.renderCommand(c))}

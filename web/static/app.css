@@ -186,3 +186,4 @@ rag-console .cells { position: relative; }
 .cell .link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .cell a.link:hover { text-decoration-color: currentColor; }
 .cell .link.dead { text-decoration: none; cursor: help; }
+.cell a.link.file { cursor: pointer; }
