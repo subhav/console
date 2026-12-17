@@ -93,6 +93,12 @@ test("input to running commands", {skip}, async (t) => {
         await c.page.keyboard.type("6*7");
         await c.press("Enter");
         for (let i = 0; i < 50 && !(await c.lastOutput()).includes("42"); i++) await c.page.waitForTimeout(50);
+        // Up is bc's history, not the shell's.
+        const editor = () => c.doc();
+        await c.press("ArrowUp");
+        assert.equal(await editor(), "6*7");
+        await c.press("ArrowDown");
+        assert.equal(await editor(), "");
         await c.page.keyboard.type("quit");
         await c.press("Enter");
         await c.idle();

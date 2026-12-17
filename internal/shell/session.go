@@ -400,6 +400,24 @@ func (s *Session) History() error {
 	return err
 }
 
+// ProgramHistory asks for the history of the program command in runs in
+// its terminal's foreground (see programHistory), answered by a History
+// event with its id.
+func (s *Session) ProgramHistory(in int) error {
+	s.mu.Lock()
+	running := s.running
+	s.mu.Unlock()
+	if in == 0 || in != running {
+		return ErrNotRunning
+	}
+	var entries []string
+	if pgid, _ := s.foreground(); pgid != 0 {
+		entries = programHistory(pgid)
+	}
+	s.emit(Event{Kind: History, ID: in, Entries: entries})
+	return nil
+}
+
 // Complete asks for completions of the last word of before, a line up to
 // the cursor, answered by a Completions event with the same id. With in 0,
 // before is a command line, for the shell, which can't answer while a command
@@ -545,6 +563,15 @@ func (s *Session) Input(id int, data string) error {
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
+		}
+		// Lines read by a program, as its history; not what's typed
+		// unseen, like passwords.
+		if end := strings.LastIndexByte(data, '\n'); end >= 0 && tio.Lflag&unix.ICANON != 0 && tio.Lflag&unix.ECHO != 0 {
+			if pgid, _ := s.foreground(); pgid != 0 {
+				for _, line := range strings.Split(data[:end], "\n") {
+					remember(pgid, line)
+				}
+			}
 		}
 		data = mapInput(data, tio)
 	}

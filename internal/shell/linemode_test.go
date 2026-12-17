@@ -3,6 +3,7 @@ package shell
 import (
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +158,11 @@ func TestLinesToReadline(t *testing.T) {
 	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
 	h.s.Input(1, "1+2\n")
 	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.text(1), "3") })
+	// Lines it's given are its history.
+	h.s.ProgramHistory(1)
+	if e := h.until(func(e Event) bool { return e.Kind == History }); !slices.Contains(e.Entries, "1+2") {
+		t.Errorf("history %q", e.Entries)
+	}
 	h.s.Input(1, "2*21\nquit\n")
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 	if got := h.out[1]["stdin"]; got != "1+2\r\n2*21\r\nquit\r\n" {

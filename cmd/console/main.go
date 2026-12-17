@@ -352,6 +352,12 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 		case "stop":
 			sess.Stop(req.ID)
 		case "history":
+			if req.In != 0 {
+				if err := sess.ProgramHistory(req.In); err != nil && err != shell.ErrNotRunning {
+					send(Update{Type: "error", Message: "history: " + err.Error()})
+				}
+				break
+			}
 			if err := sess.History(); err != nil {
 				send(Update{Type: "error", Message: "history: " + err.Error()})
 			}
@@ -413,7 +419,11 @@ func toUpdate(e shell.Event) Update {
 	case shell.Job:
 		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
 	case shell.History:
-		return Update{Type: "history", Entries: e.Entries}
+		u := Update{Type: "history", Entries: e.Entries}
+		if e.ID != 0 {
+			u.ID = ptr(e.ID)
+		}
+		return u
 	case shell.Completions:
 		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
 	case shell.Suggestion:

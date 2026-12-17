@@ -157,6 +157,9 @@ func (s *Session) nextQueued(id int) string {
 	if !q.line {
 		return q.text
 	}
+	if pgid, _ := s.foreground(); pgid != 0 {
+		remember(pgid, q.text)
+	}
 	go s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
 	s.echoes = 1
 	s.echoesUntil = time.Now().Add(time.Second)

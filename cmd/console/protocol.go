@@ -9,7 +9,7 @@ import "github.com/raggedy/console/internal/shell"
 type Request struct {
 	Type    string  `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "open" | "window"
 	ID      int     `json:"id,omitempty"`
-	In      int     `json:"in,omitempty"` // complete: the command whose program completes
+	In      int     `json:"in,omitempty"` // complete, history: the command whose program answers
 	Command string  `json:"command,omitempty"`
 	Data    string  `json:"data,omitempty"`
 	Cols    uint16  `json:"cols,omitempty"`

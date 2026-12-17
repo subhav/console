@@ -27,8 +27,13 @@ export type Request =
   | {type: "stop"; id: number}
   /** The size of commands' terminals: the output area, in characters. */
   | {type: "resize"; cols: number; rows: number}
-  /** Ask for the shell's history. Answered between commands. */
-  | {type: "history"}
+  /**
+   * Ask for the shell's history, answered between commands; or with in, the
+   * history of the program command in runs: its history file, where it keeps
+   * one, and the lines given to a program of its name since the server
+   * started.
+   */
+  | {type: "history"; in?: number}
   /**
    * Ask for completions of the last word of command, the text before the
    * cursor: a command line, from the shell; or with in, a line typed to
@@ -94,8 +99,8 @@ export type Update =
    * group may not be reported, and one may arrive just after "exit".
    */
   | {type: "job"; id: number; pgid: number; name?: string}
-  /** The shell's history, oldest first. */
-  | {type: "history"; entries?: string[]}
+  /** The shell's history, oldest first; with id, that command's program's. */
+  | {type: "history"; id?: number; entries?: string[]}
   /** Completions replace word, the end of the text before the cursor. */
   | {type: "completions"; id: number; word?: string; items?: Completion[]}
   /** A command line that starts with the one asked about, or none. */

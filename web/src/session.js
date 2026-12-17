@@ -83,6 +83,15 @@ export class Command {
         this.slow = false;
         /** Its terminal's line discipline. Replaced, not changed. */
         this.mode = COOKED;
+        /**
+         * @type {string[]} its program's history, oldest first, from the
+         *     server, and the lines typed to it since
+         */
+        this.history = [];
+        /** What history was last asked for: the job, and how it reads. */
+        this.historyFor = "";
+        /** How many of history the server's answer replaces. */
+        this.historyAnswers = 0;
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -300,6 +309,35 @@ export class Session extends EventTarget {
         return true;
     }
 
+    /**
+     * A line typed to the running command, which joins its history.
+     * @param {string} text
+     */
+    line(text) {
+        const c = this.running;
+        if (!c || !this.input(text + "\n")) return false;
+        for (const line of text.split("\n")) {
+            if (line.trim() !== "" && c.history.at(-1) !== line) c.history.push(line);
+        }
+        return true;
+    }
+
+    /**
+     * Asks for the history of the program command c runs, once for each job
+     * and once more when it's found to read lines in a line editor, by when
+     * it has surely started.
+     * @param {Command<O>} c
+     */
+    askHistory(c) {
+        if (!c.job?.pgid) return;
+        const was = `${c.job.pgid} true`;
+        const key = c.historyFor === was ? was : `${c.job.pgid} ${c.mode.lineEditor}`;
+        if (c.historyFor === key) return;
+        c.historyFor = key;
+        c.historyAnswers = c.history.length;
+        this.send({type: "history", in: c.id});
+    }
+
     /** Ctrl-C to the running command, as typed. */
     interrupt() {
         const c = this.running;
@@ -382,11 +420,18 @@ export class Session extends EventTarget {
                     this.emit("note", `Reconnected, to a new ${u.shell}`);
                 }
                 break;
-            case "history":
+            case "history": {
+                if (u.id !== undefined) {
+                    // A program's, with what was typed to it since asking.
+                    const c = this.find(u.id);
+                    if (c && !c.done) c.history = [...(u.entries ?? []), ...c.history.slice(c.historyAnswers)];
+                    return;
+                }
                 // Commands run while it was on its way were run after bash
                 // answered, so they follow.
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
+            }
             case "completions":
                 this.completing.get(u.id)?.({word: u.word ?? "", items: u.items ?? []});
                 this.completing.delete(u.id);
@@ -426,12 +471,14 @@ export class Session extends EventTarget {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
                 c.job = {pgid: u.pgid, name: u.name};
+                this.askHistory(c);
                 break;
             }
             case "mode": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
                 c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: Boolean(u.lineEditor)};
+                this.askHistory(c);
                 this.stir();
                 break;
             }

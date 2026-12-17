@@ -148,6 +148,30 @@ test("a program reading a line in readline is given lines", (t) => {
     return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
 });
 
+test("a running program has its own history", (t) => {
+    const {s, sent} = setup(t);
+    s.history = ["ls"];
+    const c = s.run("python3");
+    assert.ok(c);
+    assert.deepEqual(c.history, []);
+    s.apply({type: "job", id: 1, pgid: 42, name: "python3"});
+    assert.deepEqual(sent.at(-1), {type: "history", in: 1});
+    // Typed before the answer comes: after it.
+    assert.ok(s.line("1+1"));
+    s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});
+    assert.deepEqual(c.history, ["import os", "1+1", "1+1"]);
+    assert.deepEqual(s.history, ["ls", "python3"], "the shell's is apart");
+    // Asked again once it's found in readline, not for every mode.
+    const n = sent.length;
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
+    s.apply({type: "mode", id: 1, echo: true, canonical: true, lineEditor: false});
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
+    assert.equal(sent.length, n + 1);
+    s.line("x = 1\nx");
+    s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});
+    assert.deepEqual(c.history, ["import os", "1+1", "x = 1", "x"]);
+});
+
 test("completion while a command reads lines asks nothing", async (t) => {
     const {s, sent} = setup(t);
     s.connected = true;
