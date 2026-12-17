@@ -83,7 +83,7 @@ type Completion struct {
 type Event struct {
 	Kind      EventKind
 	ID        int
-	Stream    string // "stdout", "stderr", "pager", or "stdin": the terminal's echo of input
+	Stream    string // "stdout", "stderr", "pager", or "stdin": input, echoed by us
 	Data      string
 	Code      int
 	Dir       string
@@ -130,7 +130,6 @@ type Session struct {
 	capture   *readline.Completion
 	captureID int
 	ptyMu     sync.Mutex // held while writing to the pty, and through a capture
-	echo      echo       // the echo expected of input; guarded by ptyMu
 	inputrc   string     // file given to programs as $INPUTRC
 
 	pagerOn bool                  // whether Options.Pager was given
@@ -228,6 +227,9 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	if err := pty.Setsize(ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}); err != nil {
+		return nil, err
+	}
+	if err := takeLineDiscipline(ptmx); err != nil {
 		return nil, err
 	}
 
@@ -525,13 +527,10 @@ func (s *Session) Input(id int, data string) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
-		if want := expectEcho(data, tio); len(want) > 0 {
-			// After what's still expected of earlier input.
-			if s.echo.id == id && len(s.echo.want) > 0 {
-				want = append(append([]byte{}, s.echo.want...), want...)
-			}
-			s.echo = echo{id: id, want: want, written: time.Now(), begun: s.echo.id == id && s.echo.begun}
+	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil && tio.Lflag&unix.EXTPROC != 0 {
+		// The terminal doesn't echo: we do, as stdin, where it's typed.
+		if e := echoOf(data, tio); e != "" {
+			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
 		}
 	}
 	_, err := io.WriteString(s.ptmx, data)
@@ -542,7 +541,7 @@ func (s *Session) Input(id int, data string) error {
 // it does nothing until the command has started. It closes the command's
 // pager, if it's paging, so output held for it stops holding it up.
 func (s *Session) Interrupt(id int) error {
-	err := s.Input(id, "\x03")
+	err := s.interrupt(id)
 	if err == ErrNotStarted || err == ErrNotRunning {
 		return nil
 	}
@@ -600,7 +599,7 @@ func (s *Session) halt(id int) {
 					target, rung = pgid, 0
 				}
 				if pgid == 0 {
-					s.Input(id, "\x03")
+					s.interrupt(id)
 				} else if rung < len(ladder) {
 					syscall.Kill(-pgid, ladder[rung])
 					rung++
@@ -797,20 +796,6 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			// Fish's line editor draws its prompt and command line between
 			// commands, for no one.
 			if r == s.ptmx && s.fish && id == 0 {
-				return
-			}
-			if r == s.ptmx {
-				s.ptyMu.Lock()
-				before, echoed, after := s.echo.split(id, data)
-				s.ptyMu.Unlock()
-				for _, part := range []struct {
-					stream string
-					data   []byte
-				}{{stream, before}, {"stdin", echoed}, {stream, after}} {
-					if len(part.data) > 0 {
-						s.emit(Event{Kind: Output, ID: id, Stream: part.stream, Data: string(part.data)})
-					}
-				}
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})

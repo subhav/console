@@ -116,9 +116,10 @@ export type Update =
   | {type: "error"; id?: number; message: string};
 
 /**
- * stdin is what was typed to the command, as its terminal echoed it, where it
- * came among the output: in line mode, as a program reading lines has it. A
- * program reading keys echoes as it likes: that's its output.
+ * stdin is what was typed to the command, where the server received it among
+ * the output, when the command's terminal has echo on: the terminal itself
+ * never echoes. A program that turns echo off and echoes as it likes (one
+ * reading keys) has that as its output.
  */
 export type Stream = "stdout" | "stderr" | "pager" | "stdin";
 
