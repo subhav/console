@@ -139,6 +139,10 @@ type Session struct {
 	ready        bool         // the shell has said it's ready
 	early        []byte       // the end of its terminal output until then
 	words        map[int]word // completion requests: the word each completes
+	// Fish works out one suggestion at a time; while it does, only the
+	// latest of those asked for since waits (see Suggest).
+	suggesting  bool
+	nextSuggest *suggestion
 	// The terminal's modes once the shell's startup files have run, which
 	// each command starts with, whatever the last one left behind.
 	modes *unix.Termios
@@ -493,7 +497,44 @@ func (s *Session) Suggest(id int, line string) error {
 		go s.emit(Event{Kind: Suggestion, ID: id})
 		return nil
 	}
-	return s.request("suggest", strconv.Itoa(id), line)
+	// One is asked for at each key typed, and fish works them out one at a
+	// time, each taking a while where commands are many or slow to list
+	// (Windows' on WSL): queued, they'd hold up the command run after.
+	s.mu.Lock()
+	if s.suggesting {
+		if old := s.nextSuggest; old != nil {
+			go s.emit(Event{Kind: Suggestion, ID: old.id})
+		}
+		s.nextSuggest = &suggestion{id, line}
+		s.mu.Unlock()
+		return nil
+	}
+	s.suggesting = true
+	s.mu.Unlock()
+	err := s.request("suggest", strconv.Itoa(id), line)
+	if err != nil {
+		s.mu.Lock()
+		s.suggesting = false
+		s.mu.Unlock()
+	}
+	return err
+}
+
+// suggestion is a request for a suggestion waiting its turn.
+type suggestion struct {
+	id   int
+	line string
+}
+
+// suggested asks for the suggestion that waited for the last, if any.
+func (s *Session) suggested() {
+	s.mu.Lock()
+	next := s.nextSuggest
+	s.suggesting, s.nextSuggest = false, nil
+	s.mu.Unlock()
+	if next != nil && s.Suggest(next.id, next.line) != nil {
+		s.emit(Event{Kind: Suggestion, ID: next.id})
+	}
 }
 
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
@@ -1059,6 +1100,7 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			id, _ := strconv.Atoi(idStr)
 			s.emit(Event{Kind: Suggestion, ID: id, Data: text})
+			s.suggested()
 		case "candidates":
 			idStr, _ := field()
 			word, _ := field()

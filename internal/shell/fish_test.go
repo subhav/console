@@ -346,3 +346,37 @@ end
 		t.Errorf("modes not reset: %q", h.text(4))
 	}
 }
+
+// Suggestions asked for at each key typed don't pile up: those overtaken
+// by the next are answered empty at once, and the last is worked out.
+func TestFishSuggestionsDontQueue(t *testing.T) {
+	h := startFishIn(t, t.TempDir())
+	h.run(1, "echo nosuchcommand-was-here")
+	line := "echo nosuchcommand"
+	for i := 1; i <= len(line); i++ {
+		if err := h.s.Suggest(100+i, line[:i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answered := map[int]string{}
+	for len(answered) < len(line) {
+		e := h.until(func(e Event) bool { return e.Kind == Suggestion })
+		answered[e.ID] = e.Data
+	}
+	if got := answered[100+len(line)]; got != "echo nosuchcommand-was-here" {
+		t.Errorf("the last: %q", got)
+	}
+	// At most the first and last went to fish.
+	worked := 0
+	for id, data := range answered {
+		if data != "" && id != 100+len(line) {
+			worked++
+		}
+	}
+	if worked > 1 {
+		t.Errorf("%d overtaken suggestions were worked out: %v", worked, answered)
+	}
+	if h.run(2, "echo ok"); h.text(2) != "ok\r\n" {
+		t.Errorf("after: %q", h.out[2])
+	}
+}
