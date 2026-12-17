@@ -75,8 +75,8 @@ const (
 	Suggestion
 	// Stuck: the shell hasn't said it's ready StartTimeout after starting,
 	// as when a startup file waits for something. Data is the end of what
-	// it wrote to its terminal, which is otherwise never shown. Ready may
-	// still follow.
+	// it wrote, to its terminal (fish's is otherwise never shown) and its
+	// stderr. Ready may still follow.
 	Stuck
 )
 
@@ -872,7 +872,7 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			}
 			// Fish's line editor draws its prompt and command line between
 			// commands, for no one.
-			if r == s.ptmx && s.fish && id == 0 {
+			if id == 0 {
 				s.mu.Lock()
 				if !s.ready {
 					s.early = append(s.early, data...)
@@ -881,6 +881,8 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 					}
 				}
 				s.mu.Unlock()
+			}
+			if r == s.ptmx && s.fish && id == 0 {
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
