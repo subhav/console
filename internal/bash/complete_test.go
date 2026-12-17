@@ -25,10 +25,17 @@ func TestSplitWords(t *testing.T) {
 		{"if true; then gi", nil, word{raw: "gi", value: "gi"}, "then gi"},
 		{"FOO=1 BAR=2 git st", []string{"git"}, word{raw: "st", value: "st"}, "FOO=1 BAR=2 git st"},
 	} {
-		words, cur, line := splitWords(c.before)
+		split, cur, line := splitWords(c.before)
+		var words []string
+		for _, w := range split {
+			words = append(words, w.value)
+		}
 		if !reflect.DeepEqual(words, c.words) || cur != c.cur || line != c.line {
 			t.Errorf("%q: got %q %+v %q; want %q %+v %q", c.before, words, cur, line, c.words, c.cur, c.line)
 		}
+	}
+	if words, _, _ := splitWords(`cat 'a b' c\ d x`); words[1].raw != "'a b'" || words[2].raw != `c\ d` {
+		t.Errorf("raw words: %+v", words)
 	}
 }
 

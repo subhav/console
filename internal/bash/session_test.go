@@ -393,6 +393,8 @@ _mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
 complete -F _mycomp my
 _fd() { local IFS=$'\n'; compopt -o filenames; COMPREPLY=($(compgen -f -- "$2")); }
 complete -F _fd fd
+_fq() { local IFS=$'\n' q; printf -v q %q "${COMP_WORDS[COMP_CWORD]}"; compopt -o filenames; COMPREPLY=($(compgen -f -- "$q")); }
+complete -F _fq fq
 _ns() { compopt -o nospace; COMPREPLY=(--opt=); }
 complete -F _ns ns
 `), 0o644)
@@ -443,6 +445,12 @@ complete -F _ns ns
 		{"fd ad", []string{"adir/"}},
 		{"fd al", []string{`alpha\ beta.txt`, "alpha.txt"}},
 		{"ns -", []string{"--opt="}},
+		// bash-completion's _filedir: the word as typed (COMP_WORDS),
+		// quoted again for compgen, which unquotes it twice, as in
+		// readline's completion.
+		{`fq alpha\ `, []string{`alpha\ beta.txt`}},
+		{`fq "alpha `, []string{`"alpha beta.txt"`}},
+		{`fq 'alpha `, []string{`'alpha beta.txt'`}},
 	} {
 		e := complete(10+i, c.before)
 		if got := inserts(e); !reflect.DeepEqual(got, c.want) {

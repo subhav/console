@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// word is the word being completed: as typed, and as bash would see it.
+// word is a word of a command line: as typed, and as bash would see it.
+// For the word being completed, as typed up to the cursor.
 type word struct {
 	raw   string // as typed, from its start to the cursor
 	value string // with quotes and backslashes removed
@@ -28,7 +29,7 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // variable assignments before the command name are dropped, so words[0] is
 // the command. It understands quotes, backslashes and the operators that
 // start a new command, not expansions or redirections.
-func splitWords(before string) (words []string, cur word, line string) {
+func splitWords(before string) (words []word, cur word, line string) {
 	start := 0 // of the current word
 	cmdStart := 0
 	var value strings.Builder
@@ -41,9 +42,9 @@ func splitWords(before string) (words []string, cur word, line string) {
 			start = i
 		}
 	}
-	endWord := func() {
+	endWord := func(end int) {
 		if inWord {
-			words = append(words, value.String())
+			words = append(words, word{raw: before[start:end], value: value.String()})
 		}
 		value.Reset()
 		inWord = false
@@ -77,9 +78,9 @@ func splitWords(before string) (words []string, cur word, line string) {
 			begin(i)
 			quote = c
 		case c == ' ' || c == '\t':
-			endWord()
+			endWord(i)
 		case strings.IndexByte(";&|()`\n", c) >= 0:
-			endWord()
+			endWord(i)
 			words = nil
 			cmdStart = i + 1
 		default:
@@ -90,7 +91,7 @@ func splitWords(before string) (words []string, cur word, line string) {
 	if !inWord {
 		start = len(before)
 	}
-	for len(words) > 0 && (keywords[words[0]] || assignment.MatchString(words[0])) {
+	for len(words) > 0 && (keywords[words[0].value] || assignment.MatchString(words[0].value)) {
 		words = words[1:]
 	}
 	if len(words) == 0 {

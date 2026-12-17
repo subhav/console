@@ -24,7 +24,7 @@
 # Requests (Go quotes arguments with $'...'):
 #   __rc_start <id> <command>; source <(...) <redirections>
 #   __rc_history <redirections>
-#   __rc_complete <request id> <cword> <line> <words...> <redirections>
+#   __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...> <redirections>
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -114,24 +114,27 @@ __rc_history() {
 	return "$__rc_status"
 }
 
-# __rc_complete <request id> <cword> <line> <words...>: complete words[cword],
-# unquoted and up to the cursor, as programmable completion would at a prompt:
-# with the command's compspec (`complete -p`), the default one (`complete -D`,
-# which lets bash-completion load compspecs lazily), or file names. <line> is
-# the command up to the cursor, for COMP_LINE.
+# __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>:
+# complete words[cword] as programmable completion would at a prompt: with
+# the command's compspec (`complete -p`), the default one (`complete -D`,
+# which lets bash-completion load compspecs lazily), or file names. As
+# readline gives them, <line> (COMP_LINE) and <words> (COMP_WORDS) are as
+# typed, up to the cursor, and <arg> is the word as typed but for an open
+# quote, for a function's $2. <name>, the command, and <cur>, the word,
+# are unquoted, for finding the compspec and for compgen.
 __rc_complete() {
-	local __rc_req=$1 __rc_cword=$2 __rc_line=$3
-	shift 3
+	local __rc_req=$1 __rc_cword=$2 __rc_line=$3 __rc_name=$4 __rc_cur=$5 __rc_arg=$6
+	shift 6
 	local -a __rc_words=("$@") __rc_reply=() __rc_spec __rc_args=()
-	local __rc_cur=${__rc_words[__rc_cword]} __rc_func= __rc_opts= __rc_i __rc_try
+	local __rc_func= __rc_opts= __rc_i __rc_try
 	local __rc_completing=1 # for compopt
 	if ((__rc_cword == 0)) && [[ $__rc_cur != */* ]]; then
-		mapfile -t __rc_reply < <(compgen -c -- "$__rc_cur")
+		mapfile -t __rc_reply < <(builtin compgen -c -- "$__rc_cur")
 	elif [[ $__rc_cur == '$'* && $__rc_cur != *[/\ ]* ]]; then
-		mapfile -t __rc_reply < <(compgen -v -P '$' -- "${__rc_cur:1}")
+		mapfile -t __rc_reply < <(builtin compgen -v -P '$' -- "${__rc_cur:1}")
 	elif ((__rc_cword > 0)); then
 		for __rc_try in 1 2; do # twice: the default compspec may load the real one
-			eval "__rc_spec=($(complete -p -- "${__rc_words[0]}" 2>/dev/null || complete -p -D 2>/dev/null))"
+			eval "__rc_spec=($(complete -p -- "$__rc_name" 2>/dev/null || complete -p -D 2>/dev/null))"
 			((${#__rc_spec[@]} > 1)) || break
 			__rc_func= __rc_opts= __rc_args=()
 			for ((__rc_i = 1; __rc_i < ${#__rc_spec[@]} - 1; __rc_i++)); do
@@ -144,24 +147,24 @@ __rc_complete() {
 				esac
 			done
 			if ((${#__rc_args[@]})); then
-				mapfile -t __rc_reply < <(compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null)
+				mapfile -t __rc_reply < <(builtin compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null)
 			fi
 			[[ -n $__rc_func ]] || break
 			local COMP_WORDS=("${__rc_words[@]}") COMP_CWORD=$__rc_cword COMP_LINE=$__rc_line
 			local COMP_POINT=${#__rc_line} COMP_TYPE=9 COMP_KEY=9 COMPREPLY=()
-			"$__rc_func" "${__rc_words[0]}" "$__rc_cur" "${__rc_words[__rc_cword - 1]}"
+			"$__rc_func" "$__rc_name" "$__rc_arg" "${__rc_words[__rc_cword - 1]}"
 			(($? == 124)) && continue
 			__rc_reply+=("${COMPREPLY[@]}")
 			break
 		done
 	fi
 	if [[ $__rc_opts == *' dirnames'* && ${#__rc_reply[@]} == 0 || $__rc_opts == *' plusdirs'* ]]; then
-		mapfile -t -O "${#__rc_reply[@]}" __rc_reply < <(compgen -d -- "$__rc_cur")
+		mapfile -t -O "${#__rc_reply[@]}" __rc_reply < <(builtin compgen -d -- "$__rc_cur")
 		__rc_opts+=' filenames'
 	fi
 	# Like bash: file names if there's no compspec, or it asks for them.
 	if ((${#__rc_reply[@]} == 0)) && [[ ${#__rc_spec[@]} == 0 || $__rc_opts == *default* || $__rc_cword == 0 ]]; then
-		mapfile -t __rc_reply < <(compgen -f -- "$__rc_cur")
+		mapfile -t __rc_reply < <(builtin compgen -f -- "$__rc_cur")
 		__rc_opts+=' filenames'
 	fi
 	if [[ $__rc_opts == *' filenames'* ]]; then
@@ -187,6 +190,51 @@ compopt() {
 		-D | -E | -I) shift ;;
 		*) builtin compopt "${__rc_args[@]}"; return ;; # a command's compspec
 		esac
+	done
+}
+
+# During readline's completion, compgen's file and directory actions remove
+# the word's quoting twice: compgen does once, and readline's file name
+# completion again. bash-completion counts on it: it passes the word as typed
+# (my\ fi), quoted again (my\\\ fi). Bash does that only in readline's
+# completion, so in ours, compgen does it here.
+compgen() {
+	[[ -v __rc_completing ]] || { builtin compgen "$@"; return; }
+	local -a __rc_a=("$@")
+	local __rc_n=$# __rc_file= REPLY
+	local __rc_x __rc_prev=
+	for __rc_x; do
+		case $__rc_prev$__rc_x in -f | -d | -Afile | -Adirectory) __rc_file=1 ;; esac
+		[[ $__rc_x == -A ]] && __rc_prev=-A || __rc_prev=
+	done
+	local __rc_w=${__rc_a[__rc_n - 1]}
+	if [[ -n $__rc_file && $__rc_n -gt 1 && ${__rc_a[__rc_n - 2]} == -- && $__rc_w == *[\\\'\"]* ]]; then
+		__rc_dequote "$__rc_w"
+		__rc_dequote "$REPLY"
+		__rc_a[__rc_n - 1]=$REPLY
+	fi
+	builtin compgen "${__rc_a[@]}"
+}
+
+# __rc_dequote <word>: the word with its quotes and backslashes removed, in
+# REPLY, as the shell would read it (no expansions).
+__rc_dequote() {
+	local __rc_s=$1 __rc_q= __rc_c __rc_i
+	REPLY=
+	for ((__rc_i = 0; __rc_i < ${#__rc_s}; __rc_i++)); do
+		__rc_c=${__rc_s:__rc_i:1}
+		if [[ $__rc_q == "'" ]]; then
+			[[ $__rc_c == "'" ]] && __rc_q= || REPLY+=$__rc_c
+		elif [[ $__rc_c == \\ ]]; then
+			((__rc_i++))
+			REPLY+=${__rc_s:__rc_i:1}
+		elif [[ $__rc_q == '"' ]]; then
+			[[ $__rc_c == '"' ]] && __rc_q= || REPLY+=$__rc_c
+		elif [[ $__rc_c == [\'\"] ]]; then
+			__rc_q=$__rc_c
+		else
+			REPLY+=$__rc_c
+		fi
 	done
 }
 

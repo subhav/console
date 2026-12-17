@@ -352,10 +352,23 @@ func (s *Session) Complete(id int, before string) error {
 	}
 	words, cur, line := splitWords(before)
 	var b strings.Builder
-	fmt.Fprintf(&b, "__rc_complete %d %d %s", id, len(words), ansiCQuote(line))
-	for _, w := range append(words, cur.value) {
-		b.WriteString(" " + ansiCQuote(w))
+	// As readline gives them to completion functions: the words as typed,
+	// and the word being completed ($2) as typed but for an open quote. The
+	// command's name and the word, unquoted, are for finding its compspec
+	// and for compgen.
+	arg := cur.raw
+	if cur.quote != 0 {
+		arg = cur.value
 	}
+	name := cur.value
+	if len(words) > 0 {
+		name = words[0].value
+	}
+	fmt.Fprintf(&b, "__rc_complete %d %d %s %s %s %s", id, len(words), ansiCQuote(line), ansiCQuote(name), ansiCQuote(cur.value), ansiCQuote(arg))
+	for _, w := range words {
+		b.WriteString(" " + ansiCQuote(w.raw))
+	}
+	b.WriteString(" " + ansiCQuote(cur.raw))
 	// Completion functions run with stdin off our request pipe, so they
 	// can't read requests, and their output is discarded.
 	b.WriteString(" </dev/null >/dev/null 2>&1\n")
