@@ -78,6 +78,12 @@ func main() {
 	url := fmt.Sprintf("http://%s/#token=%s", ln.Addr(), token)
 	log.Printf("Open %s", url)
 	if *app {
+		// The window keeps its place (see Bounds), and opens where the last
+		// one was.
+		url += "&app"
+		if b, ok := loadWindow(); ok {
+			url += "&window=" + b.String()
+		}
 		launchApp(url)
 	}
 	log.Fatal(http.Serve(ln, mux))
@@ -323,6 +329,12 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 					send(Update{Type: "error", Message: err.Error()})
 				}
 			}()
+		case "window":
+			if *app && req.Window != nil {
+				if err := saveWindow(*req.Window); err != nil {
+					log.Println("keeping the window's place:", err)
+				}
+			}
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})

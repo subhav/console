@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync/atomic"
@@ -72,5 +73,29 @@ func TestWhenIdle(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if idle.Load() != 1 {
 		t.Error("not idle with no session ever opened")
+	}
+}
+
+func TestWindowBoundsAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "window.json")
+	windowFile = func() string { return path }
+	if _, ok := loadWindow(); ok {
+		t.Fatal("bounds before any were saved")
+	}
+	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600} // on a screen to the left
+	if err := saveWindow(want); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := loadWindow(); !ok || got != want {
+		t.Errorf("loaded %v, %v; want %v", got, ok, want)
+	}
+	if err := saveWindow(Bounds{Width: 1, Height: 1}); err == nil {
+		t.Error("saved a 1x1 window")
+	}
+	if got, _ := loadWindow(); got != want {
+		t.Errorf("unlikely bounds replaced the last: %v", got)
+	}
+	if want.String() != "-1200,40,900,600" {
+		t.Errorf("in the URL: %s", want)
 	}
 }

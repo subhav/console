@@ -9,7 +9,40 @@ import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
 
+/**
+ * In app mode (-app), the window keeps its place: it moves to where the
+ * last one was, if the server says, and reports where it is as that
+ * changes. Browsers don't keep an app window's size reliably themselves.
+ * Read before connecting, which takes the token out of the URL.
+ * @param {(b: {x: number, y: number, width: number, height: number}) => void} report
+ */
+function keepWindowPlace(report) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.has("app")) sessionStorage.setItem("app", "1");
+    if (!sessionStorage.getItem("app")) return;
+    const [x, y, width, height] = (params.get("window") ?? "").split(",").map(Number);
+    if (width && height) {
+        moveTo(x, y);
+        resizeTo(width, height);
+    }
+    // A window has no event for moving, so it's checked now and then.
+    let last = "";
+    let timer = 0;
+    const check = () => {
+        const b = {x: screenX, y: screenY, width: outerWidth, height: outerHeight};
+        const key = JSON.stringify(b);
+        if (key === last) return;
+        last = key;
+        clearTimeout(timer);
+        timer = setTimeout(() => report(b), 500);
+    };
+    last = JSON.stringify({x: screenX, y: screenY, width: outerWidth, height: outerHeight});
+    addEventListener("resize", check);
+    setInterval(check, 1000);
+}
+
 const conn = new Connection();
+keepWindowPlace((b) => conn.send({type: "window", window: b}));
 /** @type {Session<import("./output.js").OutputView>} */
 const session = new Session((r) => conn.send(r), (isShell) => view.newOutput(isShell));
 const view = new ConsoleElement(session);

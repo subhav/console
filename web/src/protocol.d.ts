@@ -43,7 +43,12 @@ export type Request =
    * Open a file:// link from output with the desktop's default application.
    * Answered only by an "error" if it can't be.
    */
-  | {type: "open"; uri: string};
+  | {type: "open"; uri: string}
+  /**
+   * An app window (-app) moved or resized: where it is, in CSS pixels, so
+   * the next one opens there. Ignored outside app mode.
+   */
+  | {type: "window"; window: {x: number; y: number; width: number; height: number}};
 
 /** Server → client */
 export type Update =
