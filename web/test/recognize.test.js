@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {recognize} from "../src/recognize.js";
+import {recognize, annotate} from "../src/recognize.js";
+import {renderANSI} from "../src/ansi.js";
 
 /**
  * The line with its marked parts bracketed, as part[text].
@@ -8,10 +9,10 @@ import {recognize} from "../src/recognize.js";
  */
 function shown(text) {
     const found = recognize(text);
-    if (!found) return null;
+    if (!found.kind) return null;
     let out = "";
     let at = 0;
-    for (const m of found.marks) {
+    for (const m of found.marks.filter((m) => m.part)) {
         out += `${text.slice(at, m.start)}${m.part}[${text.slice(m.start, m.end)}]`;
         at = m.end;
     }
@@ -69,4 +70,37 @@ test("not a log record", () => {
     assert.equal(shown("12:00 lunch"), null);
     assert.equal(shown("total 48"), null);
     assert.equal(shown("level up"), null);
+});
+
+/**
+ * The first line of s, as rendered, with what's recognized in it.
+ * @param {string} s
+ */
+function annotated(s) {
+    const line = renderANSI(s)[0];
+    return annotate(line, recognize(line.map((sp) => sp.text).join("")).marks);
+}
+
+test("URLs in plain text become links", () => {
+    /** @param {string} s */
+    const links = (s) => annotated(s).filter((p) => p.span.style.link).map((p) => [p.span.text, p.span.style.link]);
+    assert.deepEqual(links("see https://example.com/a?b=1#c."), [["https://example.com/a?b=1#c", "https://example.com/a?b=1#c"]]);
+    // Enclosing brackets aren't part of it; its own are.
+    assert.deepEqual(links("(https://en.wikipedia.org/wiki/Fish_(shell))"),
+        [["https://en.wikipedia.org/wiki/Fish_(shell)", "https://en.wikipedia.org/wiki/Fish_(shell)"]]);
+    assert.deepEqual(links("<http://a.b/c>, 'file:///tmp/x'"), [["http://a.b/c", "http://a.b/c"], ["file:///tmp/x", "file:///tmp/x"]]);
+    // Across styles, each piece keeps its style and gets the link.
+    assert.deepEqual(annotated("go \x1b[1mhttps://x.org\x1b[0m/y now").map((p) => [p.span.text, p.span.style.bold ?? false, p.span.style.link ?? null]), [
+        ["go ", false, null], ["https://x.org", true, "https://x.org/y"], ["/y", false, "https://x.org/y"], [" now", false, null]]);
+    // Nothing to find, or a scheme alone, or a program's own link: as it was.
+    const plain = renderANSI("no links here")[0];
+    assert.deepEqual(annotated("no links here").map((p) => p.span), plain);
+    assert.deepEqual(links("https://"), []);
+    assert.deepEqual(links("\x1b]8;;https://own.example\x1b\\https://shown.example\x1b]8;;\x1b\\"), [["https://shown.example", "https://own.example"]]);
+});
+
+test("a line's parts and links together", () => {
+    const pieces = annotated("2026/12/17 19:20:01 main.go:82: Open http://x.org/a").map((p) => [p.span.text, p.parts.join(","), p.span.style.link ?? null]);
+    assert.deepEqual(pieces, [
+        ["2026/12/17 19:20:01", "time", null], [" ", "", null], ["main.go:82", "source", null], [": Open ", "", null], ["http://x.org/a", "", "http://x.org/a"]]);
 });

@@ -1,7 +1,7 @@
 // Run with: node --test   (no build step here either)
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Renderer, renderANSI, styleToCSS, linkTarget, autolink} from "../src/ansi.js";
+import {Renderer, renderANSI, styleToCSS, linkTarget} from "../src/ansi.js";
 
 /** @param {import("../src/ansi.js").Line[]} lines */
 const join = (lines) => lines.map((l) => l.map((sp) => sp.text).join("")).join("\n");
@@ -120,21 +120,3 @@ test("only safe links open", () => {
     assert.equal(linkTarget("not a url"), null);
 });
 
-test("URLs in plain text become links", () => {
-    /** @param {string} s the links autolink finds in s's first line */
-    const links = (s) => autolink(renderANSI(s)[0]).filter((sp) => sp.style.link).map((sp) => [sp.text, sp.style.link]);
-    assert.deepEqual(links("see https://example.com/a?b=1#c."), [["https://example.com/a?b=1#c", "https://example.com/a?b=1#c"]]);
-    // Enclosing brackets aren't part of it; its own are.
-    assert.deepEqual(links("(https://en.wikipedia.org/wiki/Fish_(shell))"),
-        [["https://en.wikipedia.org/wiki/Fish_(shell)", "https://en.wikipedia.org/wiki/Fish_(shell)"]]);
-    assert.deepEqual(links("<http://a.b/c>, 'file:///tmp/x'"), [["http://a.b/c", "http://a.b/c"], ["file:///tmp/x", "file:///tmp/x"]]);
-    // Across styles, each piece keeps its style and gets the link.
-    const line = autolink(renderANSI("go \x1b[1mhttps://x.org\x1b[0m/y now")[0]);
-    assert.deepEqual(line.map((sp) => [sp.text, sp.style.bold ?? false, sp.style.link ?? null]), [
-        ["go ", false, null], ["https://x.org", true, "https://x.org/y"], ["/y", false, "https://x.org/y"], [" now", false, null]]);
-    // Nothing to find, or a scheme alone, or a program's own link: as it was.
-    const plain = renderANSI("no links here")[0];
-    assert.equal(autolink(plain), plain);
-    assert.deepEqual(links("https://"), []);
-    assert.deepEqual(links("\x1b]8;;https://own.example\x1b\\https://shown.example\x1b]8;;\x1b\\"), [["https://shown.example", "https://own.example"]]);
-});

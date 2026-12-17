@@ -13,8 +13,8 @@
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
  */
-import {Renderer, styleToCSS, linkTarget, autolink} from "./ansi.js";
-import {recognize} from "./recognize.js";
+import {Renderer, styleToCSS, linkTarget} from "./ansi.js";
+import {recognize, annotate} from "./recognize.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
@@ -30,47 +30,23 @@ const MAX_UNFLUSHED = 5000;
  */
 function appendLine(line, parent) {
     const found = recognize(line.map((s) => s.text).join(""));
-    if (found) {
+    if (found.kind) {
         // The line in an element of its own, to style as what it is.
         const el = document.createElement("span");
         el.className = `${found.kind}${found.level ? ` level-${found.level}` : ""}`;
         parent.appendChild(el);
         parent = el;
     }
-    let pos = 0;
-    for (const span of autolink(line)) {
-        const at = pos;
-        pos += span.text.length;
-        if (found?.marks.some((m) => m.start < pos && m.end > at)) {
-            appendMarked(span, at, found.marks, parent);
-        } else {
+    for (const {span, parts} of annotate(line, found.marks)) {
+        if (!parts.length) {
             appendSpan(span, parent);
+            continue;
         }
-    }
-}
-
-/**
- * A span split where marks start and end, each marked piece in an element
- * classed for its part.
- * @param {import("./ansi.js").Span} span
- * @param {number} at where the span starts in its line
- * @param {import("./recognize.js").Mark[]} marks
- * @param {Node} parent
- */
-function appendMarked(span, at, marks, parent) {
-    const end = at + span.text.length;
-    let pos = at;
-    for (const m of marks) {
-        if (m.end <= pos || m.start >= end) continue;
-        if (m.start > pos) appendSpan({text: span.text.slice(pos - at, m.start - at), style: span.style}, parent);
-        const to = Math.min(m.end, end);
         const el = document.createElement("span");
-        el.className = `log-${m.part}`;
-        appendSpan({text: span.text.slice(Math.max(m.start, pos) - at, to - at), style: span.style}, el);
+        el.className = parts.map((p) => `log-${p}`).join(" ");
+        appendSpan(span, el);
         parent.appendChild(el);
-        pos = to;
     }
-    if (pos < end) appendSpan({text: span.text.slice(pos - at), style: span.style}, parent);
 }
 
 /**
