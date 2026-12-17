@@ -22,9 +22,13 @@
 #   history NUL
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
+#   reset NUL
 #
 # Responses:
 #   ready NUL <pwd> NUL
+#   modes NUL      Go saves the terminal's modes, then answers NUL on fd 4
+#   reset NUL      Go sends a reset request (see __rc_postexec)
+#   restore NUL    Go puts the modes back, then answers NUL on fd 4
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
@@ -68,6 +72,9 @@ function __rc_request
             __rc_run $id $text
         case history
             set -l entries (history search --null | string split0)
+            # Without __rc_postexec's hidden command, there until the next.
+            set -l hidden (contains -i -- ' __rc_reset' $entries)
+            and set -e entries[$hidden]
             __rc_send fishhistory (count $entries) $entries
         case complete
             __rc_complete $id $text
@@ -75,6 +82,9 @@ function __rc_request
             set -l suggestion (__rc_suggestion $text | string collect)
             commandline -r ''
             __rc_send suggestion $id "$suggestion"
+        case reset
+            commandline -r ' __rc_reset'
+            commandline -f execute
     end
 end
 
@@ -107,12 +117,40 @@ end
 # Last of the handlers (it's defined after the user's), so the start marker
 # follows what theirs print.
 function __rc_preexec --on-event fish_preexec
+    set -q __rc_resetting; and return
     set -q __rc_id; and __rc_mark start $__rc_id
 end
 
+# Each command should start with the terminal as config.fish left it. fish
+# instead gives the next command the modes the last one left behind (`stty
+# raw`, say), copied just before fish_postexec. So after each, Go puts the
+# modes back during a hidden command (a leading space keeps it out of
+# history), after which fish copies them. Only a key binding can execute a
+# command line, so Go sends a request for it.
 function __rc_postexec --on-event fish_postexec
-    set -g __rc_status $status
-    set -q __rc_id; and __rc_finish
+    set -l last $status
+    if set -q __rc_resetting
+        set -e __rc_resetting
+        __rc_send done $__rc_id $__rc_status $PWD
+        set -e __rc_id
+        return
+    end
+    set -g __rc_status $last
+    set -q __rc_id; or return
+    # The command's output ends here; what fish draws for the hidden
+    # command is for nobody.
+    __rc_mark done $__rc_id
+    set -g __rc_resetting
+    __rc_send reset
+end
+
+# The hidden command, which leaves $status as the user's command did.
+function __rc_reset
+    __rc_send restore
+    begin
+        read -z -l answer
+    end </dev/fd/4
+    return $__rc_status
 end
 
 function __rc_finish
@@ -218,6 +256,13 @@ set -g fish_autosuggestion_enabled 0
 bind \U000F6973 __rc_request
 # Vi mode's insert mode, too.
 bind -M insert \U000F6973 __rc_request 2>/dev/null
+
+# The terminal's modes as config.fish left them, for each command to start
+# with (see __rc_postexec). The line editor hasn't changed them yet.
+__rc_send modes
+begin
+    read -z -l answer
+end </dev/fd/4
 
 # Ready once the line editor is reading keys.
 function __rc_ready --on-event fish_prompt

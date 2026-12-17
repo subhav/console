@@ -234,3 +234,26 @@ func TestFishSuggest(t *testing.T) {
 		t.Errorf("after suggesting: %q", h.out[20])
 	}
 }
+
+func TestFishModesReset(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(home+"/.config/fish", 0o755)
+	os.WriteFile(home+"/.config/fish/config.fish", []byte("stty -echoctl\n"), 0o644)
+	h := startFishIn(t, home)
+	testModesReset(t, h)
+	// $status is the command's, not the hidden command's.
+	h.run(40, "false")
+	if h.run(41, "echo $status"); h.text(41) != "1\r\n" {
+		t.Errorf("$status after false: %q", h.text(41))
+	}
+	// The hidden command that resets them stays out of history.
+	if err := h.s.History(); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == History })
+	for _, entry := range e.Entries {
+		if strings.Contains(entry, "__rc") {
+			t.Errorf("history has %q", entry)
+		}
+	}
+}

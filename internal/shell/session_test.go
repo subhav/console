@@ -598,3 +598,43 @@ func TestHistoryDuringCommand(t *testing.T) {
 		t.Error("history came before the command finished")
 	}
 }
+
+// modeFlags lists some of the terminal's modes, as stty names them.
+const modeFlags = `stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | tr '\n' ' '`
+
+// testModesReset checks that each command starts with the terminal's modes
+// as the startup files left them (-echoctl), whatever the last one changed.
+func testModesReset(t *testing.T, h *harness) {
+	t.Helper()
+	const want = "icrnl opost isig icanon echo -echoctl "
+	h.run(1, modeFlags)
+	if got := h.text(1); got != want {
+		t.Fatalf("at first: %q, want %q", got, want)
+	}
+	for i, cmd := range []string{
+		"stty raw -echo -isig echoctl",        // succeeds
+		"stty raw -echo -isig echoctl; false", // fails
+	} {
+		id := 10 * (i + 1)
+		h.run(id, cmd)
+		h.run(id+1, modeFlags)
+		if got := h.text(id + 1); got != want {
+			t.Errorf("after %q: %q, want %q", cmd, got, want)
+		}
+	}
+	// ^C works: isig is back on.
+	if err := h.s.Run(30, "sleep 5"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 30 && e.Name == "sleep" })
+	h.s.Interrupt()
+	if e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 30 }); e.Code == 0 {
+		t.Errorf("sleep wasn't interrupted: %+v", e)
+	}
+}
+
+func TestModesResetBetweenCommands(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(home+"/.profile", []byte("stty -echoctl\n"), 0o644)
+	testModesReset(t, startIn(t, home))
+}

@@ -120,6 +120,9 @@ type Session struct {
 	// History was asked for while a command ran, to answer once it's done.
 	historyLater bool
 	words        map[int]word // completion requests: the word each completes
+	// The terminal's modes once the shell's startup files have run, which
+	// each command starts with, whatever the last one left behind.
+	modes *unix.Termios
 
 	// While completing in a program (completeInProgram), the running
 	// command's terminal output goes to capture instead of to Events.
@@ -881,7 +884,26 @@ func (s *Session) readControl(r io.Reader) {
 		switch kind {
 		case "ready":
 			dir, _ := field()
+			if !s.fish {
+				s.saveModes()
+			}
 			s.emit(Event{Kind: Ready, Dir: dir})
+		case "modes": // fish, as server.fish loads: answered once saved
+			s.saveModes()
+			s.mu.Lock()
+			s.req.Write([]byte{0})
+			s.mu.Unlock()
+		case "reset": // fish, after each command (see server.fish)
+			s.mu.Lock()
+			if !s.closed {
+				s.fishRequest("reset")
+			}
+			s.mu.Unlock()
+		case "restore": // fish, in the hidden command reset asks for
+			s.resetModes()
+			s.mu.Lock()
+			s.req.Write([]byte{0})
+			s.mu.Unlock()
 		case "done":
 			idStr, _ := field()
 			codeStr, _ := field()
@@ -891,6 +913,11 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			id, _ := strconv.Atoi(idStr)
 			code, _ := strconv.Atoi(codeStr)
+			if !s.fish {
+				// Bash doesn't read the terminal, so it's ours to reset
+				// between commands. Fish asks for it (see "reset").
+				s.resetModes()
+			}
 			s.signal(id, &pending{code: code, dir: dir})
 		case "history":
 			text, err := field()
@@ -942,6 +969,26 @@ func (s *Session) readControl(r io.Reader) {
 			s.mu.Unlock()
 			s.emit(Event{Kind: Completions, ID: id, Word: w.raw, Items: completions(w, items, opts)})
 		}
+	}
+}
+
+// saveModes records the terminal's modes for resetModes.
+func (s *Session) saveModes() {
+	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+		s.mu.Lock()
+		s.modes = tio
+		s.mu.Unlock()
+	}
+}
+
+// resetModes puts back the modes saveModes recorded, undoing whatever a
+// command changed (stty raw, or a program that crashed in raw mode).
+func (s *Session) resetModes() {
+	s.mu.Lock()
+	tio := s.modes
+	s.mu.Unlock()
+	if tio != nil {
+		unix.IoctlSetTermios(s.ptyFd, unix.TCSETS, tio)
 	}
 }
 
