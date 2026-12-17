@@ -60,6 +60,8 @@ Keys
 | Select the previous command | `Ctrl-↑` | `Cmd-↑` |
 | Select the next command; past the last, back to the prompt | `Ctrl-↓` | `Cmd-↓` |
 | Back to the prompt, scrolled to the top of the view | `Ctrl-L` | same |
+| Down, wherever that moves (below); elsewhere, scroll the view down a line | `Ctrl-J` | same |
+| Up, wherever that moves (below); elsewhere, scroll the view up a line | `Ctrl-K` | same |
 
 ### At the prompt, and in a running command's input
 
@@ -88,8 +90,8 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Next match | `Enter` | same |
-| Previous match | `Shift-Enter` | same |
+| Next match | `Enter`, `↓`, `Ctrl-J` | same |
+| Previous match | `Shift-Enter`, `↑`, `Ctrl-K` | same |
 | Close the find bar | `Esc` | same |
 
 ### In selection mode (a command is focused)

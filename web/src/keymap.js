@@ -42,6 +42,8 @@ export const KEYMAP = {
         {keys: ["Ctrl-ArrowUp"], mac: ["Mod-ArrowUp"], action: "previousCommand", does: "Select the previous command"},
         {keys: ["Ctrl-ArrowDown"], mac: ["Mod-ArrowDown"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
         {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt, scrolled to the top of the view"},
+        {keys: ["Ctrl-j"], action: "down", does: "Down, wherever that moves (below); elsewhere, scroll the view down a line"},
+        {keys: ["Ctrl-k"], action: "up", does: "Up, wherever that moves (below); elsewhere, scroll the view up a line"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
@@ -65,8 +67,8 @@ export const KEYMAP = {
         {keys: ["Escape"], does: "Close the list"},
     ],
     find: [
-        {keys: ["Enter"], action: "next", does: "Next match"},
-        {keys: ["Shift-Enter"], action: "previous", does: "Previous match"},
+        {keys: ["Enter", "ArrowDown", "Ctrl-j"], action: "next", does: "Next match"},
+        {keys: ["Shift-Enter", "ArrowUp", "Ctrl-k"], action: "previous", does: "Previous match"},
         {keys: ["Escape"], action: "close", does: "Close the find bar"},
     ],
     selection: [
