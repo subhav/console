@@ -27,7 +27,7 @@ test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
     // There, Ctrl-letters are the text system's editing keys.
     for (const e of KEYMAP.everywhere) {
         for (const k of keysFor(e, true)) {
-            // Kept on purpose: the terminal's, and Ctrl-J and Ctrl-K as Down and Up.
+            // Kept on purpose: the terminal's, and Ctrl-J and Ctrl-K between commands.
             if (["Ctrl-c", "Ctrl-\\", "Ctrl-l", "Ctrl-j", "Ctrl-k"].includes(k)) continue;
             assert.ok(!/^Ctrl-.$/.test(k), k);
         }
@@ -36,7 +36,7 @@ test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
 
 test("bindings needs every action, and only those", () => {
     const run = () => true;
-    assert.equal(bindings("find", {next: run, previous: run, close: run}, false).length, 7);
+    assert.equal(bindings("find", {next: run, previous: run, close: run}, false).length, 5);
     assert.throws(() => bindings("find", {next: run, previous: run}, false), /close is not implemented/);
     assert.throws(() => bindings("find", {next: run, previous: run, close: run, other: run}, false), /other is not in the table/);
 });

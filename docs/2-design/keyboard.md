@@ -22,8 +22,9 @@ Rules
    Ctrl-\ stops, Ctrl-R searches history, Up and Down go through history
    from the first and last line, Tab completes, Ctrl-L goes back to the
    prompt, Alt-Backspace deletes a word everywhere, and Ctrl-J and Ctrl-K
-   are Down and Up wherever those move (as in vim and fzf; on a Mac this
-   takes Ctrl-K from kill-line). Not kept, off a Mac: readline's Ctrl-A,
+   move to the next and previous command, everywhere, as Ctrl-Down and
+   Ctrl-Up do (j and k as in vim; on a Mac this takes Ctrl-K from
+   kill-line). Not kept, off a Mac: readline's Ctrl-A,
    E, B, F, K, U, W, Y, T.
 3. **Ctrl-Shift is the app's, wherever the focus is** (Cmd on a Mac).
    Ctrl-Shift-F finds and Ctrl-Shift-C copies even where plain Ctrl means
@@ -57,11 +58,9 @@ Keys
 | Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
 | Paste | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
-| Select the previous command | `Ctrl-↑` | `Cmd-↑` |
-| Select the next command; past the last, back to the prompt | `Ctrl-↓` | `Cmd-↓` |
+| Select the previous command | `Ctrl-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
+| Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt, scrolled to the top of the view | `Ctrl-L` | same |
-| Down, wherever that moves (below); elsewhere, scroll the view down a line | `Ctrl-J` | same |
-| Up, wherever that moves (below); elsewhere, scroll the view up a line | `Ctrl-K` | same |
 
 ### At the prompt, and in a running command's input
 
@@ -70,8 +69,8 @@ Keys
 | Run the command, or send the line to the running one | `Enter` | same |
 | New line | `Shift-Enter` | same |
 | Complete the word, as bash does | `Tab` | same |
-| Up a line; from the first, the previous command in history (starting with what's typed) | `↑`, `Ctrl-K` | same |
-| Down a line; from the last, the next command in history | `↓`, `Ctrl-J` | same |
+| Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
+| Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
 | On an empty line: end of input (EOF) | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
@@ -81,7 +80,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Move through the list | `↑`, `↓`, `Ctrl-K`, `Ctrl-J`, `PageUp`, `PageDown` | same |
+| Move through the list | `↑`, `↓`, `PageUp`, `PageDown` | same |
 | Next match, in a history search | `Ctrl-R` | same |
 | Choose | `Enter`, `Tab` | same |
 | Close the list | `Esc` | same |
@@ -90,16 +89,16 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Next match | `Enter`, `↓`, `Ctrl-J` | same |
-| Previous match | `Shift-Enter`, `↑`, `Ctrl-K` | same |
+| Next match | `Enter`, `↓` | same |
+| Previous match | `Shift-Enter`, `↑` | same |
 | Close the find bar | `Esc` | same |
 
 ### In selection mode (a command is focused)
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Scroll the output down a line | `↓`, `j`, `Ctrl-J` | same |
-| Scroll the output up a line | `↑`, `k`, `Ctrl-K` | same |
+| Scroll the output down a line | `↓`, `j` | same |
+| Scroll the output up a line | `↑`, `k` | same |
 | Scroll the output down a page; paged output reads on | `Space`, `PageDown` | same |
 | Scroll the output up a page | `Shift-Space`, `PageUp` | same |
 | Top of the output | `g` | same |

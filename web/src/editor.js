@@ -47,9 +47,7 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
         run: submit,
         newline: insertNewline,
         complete: lists.tab,
-        // Ctrl-K and Ctrl-J too, so they also move in a list and between
-        // lines, which CodeMirror does for the arrows. Handled even with
-        // nowhere to go, or the browser would take Ctrl-J (Downloads).
+        // Up and Down: in a list, between lines, or through history.
         up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
         down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
         searchHistory: lists.searchHistory,

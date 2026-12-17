@@ -577,26 +577,9 @@ export class ConsoleElement extends LitElement {
             previousCommand: () => this.navigate(-1),
             nextCommand: () => this.navigate(1),
             backToPrompt: () => this.backToPrompt(),
-            down: () => this.scrollAnywhere(LINE),
-            up: () => this.scrollAnywhere(-LINE),
         }));
     };
 
-    /**
-     * Ctrl-J and Ctrl-K are Down and Up. The prompt, a selected command and
-     * the find bar move with them as they do with the arrows; anywhere else,
-     * they scroll the view, and never reach the browser (Ctrl-J is Downloads).
-     * @param {number} by px
-     */
-    scrollAnywhere(by) {
-        const focus = document.activeElement;
-        if (focus?.closest(".cm-editor, .command, .find")) return false;
-        if (!focus?.matches(".secret-input")) {
-            const cells = /** @type {HTMLElement} */ (this.querySelector(".cells"));
-            cells.scrollTop += by;
-        }
-        return true;
-    }
 
     /**
      * Ctrl-L: back to the prompt from wherever, and, like clear in a
