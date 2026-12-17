@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "list" | "find" | "selection"} Context
+ * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -24,6 +24,7 @@ import {MAC} from "./keys.js";
 export const CONTEXTS = {
     everywhere: "Everywhere",
     prompt: "At the prompt, and in a running command's input",
+    raw: "In a running program that reads keys (a REPL, a menu, fzf)",
     list: "In a completion or history list",
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
@@ -69,6 +70,15 @@ export const KEYMAP = {
             mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Alt-ArrowLeft", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },
+    ],
+    raw: [
+        {keys: ["Ctrl-c"], does: "Interrupt it (^C). Off a Mac, with text selected, copies it instead"},
+        {keys: ["Ctrl-\\"], does: "Stop it"},
+        {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], does: "Copy the selected text"},
+        {keys: ["Ctrl-v", "Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste, as if typed"},
+        {keys: ["Ctrl-Shift-f"], mac: ["Mod-f"], does: "Find"},
+        {keys: ["Ctrl-ArrowUp", "Ctrl-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
+        {keys: ["Ctrl-j", "Ctrl-k", "Ctrl-l", "F3"], does: "Go to the program, as every other key does, as a terminal sends it"},
     ],
     list: [
         {keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown"], does: "Move through the list"},

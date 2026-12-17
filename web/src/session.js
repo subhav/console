@@ -171,6 +171,16 @@ export class Session extends EventTarget {
         return this.waiting && (!this.mode.echo || Boolean(this.running?.output.promptText()));
     }
 
+    /**
+     * The running command reads keys (its terminal is in non-canonical
+     * mode): each key goes to it as it's typed, and it shows what it likes,
+     * with its cursor where it puts it.
+     */
+    get raw() {
+        const c = this.running;
+        return Boolean(c && !c.mode.canonical);
+    }
+
     /** Password prompts get a masked field instead of the editor. */
     get secret() {
         return this.waiting && !this.mode.echo;

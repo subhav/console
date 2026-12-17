@@ -48,7 +48,7 @@ export class StatusElement extends LitElement {
                 ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
                 : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`}${
                 session.running && !session.mode.canonical
-                ? html` · <span title="This program reads keys directly; it may need a terminal, which isn't supported yet.">raw input</span>`
+                ? html` · <span title="This program reads keys: they go to it as you type.">reads keys</span>`
                 : nothing}</span>
             <span>${session.connected ? `Connected · ${session.dir}` : "Disconnected"}</span>`;
     }

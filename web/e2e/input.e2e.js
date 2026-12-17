@@ -57,4 +57,29 @@ test("input to running commands", {skip}, async (t) => {
     });
 
     assert.deepEqual(c.errors, []);
+
+    await t.test("a program reading keys gets each as typed, and shows its cursor", async () => {
+        const rawFocused = () => c.page.waitForFunction(() => document.activeElement?.classList.contains("raw-input"));
+        // One key, no Enter: shown after its prompt, as typed.
+        await c.run('read -n1 -p "Continue? [y/n] " k; echo; echo "got $k"', {wait: false});
+        await rawFocused();
+        assert.equal(await c.page.locator(".cell.current.raw").evaluate((el) => el.getBoundingClientRect().height), 0, "no input row");
+        await c.page.keyboard.type("y");
+        await c.idle();
+        assert.match(await c.lastOutput(), /got y/);
+        assert.equal(await c.page.locator(".command").last().locator(".cell.stdin > .body").innerText(), "Continue? [y/n] y");
+
+        // A menu: arrows move it, Enter picks; its cursor is in its output.
+        await c.run(String.raw`printf '%s\n' 'i=0; while :; do printf "\r> %d " $i; IFS= read -rsn1 k; case $k in $'"'"'\e'"'"') read -rsn2 k; [ "$k" = "[B" ] && i=$((i+1));; "") break;; esac; done; echo; echo "picked $i"' > menu.sh && bash menu.sh`, {wait: false});
+        await rawFocused();
+        await c.page.locator(".command").last().locator(".caret").waitFor();
+        await c.page.keyboard.press("ArrowDown");
+        await c.page.keyboard.press("ArrowDown");
+        await c.page.keyboard.press("Enter");
+        await c.idle();
+        assert.match(await c.lastOutput(), /picked 2/);
+        assert.equal(await c.page.locator(".caret").count(), 0, "no cursor once it's done");
+        assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
+    });
+
 });

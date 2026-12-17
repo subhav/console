@@ -532,6 +532,7 @@ func (s *Session) Input(id int, data string) error {
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
 		}
+		data = mapInput(data, tio)
 	}
 	_, err := io.WriteString(s.ptmx, data)
 	return err

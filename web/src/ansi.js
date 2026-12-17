@@ -317,6 +317,14 @@ export class Renderer {
     }
 
     /**
+     * Where the cursor is among the live lines: row may be one past the last
+     * of liveLines(), on the empty line it omits.
+     */
+    cursor() {
+        return {row: this.row, col: this.col};
+    }
+
+    /**
      * The lines that can still change. A last line that's empty with the
      * cursor on it (the usual state after a trailing newline) is omitted.
      * @returns {Line[]}

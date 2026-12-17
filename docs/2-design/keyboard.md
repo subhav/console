@@ -40,6 +40,14 @@ Rules
    here, and ending it is stopping the command, which Ctrl-C and the stop
    button do.)
 
+7. **A program reading keys gets them,** as a terminal sends them, with
+   nothing between: it's in non-canonical mode (a REPL, a menu, fzf,
+   `read -n1`), shows what's typed itself, and its cursor is where typing
+   goes. The app keeps only what rule 3 gives it and the keys it can't do
+   without: Ctrl-C (which interrupts, as ^C would), Ctrl-\, Ctrl-V off a
+   Mac, and Ctrl-Up and Ctrl-Down. Ctrl-J, Ctrl-K and Ctrl-L are the
+   program's there: fzf moves with them, and REPLs clear with Ctrl-L.
+
 A new key goes in `keymap.js` and must follow these; `npm run keymap`
 updates the tables here, and `npm test` fails until it's run.
 
@@ -78,6 +86,18 @@ Keys
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` | `Option-→` |
 | The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Option-←`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+
+### In a running program that reads keys (a REPL, a menu, fzf)
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Interrupt it (^C). Off a Mac, with text selected, copies it instead | `Ctrl-C` | same |
+| Stop it | `Ctrl-\` | same |
+| Copy the selected text | `Ctrl-Shift-C` | `Cmd-C` |
+| Paste, as if typed | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
+| Find | `Ctrl-Shift-F` | `Cmd-F` |
+| Select the previous or next command | `Ctrl-↑`, `Ctrl-↓` | `Cmd-↑`, `Cmd-↓` |
+| Go to the program, as every other key does, as a terminal sends it | `Ctrl-J`, `Ctrl-K`, `Ctrl-L`, `F3` | same |
 
 ### In a completion or history list
 

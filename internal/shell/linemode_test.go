@@ -114,3 +114,31 @@ func TestLineDisciplineComesBack(t *testing.T) {
 		t.Errorf("stdout %q", got)
 	}
 }
+
+func TestMapInput(t *testing.T) {
+	tio := &unix.Termios{Iflag: unix.ICRNL}
+	if got := mapInput("a\rb\n", tio); got != "a\nb\n" {
+		t.Errorf("ICRNL: %q", got)
+	}
+	if got := mapInput("a\rb\n", &unix.Termios{}); got != "a\rb\n" {
+		t.Errorf("raw: %q", got)
+	}
+	if got := mapInput("a\r\nb", &unix.Termios{Iflag: unix.IGNCR | unix.INLCR}); got != "a\rb" {
+		t.Errorf("IGNCR|INLCR: %q", got)
+	}
+}
+
+// Enter, sent as a terminal sends it, ends a line for a program reading
+// keys (bash's read -n), as the kernel's ICRNL would have made it.
+func TestEnterReachesKeyReader(t *testing.T) {
+	h := start(t)
+	if err := h.s.Run(1, `IFS= read -rsn1 k; [ -z "$k" ] && echo enter`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	h.s.Input(1, "\r")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.text(1); got != "enter\r\n" {
+		t.Errorf("output %q", got)
+	}
+}

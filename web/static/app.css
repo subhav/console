@@ -216,6 +216,20 @@ rag-status {
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* A program reading keys: its cursor is in its output, and the input row,
+   unseen, only takes the keys. */
+.cell.current.raw { display: block; height: 0; padding: 0; overflow: hidden; }
+.cell .raw-input {
+  position: absolute; width: 1px; height: 1px; opacity: 0; resize: none;
+  border: 0; padding: 0; overflow: hidden; pointer-events: none;
+}
+.cell .caret {
+  display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom;
+  border-left: 2px solid var(--muted); margin-right: -2px;
+}
+:root:has(.raw-input:focus) .cell .caret { border-color: var(--fg); animation: caret-blink 1.06s steps(1) infinite; }
+@keyframes caret-blink { 50% { border-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { :root:has(.raw-input:focus) .cell .caret { animation: none; } }
 /* A suggestion after the cursor (editor.js), as fish shows one. */
 .cm-suggestion { color: var(--muted); white-space: pre-wrap; }
 /* Tab completion list (editor.js) */

@@ -28,8 +28,9 @@ const MAX_UNFLUSHED = 5000;
  * @param {Line} line
  * @param {Node} parent
  * @param {import("./recognize.js").Context} context
+ * @param {number} [caret] the column to show the program's cursor at
  */
-function appendLine(line, parent, context) {
+function appendLine(line, parent, context, caret) {
     const found = recognize(line.map((s) => s.text).join(""), context);
     if (found.kind) {
         // The line in an element of its own, to style as what it is.
@@ -38,7 +39,15 @@ function appendLine(line, parent, context) {
         parent.appendChild(el);
         parent = el;
     }
-    for (const {span, parts} of annotate(line, found.marks)) {
+    let pieces = annotate(line, found.marks);
+    if (caret !== undefined) pieces = withCaret(pieces, caret);
+    for (const {span, parts} of pieces) {
+        if (span === CARET) {
+            const el = document.createElement("span");
+            el.className = "caret";
+            parent.appendChild(el);
+            continue;
+        }
         if (!parts.length) {
             appendSpan(span, parent);
             continue;
@@ -48,6 +57,40 @@ function appendLine(line, parent, context) {
         appendSpan(span, el);
         parent.appendChild(el);
     }
+}
+
+/** Stands for the cursor among a line's pieces. */
+const CARET = {text: "", style: {}};
+
+/**
+ * A line's pieces with the cursor among them at a column, after spaces to
+ * it if the line is shorter.
+ * @param {{span: import("./ansi.js").Span, parts: import("./recognize.js").Part[]}[]} pieces
+ * @param {number} col
+ */
+function withCaret(pieces, col) {
+    /** @type {typeof pieces} */
+    const out = [];
+    let pos = 0;
+    let placed = false;
+    for (const p of pieces) {
+        const end = pos + p.span.text.length;
+        if (!placed && col < end) {
+            const cut = col - pos;
+            if (cut > 0) out.push({span: {...p.span, text: p.span.text.slice(0, cut)}, parts: p.parts});
+            out.push({span: CARET, parts: []});
+            out.push({span: {...p.span, text: p.span.text.slice(cut)}, parts: p.parts});
+            placed = true;
+        } else {
+            out.push(p);
+        }
+        pos = end;
+    }
+    if (!placed) {
+        if (col > pos) out.push({span: {text: " ".repeat(col - pos), style: {}}, parts: []});
+        out.push({span: CARET, parts: []});
+    }
+    return out;
 }
 
 /**
@@ -145,6 +188,8 @@ class Chunk {
         this.inline = false;
         /** @type {Line | null} the line shown as the prompt, if inline */
         this.prompt = null;
+        /** Show the program's cursor: it reads keys, and this is its last chunk. */
+        this.cursor = false;
         /**
          * Its cursor's line went to the next chunk, input, as that input's
          * prompt: as a terminal shows it, "Name: " and what was typed after.
@@ -205,9 +250,12 @@ class Chunk {
         this.live.replaceChildren();
         // Goes before the first line, final or not; addLine moves it there.
         if (this.lead && !this.lead.parentElement?.classList.contains("block")) this.live.appendChild(this.lead);
+        // The cursor, on a line of its own after a newline, has one to be on.
+        const at = this.cursor && !this.prompt ? this.renderer.cursor() : null;
+        if (at && at.row === live.length) live.push([]);
         live.forEach((line, k) => {
             if (k) this.live.appendChild(document.createTextNode("\n"));
-            appendLine(line, this.live, this.context);
+            appendLine(line, this.live, this.context, at?.row === k ? at.col : undefined);
         });
         // A chunk whose only line is the prompt has nothing to show here.
         const shown = this.headLines + this.tailLines + this.omitted + live.length;
@@ -309,6 +357,9 @@ export class OutputView {
         this.promptEl = document.createElement("span");
         this.promptEl.className = "prompt-text";
         this.inline = false;
+        this.cursor = false;
+        /** Application cursor keys (DECCKM), as the program last set them. */
+        this.appCursor = false;
     }
 
     /** The line in front of the input, while there is one. */
@@ -365,6 +416,11 @@ export class OutputView {
      * @param {string} data
      */
     append(stream, data) {
+        if (stream === "stdout" && data.includes("\x1b[?")) {
+            for (const m of data.matchAll(/\x1b\[\?([\d;]*)([hl])/g)) {
+                if (m[1].split(";").includes("1")) this.appCursor = m[2] === "h";
+            }
+        }
         if (this.fullScreen) return; // meant for a terminal emulator; not supported yet
         let chunk = this.chunks.at(-1);
         if (!chunk || chunk.stream !== stream) {
@@ -374,8 +430,13 @@ export class OutputView {
                 this.dirty.add(chunk);
             }
             const lead = stream === "stdin" ? this.give() : null;
+            if (chunk?.cursor) {
+                chunk.cursor = false;
+                this.dirty.add(chunk);
+            }
             chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context);
             chunk.inline = this.inline;
+            chunk.cursor = this.cursor && (stream === "stdout" || stream === "stdin");
             chunk.lead = lead;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
@@ -405,6 +466,22 @@ export class OutputView {
         el.className = `lead ${last.stream}`;
         appendLine(last.prompt, el, this.context);
         return el;
+    }
+
+    /**
+     * Whether to show the program's cursor in its output: while it reads
+     * keys, and shows what's typed itself.
+     * @param {boolean} on
+     */
+    setCursor(on) {
+        if (on === this.cursor) return;
+        this.cursor = on;
+        const last = this.chunks.at(-1);
+        if (last && (last.stream === "stdout" || last.stream === "stdin")) {
+            last.cursor = on;
+            this.dirty.add(last);
+            this.flush();
+        }
     }
 
     /** @param {boolean} on */

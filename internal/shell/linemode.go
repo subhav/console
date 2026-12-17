@@ -3,6 +3,7 @@ package shell
 import (
 	"io"
 	"os"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -50,6 +51,30 @@ func echoOf(data string, tio *unix.Termios) string {
 			}
 			b = append(b, '\n')
 		case c == '\t' || c >= 0x20 && c != 0x7f:
+			b = append(b, c)
+		}
+	}
+	return string(b)
+}
+
+// mapInput maps carriage returns and newlines in input as the terminal's
+// input modes say (ICRNL, INLCR, IGNCR), which the kernel leaves to us in
+// EXTPROC mode: Enter, sent as a terminal sends it ("\r"), reaches a program
+// as "\n" unless it asked otherwise.
+func mapInput(data string, tio *unix.Termios) string {
+	icrnl, inlcr, igncr := tio.Iflag&unix.ICRNL != 0, tio.Iflag&unix.INLCR != 0, tio.Iflag&unix.IGNCR != 0
+	if !icrnl && !inlcr && !igncr || !strings.ContainsAny(data, "\r\n") {
+		return data
+	}
+	b := make([]byte, 0, len(data))
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case c == '\r' && igncr:
+		case c == '\r' && icrnl:
+			b = append(b, '\n')
+		case c == '\n' && inlcr:
+			b = append(b, '\r')
+		default:
 			b = append(b, c)
 		}
 	}
