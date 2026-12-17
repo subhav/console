@@ -44,7 +44,7 @@ export class StatusElement extends LitElement {
         const job = session.running?.job;
         return html`
             <span role="status">${this.notice ? html`<span class="notice">${this.notice}</span>` : nothing}${
-                session.shellName || "…"}${!job ? nothing : job.pgid === 0
+                session.shellName || (session.problem ? html`<span class="problem" title=${session.problem}>${session.problem}</span>` : "…")}${!job ? nothing : job.pgid === 0
                 ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
                 : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`}${
                 session.raw

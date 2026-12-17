@@ -432,6 +432,10 @@ func toUpdate(e shell.Event) Update {
 		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
 	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
+	case shell.Stuck:
+		msg := stuckMessage(filepath.Base(*shellCmd), e.Data)
+		log.Print(msg)
+		return Update{Type: "error", Message: msg}
 	}
 	return Update{Type: "error", Message: fmt.Sprintf("unknown event %d", e.Kind)}
 }
@@ -454,3 +458,26 @@ func pagerCommand() string {
 
 // plainWord matches a word the shell reads as itself, needing no quotes.
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// escapes matches terminal escape sequences, as fish writes around its prompt.
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/]*[0-~])`)
+
+// stuckMessage says a shell hasn't started, with the last lines it wrote to
+// its terminal, which may say why.
+func stuckMessage(name, early string) string {
+	msg := fmt.Sprintf("%s hasn't started after %s", name, shell.StartTimeout)
+	text := strings.ReplaceAll(escapes.ReplaceAllString(early, ""), "\r", "")
+	var lines []string
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
+	}
+	if len(lines) == 0 {
+		return msg + ", and has written nothing. Something in its startup files may be waiting."
+	}
+	return msg + ". It last wrote: " + strings.Join(lines, " / ")
+}

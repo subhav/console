@@ -273,3 +273,30 @@ func TestFishEchoIsStdin(t *testing.T) {
 		t.Errorf("stdout %q", got)
 	}
 }
+
+func TestFishStuckStarting(t *testing.T) {
+	old := StartTimeout
+	StartTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { StartTimeout = old })
+	home := t.TempDir()
+	os.MkdirAll(home+"/.config/fish", 0o755)
+	os.WriteFile(home+"/.config/fish/config.fish", []byte("echo 'Pick a theme:'\nread choice\n"), 0o644)
+	fish := os.Getenv("FISH")
+	if fish == "" {
+		fish = "fish"
+	}
+	if _, err := exec.LookPath(fish); err != nil {
+		t.Skip("no fish")
+	}
+	opts := Options{Shell: fish, Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}}
+	s, err := Start(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
+	e := h.until(func(e Event) bool { return e.Kind == Stuck || e.Kind == Ready })
+	if e.Kind != Stuck || !strings.Contains(e.Data, "Pick a theme:") {
+		t.Errorf("%+v", e)
+	}
+}

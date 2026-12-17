@@ -73,7 +73,18 @@ const (
 	// Suggestion: answers Suggest(ID, ...). Data is the suggested command
 	// line, which starts with the one given, or "" for none.
 	Suggestion
+	// Stuck: the shell hasn't said it's ready StartTimeout after starting,
+	// as when a startup file waits for something. Data is the end of what
+	// it wrote to its terminal, which is otherwise never shown. Ready may
+	// still follow.
+	Stuck
 )
+
+// StartTimeout is how long a shell may take to start before it's Stuck.
+var StartTimeout = 10 * time.Second
+
+// maxEarly bounds what's kept of a shell's terminal output before it's ready.
+const maxEarly = 4096
 
 // Completion is one candidate for the word being completed.
 type Completion struct {
@@ -125,6 +136,8 @@ type Session struct {
 	halting int // ID of the command Stop is ending, 0 if none
 	// History was asked for while a command ran, to answer once it's done.
 	historyLater bool
+	ready        bool         // the shell has said it's ready
+	early        []byte       // the end of its terminal output until then
 	words        map[int]word // completion requests: the word each completes
 	// The terminal's modes once the shell's startup files have run, which
 	// each command starts with, whatever the last one left behind.
@@ -329,7 +342,24 @@ func Start(opts Options) (*Session, error) {
 	go s.readControl(respR)
 	go s.poll()
 	go s.wait()
+	go s.watchStart()
 	return s, nil
+}
+
+// watchStart says the shell is Stuck if it isn't ready in time.
+func (s *Session) watchStart() {
+	select {
+	case <-time.After(StartTimeout):
+	case <-s.stop:
+		return
+	}
+	s.mu.Lock()
+	stuck := !s.ready && !s.closed
+	early := string(s.early)
+	s.mu.Unlock()
+	if stuck {
+		s.emit(Event{Kind: Stuck, Data: early})
+	}
 }
 
 // Events delivers everything that happens in the session, in order, ending
@@ -843,6 +873,14 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			// Fish's line editor draws its prompt and command line between
 			// commands, for no one.
 			if r == s.ptmx && s.fish && id == 0 {
+				s.mu.Lock()
+				if !s.ready {
+					s.early = append(s.early, data...)
+					if n := len(s.early); n > maxEarly {
+						s.early = s.early[n-maxEarly:]
+					}
+				}
+				s.mu.Unlock()
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
@@ -953,6 +991,9 @@ func (s *Session) readControl(r io.Reader) {
 			if !s.fish {
 				s.saveModes()
 			}
+			s.mu.Lock()
+			s.ready, s.early = true, nil
+			s.mu.Unlock()
 			s.emit(Event{Kind: Ready, Dir: dir})
 		case "modes": // fish, as server.fish loads: answered once saved
 			s.saveModes()

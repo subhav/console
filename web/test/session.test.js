@@ -251,6 +251,7 @@ test("stop, interrupt, and errors", (t) => {
     s.apply({type: "error", id: c.id, message: "boom"});
     assert.equal(c.exitCode, -1);
     assert.match(c.output.text, /console: boom/);
+    s.shellName = "bash";
     s.apply({type: "error", message: "can't open"});
     assert.deepEqual(view.notes, ["can't open"]);
 });
@@ -298,4 +299,12 @@ test("a lost connection loses its shell; the next is new", (t) => {
     s.setConnected(false);
     assert.equal(view.notes.length, 1);
     return asked.then((r) => assert.deepEqual(r, {word: "", items: []}));
+});
+
+test("an error before hello says why there's no shell, until there is", (t) => {
+    const {s} = setup(t);
+    s.apply({type: "error", message: "fish hasn't started after 10s"});
+    assert.equal(s.problem, "fish hasn't started after 10s");
+    s.apply({type: "hello", shell: "fish", dir: "/"});
+    assert.equal(s.problem, "");
 });

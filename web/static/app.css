@@ -109,6 +109,8 @@ rag-status {
   background: var(--bar); font-size: 12px;
   & .notice { font-weight: 600; }
   & .notice::after { content: " · "; font-weight: normal; }
+  & [role=status] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .problem { color: var(--err-fg); }
 }
 
 .cell {

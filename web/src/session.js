@@ -139,6 +139,8 @@ export class Session extends EventTarget {
         this.dir = "";
         /** The shell's name, once it says hello; "" again once it's lost. */
         this.shellName = "";
+        /** Why the shell hasn't started, if the server says, until it has. */
+        this.problem = "";
         /** Whether a shell was lost with the connection, until the next. */
         this.lost = false;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
@@ -413,6 +415,7 @@ export class Session extends EventTarget {
         switch (u.type) {
             case "hello":
                 this.shellName = u.shell;
+                this.problem = "";
                 this.dir = u.dir;
                 this.send({type: "history"});
                 if (this.lost) {
@@ -492,6 +495,10 @@ export class Session extends EventTarget {
                 if (u.id !== undefined) {
                     this.find(u.id)?.output.append("stderr", `console: ${u.message}\n`);
                     this.finish(u.id, -1);
+                } else if (!this.shellName) {
+                    // Before hello, it's why there's no shell yet.
+                    this.problem = u.message;
+                    this.emit("change");
                 } else {
                     this.emit("note", u.message);
                 }
