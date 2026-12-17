@@ -9,7 +9,7 @@
  */
 import {
     EditorState, EditorView, Prec, Annotation, keymap, drawSelection,
-    defaultKeymap, history, historyKeymap, insertNewline,
+    defaultKeymap, history, historyKeymap, insertNewline, deleteToLineEnd,
     StreamLanguage, syntaxHighlighting, defaultHighlightStyle, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
 } from "@vendor/codemirror";
@@ -24,18 +24,29 @@ import {
  * @returns {EditorView}
  */
 export function createPrompt({onSubmit, onEOF, history: entries, complete}) {
+    /** @param {EditorView} view */
+    const submit = (view) => {
+        if (completionStatus(view.state) === "active") return acceptCompletion(view);
+        // Blank text too: a running program may be waiting for Enter.
+        const text = view.state.doc.toString();
+        view.dispatch({changes: {from: 0, to: view.state.doc.length}});
+        onSubmit(text);
+        return true;
+    };
+    /**
+     * In a completion list (Tab, Ctrl-R), Ctrl-J and Ctrl-K are next and
+     * previous, as in fzf; otherwise run.
+     * @param {boolean} forward
+     * @param {(view: EditorView) => boolean} run
+     */
+    const inList = (forward, run) => (/** @type {EditorView} */ view) =>
+        completionStatus(view.state) === "active" ? moveCompletionSelection(forward)(view) : run(view);
+    // Readline's keys where they're the shell's habits: Ctrl-J is Enter
+    // (accept-line), and Ctrl-K deletes to the end of the line (kill-line).
     const submitKeys = Prec.highest(keymap.of([
-        {
-            key: "Enter",
-            run(view) {
-                if (completionStatus(view.state) === "active") return acceptCompletion(view);
-                // Blank text too: a running program may be waiting for Enter.
-                const text = view.state.doc.toString();
-                view.dispatch({changes: {from: 0, to: view.state.doc.length}});
-                onSubmit(text);
-                return true;
-            },
-        },
+        {key: "Enter", run: submit},
+        {key: "Ctrl-j", run: inList(true, submit)},
+        {key: "Ctrl-k", run: inList(false, deleteToLineEnd)},
         {key: "Shift-Enter", run: insertNewline},
         {
             key: "Ctrl-d",
@@ -204,7 +215,8 @@ function completions(complete, entries) {
             activateOnTyping: false,
             icons: false,
         }),
-        keymap.of([{key: "Ctrl-r", run: searchHistory}, {
+        keymap.of([{key: "Ctrl-r", run: searchHistory}]),
+        keymap.of([{
             key: "Tab",
             run(view) {
                 if (completionStatus(view.state) === "active") return acceptCompletion(view);

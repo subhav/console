@@ -411,7 +411,10 @@ export class ConsoleElement extends LitElement {
         const read = (how) => () => this.scrollOutput(el, how);
         const commands = this.commandList;
         dispatch(e, [
-            // Ctrl-Up and Ctrl-Down (globalKey) move between commands.
+            // Ctrl-Up and Ctrl-Down (globalKey) move between commands, and so
+            // do Ctrl-K and Ctrl-J here, beside k and j.
+            {key: "Ctrl-k", run: () => this.navigate(-1)},
+            {key: "Ctrl-j", run: () => this.navigate(1)},
             {key: "Home", run: () => this.select(/** @type {Command} */ (commands[0]))},
             {key: "End", run: () => this.select(/** @type {Command} */ (commands.at(-1)))},
             {key: "ArrowLeft", run: () => fold(true, false)},
@@ -957,6 +960,8 @@ export class ConsoleElement extends LitElement {
         dispatch(e, [
             {key: "Enter", run: step(1)},
             {key: "Shift-Enter", run: step(-1)},
+            {key: "Ctrl-j", run: step(1)},
+            {key: "Ctrl-k", run: step(-1)},
             {key: "Escape", run: () => this.closeFind()},
         ]);
     }
