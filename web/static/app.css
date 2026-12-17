@@ -191,6 +191,8 @@ rag-status {
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* A suggestion after the cursor (editor.js), as fish shows one. */
+.cm-suggestion { color: var(--muted); white-space: pre-wrap; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
 /* The letters a fuzzy search (Ctrl-R) matched. */

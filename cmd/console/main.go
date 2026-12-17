@@ -322,6 +322,10 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			if err := sess.Complete(req.ID, req.Command); err != nil {
 				send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
 			}
+		case "suggest":
+			if err := sess.Suggest(req.ID, req.Command); err != nil {
+				send(Update{Type: "suggestion", ID: ptr(req.ID)})
+			}
 		case "pager":
 			switch req.Action {
 			case "more":
@@ -374,6 +378,8 @@ func toUpdate(e shell.Event) Update {
 		return Update{Type: "history", Entries: e.Entries}
 	case shell.Completions:
 		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
+	case shell.Suggestion:
+		return Update{Type: "suggestion", ID: ptr(e.ID), Data: e.Data}
 	case shell.Pager:
 		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
 	case shell.Closed:

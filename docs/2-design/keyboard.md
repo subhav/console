@@ -75,7 +75,9 @@ Keys
 | Search history, fuzzily | `Ctrl-R` | same |
 | On an empty line: end of input (EOF) | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
-| The platform's own editing keys | `Ctrl-A`, `Home`, `End`, `Ctrl-←`, `Ctrl-→`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-E`, `Ctrl-F`, `Ctrl-B`, `Ctrl-T`, `Option-←`, `Option-→`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+| At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
+| At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` | `Option-→` |
+| The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Option-←`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
 
 ### In a completion or history list
 

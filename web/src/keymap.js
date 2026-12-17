@@ -53,8 +53,20 @@ export const KEYMAP = {
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF)"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
-            keys: ["Ctrl-a", "Home", "End", "Ctrl-ArrowLeft", "Ctrl-ArrowRight", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-z", "Ctrl-y"],
-            mac: ["Mod-a", "Ctrl-a", "Ctrl-e", "Ctrl-f", "Ctrl-b", "Ctrl-t", "Alt-ArrowLeft", "Alt-ArrowRight", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
+            keys: ["ArrowRight", "End"],
+            mac: ["ArrowRight", "Mod-ArrowRight", "Ctrl-e", "Ctrl-f"],
+            action: "acceptSuggestion",
+            does: "At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual",
+        },
+        {
+            keys: ["Ctrl-ArrowRight"],
+            mac: ["Alt-ArrowRight"],
+            action: "acceptSuggestionWord",
+            does: "At the end of the line, accept the suggestion's next word; elsewhere, move a word",
+        },
+        {
+            keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-z", "Ctrl-y"],
+            mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Alt-ArrowLeft", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },
     ],

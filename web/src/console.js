@@ -65,6 +65,7 @@ export class ConsoleElement extends LitElement {
             // server completes in if it's waiting in readline.
             history: () => (session.running ? [] : session.history),
             complete: (before) => session.complete(before),
+            suggest: (line) => session.suggest(line),
         });
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));

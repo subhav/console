@@ -134,6 +134,8 @@ export class Session extends EventTarget {
         this.nextId = 1;
         /** @type {Map<number, (c: Completions) => void>} waiting completion requests */
         this.completing = new Map();
+        /** @type {Map<number, (s: string) => void>} waiting suggestion requests */
+        this.suggesting = new Map();
         this.nextRequest = 1;
         /** The size last sent; 0 until then. */
         this.cols = 0;
@@ -273,6 +275,20 @@ export class Session extends EventTarget {
     }
 
     /**
+     * What the shell suggests for a command line being typed, with the
+     * cursor at its end: a longer line, or "" for none. Only between
+     * commands.
+     * @param {string} line
+     * @returns {Promise<string>}
+     */
+    suggest(line) {
+        if (!this.connected || this.running || !line) return Promise.resolve("");
+        const id = this.nextRequest++;
+        this.send({type: "suggest", id, command: line});
+        return new Promise((resolve) => this.suggesting.set(id, resolve));
+    }
+
+    /**
      * Reads more of a command's paged output.
      * @param {Command<O>} c
      * @param {number} lines
@@ -312,6 +328,10 @@ export class Session extends EventTarget {
             case "completions":
                 this.completing.get(u.id)?.({word: u.word ?? "", items: u.items ?? []});
                 this.completing.delete(u.id);
+                return;
+            case "suggestion":
+                this.suggesting.get(u.id)?.(u.data ?? "");
+                this.suggesting.delete(u.id);
                 return;
             case "output":
                 if (u.id === 0) {
@@ -353,6 +373,8 @@ export class Session extends EventTarget {
             case "closed":
                 for (const resolve of this.completing.values()) resolve({word: "", items: []});
                 this.completing.clear();
+                for (const resolve of this.suggesting.values()) resolve("");
+                this.suggesting.clear();
                 this.closed = u.code;
                 for (const c of this.commands) c.done = true;
                 this.settle();

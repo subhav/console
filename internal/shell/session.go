@@ -66,6 +66,9 @@ const (
 	// end). Lines counts the lines read. PagerSearch is answered with
 	// "found" (Lines is the matching line) or "notfound".
 	Pager
+	// Suggestion: answers Suggest(ID, ...). Data is the suggested command
+	// line, which starts with the one given, or "" for none.
+	Suggestion
 )
 
 // Completion is one candidate for the word being completed.
@@ -113,8 +116,10 @@ type Session struct {
 	started int              // ID of the command the shell has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 	closed  bool
-	halting int          // ID of the command Stop is ending, 0 if none
-	words   map[int]word // completion requests: the word each completes
+	halting int // ID of the command Stop is ending, 0 if none
+	// History was asked for while a command ran, to answer once it's done.
+	historyLater bool
+	words        map[int]word // completion requests: the word each completes
 
 	// While completing in a program (completeInProgram), the running
 	// command's terminal output goes to capture instead of to Events.
@@ -350,13 +355,23 @@ func (s *Session) Run(id int, command string) error {
 	return nil
 }
 
-// History asks for the shell's history, answered by a History event. Like
-// Complete, it's answered by the shell between commands.
+// History asks for the shell's history, answered by a History event. The
+// shell answers between commands: asked while one runs, it answers once it
+// has finished.
 func (s *Session) History() error {
+	var err error
 	if s.fish {
-		return s.request("history")
+		err = s.request("history")
+	} else {
+		err = s.bashHistory()
 	}
-	return s.bashHistory()
+	if err == ErrBusy {
+		s.mu.Lock()
+		s.historyLater = true
+		s.mu.Unlock()
+		return nil
+	}
+	return err
 }
 
 // Complete asks for completions of the last word of before, the command line
@@ -377,6 +392,20 @@ func (s *Session) Complete(id int, before string) error {
 		return s.request("complete", strconv.Itoa(id), before)
 	}
 	return s.bashComplete(id, before)
+}
+
+// Suggest asks what to suggest for a command line being typed, with the
+// cursor at its end, as fish's autosuggestions do: answered by a Suggestion
+// event with the same id. Only fish suggests; bash's answer is always none.
+func (s *Session) Suggest(id int, line string) error {
+	if strings.ContainsRune(line, 0) {
+		return errors.New("command contains a NUL byte")
+	}
+	if !s.fish {
+		go s.emit(Event{Kind: Suggestion, ID: id})
+		return nil
+	}
+	return s.request("suggest", strconv.Itoa(id), line)
 }
 
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
@@ -876,6 +905,14 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			slices.Reverse(entries) // fish gives the newest first
 			s.emit(Event{Kind: History, Entries: entries})
+		case "suggestion":
+			idStr, _ := field()
+			text, err := field()
+			if err != nil {
+				return
+			}
+			id, _ := strconv.Atoi(idStr)
+			s.emit(Event{Kind: Suggestion, ID: id, Data: text})
 		case "candidates":
 			idStr, _ := field()
 			word, _ := field()
@@ -931,6 +968,13 @@ func (s *Session) signal(id int, result *pending) {
 	}
 	s.mu.Unlock()
 	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
+	s.mu.Lock()
+	later := s.historyLater
+	s.historyLater = false
+	s.mu.Unlock()
+	if later {
+		s.History()
+	}
 }
 
 // poll watches the pty's termios flags and foreground process group.

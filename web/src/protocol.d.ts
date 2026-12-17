@@ -28,6 +28,12 @@ export type Request =
    */
   | {type: "complete"; id: number; command: string}
   /**
+   * What to suggest for command, being typed with the cursor at its end, as
+   * fish's autosuggestions do. Always answered with "suggestion" and the
+   * same id.
+   */
+  | {type: "suggest"; id: number; command: string}
+  /**
    * A command's paged output (see the "pager" update): read lines more
    * lines, or close it, which ends the program writing it as quitting less
    * would.
@@ -77,6 +83,8 @@ export type Update =
   | {type: "history"; entries?: string[]}
   /** Completions replace word, the end of the text before the cursor. */
   | {type: "completions"; id: number; word?: string; items?: Completion[]}
+  /** A command line that starts with the one asked about, or none. */
+  | {type: "suggestion"; id: number; data?: string}
   /**
    * The command's output went through $PAGER, and comes as output with
    * stream "pager", read only as far as asked. "open": it started, and the

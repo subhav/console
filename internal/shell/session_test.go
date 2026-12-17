@@ -483,9 +483,6 @@ complete -F _ns ns
 	if err := h.s.Complete(40, "ec"); err != ErrNoPrompt {
 		t.Errorf("completing while busy: %v", err)
 	}
-	if err := h.s.History(); err != ErrBusy {
-		t.Errorf("history while busy: %v", err)
-	}
 }
 
 func TestCompleteInReadlineProgram(t *testing.T) {
@@ -582,5 +579,22 @@ func TestCloseHangsUpJobs(t *testing.T) {
 	}
 	if !alive(kept) {
 		t.Error("nohup didn't keep its program")
+	}
+}
+
+func TestHistoryDuringCommand(t *testing.T) {
+	h := start(t)
+	if err := h.s.Run(1, "sleep 0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.History(); err != nil {
+		t.Fatalf("History while running: %v", err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == History })
+	if !slices.Contains(e.Entries, "sleep 0.3") {
+		t.Errorf("history %q, want it after the command", e.Entries)
+	}
+	if !slices.ContainsFunc(h.log, func(e Event) bool { return e.Kind == Exit && e.ID == 1 }) {
+		t.Error("history came before the command finished")
 	}
 }

@@ -21,6 +21,7 @@
 #   run NUL <id> NUL <command> NUL
 #   history NUL
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
+#   suggest NUL <request id> NUL <command line> NUL
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -28,6 +29,7 @@
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
 #       (<insert> NUL <candidate> NUL <description> NUL) ...
+#   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash:
@@ -56,7 +58,7 @@ function __rc_request
     begin
         read -z kind
         switch $kind
-            case run complete
+            case run complete suggest
                 read -z id
                 read -z text
         end
@@ -69,6 +71,10 @@ function __rc_request
             __rc_send fishhistory (count $entries) $entries
         case complete
             __rc_complete $id $text
+        case suggest
+            set -l suggestion (__rc_suggestion $text | string collect)
+            commandline -r ''
+            __rc_send suggestion $id "$suggestion"
     end
 end
 
@@ -128,6 +134,48 @@ function __rc_complete
     end
     commandline -r ''
     __rc_send candidates $argv[1] "$word" (count $out) $out
+end
+
+# __rc_suggestion <line>: what fish's autosuggestion would make of line,
+# typed with the cursor at the end, or nothing: the newest command in history
+# that starts with it and would run here, or else the line with its last word
+# completed. Fish also leaves out commands with paths that are gone, and
+# falls back to history matched without case.
+function __rc_suggestion
+    set -l line $argv[1]
+    string length -q -- $line; or return
+    for item in (history search --prefix --case-sensitive --max 100 --null -- $line | string split0)
+        if test "$item" != "$line"; and __rc_runs_here $item
+            printf '%s' $item
+            return
+        end
+    end
+    # Not after an open quote, as fish doesn't.
+    string match -q -r -- '[\'"]$' $line; and return
+    commandline -r -- $line
+    set -l word (commandline -ct)
+    for c in (complete --do-complete=$line)
+        set -l insert (__rc_quote "$word" (string split -m 1 -f 1 \t -- $c))
+        set -l n (string length -- "$word")
+        # Only one that goes on from the word as typed.
+        if test $n -eq 0; or test (string sub -l $n -- $insert) = "$word"
+            printf '%s%s' $line (string sub -s (math $n + 1) -- $insert)
+        end
+        return
+    end
+end
+
+# __rc_runs_here <command>: whether a command from history would run here, as
+# fish checks: cd's directory exists and isn't this one, or the command does.
+function __rc_runs_here
+    commandline -r -- $argv[1]
+    set -l words (commandline -o)
+    if test "$words[1]" = cd; and set -q words[2]; and not string match -q -- '-*' $words[2]
+        set -l dir (string replace -r -- '^~' $HOME $words[2])
+        test -d $dir; and test (path resolve -- $dir) != (path resolve -- $PWD)
+        return
+    end
+    type -q -- $words[1]
 end
 
 # __rc_quote <word> <candidate>: the candidate quoted as it would be put in

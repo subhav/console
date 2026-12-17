@@ -64,4 +64,22 @@ test("fish", {skip: skip || noFish}, async (t) => {
         assert.equal(await c.doc(), "mkdir 'some dir'");
         await clear();
     });
+
+    await t.test("suggests from history, as fish does; End or → takes it", async () => {
+        await c.prompt.click();
+        await c.page.keyboard.type("set gr");
+        const suggestion = c.page.locator(".cm-suggestion");
+        await suggestion.waitFor();
+        assert.equal(await suggestion.innerText(), "eeting hello; echo $greeting");
+        await c.press("Control+ArrowRight");
+        assert.equal(await c.doc(), "set greeting");
+        await c.press("End");
+        assert.equal(await c.doc(), "set greeting hello; echo $greeting");
+        assert.equal(await suggestion.count(), 0);
+        // Not in the middle of the line: → moves.
+        await c.press("Home");
+        await c.press("ArrowRight");
+        assert.equal(await c.doc(), "set greeting hello; echo $greeting");
+        await clear();
+    });
 });

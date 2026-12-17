@@ -196,3 +196,41 @@ func TestFishExit(t *testing.T) {
 		t.Errorf("code %d", e.Code)
 	}
 }
+
+func TestFishSuggest(t *testing.T) {
+	home := t.TempDir()
+	os.Mkdir(home+"/somewhere", 0o755)
+	os.WriteFile(home+"/notes.txt", nil, 0o644)
+	h := startFishIn(t, home)
+	suggest := func(id int, line string) string {
+		t.Helper()
+		if err := h.s.Suggest(id, line); err != nil {
+			t.Fatal(err)
+		}
+		return h.until(func(e Event) bool { return e.Kind == Suggestion && e.ID == id }).Data
+	}
+	h.run(1, "echo first one")
+	h.run(2, "echo second one")
+	h.run(3, "nosuchprogram --flag")
+	h.run(4, "cd somewhere")
+	h.run(5, "cd ..")
+	os.Remove(home + "/somewhere")
+
+	for line, want := range map[string]string{
+		"echo f":  "echo first one",  // from history, newest first
+		"echo":    "echo second one", // the newest
+		"nosuch":  "",                // a command that doesn't run here
+		"cd some": "",                // a directory that's gone, and none to complete
+		"ls not":  "ls notes.txt",    // completed, from no history
+		"echo 'f": "",                // not after an open quote
+		"":        "",
+	} {
+		if got := suggest(10, line); got != want {
+			t.Errorf("%q: suggested %q, want %q", line, got, want)
+		}
+	}
+	// Suggesting leaves the command line empty: the next command runs as is.
+	if h.run(20, "echo ok"); h.text(20) != "ok\r\n" {
+		t.Errorf("after suggesting: %q", h.out[20])
+	}
+}
