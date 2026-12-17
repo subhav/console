@@ -12,8 +12,9 @@
  * - carriage return and backspace (progress bars, spinners)
  * - cursor up/down/left/right/column within the live lines
  * - erase in line / erase below
- * Other sequences, including OSC (window titles etc.), are dropped rather
- * than shown. Full-screen programs need a real terminal emulator.
+ * - hyperlinks (OSC 8)
+ * Other sequences, including other OSCs (window titles etc.), are dropped
+ * rather than shown. Full-screen programs need a real terminal emulator.
  */
 
 /**
@@ -26,6 +27,7 @@
  * @property {boolean} [underline]
  * @property {boolean} [inverse]
  * @property {boolean} [strike]
+ * @property {string} [link] a hyperlink's URI (OSC 8)
  *
  * @typedef {{text: string, style: Style}} Span
  * @typedef {Span[]} Line
@@ -62,7 +64,7 @@ function applySGR(style, params) {
     if (params.length === 0) params = [0];
     for (let i = 0; i < params.length; i++) {
         const p = params[i];
-        if (p === 0) s = {};
+        if (p === 0) s = s.link ? {link: s.link} : {}; // a link isn't a style
         else if (p === 1) s.bold = true;
         else if (p === 2) s.dim = true;
         else if (p === 3) s.italic = true;
@@ -189,11 +191,16 @@ export class Renderer {
         if (next === "]" || next === "P" || next === "X" || next === "^" || next === "_") {
             // Strings run to BEL or ST (ESC \)
             for (let j = i + 2; j < text.length; j++) {
-                if (text[j] === "\x07") return j;
-                if (text[j] === "\x1b") {
+                let end = -1;
+                if (text[j] === "\x07") end = j;
+                else if (text[j] === "\x1b") {
                     if (j + 1 >= text.length) return -1;
-                    return text[j + 1] === "\\" ? j + 1 : j - 1; // ESC without \ starts a new sequence
+                    if (text[j + 1] !== "\\") return j - 1; // ESC without \ starts a new sequence
+                    end = j + 1;
                 }
+                if (end < 0) continue;
+                if (next === "]") this.osc(text.slice(i + 2, j));
+                return end;
             }
             return -1;
         }
@@ -201,6 +208,22 @@ export class Renderer {
         let j = i + 1;
         while (j < text.length && text.charCodeAt(j) >= 0x20 && text.charCodeAt(j) <= 0x2f) j++;
         return j < text.length ? j : -1;
+    }
+
+    /**
+     * Operating system commands: only hyperlinks, "8;params;URI" to start
+     * one and "8;;" to end it.
+     * @param {string} body
+     */
+    osc(body) {
+        if (!body.startsWith("8;")) return;
+        const semi = body.indexOf(";", 2);
+        const uri = semi < 0 ? "" : body.slice(semi + 1);
+        /** @type {Style} */
+        const s = {...this.style};
+        if (uri) s.link = uri;
+        else delete s.link;
+        this.style = Object.keys(s).length ? s : PLAIN;
     }
 
     /**
@@ -316,8 +339,25 @@ export function renderANSI(text) {
     return [...r.takeFinal(), ...r.liveLines()];
 }
 
+/** Schemes a link may open: not javascript:, data: and the like. */
+const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "ftp:"]);
+
 /**
- * CSS for a style, or "" for plain text.
+ * Where a hyperlink may go, or null if it's not somewhere a click should
+ * open: a file:// link, say, which a web page can't open.
+ * @param {string} uri
+ */
+export function linkHref(uri) {
+    try {
+        const url = new URL(uri);
+        return SAFE_SCHEMES.has(url.protocol) ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * CSS for a style, or "" for plain text (a link adds none).
  * @param {Style} s
  */
 export function styleToCSS(s) {

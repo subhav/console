@@ -180,3 +180,9 @@ rag-console .cells { position: relative; }
 }
 ::highlight(find) { background-color: #fde68a; }
 ::highlight(find-current) { background-color: #f59e0b; color: #000; }
+
+/* Hyperlinks in output (OSC 8): the program's colors, underlined faintly
+   until pointed at. */
+.cell .link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.cell a.link:hover { text-decoration-color: currentColor; }
+.cell .link.dead { text-decoration: none; cursor: help; }

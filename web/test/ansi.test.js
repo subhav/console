@@ -1,7 +1,7 @@
 // Run with: node --test   (no build step here either)
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Renderer, renderANSI, styleToCSS} from "../src/ansi.js";
+import {Renderer, renderANSI, styleToCSS, linkHref} from "../src/ansi.js";
 
 /** @param {import("../src/ansi.js").Line[]} lines */
 const join = (lines) => lines.map((l) => l.map((sp) => sp.text).join("")).join("\n");
@@ -90,4 +90,32 @@ test("atPrompt: cursor at the end of a partial last line", () => {
     assert.equal(at("\x1b[1;35m>>> \x1b[0m"), true);
     assert.equal(at("abc\b"), false); // cursor moved back: typing would overwrite
     assert.equal(at("one\ntwo\x1b[Aup"), false); // cursor not on the last line
+});
+
+test("hyperlinks (OSC 8)", () => {
+    const [line] = renderANSI("see \x1b]8;;https://example.com/\x1b\\the docs\x1b]8;;\x1b\\ now");
+    assert.deepEqual(line.map((s) => [s.text, s.style.link]), [["see ", undefined], ["the docs", "https://example.com/"], [" now", undefined]]);
+    // BEL ends it too, and params (id=) come before the URI.
+    const [bel] = renderANSI("\x1b]8;id=1;https://a.test/\x07x\x1b]8;;\x07");
+    assert.equal(bel[0].style.link, "https://a.test/");
+    // SGR 0 resets styles, not the link.
+    const [sgr] = renderANSI("\x1b]8;;https://a.test/\x07\x1b[1ma\x1b[0mb\x1b]8;;\x07");
+    assert.deepEqual(sgr.map((s) => [s.text, s.style.link, s.style.bold]), [["a", "https://a.test/", true], ["b", "https://a.test/", undefined]]);
+});
+
+test("a hyperlink split across writes", () => {
+    const r = new Renderer(Infinity);
+    r.write("\x1b]8;;https://a.t");
+    r.write("est/\x1b");
+    r.write("\\x\x1b]8;;\x1b\\y\n");
+    const [line] = r.liveLines();
+    assert.deepEqual(line.map((s) => [s.text, s.style.link]), [["x", "https://a.test/"], ["y", undefined]]);
+});
+
+test("only safe links open", () => {
+    assert.equal(linkHref("https://example.com/x"), "https://example.com/x");
+    assert.equal(linkHref("mailto:a@b.test"), "mailto:a@b.test");
+    assert.equal(linkHref("javascript:alert(1)"), null);
+    assert.equal(linkHref("file:///etc/passwd"), null);
+    assert.equal(linkHref("not a url"), null);
 });

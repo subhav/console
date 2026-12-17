@@ -13,7 +13,7 @@
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
  */
-import {Renderer, styleToCSS} from "./ansi.js";
+import {Renderer, styleToCSS, linkHref} from "./ansi.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
@@ -30,7 +30,24 @@ const MAX_UNFLUSHED = 5000;
 function appendLine(line, parent) {
     for (const span of line) {
         const css = styleToCSS(span.style);
-        if (css) {
+        const link = span.style.link;
+        if (link) {
+            // A link opens in a new tab. One a click can't open (file://)
+            // still shows where it goes.
+            const href = linkHref(link);
+            const el = document.createElement(href ? "a" : "span");
+            el.className = href ? "link" : "link dead";
+            if (href) {
+                const a = /** @type {HTMLAnchorElement} */ (el);
+                a.href = href;
+                a.target = "_blank";
+                a.rel = "noopener noreferrer";
+            }
+            el.title = link;
+            el.style.cssText = css;
+            el.textContent = span.text;
+            parent.appendChild(el);
+        } else if (css) {
             const el = document.createElement("span");
             el.style.cssText = css;
             el.textContent = span.text;
