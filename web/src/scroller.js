@@ -199,8 +199,15 @@ export class Scroller {
         const top = cells.scrollTop;
         for (const el of this.host.querySelectorAll(".command")) {
             const command = /** @type {HTMLElement} */ (el);
-            const stuck = command.offsetTop < top && command.offsetTop + command.offsetHeight > top;
-            command.querySelector(":scope > .cell.input")?.classList.toggle("stuck", stuck);
+            const input = command.querySelector(":scope > .cell.input");
+            if (!(input instanceof HTMLElement)) continue;
+            // Its top is past the view's, by more than a pixel (zoomed,
+            // scrollTop is snapped to device pixels, a fraction off the whole
+            // pixels of offsetTop), and the input is still all in view, not
+            // going with the end of the command.
+            const stuck = command.offsetTop < top - 1
+                && command.offsetTop + command.offsetHeight >= top + input.offsetHeight;
+            input.classList.toggle("stuck", stuck);
         }
         // The prompt is sticky, so where it would be is where the spacer
         // after it starts.

@@ -93,6 +93,25 @@ test("selection", {skip}, async (t) => {
         await c.press("Escape");
     });
 
+    await t.test("zoomed, a command moved to the top has no shadow under its input", async () => {
+        // Zoomed, scrollTop comes back a fraction off the command's top.
+        await c.page.evaluate(() => { document.documentElement.style.zoom = "1.25"; });
+        try {
+            for (const name of ["seq 100", "echo c", "echo b", "echo a"]) {
+                await c.press("Control+k");
+                assert.equal(await c.selected(), name);
+                await c.page.evaluate(() => new Promise(requestAnimationFrame));
+                const stuck = await c.page.locator(".command .cell.input.stuck").count();
+                const at = await c.page.evaluate(() => document.querySelector(".cells").scrollTop
+                    - document.querySelector(".command.selected").offsetTop);
+                if (Math.abs(at) < 1) assert.equal(stuck, 0, `${name}, at its top`);
+            }
+        } finally {
+            await c.press("Escape");
+            await c.page.evaluate(() => { document.documentElement.style.zoom = ""; });
+        }
+    });
+
     await t.test("a click below the prompt, or on its folder, focuses it", async () => {
         const isPrompt = () => c.page.evaluate(() => document.activeElement?.classList.contains("cm-content"));
         for (const where of [".spacer", ".cell.current .dir", ".cell.current > .gutter"]) {
