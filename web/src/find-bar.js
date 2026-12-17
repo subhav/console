@@ -70,10 +70,6 @@ export class Finder {
         }
     }
 
-    hostDisconnected() {
-        this.cancel();
-    }
-
     /** The output changed: while open, matches are found again soon. */
     outputChanged() {
         this.outputVersion++;

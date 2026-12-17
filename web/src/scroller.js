@@ -40,14 +40,6 @@ export class Scroller {
         host.addController(this);
     }
 
-    hostConnected() {
-        if (this.cells) this.resizeObserver.observe(this.cells);
-    }
-
-    hostDisconnected() {
-        this.resizeObserver.disconnect();
-    }
-
     hostUpdated() {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));

@@ -88,21 +88,6 @@ export function paging(c) {
 }
 
 /**
- * Timers, injectable so tests can run time by hand.
- * @typedef {object} Clock
- * @property {() => number} now
- * @property {(f: () => void, ms: number) => number} setTimeout
- * @property {(id: number) => void} clearTimeout
- */
-
-/** @type {Clock} */
-const realClock = {
-    now: () => Date.now(),
-    setTimeout: (f, ms) => /** @type {number} */ (/** @type {unknown} */ (setTimeout(f, ms))),
-    clearTimeout: (id) => clearTimeout(id),
-};
-
-/**
  * What the session tells its view.
  * @template {Output} O
  * @typedef {object} View
@@ -121,12 +106,10 @@ export class Session {
     /**
      * @param {(r: Request) => void} send to the server
      * @param {View<O>} view
-     * @param {Clock} [clock]
      */
-    constructor(send, view, clock = realClock) {
+    constructor(send, view) {
         this.send = send;
         this.view = view;
-        this.clock = clock;
         /** @type {Command<O>[]} */
         this.commands = [];
         this.connected = false;
@@ -186,15 +169,11 @@ export class Session {
         return this.commands.find((c) => c.id === id);
     }
 
-    changed() {
-        this.view.changed();
-    }
-
     /** @param {boolean} on */
     setConnected(on) {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
-        this.changed();
+        this.view.changed();
     }
 
     /**
@@ -218,18 +197,18 @@ export class Session {
         if (this.closed !== null || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.view.newOutput(false), this.clock.now());
+        const c = new Command(id, text, this.view.newOutput(false), Date.now());
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
-        this.slowTimer = this.clock.setTimeout(() => {
+        this.slowTimer = setTimeout(() => {
             this.slowTimer = 0;
             c.slow = true;
-            this.changed();
+            this.view.changed();
         }, SLOW_MS);
         this.stir();
         this.send({type: "run", id, command: text});
-        this.changed();
+        this.view.changed();
         return c;
     }
 
@@ -250,18 +229,13 @@ export class Session {
         return true;
     }
 
-    /** Ctrl-D: end of input to the running command. */
-    eof() {
-        return this.input("\x04");
-    }
-
     /** Ends the running command, by signals, until it does. */
     stop() {
         const c = this.running;
         if (!c) return false;
         c.stopping = true;
         this.send({type: "stop"});
-        this.changed();
+        this.view.changed();
         return true;
     }
 
@@ -299,20 +273,7 @@ export class Session {
         if (!c.pager || !paging(c)) return;
         c.pager.state = "reading";
         this.send({type: "pager", id: c.id, action: "search", query});
-        this.changed();
-    }
-
-    /** @param {Command<O>} c */
-    closePager(c) {
-        this.send({type: "pager", id: c.id, action: "close"});
-    }
-
-    /**
-     * Opens a file link from output, on the server's desktop.
-     * @param {string} uri
-     */
-    open(uri) {
-        this.send({type: "open", uri});
+        this.view.changed();
     }
 
     /** @param {Update} u */
@@ -390,7 +351,7 @@ export class Session {
                 return unreachable;
             }
         }
-        this.changed();
+        this.view.changed();
     }
 
     /**
@@ -402,13 +363,13 @@ export class Session {
         if (!c) return;
         c.done = true;
         c.exitCode = code;
-        c.endedAt = this.clock.now();
+        c.endedAt = Date.now();
         c.job = null;
         c.output.flush();
-        this.clock.clearTimeout(this.slowTimer);
+        clearTimeout(this.slowTimer);
         this.slowTimer = 0;
         this.settle();
-        this.changed();
+        this.view.changed();
     }
 
     /**
@@ -418,16 +379,16 @@ export class Session {
     shellOutput() {
         let last = this.commands.at(-1);
         if (last?.id !== 0) {
-            last = new Command(0, "", this.view.newOutput(true), this.clock.now());
+            last = new Command(0, "", this.view.newOutput(true), Date.now());
             this.commands.push(last);
-            this.changed();
+            this.view.changed();
         }
         return last.output;
     }
 
     /** The running command wrote, or changed the mode: it isn't waiting. */
     stir() {
-        this.stirredAt = this.clock.now();
+        this.stirredAt = Date.now();
         this.settle();
     }
 
@@ -438,10 +399,10 @@ export class Session {
      */
     settle() {
         const running = this.running;
-        const quietFor = this.clock.now() - this.stirredAt;
+        const quietFor = Date.now() - this.stirredAt;
         const waiting = Boolean(running) && this.mode.canonical && quietFor >= QUIET_MS;
         if (!waiting && running && this.mode.canonical && !this.settleTimer) {
-            this.settleTimer = this.clock.setTimeout(() => {
+            this.settleTimer = setTimeout(() => {
                 this.settleTimer = 0;
                 this.settle();
             }, QUIET_MS - quietFor);
@@ -456,7 +417,7 @@ export class Session {
         }
         if (waiting !== this.waiting) {
             this.waiting = waiting;
-            this.changed();
+            this.view.changed();
         }
     }
 }

@@ -1,34 +1,7 @@
-// The Session model, fed server updates by hand, with a clock run by hand.
+// The Session model, fed server updates by hand, with time ticked by hand (mock timers).
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Session, QUIET_MS, SLOW_MS, paging} from "../src/session.js";
-
-/** A clock whose time moves only when told to. */
-class FakeClock {
-    t = 1000;
-    next = 1;
-    /** @type {Map<number, {at: number, f: () => void}>} */
-    timers = new Map();
-    now = () => this.t;
-    setTimeout = (f, ms) => {
-        const id = this.next++;
-        this.timers.set(id, {at: this.t + ms, f});
-        return id;
-    };
-    clearTimeout = (id) => this.timers.delete(id);
-    /** Moves time on, firing what falls due, in order. */
-    tick(ms) {
-        const end = this.t + ms;
-        for (;;) {
-            const due = [...this.timers].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
-            if (!due) break;
-            this.timers.delete(due[0]);
-            this.t = due[1].at;
-            due[1].f();
-        }
-        this.t = end;
-    }
-}
 
 /** An output that keeps what it's given. */
 function fakeOutput(isShell) {
@@ -47,8 +20,14 @@ function fakeOutput(isShell) {
     };
 }
 
-function setup() {
-    const clock = new FakeClock();
+/**
+ * A session sending to a list and telling a fake view, with time that
+ * moves only when the test ticks it.
+ * @param {import("node:test").TestContext} t
+ */
+function setup(t) {
+    t.mock.timers.enable({apis: ["setTimeout", "Date"], now: 1000});
+    const clock = t.mock.timers;
     const sent = [];
     const view = {
         changes: 0,
@@ -63,12 +42,12 @@ function setup() {
         searched(command, found) { this.answer = {command, found}; },
         note(text) { this.notes.push(text); },
     };
-    const s = new Session((r) => sent.push(r), view, clock);
+    const s = new Session((r) => sent.push(r), view);
     return {s, clock, sent, view};
 }
 
-test("hello asks for history; commands run since follow it", () => {
-    const {s, sent} = setup();
+test("hello asks for history; commands run since follow it", (t) => {
+    const {s, sent} = setup(t);
     s.apply({type: "hello", shell: "bash 5", dir: "/home/me"});
     assert.deepEqual(sent, [{type: "history"}]);
     assert.equal(s.dir, "/home/me");
@@ -77,8 +56,8 @@ test("hello asks for history; commands run since follow it", () => {
     assert.deepEqual(s.history, ["old", "older", "ls"]);
 });
 
-test("run sends the command; only one runs at a time", () => {
-    const {s, sent} = setup();
+test("run sends the command; only one runs at a time", (t) => {
+    const {s, sent} = setup(t);
     const c = s.run("sleep 1");
     assert.ok(c);
     assert.deepEqual(sent.at(-1), {type: "run", id: 1, command: "sleep 1"});
@@ -95,8 +74,8 @@ test("run sends the command; only one runs at a time", () => {
     assert.equal(s.input("y\n"), false);
 });
 
-test("a command shows as running only after SLOW_MS", () => {
-    const {s, clock} = setup();
+test("a command shows as running only after SLOW_MS", (t) => {
+    const {s, clock} = setup(t);
     const c = s.run("sleep 1");
     clock.tick(SLOW_MS - 1);
     assert.equal(c.slow, false);
@@ -104,8 +83,8 @@ test("a command shows as running only after SLOW_MS", () => {
     assert.equal(c.slow, true);
 });
 
-test("a quick command never shows as running", () => {
-    const {s, clock} = setup();
+test("a quick command never shows as running", (t) => {
+    const {s, clock} = setup(t);
     const c = s.run("true");
     clock.tick(10);
     s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
@@ -113,8 +92,8 @@ test("a quick command never shows as running", () => {
     assert.equal(c.slow, false);
 });
 
-test("waiting for a line: once output and mode are still for QUIET_MS", () => {
-    const {s, clock} = setup();
+test("waiting for a line: once output and mode are still for QUIET_MS", (t) => {
+    const {s, clock} = setup(t);
     const c = s.run("read -p 'Name: ' n");
     s.apply({type: "output", id: c.id, stream: "stdout", data: "Name: "});
     c.output.prompt = "Name: ";
@@ -133,8 +112,8 @@ test("waiting for a line: once output and mode are still for QUIET_MS", () => {
     assert.equal(c.output.inline, false);
 });
 
-test("no echo while waiting is a password", () => {
-    const {s, clock} = setup();
+test("no echo while waiting is a password", (t) => {
+    const {s, clock} = setup(t);
     s.run("read -s pw");
     s.apply({type: "mode", echo: false, canonical: true});
     clock.tick(QUIET_MS);
@@ -142,8 +121,8 @@ test("no echo while waiting is a password", () => {
     assert.equal(s.prompting, true);
 });
 
-test("a program reading keys is never waiting for a line", () => {
-    const {s, clock, sent} = setup();
+test("a program reading keys is never waiting for a line", (t) => {
+    const {s, clock, sent} = setup(t);
     s.run("vi");
     s.apply({type: "mode", echo: false, canonical: false});
     clock.tick(10 * QUIET_MS);
@@ -156,8 +135,8 @@ test("a program reading keys is never waiting for a line", () => {
     return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
 });
 
-test("completion while a command reads lines asks nothing", async () => {
-    const {s, sent} = setup();
+test("completion while a command reads lines asks nothing", async (t) => {
+    const {s, sent} = setup(t);
     s.connected = true;
     s.run("cat");
     const n = sent.length;
@@ -165,8 +144,8 @@ test("completion while a command reads lines asks nothing", async () => {
     assert.equal(sent.length, n);
 });
 
-test("closed ends everything and answers waiting completions", async () => {
-    const {s} = setup();
+test("closed ends everything and answers waiting completions", async (t) => {
+    const {s} = setup(t);
     s.connected = true;
     const done = s.complete("l");
     const c = s.run("sleep 9");
@@ -178,8 +157,8 @@ test("closed ends everything and answers waiting completions", async () => {
     assert.equal(s.run("ls"), null);
 });
 
-test("the shell's own output goes in a block between commands", () => {
-    const {s} = setup();
+test("the shell's own output goes in a block between commands", (t) => {
+    const {s} = setup(t);
     s.apply({type: "output", id: 0, stream: "stdout", data: "motd\n"});
     s.apply({type: "output", id: 0, stream: "stdout", data: "more\n"});
     assert.equal(s.commands.length, 1);
@@ -192,8 +171,8 @@ test("the shell's own output goes in a block between commands", () => {
     assert.deepEqual(s.commandList, [c]);
 });
 
-test("pager states, reading on, and the next command closing it", () => {
-    const {s, sent, view} = setup();
+test("pager states, reading on, and the next command closing it", (t) => {
+    const {s, sent, view} = setup(t);
     const events = view.pagers;
     const c = s.run("git log");
     s.apply({type: "pager", id: c.id, state: "open", lines: 0});
@@ -211,8 +190,8 @@ test("pager states, reading on, and the next command closing it", () => {
     assert.equal(c.pager.state, "closed");
 });
 
-test("pager search answers go to the view", () => {
-    const {s, sent, view} = setup();
+test("pager search answers go to the view", (t) => {
+    const {s, sent, view} = setup(t);
     const c = s.run("seq 1000000 | less");
     s.apply({type: "pager", id: c.id, state: "paused", lines: 72});
     s.pagerSearch(c, "99999");
@@ -222,8 +201,8 @@ test("pager search answers go to the view", () => {
     assert.equal(c.pager.state, "reading", "found isn't a state");
 });
 
-test("stop, interrupt, and errors", () => {
-    const {s, sent, view} = setup();
+test("stop, interrupt, and errors", (t) => {
+    const {s, sent, view} = setup(t);
     assert.equal(s.interrupt(), false);
     assert.equal(s.stop(), false);
     const c = s.run("yes");
@@ -239,8 +218,8 @@ test("stop, interrupt, and errors", () => {
     assert.deepEqual(view.notes, ["can't open"]);
 });
 
-test("size is sent once connected, and only when it changes", () => {
-    const {s, sent} = setup();
+test("size is sent once connected, and only when it changes", (t) => {
+    const {s, sent} = setup(t);
     s.resize(80, 24);
     assert.deepEqual(sent, []);
     s.setConnected(true);
@@ -251,8 +230,8 @@ test("size is sent once connected, and only when it changes", () => {
     assert.equal(sent.length, 2);
 });
 
-test("a job is shown only while its command runs", () => {
-    const {s} = setup();
+test("a job is shown only while its command runs", (t) => {
+    const {s} = setup(t);
     const c = s.run("make");
     s.apply({type: "job", id: c.id, pgid: 42, name: "cc"});
     assert.deepEqual(c.job, {pgid: 42, name: "cc"});

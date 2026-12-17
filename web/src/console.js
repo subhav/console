@@ -3,8 +3,8 @@
  *
  * The shell session's state is in a Session (session.js), which renders
  * nothing; this element draws it. What's only the view's is in controllers:
- * the Scroller (scroller.js), the Selection (selection.js), the find bar
- * (find-bar.js) and the status bar's Notice (notice.js).
+ * the Scroller (scroller.js), the Selection (selection.js)
+ * and the find bar (find-bar.js).
  */
 import {LitElement, html, nothing} from "lit";
 import {Connection} from "./connection.js";
@@ -16,9 +16,11 @@ import {Session, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {Notice} from "./notice.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
+
+/** How long a note shows in the status bar. */
+const NOTICE_MS = 2000;
 
 /**
  * Whether the key comes with text selected: in a text field, or on the page.
@@ -42,33 +44,6 @@ function formatDuration(ms) {
 const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
 const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
-/**
- * Re-renders every second while a command runs, for its duration.
- * A Lit reactive controller.
- */
-class Ticker {
-    /** @param {ConsoleElement} host */
-    constructor(host) {
-        this.host = host;
-        this.interval = 0;
-        host.addController(this);
-    }
-
-    hostUpdated() {
-        const running = Boolean(this.host.session.running);
-        if (running && !this.interval) {
-            this.interval = setInterval(() => this.host.requestUpdate(), 1000);
-        } else if (!running && this.interval) {
-            this.hostDisconnected();
-        }
-    }
-
-    hostDisconnected() {
-        clearInterval(this.interval);
-        this.interval = 0;
-    }
-}
-
 export class ConsoleElement extends LitElement {
     constructor() {
         super();
@@ -89,14 +64,17 @@ export class ConsoleElement extends LitElement {
             searched: (c, found) => this.finder.answered(c, found),
             note: (message) => {
                 console.warn("server:", message);
-                this.notice.show(message);
+                this.note(message);
             },
         });
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
-        this.notice = new Notice(this);
-        new Ticker(this);
+        /** A note in the status bar, like "Copied", until noticeTimer. */
+        this.notice = "";
+        this.noticeTimer = 0;
+        /** Interval that re-renders while a command runs, for its duration. */
+        this.ticker = 0;
         /** The mode at the last update, to tell when it changes. */
         this.lastMode = session.mode;
         /** Whether the password field was there at the last update. */
@@ -105,7 +83,7 @@ export class ConsoleElement extends LitElement {
         this.inputViews = new WeakMap();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
-            onEOF: () => session.eof(),
+            onEOF: () => session.input("\x04"),
             // While a command runs, the prompt is its input: no shell history,
             // and completion only from a program reading keys, which the
             // server completes in if it's waiting in readline.
@@ -198,7 +176,7 @@ export class ConsoleElement extends LitElement {
         const c = this.selection.selected;
         const paged = c && paging(c) ? c : this.session.commands.find(paging);
         if (paged) {
-            this.session.closePager(paged);
+            this.session.send({type: "pager", id: paged.id, action: "close"});
             return true;
         }
         if (!c) return false;
@@ -229,7 +207,22 @@ export class ConsoleElement extends LitElement {
      */
     copy(c) {
         navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n")
-            .then(() => this.notice.show("Copied the command and its output"), () => this.notice.show("Couldn't copy"));
+            .then(() => this.note("Copied the command and its output"), () => this.note("Couldn't copy"));
+    }
+
+    /**
+     * Says something briefly in the status bar: feedback for an action
+     * with nothing else to show for it.
+     * @param {string} text
+     */
+    note(text) {
+        this.notice = text;
+        clearTimeout(this.noticeTimer);
+        this.noticeTimer = setTimeout(() => {
+            this.notice = "";
+            this.requestUpdate();
+        }, NOTICE_MS);
+        this.requestUpdate();
     }
 
     /**
@@ -294,9 +287,9 @@ export class ConsoleElement extends LitElement {
         if (!(a instanceof HTMLAnchorElement)) return false;
         e.preventDefault();
         if (e.button > 1) return true;
-        this.session.open(a.href);
+        this.session.send({type: "open", uri: a.href});
         const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
-        this.notice.show(`Opening ${name}…`);
+        this.note(`Opening ${name}…`);
         return true;
     }
 
@@ -320,6 +313,13 @@ export class ConsoleElement extends LitElement {
 
     updated() {
         const session = this.session;
+        // Tick the running command's duration.
+        if (session.running && !this.ticker) {
+            this.ticker = setInterval(() => this.requestUpdate(), 1000);
+        } else if (!session.running && this.ticker) {
+            clearInterval(this.ticker);
+            this.ticker = 0;
+        }
         // The input follows the mode: the password field while there is one,
         // and the prompt when it goes, or when a program starts or stops
         // reading. But not away from a selected command or the find bar.
@@ -349,7 +349,7 @@ export class ConsoleElement extends LitElement {
                 <span class="measure" aria-hidden="true">0000000000</span>
             </div>
             <div class="status">
-                <span role="status">${this.notice.text ? html`<span class="notice">${this.notice.text}</span>` : nothing}${
+                <span role="status">${this.notice ? html`<span class="notice">${this.notice}</span>` : nothing}${
                     session.shellName || "…"}${this.renderJob()}${session.running && !session.mode.canonical
                     ? html` · <span title="This program reads keys directly; it may need a terminal, which isn't supported yet.">raw input</span>`
                     : nothing}</span>
