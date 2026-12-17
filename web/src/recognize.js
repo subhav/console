@@ -31,6 +31,9 @@
 /** @type {((text: string) => Kind | null)[]} */
 const LINE_RECOGNIZERS = [goLog, slogText, slogJSON, levelled];
 
+/** Longer lines aren't log records or diagnostics, or not worth the look. */
+const MAX_RECOGNIZED = 4096;
+
 /** @type {((text: string) => Mark[])[]} */
 const RANGE_RECOGNIZERS = [urls];
 
@@ -41,7 +44,7 @@ const RANGE_RECOGNIZERS = [urls];
 export function recognize(text) {
     /** @type {Found} */
     let found = {kind: null, level: null, marks: []};
-    for (const r of LINE_RECOGNIZERS) {
+    for (const r of text.length <= MAX_RECOGNIZED ? LINE_RECOGNIZERS : []) {
         const kind = r(text);
         if (kind) {
             found = {...kind, marks: [...kind.marks]};
@@ -62,26 +65,46 @@ export function recognize(text) {
  */
 export function annotate(line, marks) {
     if (!marks.length) return line.map((span) => ({span, parts: []}));
-    /** @type {Set<number>} */
-    const cuts = new Set();
-    for (const m of marks) cuts.add(m.start).add(m.end);
-    const sorted = [...cuts].sort((a, b) => a - b);
+    // The line cut into segments where marks start and end, each with the
+    // marks it's in, by one sweep over the marks in order.
+    const cuts = [...new Set(marks.flatMap((m) => [m.start, m.end]))].sort((a, b) => a - b);
+    const sorted = [...marks].sort((a, b) => a.start - b.start);
+    /** @type {{start: number, end: number, parts: Part[], link?: string}[]} */
+    const segments = [];
+    /** @type {Mark[]} */
+    let active = [];
+    let next = 0;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+        const [start, end] = [cuts[k], cuts[k + 1]];
+        active = active.filter((m) => m.end > start);
+        while (next < sorted.length && sorted[next].start <= start) active.push(sorted[next++]);
+        if (!active.length) continue;
+        /** @type {Part[]} */
+        const parts = [];
+        for (const m of active) if (m.part) parts.push(m.part);
+        segments.push({start, end, parts, link: active.find((m) => m.link)?.link});
+    }
     /** @type {{span: Span, parts: Part[]}[]} */
     const out = [];
     let pos = 0; // of the span in the line's text
+    let seg = 0;
     for (const span of line) {
         const end = pos + span.text.length;
         let at = pos;
-        for (const cut of [...sorted.filter((c) => c > pos && c < end), end]) {
-            const on = marks.filter((m) => m.start <= at && m.end >= cut);
-            const link = span.style.link ?? on.find((m) => m.link)?.link;
-            /** @type {Part[]} */
-            const parts = [];
-            for (const m of on) if (m.part) parts.push(m.part);
-            const text = span.text.slice(at - pos, cut - pos);
-            out.push({span: {text, style: link === span.style.link ? span.style : {...span.style, link}}, parts});
-            at = cut;
+        /** @param {number} to @param {Part[]} parts @param {string | undefined} link */
+        const piece = (to, parts, link) => {
+            if (to <= at) return;
+            const style = link && !span.style.link ? {...span.style, link} : span.style;
+            out.push({span: {text: span.text.slice(at - pos, to - pos), style}, parts});
+            at = to;
+        };
+        while (seg < segments.length && segments[seg].end <= at) seg++;
+        for (let k = seg; k < segments.length && segments[k].start < end; k++) {
+            const g = segments[k];
+            piece(Math.max(g.start, at), [], undefined);
+            piece(Math.min(g.end, end), g.parts, g.link);
         }
+        piece(end, [], undefined);
         pos = end;
     }
     return out;
@@ -140,26 +163,29 @@ const PAIR = /(?<=^| )([^\s="]+)=("(?:[^"\\]|\\.)*"|\S*)/g;
  * @returns {Mark[]}
  */
 function keys(text, from, all) {
-    /** @type {Mark[]} */
-    const marks = [];
+    /** @type {RegExpMatchArray[]} */
+    const pairs = [];
     PAIR.lastIndex = from;
-    for (const m of text.matchAll(PAIR)) {
-        if (m.index < from) continue;
+    for (const m of text.matchAll(PAIR)) if (/** @type {number} */ (m.index) >= from) pairs.push(m);
+    let first = 0;
+    if (!all) {
         // In slog's default handler, the message comes first, unquoted: only
-        // pairs that run to the end of the line are its attributes.
-        if (!all && !isTail(text, m.index)) continue;
-        marks.push({start: m.index, end: m.index + m[1].length + 1, part: "key"});
+        // pairs that run to the end of the line, one space apart, are its
+        // attributes.
+        first = pairs.length;
+        let end = text.length;
+        while (first > 0) {
+            const m = pairs[first - 1];
+            const at = /** @type {number} */ (m.index);
+            if (at + m[0].length !== end) break;
+            first--;
+            end = at - 1;
+        }
     }
-    return marks;
-}
-
-/**
- * Whether text from `at` is all key=value pairs.
- * @param {string} text
- * @param {number} at
- */
-function isTail(text, at) {
-    return /^(?:[^\s="]+=(?:"(?:[^"\\]|\\.)*"|\S*)(?: |$))+$/.test(text.slice(at));
+    return pairs.slice(first).map((m) => {
+        const at = /** @type {number} */ (m.index);
+        return {start: at, end: at + m[1].length + 1, part: /** @type {Part} */ ("key")};
+    });
 }
 
 // slog.TextHandler: time=… level=… msg=… then attributes. The time may be
