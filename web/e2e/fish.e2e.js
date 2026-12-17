@@ -55,10 +55,15 @@ test("fish", {skip: skip || noFish}, async (t) => {
 
     await t.test("a new session has fish's history", async () => {
         // Fish stamps an entry to the nearest second, and a fish started
-        // before that stamp takes it for another, newer session's.
-        await c.page.waitForTimeout(1000);
-        await c.page.reload();
-        await c.page.waitForFunction(() => document.querySelector("rag-console")?.session.history.length > 0);
+        // before that stamp takes it for another, newer session's: so a
+        // second on, and again if that wasn't enough under load.
+        for (let i = 0; ; i++) {
+            await c.page.waitForTimeout(1000);
+            await c.page.reload();
+            await c.page.waitForFunction(() => document.querySelector("rag-console")?.session.history.length > 0);
+            const last = await c.page.evaluate(() => document.querySelector("rag-console").session.history.at(-1));
+            if (last === "mkdir 'some dir'" || i === 4) break;
+        }
         await c.prompt.click();
         await c.press("ArrowUp");
         assert.equal(await c.doc(), "mkdir 'some dir'");

@@ -140,6 +140,11 @@ rag-status {
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
+/* A command that failed says so in its › (and its exit status, with the
+   markers); its output isn't marked, since plenty of nonzero exits (grep,
+   diff, test) aren't errors. One interrupted (^C, Stop) is just quieter. */
+.command.failed > .cell.input > .gutter { color: var(--err-fg); }
+.command.interrupted > .cell.input > .gutter { color: var(--muted); }
 /* A running command's input row, below it, is part of it: no line between. */
 .command.feeding { border-bottom: 0; }
 .command .cell { border-bottom: 0; }

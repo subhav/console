@@ -13,6 +13,12 @@ test("commands", {skip}, async (t) => {
         await c.run("(echo oops >&2; exit 3)");
         assert.match(await c.page.locator(".command").last().locator(".cell.stderr").innerText(), /oops/);
         assert.equal(await c.page.locator(".command").last().locator(".exit.failed").innerText(), "3");
+        // Its › is red; the output isn't marked.
+        const gutter = (i) => c.page.locator(".command").nth(i).locator(".cell.input > .gutter")
+            .evaluate((el) => getComputedStyle(el).color);
+        const n = await c.page.locator(".command").count();
+        assert.notEqual(await gutter(n - 1), await gutter(n - 2));
+        assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
     });
 
     await t.test("Up recalls history, starting with what's typed", async () => {
@@ -45,6 +51,8 @@ test("commands", {skip}, async (t) => {
         await c.press("Control+c");
         await c.idle();
         assert.equal(await c.page.locator(".command").last().locator(".cell.info").innerText(), "interrupted");
+        // Not a failure: no red ›.
+        assert.match(await c.page.locator(".command").last().getAttribute("class"), /\binterrupted\b/);
     });
 
     await t.test("a quick command never shows as running", async () => {

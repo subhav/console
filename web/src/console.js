@@ -359,7 +359,7 @@ export class ConsoleElement extends LitElement {
         // clicking into output to select text doesn't select its command.
         // Its input row (renderPrompt) follows it, as part of it.
         const feeding = !c.done && (c.slow || this.session.waiting);
-        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${selected ? "selected" : ""}" data-id=${c.id}
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${ending(c)} ${selected ? "selected" : ""}" data-id=${c.id}
                 role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
@@ -455,6 +455,19 @@ export class ConsoleElement extends LitElement {
                     : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
+}
+
+/**
+ * How a finished command ended, as a class: "failed" for a nonzero exit,
+ * "interrupted" if it was stopped (^C, Stop) or lost with its shell, which
+ * aren't failures of the command; "" otherwise.
+ * @param {Command} c
+ */
+function ending(c) {
+    const code = c.exitCode;
+    if (code === undefined || code === 0) return "";
+    if (code === 130 || code === -1 || c.stopping) return "interrupted";
+    return "failed";
 }
 
 customElements.define("rag-console", ConsoleElement);
