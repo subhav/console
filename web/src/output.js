@@ -272,6 +272,11 @@ export class OutputView {
         this.inline = false;
     }
 
+    /** The line in front of the input, while there is one. */
+    promptText() {
+        return this.promptEl.textContent ?? "";
+    }
+
     /** All of its text, as shown, in order. */
     text() {
         this.flush();

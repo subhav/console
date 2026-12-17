@@ -105,7 +105,7 @@ export class Console {
 
     /** Waits until no command runs. */
     idle() {
-        return this.page.waitForFunction(() => !document.querySelector("rag-console").running, null, {timeout: 10_000});
+        return this.page.waitForFunction(() => !document.querySelector("rag-console").session.running, null, {timeout: 10_000});
     }
 
     /** Types a command at the prompt and runs it; with wait, until it's done. */

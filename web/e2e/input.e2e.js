@@ -40,10 +40,10 @@ test("input to running commands", {skip}, async (t) => {
         await c.run("seq 300000 | $PAGER", {wait: false});
         await c.page.waitForSelector(".cell.current.paused");
         assert.equal(await c.page.locator(".paused-note").innerText(), "Paused · more output loads as you read");
-        const lines = () => c.eval((el) => el.commands.at(-1).pager?.lines ?? 0);
+        const lines = () => c.eval((el) => el.session.commands.at(-1).pager?.lines ?? 0);
         const before = await lines();
         for (let i = 0; i < 10; i++) await c.press("Space");
-        await c.page.waitForFunction((n) => document.querySelector("rag-console").commands.at(-1).pager.lines > n, before);
+        await c.page.waitForFunction((n) => document.querySelector("rag-console").session.commands.at(-1).pager.lines > n, before);
         await c.press("Control+c");
         await c.idle();
         assert.doesNotMatch(await current(), /paused/);
