@@ -51,7 +51,20 @@ test("slog.JSONHandler", () => {
     assert.equal(shown('{"level":"INFO", "msg": broken'), null);
 });
 
+test("lines that start with a level", () => {
+    assert.deepEqual(shown("hint: Updates were rejected"), {level: "info", text: "level[hint]: Updates were rejected"});
+    assert.deepEqual(shown("fatal: not a git repository"), {level: "error", text: "level[fatal]: not a git repository"});
+    assert.deepEqual(shown("warning[E0001]: unused variable"), {level: "warn", text: "level[warning][E0001]: unused variable"});
+    assert.deepEqual(shown("Error: Cannot find module 'x'"), {level: "error", text: "level[Error]: Cannot find module 'x'"});
+    assert.deepEqual(shown("main.c:3:5: warning: unused x"), {level: "warn", text: "source[main.c:3:5]: level[warning]: unused x"});
+    assert.deepEqual(shown("src/a.ts(3,5): error TS2322: Type"), {level: "error", text: "source[src/a.ts(3,5)]: level[error] TS2322: Type"});
+    assert.deepEqual(shown("npm WARN deprecated x@1"), {level: "warn", text: "npm level[WARN] deprecated x@1"});
+    assert.deepEqual(shown("npm ERR! code E404"), {level: "error", text: "npm level[ERR!] code E404"});
+});
+
 test("not a log record", () => {
+    assert.equal(shown("errors: 0"), null);
+    assert.equal(shown("the error: was here"), null);
     assert.equal(shown("2026 was a year"), null);
     assert.equal(shown("12:00 lunch"), null);
     assert.equal(shown("total 48"), null);

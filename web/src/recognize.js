@@ -3,8 +3,10 @@
 // says what it found, or nothing; the first to find something wins.
 //
 // So far: Go's log records, from the log package and from log/slog's text
-// and JSON handlers. A log record on stderr isn't an error unless its level
-// says so, and its timestamp and source are less to read than its message.
+// and JSON handlers; and the lines many tools start with a level, such as
+// git's "hint:" or a compiler's "main.c:3:5: warning:". Neither is an error,
+// on stderr or not, unless its level says so, and a record's timestamp and
+// source are less to read than its message.
 
 /**
  * @typedef {"debug" | "info" | "warn" | "error"} Level
@@ -14,7 +16,7 @@
  */
 
 /** @type {((text: string) => Found | null)[]} */
-const RECOGNIZERS = [goLog, slogText, slogJSON];
+const RECOGNIZERS = [goLog, slogText, slogJSON, levelled];
 
 /**
  * @param {string} text a line, without its newline
@@ -145,4 +147,31 @@ function slogJSON(text) {
     if (typeof rec !== "object" || rec === null || typeof rec.level !== "string" || !("msg" in rec)) return null;
     const lvl = level(rec.level);
     return lvl ? {kind: "log", level: lvl, marks: []} : null;
+}
+
+// A level word and a colon, at the start of a line, as git, cargo, gcc and
+// many others write a diagnostic: "error: …", "warning[E0001]: …",
+// "error TS2322: …" (tsc). A compiler puts the file it's about first:
+// "main.c:3:5: error: …", "a.ts(3,5): error TS2322: …". npm writes
+// "npm WARN …" and "npm ERR! …".
+const LEVELLED =
+    /^(?:(?<source>[^\s:()]+(?::\d+(?::\d+)?:|\(\d+,\d+\):)) )?(?<level>error|fatal|warning|warn|hint|note|info|debug)(?:\[[\w-]+\]| [A-Z]+\d+)?: /di;
+const NPM = /^npm (?<level>ERR!|WARN|notice) /d;
+
+/** @type {Record<string, Level>} */
+const WORDS = {error: "error", fatal: "error", "err!": "error", warning: "warn", warn: "warn", hint: "info", note: "info", info: "info", notice: "info", debug: "debug"};
+
+/**
+ * @param {string} text
+ * @returns {Found | null}
+ */
+function levelled(text) {
+    const m = LEVELLED.exec(text) ?? NPM.exec(text);
+    const g = m?.indices?.groups;
+    if (!m?.groups || !g) return null;
+    /** @type {Mark[]} */
+    const marks = [];
+    if (g.source) marks.push({start: g.source[0], end: g.source[1] - 1, part: "source"});
+    marks.push({start: g.level[0], end: g.level[1], part: "level"});
+    return {kind: "log", level: WORDS[m.groups.level.toLowerCase()], marks};
 }
