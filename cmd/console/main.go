@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -51,7 +52,7 @@ func main() {
 	}
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	unignoreSignalsForChildren()
+	handleSignals()
 
 	var client fs.FS
 	if *webDir != "" {
@@ -73,18 +74,61 @@ func main() {
 	log.Fatal(http.Serve(ln, mux))
 }
 
-// unignoreSignalsForChildren keeps signals the server was started with
-// ignored from being ignored by shells and their programs. Ignored signals
-// stay ignored across exec: started with `&` from a script (SIGINT and
-// SIGQUIT) or under nohup (SIGHUP), every program in every shell would ignore
-// ^C. A handled signal is reset to its default by exec, so this handles
-// them, and the server still ignores them, since nothing reads the channel.
-func unignoreSignalsForChildren() {
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+// handleSignals makes SIGINT, SIGTERM and SIGHUP close every session
+// before the server exits, so they don't outlive it. A signal the server
+// was started with ignored (SIGINT and SIGQUIT from a script's `&`, SIGHUP
+// under nohup) stays ignored by the server. Handled, not ignored, so that
+// shells and their programs don't inherit it ignored: ignored signals stay
+// ignored across exec, and every program would ignore ^C.
+func handleSignals() {
+	quit := make(chan os.Signal, 1)
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		if signal.Ignored(sig) {
 			signal.Notify(make(chan os.Signal, 1), sig)
+		} else if sig != syscall.SIGQUIT {
+			signal.Notify(quit, sig)
 		}
 	}
+	go func() {
+		sig := <-quit
+		log.Printf("%v: closing sessions", sig)
+		sessions.closeAll()
+		os.Exit(0)
+	}()
+}
+
+// sessions are the open sessions, to close when the server stops.
+var sessions = openSessions{m: map[*bash.Session]bool{}}
+
+type openSessions struct {
+	mu sync.Mutex
+	m  map[*bash.Session]bool
+}
+
+func (o *openSessions) add(s *bash.Session) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.m[s] = true
+}
+
+func (o *openSessions) remove(s *bash.Session) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.m, s)
+}
+
+func (o *openSessions) closeAll() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var wg sync.WaitGroup
+	for s := range o.m {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.Close()
+		}()
+	}
+	wg.Wait()
 }
 
 // newToken returns a random per-launch secret. Any web page can send requests
@@ -150,7 +194,11 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 		conn.Close(websocket.StatusInternalError, "could not start bash")
 		return
 	}
-	defer sess.Close()
+	sessions.add(sess)
+	defer func() {
+		sess.Close()
+		sessions.remove(sess)
+	}()
 
 	send := func(u Update) error {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

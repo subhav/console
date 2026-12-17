@@ -716,9 +716,11 @@ func (s *Session) closePagers() {
 	}
 }
 
-// Close hangs up the pty, which makes bash pass SIGHUP to its jobs and exit,
-// and kills bash if it hasn't exited shortly after.
+// Close ends the session as closing a terminal would: every process in it
+// gets SIGHUP (see hangup), bash and its jobs alike, even after bash has
+// exited by itself. Bash is killed if it hasn't exited shortly after.
 func (s *Session) Close() error {
+	hangup(s.cmd.Process.Pid)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -726,7 +728,6 @@ func (s *Session) Close() error {
 	}
 	s.mu.Unlock()
 	s.req.Close()
-	s.cmd.Process.Signal(syscall.SIGHUP)
 	select {
 	case <-s.stop:
 	case <-time.After(2 * time.Second):

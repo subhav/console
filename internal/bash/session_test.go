@@ -1,10 +1,14 @@
 package bash
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -528,5 +532,55 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if err := h.s.Complete(52, "x"); err != ErrNoPrompt {
 		t.Errorf("completing in sleep: %v", err)
+	}
+}
+
+// Closing a session ends what it started, running in the background or the
+// foreground, as closing a terminal does; nohup still keeps a program.
+func TestCloseHangsUpJobs(t *testing.T) {
+	h := start(t)
+	dir := t.TempDir()
+	pid := func(name string) int {
+		t.Helper()
+		var b []byte
+		for i := 0; i < 50 && len(b) == 0; i++ {
+			b, _ = os.ReadFile(filepath.Join(dir, name))
+			time.Sleep(20 * time.Millisecond)
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatalf("%s: %q", name, b)
+		}
+		return n
+	}
+	h.s.Run(1, fmt.Sprintf("sleep 600 & echo $! > %s/bg; nohup sleep 600 >/dev/null 2>&1 & echo $! > %s/nohup", dir, dir))
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	h.s.Run(2, fmt.Sprintf("sh -c 'echo $$ > %s/fg; exec sleep 600'", dir))
+	bg, kept, fg := pid("bg"), pid("nohup"), pid("fg")
+	t.Cleanup(func() { syscall.Kill(kept, syscall.SIGKILL) })
+
+	h.s.Close()
+	alive := func(pid int) bool {
+		// Zombies count as gone: their parent, bash, is gone too, and init
+		// reaps them.
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		if err != nil {
+			return syscall.Kill(pid, 0) == nil
+		}
+		s := string(b)
+		return strings.Fields(s[strings.LastIndexByte(s, ')')+1:])[0] != "Z"
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for (alive(bg) || alive(fg)) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if alive(bg) {
+		t.Error("a background job outlived the session")
+	}
+	if alive(fg) {
+		t.Error("the running command outlived the session")
+	}
+	if !alive(kept) {
+		t.Error("nohup didn't keep its program")
 	}
 }
