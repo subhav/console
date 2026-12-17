@@ -33,7 +33,7 @@
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
-#       (<insert> NUL <candidate> NUL <description> NUL) ...
+#       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
@@ -171,18 +171,19 @@ function __rc_finish
 end
 
 # __rc_complete <request id> <line>: complete the last word of line, as Tab
-# would at the end of it. The candidates are whole words; insert is one
-# quoted for the command line, where word is the word as typed.
+# would at the end of it. The candidates are whole words; each is also sent
+# quoted for the command line, where word is the word as typed, and with its
+# description. A list at a time: a function called for each of thousands of
+# commands (Tab on an empty line) took many times as long as completing.
 function __rc_complete
     commandline -r -- $argv[2]
     set -l word (commandline -ct)
-    set -l out
-    for c in (complete --do-complete=$argv[2])
-        set -l parts (string split -m 1 \t -- $c)
-        set -a out (__rc_quote $word $parts[1]) $parts[1] "$parts[2]"
-    end
+    set -l found (complete --do-complete=$argv[2])
     commandline -r ''
-    __rc_send candidates $argv[1] "$word" (count $out) $out
+    set -l candidates (string replace -r '\t.*' '' -- $found)
+    set -l details (string replace -r '^[^\t]*\t?' '' -- $found)
+    __rc_send candidates $argv[1] "$word" (math 3 \* (count $found)) \
+        $candidates (__rc_quote $word $candidates) $details
 end
 
 # __rc_suggestion <line>: what fish's autosuggestion would make of line,
@@ -227,27 +228,22 @@ function __rc_runs_here
     type -q -- $words[1]
 end
 
-# __rc_quote <word> <candidate>: the candidate quoted as it would be put in
-# place of word: in the word's open quote, if it has one; unquoted for a
-# variable; and otherwise escaped, but for a leading ~.
+# __rc_quote <word> <candidate>...: each candidate quoted as it would be put
+# in place of word, a line each: in the word's open quote, if it has one;
+# unquoted for a variable; and otherwise escaped, but for a leading ~.
 function __rc_quote
     set -l word $argv[1]
-    set -l c $argv[2]
+    set -l c $argv[2..-1]
+    set -q c[1]; or return
     switch $word
         case '$*'
             printf '%s\n' $c
         case "'*"
-            printf "'%s\n" (string replace -a -- "'" "\\'" $c)
+            string replace -a -- "'" "\\'" $c | string replace -r '^' "'"
         case '"*'
-            printf '"%s\n' (string replace -a -r -- '(["$\\\\])' '\\\\$1' $c)
+            string replace -a -r -- '(["$\\\\])' '\\\\$1' $c | string replace -r '^' '"'
         case '*'
-            set -l rest $c
-            set -l tilde
-            if string match -q -- '~*' $c
-                set tilde '~'
-                set rest (string sub -s 2 -- $c)
-            end
-            printf '%s%s\n' $tilde (string escape --no-quoted -- $rest)
+            string escape --no-quoted -- $c | string replace -r '^\\\\~' '~'
     end
 end
 

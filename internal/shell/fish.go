@@ -93,16 +93,17 @@ func (s *Session) fishRequest(fields ...string) error {
 	return err
 }
 
-// fishCompletions makes Completions of fish's candidates: insert,
-// candidate and description for each.
+// fishCompletions makes Completions of fish's candidates: the candidates,
+// then each quoted to insert, then their descriptions.
 func fishCompletions(fields []string) []Completion {
-	items := make([]Completion, 0, len(fields)/3)
-	for i := 0; i+2 < len(fields); i += 3 {
-		insert, label := fields[i], fields[i+1]
+	n := len(fields) / 3
+	items := make([]Completion, 0, n)
+	for i := range n {
+		label := fields[i]
 		items = append(items, Completion{
 			Label:  label,
-			Insert: insert,
-			Detail: fields[i+2],
+			Insert: fields[n+i],
+			Detail: fields[2*n+i],
 			// Fish doesn't say, but these are words with more to come: a
 			// directory, an option's "=", a "user@".
 			NoSpace: strings.HasSuffix(label, "/") || strings.HasSuffix(label, "=") ||
