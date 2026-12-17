@@ -140,6 +140,8 @@ rag-status {
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
+/* A running command's input row, below it, is part of it: no line between. */
+.command.feeding { border-bottom: 0; }
 .command .cell { border-bottom: 0; }
 .command:hover, .command:hover > .cell.input { background: var(--hover); }
 /* The input stays at the top while its output scrolls past; console.js

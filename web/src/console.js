@@ -357,7 +357,9 @@ export class ConsoleElement extends LitElement {
         const hasOutput = c.output.foldable.length > 0;
         // A tree item: only the selected one takes the focus (by script), so
         // clicking into output to select text doesn't select its command.
-        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${selected ? "selected" : ""}" data-id=${c.id}
+        // Its input row (renderPrompt) follows it, as part of it.
+        const feeding = !c.done && (c.slow || this.session.waiting);
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${selected ? "selected" : ""}" data-id=${c.id}
                 role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>

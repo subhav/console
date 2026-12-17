@@ -13,7 +13,7 @@
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
  */
-import {Renderer, styleToCSS, linkTarget} from "./ansi.js";
+import {Renderer, styleToCSS, linkTarget, autolink} from "./ansi.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
@@ -28,7 +28,7 @@ const MAX_UNFLUSHED = 5000;
  * @param {Node} parent
  */
 function appendLine(line, parent) {
-    for (const span of line) {
+    for (const span of autolink(line)) {
         const css = styleToCSS(span.style);
         const link = span.style.link;
         if (link) {

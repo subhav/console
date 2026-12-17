@@ -360,6 +360,65 @@ export function linkTarget(uri) {
 }
 
 /**
+ * URLs written as plain text: a scheme and "://", up to a space or a quote.
+ * Trailing punctuation that usually ends a sentence or encloses the URL is
+ * trimmed by autolink.
+ */
+const URL_TEXT = /\b(?:https?|ftp|file):\/\/[^\s<>"'`]+/g;
+
+/**
+ * Links in a line's text that the program didn't mark (OSC 8), as a
+ * terminal's URL detection does: each URL's spans get it as their link.
+ * Returns line itself if it has none.
+ * @param {Line} line
+ * @returns {Line}
+ */
+export function autolink(line) {
+    const text = line.map((s) => s.text).join("");
+    if (!text.includes("://")) return line;
+    /** @type {{start: number, end: number, uri: string}[]} */
+    const found = [];
+    for (const m of text.matchAll(URL_TEXT)) {
+        const uri = trimURL(m[0]);
+        if (uri.length > m[0].indexOf("://") + 3) found.push({start: m.index, end: m.index + uri.length, uri});
+    }
+    if (!found.length) return line;
+    /** @type {Line} */
+    const out = [];
+    let pos = 0; // of the span in text
+    for (const span of line) {
+        const end = pos + span.text.length;
+        let at = pos;
+        for (const f of found) {
+            if (f.end <= at || f.start >= end) continue;
+            if (span.style.link) break; // the program's own link wins
+            if (f.start > at) out.push({text: text.slice(at, f.start), style: span.style});
+            const to = Math.min(f.end, end);
+            out.push({text: text.slice(Math.max(f.start, at), to), style: {...span.style, link: f.uri}});
+            at = to;
+        }
+        if (at < end) out.push({text: text.slice(at, end), style: span.style});
+        pos = end;
+    }
+    return out;
+}
+
+/**
+ * A URL found in text without what likely isn't part of it: a sentence's
+ * final punctuation, or a closing bracket with no opening one in the URL.
+ * @param {string} url
+ */
+function trimURL(url) {
+    for (;;) {
+        const last = url.at(-1) ?? "";
+        const open = {")": "(", "]": "[", "}": "{"}[last];
+        if (".,;:!?".includes(last)) url = url.slice(0, -1);
+        else if (open && url.split(open).length <= url.split(last).length - 1) url = url.slice(0, -1);
+        else return url;
+    }
+}
+
+/**
  * CSS for a style, or "" for plain text (a link adds none).
  * @param {Style} s
  */
