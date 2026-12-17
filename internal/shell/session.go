@@ -156,7 +156,7 @@ type Session struct {
 	queuedFor   int           // the command it's for
 	outputAt    time.Time     // when the pty last had output
 	ptyMu       sync.Mutex    // held while writing to the pty, and through a capture
-	inputrc     string        // file given to programs as $INPUTRC
+	tmp         string        // directory of the session's files (Start)
 
 	pagerOn bool                  // whether Options.Pager was given
 	pagers  map[int]*pager.Stream // open pager streams, by command ID
@@ -226,15 +226,20 @@ func Start(opts Options) (*Session, error) {
 	}
 	nonce := hex.EncodeToString(nonceBytes)
 
-	// Programs using readline load this, so completion can talk to them.
-	inputrc, err := os.CreateTemp("", "console-inputrc-")
+	// Files for the session: an inputrc, which programs using readline
+	// load, so completion can talk to them; and for fish, its hook (see
+	// fishFiles).
+	tmp, err := os.MkdirTemp("", "console-")
 	if err != nil {
 		return nil, err
 	}
-	_, err = inputrc.WriteString(readline.Inputrc(opts.Env))
-	inputrc.Close()
+	inputrc := filepath.Join(tmp, "inputrc")
+	err = os.WriteFile(inputrc, []byte(readline.Inputrc(opts.Env)), 0o600)
+	if err == nil && fish {
+		err = fishFiles(tmp)
+	}
 	if err != nil {
-		os.Remove(inputrc.Name())
+		os.RemoveAll(tmp)
 		return nil, err
 	}
 
@@ -245,7 +250,10 @@ func Start(opts Options) (*Session, error) {
 		// Pagers take over the screen; print straight into the output.
 		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
 	}
-	cleanup := func() { os.Remove(inputrc.Name()) }
+	if fish {
+		env = fishEnv(env, tmp)
+	}
+	cleanup := func() { os.RemoveAll(tmp) }
 
 	ptmx, tty, err := pty.Open()
 	if err != nil {
@@ -296,7 +304,7 @@ func Start(opts Options) (*Session, error) {
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
 		"RAGGEDY_NONCE="+nonce,
-		"INPUTRC="+inputrc.Name(),
+		"INPUTRC="+inputrc,
 	)
 	// A new session with the pty (fd 1) as its controlling terminal, so the
 	// shell does job control on it.
@@ -330,7 +338,7 @@ func Start(opts Options) (*Session, error) {
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
 		words:   make(map[int]word),
-		inputrc: inputrc.Name(),
+		tmp:     tmp,
 		pagerOn: opts.Pager != "",
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
@@ -1266,7 +1274,7 @@ func (s *Session) wait() {
 	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
 		f.Close()
 	}
-	os.Remove(s.inputrc)
+	os.RemoveAll(s.tmp)
 }
 
 func withoutVars(env []string, names ...string) []string {

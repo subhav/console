@@ -8,7 +8,9 @@
 # __rc_request, which reads the request and puts a command on the command line
 # and executes it as if typed, so commands get fish's own semantics: history,
 # abbreviations, fish_preexec and fish_postexec, ^C. What the line editor
-# draws between commands is for nobody; Go drops it.
+# draws between commands is for nobody; Go drops it. A config that runs
+# fish again (exec) loses the init command; then Go's hook loads this at the
+# first prompt instead (see fish.go).
 #
 # File descriptors on entry:
 #   0, 1  the pty
@@ -41,6 +43,14 @@
 
 set -g __rc_nonce $RAGGEDY_NONCE
 set -e RAGGEDY_NONCE
+# Go put its hook first in XDG_DATA_DIRS (see fish.go): commands get it as
+# it was.
+if set -q RAGGEDY_XDG_DATA_DIRS
+    set -gx XDG_DATA_DIRS $RAGGEDY_XDG_DATA_DIRS
+    set -e RAGGEDY_XDG_DATA_DIRS
+else
+    set -e XDG_DATA_DIRS
+end
 set -g __rc_status 0
 
 function __rc_send
@@ -259,14 +269,25 @@ bind \U000F6973 __rc_request
 bind -M insert \U000F6973 __rc_request 2>/dev/null
 
 # The terminal's modes as config.fish left them, for each command to start
-# with (see __rc_postexec). The line editor hasn't changed them yet.
+# with (see __rc_postexec). The line editor hasn't changed them yet, unless
+# this was loaded late, at the first prompt, by Go's hook (see fish.go):
+# then they're the ones fish gives commands, while one runs.
 __rc_send modes
-begin
-    read -z -l answer
-end </dev/fd/4
+if set -q __rc_late
+    # Those fish gives a command, while one waits for the answer.
+    command head -c 1 </dev/fd/4 >/dev/null
+else
+    begin
+        read -z -l answer
+    end </dev/fd/4
+end
 
-# Ready once the line editor is reading keys.
-function __rc_ready --on-event fish_prompt
-    functions -e __rc_ready
+# Ready once the line editor is reading keys: now, if loaded at the prompt.
+if set -q __rc_late
     __rc_send ready $PWD
+else
+    function __rc_ready --on-event fish_prompt
+        functions -e __rc_ready
+        __rc_send ready $PWD
+    end
 end

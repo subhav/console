@@ -318,3 +318,31 @@ func startStuck(t *testing.T, home string) *harness {
 	t.Cleanup(func() { s.Close() })
 	return &harness{t: t, s: s, out: map[int]map[string]string{}}
 }
+
+// A config that has bash load ~/.profile and exec fish again, which then
+// hasn't got the init command, as some do.
+func TestFishExecedAgain(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(home+"/.config/fish", 0o755)
+	os.WriteFile(home+"/.profile", []byte("export FROM_PROFILE=yes\n"), 0o644)
+	os.WriteFile(home+"/.config/fish/config.fish", []byte(`if status --is-login
+        and test -f ~/.profile
+        and not set -q FISH_SOURCED_PROFILE
+    FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
+end
+`), 0o644)
+	h := startFishIn(t, home)
+	if e := h.run(1, `echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset`); e.Code != 0 || h.text(1) != "yes\r\nunset\r\n" {
+		t.Errorf("%+v %q", e, h.out[1])
+	}
+	// Commands start with the modes fish gives them, not its line editor's.
+	if e := h.run(2, "stty -a"); !strings.Contains(h.text(2), " icanon") || !strings.Contains(h.text(2), " echo ") {
+		t.Errorf("%+v %q", e, h.text(2))
+	}
+	if e := h.run(3, "stty raw; echo $status"); e.Code != 0 {
+		t.Errorf("%+v", e)
+	}
+	if h.run(4, "stty -a"); !strings.Contains(h.text(4), " icanon") {
+		t.Errorf("modes not reset: %q", h.text(4))
+	}
+}
