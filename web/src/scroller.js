@@ -1,0 +1,223 @@
+/**
+ * Where the view is scrolled: following the end of the output as it
+ * arrives, terminal-style, holding a paged command at the top, reading on
+ * through paged output, and telling the server the view's size.
+ *
+ * @typedef {import("./console.js").ConsoleElement} Host
+ * @typedef {import("./console.js").Command} Command
+ */
+import {paging} from "./session.js";
+
+/** A line of output, in px (13px * 1.45, from app.css). */
+const LINE = 19;
+
+/** The least room kept below the prompt, as a fraction of the view's height. */
+const RESERVE = 0.25;
+
+export class Scroller {
+    /** @param {Host} host */
+    constructor(host) {
+        this.host = host;
+        /** @type {HTMLElement | null} the scrolled list, once rendered */
+        this.cells = null;
+        /** Whether to keep the view scrolled to the bottom as output arrives. */
+        this.following = true;
+        /** @type {number | null} after Ctrl-L, where the view's top was put */
+        this.clearedAt = null;
+        /**
+         * @type {Command | null} a paged command kept at the top of the view
+         *     while its output grows, until the user scrolls
+         */
+        this.anchor = null;
+        /** Where the view was last scrolled by script, to tell the user's scrolling apart. */
+        this.scrolledTo = -1;
+        /** Whether the shell's prompt is held at the bottom, scrolled up past. */
+        this.promptStuck = false;
+        this.resizeObserver = new ResizeObserver(() => {
+            this.sendSize();
+            this.follow();
+        });
+        host.addController(this);
+    }
+
+    hostConnected() {
+        if (this.cells) this.resizeObserver.observe(this.cells);
+    }
+
+    hostDisconnected() {
+        this.resizeObserver.disconnect();
+    }
+
+    hostUpdated() {
+        if (!this.cells) {
+            this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
+            this.cells.addEventListener("scroll", () => this.scrolled());
+            this.resizeObserver.observe(this.cells);
+        }
+        this.follow();
+    }
+
+    /** Stops following the output: the user is reading. */
+    release() {
+        this.following = false;
+        this.anchor = null;
+    }
+
+    /** Back to following the end of the output. */
+    toEnd() {
+        this.following = true;
+        this.anchor = null;
+        this.follow();
+    }
+
+    /**
+     * Keeps the end of the output in view, terminal-style. A spacer after the
+     * prompt keeps some room below it, at least RESERVE of the view. After
+     * Ctrl-L the spacer also fills the rest of the view below where it put
+     * the prompt, so the view stays put while output fills it, and follows
+     * once it's full. Scrolling up stops following until back at the bottom.
+     */
+    follow() {
+        const cells = this.cells;
+        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        if (!cells || !spacer) return;
+        const reserve = Math.round(cells.clientHeight * RESERVE);
+        let height = reserve;
+        if (this.clearedAt !== null) {
+            height = Math.max(reserve, this.clearedAt + cells.clientHeight - spacer.offsetTop);
+            if (height === reserve) this.clearedAt = null; // filled: back to following
+        }
+        spacer.style.height = `${height}px`;
+        if (this.anchor) {
+            const el = this.host.commandEl(this.anchor);
+            if (el) this.scrollTo(el.offsetTop); // or as far as there is
+        } else if (this.following) {
+            this.scrollTo(cells.scrollHeight);
+        }
+        this.markStuck();
+    }
+
+    /** @param {number} top */
+    scrollTo(top) {
+        if (!this.cells) return;
+        this.cells.scrollTop = top;
+        this.scrolledTo = this.cells.scrollTop;
+    }
+
+    /**
+     * Scrolls a command's top into view: to the top of the view if always,
+     * otherwise only if it's above it.
+     * @param {HTMLElement} el
+     * @param {boolean} always
+     */
+    toCommand(el, always) {
+        if (always || el.offsetTop < (this.cells?.scrollTop ?? 0)) this.scrollTo(el.offsetTop);
+    }
+
+    /**
+     * Ctrl-L: like clear in a terminal, but nothing is lost: scrolls so the
+     * prompt, or the running command, is at the top of the view.
+     */
+    clear() {
+        const top = this.host.session.running
+            ? [...this.host.querySelectorAll(".command")].at(-1)
+            : this.host.querySelector(".cell.current");
+        if (!(top instanceof HTMLElement)) return;
+        this.clearedAt = top.offsetTop;
+        this.toEnd();
+    }
+
+    /**
+     * Scrolls the view within a command's output: by a line or a page, or to
+     * its top or bottom. Paged output reads on as the view nears its end.
+     * @param {HTMLElement} el the command
+     * @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how
+     */
+    within(el, how) {
+        const cells = this.cells;
+        if (!cells) return;
+        // What covers the view: the command's input, stuck at the top, and
+        // the shell's prompt, stuck at the bottom.
+        const input = /** @type {HTMLElement | null} */ (el.querySelector(":scope > .cell.input"));
+        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current.idle, .cell.current.paused"));
+        const view = cells.clientHeight - (prompt?.offsetHeight ?? 0);
+        const min = el.offsetTop;
+        const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
+        // A page keeps a line of the last in view.
+        const page = Math.max(LINE, view - (input?.offsetHeight ?? 0) - LINE);
+        let top = cells.scrollTop;
+        if (how === "line+") top += LINE;
+        else if (how === "line-") top -= LINE;
+        else if (how === "page+") top += page;
+        else if (how === "page-") top -= page;
+        else if (how === "top") top = min;
+        else top = max;
+        this.release();
+        cells.scrollTop = Math.min(max, Math.max(min, top));
+    }
+
+    /** The view scrolled, by the user or by script. */
+    scrolled() {
+        const cells = /** @type {HTMLElement} */ (this.cells);
+        // The user scrolled: let go of a paged command.
+        if (this.anchor && Math.abs(cells.scrollTop - this.scrolledTo) > 1) {
+            this.anchor = null;
+            this.host.requestUpdate();
+        }
+        // Paged output isn't followed: it would read on without end.
+        // Nor is anything while a command is selected: the user is reading.
+        this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected
+            && cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        this.markStuck();
+        this.readAhead();
+    }
+
+    /**
+     * Paged output is read as the view nears its end: within two screens,
+     * three more screens are read.
+     */
+    readAhead() {
+        const session = this.host.session;
+        const c = session.commands.find((c) => c.pager?.state === "paused");
+        const el = c && this.host.commandEl(c);
+        const cells = this.cells;
+        if (!c || !el || !cells) return;
+        // Measure what has been read, not what the next frame would show.
+        c.output.flush();
+        const below = el.offsetTop + el.offsetHeight - (cells.scrollTop + cells.clientHeight);
+        if (below <= 2 * cells.clientHeight) session.pagerMore(c, 3 * (session.rows || 24));
+    }
+
+    /** Marks the input of the command scrolled partly out of view as stuck. */
+    markStuck() {
+        const cells = this.cells;
+        if (!cells) return;
+        const top = cells.scrollTop;
+        for (const el of this.host.querySelectorAll(".command")) {
+            const command = /** @type {HTMLElement} */ (el);
+            const stuck = command.offsetTop < top && command.offsetTop + command.offsetHeight > top;
+            command.querySelector(":scope > .cell.input")?.classList.toggle("stuck", stuck);
+        }
+        // The prompt is sticky, so where it would be is where the spacer
+        // after it starts.
+        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        const promptStuck = Boolean(spacer) && /** @type {HTMLElement} */ (spacer).offsetTop > top + cells.clientHeight + 1;
+        if (promptStuck !== this.promptStuck) {
+            this.promptStuck = promptStuck;
+            this.host.requestUpdate();
+        }
+    }
+
+    /** Tells the server how many columns fit, so programs wrap and size bars to fit. */
+    sendSize() {
+        const cells = this.cells;
+        const probe = this.host.querySelector(".measure");
+        if (!cells || !probe) return;
+        const {width, height} = probe.getBoundingClientRect();
+        const charWidth = width / 10;
+        const gutter = 32; // gutter column plus padding, from app.css
+        const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth));
+        const rows = Math.max(5, Math.floor(cells.clientHeight / height));
+        this.host.session.resize(cols, rows);
+    }
+}

@@ -128,7 +128,7 @@ export class Console {
 
     /** The selected command's input, or null at the prompt. */
     selected() {
-        return this.eval((el) => el.selected?.input ?? null);
+        return this.eval((el) => el.selection.selected?.input ?? null);
     }
 
     /** @param {string} key as Playwright writes it: "Control+k" */

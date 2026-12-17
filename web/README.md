@@ -14,6 +14,20 @@ transpiler in the loop for our own code.
   To use another CodeMirror export, add it to `vendor-src/codemirror.js` and
   re-run `npm run vendor`.
 
+## Layout
+
+- `session.js`: the shell session as the client knows it (commands, mode,
+  history, pagers, when a command waits for input). No DOM, so it's tested
+  with `node --test` and a fake clock (`test/session.test.js`).
+- `console.js`: `<rag-console>`, which draws the session. What's only the
+  view's lives in Lit reactive controllers: `scroller.js` (following output,
+  reading on through paged output), `selection.js` (the selected command and
+  its keys), `find-bar.js` (Ctrl-F) and `notice.js` (status bar notes).
+- `output.js` draws one command's output, updating its own DOM as output
+  arrives; `ansi.js` parses it. `editor.js` is the prompt (CodeMirror).
+- `keymap.js` is every key binding, in one table; `npm run keymap` writes it
+  into `docs/2-design/keyboard.md`.
+
 ## Develop
 
 From the repository root:

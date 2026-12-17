@@ -66,15 +66,25 @@ for (const mac of [false, true]) {
             await c.prompt.click();
             await c.press(`${Mod}+f`);
             await c.page.keyboard.type("5");
-            await c.page.waitForFunction(() => document.querySelector("rag-console").search.matches.length > 0);
-            const cur = () => c.eval((el) => el.search.current);
+            await c.page.waitForFunction(() => document.querySelector("rag-console").finder.matches.length > 0);
+            const cur = () => c.eval((el) => el.finder.current);
             const first = await cur();
             await c.press("F3");
             assert.equal(await cur(), first + 1);
             await c.press("Shift+Enter");
             assert.equal(await cur(), first);
             await c.press("Escape");
-            assert.equal(await c.eval((el) => el.search.open), false);
+            assert.equal(await c.eval((el) => el.finder.open), false);
+        });
+
+        await t.test("find keeps up with output that arrives after typing", async () => {
+            await c.run("sleep 0.5; echo needle-$((40+2))", {wait: false});
+            await c.press(`${Mod}+f`);
+            await c.page.keyboard.type("needle-42");
+            await c.page.waitForFunction(() => document.querySelector(".find-status").textContent === "No matches");
+            await c.idle();
+            await c.page.waitForFunction(() => document.querySelector("rag-console").finder.matches.length === 1);
+            await c.press("Escape");
         });
 
         await t.test("prompt editing: Alt-Backspace, and the platform's keys", async () => {

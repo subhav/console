@@ -50,10 +50,21 @@ function fakeOutput(isShell) {
 function setup() {
     const clock = new FakeClock();
     const sent = [];
-    const s = new Session({send: (r) => sent.push(r), newOutput: fakeOutput, clock});
-    let changes = 0;
-    s.addEventListener("change", () => changes++);
-    return {s, clock, sent, changes: () => changes};
+    const view = {
+        changes: 0,
+        /** @type {any[]} */
+        pagers: [],
+        /** @type {any} */
+        answer: null,
+        notes: [],
+        newOutput: fakeOutput,
+        changed() { this.changes++; },
+        pagerChanged(command, from) { this.pagers.push({command, from}); },
+        searched(command, found) { this.answer = {command, found}; },
+        note(text) { this.notes.push(text); },
+    };
+    const s = new Session((r) => sent.push(r), view, clock);
+    return {s, clock, sent, view};
 }
 
 test("hello asks for history; commands run since follow it", () => {
@@ -182,10 +193,8 @@ test("the shell's own output goes in a block between commands", () => {
 });
 
 test("pager states, reading on, and the next command closing it", () => {
-    const {s, sent} = setup();
-    /** @type {any[]} */
-    const events = [];
-    s.addEventListener("pager", (e) => events.push(e.detail));
+    const {s, sent, view} = setup();
+    const events = view.pagers;
     const c = s.run("git log");
     s.apply({type: "pager", id: c.id, state: "open", lines: 0});
     s.apply({type: "pager", id: c.id, state: "paused", lines: 72});
@@ -202,21 +211,19 @@ test("pager states, reading on, and the next command closing it", () => {
     assert.equal(c.pager.state, "closed");
 });
 
-test("pager search answers come as events", () => {
-    const {s, sent} = setup();
+test("pager search answers go to the view", () => {
+    const {s, sent, view} = setup();
     const c = s.run("seq 1000000 | less");
     s.apply({type: "pager", id: c.id, state: "paused", lines: 72});
-    let answer = null;
-    s.addEventListener("searched", (e) => { answer = e.detail; });
     s.pagerSearch(c, "99999");
     assert.deepEqual(sent.at(-1), {type: "pager", id: c.id, action: "search", query: "99999"});
     s.apply({type: "pager", id: c.id, state: "found", lines: 100000});
-    assert.deepEqual(answer, {command: c, found: true});
+    assert.deepEqual(view.answer, {command: c, found: true});
     assert.equal(c.pager.state, "reading", "found isn't a state");
 });
 
 test("stop, interrupt, and errors", () => {
-    const {s, sent} = setup();
+    const {s, sent, view} = setup();
     assert.equal(s.interrupt(), false);
     assert.equal(s.stop(), false);
     const c = s.run("yes");
@@ -228,10 +235,8 @@ test("stop, interrupt, and errors", () => {
     s.apply({type: "error", id: c.id, message: "boom"});
     assert.equal(c.exitCode, -1);
     assert.match(c.output.text, /console: boom/);
-    let note = "";
-    s.addEventListener("note", (e) => { note = e.detail; });
     s.apply({type: "error", message: "can't open"});
-    assert.equal(note, "can't open");
+    assert.deepEqual(view.notes, ["can't open"]);
 });
 
 test("size is sent once connected, and only when it changes", () => {

@@ -1,0 +1,121 @@
+/**
+ * The selected command: Ctrl-Up and Ctrl-Down move to one, and then it has
+ * the keyboard, for reading through its output, folding it, and copying it.
+ * Selection and focus go together: selecting focuses the command, and the
+ * focus leaving it unselects it. So a selected command always has the focus.
+ *
+ * @typedef {import("./console.js").ConsoleElement} Host
+ * @typedef {import("./console.js").Command} Command
+ */
+import {dispatch} from "./keys.js";
+import {bindings} from "./keymap.js";
+import {paging} from "./session.js";
+
+export class Selection {
+    /** @param {Host} host */
+    constructor(host) {
+        this.host = host;
+        /** @type {Command | null} */
+        this.selected = null;
+    }
+
+    /**
+     * Selects the command before or after the selected one (from the prompt,
+     * the last command). Past the last command, back to the prompt.
+     * @param {number} by -1 or 1
+     */
+    move(by) {
+        const commands = this.host.session.commandList;
+        const i = this.selected ? commands.indexOf(this.selected) : commands.length;
+        const next = commands[Math.max(0, i + by)];
+        if (next) this.select(next);
+        else this.unselect(true);
+    }
+
+    /**
+     * Selects a command: it takes the keyboard focus, and is scrolled to the
+     * top of the view.
+     * @param {Command} c
+     */
+    select(c) {
+        const host = this.host;
+        // Focus first: a re-render removing the old command's tabindex while
+        // it has the focus would blur it, and blurring unselects.
+        const el = host.commandEl(c);
+        if (!el) return;
+        el.tabIndex = -1;
+        el.focus({preventScroll: true});
+        this.selected = c;
+        // A paged command keeps its place at the top as its output comes in.
+        const anchor = host.scroller.anchor;
+        host.scroller.release();
+        if (anchor === c) host.scroller.anchor = c;
+        host.requestUpdate();
+        host.scroller.toCommand(el, true);
+    }
+
+    /**
+     * Back to the prompt, and with follow, to the end of the output.
+     * @param {boolean} follow
+     */
+    unselect(follow) {
+        this.selected = null;
+        this.host.requestUpdate();
+        this.host.focusInput();
+        if (follow) this.host.scroller.toEnd();
+    }
+
+    /**
+     * Keys on the selected command: moving between commands, folding, and
+     * reading within its output.
+     * @param {KeyboardEvent} e
+     */
+    key(e) {
+        const host = this.host;
+        const c = this.selected;
+        const el = c && host.commandEl(c);
+        if (!c || !el || e.target !== el) return;
+        const commands = host.session.commandList;
+        /**
+         * @param {boolean} collapsed
+         * @param {boolean} all every command's output, not just c's
+         */
+        const fold = (collapsed, all) => {
+            for (const target of all ? commands : [c]) target.output.setCollapsed(collapsed);
+            host.requestUpdate();
+            host.scroller.toCommand(el, all);
+        };
+        /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
+        const read = (how) => () => host.scroller.within(el, how);
+        dispatch(e, bindings("selection", {
+            lineDown: read("line+"),
+            lineUp: read("line-"),
+            pageDown: read("page+"),
+            pageUp: read("page-"),
+            top: read("top"),
+            bottom: read("bottom"),
+            first: () => this.select(/** @type {Command} */ (commands[0])),
+            last: () => this.select(/** @type {Command} */ (commands.at(-1))),
+            fold: () => fold(true, false),
+            unfold: () => fold(false, false),
+            foldAll: () => fold(true, true),
+            unfoldAll: () => fold(false, true),
+            find: () => host.finder.show(),
+            // Back to the prompt, and to the end, unless that would read on
+            // through paged output.
+            unselect: () => this.unselect(!host.session.commands.some(paging)),
+        }));
+    }
+
+    /**
+     * Leaving the selected command (clicking elsewhere, Tab) unselects it.
+     * @param {FocusEvent} e
+     */
+    blur(e) {
+        const to = /** @type {Element | null} */ (e.relatedTarget);
+        if (this.selected && !to?.closest(".command")) {
+            this.selected = null;
+            this.host.requestUpdate();
+        }
+    }
+}

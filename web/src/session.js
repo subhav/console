@@ -1,9 +1,8 @@
 /**
  * The shell session as the client knows it: its commands and their state,
  * the terminal's mode, history, pagers, and the rules for when a running
- * command waits for input. No DOM: the view gives it a way to send to the
- * server and a factory for each command's output, feeds it the server's
- * updates through apply(), and re-renders on its "change" event.
+ * command waits for input. No DOM: it's given a way to send to the server
+ * and a View to tell, and fed the server's updates through apply().
  *
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./protocol").Request} Request
@@ -104,25 +103,29 @@ const realClock = {
 };
 
 /**
- * Events, besides "change" (anything the view shows may have changed):
- * - "pager", {command, from}: a command's pager changed state, from the
- *   state before (null at first).
- * - "searched", {command, found}: the server's answer to pagerSearch.
- * - "note", text: something to tell the user, with nowhere else to show.
- *
- * @template {Output} [O=Output]
+ * What the session tells its view.
+ * @template {Output} O
+ * @typedef {object} View
+ * @property {(isShell: boolean) => O} newOutput for a new command
+ * @property {() => void} changed anything shown may have changed
+ * @property {(c: Command<O>, from: PagerState | null) => void} pagerChanged
+ *     a command's pager changed state, from the one before (null at first)
+ * @property {(c: Command<O>, found: boolean) => void} searched the server's
+ *     answer to pagerSearch
+ * @property {(text: string) => void} note something to tell the user, with
+ *     nowhere else to show
  */
-export class Session extends EventTarget {
+
+/** @template {Output} [O=Output] */
+export class Session {
     /**
-     * @param {object} options
-     * @param {(r: Request) => void} options.send to the server
-     * @param {(isShell: boolean) => O} options.newOutput
-     * @param {Clock} [options.clock]
+     * @param {(r: Request) => void} send to the server
+     * @param {View<O>} view
+     * @param {Clock} [clock]
      */
-    constructor({send, newOutput, clock = realClock}) {
-        super();
+    constructor(send, view, clock = realClock) {
         this.send = send;
-        this.newOutput = newOutput;
+        this.view = view;
         this.clock = clock;
         /** @type {Command<O>[]} */
         this.commands = [];
@@ -184,15 +187,7 @@ export class Session extends EventTarget {
     }
 
     changed() {
-        this.dispatchEvent(new Event("change"));
-    }
-
-    /**
-     * @param {string} type
-     * @param {unknown} detail
-     */
-    emit(type, detail) {
-        this.dispatchEvent(new CustomEvent(type, {detail}));
+        this.view.changed();
     }
 
     /** @param {boolean} on */
@@ -223,7 +218,7 @@ export class Session extends EventTarget {
         if (this.closed !== null || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.newOutput(false), this.clock.now());
+        const c = new Command(id, text, this.view.newOutput(false), this.clock.now());
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
@@ -353,12 +348,12 @@ export class Session extends EventTarget {
                 const c = this.find(u.id);
                 if (!c) return;
                 if (u.state === "found" || u.state === "notfound") {
-                    this.emit("searched", {command: c, found: u.state === "found"});
+                    this.view.searched(c, u.state === "found");
                     return;
                 }
                 const from = c.pager?.state ?? null;
                 c.pager = {state: u.state, lines: u.lines};
-                this.emit("pager", {command: c, from});
+                this.view.pagerChanged(c, from);
                 break;
             }
             case "screen":
@@ -386,7 +381,7 @@ export class Session extends EventTarget {
                     this.find(u.id)?.output.append("stderr", `console: ${u.message}\n`);
                     this.finish(u.id, -1);
                 } else {
-                    this.emit("note", u.message);
+                    this.view.note(u.message);
                 }
                 return;
             default: {
@@ -423,7 +418,7 @@ export class Session extends EventTarget {
     shellOutput() {
         let last = this.commands.at(-1);
         if (last?.id !== 0) {
-            last = new Command(0, "", this.newOutput(true), this.clock.now());
+            last = new Command(0, "", this.view.newOutput(true), this.clock.now());
             this.commands.push(last);
             this.changed();
         }
