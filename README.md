@@ -29,7 +29,17 @@ go run ./cmd/console -app
 It opens Chrome, Edge, Chromium or Brave in app mode (no tabs or address
 bar), and exits a few seconds after its last window closes. On WSL it opens
 Windows' Edge or Chrome. Without one of those it opens a tab in the default
-browser.
+browser. It remembers where its window was.
+
+To start it from a Windows shortcut when it runs in WSL, build it somewhere
+fixed (`go build -o ~/.local/bin/console ./cmd/console`), copy
+`web/static/console.ico` to the Windows side for the shortcut's icon, and give
+the shortcut a target that opens no console window, such as:
+
+```
+"C:\Program Files\WSL\wslg.exe" --cd ~ -- ~/.local/bin/console -app
+conhost.exe --headless wsl.exe --cd ~ -- ~/.local/bin/console -app
+```
 
 ## Layout
 
