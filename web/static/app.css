@@ -223,6 +223,8 @@ rag-status {
   position: absolute; width: 1px; height: 1px; opacity: 0; resize: none;
   border: 0; padding: 0; overflow: hidden; pointer-events: none;
 }
+/* A terminal's output, typing and all (output.js). */
+.cell.interactive > .gutter svg { vertical-align: -2px; }
 .cell .caret {
   display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom;
   border-left: 2px solid var(--muted); margin-right: -2px;

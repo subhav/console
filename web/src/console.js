@@ -364,11 +364,9 @@ export class ConsoleElement extends LitElement {
         this.hadSecret = session.secret;
         // A program reading keys shows its own cursor, in its output.
         const cursorIn = session.raw ? session.running?.output ?? null : null;
-        if (cursorIn !== this.cursorIn) {
-            this.cursorIn?.setCursor(false);
-            cursorIn?.setCursor(true);
-            this.cursorIn = cursorIn;
-        }
+        if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
+        cursorIn?.setCursor(true, !session.mode.echo);
+        this.cursorIn = cursorIn;
         if (session.raw && modeChanged) {
             // What was typed before the program started reading keys, it
             // gets now, as a terminal would have sent it.

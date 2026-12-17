@@ -59,6 +59,13 @@ function appendLine(line, parent, context, caret) {
     }
 }
 
+/**
+ * The gutter of output a program wrote while reading keys with echo off: it
+ * showed what was typed itself, so its output is a terminal's, typing and
+ * all, not output alone.
+ */
+const TERMINAL_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5l3.5 3.5-3.5 3.5M8.5 12h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 /** Stands for the cursor among a line's pieces. */
 const CARET = {text: "", style: {}};
 
@@ -200,6 +207,13 @@ class Chunk {
         /** @type {HTMLElement | null} block being filled */
         this.block = null;
         this.blockLines = 0;
+    }
+
+    /** Shows it as a terminal's: typing and output together. Stays so. */
+    markInteractive() {
+        if (this.el.classList.contains("interactive")) return;
+        this.el.classList.add("interactive");
+        this.gutter.innerHTML = TERMINAL_ICON;
     }
 
     /** Whether it can be folded: output of a command, of more than a line. */
@@ -358,6 +372,7 @@ export class OutputView {
         this.promptEl.className = "prompt-text";
         this.inline = false;
         this.cursor = false;
+        this.interactive = false;
         /** Application cursor keys (DECCKM), as the program last set them. */
         this.appCursor = false;
     }
@@ -437,6 +452,7 @@ export class OutputView {
             chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context);
             chunk.inline = this.inline;
             chunk.cursor = this.cursor && (stream === "stdout" || stream === "stdin");
+            if (this.interactive && stream === "stdout") chunk.markInteractive();
             chunk.lead = lead;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
@@ -470,13 +486,17 @@ export class OutputView {
 
     /**
      * Whether to show the program's cursor in its output: while it reads
-     * keys, and shows what's typed itself.
+     * keys. Interactive: it shows what's typed itself (echo is off), so
+     * what it writes meanwhile is a terminal's, typing and all.
      * @param {boolean} on
+     * @param {boolean} [interactive]
      */
-    setCursor(on) {
+    setCursor(on, interactive = false) {
+        this.interactive = on && interactive;
+        const last = this.chunks.at(-1);
+        if (this.interactive && last?.stream === "stdout") last.markInteractive();
         if (on === this.cursor) return;
         this.cursor = on;
-        const last = this.chunks.at(-1);
         if (last && (last.stream === "stdout" || last.stream === "stdin")) {
             last.cursor = on;
             this.dirty.add(last);
