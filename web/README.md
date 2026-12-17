@@ -28,6 +28,15 @@ Open the printed URL (it carries a per-launch token), edit files, refresh.
 cd web && npm install && npm run check && npm test
 ```
 
+End-to-end tests build the server and drive it in headless Chromium. They
+need Go and Playwright, which isn't a dependency (install it with
+`npm i --no-save playwright && npx playwright install chromium`), and are
+skipped without it:
+
+```bash
+cd web && npm run e2e
+```
+
 ## Release
 
 ```bash

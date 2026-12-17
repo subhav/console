@@ -1,0 +1,53 @@
+// Input to running commands: prompts, passwords, paging.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {startServer, open, skip} from "./harness.js";
+
+test("input to running commands", {skip}, async (t) => {
+    const {url} = await startServer();
+    const c = await open(url);
+    const current = () => c.page.locator(".cell.current").getAttribute("class");
+
+    await t.test("a prompt is highlighted and goes before the input", async () => {
+        await c.run('read -p "Your name: " name; echo "hi $name"', {wait: false});
+        await c.page.waitForSelector(".cell.current.prompting");
+        assert.equal(await c.page.locator(".cell.current .prompt-text").innerText(), "Your name: ");
+        await c.page.keyboard.type("Ada");
+        await c.press("Enter");
+        await c.idle();
+        assert.match(await c.lastOutput(), /hi Ada/);
+    });
+
+    await t.test("a password gets a hidden field", async () => {
+        await c.run('read -s -p "Password: " pw; echo; echo "${#pw} chars"', {wait: false});
+        await c.page.waitForSelector(".secret-input:focus");
+        await c.page.keyboard.type("hunter2");
+        await c.press("Enter");
+        await c.idle();
+        assert.match(await c.lastOutput(), /7 chars/);
+        assert.doesNotMatch(await c.lastOutput(), /hunter2/);
+        assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
+    });
+
+    await t.test("a busy command isn't prompting", async () => {
+        await c.run("for i in $(seq 10); do echo $i; sleep 0.05; done", {wait: false});
+        await c.page.waitForTimeout(300);
+        assert.doesNotMatch(await current(), /prompting/);
+        await c.idle();
+    });
+
+    await t.test("paged output reads on, says it's paused, and Ctrl-C ends it", async () => {
+        await c.run("seq 300000 | $PAGER", {wait: false});
+        await c.page.waitForSelector(".cell.current.paused");
+        assert.equal(await c.page.locator(".paused-note").innerText(), "Paused · more output loads as you read");
+        const lines = () => c.eval((el) => el.commands.at(-1).pager?.lines ?? 0);
+        const before = await lines();
+        for (let i = 0; i < 10; i++) await c.press("Space");
+        await c.page.waitForFunction((n) => document.querySelector("rag-console").commands.at(-1).pager.lines > n, before);
+        await c.press("Control+c");
+        await c.idle();
+        assert.doesNotMatch(await current(), /paused/);
+    });
+
+    assert.deepEqual(c.errors, []);
+});

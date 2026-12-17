@@ -1,0 +1,138 @@
+// End-to-end harness: builds the server, starts it with a throwaway home
+// and working directory, and opens the console in headless Chromium.
+// Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
+import {spawn, execFileSync} from "node:child_process";
+import {mkdtempSync, mkdirSync} from "node:fs";
+import {createRequire} from "node:module";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {after} from "node:test";
+
+const root = new URL("../..", import.meta.url).pathname;
+
+/** @type {typeof import("playwright") | null} */
+export const playwright = (() => {
+    try {
+        return createRequire(import.meta.url)("playwright");
+    } catch {
+        return null;
+    }
+})();
+
+/** Why the tests are skipped, if they are. */
+export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
+
+let built = "";
+function build() {
+    if (!built) {
+        built = join(mkdtempSync(join(tmpdir(), "console-e2e-")), "console");
+        execFileSync("go", ["build", "-o", built, "./cmd/console"], {cwd: root, stdio: "inherit"});
+    }
+    return built;
+}
+
+/**
+ * Starts a server, closed after the test file.
+ * @param {{env?: Record<string, string>}} [opts]
+ */
+export async function startServer({env = {}} = {}) {
+    const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
+    const dir = join(home, "project");
+    mkdirSync(dir);
+    const proc = spawn(build(), ["-addr", "127.0.0.1:0", "-web_dir", join(root, "web"), "-dir", dir], {
+        env: {...process.env, HOME: home, LANG: "C.UTF-8", ...env},
+        stdio: ["ignore", "ignore", "pipe"],
+    });
+    after(() => proc.kill());
+    const url = await new Promise((resolve, reject) => {
+        let log = "";
+        proc.stderr.on("data", (d) => {
+            log += d;
+            const m = log.match(/Open (http:\/\/\S+)/);
+            if (m) resolve(m[1]);
+        });
+        proc.on("exit", (code) => reject(new Error(`server exited ${code}: ${log}`)));
+    });
+    return {url, home, dir};
+}
+
+let browser = /** @type {import("playwright").Browser | null} */ (null);
+// At the top level: after the whole file, not the test that first opens one.
+after(() => browser?.close());
+
+/**
+ * Opens the console on a new page: a new connection, so a new shell.
+ * @param {string} url
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}}} [opts]
+ */
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}} = {}) {
+    if (!playwright) throw new Error(String(skip));
+    if (!browser) {
+        browser = await playwright.chromium.launch();
+    }
+    const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
+    if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
+    const page = await context.newPage();
+    /** @type {string[]} */
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    await page.waitForSelector(".current .cm-content");
+    return new Console(page, errors);
+}
+
+/** A page with the console, and ways to drive it. */
+export class Console {
+    /**
+     * @param {import("playwright").Page} page
+     * @param {string[]} errors uncaught page errors
+     */
+    constructor(page, errors) {
+        this.page = page;
+        this.errors = errors;
+        this.prompt = page.locator(".current .cm-content");
+    }
+
+    /**
+     * Evaluates fn in the page, with the console element.
+     * @template T
+     * @param {(el: any, arg?: any) => T} fn
+     * @param {any} [arg]
+     */
+    eval(fn, arg) {
+        return this.page.locator("rag-console").evaluate(fn, arg);
+    }
+
+    /** Waits until no command runs. */
+    idle() {
+        return this.page.waitForFunction(() => !document.querySelector("rag-console").running, null, {timeout: 10_000});
+    }
+
+    /** Types a command at the prompt and runs it; with wait, until it's done. */
+    async run(command, {wait = true} = {}) {
+        await this.prompt.click();
+        await this.page.keyboard.type(command);
+        await this.page.keyboard.press("Enter");
+        if (wait) await this.idle();
+    }
+
+    /** The prompt's text. */
+    doc() {
+        return this.eval((el) => el.prompt.state.doc.toString());
+    }
+
+    /** The text of the last command's output. */
+    lastOutput() {
+        return this.page.locator(".command").last().locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts().then((t) => t.join("\n"));
+    }
+
+    /** The selected command's input, or null at the prompt. */
+    selected() {
+        return this.eval((el) => el.selected?.input ?? null);
+    }
+
+    /** @param {string} key as Playwright writes it: "Control+k" */
+    press(key) {
+        return this.page.keyboard.press(key);
+    }
+}

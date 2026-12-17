@@ -1,0 +1,98 @@
+// The keymap: moving between commands, selection mode, find, copy.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {startServer, open, skip} from "./harness.js";
+
+for (const mac of [false, true]) {
+    test(`keys${mac ? " on a Mac" : ""}`, {skip}, async (t) => {
+        const {url} = await startServer();
+        const c = await open(url, {mac});
+        const Mod = mac ? "Meta" : "Control";
+        for (const cmd of ["echo one", "seq 60", "echo three"]) await c.run(cmd);
+        await c.eval(() => {
+            window.leaked = [];
+            window.addEventListener("keydown", (e) => {
+                if (e.ctrlKey && !e.defaultPrevented && !["Control", "Shift", "Alt", "Meta"].includes(e.key)) window.leaked.push(e.key);
+            });
+        });
+
+        await t.test("Ctrl-K and Ctrl-J move between commands, from anywhere", async () => {
+            await c.prompt.click();
+            const seen = [];
+            for (const k of ["k", "k", "k", "j", "j", "j"]) {
+                await c.press(`Control+${k}`);
+                seen.push(await c.selected());
+            }
+            assert.deepEqual(seen, ["echo three", "seq 60", "echo one", "seq 60", "echo three", null]);
+            await c.page.evaluate(() => document.activeElement.blur());
+            await c.press("Control+k");
+            assert.equal(await c.selected(), "echo three");
+            await c.press("Escape");
+        });
+
+        await t.test(`${mac ? "Cmd" : "Ctrl"}-Up selects the previous command`, async () => {
+            await c.prompt.click();
+            await c.press(`${Mod}+ArrowUp`);
+            assert.equal(await c.selected(), "echo three");
+            await c.press("Escape");
+            assert.equal(await c.selected(), null);
+        });
+
+        await t.test("selection mode reads with j, k and Space", async () => {
+            await c.prompt.click();
+            await c.press("Control+k");
+            await c.press("Control+k");
+            assert.equal(await c.selected(), "seq 60");
+            const top = () => c.page.evaluate(() => document.querySelector(".cells").scrollTop);
+            const t0 = await top();
+            await c.press("j");
+            const t1 = await top();
+            await c.press("k");
+            assert.ok(t1 > t0, `j scrolls down: ${t0} → ${t1}`);
+            assert.equal(await top(), t0);
+            await c.press("q"); // not a key here: nothing happens
+            assert.equal(await c.selected(), "seq 60");
+        });
+
+        await t.test(`${mac ? "Cmd" : "Ctrl-Shift"}-C copies the selected command`, async () => {
+            await c.press(mac ? "Meta+c" : "Control+Shift+C");
+            await c.page.waitForSelector(".status .notice");
+            const text = await c.page.evaluate(() => navigator.clipboard.readText());
+            assert.ok(text.startsWith("$ seq 60\n1\n2\n"), text.slice(0, 20));
+            await c.press("Escape");
+        });
+
+        await t.test("find steps through matches", async () => {
+            await c.prompt.click();
+            await c.press(`${Mod}+f`);
+            await c.page.keyboard.type("5");
+            await c.page.waitForFunction(() => document.querySelector("rag-console").search.matches.length > 0);
+            const cur = () => c.eval((el) => el.search.current);
+            const first = await cur();
+            await c.press("F3");
+            assert.equal(await cur(), first + 1);
+            await c.press("Shift+Enter");
+            assert.equal(await cur(), first);
+            await c.press("Escape");
+            assert.equal(await c.eval((el) => el.search.open), false);
+        });
+
+        await t.test("prompt editing: Alt-Backspace, and the platform's keys", async () => {
+            await c.prompt.click();
+            await c.page.keyboard.type("echo hello world");
+            await c.press("Alt+Backspace");
+            assert.equal(await c.doc(), "echo hello ");
+            await c.press("Control+a");
+            await c.page.keyboard.type("X");
+            assert.equal(await c.doc(), mac ? "Xecho hello " : "X"); // line start; select all
+            await c.press(`${Mod}+a`);
+            await c.press("Backspace");
+        });
+
+        await t.test("no Ctrl key reached the browser", async () => {
+            assert.deepEqual(await c.page.evaluate(() => window.leaked), []);
+        });
+
+        assert.deepEqual(c.errors, []);
+    });
+}
