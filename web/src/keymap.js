@@ -26,13 +26,13 @@ export const CONTEXTS = {
     prompt: "At the prompt, and in a running command's input",
     list: "In a completion or history list",
     find: "In the find bar",
-    selection: "In selection mode (a command is focused)",
+    selection: "In selection mode (a command is selected: clicked, or moved to)",
 };
 
 /** @type {Record<Context, Entry[]>} */
 export const KEYMAP = {
     everywhere: [
-        {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find"},
+        {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only"},
         {keys: ["F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
         {keys: ["Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
         {keys: ["Ctrl-c"], action: "interrupt", does: "Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command"},
@@ -67,6 +67,7 @@ export const KEYMAP = {
     find: [
         {keys: ["Enter", "ArrowDown"], action: "next", does: "Next match"},
         {keys: ["Shift-Enter", "ArrowUp"], action: "previous", does: "Previous match"},
+        {keys: ["Backspace"], action: "widen", does: "In an empty box, finding in one command: find in all output"},
         {keys: ["Escape"], action: "close", does: "Close the find bar"},
     ],
     selection: [
@@ -82,7 +83,7 @@ export const KEYMAP = {
         {keys: ["ArrowRight"], action: "unfold", does: "Unfold the output"},
         {keys: ["Shift-ArrowLeft"], action: "foldAll", does: "Fold every command's output"},
         {keys: ["Shift-ArrowRight"], action: "unfoldAll", does: "Unfold every command's output"},
-        {keys: ["/"], action: "find", does: "Find"},
+        {keys: ["/"], action: "find", does: "Find in this command"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
 };

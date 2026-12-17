@@ -50,8 +50,6 @@ for (const mac of [false, true]) {
             await c.press("k");
             assert.ok(t1 > t0, `j scrolls down: ${t0} → ${t1}`);
             assert.equal(await top(), t0);
-            await c.press("q"); // not a key here: nothing happens
-            assert.equal(await c.selected(), "seq 60");
         });
 
         await t.test(`${mac ? "Cmd" : "Ctrl-Shift"}-C copies the selected command`, async () => {

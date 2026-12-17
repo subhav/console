@@ -30,7 +30,8 @@ Rules
    Ctrl-Shift-F finds and Ctrl-Shift-C copies even where plain Ctrl means
    something else, as in terminal emulators.
 4. **Single letters only in selection mode,** where there's no text to
-   type into.
+   type into. Any other character typed there goes to the prompt, so
+   clicking a command (which selects it) and then typing still types.
 5. **No key changes meaning with state the user can't see.** A key with
    nothing visible to show for it gets feedback: copying a command says
    so in the status bar.
@@ -51,7 +52,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Find | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
+| Find; on a selected command, in that command only | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `F3` | `Cmd-G`, `F3` |
 | Previous match | `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
 | Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command | `Ctrl-C` | same |
@@ -91,9 +92,10 @@ Keys
 |---|---|---|
 | Next match | `Enter`, `↓` | same |
 | Previous match | `Shift-Enter`, `↑` | same |
+| In an empty box, finding in one command: find in all output | `Backspace` | same |
 | Close the find bar | `Esc` | same |
 
-### In selection mode (a command is focused)
+### In selection mode (a command is selected: clicked, or moved to)
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
@@ -109,7 +111,7 @@ Keys
 | Unfold the output | `→` | same |
 | Fold every command's output | `Shift-←` | same |
 | Unfold every command's output | `Shift-→` | same |
-| Find | `/` | same |
+| Find in this command | `/` | same |
 | Back to the prompt | `Esc` | same |
 
 <!-- /keymap -->

@@ -36,9 +36,9 @@ test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
 
 test("bindings needs every action, and only those", () => {
     const run = () => true;
-    assert.equal(bindings("find", {next: run, previous: run, close: run}, false).length, 5);
-    assert.throws(() => bindings("find", {next: run, previous: run}, false), /close is not implemented/);
-    assert.throws(() => bindings("find", {next: run, previous: run, close: run, other: run}, false), /other is not in the table/);
+    assert.equal(bindings("find", {next: run, previous: run, widen: run, close: run}, false).length, 6);
+    assert.throws(() => bindings("find", {next: run, previous: run, widen: run}, false), /close is not implemented/);
+    assert.throws(() => bindings("find", {next: run, previous: run, widen: run, close: run, other: run}, false), /other is not in the table/);
 });
 
 test("keys read as people write them", () => {

@@ -1,7 +1,8 @@
 /**
  * The find bar (Ctrl-F): finds text in the output, keeps its matches up to
  * date as output arrives, and past the last match, searches on through
- * paged output that hasn't been read yet, as less's "/" would.
+ * paged output that hasn't been read yet, as less's "/" would. Opened on a
+ * selected command, it finds only in that command, until widened.
  *
  * @typedef {import("./console.js").ConsoleElement} Host
  * @typedef {import("./console.js").Command} Command
@@ -42,6 +43,8 @@ export class Finder {
         this.host = host;
         this.open = false;
         this.query = "";
+        /** @type {Command | null} the only command to find in, if any */
+        this.scope = null;
         /** @type {Match[]} */
         this.matches = [];
         this.current = -1;
@@ -97,11 +100,16 @@ export class Finder {
         this.timer = 0;
     }
 
-    /** Opens the find bar, with the selected text if there's a short one. */
+    /**
+     * Opens the find bar, with the selected text if there's a short one. On
+     * a selected command, it finds in that command only.
+     */
     show() {
-        const selected = window.getSelection()?.toString() ?? "";
-        if (selected && !selected.includes("\n") && selected.length < 200) {
-            this.query = selected;
+        const selected = this.host.selection.selected;
+        if (selected || !this.open) this.scope = selected;
+        const text = window.getSelection()?.toString() ?? "";
+        if (text && !text.includes("\n") && text.length < 200) {
+            this.query = text;
             this.version = -1;
         }
         this.open = true;
@@ -116,6 +124,7 @@ export class Finder {
 
     close() {
         this.open = false;
+        this.scope = null;
         this.matches = [];
         this.current = -1;
         this.version = -1;
@@ -123,6 +132,19 @@ export class Finder {
         this.highlight();
         this.host.requestUpdate();
         this.host.focusInput();
+    }
+
+    /** Finds in all the output, not just the scope's command. */
+    widen() {
+        this.scope = null;
+        this.notFound = null;
+        this.refresh(true);
+        /** @type {HTMLInputElement | null} */ (this.host.querySelector(".find input"))?.focus();
+    }
+
+    /** Where to find: the scope's command, or all of it. */
+    get root() {
+        return this.scope ? this.host.commandEl(this.scope) : this.host.scroller.cells;
     }
 
     /**
@@ -143,9 +165,10 @@ export class Finder {
      */
     refresh(jump) {
         const cells = this.host.scroller.cells;
-        if (!cells) return;
+        const root = this.root;
+        if (!cells || !root) return;
         const before = this.matches[this.current]?.offset ?? -1;
-        this.matches = this.query ? findIn(cells, this.query, SKIP) : [];
+        this.matches = this.query ? findIn(root, this.query, SKIP) : [];
         this.version = this.outputVersion;
         this.wrapped = false;
         if (jump) {
@@ -173,7 +196,7 @@ export class Finder {
         const n = this.matches.length;
         this.wrapped = false;
         if (by > 0 && this.current >= n - 1) {
-            const c = this.host.session.commands.findLast(paging);
+            const c = this.scope ? (paging(this.scope) ? this.scope : null) : this.host.session.commands.findLast(paging);
             if (c && this.notFound !== c) {
                 this.waiting = c;
                 this.host.session.pagerSearch(c, this.query);
@@ -254,6 +277,8 @@ export class Finder {
         dispatch(e, bindings("find", {
             next: () => this.step(1),
             previous: () => this.step(-1),
+            // In an empty box, Backspace takes the scope away, as a chip would.
+            widen: () => (this.scope && !this.query ? this.widen() : false),
             close: () => this.close(),
         }));
     };
@@ -261,7 +286,7 @@ export class Finder {
     render() {
         if (!this.open) return nothing;
         const n = this.matches.length;
-        const paged = this.host.session.commands.some(paging);
+        const paged = this.scope ? paging(this.scope) : this.host.session.commands.some(paging);
         let status = "";
         if (this.waiting !== null) status = "Searching…";
         else if (this.query && n === 0 && !this.notFound) status = paged ? "None read yet; Enter searches on" : "No matches";
@@ -274,6 +299,8 @@ export class Finder {
         }
         return html`
             <div class="find" role="search">
+                ${this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"
+                    title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>✕</button></span>` : nothing}
                 <input type="text" placeholder="Find in output" aria-label="Find in output" spellcheck="false"
                     .value=${this.query} @input=${this.input} @keydown=${this.key}>
                 <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>

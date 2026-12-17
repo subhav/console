@@ -245,6 +245,12 @@ rag-console .cells { position: relative; }
     color: var(--fg); background: var(--bg);
     &:focus { border-color: var(--accent); }
   }
+  & .find-scope {
+    display: flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px;
+    border: 1px solid var(--fold); border-radius: 3px; color: var(--dim-fg); white-space: nowrap;
+    & .find-scope-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+    & .icon { padding: 0 4px; }
+  }
   & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   & .icon {
     padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer; font: inherit;

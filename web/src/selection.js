@@ -1,6 +1,7 @@
 /**
- * The selected command: Ctrl-Up and Ctrl-Down move to one, and then it has
- * the keyboard, for reading through its output, folding it, and copying it.
+ * The selected command: clicking one or Ctrl-Up and Ctrl-Down select it,
+ * and then it has the keyboard, for reading through its output, folding
+ * it, finding in it and copying it. Typing anything else goes to the prompt.
  * Selection and focus go together: selecting focuses the command, and the
  * focus leaving it unselects it. So a selected command always has the focus.
  *
@@ -33,11 +34,12 @@ export class Selection {
     }
 
     /**
-     * Selects a command: it takes the keyboard focus, and is scrolled to the
-     * top of the view.
+     * Selects a command: it takes the keyboard focus, and with scroll, is
+     * scrolled to the top of the view.
      * @param {Command} c
+     * @param {boolean} [scroll]
      */
-    select(c) {
+    select(c, scroll = true) {
         const host = this.host;
         // Focus first: a re-render removing the old command's tabindex while
         // it has the focus would blur it, and blurring unselects.
@@ -51,7 +53,21 @@ export class Selection {
         host.scroller.release();
         if (anchor === c) host.scroller.anchor = c;
         host.requestUpdate();
-        host.scroller.toCommand(el, true);
+        if (scroll) host.scroller.toCommand(el, true);
+    }
+
+    /**
+     * A click in a command selects it, without moving the view. Not a click
+     * on a control, nor one that ends a text selection: dragging still
+     * selects text.
+     * @param {MouseEvent} e
+     */
+    click(e) {
+        const target = /** @type {Element} */ (e.target);
+        const el = target.closest(".command");
+        if (!(el instanceof HTMLElement) || target.closest("a, button, .markers") || !getSelection()?.isCollapsed) return;
+        const c = this.host.session.find(Number(el.dataset.id));
+        if (c && c !== this.selected) this.select(c, false);
     }
 
     /**
@@ -87,7 +103,7 @@ export class Selection {
         };
         /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
         const read = (how) => () => host.scroller.within(el, how);
-        dispatch(e, bindings("selection", {
+        const handled = dispatch(e, bindings("selection", {
             lineDown: read("line+"),
             lineUp: read("line-"),
             pageDown: read("page+"),
@@ -105,6 +121,12 @@ export class Selection {
             // through paged output.
             unselect: () => this.unselect(!host.session.commands.some(paging)),
         }));
+        // Any other character is the start of something to type.
+        if (!handled && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            this.unselect(false);
+            host.typeInput(e.key);
+        }
     }
 
     /**

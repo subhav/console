@@ -120,6 +120,21 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * Types text where the user types, as if typed there.
+     * @param {string} text
+     */
+    typeInput(text) {
+        const secret = /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"));
+        if (secret) {
+            secret.focus();
+            secret.setRangeText(text, secret.selectionStart ?? secret.value.length, secret.selectionEnd ?? secret.value.length, "end");
+        } else {
+            this.prompt.focus();
+            this.prompt.dispatch(this.prompt.state.replaceSelection(text), {userEvent: "input.type", scrollIntoView: true});
+        }
+    }
+
+    /**
      * Keys that work everywhere: at the prompt, in the password field, on a
      * selected command, in the find bar, or with the focus nowhere.
      * @param {KeyboardEvent} e
@@ -246,12 +261,13 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * A click in the empty space below the prompt focuses it, unless it ends
-     * a text selection.
+     * A click in a command selects it. One in the empty space below the
+     * prompt focuses the prompt, unless it ends a text selection.
      * @param {MouseEvent} e
      */
     clickCells(e) {
         if (this.clickLink(e)) return;
+        this.selection.click(e);
         if (!(/** @type {HTMLElement} */ (e.target)).matches(".cells, .spacer") || !getSelection()?.isCollapsed) return;
         this.focusInput();
     }
