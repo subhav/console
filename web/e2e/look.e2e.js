@@ -24,6 +24,18 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".link.dead").count(), 1);
     });
 
+    await t.test("log records on stderr are as errors as their level says", async () => {
+        await c.run(String.raw`printf '2026/12/17 19:20:01 main.go:82: Open http://localhost\n2026/12/17 19:20:02 ERROR it broke err=EOF\n' >&2`);
+        const last = c.page.locator(".command").last();
+        const lines = await last.locator(".cell.stderr .log").evaluateAll((els) => els.map((el) => [el.className, getComputedStyle(el).color]));
+        const fg = await c.page.evaluate(() => getComputedStyle(document.querySelector(".cell.current") ?? document.body).color);
+        assert.deepEqual(lines.map(([cls]) => cls), ["log", "log level-error"]);
+        assert.equal(lines[0][1], fg, "an info record isn't red");
+        assert.notEqual(lines[1][1], fg, "an error record is");
+        assert.equal(await last.locator(".log-source").innerText(), "main.go:82");
+        assert.equal(await last.locator(".log-key").innerText(), "err=");
+    });
+
     await t.test("file links open through the server; programs don't", async () => {
         await c.run("touch 'a b.txt' && cp /bin/true prog && ls --hyperlink=always");
         await c.page.click("a.link.file >> text=a b.txt");

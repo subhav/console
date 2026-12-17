@@ -1,0 +1,59 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {recognize} from "../src/recognize.js";
+
+/**
+ * The line with its marked parts bracketed, as part[text].
+ * @param {string} text
+ */
+function shown(text) {
+    const found = recognize(text);
+    if (!found) return null;
+    let out = "";
+    let at = 0;
+    for (const m of found.marks) {
+        out += `${text.slice(at, m.start)}${m.part}[${text.slice(m.start, m.end)}]`;
+        at = m.end;
+    }
+    return {level: found.level, text: out + text.slice(at)};
+}
+
+test("the log package", () => {
+    assert.deepEqual(shown("2026/12/17 19:20:01 Open http://localhost:8080"),
+        {level: null, text: "time[2026/12/17 19:20:01] Open http://localhost:8080"});
+    assert.deepEqual(shown("2026/12/17 19:20:01 main.go:82: Open http://x"),
+        {level: null, text: "time[2026/12/17 19:20:01] source[main.go:82]: Open http://x"});
+    assert.deepEqual(shown("19:20:01.123456 /a/b/app.go:9: hi"),
+        {level: null, text: "time[19:20:01.123456] source[/a/b/app.go:9]: hi"});
+});
+
+test("slog's default handler", () => {
+    assert.deepEqual(shown("2026/12/17 19:20:01 WARN disk low free=10MB path=/var"),
+        {level: "warn", text: "time[2026/12/17 19:20:01] level[WARN] disk low key[free=]10MB key[path=]/var"});
+    // a = in the message isn't an attribute unless the rest are too
+    assert.deepEqual(shown("2026/12/17 19:20:01 INFO set a=b then c n=1"),
+        {level: "info", text: "time[2026/12/17 19:20:01] level[INFO] set a=b then c key[n=]1"});
+    assert.equal(shown("2026/12/17 19:20:01 ERROR+2 boom")?.level, "error");
+    assert.equal(shown("2026/12/17 19:20:01 INFO+4 hm")?.level, "warn");
+    assert.equal(shown("2026/12/17 19:20:01 DEBUG-1 x")?.level, "debug");
+});
+
+test("slog.TextHandler", () => {
+    assert.deepEqual(shown('time=2026-12-17T19:20:01.123-08:00 level=ERROR msg="it broke" err="no such file"'),
+        {level: "error", text: 'key[time=]time[2026-12-17T19:20:01.123-08:00] key[level=]level[ERROR] key[msg=]"it broke" key[err=]"no such file"'});
+    assert.equal(shown("level=DEBUG msg=hi")?.level, "debug");
+    assert.equal(shown("level=LOUD msg=hi"), null);
+});
+
+test("slog.JSONHandler", () => {
+    assert.equal(shown('{"time":"2026-12-17T19:20:01Z","level":"WARN","msg":"slow","ms":900}')?.level, "warn");
+    assert.equal(shown('{"level":"INFO"}'), null);
+    assert.equal(shown('{"level":"INFO", "msg": broken'), null);
+});
+
+test("not a log record", () => {
+    assert.equal(shown("2026 was a year"), null);
+    assert.equal(shown("12:00 lunch"), null);
+    assert.equal(shown("total 48"), null);
+    assert.equal(shown("level up"), null);
+});

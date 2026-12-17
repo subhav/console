@@ -15,7 +15,7 @@
   --accent: #2b7cd3;
   --muted: #8a8a8a;
   --dim-fg: #555;           /* gutters and icons a step above muted */
-  --err-fg: #d0021b;
+  --err-fg: #d0021b; --warn-fg: #9a6700;
   --ok: #2e9a2e;
   --hover: #fafafa;         /* a command under the pointer */
   --button-hover: #eaeaea; --button-hover-fg: #333;
@@ -48,7 +48,7 @@
     --accent: #5aa5e8;
     --muted: #8b8b8b;
     --dim-fg: #ababab;
-    --err-fg: #ff7b72;
+    --err-fg: #ff7b72; --warn-fg: #d29922;
     --ok: #4cbb4c;
     --hover: #232324;
     --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
@@ -194,6 +194,15 @@ rag-status {
    the output. */
 .cell.stdin:not(.current) { color: var(--dim-fg); }
 .cell.stdin:not(.current) > .gutter { color: var(--muted); }
+/* A log record (recognize.js) is as much an error as its level says, whatever
+   stream it came on; its time, source and keys are less to read than its
+   message. */
+.cell .log { color: var(--fg); }
+.cell .log.level-error { color: var(--err-fg); }
+.cell .log.level-debug { color: var(--muted); }
+.cell .log-level { font-weight: 600; }
+.cell .log.level-warn .log-level { color: var(--warn-fg); }
+.cell .log-time, .cell .log-source, .cell .log-key { color: var(--muted); }
 /* Its prompt, such as "Name: ", is the program's output, so not dim. */
 .cell.stdin .lead { color: var(--fg); }
 .cell.stdin .lead.stderr { color: var(--err-fg); }
