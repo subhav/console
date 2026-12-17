@@ -272,12 +272,14 @@ func Start(opts Options) (*Session, error) {
 	if fish {
 		// Fish reads keys from the terminal in its own line editor, which
 		// runs the requests on fd 4 (see server.fish). Commands' stderr is
-		// fish's: the pipe. Fd 3 is for responses and fd 5 is the script,
-		// run after the user's config files.
-		script = fishScript
-		cmd = exec.Command(opts.Shell, "--login", "--init-command", "source </dev/fd/5")
+		// fish's: the pipe. Fd 3 is for responses. The script is the
+		// init command itself, run after the user's config files: read
+		// from a descriptor, as bash's is, it was found empty when the
+		// server ran in a console session on some systems.
+		script = ""
+		cmd = exec.Command(opts.Shell, "--login", "--init-command", fishScript)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, errW
-		cmd.ExtraFiles = []*os.File{respW, reqR, scriptR}
+		cmd.ExtraFiles = []*os.File{respW, reqR}
 	} else {
 		// Bash reads requests on stdin, and gets fds 3 and 4 for responses
 		// and command stderr and fd 5 for server.bash. server.bash is the

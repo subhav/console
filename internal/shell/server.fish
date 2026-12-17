@@ -1,6 +1,6 @@
 # Raggedy Console command server for fish.
 #
-# Go starts `fish --login --init-command 'source </dev/fd/5'` as the leader of
+# Go starts `fish --login --init-command <this script>` as the leader of
 # a new session whose controlling terminal is a pty, so this script runs after
 # the user's config files. Unlike bash, fish keeps its line editor: it reads
 # keys from the terminal, as it would from a terminal emulator, and Go types
@@ -15,7 +15,6 @@
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
 #   3     responses to Go: NUL-terminated fields
 #   4     requests from Go: NUL-terminated fields
-#   5     this script
 #
 # Requests:
 #   run NUL <id> NUL <command> NUL
