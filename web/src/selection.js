@@ -34,12 +34,12 @@ export class Selection {
     }
 
     /**
-     * Selects a command: it takes the keyboard focus, and with scroll, is
-     * scrolled to the top of the view.
+     * Selects a command: it takes the keyboard focus, and is scrolled into
+     * view (see Scroller.toCommand), or to the top of it, or not at all.
      * @param {Command} c
-     * @param {boolean} [scroll]
+     * @param {"reveal" | "top" | "none"} [scroll]
      */
-    select(c, scroll = true) {
+    select(c, scroll = "reveal") {
         const host = this.host;
         // Focus first: a re-render removing the old command's tabindex while
         // it has the focus would blur it, and blurring unselects.
@@ -53,7 +53,7 @@ export class Selection {
         host.scroller.release();
         if (anchor === c) host.scroller.anchor = c;
         host.requestUpdate();
-        if (scroll) host.scroller.toCommand(el, true);
+        if (scroll !== "none") host.scroller.toCommand(el, scroll);
     }
 
     /**
@@ -67,7 +67,7 @@ export class Selection {
         const el = target.closest(".command");
         if (!(el instanceof HTMLElement) || target.closest("a, button, .markers") || !getSelection()?.isCollapsed) return;
         const c = this.host.session.find(Number(el.dataset.id));
-        if (c && c !== this.selected) this.select(c, false);
+        if (c && c !== this.selected) this.select(c, "none");
     }
 
     /**
@@ -99,7 +99,7 @@ export class Selection {
         const fold = (collapsed, all) => {
             for (const target of all ? commands : [c]) target.output.setCollapsed(collapsed);
             host.requestUpdate();
-            host.scroller.toCommand(el, all);
+            host.scroller.toCommand(el, all ? "top" : "reveal");
         };
         /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
         const read = (how) => () => host.scroller.within(el, how);

@@ -73,5 +73,34 @@ test("selection", {skip}, async (t) => {
         await c.press("Escape");
     });
 
+    await t.test("moving to a command in view doesn't scroll; one out of view scrolls only as far as needed", async () => {
+        for (const cmd of ["echo a", "echo b", "echo c", "seq 100"]) await c.run(cmd);
+        const cmdTop = (name) => c.page.evaluate((name) => document.querySelector(`.command[aria-label="${name}"]`).offsetTop, name);
+        // echo a to c in the middle of the view, with room below to scroll.
+        await c.page.evaluate((y) => { document.querySelector(".cells").scrollTop = y; }, await cmdTop("echo a") - 120);
+        await c.page.locator('.command[aria-label="echo c"] .cell.input').click({position: {x: 300, y: 5}});
+        assert.equal(await c.selected(), "echo c");
+        const before = await top();
+        await c.press("Control+k");
+        assert.equal(await c.selected(), "echo b");
+        assert.equal(await top(), before, "echo b was in view");
+        await c.press("Escape");
+        // From the top, the last command is below: it scrolls to show it.
+        await c.page.evaluate(() => { document.querySelector(".cells").scrollTop = 0; });
+        await c.press("Control+k");
+        assert.equal(await c.selected(), "seq 100");
+        assert.equal(await top(), await cmdTop("seq 100"), "too tall to show whole: its top at the top");
+        await c.press("Escape");
+    });
+
+    await t.test("a click below the prompt, or on its folder, focuses it", async () => {
+        const isPrompt = () => c.page.evaluate(() => document.activeElement?.classList.contains("cm-content"));
+        for (const where of [".spacer", ".cell.current .dir", ".cell.current > .gutter"]) {
+            await c.page.evaluate(() => document.activeElement.blur());
+            await c.page.locator(where).click({position: {x: 2, y: 2}});
+            assert.ok(await isPrompt(), where);
+        }
+    });
+
     assert.deepEqual(c.errors, []);
 });

@@ -254,22 +254,26 @@ export class ConsoleElement extends LitElement {
         const read = c.pager?.state === "paused" && from === "open" && !this.selection.selected
             && this.prompt.hasFocus && this.prompt.state.doc.length === 0;
         this.updateComplete.then(() => {
-            if (read) this.selection.select(c);
+            if (read) this.selection.select(c, "top");
             scroller.follow();
             scroller.readAhead();
         });
     }
 
     /**
-     * A click in a command selects it. One in the empty space below the
-     * prompt focuses the prompt, unless it ends a text selection.
+     * A click in a command selects it. One in empty space, or anywhere on
+     * the prompt's row (its folder, its gutter), focuses the prompt, unless
+     * it ends a text selection. A selection of only white space doesn't
+     * count: a click that moves a little can select a line break.
      * @param {MouseEvent} e
      */
     clickCells(e) {
         if (this.clickLink(e)) return;
         this.selection.click(e);
-        if (!(/** @type {HTMLElement} */ (e.target)).matches(".cells, .spacer") || !getSelection()?.isCollapsed) return;
-        this.focusInput();
+        const target = /** @type {HTMLElement} */ (e.target);
+        const empty = target.matches(".cells, .commands, .spacer")
+            || Boolean(target.closest(".cell.current")) && !target.closest(".cm-editor, input");
+        if (empty && !getSelection()?.toString().trim()) this.focusInput();
     }
 
     /**

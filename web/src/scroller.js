@@ -97,13 +97,26 @@ export class Scroller {
     }
 
     /**
-     * Scrolls a command's top into view: to the top of the view if always,
-     * otherwise only if it's above it.
+     * Scrolls to a command: its top to the top of the view, or to reveal it,
+     * as little as shows all of it (or as much as fits, from its top), and
+     * not at all if it's in view.
      * @param {HTMLElement} el
-     * @param {boolean} always
+     * @param {"top" | "reveal"} how
      */
-    toCommand(el, always) {
-        if (always || el.offsetTop < (this.cells?.scrollTop ?? 0)) this.scrollTo(el.offsetTop);
+    toCommand(el, how) {
+        const cells = this.cells;
+        if (!cells) return;
+        const top = el.offsetTop;
+        const bottom = top + el.offsetHeight;
+        const view = this.viewHeight();
+        if (how === "top" || top < cells.scrollTop) this.scrollTo(top);
+        else if (bottom > cells.scrollTop + view) this.scrollTo(Math.min(top, bottom - view));
+    }
+
+    /** The height of the view the shell's prompt, held at the bottom, leaves. */
+    viewHeight() {
+        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current.idle, .cell.current.paused"));
+        return (this.cells?.clientHeight ?? 0) - (prompt?.offsetHeight ?? 0);
     }
 
     /**
@@ -131,8 +144,7 @@ export class Scroller {
         // What covers the view: the command's input, stuck at the top, and
         // the shell's prompt, stuck at the bottom.
         const input = /** @type {HTMLElement | null} */ (el.querySelector(":scope > .cell.input"));
-        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current.idle, .cell.current.paused"));
-        const view = cells.clientHeight - (prompt?.offsetHeight ?? 0);
+        const view = this.viewHeight();
         const min = el.offsetTop;
         const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
         // A page keeps a line of the last in view.
