@@ -3,30 +3,40 @@
 // Plain TypeScript is fine in .d.ts files: they're only read by the type
 // checker, never served. Keep this in sync with cmd/console/protocol.go.
 
+// Each command has its own terminal, named by the command's id: what's typed
+// to it, its modes, its output. A shell built for this would give each command
+// a terminal of its own, and could run several at once. Today's shells share
+// one terminal between their commands, so they run one at a time, and only
+// the running command's terminal takes input; the server hides the rest.
+
 /** Client → server */
 export type Request =
-  /** Run a command. Only one runs at a time. */
-  | {type: "run"; id: number; command: string}
-  /** Write to the running command's terminal, as if typed. */
-  | {type: "input"; data: string}
-  /** ^C the running command, through its terminal, as if typed. */
-  | {type: "interrupt"}
   /**
-   * End the running command: signal its foreground process group with
-   * SIGINT, then SIGTERM, then SIGKILL, a second apart, until it finishes.
+   * Run a command, with a new id. Answered by an "error" with that id if the
+   * shell can't run it now: bash and fish run one at a time.
    */
-  | {type: "stop"}
-  /** The width (and height) of the output area, in characters. */
+  | {type: "run"; id: number; command: string}
+  /** Write to command id's terminal, as if typed. */
+  | {type: "input"; id: number; data: string}
+  /** ^C command id, through its terminal, as if typed. */
+  | {type: "interrupt"; id: number}
+  /**
+   * End command id: signal its foreground process group with SIGINT, then
+   * SIGTERM, then SIGKILL, a second apart, until it finishes.
+   */
+  | {type: "stop"; id: number}
+  /** The size of commands' terminals: the output area, in characters. */
   | {type: "resize"; cols: number; rows: number}
   /** Ask for the shell's history. Answered between commands. */
   | {type: "history"}
   /**
    * Ask for completions of the last word of command, the text before the
-   * cursor: from the shell, or while a command runs, from its program if it's
-   * waiting for a line in GNU readline. Always answered with "completions"
-   * and the same id, with no items if there's nothing to ask.
+   * cursor: a command line, from the shell; or with in, a line typed to
+   * command in, from its program if it's waiting for a line in GNU readline.
+   * Always answered with "completions" and the same id, with no items if
+   * there's nothing to ask.
    */
-  | {type: "complete"; id: number; command: string}
+  | {type: "complete"; id: number; command: string; in?: number}
   /**
    * What to suggest for command, being typed with the cursor at its end, as
    * fish's autosuggestions do. Always answered with "suggestion" and the
@@ -63,10 +73,11 @@ export type Update =
   | {type: "output"; id: number; stream: Stream; data: string}
   | {type: "exit"; id: number; code: number; dir: string}
   /**
-   * The terminal's line discipline. echo=false with canonical=true usually
-   * means a password prompt; canonical=false means the program reads keys.
+   * Command id's terminal changed its line discipline, which starts with
+   * both on. echo=false with canonical=true usually means a password prompt;
+   * canonical=false means the program reads keys.
    */
-  | {type: "mode"; echo: boolean; canonical: boolean}
+  | {type: "mode"; id: number; echo: boolean; canonical: boolean}
   /**
    * The command switched to or from the alternate screen, as full-screen
    * programs (vim, top) do. Its output in between is meant for a terminal.

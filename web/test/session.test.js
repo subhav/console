@@ -59,7 +59,7 @@ test("run sends the command; only one runs at a time", (t) => {
     assert.equal(s.run("   "), null);
     // While it runs, input goes to it.
     assert.ok(s.input("y\n"));
-    assert.deepEqual(sent.at(-1), {type: "input", data: "y\n"});
+    assert.deepEqual(sent.at(-1), {type: "input", id: 1, data: "y\n"});
     s.apply({type: "exit", id: 1, code: 0, dir: "/tmp"});
     assert.equal(s.running, undefined);
     assert.equal(c.exitCode, 0);
@@ -108,22 +108,28 @@ test("waiting for a line: once output and mode are still for QUIET_MS", (t) => {
 test("no echo while waiting is a password", (t) => {
     const {s, clock} = setup(t);
     s.run("read -s pw");
-    s.apply({type: "mode", echo: false, canonical: true});
+    s.apply({type: "mode", id: 1, echo: false, canonical: true});
     clock.tick(QUIET_MS);
     assert.equal(s.secret, true);
     assert.equal(s.prompting, true);
+    // The mode is the command's: the next starts with echo on, and a late
+    // update for the last is ignored.
+    s.apply({type: "exit", id: 1, code: 0, dir: "/"});
+    s.run("cat");
+    s.apply({type: "mode", id: 1, echo: false, canonical: true});
+    assert.deepEqual(s.mode, {echo: true, canonical: true});
 });
 
 test("a program reading keys is never waiting for a line", (t) => {
     const {s, clock, sent} = setup(t);
     s.run("vi");
-    s.apply({type: "mode", echo: false, canonical: false});
+    s.apply({type: "mode", id: 1, echo: false, canonical: false});
     clock.tick(10 * QUIET_MS);
     assert.equal(s.waiting, false);
     // But it can be asked for completions.
     s.connected = true;
     const done = s.complete("ab");
-    assert.deepEqual(sent.at(-1), {type: "complete", id: 1, command: "ab"});
+    assert.deepEqual(sent.at(-1), {type: "complete", id: 1, command: "ab", in: 1});
     s.apply({type: "completions", id: 1, word: "ab", items: [{value: "abc"}]});
     return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
 });
@@ -200,10 +206,10 @@ test("stop, interrupt, and errors", (t) => {
     assert.equal(s.stop(), false);
     const c = s.run("yes");
     assert.ok(s.interrupt());
-    assert.deepEqual(sent.at(-1), {type: "interrupt"});
+    assert.deepEqual(sent.at(-1), {type: "interrupt", id: c.id});
     assert.ok(s.stop());
     assert.equal(c.stopping, true);
-    assert.deepEqual(sent.at(-1), {type: "stop"});
+    assert.deepEqual(sent.at(-1), {type: "stop", id: c.id});
     s.apply({type: "error", id: c.id, message: "boom"});
     assert.equal(c.exitCode, -1);
     assert.match(c.output.text, /console: boom/);

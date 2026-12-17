@@ -172,7 +172,7 @@ func TestInterruptWhilePaged(t *testing.T) {
 	h.until(pagerState(1, "paused"))
 	h.noExit(1)
 	// ^C ends the command, and what it left unread goes.
-	if err := h.s.Interrupt(); err != nil {
+	if err := h.s.Interrupt(1); err != nil {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })

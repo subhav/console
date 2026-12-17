@@ -306,20 +306,21 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 				send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
 			}
 		case "input":
-			if err := sess.Input(req.Data); err != nil {
+			// Input that arrives just after its command ended is dropped.
+			if err := sess.Input(req.ID, req.Data); err != nil && err != shell.ErrNotRunning {
 				send(Update{Type: "error", Message: err.Error()})
 			}
 		case "interrupt":
-			sess.Interrupt()
+			sess.Interrupt(req.ID)
 		case "stop":
-			sess.Stop()
+			sess.Stop(req.ID)
 		case "history":
 			if err := sess.History(); err != nil {
 				send(Update{Type: "error", Message: "history: " + err.Error()})
 			}
 		case "complete":
 			// Always answer, so the client isn't left waiting.
-			if err := sess.Complete(req.ID, req.Command); err != nil {
+			if err := sess.Complete(req.ID, req.In, req.Command); err != nil {
 				send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
 			}
 		case "suggest":
@@ -369,7 +370,7 @@ func toUpdate(e shell.Event) Update {
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:
-		return Update{Type: "mode", Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
+		return Update{Type: "mode", ID: ptr(e.ID), Echo: ptr(e.Echo), Canonical: ptr(e.Canonical)}
 	case shell.Screen:
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
 	case shell.Job:

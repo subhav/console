@@ -38,6 +38,12 @@ export const QUIET_MS = SLOW_MS;
  */
 
 /**
+ * A terminal's line discipline, as a command's starts.
+ * @type {Readonly<{echo: boolean, canonical: boolean}>}
+ */
+const COOKED = Object.freeze({echo: true, canonical: true});
+
+/**
  * A command and its output. Mutable: output arrives in many small pieces,
  * and the output updates itself, so the view only re-renders the list on
  * "change".
@@ -72,6 +78,8 @@ export class Command {
         this.pager = null;
         /** Running long enough to show as running (see SLOW_MS). */
         this.slow = false;
+        /** Its terminal's line discipline. Replaced, not changed. */
+        this.mode = COOKED;
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -118,8 +126,6 @@ export class Session extends EventTarget {
         this.closed = null;
         this.dir = "";
         this.shellName = "";
-        /** Replaced, not changed, when the mode changes. */
-        this.mode = {echo: true, canonical: true};
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
         /** Whether the running command waits for line input; see settle. */
@@ -145,6 +151,11 @@ export class Session extends EventTarget {
     /** The command that hasn't finished yet, if any. */
     get running() {
         return this.commands.find((c) => !c.done);
+    }
+
+    /** The running command's terminal's line discipline. */
+    get mode() {
+        return this.running?.mode ?? COOKED;
     }
 
     /**
@@ -239,15 +250,17 @@ export class Session extends EventTarget {
      * @param {string} data
      */
     input(data) {
-        if (this.closed !== null || !this.running) return false;
-        this.send({type: "input", data});
+        const c = this.running;
+        if (this.closed !== null || !c) return false;
+        this.send({type: "input", id: c.id, data});
         return true;
     }
 
     /** Ctrl-C to the running command, as typed. */
     interrupt() {
-        if (!this.running) return false;
-        this.send({type: "interrupt"});
+        const c = this.running;
+        if (!c) return false;
+        this.send({type: "interrupt", id: c.id});
         return true;
     }
 
@@ -256,7 +269,7 @@ export class Session extends EventTarget {
         const c = this.running;
         if (!c) return false;
         c.stopping = true;
-        this.send({type: "stop"});
+        this.send({type: "stop", id: c.id});
         this.emit("change");
         return true;
     }
@@ -268,9 +281,10 @@ export class Session extends EventTarget {
      * @returns {Promise<Completions | null>}
      */
     complete(before) {
-        if (!this.connected || (this.running && this.mode.canonical)) return Promise.resolve(null);
+        const running = this.running;
+        if (!this.connected || (running && running.mode.canonical)) return Promise.resolve(null);
         const id = this.nextRequest++;
-        this.send({type: "complete", id, command: before});
+        this.send(running ? {type: "complete", id, command: before, in: running.id} : {type: "complete", id, command: before});
         return new Promise((resolve) => this.completing.set(id, resolve));
     }
 
@@ -366,10 +380,13 @@ export class Session extends EventTarget {
                 c.job = {pgid: u.pgid, name: u.name};
                 break;
             }
-            case "mode":
-                this.mode = {echo: u.echo, canonical: u.canonical};
+            case "mode": {
+                const c = this.find(u.id);
+                if (!c || c.done) return;
+                c.mode = {echo: u.echo, canonical: u.canonical};
                 this.stir();
                 break;
+            }
             case "closed":
                 for (const resolve of this.completing.values()) resolve({word: "", items: []});
                 this.completing.clear();

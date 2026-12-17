@@ -3,12 +3,13 @@ package main
 import "github.com/raggedy/console/internal/shell"
 
 // Messages exchanged over the session WebSocket, as JSON.
-// Keep in sync with web/src/protocol.d.ts.
+// Keep in sync with web/src/protocol.d.ts, which says what each means.
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
 	Type    string  `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "open" | "window"
 	ID      int     `json:"id,omitempty"`
+	In      int     `json:"in,omitempty"` // complete: the command whose program completes
 	Command string  `json:"command,omitempty"`
 	Data    string  `json:"data,omitempty"`
 	Cols    uint16  `json:"cols,omitempty"`

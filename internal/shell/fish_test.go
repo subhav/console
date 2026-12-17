@@ -96,7 +96,7 @@ func TestFishInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
-	h.s.Interrupt()
+	h.s.Interrupt(1)
 	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 	if e.Code == 0 || strings.Contains(h.text(1), "after") {
 		t.Errorf("code %d, output %q", e.Code, h.out[1])
@@ -114,7 +114,7 @@ func TestFishInputAndPasswordMode(t *testing.T) {
 	// fish's read is its own line editor, with the terminal in raw mode.
 	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
 	time.Sleep(100 * time.Millisecond)
-	h.s.Input("secret\r")
+	h.s.Input(1, "secret\r")
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
@@ -141,7 +141,7 @@ func TestFishComplete(t *testing.T) {
 	h := startFishIn(t, home)
 	complete := func(id int, line string) Event {
 		t.Helper()
-		if err := h.s.Complete(id, line); err != nil {
+		if err := h.s.Complete(id, 0, line); err != nil {
 			t.Fatal(err)
 		}
 		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
@@ -183,7 +183,7 @@ func TestFishStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
-	h.s.Stop()
+	h.s.Stop(1)
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 	h.run(2, "echo alive")
 }

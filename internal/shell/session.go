@@ -39,7 +39,8 @@ const (
 	Output
 	// Exit: command ID finished. Code and Dir are set.
 	Exit
-	// Mode: the pty's line discipline changed. Echo and Canonical are set.
+	// Mode: command ID's terminal changed its line discipline. Echo and
+	// Canonical are set. A command's terminal starts with both on.
 	Mode
 	// Closed: the shell exited. Code is set. No events follow.
 	Closed
@@ -377,18 +378,22 @@ func (s *Session) History() error {
 	return err
 }
 
-// Complete asks for completions of the last word of before, the command line
-// up to the cursor, answered by a Completions event with the same id. While a
-// command runs, it completes in the program the command is running, if that
-// program is waiting for a line in readline, and fails otherwise.
-func (s *Session) Complete(id int, before string) error {
+// Complete asks for completions of the last word of before, a line up to
+// the cursor, answered by a Completions event with the same id. With in 0,
+// before is a command line, for the shell, which can't answer while a command
+// runs. Otherwise it's a line typed to command in, completed by its program
+// if that's waiting for a line in readline; it fails otherwise.
+func (s *Session) Complete(id, in int, before string) error {
 	if strings.ContainsRune(before, 0) {
 		return errors.New("command contains a NUL byte")
 	}
-	s.mu.Lock()
-	running := s.running
-	s.mu.Unlock()
-	if running != 0 {
+	if in != 0 {
+		s.mu.Lock()
+		running := s.running
+		s.mu.Unlock()
+		if in != running {
+			return ErrNotRunning
+		}
 		return s.completeInProgram(id, before)
 	}
 	if s.fish {
@@ -489,19 +494,26 @@ func (s *Session) request(fields ...string) error {
 	return err
 }
 
-var ErrNotStarted = errors.New("no command has started")
+var (
+	ErrNotStarted = errors.New("the command hasn't started")
+	ErrNotRunning = errors.New("the command isn't running")
+)
 
-// Input writes to the running command's terminal as if typed.
-// "\x04" at the start of a line is EOF.
+// Input writes to command id's terminal as if typed. "\x04" at the start of
+// a line is EOF. Commands share the session's terminal, so only the running
+// command has one.
 //
-// It fails until bash has started the command: input that reaches the
-// terminal while bash is still reading the request line could interrupt
+// It fails until the shell has started the command: input that reaches the
+// terminal while the shell is still reading the request could interrupt
 // that read (^C) or end up as stdin of the wrong command.
-func (s *Session) Input(data string) error {
+func (s *Session) Input(id int, data string) error {
 	s.mu.Lock()
-	ok := s.running != 0 && s.started == s.running
+	running, started := s.running, s.started
 	s.mu.Unlock()
-	if !ok {
+	if id == 0 || id != running {
+		return ErrNotRunning
+	}
+	if started != id {
 		return ErrNotStarted
 	}
 	s.ptyMu.Lock()
@@ -510,30 +522,23 @@ func (s *Session) Input(data string) error {
 	return err
 }
 
-// Interrupt sends ^C to the running command, as if typed at a terminal.
-// Like Input, it does nothing until the command has started.
-func (s *Session) Interrupt() error {
-	err := s.Input("\x03")
-	if err == ErrNotStarted {
+// Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
+// it does nothing until the command has started. It closes the command's
+// pager, if it's paging, so output held for it stops holding it up.
+func (s *Session) Interrupt(id int) error {
+	err := s.Input(id, "\x03")
+	if err == ErrNotStarted || err == ErrNotRunning {
 		return nil
 	}
 	if err == nil {
-		s.closeRunningPager()
+		s.mu.Lock()
+		s.closePager(id)
+		s.mu.Unlock()
 	}
 	return err
 }
 
-// closeRunningPager closes the running command's pager, if it's paging, so
-// output held for it stops holding up the command once it's interrupted.
-func (s *Session) closeRunningPager() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.running != 0 {
-		s.closePager(s.running)
-	}
-}
-
-// Stop ends the running command, escalating until it has finished: the
+// Stop ends command id, if it's running, escalating until it has finished: the
 // foreground process group gets SIGINT, then SIGTERM after a second, then
 // SIGKILL after another. Each new group the command starts (as in "a; b") is
 // stopped the same way, and SIGINT, unlike the others, also makes bash abandon
@@ -543,10 +548,9 @@ func (s *Session) closeRunningPager() {
 //
 // Unlike Interrupt, the signals don't go through the terminal, so they work
 // on programs that read keys themselves.
-func (s *Session) Stop() {
+func (s *Session) Stop(id int) {
 	s.mu.Lock()
-	id := s.running
-	if id == 0 || s.halting == id || s.closed {
+	if id == 0 || id != s.running || s.halting == id || s.closed {
 		s.mu.Unlock()
 		return
 	}
@@ -580,7 +584,7 @@ func (s *Session) halt(id int) {
 					target, rung = pgid, 0
 				}
 				if pgid == 0 {
-					s.Input("\x03")
+					s.Input(id, "\x03")
 				} else if rung < len(ladder) {
 					syscall.Kill(-pgid, ladder[rung])
 					rung++
@@ -1032,7 +1036,7 @@ func (s *Session) signal(id int, result *pending) {
 //
 // Polling is crude, but Linux has no notification for either.
 func (s *Session) poll() {
-	var last *Event
+	last := Event{ID: -1} // the last Mode
 	lastJob := Event{ID: -1}
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
@@ -1054,13 +1058,18 @@ func (s *Session) poll() {
 		// Only a command's modes: between commands, fish's line editor
 		// has the terminal in raw mode.
 		if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+			if id != last.ID {
+				// What a command's terminal starts with.
+				last = Event{Kind: Mode, ID: id, Echo: true, Canonical: true}
+			}
 			e := Event{
 				Kind:      Mode,
+				ID:        id,
 				Echo:      tio.Lflag&unix.ECHO != 0,
 				Canonical: tio.Lflag&unix.ICANON != 0,
 			}
-			if last == nil || last.Echo != e.Echo || last.Canonical != e.Canonical {
-				last = &e
+			if e.ID != last.ID || e.Echo != last.Echo || e.Canonical != last.Canonical {
+				last = e
 				s.emit(e)
 			}
 		}

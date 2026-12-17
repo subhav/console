@@ -117,7 +117,7 @@ func TestInputAndPasswordMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo && e.Canonical })
-	h.s.Input("secret\n")
+	h.s.Input(1, "secret\n")
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 	got := h.out[1]["stdout"] + h.out[1]["stderr"]
 	if !strings.Contains(got, "got secret") || strings.Contains(got, "pw: secret") {
@@ -143,7 +143,7 @@ func TestInterrupt(t *testing.T) {
 			defer close(stop)
 			go func() {
 				for {
-					h.s.Interrupt()
+					h.s.Interrupt(1)
 					select {
 					case <-stop:
 						return
@@ -167,7 +167,7 @@ func TestInterrupt(t *testing.T) {
 func TestInputBeforeStartIsRefused(t *testing.T) {
 	h := start(t)
 	h.s.Run(1, "echo hi")
-	if err := h.s.Input("\x03"); err != ErrNotStarted {
+	if err := h.s.Input(1, "\x03"); err != ErrNotStarted {
 		t.Errorf("Input before start: %v", err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
@@ -371,7 +371,7 @@ func TestStop(t *testing.T) {
 				t.Fatal(err)
 			}
 			began := time.Now()
-			h.s.Stop() // before bash has started it: Stop waits
+			h.s.Stop(1) // before bash has started it: Stop waits
 			e := h.until(func(e Event) bool { return e.Kind == Exit })
 			if took := time.Since(began); e.Code != c.code || took > c.within+500*time.Millisecond {
 				t.Errorf("code %d after %v; want %d within %v", e.Code, took, c.code, c.within)
@@ -422,7 +422,7 @@ complete -F _ns ns
 
 	complete := func(id int, before string) Event {
 		t.Helper()
-		if err := h.s.Complete(id, before); err != nil {
+		if err := h.s.Complete(id, 0, before); err != nil {
 			t.Fatal(err)
 		}
 		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
@@ -480,8 +480,17 @@ complete -F _ns ns
 	if err := h.s.Run(4, "sleep 5"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.Complete(40, "ec"); err != ErrNoPrompt {
-		t.Errorf("completing while busy: %v", err)
+	if err := h.s.Complete(40, 4, "ec"); err != ErrNoPrompt {
+		t.Errorf("completing in a program that isn't reading: %v", err)
+	}
+	if err := h.s.Complete(41, 0, "ec"); err != ErrBusy {
+		t.Errorf("completing a command line while one runs: %v", err)
+	}
+	if err := h.s.Complete(42, 3, "ec"); err != ErrNotRunning {
+		t.Errorf("completing in a command that's finished: %v", err)
+	}
+	if err := h.s.Input(3, "x"); err != ErrNotRunning {
+		t.Errorf("input to a command that's finished: %v", err)
 	}
 }
 
@@ -491,7 +500,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 		t.Skip("no " + python)
 	}
 	h := start(t)
-	if err := h.s.Complete(50, "ec"); err != nil {
+	if err := h.s.Complete(50, 0, "ec"); err != nil {
 		t.Fatal(err) // idle: bash completes
 	}
 	h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 50 })
@@ -500,7 +509,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], ">>> ") })
 	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
 
-	if err := h.s.Complete(51, "x = pri"); err != nil {
+	if err := h.s.Complete(51, 1, "x = pri"); err != nil {
 		t.Fatal(err)
 	}
 	e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 51 })
@@ -516,18 +525,18 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	}
 
 	// Readline's line is empty again, and the REPL works.
-	h.s.Input("print(6*7)\n")
+	h.s.Input(1, "print(6*7)\n")
 	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], "42") })
 	if out := h.out[1]["stdout"]; strings.Contains(out, "pri"+"print") {
 		t.Errorf("leftover text in readline's line: %q", out)
 	}
-	h.s.Input("\x04")
+	h.s.Input(1, "\x04")
 	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
 
 	// A program that isn't in readline is refused.
 	h.s.Run(2, "sleep 5")
 	time.Sleep(200 * time.Millisecond)
-	if err := h.s.Complete(52, "x"); err != ErrNoPrompt {
+	if err := h.s.Complete(52, 2, "x"); err != ErrNoPrompt {
 		t.Errorf("completing in sleep: %v", err)
 	}
 }
@@ -627,7 +636,7 @@ func testModesReset(t *testing.T, h *harness) {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 30 && e.Name == "sleep" })
-	h.s.Interrupt()
+	h.s.Interrupt(30)
 	if e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 30 }); e.Code == 0 {
 		t.Errorf("sleep wasn't interrupted: %+v", e)
 	}
