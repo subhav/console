@@ -34,7 +34,7 @@ export const CONTEXTS = {
 /** @type {Record<Context, Entry[]>} */
 export const KEYMAP = {
     everywhere: [
-        {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only"},
+        {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish)"},
         {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
         {keys: ["Ctrl-Shift-g", "Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
         {keys: ["Ctrl-c"], action: "interrupt", does: "Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the selected command, or else clears the prompt (Ctrl-Z brings it back)"},
@@ -55,7 +55,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
-            keys: ["ArrowRight", "End"],
+            keys: ["ArrowRight", "End", "Ctrl-e"],
             mac: ["ArrowRight", "Mod-ArrowRight", "Ctrl-e", "Ctrl-f"],
             action: "acceptSuggestion",
             does: "At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual",

@@ -63,7 +63,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Find; on a selected command, in that command only | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
+| Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish) | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
 | Previous match | `Ctrl-Shift-G`, `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
 | Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the selected command, or else clears the prompt (Ctrl-Z brings it back) | `Ctrl-C` | same |
@@ -86,7 +86,7 @@ Keys
 | Search history, fuzzily | `Ctrl-R` | same |
 | On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
-| At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
+| At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |
 | On an empty line, back to the last directory (fish's prevd); otherwise, a word left | `Alt-←` | `Option-←` |
 | On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end | `Alt-→` | `Option-→` |

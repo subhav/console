@@ -86,5 +86,16 @@ test("fish", {skip: skip || noFish}, async (t) => {
         await c.press("ArrowRight");
         assert.equal(await c.doc(), "set greeting hello; echo $greeting");
         await clear();
+        // Ctrl-E and Ctrl-F take it too; with none, Ctrl-F finds.
+        for (const key of ["Control+e", "Control+f"]) {
+            await c.page.keyboard.type("set gr");
+            await suggestion.waitFor();
+            await c.press(key);
+            assert.equal(await c.doc(), "set greeting hello; echo $greeting", key);
+            await clear();
+        }
+        await c.press("Control+f");
+        assert.equal(await c.eval((el) => el.finder.open), true);
+        await c.press("Escape");
     });
 });

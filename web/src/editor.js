@@ -95,7 +95,21 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
     dark.addEventListener("change", () => {
         view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark.matches))});
     });
+    promptActions.set(view, actions);
     return view;
+}
+
+/** @type {WeakMap<EditorView, Record<string, (view: EditorView) => boolean>>} */
+const promptActions = new WeakMap();
+
+/**
+ * Runs one of a prompt's actions (as keymap.js names them) for a key bound
+ * elsewhere: true if it did something.
+ * @param {EditorView} view
+ * @param {string} name
+ */
+export function promptAction(view, name) {
+    return promptActions.get(view)?.[name]?.(view) ?? false;
 }
 
 /**

@@ -8,7 +8,7 @@
  * "Copied", goes out as a "note" event, for the status bar.
  */
 import {LitElement, html, nothing} from "lit";
-import {createPrompt, highlighted, clearLine} from "./editor.js";
+import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, matches, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
@@ -190,7 +190,8 @@ export class ConsoleElement extends LitElement {
         if (e.isComposing) return;
         if (isRawInput(e.target) && forProgram(e)) return; // see rawKey
         dispatch(e, bindings("everywhere", {
-            find: () => this.finder.show(),
+            // As in fish, Ctrl-F at the end of the line accepts the suggestion.
+            find: () => (this.prompt.hasFocus && promptAction(this.prompt, "acceptSuggestion")) || this.finder.show(),
             findNext: () => this.finder.again(1),
             findPrevious: () => this.finder.again(-1),
             interrupt: (e) => this.interrupt(e),
