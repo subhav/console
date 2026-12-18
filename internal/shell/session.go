@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,10 +208,12 @@ type Options struct {
 	Env   []string // environment; defaults to os.Environ()
 	Cols  uint16
 	Rows  uint16
-	// Pager is a shell command to set as $PAGER and $GIT_PAGER, one that runs
-	// pager.Main. Paged output then comes as Output with Stream "pager", read
-	// as far as PagerMore asks; reading no further holds up the program
-	// writing it. Without it, $PAGER is cat.
+	// Pager is the path of a program that runs pager.Main when it's run by
+	// the name "pager" (pager.Invoked). $PAGER and $GIT_PAGER are a link to
+	// it by that name, a plain path, so `cmd | $PAGER` works in fish too,
+	// which doesn't split variables into words. Paged output then comes as
+	// Output with Stream "pager", read as far as PagerMore asks; reading no
+	// further holds up the program writing it. Without it, $PAGER is cat.
 	Pager string
 }
 
@@ -253,6 +256,10 @@ func Start(opts Options) (*Session, error) {
 	if err == nil && fish {
 		err = fishFiles(tmp, fishScript)
 	}
+	pagerLink := filepath.Join(tmp, "pager")
+	if err == nil && opts.Pager != "" {
+		err = os.Symlink(opts.Pager, pagerLink)
+	}
 	if err != nil {
 		os.RemoveAll(tmp)
 		return nil, err
@@ -260,7 +267,8 @@ func Start(opts Options) (*Session, error) {
 
 	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC")
 	if opts.Pager != "" {
-		env = append(env, "PAGER="+opts.Pager, "GIT_PAGER="+opts.Pager)
+		cmd := shellWord(pagerLink)
+		env = append(env, "PAGER="+cmd, "GIT_PAGER="+cmd)
 	} else {
 		// Pagers take over the screen; print straight into the output.
 		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
@@ -1504,3 +1512,15 @@ outer:
 	}
 	return out
 }
+
+// shellWord quotes a path for sh, if it must be: unquoted, `cmd | $PAGER`
+// works too, as shells don't remove quotes from a variable they expand.
+func shellWord(path string) string {
+	if plainWord.MatchString(path) {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// plainWord matches a word sh reads as itself, needing no quotes.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)

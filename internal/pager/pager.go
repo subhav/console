@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -26,6 +27,12 @@ import (
 
 	"github.com/raggedy/console/internal/vt"
 )
+
+// Invoked reports whether this program was run as the pager: by the name
+// "pager", a link to it that $PAGER names (see shell.Options.Pager).
+func Invoked() bool {
+	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == "pager"
+}
 
 // Marker is the sequence that starts (kind "page") or ends ("page-end") paged
 // output: an OSC, like the markers around commands. Any program can write

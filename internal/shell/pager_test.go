@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 
 // The test binary is also the pager its sessions use.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "pager" {
+	if pager.Invoked() {
 		os.Exit(pager.Main())
 	}
 	os.Exit(m.Run())
@@ -24,7 +25,7 @@ func startPaged(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return startWith(t, Options{Dir: t.TempDir(), Rows: 10, Pager: "'" + exe + "' pager"})
+	return startWith(t, Options{Dir: t.TempDir(), Rows: 10, Pager: exe})
 }
 
 func seq(from, to int) string {
@@ -100,6 +101,27 @@ func TestPagerShortOutput(t *testing.T) {
 	}
 	if !h.seen(pagerState(1, "end")) {
 		h.until(pagerState(1, "end"))
+	}
+}
+
+// $PAGER is a plain path, which fish, splitting no variables, can run too.
+func TestFishPager(t *testing.T) {
+	fish := os.Getenv("FISH")
+	if fish == "" {
+		fish = "fish"
+	}
+	if _, err := exec.LookPath(fish); err != nil {
+		t.Skip("no fish")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	h := startWith(t, Options{Shell: fish, Dir: home, Rows: 10, Pager: exe})
+	h.run(1, `seq 5 | $PAGER`)
+	if got := h.out[1]["pager"]; got != seq(1, 5) {
+		t.Errorf("paged output %q, stderr %q", got, h.out[1]["stderr"])
 	}
 }
 

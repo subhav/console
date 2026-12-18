@@ -11,7 +11,13 @@ import (
 	"github.com/raggedy/console/web"
 )
 
-func pagerMain() int { return pager.Main() }
+// pagerMain runs the pager, if this program was run as one.
+func pagerMain() (int, bool) {
+	if !pager.Invoked() {
+		return 0, false
+	}
+	return pager.Main(), true
+}
 
 func runServer() {
 	var client fs.FS = web.FS

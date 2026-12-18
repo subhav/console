@@ -54,9 +54,9 @@ func (w *wslFlag) Set(v string) error {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "pager" {
-		// Shells' programs run this binary as their $PAGER.
-		os.Exit(pagerMain())
+	if code, ok := pagerMain(); ok {
+		// Shells' programs run this binary as their $PAGER, by a link.
+		os.Exit(code)
 	}
 	flag.Parse()
 	// On Windows it's only ever the launcher: there's no server to run.
