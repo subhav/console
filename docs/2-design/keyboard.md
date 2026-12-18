@@ -84,7 +84,7 @@ Keys
 | Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
-| On an empty line: end of input (EOF) | `Ctrl-D` | same |
+| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |

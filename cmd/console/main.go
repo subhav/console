@@ -370,6 +370,10 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			if err := sess.Suggest(req.ID, req.Command); err != nil {
 				send(Update{Type: "suggestion", ID: ptr(req.ID)})
 			}
+		case "eof":
+			if err := sess.EOF(); err != nil {
+				send(Update{Type: "error", Message: "eof: " + err.Error()})
+			}
 		case "dir":
 			// Answered, moved or not, unless a command runs.
 			if err := sess.Move(req.Action == "prev"); err != nil && err != shell.ErrBusy {

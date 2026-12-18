@@ -695,3 +695,20 @@ func TestMove(t *testing.T) {
 		t.Errorf("hooked %q, moved to %q", b, e.Dir)
 	}
 }
+
+// EOF ends the shell, with the last command's status, as Ctrl-D does at a
+// prompt.
+func testEOF(t *testing.T, h *harness) {
+	t.Helper()
+	h.run(1, "false")
+	if err := h.s.EOF(); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.until(func(e Event) bool { return e.Kind == Closed }); e.Code != 1 {
+		t.Errorf("code %d", e.Code)
+	}
+}
+
+func TestEOF(t *testing.T) {
+	testEOF(t, start(t))
+}

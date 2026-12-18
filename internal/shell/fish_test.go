@@ -517,3 +517,7 @@ func TestFishMove(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	testMove(t, startFishIn(t, home), home)
 }
+
+func TestFishEOF(t *testing.T) {
+	testEOF(t, startFish(t))
+}

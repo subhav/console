@@ -93,7 +93,8 @@ export class ConsoleElement extends LitElement {
         this.inputViews = new WeakMap();
         this.prompt = createPrompt({
             onSubmit: (text) => this.submit(text),
-            onEOF: () => session.input("\x04"),
+            // To the running command, or else ending the shell.
+            onEOF: () => session.input("\x04") || session.end(),
             // While a command runs, the prompt is its input: its program's
             // history, not the shell's, and completion only from a program
             // reading keys, which the server completes in if it's waiting in

@@ -121,6 +121,7 @@ export function paging(c) {
  *     answer to pagerSearch
  * @property {string} note something to tell the user, with nowhere else
  *     to show
+ * @property {undefined} exited the shell exited (see closed)
  */
 
 /** @template {Output} [O=Output] */
@@ -138,6 +139,8 @@ export class Session extends EventTarget {
         this.connected = false;
         /** @type {number | null} exit code once the shell has exited */
         this.closed = null;
+        /** Set once the user ended the shell (Ctrl-D), to close the window as it exits. */
+        this.ending = false;
         this.dir = "";
         /** The shell's name, once it says hello; "" again once it's lost. */
         this.shellName = "";
@@ -310,6 +313,17 @@ export class Session extends EventTarget {
         const c = this.running;
         if (this.closed !== null || !c) return false;
         this.send({type: "input", id: c.id, data});
+        return true;
+    }
+
+    /**
+     * Ends the shell's input, between commands, as Ctrl-D does at a prompt.
+     * @returns {boolean} whether it was ended
+     */
+    end() {
+        if (!this.connected || this.closed !== null || this.running) return false;
+        this.ending = true;
+        this.send({type: "eof"});
         return true;
     }
 
@@ -504,6 +518,7 @@ export class Session extends EventTarget {
                 this.closed = u.code;
                 for (const c of this.commands) c.done = true;
                 this.settle();
+                this.emit("exited");
                 break;
             case "error":
                 if (u.id !== undefined) {

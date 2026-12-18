@@ -69,6 +69,14 @@ conn.addEventListener("close", () => {
 });
 conn.addEventListener("update", (e) => session.apply(/** @type {CustomEvent<import("./protocol").Update>} */ (e).detail));
 
+// As a terminal's window does, it closes as its shell exits: on Ctrl-D, or
+// at an exit with status 0. Otherwise it stays to show why. The browser
+// closes only a window the page could have opened: an app window, or a tab
+// with nowhere to go back to.
+session.on("exited", () => {
+    if (session.ending || session.closed === 0) window.close();
+});
+
 // Notes from the server, and from the console's own actions.
 session.on("note", (text) => {
     console.warn("server:", text);

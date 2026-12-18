@@ -52,7 +52,7 @@ export const KEYMAP = {
         {keys: ["ArrowUp"], action: "up", does: "Up a line; from the first, the previous command in history (starting with what's typed)"},
         {keys: ["ArrowDown"], action: "down", does: "Down a line; from the last, the next command in history"},
         {keys: ["Ctrl-r"], action: "searchHistory", does: "Search history, fuzzily"},
-        {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF)"},
+        {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
             keys: ["ArrowRight", "End"],

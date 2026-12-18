@@ -67,6 +67,11 @@ export type Request =
    */
   | {type: "dir"; action: "prev" | "next"}
   /**
+   * End the shell's input, as Ctrl-D does at a prompt: it exits, with the
+   * last command's status ("closed" follows). Not while a command runs.
+   */
+  | {type: "eof"}
+  /**
    * Open a file:// link from output with the desktop's default application;
    * or, with a line in its fragment ("#12" or "#12:5"), as a file location
    * found in output has, in an editor at that line if there's one that can

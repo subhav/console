@@ -1009,6 +1009,21 @@ func (s *Session) closePagers() {
 // Close ends the session as closing a terminal would: every process in it
 // gets SIGHUP (see hangup), bash and its jobs alike, even after bash has
 // exited by itself. Bash is killed if it hasn't exited shortly after.
+// EOF ends the shell's input, as Ctrl-D does at a prompt: the shell exits,
+// with the last command's status, and Closed follows. Not while a command
+// runs.
+func (s *Session) EOF() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	if s.running != 0 {
+		return ErrBusy
+	}
+	return s.req.Close()
+}
+
 func (s *Session) Close() error {
 	hangup(s.cmd.Process.Pid)
 	s.mu.Lock()

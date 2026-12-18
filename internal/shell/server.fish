@@ -205,8 +205,9 @@ function __rc_serve -S
                 __rc_send suggestion $__rc_id_arg "$__rc_line"
                 set -e __rc_line
             case ''
-                # Go has gone.
-                exit
+                # The end of requests (Ctrl-D, as at a prompt), or Go has
+                # gone: with the last command's status, as at a prompt.
+                exit $__rc_status
         end
     end
 end

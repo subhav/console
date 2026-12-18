@@ -155,7 +155,7 @@ for (const mac of [false, true]) {
                 });
             });
             const C = mac ? "Meta" : "Control";
-            const off = [`${C}+s`, `${C}+p`, `${C}+o`, `${C}+u`, `${C}+h`, `${C}+r`, `${C}+d`, "F5", "F6", "F7", "F1",
+            const off = [`${C}+s`, `${C}+p`, `${C}+o`, `${C}+u`, `${C}+h`, `${C}+r`, "F5", "F6", "F7", "F1",
                 ...(mac ? ["Meta+BracketLeft", "Meta+ArrowLeft"] : ["Alt+ArrowLeft", "Alt+ArrowRight", "Alt+d", "Alt+Home"])];
             const contexts = {
                 prompt: () => c.prompt.click(),
