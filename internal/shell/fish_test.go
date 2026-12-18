@@ -122,6 +122,21 @@ func TestFishInputAndPasswordMode(t *testing.T) {
 	}
 }
 
+// A program's password prompt, as sudo's: the terminal is the program's,
+// so it's seen as one, with echo off and lines on.
+func TestFishProgramPasswordMode(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, `sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo && e.Canonical })
+	h.s.Input(1, "secret\r")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.text(1); !strings.Contains(got, "got secret") {
+		t.Errorf("output %q", got)
+	}
+}
+
 func TestFishHistory(t *testing.T) {
 	h := startFish(t)
 	h.run(1, "echo one")
