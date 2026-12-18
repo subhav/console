@@ -81,6 +81,16 @@ test("input to running commands", {skip}, async (t) => {
         assert.match(await c.lastOutput(), /picked 2/);
         assert.equal(await c.page.locator(".caret").count(), 0, "no cursor once it's done");
         assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
+
+        // Only what it wrote while it read keys is a terminal's: from its
+        // prompt's line on, not the output before or after.
+        await c.run(`echo one; echo two; printf "Continue? [Y/n] "; read -rsn1 k; echo "$k"; sleep 0.5; echo after`, {wait: false});
+        await rawFocused();
+        await c.page.keyboard.type("y");
+        await c.idle();
+        const cells = await c.page.locator(".command").last().locator(".cell.stdout:not([hidden])").evaluateAll((els) =>
+            els.map((el) => [el.classList.contains("interactive"), /** @type {HTMLElement} */ (el.querySelector(".body")).innerText.trim()]));
+        assert.deepEqual(cells, [[false, "one\ntwo"], [true, "Continue? [Y/n] y"], [false, "after"]]);
     });
 
 

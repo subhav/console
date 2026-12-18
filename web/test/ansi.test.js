@@ -120,3 +120,12 @@ test("only safe links open", () => {
     assert.equal(linkTarget("not a url"), null);
 });
 
+
+test("split: the cursor's line goes on in a new renderer", () => {
+    const r = new Renderer(24);
+    r.write("Reading lists\r\nDone\r\nContinue? [Y/n] ");
+    const rest = r.split();
+    assert.equal(join([...r.takeFinal(), ...r.liveLines()]), "Reading lists\nDone");
+    rest.write("y\r\nok\r\n");
+    assert.equal(join([...rest.takeFinal(), ...rest.liveLines()]), "Continue? [Y/n] y\nok");
+});

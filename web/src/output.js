@@ -485,6 +485,28 @@ export class OutputView {
     }
 
     /**
+     * Starts a new chunk of stdout at the cursor's line, as a program starts
+     * or stops showing what's typed itself: only what it wrote meanwhile is a
+     * terminal's (an apt's "[Y/n] " on), not what came before or after.
+     */
+    splitAtCursor() {
+        const last = this.chunks.at(-1);
+        if (last?.stream !== "stdout") return;
+        const r = last.renderer;
+        if (last.headLines + last.tailLines + last.omitted + r.final.length + r.row === 0) return; // nothing before it
+        const next = new Chunk("stdout", this.isShell, this.rows, () => this.onFold(), this.context);
+        next.renderer = r.split();
+        next.inline = last.inline;
+        next.cursor = last.cursor;
+        last.inline = last.cursor = false;
+        this.chunks.push(next);
+        this.el.appendChild(next.el);
+        this.dirty.add(last);
+        this.dirty.add(next);
+        this.flush();
+    }
+
+    /**
      * Whether to show the program's cursor in its output: while it reads
      * keys. Interactive: it shows what's typed itself (echo is off), so
      * what it writes meanwhile is a terminal's, typing and all.
@@ -492,7 +514,9 @@ export class OutputView {
      * @param {boolean} [interactive]
      */
     setCursor(on, interactive = false) {
+        const was = this.interactive;
         this.interactive = on && interactive;
+        if (this.interactive !== was) this.splitAtCursor();
         const last = this.chunks.at(-1);
         if (this.interactive && last?.stream === "stdout") last.markInteractive();
         if (on === this.cursor) return;

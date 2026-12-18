@@ -298,6 +298,24 @@ export class Renderer {
     }
 
     /**
+     * Splits off the cursor's line and those below it into a new renderer,
+     * which carries on from there; the lines above become final here.
+     * @returns {Renderer}
+     */
+    split() {
+        const rest = new Renderer(this.rows);
+        rest.live = this.live.splice(this.row);
+        rest.col = this.col;
+        rest.style = this.style;
+        rest.pending = this.pending;
+        for (const line of this.live) this.final.push(toSpans(line));
+        this.live = [emptyLine()];
+        this.row = this.col = 0;
+        this.pending = "";
+        return rest;
+    }
+
+    /**
      * Returns the lines that became final since the last call.
      * @returns {Line[]}
      */
