@@ -85,7 +85,7 @@ func Run(c Config) int {
 	stdout, _ := cmd.StdoutPipe()
 	// What it says goes on to ours, and the last of it explains a failure.
 	var said tail
-	cmd.Stderr = io.MultiWriter(os.Stderr, &said)
+	cmd.Stderr = io.MultiWriter(logTo(), &said)
 	quiet(cmd)
 	if err := cmd.Start(); err != nil {
 		return failed(err)
@@ -143,6 +143,7 @@ func Run(c Config) int {
 	page := fmt.Sprintf("http://%s/#token=%s", where, hs.Token)
 	if nativeWindow(page, c.WindowFile, done) {
 		// The window has gone, so the server goes too.
+		log.Print("the window has closed: stopping the server")
 		stdin.Close()
 	} else {
 		url := page + "&app"
@@ -153,6 +154,7 @@ func Run(c Config) int {
 		openWindow(url)
 	}
 	<-done
+	log.Print("the server has exited")
 	if err := cmd.Wait(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -402,6 +404,32 @@ func failed(err error) int {
 		showError(err.Error())
 	}
 	return 1
+}
+
+// logTo is where the launcher's log, and its server's, go: stderr, or for
+// console.exe with no terminal, which has no stderr, a file in its cache
+// directory, launcher.log, with the time of each line. Begun anew once big.
+func logTo() io.Writer {
+	if runtime.GOOS != "windows" || terminal(os.Stderr) {
+		return os.Stderr
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return io.Discard
+	}
+	path := filepath.Join(dir, "raggedy-console", "launcher.log")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
+	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o644)
+	if err != nil {
+		return io.Discard
+	}
+	log.SetOutput(f)
+	log.SetFlags(log.Ltime | log.Lmicroseconds)
+	return f
 }
 
 func terminal(f *os.File) bool {

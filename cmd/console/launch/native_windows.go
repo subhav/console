@@ -49,6 +49,7 @@ func nativeWindow(link, windowFile string, done <-chan struct{}) bool {
 			}
 			switch {
 			case msg == "close":
+				log.Print("the page asks to close its window")
 				window.Close()
 			case strings.HasPrefix(msg, "title:"):
 				window.SetTitle(strings.TrimPrefix(msg, "title:"))
@@ -65,7 +66,11 @@ func nativeWindow(link, windowFile string, done <-chan struct{}) bool {
 		}
 	}
 	window = app.Window.NewWithOptions(opts)
-	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+	// A hook, which runs before the window goes, not a listener, which may
+	// run after: listeners run concurrently with Wails' own, which
+	// destroys the window.
+	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		log.Print("the window is closing")
 		b := last
 		switch {
 		case window.IsMinimised() || window.IsFullscreen():
@@ -98,6 +103,7 @@ func nativeWindow(link, windowFile string, done <-chan struct{}) bool {
 	if err := app.Run(); err != nil {
 		log.Println("window:", err)
 	}
+	log.Print("the window has gone")
 	return true
 }
 
