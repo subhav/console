@@ -42,18 +42,28 @@ copying it over ssh into `~/.cache/raggedy-console/<hash>/`.
 Constraints found on the way
 ----------------------------
 
+How sure each is: seen means it happened in a test or on Windows; read
+means it's from the code or the documentation, untried.
+
 - WebView2 serves a page in-process (Wails' `wails.localhost`) only by
   answering requests one at a time. A WebSocket needs a connection that
-  stays open, so the page's WebSocket has to reach a real socket.
+  stays open, so the page's WebSocket has to reach a real socket. (Read:
+  an intercepted request is answered with a status, headers and a body;
+  there's a WebSocket kind of request to filter on, but nothing to answer
+  one with a connection.)
 - Chromium's Local Network Access checks block a page from its own origin
-  (`wails.localhost`) reaching 127.0.0.1. The window turns them off, as
-  the browser tests do.
-- WebView2 ignores a page's `window.close()` unless the app handles it.
-  The window's page asks the launcher instead, by message.
+  (`wails.localhost`) reaching 127.0.0.1. (Seen in Playwright's Chromium,
+  with the page served by request interception, as Wails serves it. Not
+  tried in WebView2, whose Edge version decides whether it enforces them:
+  the window turns them off regardless, as the browser tests do.)
+- WebView2 ignores a page's `window.close()` unless the app handles it,
+  and Wails doesn't. (Seen: an older page's close left the window open
+  until its server exited.) The window's page asks the launcher instead,
+  by message.
 - Wails' Linux and macOS code sets up GTK or AppKit when a program that
   links it starts. The server and the pager are the same binary, so Wails
   can't be in a Linux or macOS server build: a native window there means a
-  separate binary.
+  separate binary. (Read, in Wails v3.1.0's `init` functions.)
 - Defender's machine-learning model flags the unsigned `console.exe`
   (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
   positives works per build.
