@@ -227,7 +227,11 @@ export class Scroller {
         const {width, height} = probe.getBoundingClientRect();
         const charWidth = width / 10;
         const gutter = 32; // gutter column plus padding, from app.css
-        const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth));
+        // One column to spare: we wrap by width, not by column like a
+        // terminal, so a line exactly as wide as the window would wrap on
+        // a glyph a little wider than the font's, as a progress bar's
+        // ▋ from another font is.
+        const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth) - 1);
         const rows = Math.max(5, Math.floor(cells.clientHeight / height));
         this.host.session.resize(cols, rows);
     }

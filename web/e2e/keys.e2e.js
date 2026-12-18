@@ -178,7 +178,7 @@ for (const mac of [false, true]) {
             for (const k of [`${C}+Equal`, `${C}+Minus`, `${C}+0`]) {
                 await c.eval(() => { window.reached = []; });
                 await c.page.keyboard.press(k);
-                await c.page.waitForTimeout(10);
+                await c.page.waitForFunction(() => window.reached.length > 0, null, {timeout: 2000}).catch(() => {});
                 assert.equal((await c.page.evaluate(() => window.reached)).length, 1, k);
             }
             // Meant to reach the browser.

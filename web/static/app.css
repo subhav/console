@@ -1,8 +1,6 @@
 :root {
-  /* ui-monospace is only supported by Safari; other browsers skip it.
-     Console Blocks has only block and box-drawing characters, as wide as
-     the rest (see fonts.js). */
-  --mono: ui-monospace, "SF Mono", Menlo, "Console Blocks", Consolas, monospace;
+  /* ui-monospace is only supported by Safari; other browsers skip it. */
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ui: system-ui, sans-serif;
 }
 
