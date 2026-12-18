@@ -1,3 +1,7 @@
+// The icon of console.exe, in Explorer and on its window (whose class has
+// the program's icon, IDI_APPLICATION): from web/static/console.ico.
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64,arm64
+
 // Command console is the Raggedy Console: a server that runs shells for its
 // web client (see package server), and a launcher that opens that client in
 // a window of its own, for a server here or on another machine (see package

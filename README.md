@@ -72,8 +72,7 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 GOOS=linux go build -o console-linux-amd64 ./cmd/console
 ```
 
-Then `console.exe` is all a shortcut needs (with `web/static/console.ico` for
-its icon). It runs `console-linux-amd64` in your default WSL distribution,
+Then `console.exe` is all a shortcut needs: it has the console's icon. It runs `console-linux-amd64` in your default WSL distribution,
 where it is, so the two are always the same version; `-wsl=Name` picks
 another distribution. Without it, it runs the `console` on WSL's `PATH`.
 
