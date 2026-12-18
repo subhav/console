@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"io/fs"
@@ -20,10 +20,10 @@ import (
 // server, and no port.
 const pageOrigin = "http://" + nativeOrigin
 
-// nativeWindow shows the console in a window of the launcher's own, a
+// nativeWindow shows the console in a window of the app's own, a
 // WebView2: one with no browser around it, so its keys are all the
 // console's. Its page is the client (client: the one built into this
-// program), which connects to the launcher at server (host:port) with
+// program), which connects to the app at server (host:port) with
 // token. It returns once the window has closed. It keeps the window's place
 // itself, not through the page as a browser's window does. False: there's
 // no WebView2 here, so no window was opened.
@@ -42,12 +42,12 @@ func nativeWindow(client fs.FS, server, token, windowFile string) bool {
 	var window *application.WebviewWindow
 	app = application.New(application.Options{
 		Name:                        "Console",
-		DisableDefaultSignalHandler: true, // the launcher's own: see Run
+		DisableDefaultSignalHandler: true, // the app's own: see Run
 		LogLevel:                    slog.LevelWarn,
 		Assets:                      application.AssetOptions{Handler: http.FileServerFS(client)},
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath: webviewDataDir(),
-			// The page, from its own origin, connects to the launcher on
+			// The page, from its own origin, connects to the app on
 			// 127.0.0.1, which Chromium's Local Network Access checks
 			// block as a public page reaching a private address. Edge
 			// 159's WebView2 doesn't enforce them for this page (see

@@ -1,4 +1,4 @@
-package relay
+package app
 
 import (
 	"os/exec"
@@ -26,7 +26,7 @@ func TestStart(t *testing.T) {
 	for script, want := range map[string]string{
 		`echo '{"type":"hello","version":99}'`:                   "version 99",
 		`echo it broke >&2; exit 1`:                              "didn't start:\n\nit broke",
-		`echo flag provided but not defined: -stdio >&2; exit 2`: "older than this one",
+		`echo "unknown command \"session\"" >&2; exit 2`:         "older than this one",
 		`echo '{"type":"error","message":"bash is stuck"}'; cat`: "",
 	} {
 		r := &Relay{Command: sh(script), Advice: "Update it."}

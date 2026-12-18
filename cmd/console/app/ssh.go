@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"crypto/sha256"
@@ -15,7 +15,7 @@ import (
 )
 
 // sshCommand runs sessions on c.SSH: the console there, which it finds or
-// copies there once, run as console -stdio with args. It returns what to do
+// copies there once, run as console session with args. It returns what to do
 // if the console there turns out to be too old.
 func sshCommand(c Config, args []string) (command func() *exec.Cmd, advice string, err error) {
 	remote, advice, err := remoteConsole(c.SSH, c.SSHConsole)
@@ -55,8 +55,8 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 	bin, ok := binaryFor(exe, hostOS, hostArch, fileExists)
 	if !ok {
 		name := "console-" + hostOS + "-" + hostArch
-		log.Printf("%s is %s/%s, and there's no %s beside this launcher to copy there: running the console installed there", host, hostOS, hostArch, name)
-		return "console", fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this launcher, to be copied there.", host, hostOS, hostArch, name), nil
+		log.Printf("%s is %s/%s, and there's no %s beside this console to copy there: running the console installed there", host, hostOS, hostArch, name)
+		return "console", fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", host, hostOS, hostArch, name), nil
 	}
 	key, err := fileKey(bin)
 	if err != nil {

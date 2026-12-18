@@ -32,11 +32,12 @@ function build() {
 }
 
 /**
- * Starts a server, or with args, a launcher; closed after the test file.
+ * Starts the console serving (console serve), or with args, as they say;
+ * closed after the test file.
  * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
  *     replace the default listening address
  */
-export async function startServer({env = {}, args = ["-addr", "127.0.0.1:0"]} = {}) {
+export async function startServer({env = {}, args = ["serve", "-addr", "127.0.0.1:0"]} = {}) {
     const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
     const dir = join(home, "project");
     mkdirSync(dir);
@@ -58,20 +59,19 @@ export async function startServer({env = {}, args = ["-addr", "127.0.0.1:0"]} = 
 }
 
 /**
- * Starts a launcher (-app), whose browser only says how it was asked to
- * open a window; closed after the test file.
- * @param {{config?: string}} [opts] config: the config directory, where
- *     the window's place is kept
+ * Starts the console with a window (console), whose browser only says how
+ * it was asked to open one; closed after the test file.
  */
-export async function startApp({config = mkdtempSync(join(tmpdir(), "console-e2e-config-"))} = {}) {
+export async function startApp() {
     const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
-    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config};
-    const {proc} = await startServer({env, args: ["-app"]});
+    const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
+    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0"};
+    const {proc} = await startServer({env, args: []});
     for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
     const args = readFileSync(asked, "utf8").trim().split("\n");
-    return {args, url: args[0].replace(/^--app=/, ""), config, proc};
+    return {args, url: args[0].replace(/^--app=/, ""), proc};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);

@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"fmt"
@@ -21,8 +21,8 @@ func wslCommand(distro, exe string, args []string) (command func() *exec.Cmd, ad
 	if bin, ok := binaryFor(exe, "linux", runtime.GOARCH, fileExists); ok {
 		wsl = append(wsl, "-c", `c=$(wslpath -u "$1") && shift && exec "$c" "$@"`, "sh", bin)
 	} else {
-		log.Printf("no console-linux-%s beside this launcher: running the console installed in WSL", runtime.GOARCH)
-		advice = fmt.Sprintf("Update the console in WSL, or build one (GOOS=linux GOARCH=%s go build -o console-linux-%[1]s ./cmd/console) and put it beside this launcher.", runtime.GOARCH)
+		log.Printf("no console-linux-%s beside this console: running the console installed in WSL", runtime.GOARCH)
+		advice = fmt.Sprintf("Update the console in WSL, or build one (GOOS=linux GOARCH=%s go build -o console-linux-%[1]s ./cmd/console) and put it beside this console.", runtime.GOARCH)
 		wsl = append(wsl, "-lc", `exec console "$@"`, "sh")
 	}
 	wsl = append(wsl, args...)

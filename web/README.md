@@ -33,7 +33,7 @@ transpiler in the loop for our own code.
 From the repository root:
 
 ```bash
-go run ./cmd/console -web_dir=web
+go run ./cmd/console serve -web_dir=web
 ```
 
 Open the printed URL (it carries a per-launch token), edit files, refresh.

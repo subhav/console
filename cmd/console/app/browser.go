@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"log"
@@ -80,7 +80,7 @@ func fileExists(path string) bool {
 // openWindow opens url as an app: see appCommand.
 func openWindow(url string) bool {
 	cmd := appCommand(url, runtime.GOOS, fileExists, exec.LookPath)
-	detach(cmd) // so ^C to the launcher doesn't reach the browser
+	detach(cmd) // so ^C to the app doesn't reach the browser
 	if err := cmd.Start(); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)
 		return false

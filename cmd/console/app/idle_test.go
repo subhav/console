@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"testing"

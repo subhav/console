@@ -1,4 +1,4 @@
-package launch
+package app
 
 import (
 	"errors"
@@ -57,9 +57,6 @@ func TestWindowBoundsAreKept(t *testing.T) {
 	}
 	if got, _ := loadWindow(path); got != want {
 		t.Errorf("unlikely bounds replaced the last: %v", got)
-	}
-	if want.String() != "-1200,40,900,600" {
-		t.Errorf("in the URL: %s", want)
 	}
 }
 

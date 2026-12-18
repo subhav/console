@@ -1,0 +1,131 @@
+Windows, apps and sessions
+==========================
+
+Status: in use. How the console's window reaches its shell, what that
+rests on, and what's left.
+
+The pieces
+----------
+
+Two, joined by a pipe:
+
+```
+ app (window or web; the relay)  ──stdio──▶  session (a shell)
+```
+
+- The **session** (`console session`, `cmd/console/session`) runs where
+  the shells are: here, on an ssh host, or in WSL. It runs a shell in a
+  pty, and speaks the session protocol (`session/protocol.go`,
+  `web/src/protocol.d.ts`) on its stdin and stdout, a JSON message per
+  line. It exits with its shell, or when its stdin closes. It knows
+  nothing of HTTP or windows. `hello` says the protocol's version.
+- The **app** (`console`, `console serve`, `console.exe`,
+  `cmd/console/app`) serves the web client on a loopback port, behind a
+  per-launch token, and relays each WebSocket a page opens to a session it
+  runs as a child: `console session`, `ssh host console session`, or
+  `wsl.exe ... console session`. It checks that the session speaks the
+  client's version, and starts the first session before any page loads,
+  so a failure is reported at once. On an ssh host it finds the console,
+  or copies itself there.
+
+On top of the app, a **window**, unless it's `console serve`: a browser's
+app window (`--app`), whose page comes from the app; or on Windows a
+WebView2 of the app's own, through Wails, whose page is the client built
+into `console.exe`. `web/src/window.js` has what differs between a page in
+a tab, in an app window and in the WebView2.
+
+How a window reaches its shell
+------------------------------
+
+| Command | Window | Page from | Session through |
+|---|---|---|---|
+| `console serve` | any browser | the app | a child, here |
+| `console` | browser `--app` | the app | a child, here |
+| `console -ssh host` | browser `--app` | the app | `ssh host console session` |
+| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console session` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console session` |
+
+`serve` takes `-ssh` too. Every page connects to the app's port, and each
+connection is a session of its own: a reload, or a reconnect after the
+computer sleeps, starts a new shell. A browser's app window says goodbye
+as it goes (`POST /bye`), so the app can tell a closed window from a
+reload or a lost connection; it exits once none is open. The WebView2
+window keeps its place as it closes, and the app exits with it. With no
+display, as over ssh, `console` serves instead.
+
+Copying the console: the app runs a `console-<os>-<arch>` beside it (or
+itself) on a host it can't otherwise trust to be the same version,
+copying it over ssh into `~/.cache/raggedy-console/<hash>/`.
+
+Constraints found on the way
+----------------------------
+
+How sure each is: seen means it happened in a test or on Windows; read
+means it's from the code or the documentation, untried.
+
+- WebView2 serves a page in-process (Wails' `wails.localhost`) only by
+  answering requests one at a time. A WebSocket needs a connection that
+  stays open, so the page's WebSocket has to reach a real socket. Seen in
+  Edge 159's WebView2, with a test program (`tools/webview2-test`, in
+  45b4841): a WebSocket to `ws://wails.localhost/ws` fails at once, and the
+  app's handler never sees it.
+- Chromium's Local Network Access checks block a page from its own origin
+  (`wails.localhost`) reaching 127.0.0.1 in Playwright's Chromium, with the
+  page served by request interception as Wails serves it. WebView2 doesn't,
+  so far: with them on, Edge 159's let the page `fetch` from and open a
+  WebSocket to 127.0.0.1 (seen, with the same program). The window
+  turns them off anyway, in case a later WebView2 enforces them; the
+  browser tests must.
+- WebView2 ignores a page's `window.close()` unless the app handles it,
+  and Wails doesn't. (Seen: an older page's close left the window open
+  until its server exited.) The window's page asks the app instead,
+  by message.
+- Wails' Linux and macOS code sets up GTK or AppKit when a program that
+  links it starts. The app, the session and the pager are one binary,
+  which must start on a host with no display, so Wails can't be in a Linux
+  or macOS build: a native window there means a separate binary. (Read, in Wails v3.1.0's `init` functions.)
+- Defender's machine-learning model flags the unsigned `console.exe`
+  (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
+  positives works per build.
+
+Later, maybe
+------------
+
+- A per-user server (`console server`), as tmux has: sessions that
+  outlive windows, several to a server, to reattach to after a reload, a
+  sleep or a dropped ssh connection. `console session` would become a
+  bridge: it would start the server if need be, connect to its socket, and
+  copy between that and its stdin and stdout. Nothing above it changes.
+- One app for many windows: a second `console` asks the running one to
+  open another window. Over ssh, connections to a host could share one
+  (`ControlMaster`).
+- The window first: with the page in `console.exe`, the window can open
+  before the session starts and show connecting, errors (in place of the
+  separate error page), and ssh's password prompt.
+- WebView2's message channel in place of the app's loopback port: no
+  port, token, origin rule or Local Network Access exception. But the
+  client needs a second kind of connection, and each output chunk crosses
+  the JavaScript bridge as a string: measure that first.
+- Native windows on Linux and macOS: Wails in a separate window binary, or
+  WebKitGTK and WKWebView loaded at run time through purego. Wails v3 has
+  experimental purego backends for both.
+- A single-file `console.exe` with the Linux build embedded: needs the
+  Linux build first, so a build program, not `go generate` (which `go
+  build` never runs, and a binary that can't be committed would leave a
+  fresh checkout unbuildable).
+- A build program (`go run ./cmd/console/build-windows`) for the two
+  Windows-side binaries, so they're never out of step.
+- Version information and a manifest in `console.exe`'s resources; code
+  signing.
+
+What's left
+-----------
+
+- **Logging.** Only `console.exe` without a terminal logs to a file
+  (`app.log`); sessions' lines go through it unchanged.
+- **Untested pieces.** The WebView2 window runs only on Windows, by hand;
+  macOS doesn't build (`internal/pager`'s `TCGETS`).
+- **An older console on a host.** One from before `console session` takes
+  it for its own flags' end and serves instead, which the app waits on.
+  From now on, a console says `unknown command` for one it doesn't know,
+  and the app says to update it.

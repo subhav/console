@@ -1,14 +1,13 @@
-// Package launch opens a window for the console, as an app: its shells run
-// here, or on another machine, over ssh or in WSL, each as a child, console
-// -stdio, whose session it relays to the window's page (see package relay).
-// It keeps the window's place, and exits with the window.
+// Package app is the console as an app: it serves the web client, and
+// relays each connection a page makes to a session of its own (console
+// session, see package session), run as a child here, or on another
+// machine, over ssh or in WSL. It opens a window onto itself and exits with
+// it, or with Serve, waits for a browser.
 //
-// Neither the server nor the relay knows of launchers: whatever runs a
-// command can run a session.
-package launch
+// The session knows nothing of the app: whatever runs a command can run one.
+package app
 
 import (
-	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -23,24 +22,24 @@ import (
 	"runtime"
 	"syscall"
 	"time"
-
-	"github.com/raggedy/console/cmd/console/relay"
 )
 
 // Config says where to run sessions, and how.
 type Config struct {
-	// Addr is where the launcher listens for its window, host:port.
+	// Serve is for no window: serve the client until stopped, for a browser.
+	Serve bool
+	// Addr is where to listen, host:port.
 	Addr string
-	// Client is the web client's files, for the window's page.
+	// Client is the web client's files.
 	Client fs.FS
-	// Args are the sessions' flags, after -stdio: -dir and -shell.
+	// Args are the sessions' flags, after console session: -dir and -shell.
 	Args []string
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
 	// WSL is for sessions in WSL, from Windows: which is the default for
-	// a launcher on Windows, which can't run them itself.
+	// the app on Windows, which can't run them itself.
 	WSL bool
 	// Distro is the WSL distribution, or "" for the default.
 	Distro string
@@ -49,8 +48,9 @@ type Config struct {
 	WindowFile string
 }
 
-// Run runs the launcher: a window, and a session for it, and the launcher's
-// life is the window's. It returns the exit status.
+// Run runs the app: a window, and a session for each page in it, and the
+// app's life is the window's; or with c.Serve, sessions for a browser's
+// pages, until stopped. It returns the exit status.
 func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
@@ -61,9 +61,9 @@ func Run(c Config) int {
 	if err != nil {
 		return failed(err)
 	}
-	sessions := &relay.Relay{Command: command, Advice: advice, Origins: []string{nativeOrigin}}
-	// The first session starts now, while the window opens; and if it
-	// can't, it says why before there's a window.
+	sessions := &Relay{Command: command, Advice: advice, Origins: []string{nativeOrigin}}
+	// The first session starts now, while the page loads; and if it can't,
+	// it says why before there's a page.
 	if err := sessions.Start(); err != nil {
 		return failed(err)
 	}
@@ -71,52 +71,42 @@ func Run(c Config) int {
 	if err != nil {
 		return failed(err)
 	}
-	token := relay.NewToken()
+	token := NewToken()
 	var open windows
 	mux := http.NewServeMux()
-	mux.Handle("/", relay.Client(c.Client))
-	mux.Handle("/ws", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/", Client(c.Client))
+	mux.Handle("/ws", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		open.add()
 		defer open.remove()
 		sessions.ServeHTTP(w, r)
 	})))
 	// A browser's window, as it goes (closed, reloaded): see windows.goodbye.
-	mux.Handle("POST /bye", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /bye", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		open.goodbye()
 		w.WriteHeader(http.StatusNoContent)
 	})))
-	// A browser's window, as it moves: where to open the next.
-	mux.Handle("POST /window", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b Bounds
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&b); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := saveWindow(c.WindowFile, b); err != nil {
-			log.Println("keeping the window's place:", err)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})))
-	go http.Serve(ln, mux)
 	go func() {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		log.Printf("%v: exiting", <-sig)
 		os.Exit(0) // and sessions, their stdin closed, exit too
 	}()
+	url := fmt.Sprintf("http://%s/#token=%s", ln.Addr(), token)
 
-	where := ln.Addr().String()
-	if nativeWindow(c.Client, where, token, c.WindowFile) {
+	if c.Serve || !hasDisplay() {
+		log.Printf("Open %s", url)
+		log.Print(http.Serve(ln, mux))
+		return 1
+	}
+	go http.Serve(ln, mux)
+	if nativeWindow(c.Client, ln.Addr().String(), token, c.WindowFile) {
 		log.Print("the window has closed")
 		return 0
 	}
 	// A browser's window, which may reload, or lose its connection as the
-	// computer sleeps: the launcher exits once none is open.
+	// computer sleeps: the app exits once none is open.
 	idle := open.watch(windowFirst, windowAfter, windowLost)
-	url := fmt.Sprintf("http://%s/#token=%s&app", where, token)
-	if b, ok := loadWindow(c.WindowFile); ok {
-		url += "&window=" + b.String()
-	}
+	url += "&app"
 	log.Printf("Open %s", url)
 	openWindow(url)
 	<-idle
@@ -124,14 +114,24 @@ func Run(c Config) int {
 	return 0
 }
 
-// nativeOrigin is where a window of the launcher's own (nativeWindow) has
-// its page from, in-process; which may connect, as well as the launcher's.
+// hasDisplay reports whether there's a display to open a window on: not on
+// Linux with neither X nor Wayland, as over ssh.
+func hasDisplay() bool {
+	if runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
+		return true
+	}
+	log.Print("no display to open a window on: serving, for a browser")
+	return false
+}
+
+// nativeOrigin is where a window of the app's own (nativeWindow) has its
+// page from, in-process; which may connect, as well as the app's own.
 const nativeOrigin = "wails.localhost"
 
 // sessionCommand is the command that runs a session, and what to do if the
 // console it runs turns out to be too old.
 func sessionCommand(c Config) (command func() *exec.Cmd, advice string, err error) {
-	args := append([]string{"-stdio"}, c.Args...)
+	args := append([]string{"session"}, c.Args...)
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, "", err
@@ -165,9 +165,9 @@ func failed(err error) int {
 	return 1
 }
 
-// logTo sets where the launcher's log, and its sessions', go: stderr, or
+// logTo sets where the app's log, and its sessions', go: stderr, or
 // for console.exe with no terminal, which has no stderr, a file in its cache
-// directory, launcher.log, with the time of each line. Begun anew once big.
+// directory, app.log, with the time of each line. Begun anew once big.
 func logTo() {
 	if runtime.GOOS != "windows" || terminal(os.Stderr) {
 		return
@@ -177,7 +177,7 @@ func logTo() {
 		log.SetOutput(io.Discard)
 		return
 	}
-	path := filepath.Join(dir, "raggedy-console", "launcher.log")
+	path := filepath.Join(dir, "raggedy-console", "app.log")
 	os.MkdirAll(filepath.Dir(path), 0o755)
 	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
 	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {

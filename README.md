@@ -17,39 +17,42 @@ supported yet.
 go run ./cmd/console
 ```
 
-Open the URL it prints: it carries a per-launch token. `-addr` sets where it
-listens (default `127.0.0.1:14501`), `-dir` where shells start, and `-shell`
-which shell runs: bash, or fish (the default if it's your `$SHELL`).
+It opens a window of its own: Chrome, Edge, Chromium or Brave in app mode
+(no tabs or address bar), or without one of those, a tab in the default
+browser. It exits a few seconds after its last window closes. (On Windows,
+see below.) `-dir` sets where shells start, and `-shell` which shell runs:
+bash, or fish (the default if it's your `$SHELL`).
 
-Or run it as an app, in a window of its own:
+Or serve it, for any browser, with no window:
 
 ```bash
-go run ./cmd/console -app
+go run ./cmd/console serve
 ```
 
-It opens Chrome, Edge, Chromium or Brave in app mode (no tabs or address
-bar), and exits a few seconds after its last window closes. Without one of
-those it opens a tab in the default browser. It remembers where its window
-was. (On Windows, see below.)
+Open the URL it prints: it carries a per-launch token. `-addr` sets where it
+listens (default `127.0.0.1:14501`). With no display to open a window on, as
+over ssh, `console` serves this way too.
 
 A window that loses its connection without closing, as when the computer
 sleeps, reconnects when it can, to a new shell: the old one, and whatever it
-was running, is gone. The launcher waits up to 12 hours for it.
+was running, is gone. The console waits up to 12 hours for it.
 
-Each window's shell runs in a session of its own, `console -stdio`, which
-speaks to its window over its stdin and stdout, and exits with its shell
-or when its stdin closes. `-app` is a launcher: it relays sessions to the
-window it opens here. So a session can run anywhere a command can. (See
-[docs/2-design/windows-and-servers.md](docs/2-design/windows-and-servers.md).)
+Each page's shell runs in a session of its own, `console session`, which
+speaks to the page, through the console, over its stdin and stdout, and
+exits with its shell or when its stdin closes. So a session can run
+anywhere a command can. (See
+[docs/2-design/windows-and-sessions.md](docs/2-design/windows-and-sessions.md).)
 
 ### On another machine, over ssh
 
 ```bash
-console -app -ssh user@host
+console -ssh user@host
 ```
 
 This runs the shell on the host, in a session over ssh, and opens the
-window here. Closing the window ends it all. The console copies itself to the host the first time, into
+window here; `console serve -ssh user@host` serves it here instead. Closing
+the window ends it all. The console copies itself to the host the first
+time, into
 `~/.cache/raggedy-console/`, if the host runs the same OS and architecture, so
 the two are always the same version; otherwise it runs the `console` on the
 host's `PATH`, or `-ssh_console` names one. The host needs only sshd.
@@ -60,14 +63,15 @@ the host's key. If it fails to start, the window says why.
 
 ### On Windows
 
-On Windows the console runs in WSL, and `console.exe`, the launcher built
-for Windows, opens its window there: it runs no shells itself, and opens no
+On Windows the console's shells run in WSL, and `console.exe`, the console
+built for Windows, opens its window onto them: it runs no shells itself, and opens no
 console window. Its window is its own, a WebView2 (Edge's engine, part of
 Windows 11 and most of Windows 10), with no browser around it, so keys
 such as Ctrl+W, Ctrl+N and F5 are all the console's, and the page in it
 is the client built into `console.exe`: it matches the window, whatever
-the version of the console in WSL. Without WebView2, it
-opens an Edge or Chrome app window as other platforms do. Build it, and the
+the version of the console in WSL. Without WebView2, it opens an Edge or
+Chrome app window as other platforms do. `console.exe serve` serves it, for
+any browser. Build it, and the
 Linux console beside it, into a folder on the Windows side:
 
 ```bash
@@ -82,9 +86,9 @@ another distribution. Without it, it runs the `console` on WSL's `PATH`.
 
 `console.exe -ssh user@host` runs the shell on another machine instead,
 with Windows' own ssh and its agent, and copies `console-linux-amd64` there.
-Any launcher copies a `console-<os>-<arch>` beside it to hosts it can't run
+Any console copies a `console-<os>-<arch>` beside it to hosts it can't run
 on itself; without one, it runs the console installed on the host, which
-must be as new as the launcher.
+must be as new as it.
 
 ## Links in output
 
@@ -98,15 +102,14 @@ the desktop's default application.
 
 ## Layout
 
-- `cmd/console`: the command: flags, and which of the three it runs.
-- `cmd/console/server`: a shell session on stdio (`-stdio`), its protocol
-  (`protocol.go`, mirrored in `web/src/protocol.d.ts`), and opening file
-  links on the desktop.
-- `cmd/console/relay`: serves the client, and relays each page's
-  WebSocket to a session it runs as a child: plain `console` is this.
-- `cmd/console/launch`: the launcher (`-app`). A relay to sessions here, in
-  WSL or over ssh, that opens its window and exits with it; it and the
-  relay alone build for Windows.
+- `cmd/console`: the command: flags, and which of its commands it runs.
+- `cmd/console/app`: the app. Serves the client, and relays each page's
+  WebSocket to a session it runs as a child, here, in WSL or over ssh;
+  opens a window onto itself, and exits with it. It alone builds for
+  Windows.
+- `cmd/console/session`: a shell session on stdin and stdout (`console
+  session`), its protocol (`protocol.go`, mirrored in
+  `web/src/protocol.d.ts`), and opening file links on the desktop.
 - `internal/shell`: runs bash or fish on a pty and tells commands, their
   output and their exit apart, plus completion. `server.bash` and
   `server.fish` are the shells' halves: bash reads requests as lines

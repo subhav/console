@@ -1,6 +1,6 @@
-// The client served by something other than the launcher, as console.exe's
+// The client served by something other than the app, as console.exe's
 // window serves its own (from http://wails.localhost), connects to the
-// launcher it's told of. Pages from other origins are kept out.
+// app it's told of. Pages from other origins are kept out.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startApp, open, skip} from "./harness.js";
@@ -8,7 +8,7 @@ import {startApp, open, skip} from "./harness.js";
 test("a client served elsewhere", {skip}, async (t) => {
     const {url} = await startApp();
 
-    await t.test("connects to the launcher it's told of", async () => {
+    await t.test("connects to the app it's told of", async () => {
         const c = await open(url, {origin: "http://wails.localhost"});
         await c.run("echo hi");
         assert.equal(await c.lastOutput(), "hi");

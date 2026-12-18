@@ -1,4 +1,4 @@
-package server
+package session
 
 import (
 	"bytes"
@@ -67,7 +67,7 @@ func openFile(uri string) error {
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	// Its own session, so ^C to the server doesn't reach the application.
+	// Its own session, so ^C to the session doesn't reach the application.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {

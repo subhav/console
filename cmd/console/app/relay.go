@@ -1,8 +1,6 @@
-// Package relay serves the console's web client on a loopback address, and
-// relays a session to each connection a page makes: a session run as a
-// child, console -stdio (see package server), on whichever machine the
-// command that runs it reaches. Pages need the per-launch token.
-package relay
+// The relay: each page's WebSocket, relayed to a session of its own.
+
+package app
 
 import (
 	"bufio"
@@ -24,15 +22,15 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Version is the version of the session protocol (server.Version) that the
-// client speaks.
+// Version is the version of the session protocol (session.Version) that
+// the client speaks.
 const Version = 1
 
 // A Relay relays a session to each page's WebSocket.
 type Relay struct {
 	// Command is the command that runs a session.
 	Command func() *exec.Cmd
-	// Advice is what to do if the console it runs is too old for -stdio.
+	// Advice is what to do if the console it runs is too old.
 	Advice string
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token
@@ -127,7 +125,7 @@ func (r *Relay) take() (*session, error) {
 	return r.start()
 }
 
-// A session is a child, console -stdio, that runs a shell for one page.
+// A session is a child, console session, that runs a shell for one page.
 type session struct {
 	cmd   *exec.Cmd
 	in    io.WriteCloser
@@ -155,8 +153,8 @@ func (r *Relay) start() (*session, error) {
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		if r.Advice != "" && strings.Contains(said.String(), "-stdio") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console -stdio). %s", r.Advice)
+		if r.Advice != "" && strings.Contains(said.String(), "unknown command") {
+			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console session). %s", r.Advice)
 		}
 		if err != io.EOF {
 			return nil, err

@@ -1,11 +1,11 @@
-package launch
+package app
 
 import (
 	"sync"
 	"time"
 )
 
-// How long the launcher waits for a browser's window to connect; after the
+// How long the app waits for a browser's window to connect; after the
 // last window closes, for another (a reload) before it exits; and after it
 // loses the last without a goodbye, as the computer sleeps, for it to
 // reconnect.

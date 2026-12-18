@@ -1,9 +1,9 @@
-// Package server runs a shell session for the console's web client, on
-// stdin and stdout (console -stdio), a JSON message per line: for as long
+// Package session runs a shell session for the console's web client, on
+// stdin and stdout (console session), a JSON message per line: for as long
 // as its shell runs, and its stdin is open. Whatever runs a command, here
-// or on another machine, can run one; a relay (see package relay) relays
-// one to each of a page's connections.
-package server
+// or on another machine, can run one; the app (see package app) relays one
+// to each of a page's connections.
+package session
 
 import (
 	"bufio"
@@ -34,12 +34,12 @@ type Config struct {
 	Shell string
 }
 
-// config is the server's, set once by Stdio.
+// config is the session's, set once by Run.
 var config Config
 
-// Stdio runs a session over stdin and stdout, and exits once its shell
+// Run runs a session over stdin and stdout, and exits once its shell
 // does, or once stdin closes.
-func Stdio(c Config) {
+func Run(c Config) {
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}
@@ -57,7 +57,7 @@ func Stdio(c Config) {
 // running is the session, once it's started, to close on the way out.
 var running atomic.Pointer[shell.Session]
 
-// shutdown closes the session, so it doesn't outlive the server, and exits.
+// shutdown closes the session, so it doesn't outlive the process, and exits.
 func shutdown(code int) {
 	if s := running.Load(); s != nil {
 		s.Close()
@@ -66,10 +66,10 @@ func shutdown(code int) {
 }
 
 // handleSignals makes SIGINT, SIGTERM and SIGHUP close the session before
-// the server exits, so it doesn't outlive it, and keeps SIGPIPE from
-// killing it first. A signal the server was started with ignored (SIGINT
-// and SIGQUIT from a script's `&`, SIGHUP under nohup) stays ignored by the
-// server. Handled, not ignored, so that shells and their programs don't
+// the process exits, so it doesn't outlive it, and keeps SIGPIPE from
+// killing it first. A signal the process was started with ignored (SIGINT
+// and SIGQUIT from a script's `&`, SIGHUP under nohup) stays ignored by
+// it. Handled, not ignored, so that shells and their programs don't
 // inherit it ignored: ignored signals stay ignored across exec, and every
 // program would ignore ^C.
 func handleSignals() {
@@ -83,7 +83,7 @@ func handleSignals() {
 	}
 	// A write to a closed stdout or stderr, as when an ssh connection drops,
 	// is then an error (EPIPE), not death by SIGPIPE before shutdown: the
-	// server sees stdin close and closes its session. Handled, not ignored,
+	// session sees stdin close and closes. Handled, not ignored,
 	// for the same reason as above.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	go func() {
@@ -167,8 +167,8 @@ func defaultShell() string {
 // input ends.
 //
 // TODO: sessions should outlive connections, so that reloading the page or
-// opening a second window reattaches instead of starting a new shell: the
-// relay would keep them.
+// opening a second window reattaches instead of starting a new shell: a
+// per-user server would keep them, which this would connect to.
 func serveSession(t *lines) {
 	sess, err := shell.Start(shell.Options{Shell: config.Shell, Dir: config.Dir, Pager: pagerCommand()})
 	if err != nil {

@@ -2,15 +2,19 @@
 // the program's icon, IDI_APPLICATION): from web/static/console.ico.
 //go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64,arm64
 
-// Command console is the Raggedy Console: a server that serves its web
-// client, and a session for each page, which runs a shell (see packages
-// relay and server); and a launcher that opens that client in a window of
-// its own, for sessions here or on another machine (see package launch).
+// Command console is the Raggedy Console, a shell in a window: an app (see
+// package app) that serves its web client, and relays each page's
+// connection to a session (see package session), which runs a shell, here
+// or on another machine.
+//
+//	console [flags]          open a window
+//	console serve [flags]    serve the console to a browser, with no window
+//	console session [flags]  run one session on stdin and stdout, for the app
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
 //
-//	go run ./cmd/console -web_dir=web
+//	go run ./cmd/console serve -web_dir=web
 //
 // Without -web_dir, the client embedded in the binary is served.
 package main
@@ -20,26 +24,33 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"runtime"
+	"strings"
 
-	"github.com/raggedy/console/cmd/console/launch"
+	"github.com/raggedy/console/cmd/console/app"
 	"github.com/raggedy/console/web"
 )
 
 var (
-	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on, host:port. With -app, the launcher's, a free port unless given")
+	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 to serve, and a free port for a window")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
-	stdio    = flag.Bool("stdio", false, "Run one session on stdin and stdout, a JSON message per line, for a launcher (-app) to relay; exit with its shell, or once stdin closes")
-	app      = flag.Bool("app", false, "Open a window for the console, as an app: run its shells (console -stdio) here, or with -ssh on another machine, or with -wsl in WSL, and exit with the window. On Windows, it's all console.exe does")
-	sshHost  = flag.String("ssh", "", "With -app: run the shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
+	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	wsl      wslFlag
 )
 
 func init() {
-	flag.Var(&wsl, "wsl", "With -app: run the shells in WSL, from Windows, the default there; -wsl=name for a distribution other than the default")
+	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there; -wsl=name for a distribution other than the default")
+	flag.Usage = func() {
+		fmt.Fprint(flag.CommandLine.Output(), `Usage:
+  console [flags]        open a window: the console, as an app
+  console serve [flags]  serve it to a browser, at the URL it prints
+
+Flags:
+`)
+		flag.PrintDefaults()
+	}
 }
 
 // wslFlag is -wsl, for the default distribution, or -wsl=name.
@@ -64,16 +75,29 @@ func main() {
 		// Shells' programs run this binary as their $PAGER, by a link.
 		os.Exit(code)
 	}
-	flag.Parse()
-	// On Windows it's only ever the launcher: there's no server to run.
-	if *app || runtime.GOOS == "windows" {
-		os.Exit(launch.Run(launchConfig()))
+	command, args := "", os.Args[1:]
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		command, args = args[0], args[1:]
 	}
-	if *sshHost != "" || wsl.set {
-		fmt.Fprintln(os.Stderr, "-ssh and -wsl go with -app")
+	flag.CommandLine.Parse(args)
+	if flag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "unexpected %q\n", flag.Arg(0))
 		os.Exit(2)
 	}
-	runServer()
+	switch command {
+	case "":
+		os.Exit(app.Run(appConfig(false)))
+	case "serve":
+		os.Exit(app.Run(appConfig(true)))
+	case "session":
+		// Run by the app, here or on another machine.
+		runSession()
+	default:
+		// Said so that an app newer than this console can tell it is.
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", command)
+		flag.Usage()
+		os.Exit(2)
+	}
 }
 
 // sessionArgs are the flags for shells given, to pass on to sessions:
@@ -89,12 +113,16 @@ func sessionArgs() []string {
 	return args
 }
 
-func launchConfig() launch.Config {
-	where := "127.0.0.1:0"
-	if flagSet("addr") {
-		where = *addr
+func appConfig(serve bool) app.Config {
+	where := *addr
+	switch {
+	case where != "":
+	case serve:
+		where = "127.0.0.1:14501"
+	default:
+		where = "127.0.0.1:0"
 	}
-	return launch.Config{Addr: where, Client: client(), Args: sessionArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, Addr: where, Client: client(), Args: sessionArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,
@@ -104,11 +132,4 @@ func client() fs.FS {
 		return os.DirFS(*webDir)
 	}
 	return web.FS
-}
-
-// flagSet reports whether the flag was given on the command line.
-func flagSet(name string) bool {
-	set := false
-	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
-	return set
 }

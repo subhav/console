@@ -1,16 +1,16 @@
 /**
- * WebSocket connection to the console server, speaking JSON.
+ * WebSocket connection to the console app, speaking JSON.
  *
  * @typedef {import("./protocol").Request} Request
  * @typedef {import("./protocol").Update} Update
  */
 
 /**
- * Reads the per-launch token, and where the server is if not here. The
- * server prints a URL like http://localhost:14501/#token=..., and we move
+ * Reads the per-launch token, and where the app is if not here. The
+ * app prints a URL like http://localhost:14501/#token=..., and we move
  * the token out of the address bar into sessionStorage so it isn't left in
  * history or bookmarks. A page served by something else (console.exe's
- * window serves its own) is told where the server is too: #server=host:port.
+ * window serves its own) is told where the app is too: #server=host:port.
  * @returns {{token: string, server: URL}}
  */
 function launch() {
@@ -31,8 +31,7 @@ function launch() {
 }
 
 /**
- * The server's URL for path, with the token: or the launcher's, which
- * relays to the server.
+ * The app's URL for path, with the token.
  * @param {string} path
  */
 export function serverURL(path) {
