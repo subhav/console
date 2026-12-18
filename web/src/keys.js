@@ -24,8 +24,7 @@ export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(na
  * @param {boolean} [mac] which platform's Mod
  */
 export function matches(e, spec, mac = MAC) {
-    const parts = spec.split("-");
-    const named = parts.pop() ?? "";
+    const {parts, named} = parse(spec);
     const name = named === "Space" ? " " : named;
     const mods = new Set(parts);
     if (mods.delete("Mod")) mods.add(mac ? "Meta" : "Ctrl");
@@ -35,6 +34,15 @@ export function matches(e, spec, mac = MAC) {
     if (e.ctrlKey !== mods.has("Ctrl") || e.metaKey !== mods.has("Meta") || e.altKey !== mods.has("Alt")) return false;
     if ((named.length !== 1 || chord) && e.shiftKey !== mods.has("Shift")) return false;
     return true;
+}
+
+/**
+ * A spec's modifiers and key, which may itself be "-": "Ctrl--".
+ * @param {string} spec
+ */
+export function parse(spec) {
+    const at = spec.lastIndexOf("-", spec.length - 2);
+    return {parts: at < 0 ? [] : spec.slice(0, at).split("-"), named: spec.slice(at + 1)};
 }
 
 /**

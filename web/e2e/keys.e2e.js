@@ -147,6 +147,44 @@ for (const mac of [false, true]) {
             await c.run(`cd ${JSON.stringify(start)}`);
         });
 
+        await t.test("the browser's shortcuts are off, but for a few", async () => {
+            await c.eval(() => {
+                window.reached = [];
+                window.addEventListener("keydown", (e) => {
+                    if (!["Control", "Shift", "Alt", "Meta"].includes(e.key)) setTimeout(() => e.defaultPrevented || window.reached.push(e.key));
+                });
+            });
+            const C = mac ? "Meta" : "Control";
+            const off = [`${C}+s`, `${C}+p`, `${C}+o`, `${C}+u`, `${C}+h`, `${C}+r`, `${C}+d`, "F5", "F6", "F7", "F1",
+                ...(mac ? ["Meta+BracketLeft", "Meta+ArrowLeft"] : ["Alt+ArrowLeft", "Alt+ArrowRight", "Alt+d", "Alt+Home"])];
+            const contexts = {
+                prompt: () => c.prompt.click(),
+                selection: async () => { await c.prompt.click(); await c.press("Control+k"); },
+                nowhere: async () => { await c.prompt.click(); await c.page.evaluate(() => document.activeElement.blur()); },
+            };
+            for (const [name, setup] of Object.entries(contexts)) {
+                for (const k of off) {
+                    await setup();
+                    await c.eval(() => { window.reached = []; });
+                    await c.page.keyboard.press(k);
+                    await c.page.waitForTimeout(10);
+                    assert.deepEqual(await c.page.evaluate(() => window.reached), [], `${k} ${name}`);
+                    await c.press("Escape");
+                    await c.press("Control+c");
+                }
+            }
+            // Zoom is the browser's still.
+            await c.prompt.click();
+            for (const k of [`${C}+Equal`, `${C}+Minus`, `${C}+0`]) {
+                await c.eval(() => { window.reached = []; });
+                await c.page.keyboard.press(k);
+                await c.page.waitForTimeout(10);
+                assert.equal((await c.page.evaluate(() => window.reached)).length, 1, k);
+            }
+            // Meant to reach the browser.
+            await c.eval(() => { window.leaked = []; });
+        });
+
         await t.test("no Ctrl key reached the browser", async () => {
             assert.deepEqual(await c.page.evaluate(() => window.leaked), []);
         });

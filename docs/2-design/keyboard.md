@@ -141,6 +141,16 @@ Keys
 | Find in this command | `/` | same |
 | Back to the prompt | `Esc` | same |
 
+### Left to the browser (its other shortcuts are off: see browserKey)
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Zoom | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+`, `Cmd--`, `Cmd-0` |
+| Full screen | `F11` | `Ctrl-Cmd-F` |
+| Reload, which starts a new shell | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
+| Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
+| Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-N`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-N`, `Cmd-Q` |
+
 <!-- /keymap -->
 
 Paging

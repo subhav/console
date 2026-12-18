@@ -10,9 +10,9 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
-import {dispatch, MAC} from "./keys.js";
+import {dispatch, matches, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
-import {bindings} from "./keymap.js";
+import {bindings, KEYMAP, keysFor} from "./keymap.js";
 import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
@@ -35,6 +35,29 @@ function textSelected(e) {
  */
 function stem(dir) {
     return dir && (dir.split("/").at(-1) || "/");
+}
+
+/** The keys left to the browser (see browserKey). */
+const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));
+
+/**
+ * Whether text is edited at target: the prompt, the find box, a program's
+ * input.
+ * @param {EventTarget | null} target
+ */
+function editable(target) {
+    return target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea"));
+}
+
+/**
+ * Whether e is one of the platform's text editing keys: select all, cut,
+ * paste, undo, redo, and moving or deleting by word or line.
+ * @param {KeyboardEvent} e
+ */
+function editingKey(e) {
+    // Alt-Home and the like are the browser's (Alt-Backspace is ours).
+    if (e.altKey) return false;
+    return /^(Arrow\w+|Home|End|Backspace|Delete|Insert)$/.test(e.key) || ["a", "x", "v", "z", "y"].includes(e.key.toLowerCase());
 }
 
 /** @param {number} ms */
@@ -94,11 +117,14 @@ export class ConsoleElement extends LitElement {
         super.connectedCallback();
         // Before anything else gets the key, wherever the focus is.
         window.addEventListener("keydown", this.globalKey, true);
+        // After everything else has had the key.
+        window.addEventListener("keydown", this.browserKey);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener("keydown", this.globalKey, true);
+        window.removeEventListener("keydown", this.browserKey);
     }
 
     firstUpdated() {
@@ -173,6 +199,25 @@ export class ConsoleElement extends LitElement {
             nextCommand: () => this.selection.move(1),
             backToPrompt: () => this.backToPrompt(),
         }));
+    };
+
+    /**
+     * The browser's own shortcuts, for a key nothing here took: off, as in a
+     * native app, so a stray Ctrl-S, F5 or Alt-Left doesn't save, reload or
+     * leave the page. Text editing keeps its keys where text is edited, as
+     * does copying anywhere; and the "browser" keys in keymap.js keep theirs.
+     * @param {KeyboardEvent} e
+     */
+    browserKey = (e) => {
+        if (e.defaultPrevented || e.isComposing || ["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key)) return;
+        // App shortcuts: Cmd on a Mac (where Ctrl and Option keys edit or
+        // type), Ctrl or Alt elsewhere; and the function keys.
+        const command = MAC ? e.metaKey : (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
+        if (!command && !/^F\d+$/.test(e.key)) return;
+        if (BROWSER_KEYS.some((k) => matches(e, k))) return;
+        if (matches(e, "Mod-c") || matches(e, "Ctrl-Insert")) return;
+        if (editable(e.target) && editingKey(e)) return;
+        e.preventDefault();
     };
 
     /**
