@@ -89,9 +89,10 @@ func externalModes(tio *unix.Termios) *unix.Termios {
 	return &t
 }
 
-// requestKey is bound, for fish 3, to the function that serves requests.
-// It's one of Unicode's private use characters, which fish reads as a key,
-// as typed, without any escape sequence of a terminal.
+// requestKey is bound to the function that serves requests from fish's
+// line editor (see server.fish). It's one of Unicode's private use
+// characters, which fish reads as a key, as typed, without any escape
+// sequence of a terminal.
 const requestKey = "\U000F6973"
 
 // fishRequest sends fish a request. s.mu is held.

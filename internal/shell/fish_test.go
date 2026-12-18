@@ -521,3 +521,38 @@ func TestFishMove(t *testing.T) {
 func TestFishEOF(t *testing.T) {
 	testEOF(t, startFish(t))
 }
+
+// Commands get the terminal, as programs that read passwords (sudo) or
+// draw progress (scp) check: at the start, after a cancel, and loaded late.
+func TestFishForeground(t *testing.T) {
+	const check = `sh -c 'test "$(ps -o pgid= -p $$)" = "$(ps -o tpgid= -p $$)" && echo fg || echo bg'`
+	fg := func(t *testing.T, h *harness, id int) {
+		t.Helper()
+		if h.run(id, check); h.text(id) != "fg\r\n" {
+			t.Errorf("%d: %q", id, h.text(id))
+		}
+	}
+	t.Run("start", func(t *testing.T) {
+		h := startFish(t)
+		fg(t, h, 1)
+		h.s.Run(2, "while true; end")
+		time.Sleep(300 * time.Millisecond)
+		h.s.Interrupt(2)
+		h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+		fg(t, h, 3)
+	})
+	t.Run("late", func(t *testing.T) {
+		home := t.TempDir()
+		os.MkdirAll(home+"/.config/fish", 0o755)
+		os.WriteFile(home+"/.profile", nil, 0o644)
+		// As TestFishExecedAgain's.
+		os.WriteFile(home+"/.config/fish/config.fish", []byte(`if status --is-login
+        and test -f ~/.profile
+        and not set -q FISH_SOURCED_PROFILE
+    FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
+end
+`), 0o644)
+		h := startFishIn(t, home)
+		fg(t, h, 1)
+	})
+}

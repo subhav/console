@@ -1202,7 +1202,7 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			s.mu.Unlock()
 			s.askedDropped()
-		case "key": // fish 3, at its line editor's prompt: to serve
+		case "key": // fish, at its line editor's prompt: to serve
 			s.ptyMu.Lock()
 			s.ptmx.WriteString(requestKey)
 			s.ptyMu.Unlock()

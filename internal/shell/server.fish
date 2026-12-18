@@ -9,22 +9,21 @@
 # and $pipestatus carried from one command to the next. Abbreviations aren't
 # expanded: that's for the editor the user types in.
 #
-# Fish 4 serves from here, so it never starts its line editor. Fish 3 serves
-# from a key binding, which Go types at the line editor's prompt: only there
-# has fish 3 the commandline builtin, which tokenizes, and only there (not in
-# an event handler) does it give commands the terminal. The line editor
-# doesn't read while it serves.
+# Fish 4 serves from here, so it never starts its line editor, unless
+# cancelled. Fish 3 serves from a key binding, which Go types at the line
+# editor's prompt: only there has fish 3 the commandline builtin, which
+# tokenizes, and only there (not in an event handler) does fish give
+# commands the terminal. The line editor doesn't read while it serves.
 #
 # What else fish 3 lacks, it makes do without (see __rc_input,
 # __rc_history_append and exit).
 #
 # Ctrl-C while fish itself runs something (a loop, a function) cancels all
 # that fish is running, this loop too, back to its line editor, which can't
-# be prevented. The line editor then fires fish_prompt, which serves again
-# (__rc_reenter), first finishing the command that was cancelled; and a
-# queued execute brings the line editor round to the next fish_prompt, should
-# that be cancelled too. Fish 3 fires none after a binding, but draws its
-# prompt, which has Go type the key again (__rc_prompt).
+# be prevented. The line editor then draws its prompt, which has Go type the
+# key that serves again (__rc_prompt), first finishing the command that was
+# cancelled; and a queued execute brings the line editor round to the next
+# prompt, should that be cancelled too.
 #
 # Variables a command sets must outlive it, as at a prompt, so the functions
 # a command runs in don't shadow the top level's scope (-S), and use only
@@ -48,7 +47,7 @@
 #   ready NUL <pwd> NUL
 #   modes NUL      Go saves the terminal's modes, then answers NUL on fd 4
 #   latemodes NUL  the same, from the line editor's modes (see the end)
-#   key NUL        Go types the key that serves (fish 3)
+#   key NUL        Go types the key that serves (see __rc_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
 #   elapsed NUL    Go answers the milliseconds since the run request, NUL
@@ -385,25 +384,20 @@ function __rc_serve_line -S
     commandline -f execute
     __rc_serve
 end
-if set -q __rc_fish3
-    # In a binding, whose key Go types, once, as the prompt is drawn: by
-    # then the user's bindings and fish's handlers are set.
-    function __rc_prompt
-        __rc_quiet
-        bind \U000F6973 __rc_serve_line
-        # Vi mode's insert mode, too.
-        bind -M insert \U000F6973 __rc_serve_line 2>/dev/null
-        set -q __rc_keyed; and return
-        set -g __rc_keyed
-        __rc_send key
-    end
-    function fish_prompt
-        __rc_prompt
-    end
-else
-    function __rc_reenter -S --on-event fish_prompt
-        __rc_serve_line
-    end
+# In a binding, whose key Go types, once, as the prompt is drawn: by then
+# the user's bindings and fish's handlers are set. Not in fish_prompt's
+# event: fish gives the terminal to no command run in an event handler.
+function __rc_prompt
+    __rc_quiet
+    bind \U000F6973 __rc_serve_line
+    # Vi mode's insert mode, too.
+    bind -M insert \U000F6973 __rc_serve_line 2>/dev/null
+    set -q __rc_keyed; and return
+    set -g __rc_keyed
+    __rc_send key
+end
+function fish_prompt
+    __rc_prompt
 end
 
 # The terminal's modes as config.fish left them, for each command to start
@@ -416,10 +410,8 @@ else
     __rc_send modes
 end
 __rc_answer >/dev/null
-if set -q __rc_fish3
-    # The line editor's prompt serves.
-else if set -q __rc_late
-    __rc_serve_line
-else
+# Fish 4 serves from here; fish 3, and either loaded late, from the line
+# editor's prompt.
+if not set -q __rc_fish3; and not set -q __rc_late
     __rc_serve
 end
