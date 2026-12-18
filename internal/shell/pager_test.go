@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -243,5 +244,28 @@ func TestPagerIntoFileCopies(t *testing.T) {
 	}
 	if got := h.out[1]["stdout"]; strings.Contains(got, "033") || !strings.Contains(got, `1  \n   2  \n   3  \n`) {
 		t.Errorf("file %q", got)
+	}
+}
+
+// The pager is a copy where it can't be a link: across file systems.
+func TestLinkOrCopy(t *testing.T) {
+	for _, dir := range []string{t.TempDir(), "/dev/shm"} {
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		dst, err := os.MkdirTemp(dir, "linkorcopy-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(dst)
+		src := filepath.Join(t.TempDir(), "program")
+		os.WriteFile(src, []byte("#!/bin/sh\necho ran\n"), 0o755)
+		path := filepath.Join(dst, pager.Name)
+		if err := linkOrCopy(src, path); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(path).Output(); err != nil || string(out) != "ran\n" {
+			t.Errorf("in %s: %q, %v", dir, out, err)
+		}
 	}
 }

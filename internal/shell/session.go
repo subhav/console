@@ -210,7 +210,7 @@ type Options struct {
 	Rows  uint16
 	// Pager is the path of a program that runs pager.Main when it's run by
 	// the name pager.Name (pager.Invoked). $PAGER and $GIT_PAGER are a link to
-	// it by that name, a plain path, so `cmd | $PAGER` works in fish too,
+	// it by that name (or a copy: see linkOrCopy), a plain path, so `cmd | $PAGER` works in fish too,
 	// which doesn't split variables into words. Paged output then comes as
 	// Output with Stream "pager", read as far as PagerMore asks; reading no
 	// further holds up the program writing it. Without it, $PAGER is cat.
@@ -258,7 +258,7 @@ func Start(opts Options) (*Session, error) {
 	}
 	pagerLink := filepath.Join(tmp, pager.Name)
 	if err == nil && opts.Pager != "" {
-		err = os.Symlink(opts.Pager, pagerLink)
+		err = linkOrCopy(opts.Pager, pagerLink)
 	}
 	if err != nil {
 		os.RemoveAll(tmp)
@@ -1524,3 +1524,27 @@ func shellWord(path string) string {
 
 // plainWord matches a word sh reads as itself, needing no quotes.
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// linkOrCopy makes a hard link to a program, or else (on another file
+// system) a copy. Not a symbolic link: man, under Ubuntu's AppArmor profile,
+// can't run a program kept on NFS, as a home directory may be, even by a link
+// from elsewhere, though it can run a copy.
+func linkOrCopy(program, path string) error {
+	if os.Link(program, path) == nil {
+		return nil
+	}
+	in, err := os.Open(program)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
