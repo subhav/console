@@ -23,7 +23,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -95,6 +97,9 @@ func Run(c Config) int {
 	var hs Handshake
 	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &hs) != nil || hs.Token == "" {
 		cmd.Wait()
+		if tooOld != "" && strings.Contains(said.String(), "-serve") {
+			return failed(fmt.Errorf("The console on %s is older than this launcher: it can't be its server (console -serve). %s", c.SSH, tooOld))
+		}
 		return failed(fmt.Errorf("the console didn't start%s", said.String()))
 	}
 	if hs.Console != ProtocolVersion {
@@ -131,6 +136,10 @@ func Run(c Config) int {
 	return 0
 }
 
+// tooOld says what to do if the console on the host, not this one, turns
+// out to be too old to be a launcher's server.
+var tooOld string
+
 // serverCommand is the command that runs the server, and, for one on
 // another machine, the address here that's tunneled to it.
 func serverCommand(c Config) (cmd *exec.Cmd, local string, err error) {
@@ -149,10 +158,11 @@ func serverCommand(c Config) (cmd *exec.Cmd, local string, err error) {
 		return nil, "", err
 	}
 	socket := "/tmp/console-" + randomName() + ".sock"
-	remote, err := remoteConsole(c.SSH, c.SSHConsole)
+	remote, advice, err := remoteConsole(c.SSH, c.SSHConsole)
 	if err != nil {
 		return nil, "", err
 	}
+	tooOld = advice
 	line := shellQuote(remote) + " " + strings.Join(quoteAll(args), " ") + " -addr " + shellQuote("unix:"+socket)
 	local = fmt.Sprintf("127.0.0.1:%d", port)
 	return exec.Command("ssh", "-o", "ExitOnForwardFailure=yes", "-L", local+":"+socket, c.SSH, line), local, nil
@@ -160,45 +170,69 @@ func serverCommand(c Config) (cmd *exec.Cmd, local string, err error) {
 
 // remoteConsole is the console command to run on host: this very binary,
 // copied there once, if host can run it (the same OS and architecture), so
-// the two are always the same version; or else the console on its PATH.
-func remoteConsole(host, named string) (string, error) {
+// the two are always the same version; or a build for host beside it, as
+// console-linux-amd64 is beside a console.exe; or else the console on its
+// PATH, for which it returns what to do if that's too old.
+func remoteConsole(host, named string) (command, advice string, err error) {
 	if named != "" {
-		return named, nil
+		return named, "", nil
 	}
+	// The host's OS and architecture, and the copies it has. Paths are
+	// relative to the home directory, where ssh runs commands, and the
+	// script is sh's, whatever the user's shell: fish reads sh's ill.
+	out, err := sshOutput(host, nil, `sh -c 'uname -sm; for c in `+cache+`/*/console; do if test -x "$c"; then echo "$c"; fi; done'`)
+	if err != nil {
+		return "", "", fmt.Errorf("ssh %s: %v", host, err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	fields := strings.Fields(lines[0])
+	if len(fields) < 2 {
+		return "", "", fmt.Errorf("ssh %s: uname said %q", host, lines[0])
+	}
+	hostOS, hostArch := goos(fields[0]), goarch(fields[1])
 	exe, err := os.Executable()
 	if err != nil {
-		return "console", nil
+		return "console", "", nil
 	}
-	key, err := fileKey(exe)
+	bin, ok := binaryFor(exe, hostOS, hostArch, fileExists)
+	if !ok {
+		name := "console-" + hostOS + "-" + hostArch
+		log.Printf("%s is %s/%s, and there's no %s beside this launcher to copy there: running the console installed there", host, hostOS, hostArch, name)
+		return "console", fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this launcher, to be copied there.", host, hostOS, hostArch, name), nil
+	}
+	key, err := fileKey(bin)
 	if err != nil {
-		return "console", nil
+		return "", "", err
 	}
-	// Relative to the home directory, where ssh runs commands. In sh,
-	// whatever the user's shell: fish and others read sh's syntax ill.
-	path := ".cache/raggedy-console/" + key + "/console"
-	out, err := sshOutput(host, nil, `sh -c 'uname -sm; if test -x `+path+`; then echo have; fi'`)
-	if err != nil {
-		return "", fmt.Errorf("ssh %s: %v", host, err)
-	}
-	fields := strings.Fields(out)
-	if len(fields) < 2 || goos(fields[0]) != runtime.GOOS || goarch(fields[1]) != runtime.GOARCH {
-		log.Printf("%s runs %s, and this console %s/%s: running the console installed there", host, strings.Join(fields[:min(2, len(fields))], " "), runtime.GOOS, runtime.GOARCH)
-		return "console", nil
-	}
-	if len(fields) > 2 && fields[2] == "have" {
-		return path, nil
+	path := cache + "/" + key + "/console"
+	if slices.Contains(lines[1:], path) {
+		return path, "", nil
 	}
 	log.Printf("copying the console to %s:%s", host, path)
-	f, err := os.Open(exe)
+	f, err := os.Open(bin)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer f.Close()
 	dir := path[:strings.LastIndexByte(path, '/')]
 	if _, err := sshOutput(host, f, `sh -c 'mkdir -p `+dir+` && cat > `+path+`.$$ && chmod 755 `+path+`.$$ && mv `+path+`.$$ `+path+`'`); err != nil {
-		return "", fmt.Errorf("copying the console to %s: %v", host, err)
+		return "", "", fmt.Errorf("copying the console to %s: %v", host, err)
 	}
-	return path, nil
+	return path, "", nil
+}
+
+// cache is where copies of the console go on a host, under its home
+// directory: one directory per build, named for its contents.
+const cache = ".cache/raggedy-console"
+
+// binaryFor is a console that runs on goos/goarch: this one (exe), or one
+// built for it beside this one, named console-goos-goarch.
+func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool) {
+	if goos == runtime.GOOS && goarch == runtime.GOARCH {
+		return exe, true
+	}
+	beside := filepath.Join(filepath.Dir(exe), "console-"+goos+"-"+goarch)
+	return beside, exists(beside)
 }
 
 // sshOutput runs a command on host, and returns its output.

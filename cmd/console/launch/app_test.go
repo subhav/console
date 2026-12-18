@@ -75,3 +75,19 @@ func TestShellQuote(t *testing.T) {
 		}
 	}
 }
+
+// A host gets this console if it can run it, or else a build for it beside
+// this one (console-linux-amd64 beside console.exe).
+func TestBinaryFor(t *testing.T) {
+	exe := filepath.Join("/opt", "console")
+	if got, ok := binaryFor(exe, runtime.GOOS, runtime.GOARCH, func(string) bool { return false }); !ok || got != exe {
+		t.Errorf("same OS and architecture: %q, %v", got, ok)
+	}
+	beside := filepath.Join("/opt", "console-plan9-mips")
+	if got, ok := binaryFor(exe, "plan9", "mips", func(p string) bool { return p == beside }); !ok || got != beside {
+		t.Errorf("a build beside it: %q, %v", got, ok)
+	}
+	if _, ok := binaryFor(exe, "plan9", "mips", func(string) bool { return false }); ok {
+		t.Error("a build that isn't there")
+	}
+}

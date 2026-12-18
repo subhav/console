@@ -80,8 +80,16 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 ```
 
 It uses Windows' own ssh and its agent. It can't copy itself to a Linux host,
-so install the console there, and name it with `-ssh_console` if it isn't on
-the `PATH` that ssh gives commands (which may not have `~/.local/bin`).
+but it copies a Linux build beside it, as `-ssh` copies the console itself
+elsewhere, so build that too:
+
+```bash
+GOOS=linux GOARCH=amd64 go build -o console-linux-amd64 ./cmd/console
+```
+
+(Any launcher copies a `console-<os>-<arch>` beside it to hosts it can't run
+on.) Without one, it runs the console installed on the host, which must be
+as new as the launcher.
 
 ## Links in output
 
