@@ -209,7 +209,7 @@ type Options struct {
 	Cols  uint16
 	Rows  uint16
 	// Pager is the path of a program that runs pager.Main when it's run by
-	// the name "pager" (pager.Invoked). $PAGER and $GIT_PAGER are a link to
+	// the name pager.Name (pager.Invoked). $PAGER and $GIT_PAGER are a link to
 	// it by that name, a plain path, so `cmd | $PAGER` works in fish too,
 	// which doesn't split variables into words. Paged output then comes as
 	// Output with Stream "pager", read as far as PagerMore asks; reading no
@@ -256,7 +256,7 @@ func Start(opts Options) (*Session, error) {
 	if err == nil && fish {
 		err = fishFiles(tmp, fishScript)
 	}
-	pagerLink := filepath.Join(tmp, "pager")
+	pagerLink := filepath.Join(tmp, pager.Name)
 	if err == nil && opts.Pager != "" {
 		err = os.Symlink(opts.Pager, pagerLink)
 	}

@@ -28,10 +28,13 @@ import (
 	"github.com/raggedy/console/internal/vt"
 )
 
-// Invoked reports whether this program was run as the pager: by the name
-// "pager", a link to it that $PAGER names (see shell.Options.Pager).
+// Name is the name the pager is run by: that of a link to the program
+// that runs Main (see shell.Options.Pager).
+const Name = "console-pager"
+
+// Invoked reports whether this program was run as the pager, by Name.
 func Invoked() bool {
-	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == "pager"
+	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == Name
 }
 
 // Marker is the sequence that starts (kind "page") or ends ("page-end") paged
