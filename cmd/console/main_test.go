@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -114,5 +115,47 @@ func testLaunch(t *testing.T, dir string, c launch.Config) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the launcher didn't exit with its window")
+	}
+}
+
+// A server whose connection is lost (its launcher's ssh, say), with all of
+// its stdin, stdout and stderr at once, still closes its sessions and
+// removes their files on the way out.
+func TestServerConnectionLost(t *testing.T) {
+	tmp := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-serve", "-shell", "bash")
+	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
+	stdin, _ := cmd.StdinPipe()
+	stdout, _ := cmd.StdoutPipe()
+	stderr, _ := cmd.StderrPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var hs launch.Handshake
+	if err := json.NewDecoder(stdout).Decode(&hs); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws://"+hs.Addr+"/ws?token="+hs.Token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	var hello server.Update
+	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" {
+		t.Fatalf("%+v %v", hello, err)
+	}
+	if dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*")); len(dirs) == 0 {
+		t.Fatal("no session files")
+	}
+	stdout.Close()
+	stderr.Close()
+	stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("server: %v", err)
+	}
+	if dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*")); len(dirs) != 0 {
+		t.Errorf("left %v", dirs)
 	}
 }

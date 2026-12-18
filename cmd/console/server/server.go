@@ -141,7 +141,8 @@ func report(v any) {
 }
 
 // handleSignals makes SIGINT, SIGTERM and SIGHUP close every session
-// before the server exits, so they don't outlive it. A signal the server
+// before the server exits, so they don't outlive it, and keeps SIGPIPE from
+// killing it first. A signal the server
 // was started with ignored (SIGINT and SIGQUIT from a script's `&`, SIGHUP
 // under nohup) stays ignored by the server. Handled, not ignored, so that
 // shells and their programs don't inherit it ignored: ignored signals stay
@@ -155,6 +156,11 @@ func handleSignals() {
 			signal.Notify(quit, sig)
 		}
 	}
+	// A write to a closed stdout or stderr, as when an ssh connection drops,
+	// is then an error (EPIPE), not death by SIGPIPE before shutdown: the
+	// server sees stdin close and closes its sessions. Handled, not ignored,
+	// for the same reason as above.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	go func() {
 		sig := <-quit
 		log.Printf("%v: closing sessions", sig)

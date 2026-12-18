@@ -1045,6 +1045,11 @@ func (s *Session) Close() error {
 	case <-s.stop:
 	case <-time.After(2 * time.Second):
 		s.cmd.Process.Kill()
+		// Its files go once it has: before a server's exit, too.
+		select {
+		case <-s.stop:
+		case <-time.After(2 * time.Second):
+		}
 	}
 	return nil
 }
@@ -1491,12 +1496,14 @@ func (s *Session) wait() {
 		code = *s.exitCode
 	}
 	s.mu.Unlock()
+	// The session's files go before Close returns, which a server's exit
+	// may follow at once.
+	os.RemoveAll(s.tmp)
 	s.events <- Event{Kind: Closed, Code: code}
 	close(s.stop)
 	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
 		f.Close()
 	}
-	os.RemoveAll(s.tmp)
 }
 
 func withoutVars(env []string, names ...string) []string {
