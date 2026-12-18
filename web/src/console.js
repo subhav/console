@@ -593,17 +593,15 @@ function isRawInput(target) {
 }
 
 /**
- * Whether a key in the raw input goes to the program, not the app. The app
- * keeps Cmd on a Mac, Ctrl-Shift, Ctrl-C (interrupt, or copy with text
- * selected; ^C reaches the program either way), Ctrl-\ (stop), Ctrl-V
- * (paste) off a Mac, and Ctrl-Up and Ctrl-Down (between commands).
+ * Whether a key in the raw input goes to the program, not the app: every
+ * key but Cmd on a Mac and Ctrl-Shift, as in a terminal emulator, so Ctrl-C
+ * is ^C and Ctrl-V is ^V; and but Ctrl-\\, which stops the program. A
+ * program reading keys often has the terminal's signals off, so that ^C
+ * and ^\\ reach it as characters: Ctrl-\\ is what's sure to end it.
  * @param {KeyboardEvent} e
  */
 function forProgram(e) {
-    if (e.metaKey || e.ctrlKey && e.shiftKey) return false;
-    if (!e.ctrlKey) return true;
-    const k = e.key.toLowerCase();
-    return !(k === "c" || k === "\\" || k === "arrowup" || k === "arrowdown" || k === "v" && !MAC);
+    return !(e.metaKey || e.ctrlKey && (e.shiftKey || e.key === "\\"));
 }
 
 /**

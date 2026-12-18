@@ -46,10 +46,13 @@ Rules
    goes. (Not one that reads a line in GNU readline, such as bc, gdb or
    python's basic REPL: the server drives readline, so that gets lines
    from the prompt, with Tab completing through readline, as any program
-   reading lines does.) The app keeps only what rule 3 gives it and the keys it can't do
-   without: Ctrl-C (which interrupts, as ^C would), Ctrl-\, Ctrl-V off a
-   Mac, and Ctrl-Up and Ctrl-Down. Ctrl-J, Ctrl-K and Ctrl-L are the
-   program's there: fzf moves with them, and REPLs clear with Ctrl-L.
+   reading lines does.) The app keeps only what rule 3 gives it, Cmd on a
+   Mac and Ctrl-Shift, as terminal emulators do; and Ctrl-\, which stops
+   the program even if it has the terminal's signals off, as programs
+   reading keys often do. Every other Ctrl key is the program's, as a
+   terminal sends it: Ctrl-C is ^C (which interrupts, as in a terminal),
+   Ctrl-V is ^V (vim's block selection), and Ctrl-J, Ctrl-K and Ctrl-L
+   move fzf and clear REPLs.
 
 A new key goes in `keymap.js` and must follow these; `npm run keymap`
 updates the tables here, and `npm test` fails until it's run.
@@ -70,8 +73,8 @@ Keys
 | Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
 | Paste | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
-| Select the previous command | `Ctrl-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
-| Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
+| Select the previous command | `Ctrl-↑`, `Ctrl-Shift-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
+| Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt, scrolled to the top of the view | `Ctrl-L` | same |
 
 ### At the prompt, and in a running command's input
@@ -96,13 +99,12 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Interrupt it (^C). Off a Mac, with text selected, copies it instead | `Ctrl-C` | same |
-| Stop it | `Ctrl-\` | same |
 | Copy the selected text | `Ctrl-Shift-C` | `Cmd-C` |
-| Paste, as if typed | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
+| Paste, as if typed | `Ctrl-Shift-V` | `Cmd-V` |
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
-| Select the previous or next command | `Ctrl-↑`, `Ctrl-↓` | `Cmd-↑`, `Cmd-↓` |
-| Go to the program, as every other key does, as a terminal sends it | `Ctrl-J`, `Ctrl-K`, `Ctrl-L`, `F3` | same |
+| Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
+| Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
+| Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |
 
 ### In a completion or history list
 

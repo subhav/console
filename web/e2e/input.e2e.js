@@ -91,6 +91,19 @@ test("input to running commands", {skip}, async (t) => {
         const cells = await c.page.locator(".command").last().locator(".cell.stdout:not([hidden])").evaluateAll((els) =>
             els.map((el) => [el.classList.contains("interactive"), /** @type {HTMLElement} */ (el.querySelector(".body")).innerText.trim()]));
         assert.deepEqual(cells, [[false, "one\ntwo"], [true, "Continue? [Y/n] y"], [false, "after"]]);
+
+        // Ctrl keys are the program's, as a terminal sends them; Ctrl-Shift
+        // ones the app's.
+        await c.run(String.raw`IFS= read -rsn1 a; IFS= read -rsn6 b; IFS= read -rsn1 d; printf '%q %q %q\n' "$a" "$b" "$d"`, {wait: false});
+        await rawFocused();
+        await c.press("Control+v");
+        await c.press("Control+ArrowUp");
+        await c.press("Control+Shift+ArrowUp");
+        assert.notEqual(await c.selected(), null, "Ctrl-Shift-Up selected a command");
+        await c.page.locator(".raw-input").focus();
+        await c.press("Control+l");
+        await c.idle();
+        assert.equal((await c.lastOutput()).trim(), String.raw`$'\026' $'\E[1;5A' $'\f'`);
     });
 
 
