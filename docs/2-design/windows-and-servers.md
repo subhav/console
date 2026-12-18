@@ -47,10 +47,10 @@ means it's from the code or the documentation, untried.
 
 - WebView2 serves a page in-process (Wails' `wails.localhost`) only by
   answering requests one at a time. A WebSocket needs a connection that
-  stays open, so the page's WebSocket has to reach a real socket. (Seen,
-  with a test program (`tools/webview2-test`, in 45b4841) in Edge 159's WebView2: a WebSocket to
-  `ws://wails.localhost/ws` fails at once, and the app's handler never
-  sees it.)
+  stays open, so the page's WebSocket has to reach a real socket. Seen in
+  Edge 159's WebView2, with a test program (`tools/webview2-test`, in
+  45b4841): a WebSocket to `ws://wails.localhost/ws` fails at once, and the
+  app's handler never sees it.
 - Chromium's Local Network Access checks block a page from its own origin
   (`wails.localhost`) reaching 127.0.0.1 in Playwright's Chromium, with the
   page served by request interception as Wails serves it. WebView2 doesn't,
