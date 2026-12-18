@@ -79,6 +79,20 @@ for (const mac of [false, true]) {
             assert.equal(await c.eval((el) => el.finder.open), false);
         });
 
+        await t.test("find in a command, closed, leaves the command selected", async () => {
+            await c.prompt.click();
+            await c.press(`${Mod}+ArrowUp`);
+            const selected = await c.selected();
+            assert.notEqual(selected, null);
+            await c.press(`${Mod}+f`);
+            await c.page.keyboard.type("5");
+            await c.press("Escape");
+            assert.equal(await c.selected(), selected);
+            assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("command")), "the command has the keyboard");
+            await c.press("Escape");
+            assert.equal(await c.selected(), null);
+        });
+
         await t.test("find keeps up with output that arrives after typing", async () => {
             await c.run("sleep 0.5; echo needle-$((40+2))", {wait: false});
             await c.press(`${Mod}+f`);

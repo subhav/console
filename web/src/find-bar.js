@@ -45,6 +45,12 @@ export class Finder {
         this.query = "";
         /** @type {Command | null} the only command to find in, if any */
         this.scope = null;
+        /**
+         * @type {Command | null} the command selected when the bar opened,
+         * selected again as it closes: the find box took the focus, and so
+         * the selection, from it
+         */
+        this.from = null;
         /** @type {Match[]} */
         this.matches = [];
         this.current = -1;
@@ -106,7 +112,7 @@ export class Finder {
      */
     show() {
         const selected = this.host.selection.selected;
-        if (selected || !this.open) this.scope = selected;
+        if (selected || !this.open) this.scope = this.from = selected;
         const text = window.getSelection()?.toString() ?? "";
         if (text && !text.includes("\n") && text.length < 200) {
             this.query = text;
@@ -131,7 +137,12 @@ export class Finder {
         this.cancel();
         this.highlight();
         this.host.requestUpdate();
-        this.host.focusInput();
+        const from = this.from;
+        this.from = null;
+        // Where it was opened: on the command it was opened on, if it's
+        // still there, without moving the view off the last match.
+        if (from && this.host.session.commandList.includes(from)) this.host.selection.select(from, "none");
+        else this.host.focusInput();
     }
 
     /** Finds in all the output, not just the scope's command. */
