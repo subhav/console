@@ -8,6 +8,7 @@ import {Connection} from "./connection.js";
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
+import {matchBlocks} from "./fonts.js";
 
 /**
  * In app mode (-app), the window keeps its place: it moves to where the
@@ -89,4 +90,5 @@ session.on("change", () => {
 });
 
 document.body.append(view, status);
+matchBlocks();
 conn.connect();

@@ -80,3 +80,28 @@ test("follows the system's appearance", {skip}, async () => {
         await c.page.close();
     }
 });
+
+// Block elements from another font take the console font's width, so a
+// bar as wide as the terminal fits on one line.
+test("block characters are as wide as the font's", {skip}, async () => {
+    const {url} = await startServer();
+    const c = await open(url);
+    const widths = await c.page.evaluate(async () => {
+        document.documentElement.style.setProperty("--mono", '"Console Blocks", "Liberation Mono", monospace');
+        await (await import("/src/fonts.js")).matchBlocks();
+        await document.fonts.ready;
+        /** @param {string} s */
+        const width = (s) => {
+            const e = document.createElement("span");
+            e.style.cssText = "font: 13px var(--mono); white-space: pre; position: absolute";
+            e.textContent = s.repeat(100);
+            document.body.append(e);
+            const w = e.getBoundingClientRect().width / 100;
+            e.remove();
+            return w;
+        };
+        return Object.fromEntries(["0", "█", "▉", "▏", "─", "╭"].map((ch) => [ch, width(ch)]));
+    });
+    // Never wider, and narrower only by a hair.
+    for (const [ch, w] of Object.entries(widths)) assert.ok(w <= widths["0"] && w > widths["0"] * 0.995, `${ch}: ${w} vs ${widths["0"]}`);
+});
