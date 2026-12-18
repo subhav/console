@@ -1,50 +1,18 @@
 package shell
 
 import (
-	"context"
 	_ "embed"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// Fish reads keys from the terminal in its own line editor. A request goes
-// on fd 4, and requestKey, typed after it, has fish read and run it: see
-// server.fish.
-
-// Fish 4 serves requests in a loop, in place of its line editor: see
-// server4.fish. Fish 3 hasn't what that needs, so its line editor reads a
-// request, after requestKey is typed: see server.fish.
+// Fish serves requests in a loop: see server.fish.
 
 //go:embed server.fish
 var fishScript string
-
-//go:embed server4.fish
-var fishLoopScript string
-
-// fishMajor is the major version of fish at path, or 0 if it can't say.
-func fishMajor(path string) int {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "--version").Output()
-	if err != nil {
-		return 0
-	}
-	m := fishVersion.FindSubmatch(out)
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(string(m[1]))
-	return n
-}
-
-var fishVersion = regexp.MustCompile(`version (\d+)\.`)
 
 // A config that runs fish again, as one that has bash load ~/.profile and
 // then execs fish does, leaves server.fish behind: the new fish has none of
@@ -105,9 +73,9 @@ func fishQuote(s string) string {
 	return "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(s) + "'"
 }
 
-// externalModes undoes what fish 4's line editor does to the terminal's
+// externalModes undoes what fish's line editor does to the terminal's
 // modes, as fish does for the commands it runs (term_fix_shell_modes and
-// term_fix_external_modes): for those commands start with when server4.fish
+// term_fix_external_modes): for those commands start with when server.fish
 // loads late, with the line editor's modes in place.
 func externalModes(tio *unix.Termios) *unix.Termios {
 	if tio == nil {
@@ -121,9 +89,9 @@ func externalModes(tio *unix.Termios) *unix.Termios {
 	return &t
 }
 
-// requestKey is bound to the function that reads requests. It's one of
-// Unicode's private use characters, which fish reads as a key, as typed,
-// without any escape sequence of a terminal.
+// requestKey is bound, for fish 3, to the function that serves requests.
+// It's one of Unicode's private use characters, which fish reads as a key,
+// as typed, without any escape sequence of a terminal.
 const requestKey = "\U000F6973"
 
 // fishRequest sends fish a request. s.mu is held.
@@ -133,15 +101,7 @@ func (s *Session) fishRequest(fields ...string) error {
 		b.WriteString(f)
 		b.WriteByte(0)
 	}
-	if _, err := s.req.WriteString(b.String()); err != nil {
-		return err
-	}
-	if s.fishLoop {
-		return nil
-	}
-	s.ptyMu.Lock()
-	defer s.ptyMu.Unlock()
-	_, err := s.ptmx.WriteString(requestKey)
+	_, err := s.req.WriteString(b.String())
 	return err
 }
 

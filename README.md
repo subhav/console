@@ -62,11 +62,10 @@ the desktop's default application.
   protocol (`protocol.go`, mirrored in `web/src/protocol.d.ts`), and opening
   file links on the desktop.
 - `internal/shell`: runs bash or fish on a pty and tells commands, their
-  output and their exit apart, plus completion. `server.bash`,
-  `server4.fish` and `server.fish` are the shells' halves: bash reads
-  requests as lines without line editing; fish 4 serves them in a loop in
-  place of its line editor; fish 3 keeps its line editor, which runs
-  requests typed to it.
+  output and their exit apart, plus completion. `server.bash` and
+  `server.fish` are the shells' halves: bash reads requests as lines
+  without line editing; fish serves them in a loop in place of its line
+  editor.
 - `internal/pager`: `$PAGER` for commands run in the console, so paged output
   comes to the client as it's read.
 - `internal/readline`, `internal/vt`: completion from programs reading lines,

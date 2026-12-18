@@ -347,6 +347,21 @@ end
 	}
 }
 
+// A config's vi mode, or prompt, changes nothing.
+func TestFishViMode(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(home+"/.config/fish", 0o755)
+	os.WriteFile(home+"/.config/fish/config.fish", []byte(`fish_vi_key_bindings
+function fish_prompt; echo 'my prompt> '; end
+`), 0o644)
+	h := startFishIn(t, home)
+	for id := 1; id <= 2; id++ {
+		if e := h.run(id, "echo ok"); e.Code != 0 || h.text(id) != "ok\r\n" {
+			t.Errorf("%+v %q", e, h.out[id])
+		}
+	}
+}
+
 // Suggestions asked for at each key typed don't pile up: those overtaken
 // by the next are answered empty at once, and the last is worked out.
 func TestFishSuggestionsDontQueue(t *testing.T) {
@@ -381,22 +396,8 @@ func TestFishSuggestionsDontQueue(t *testing.T) {
 	}
 }
 
-// fishLoop skips a test of what only fish 4's request loop does
-// (server4.fish).
-func fishLoop(t *testing.T) {
-	t.Helper()
-	fish := os.Getenv("FISH")
-	if fish == "" {
-		fish = "fish"
-	}
-	if fishMajor(fish) < 4 {
-		t.Skip("fish 3's line editor runs the commands")
-	}
-}
-
 // What a command leaves for the next, as at a prompt.
 func TestFishCarriesOver(t *testing.T) {
-	fishLoop(t)
 	h := startFish(t)
 	for i, c := range []struct{ cmd, want string }{
 		{"false | true", ""},
@@ -422,7 +423,6 @@ func TestFishCarriesOver(t *testing.T) {
 // fish_preexec and fish_postexec fire once for each command, with it, and
 // commands go into history, unless they start with a space.
 func TestFishEventsAndHistory(t *testing.T) {
-	fishLoop(t)
 	home := t.TempDir()
 	os.MkdirAll(home+"/.config/fish", 0o755)
 	os.WriteFile(home+"/.config/fish/config.fish", []byte(`
@@ -446,12 +446,11 @@ function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
 }
 
 // Ctrl-C while fish itself runs something cancels fish's request loop too,
-// which serves again from the line editor's prompt (see server4.fish), as
+// which serves again from the line editor's prompt (see server.fish), as
 // many times as it takes.
 func TestFishInterruptInFish(t *testing.T) {
-	fishLoop(t)
 	h := startFish(t)
-	for i, cmd := range []string{"while true; end", "function f; sleep 5; end; f; echo after", "while true; end"} {
+	for i, cmd := range []string{"while true; end", "function f; while true; end; end; f; echo after", "while true; end"} {
 		id := 2*i + 1
 		if err := h.s.Run(id, cmd); err != nil {
 			t.Fatal(err)
