@@ -131,6 +131,12 @@ for (const mac of [false, true]) {
             await c.page.waitForFunction((d) => document.querySelector("rag-console").session.dir === d, start);
             await c.press("Alt+ArrowRight");
             await c.page.waitForFunction(() => document.querySelector("rag-console").session.dir === "/");
+            // Each command's markers name the directory it ran in.
+            await c.run("true");
+            assert.deepEqual(await c.page.evaluate(() => {
+                const dir = [...document.querySelectorAll(".command .markers .dir")].at(-1);
+                return [dir?.textContent, dir?.getAttribute("title")];
+            }), ["/", "/"]);
             // With text, they move by word, as in fish.
             await c.page.keyboard.type("echo one two");
             await c.press("Alt+ArrowLeft");

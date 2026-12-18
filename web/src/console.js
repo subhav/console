@@ -29,6 +29,14 @@ function textSelected(e) {
     return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
 }
 
+/**
+ * The last part of a directory's path, as the prompt shows it.
+ * @param {string} dir
+ */
+function stem(dir) {
+    return dir && (dir.split("/").at(-1) || "/");
+}
+
 /** @param {number} ms */
 function formatDuration(ms) {
     if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
@@ -437,13 +445,14 @@ export class ConsoleElement extends LitElement {
 
     /**
      * Status markers on the right of a command's input, shown on hover, while
-     * it runs, and while it's selected: exit status, duration, time, and
-     * copy or stop.
+     * it runs, and while it's selected: exit status, duration, the directory
+     * it ran in (in full on hover), time, and copy or stop.
      * @param {Command} c
      */
     renderMarkers(c) {
         const started = new Date(c.startedAt);
-        const time = html`<span class="time" title=${started.toLocaleString()}>${
+        const time = html`<span class="dir" title=${c.dir}>${stem(c.dir)}</span>
+            <span class="time" title=${started.toLocaleString()}>${
             started.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;
         if (!c.done) {
             return html`<span class="markers">
@@ -512,7 +521,7 @@ export class ConsoleElement extends LitElement {
                         @keydown=${this.rawKey} @input=${this.rawInput} @compositionend=${this.rawInput}></textarea>
                 </div>`;
         }
-        const dir = session.dir && (session.dir.split("/").at(-1) || "/");
+        const dir = stem(session.dir);
         // A paged command is waiting on the reader: it says so, held in view
         // at the bottom, wherever the reading is.
         const paused = running && command ? paging(command) : false;

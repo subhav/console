@@ -257,6 +257,7 @@ rag-status {
 .markers .exit.ok { color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }
+.markers .dir { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
 .markers .icon {
   display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px;
   background: none; color: inherit; cursor: pointer;

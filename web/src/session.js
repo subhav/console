@@ -58,10 +58,12 @@ export class Command {
      * @param {string} input
      * @param {O} output
      * @param {number} startedAt
+     * @param {string} [dir] the directory it ran in
      */
-    constructor(id, input, output, startedAt) {
+    constructor(id, input, output, startedAt, dir = "") {
         this.id = id;
         this.input = input;
+        this.dir = dir;
         this.output = output;
         this.done = id === 0;
         /** @type {number | undefined} */
@@ -285,7 +287,7 @@ export class Session extends EventTarget {
         if (this.closed !== null || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.newOutput(false), Date.now());
+        const c = new Command(id, text, this.newOutput(false), Date.now(), this.dir);
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
