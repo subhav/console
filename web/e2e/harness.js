@@ -32,12 +32,12 @@ function build() {
 }
 
 /**
- * Starts the console serving (console serve), or with args, as they say;
+ * Starts the console serving (console web), or with args, as they say;
  * closed after the test file.
  * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
  *     replace the default listening address
  */
-export async function startServer({env = {}, args = ["serve", "-addr", "127.0.0.1:0"]} = {}) {
+export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:0"]} = {}) {
     const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
     const dir = join(home, "project");
     mkdirSync(dir);

@@ -1,10 +1,12 @@
 // Package app is the console as an app: it serves the web client, and
-// relays each connection a page makes to a session of its own (console
-// session, see package session), run as a child here, or on another
+// relays each connection a page makes to a session of its own: a server
+// (console server, see package server) run as a child here, or on another
 // machine, over ssh or in WSL. It opens a window onto itself and exits with
-// it, or with Serve, waits for a browser.
+// it, or with Serve (console web), waits for a browser.
 //
-// The session knows nothing of the app: whatever runs a command can run one.
+// The app and the server share one binary but no code: the app speaks to a
+// server only through its stdin and stdout, and the server knows nothing of
+// the app. The isolation test in cmd/console keeps it so.
 package app
 
 import (
@@ -26,13 +28,13 @@ import (
 
 // Config says where to run sessions, and how.
 type Config struct {
-	// Serve is for no window: serve the client until stopped, for a browser.
+	// Serve is for no window (console web): serve the client until stopped, for a browser.
 	Serve bool
 	// Addr is where to listen, host:port.
 	Addr string
 	// Client is the web client's files.
 	Client fs.FS
-	// Args are the sessions' flags, after console session: -dir and -shell.
+	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
@@ -131,7 +133,7 @@ const nativeOrigin = "wails.localhost"
 // sessionCommand is the command that runs a session, and what to do if the
 // console it runs turns out to be too old.
 func sessionCommand(c Config) (command func() *exec.Cmd, advice string, err error) {
-	args := append([]string{"session"}, c.Args...)
+	args := append([]string{"server"}, c.Args...)
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, "", err

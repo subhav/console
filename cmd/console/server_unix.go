@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/server"
 	"github.com/raggedy/console/internal/pager"
 )
 
@@ -15,6 +15,6 @@ func pagerMain() (int, bool) {
 	return pager.Main(), true
 }
 
-func runSession() {
-	session.Run(session.Config{Dir: *startDir, Shell: *shellCmd})
+func runServer() {
+	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd})
 }

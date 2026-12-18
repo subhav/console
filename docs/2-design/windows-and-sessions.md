@@ -10,25 +10,31 @@ The pieces
 Two, joined by a pipe:
 
 ```
- app (window or web; the relay)  ──stdio──▶  session (a shell)
+ app (window or web; the relay)  ──stdio──▶  server (a session: a shell)
 ```
 
-- The **session** (`console session`, `cmd/console/session`) runs where
-  the shells are: here, on an ssh host, or in WSL. It runs a shell in a
-  pty, and speaks the session protocol (`session/protocol.go`,
-  `web/src/protocol.d.ts`) on its stdin and stdout, a JSON message per
-  line. It exits with its shell, or when its stdin closes. It knows
-  nothing of HTTP or windows. `hello` says the protocol's version.
-- The **app** (`console`, `console serve`, `console.exe`,
+They're one binary, but share no code: the app imports nothing of the
+server's, and the server nothing that serves or shows the client
+(`cmd/console/isolation_test.go` checks). The protocol's version is the
+one thing they agree on, and the app keeps a copy of it.
+
+- The **server** (`console server`, `cmd/console/server`) runs where
+  the shells are: here, on an ssh host, or in WSL. For now it holds one
+  **session** (`cmd/console/session`): a shell in a pty, which speaks the
+  session protocol (`session/protocol.go`, `web/src/protocol.d.ts`) with
+  the client, over the server's stdin and stdout, a JSON message per line.
+  It exits with its shell, or when its stdin closes. It knows nothing of
+  HTTP or windows. `hello` says the protocol's version.
+- The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client on a loopback port, behind a
-  per-launch token, and relays each WebSocket a page opens to a session it
-  runs as a child: `console session`, `ssh host console session`, or
-  `wsl.exe ... console session`. It checks that the session speaks the
-  client's version, and starts the first session before any page loads,
+  per-launch token, and relays each WebSocket a page opens to a server it
+  runs as a child: `console server`, `ssh host console server`, or
+  `wsl.exe ... console server`. It checks that the server speaks the
+  client's version, and starts the first server before any page loads,
   so a failure is reported at once. On an ssh host it finds the console,
   or copies itself there.
 
-On top of the app, a **window**, unless it's `console serve`: a browser's
+On top of the app, a **window**, unless it's `console web`: a browser's
 app window (`--app`), whose page comes from the app; or on Windows a
 WebView2 of the app's own, through Wails, whose page is the client built
 into `console.exe`. `web/src/window.js` has what differs between a page in
@@ -37,16 +43,16 @@ a tab, in an app window and in the WebView2.
 How a window reaches its shell
 ------------------------------
 
-| Command | Window | Page from | Session through |
+| Command | Window | Page from | Server through |
 |---|---|---|---|
-| `console serve` | any browser | the app | a child, here |
+| `console web` | any browser | the app | a child, here |
 | `console` | browser `--app` | the app | a child, here |
-| `console -ssh host` | browser `--app` | the app | `ssh host console session` |
-| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console session` |
-| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console session` |
+| `console -ssh host` | browser `--app` | the app | `ssh host console server` |
+| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
 
-`serve` takes `-ssh` too. Every page connects to the app's port, and each
-connection is a session of its own: a reload, or a reconnect after the
+`web` takes `-ssh` too. Every page connects to the app's port, and each
+connection is a server, and a session, of its own: a reload, or a reconnect after the
 computer sleeps, starts a new shell. A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
 reload or a lost connection; it exits once none is open. The WebView2
@@ -81,7 +87,7 @@ means it's from the code or the documentation, untried.
   until its server exited.) The window's page asks the app instead,
   by message.
 - Wails' Linux and macOS code sets up GTK or AppKit when a program that
-  links it starts. The app, the session and the pager are one binary,
+  links it starts. The app, the server and the pager are one binary,
   which must start on a host with no display, so Wails can't be in a Linux
   or macOS build: a native window there means a separate binary. (Read, in Wails v3.1.0's `init` functions.)
 - Defender's machine-learning model flags the unsigned `console.exe`
@@ -91,11 +97,14 @@ means it's from the code or the documentation, untried.
 Later, maybe
 ------------
 
-- A per-user server (`console server`), as tmux has: sessions that
-  outlive windows, several to a server, to reattach to after a reload, a
-  sleep or a dropped ssh connection. `console session` would become a
-  bridge: it would start the server if need be, connect to its socket, and
+- A per-user server, as tmux has: sessions that outlive windows, several
+  to a server, to reattach to after a reload, a sleep or a dropped ssh
+  connection. `console server` would grow into it: run by the app as now,
+  it would start the per-user one if need be, connect to its socket, and
   copy between that and its stdin and stdout. Nothing above it changes.
+- A binary of the server's own, if loading the app's code in each server
+  comes to matter (about 4 MB more memory per server, measured, and a
+  millisecond more to start): the packages are already apart.
 - One app for many windows: a second `console` asks the running one to
   open another window. Over ssh, connections to a host could share one
   (`ControlMaster`).
@@ -125,7 +134,7 @@ What's left
   (`app.log`); sessions' lines go through it unchanged.
 - **Untested pieces.** The WebView2 window runs only on Windows, by hand;
   macOS doesn't build (`internal/pager`'s `TCGETS`).
-- **An older console on a host.** One from before `console session` takes
-  it for its own flags' end and serves instead, which the app waits on.
-  From now on, a console says `unknown command` for one it doesn't know,
-  and the app says to update it.
+- **An older console on a host.** One from before `console session` (the
+  server's old name) takes `server` for its own flags' end and serves
+  instead, which the app waits on. Since then, a console says `unknown
+  command` for one it doesn't know, and the app says to update it.

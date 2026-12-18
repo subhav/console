@@ -15,7 +15,7 @@ import (
 )
 
 // sshCommand runs sessions on c.SSH: the console there, which it finds or
-// copies there once, run as console session with args. It returns what to do
+// copies there once, run as console server with args. It returns what to do
 // if the console there turns out to be too old.
 func sshCommand(c Config, args []string) (command func() *exec.Cmd, advice string, err error) {
 	remote, advice, err := remoteConsole(c.SSH, c.SSHConsole)

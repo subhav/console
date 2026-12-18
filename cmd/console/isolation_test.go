@@ -1,0 +1,56 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/raggedy/console/cmd/console/app"
+	"github.com/raggedy/console/cmd/console/session"
+)
+
+const module = "github.com/raggedy/console/"
+
+// The app and the server share a binary, but nothing else: the app reaches
+// a server only through its stdin and stdout, which may be on another
+// machine, and the server, which may run there, carries none of the app.
+// So the app imports nothing of this module's, and the server none of what
+// serves the client or shows it.
+func TestIsolation(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		for _, dep := range deps(t, goos, "./app") {
+			if strings.HasPrefix(dep, module) && dep != module+"cmd/console/app" {
+				t.Errorf("GOOS=%s: the app imports %s: the server's, or another part of the console's", goos, dep)
+			}
+		}
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		for _, dep := range deps(t, goos, "./server") {
+			switch {
+			case dep == "net/http",
+				strings.HasPrefix(dep, "github.com/coder/websocket"),
+				strings.HasPrefix(dep, "github.com/wailsapp/"),
+				dep == module+"web",
+				dep == module+"cmd/console/app":
+				t.Errorf("GOOS=%s: the server imports %s, which is the app's", goos, dep)
+			}
+		}
+	}
+	// The app's copy of the protocol's version, which it checks in hello.
+	if app.Version != session.Version {
+		t.Errorf("the app speaks protocol version %d, and the session %d", app.Version, session.Version)
+	}
+}
+
+// deps is what pkg imports, directly or not, built for goos.
+func deps(t *testing.T, goos, pkg string) []string {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-deps", pkg)
+	cmd.Env = append(os.Environ(), "GOOS="+goos)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list %s, GOOS=%s: %v", pkg, goos, err)
+	}
+	return strings.Fields(string(out))
+}

@@ -125,7 +125,7 @@ func (r *Relay) take() (*session, error) {
 	return r.start()
 }
 
-// A session is a child, console session, that runs a shell for one page.
+// A session is a child, console server, that runs a shell for one page.
 type session struct {
 	cmd   *exec.Cmd
 	in    io.WriteCloser
@@ -154,7 +154,7 @@ func (r *Relay) start() (*session, error) {
 		in.Close()
 		cmd.Wait()
 		if r.Advice != "" && strings.Contains(said.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console session). %s", r.Advice)
+			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console server). %s", r.Advice)
 		}
 		if err != io.EOF {
 			return nil, err

@@ -2,8 +2,9 @@ package session
 
 import "github.com/raggedy/console/internal/shell"
 
-// Messages exchanged in a session, as JSON: over a WebSocket, or a line each
-// over stdio. Keep in sync with web/src/protocol.d.ts, which says what each
+// Messages exchanged in a session, between the client and the server, as
+// JSON: a line each over the server's stdio, and a message each over the
+// app's WebSocket. Keep in sync with web/src/protocol.d.ts, which says what each
 // means.
 
 // Version is the session protocol's, which hello says: a launcher may relay

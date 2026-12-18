@@ -26,7 +26,7 @@ bash, or fish (the default if it's your `$SHELL`).
 Or serve it, for any browser, with no window:
 
 ```bash
-go run ./cmd/console serve
+go run ./cmd/console web
 ```
 
 Open the URL it prints: it carries a per-launch token. `-addr` sets where it
@@ -37,10 +37,10 @@ A window that loses its connection without closing, as when the computer
 sleeps, reconnects when it can, to a new shell: the old one, and whatever it
 was running, is gone. The console waits up to 12 hours for it.
 
-Each page's shell runs in a session of its own, `console session`, which
-speaks to the page, through the console, over its stdin and stdout, and
-exits with its shell or when its stdin closes. So a session can run
-anywhere a command can. (See
+Each page's shell runs in a server of its own, `console server`, which
+speaks to the page, through the app, over its stdin and stdout, and exits
+with its shell or when its stdin closes. So a server can run anywhere a
+command can. (See
 [docs/2-design/windows-and-sessions.md](docs/2-design/windows-and-sessions.md).)
 
 ### On another machine, over ssh
@@ -49,8 +49,8 @@ anywhere a command can. (See
 console -ssh user@host
 ```
 
-This runs the shell on the host, in a session over ssh, and opens the
-window here; `console serve -ssh user@host` serves it here instead. Closing
+This runs the shell on the host, in a server over ssh, and opens the
+window here; `console web -ssh user@host` serves it here instead. Closing
 the window ends it all. The console copies itself to the host the first
 time, into
 `~/.cache/raggedy-console/`, if the host runs the same OS and architecture, so
@@ -70,7 +70,7 @@ Windows 11 and most of Windows 10), with no browser around it, so keys
 such as Ctrl+W, Ctrl+N and F5 are all the console's, and the page in it
 is the client built into `console.exe`: it matches the window, whatever
 the version of the console in WSL. Without WebView2, it opens an Edge or
-Chrome app window as other platforms do. `console.exe serve` serves it, for
+Chrome app window as other platforms do. `console.exe web` serves it, for
 any browser. Build it, and the
 Linux console beside it, into a folder on the Windows side:
 
@@ -103,12 +103,16 @@ the desktop's default application.
 ## Layout
 
 - `cmd/console`: the command: flags, and which of its commands it runs.
+  The app and the server share this binary but no code, which a test
+  checks.
 - `cmd/console/app`: the app. Serves the client, and relays each page's
-  WebSocket to a session it runs as a child, here, in WSL or over ssh;
+  WebSocket to a server it runs as a child, here, in WSL or over ssh;
   opens a window onto itself, and exits with it. It alone builds for
   Windows.
-- `cmd/console/session`: a shell session on stdin and stdout (`console
-  session`), its protocol (`protocol.go`, mirrored in
+- `cmd/console/server`: the server (`console server`): the process that
+  runs a session, on its stdin and stdout.
+- `cmd/console/session`: a session: a shell, run for the client, and what
+  the client's requests do to it; its protocol (`protocol.go`, mirrored in
   `web/src/protocol.d.ts`), and opening file links on the desktop.
 - `internal/shell`: runs bash or fish on a pty and tells commands, their
   output and their exit apart, plus completion. `server.bash` and

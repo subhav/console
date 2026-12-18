@@ -2,19 +2,20 @@
 // the program's icon, IDI_APPLICATION): from web/static/console.ico.
 //go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64,arm64
 
-// Command console is the Raggedy Console, a shell in a window: an app (see
-// package app) that serves its web client, and relays each page's
-// connection to a session (see package session), which runs a shell, here
-// or on another machine.
+// Command console is the Raggedy Console, a shell in a window. It's two
+// programs in one binary, which share no code: the app (see package app),
+// which serves the web client and relays each page's connection to a
+// server; and the server (see package server), which runs a shell, here or
+// on another machine.
 //
-//	console [flags]          open a window
-//	console serve [flags]    serve the console to a browser, with no window
-//	console session [flags]  run one session on stdin and stdout, for the app
+//	console [flags]         open a window
+//	console web [flags]     serve the console to a browser, with no window
+//	console server [flags]  run one session on stdin and stdout, for the app
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
 //
-//	go run ./cmd/console serve -web_dir=web
+//	go run ./cmd/console web -web_dir=web
 //
 // Without -web_dir, the client embedded in the binary is served.
 package main
@@ -31,7 +32,7 @@ import (
 )
 
 var (
-	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 to serve, and a free port for a window")
+	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
@@ -44,8 +45,8 @@ func init() {
 	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there; -wsl=name for a distribution other than the default")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
-  console [flags]        open a window: the console, as an app
-  console serve [flags]  serve it to a browser, at the URL it prints
+  console [flags]      open a window: the console, as an app
+  console web [flags]  serve it to a browser, at the URL it prints
 
 Flags:
 `)
@@ -87,11 +88,11 @@ func main() {
 	switch command {
 	case "":
 		os.Exit(app.Run(appConfig(false)))
-	case "serve":
+	case "web":
 		os.Exit(app.Run(appConfig(true)))
-	case "session":
+	case "server":
 		// Run by the app, here or on another machine.
-		runSession()
+		runServer()
 	default:
 		// Said so that an app newer than this console can tell it is.
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", command)
@@ -100,10 +101,10 @@ func main() {
 	}
 }
 
-// sessionArgs are the flags for shells given, to pass on to sessions:
-// -dir and -shell. Those not given are left to the session, whose home
+// serverArgs are the flags for shells given, to pass on to servers:
+// -dir and -shell. Those not given are left to the server, whose home
 // directory, on another machine, may be another.
-func sessionArgs() []string {
+func serverArgs() []string {
 	var args []string
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "dir" || f.Name == "shell" {
@@ -122,7 +123,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, Addr: where, Client: client(), Args: sessionArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, Addr: where, Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

@@ -129,7 +129,7 @@ func testApp(t *testing.T, dir string, c app.Config) {
 
 // A session ends with its shell, saying so.
 func TestSession(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "session", "-shell", "bash")
+	cmd := exec.Command(os.Args[0], "server", "-shell", "bash")
 	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1")
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
@@ -171,7 +171,7 @@ func TestSession(t *testing.T) {
 // on the way out.
 func TestSessionConnectionLost(t *testing.T) {
 	tmp := t.TempDir()
-	cmd := exec.Command(os.Args[0], "session", "-shell", "bash")
+	cmd := exec.Command(os.Args[0], "server", "-shell", "bash")
 	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
