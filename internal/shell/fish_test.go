@@ -251,6 +251,29 @@ func TestFishSuggest(t *testing.T) {
 	}
 }
 
+// Back in its loop after an interruption, fish served from its line
+// editor, which leaves its own raw modes: the next command starts with the
+// usual ones all the same, as a password prompt (sudo's) keeps them.
+func TestFishModesAfterInterrupt(t *testing.T) {
+	const canonical = `stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off`
+	h := startFish(t)
+	h.run(1, `complete -c spin -f -a '(while true; end)'`)
+	if err := h.s.Complete(2, 0, "spin "); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if h.run(3, canonical); h.text(3) != "on\r\n" {
+		t.Errorf("after an interrupted completion: %q", h.text(3))
+	}
+	h.s.Run(4, "while true; end")
+	time.Sleep(300 * time.Millisecond)
+	h.s.Interrupt(4)
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 4 })
+	if h.run(5, canonical); h.text(5) != "on\r\n" {
+		t.Errorf("after a cancel: %q", h.text(5))
+	}
+}
+
 func TestFishModesReset(t *testing.T) {
 	home := t.TempDir()
 	os.MkdirAll(home+"/.config/fish", 0o755)

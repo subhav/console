@@ -1195,6 +1195,9 @@ func (s *Session) readControl(r io.Reader) {
 			s.req.Write([]byte{0})
 			s.mu.Unlock()
 		case "interrupted": // fish, serving again after SIGINT
+			// From its line editor, which left its own modes: a command
+			// started in them would read keys, not lines.
+			s.resetModes()
 			// What it was asked before now it skips; Go answers it.
 			s.mu.Lock()
 			if !s.closed {
