@@ -3,6 +3,7 @@ package launch
 import (
 	"log"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,39 +13,52 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/raggedy/console/web"
 )
 
-// nativeWindow shows link in a window of the launcher's own, a WebView2:
-// one with no browser around it, so its keys are all the console's. It
-// returns once the window has closed, or once done closes (the server has
-// gone), which closes it. It keeps the window's place itself, not through
-// the page as a browser's window does. False: there's no WebView2 here, so
-// no window was opened.
-func nativeWindow(link, windowFile string, done <-chan struct{}) bool {
+// pageOrigin is where Wails serves a window's own page from, in-process:
+// no server, and no port.
+const pageOrigin = "http://wails.localhost"
+
+// nativeWindow shows the console in a window of the launcher's own, a
+// WebView2: one with no browser around it, so its keys are all the
+// console's. Its page is the client built into this program, which connects
+// to the server at server (host:port) with token: the page always matches
+// the window, whatever the server's version. It returns once the window has
+// closed, or once done closes (the server has gone), which closes it. It
+// keeps the window's place itself, not through the page as a browser's
+// window does. False: there's no WebView2 here, so no window was opened.
+func nativeWindow(server, token, windowFile string, done <-chan struct{}) bool {
 	if !hasWebView2() {
 		log.Print("no WebView2 runtime: opening a browser window")
 		return false
 	}
-	page, err := url.Parse(link)
-	if err != nil {
-		return false
-	}
-	origin := page.Scheme + "://" + page.Host
+	page := "/#" + url.Values{"server": {server}, "token": {token}}.Encode()
 
 	// Windows' windows belong to the thread that made them.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
+	var app *application.App
 	var window *application.WebviewWindow
-	app := application.New(application.Options{
+	app = application.New(application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the launcher's own: see Run
 		LogLevel:                    slog.LevelWarn,
-		Windows:                     application.WindowsOptions{WebviewUserDataPath: webviewDataDir()},
+		Assets:                      application.AssetOptions{Handler: http.FileServerFS(web.FS)},
+		Windows: application.WindowsOptions{
+			WebviewUserDataPath: webviewDataDir(),
+			// The page, from its own origin, connects to the server on
+			// 127.0.0.1, which Chromium's Local Network Access checks
+			// would block (or ask the user about) as a public page
+			// reaching a private address.
+			DisabledFeatures: []string{"LocalNetworkAccessChecks"},
+		},
 		// What the page asks of its window (web/src/main.js), as a
 		// browser's page does with window.close() and document.title.
 		RawMessageHandler: func(_ application.Window, msg string, from *application.OriginInfo) {
-			if from == nil || !strings.HasPrefix(from.TopOrigin, origin) {
+			if from == nil || (from.TopOrigin != pageOrigin && !strings.HasPrefix(from.TopOrigin, pageOrigin+"/")) {
 				return
 			}
 			switch {
@@ -53,10 +67,15 @@ func nativeWindow(link, windowFile string, done <-chan struct{}) bool {
 				window.Close()
 			case strings.HasPrefix(msg, "title:"):
 				window.SetTitle(strings.TrimPrefix(msg, "title:"))
+			case strings.HasPrefix(msg, "open:"):
+				// A web link: in the user's browser, not a window of ours.
+				if u, err := url.Parse(strings.TrimPrefix(msg, "open:")); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+					app.Browser.OpenURL(u.String())
+				}
 			}
 		},
 	})
-	opts := application.WebviewWindowOptions{Title: "Console", URL: link, Width: 900, Height: 600}
+	opts := application.WebviewWindowOptions{Title: "Console", URL: page, Width: 900, Height: 600}
 	last, placed := loadWindow(windowFile)
 	if placed {
 		opts.InitialPosition = application.WindowXY

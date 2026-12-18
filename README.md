@@ -63,7 +63,9 @@ On Windows the console runs in WSL, and `console.exe`, the launcher built
 for Windows, opens its window there: it runs no shells itself, and opens no
 console window. Its window is its own, a WebView2 (Edge's engine, part of
 Windows 11 and most of Windows 10), with no browser around it, so keys
-such as Ctrl+W, Ctrl+N and F5 are all the console's; without WebView2, it
+such as Ctrl+W, Ctrl+N and F5 are all the console's, and the page in it
+is the client built into `console.exe`, which connects to the server: it
+matches the window, whatever the server's version. Without WebView2, it
 opens an Edge or Chrome app window as other platforms do. Build it, and the Linux console beside it, into a folder on
 the Windows side:
 

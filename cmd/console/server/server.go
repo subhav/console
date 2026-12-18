@@ -308,6 +308,12 @@ func byeHandler(token string) http.Handler {
 	})
 }
 
+// windowOrigins are the pages, besides the server's own, that may connect:
+// the page of console.exe's window (launch.nativeWindow), the client built
+// into it, which Wails serves from this origin in-process. The origin
+// check only keeps other web pages out; the token is what admits a page.
+var windowOrigins = []string{"wails.localhost"}
+
 func sessionHandler(token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := r.URL.Query().Get("token")
@@ -315,7 +321,7 @@ func sessionHandler(token string) http.Handler {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
 		}
-		conn, err := websocket.Accept(w, r, nil) // nil options: same-origin only
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: windowOrigins})
 		if err != nil {
 			log.Println(err)
 			return

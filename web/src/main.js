@@ -62,6 +62,20 @@ function keepWindowPlace(report) {
  */
 const host = /** @type {any} */ (window).chrome?.webview;
 
+// A web link opens in the user's browser, not in another window of the
+// launcher's (which WebView2 would open for target=_blank).
+if (host) {
+    /** @param {MouseEvent} e */
+    const openLink = (e) => {
+        const a = /** @type {Element} */ (e.target).closest?.("a.link.web");
+        if (!(a instanceof HTMLAnchorElement) || (e.button !== 0 && e.button !== 1)) return;
+        e.preventDefault();
+        host.postMessage(`open:${a.href}`);
+    };
+    addEventListener("click", openLink, true);
+    addEventListener("auxclick", openLink, true);
+}
+
 /** @param {string} title */
 function setTitle(title) {
     document.title = title;

@@ -6,18 +6,39 @@
  */
 
 /**
- * Reads the per-launch token. The server prints a URL like
- * http://localhost:14501/#token=..., and we move the token out of the
- * address bar into sessionStorage so it isn't left in history or bookmarks.
- * @returns {string}
+ * Reads the per-launch token, and where the server is if not here. The
+ * server prints a URL like http://localhost:14501/#token=..., and we move
+ * the token out of the address bar into sessionStorage so it isn't left in
+ * history or bookmarks. A page served by something else (console.exe's
+ * window serves its own) is told where the server is too: #server=host:port.
+ * @returns {{token: string, server: URL}}
  */
-function takeToken() {
-    const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
-    if (fromHash) {
-        sessionStorage.setItem("token", fromHash);
+function launch() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const token = params.get("token");
+    if (token) {
+        sessionStorage.setItem("token", token);
+        const server = params.get("server");
+        if (server) sessionStorage.setItem("server", server);
+        else sessionStorage.removeItem("server");
         history.replaceState(null, "", location.pathname + location.search);
     }
-    return sessionStorage.getItem("token") ?? "";
+    const server = sessionStorage.getItem("server");
+    return {
+        token: sessionStorage.getItem("token") ?? "",
+        server: new URL(server ? `http://${server}/` : location.href),
+    };
+}
+
+/**
+ * The server's URL for path, with the token.
+ * @param {string} path
+ */
+function serverURL(path) {
+    const {token, server} = launch();
+    const url = new URL(path, server);
+    url.searchParams.set("token", token);
+    return url;
 }
 
 /**
@@ -48,7 +69,7 @@ export class Connection extends EventTarget {
         // what browsers reliably send as a page goes.
         addEventListener("pagehide", () => {
             this.#keep = false;
-            navigator.sendBeacon(`/bye?token=${encodeURIComponent(takeToken())}`);
+            navigator.sendBeacon(serverURL("/bye"));
         });
         // Back from the back/forward cache.
         addEventListener("pageshow", (e) => {
@@ -73,9 +94,8 @@ export class Connection extends EventTarget {
 
     connect() {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
-        const url = new URL("/ws", location.href);
-        url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        url.searchParams.set("token", takeToken());
+        const url = serverURL("/ws");
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
         const ws = new WebSocket(url);
         this.#ws = ws;

@@ -64,15 +64,27 @@ after(() => browser?.close());
 /**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
- * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}}} [opts]
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string}} [opts]
+ *     origin: serve the client from there, as console.exe's window does
+ *     (from http://wails.localhost), not from the server
  */
-export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}} = {}) {
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin} = {}) {
     if (!playwright) throw new Error(String(skip));
     if (!browser) {
-        browser = await playwright.chromium.launch();
+        // As console.exe's window does, whose page, from its own origin,
+        // connects to a server on 127.0.0.1 (see launch.nativeWindow).
+        browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks"]});
     }
     const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
     if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
+    if (origin) {
+        await context.route(`${origin}/**`, (route) => {
+            const path = new URL(route.request().url()).pathname;
+            route.fulfill({path: join(root, "web", path === "/" ? "index.html" : path)});
+        });
+        const server = new URL(url);
+        url = `${origin}/#${new URLSearchParams({server: server.host, token: new URLSearchParams(server.hash.slice(1)).get("token") ?? ""})}`;
+    }
     const page = await context.newPage();
     /** @type {string[]} */
     const errors = [];

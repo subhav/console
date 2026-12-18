@@ -140,13 +140,12 @@ func Run(c Config) int {
 			}
 		}
 	}()
-	page := fmt.Sprintf("http://%s/#token=%s", where, hs.Token)
-	if nativeWindow(page, c.WindowFile, done) {
+	if nativeWindow(where, hs.Token, c.WindowFile, done) {
 		// The window has gone, so the server goes too.
 		log.Print("the window has closed: stopping the server")
 		stdin.Close()
 	} else {
-		url := page + "&app"
+		url := fmt.Sprintf("http://%s/#token=%s&app", where, hs.Token)
 		if b, ok := loadWindow(c.WindowFile); ok {
 			url += "&window=" + b.String()
 		}
