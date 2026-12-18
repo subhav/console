@@ -1,18 +1,50 @@
 package shell
 
 import (
+	"context"
 	_ "embed"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Fish reads keys from the terminal in its own line editor. A request goes
 // on fd 4, and requestKey, typed after it, has fish read and run it: see
 // server.fish.
 
+// Fish 4 serves requests in a loop, in place of its line editor: see
+// server4.fish. Fish 3 hasn't what that needs, so its line editor reads a
+// request, after requestKey is typed: see server.fish.
+
 //go:embed server.fish
 var fishScript string
+
+//go:embed server4.fish
+var fishLoopScript string
+
+// fishMajor is the major version of fish at path, or 0 if it can't say.
+func fishMajor(path string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "--version").Output()
+	if err != nil {
+		return 0
+	}
+	m := fishVersion.FindSubmatch(out)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(string(m[1]))
+	return n
+}
+
+var fishVersion = regexp.MustCompile(`version (\d+)\.`)
 
 // A config that runs fish again, as one that has bash load ~/.profile and
 // then execs fish does, leaves server.fish behind: the new fish has none of
@@ -24,26 +56,27 @@ var fishScript string
 const fishHook = `# Raggedy Console: loads its command server in a fish started again without
 # it, as by a config that has bash load ~/.profile and execs fish.
 if set -q RAGGEDY_NONCE; and status is-interactive
-    function __rc_late --on-event fish_prompt
+    function __rc_late -S --on-event fish_prompt
         functions -e __rc_late
-        functions -q __rc_request; and return
+        functions -q __rc_send; and return
         set -g __rc_late
         source %s
     end
 end
 `
 
-// fishFiles writes server.fish and the hook for it into dir, for fishEnv.
-func fishFiles(dir string) error {
+// fishFiles writes script, the server, and the hook for it into dir, for
+// fishEnv.
+func fishFiles(dir, script string) error {
 	confd := filepath.Join(dir, "fish", "vendor_conf.d")
 	if err := os.MkdirAll(confd, 0o700); err != nil {
 		return err
 	}
-	script := filepath.Join(dir, "server.fish")
-	if err := os.WriteFile(script, []byte(fishScript), 0o600); err != nil {
+	path := filepath.Join(dir, "server.fish")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
 		return err
 	}
-	hook := strings.Replace(fishHook, "%s", fishQuote(script), 1)
+	hook := strings.Replace(fishHook, "%s", fishQuote(path), 1)
 	return os.WriteFile(filepath.Join(confd, "raggedy-console.fish"), []byte(hook), 0o600)
 }
 
@@ -72,6 +105,22 @@ func fishQuote(s string) string {
 	return "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(s) + "'"
 }
 
+// externalModes undoes what fish 4's line editor does to the terminal's
+// modes, as fish does for the commands it runs (term_fix_shell_modes and
+// term_fix_external_modes): for those commands start with when server4.fish
+// loads late, with the line editor's modes in place.
+func externalModes(tio *unix.Termios) *unix.Termios {
+	if tio == nil {
+		return nil
+	}
+	t := *tio
+	t.Lflag = (t.Lflag | unix.ECHO | unix.ICANON | unix.IEXTEN) &^ unix.FLUSHO
+	t.Iflag = (t.Iflag | unix.ICRNL) &^ unix.INLCR
+	t.Cc[unix.VSUSP] = 'Z' & 0x1f
+	t.Cc[unix.VQUIT] = '\\' & 0x1f
+	return &t
+}
+
 // requestKey is bound to the function that reads requests. It's one of
 // Unicode's private use characters, which fish reads as a key, as typed,
 // without any escape sequence of a terminal.
@@ -86,6 +135,9 @@ func (s *Session) fishRequest(fields ...string) error {
 	}
 	if _, err := s.req.WriteString(b.String()); err != nil {
 		return err
+	}
+	if s.fishLoop {
+		return nil
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()

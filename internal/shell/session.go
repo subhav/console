@@ -119,14 +119,17 @@ var ErrBusy = errors.New("a command is already running")
 
 // Session is one shell process and its pty.
 type Session struct {
-	cmd    *exec.Cmd
-	fish   bool // the shell is fish, not bash
-	ptmx   *os.File
-	ptyFd  int // ptmx's descriptor, read once so polling never races Close
-	req    *os.File
-	errR   *os.File
-	respR  *os.File
-	events chan Event
+	cmd  *exec.Cmd
+	fish bool // the shell is fish, not bash
+	// Fish serves requests in a loop (fish 4, server4.fish), not in its
+	// line editor (server.fish).
+	fishLoop bool
+	ptmx     *os.File
+	ptyFd    int // ptmx's descriptor, read once so polling never races Close
+	req      *os.File
+	errR     *os.File
+	respR    *os.File
+	events   chan Event
 
 	mu      sync.Mutex
 	running int              // ID of the running command, 0 if idle
@@ -135,6 +138,7 @@ type Session struct {
 	closed  bool
 	halting int // ID of the command Stop is ending, 0 if none
 	// History was asked for while a command ran, to answer once it's done.
+	runAt        time.Time // when the running command was sent to fish
 	historyLater bool
 	ready        bool         // the shell has said it's ready
 	early        []byte       // the end of its terminal output until then
@@ -239,8 +243,13 @@ func Start(opts Options) (*Session, error) {
 	}
 	inputrc := filepath.Join(tmp, "inputrc")
 	err = os.WriteFile(inputrc, []byte(readline.Inputrc(opts.Env)), 0o600)
+	fishLoop := fish && fishMajor(opts.Shell) >= 4
+	fishServer := fishScript
+	if fishLoop {
+		fishServer = fishLoopScript
+	}
 	if err == nil && fish {
-		err = fishFiles(tmp)
+		err = fishFiles(tmp, fishServer)
 	}
 	if err != nil {
 		os.RemoveAll(tmp)
@@ -282,14 +291,14 @@ func Start(opts Options) (*Session, error) {
 	var cmd *exec.Cmd
 	script := bashScript
 	if fish {
-		// Fish reads keys from the terminal in its own line editor, which
-		// runs the requests on fd 4 (see server.fish). Commands' stderr is
-		// fish's: the pipe. Fd 3 is for responses. The script is the
-		// init command itself, run after the user's config files: read
-		// from a descriptor, as bash's is, it was found empty when the
-		// server ran in a console session on some systems.
+		// Fish 4 serves the requests on fd 4 in a loop (server4.fish);
+		// fish 3's line editor reads them, as keys are typed (server.fish).
+		// Commands' stderr is fish's: the pipe. Fd 3 is for responses. The
+		// script is the init command itself, run after the user's config
+		// files: read from a descriptor, as bash's is, it was found empty
+		// when the server ran in a console session on some systems.
 		script = ""
-		cmd = exec.Command(opts.Shell, "--login", "--init-command", fishScript)
+		cmd = exec.Command(opts.Shell, "--login", "--init-command", fishServer)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, errW
 		cmd.ExtraFiles = []*os.File{respW, reqR}
 	} else {
@@ -332,22 +341,23 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	s := &Session{
-		cmd:     cmd,
-		fish:    fish,
-		ptmx:    ptmx,
-		ptyFd:   int(ptmx.Fd()),
-		req:     reqW,
-		errR:    errR,
-		respR:   respR,
-		events:  make(chan Event, 64),
-		pending: make(map[int]*pending),
-		words:   make(map[int]word),
-		tmp:     tmp,
-		pagerOn: opts.Pager != "",
-		pagers:  make(map[int]*pager.Stream),
-		rows:    int(opts.Rows),
-		stop:    make(chan struct{}),
-		wake:    make(chan struct{}, 1),
+		cmd:      cmd,
+		fish:     fish,
+		fishLoop: fishLoop,
+		ptmx:     ptmx,
+		ptyFd:    int(ptmx.Fd()),
+		req:      reqW,
+		errR:     errR,
+		respR:    respR,
+		events:   make(chan Event, 64),
+		pending:  make(map[int]*pending),
+		words:    make(map[int]word),
+		tmp:      tmp,
+		pagerOn:  opts.Pager != "",
+		pagers:   make(map[int]*pager.Stream),
+		rows:     int(opts.Rows),
+		stop:     make(chan struct{}),
+		wake:     make(chan struct{}, 1),
 	}
 
 	s.readers.Add(3)
@@ -410,6 +420,7 @@ func (s *Session) Run(id int, command string) error {
 	var err error
 	if s.fish {
 		err = s.fishRequest("run", strconv.Itoa(id), command)
+		s.runAt = time.Now()
 	} else {
 		err = s.bashRun(id, command)
 	}
@@ -1048,8 +1059,13 @@ func (s *Session) readControl(r io.Reader) {
 			s.ready, s.early = true, nil
 			s.mu.Unlock()
 			s.emit(Event{Kind: Ready, Dir: dir})
-		case "modes": // fish, as server.fish loads: answered once saved
+		case "modes", "latemodes": // fish, as its server loads: answered once saved
 			s.saveModes()
+			if kind == "latemodes" {
+				s.mu.Lock()
+				s.modes = externalModes(s.modes)
+				s.mu.Unlock()
+			}
 			s.mu.Lock()
 			s.req.Write([]byte{0})
 			s.mu.Unlock()
@@ -1058,6 +1074,11 @@ func (s *Session) readControl(r io.Reader) {
 			if !s.closed {
 				s.fishRequest("reset")
 			}
+			s.mu.Unlock()
+		case "elapsed": // fish 4, as a command finishes
+			s.mu.Lock()
+			ms := time.Since(s.runAt).Milliseconds()
+			s.req.WriteString(strconv.FormatInt(ms, 10) + "\x00")
 			s.mu.Unlock()
 		case "restore": // fish, in the hidden command reset asks for
 			s.resetModes()
@@ -1073,9 +1094,10 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			id, _ := strconv.Atoi(idStr)
 			code, _ := strconv.Atoi(codeStr)
-			if !s.fish {
-				// Bash doesn't read the terminal, so it's ours to reset
-				// between commands. Fish asks for it (see "reset").
+			if !s.fish || s.fishLoop {
+				// Bash, and fish 4 serving in a loop, don't read the
+				// terminal, so it's ours to reset between commands. Fish
+				// 3's line editor asks for it (see "reset").
 				s.resetModes()
 			}
 			s.signal(id, &pending{code: code, dir: dir})

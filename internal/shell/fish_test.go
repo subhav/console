@@ -380,3 +380,90 @@ func TestFishSuggestionsDontQueue(t *testing.T) {
 		t.Errorf("after: %q", h.out[2])
 	}
 }
+
+// fishLoop skips a test of what only fish 4's request loop does
+// (server4.fish).
+func fishLoop(t *testing.T) {
+	t.Helper()
+	fish := os.Getenv("FISH")
+	if fish == "" {
+		fish = "fish"
+	}
+	if fishMajor(fish) < 4 {
+		t.Skip("fish 3's line editor runs the commands")
+	}
+}
+
+// What a command leaves for the next, as at a prompt.
+func TestFishCarriesOver(t *testing.T) {
+	fishLoop(t)
+	h := startFish(t)
+	for i, c := range []struct{ cmd, want string }{
+		{"false | true", ""},
+		{"echo $pipestatus $status", "1 0 0\r\n"},
+		{"false", ""},
+		{"echo $status", "1\r\n"},
+		{"set foo 1; set -g bar 2; function hi; echo hi; end; cd /", ""},
+		{"echo $foo $bar (hi) $PWD", "1 2 hi /\r\n"},
+		{"sleep 0.3", ""},
+		{"test $CMD_DURATION -ge 250; and echo long", "long\r\n"},
+		{"echo $argv", "\r\n"},
+	} {
+		if h.run(i+1, c.cmd); h.text(i+1) != c.want {
+			t.Errorf("%q: %q, want %q", c.cmd, h.text(i+1), c.want)
+		}
+	}
+	// Go's pipes aren't the command's.
+	if h.run(20, "command ls /proc/self/fd/"); h.text(20) != "0  1  2  3\r\n" {
+		t.Errorf("descriptors: %q", h.text(20))
+	}
+}
+
+// fish_preexec and fish_postexec fire once for each command, with it, and
+// commands go into history, unless they start with a space.
+func TestFishEventsAndHistory(t *testing.T) {
+	fishLoop(t)
+	home := t.TempDir()
+	os.MkdirAll(home+"/.config/fish", 0o755)
+	os.WriteFile(home+"/.config/fish/config.fish", []byte(`
+function pre --on-event fish_preexec; echo "pre $argv" >> ~/log; end
+function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
+`), 0o644)
+	h := startFishIn(t, home)
+	h.run(1, "echo one")
+	h.run(2, " echo hidden")
+	h.run(3, "false")
+	h.run(4, "echo (")
+	log, _ := os.ReadFile(home + "/log")
+	if want := "pre echo one\npost echo one 0\npre  echo hidden\npost  echo hidden 0\npre false\npost false 1\n"; string(log) != want {
+		t.Errorf("events:\n%s\nwant:\n%s", log, want)
+	}
+	h.s.History()
+	e := h.until(func(e Event) bool { return e.Kind == History })
+	if want := []string{"echo one", "false"}; !slices.Equal(e.Entries, want) {
+		t.Errorf("history %q, want %q", e.Entries, want)
+	}
+}
+
+// Ctrl-C while fish itself runs something cancels fish's request loop too,
+// which serves again from the line editor's prompt (see server4.fish), as
+// many times as it takes.
+func TestFishInterruptInFish(t *testing.T) {
+	fishLoop(t)
+	h := startFish(t)
+	for i, cmd := range []string{"while true; end", "function f; sleep 5; end; f; echo after", "while true; end"} {
+		id := 2*i + 1
+		if err := h.s.Run(id, cmd); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(300 * time.Millisecond)
+		h.s.Interrupt(id)
+		e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+		if e.Code == 0 || strings.Contains(h.text(id), "after") {
+			t.Errorf("%q: %+v %q", cmd, e, h.out[id])
+		}
+		if h.run(id+1, "echo alive"); h.text(id+1) != "alive\r\n" {
+			t.Errorf("after %q: %q", cmd, h.out[id+1])
+		}
+	}
+}
