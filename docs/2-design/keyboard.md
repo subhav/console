@@ -154,6 +154,7 @@ Keys
 | Reload, which starts a new shell | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
 | Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-N`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-N`, `Cmd-Q` |
+| Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
 <!-- /keymap -->
 

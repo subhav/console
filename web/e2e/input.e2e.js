@@ -92,6 +92,26 @@ test("input to running commands", {skip}, async (t) => {
             els.map((el) => [el.classList.contains("interactive"), /** @type {HTMLElement} */ (el.querySelector(".body")).innerText.trim()]));
         assert.deepEqual(cells, [[false, "one\ntwo"], [true, "Continue? [Y/n] y"], [false, "after"]]);
 
+        // Windows' window keys are left to it, at the prompt and to a
+        // program reading keys: WebView2 would let the page keep them.
+        const leftAlone = (key) => c.page.evaluate(async (key) => {
+            let prevented = null;
+            const see = (e) => (prevented = e.defaultPrevented);
+            addEventListener("keydown", see);
+            const [mods, k] = [key.split("+").slice(0, -1), key.split("+").at(-1)];
+            const ev = new KeyboardEvent("keydown", {key: k, altKey: mods.includes("Alt"), bubbles: true, cancelable: true});
+            document.activeElement?.dispatchEvent(ev);
+            removeEventListener("keydown", see);
+            return prevented === false;
+        }, key);
+        assert.ok(await leftAlone("Alt+F4"), "Alt-F4 at the prompt");
+        await c.run("IFS= read -rsn1 k", {wait: false});
+        await rawFocused();
+        assert.ok(await leftAlone("Alt+F4"), "Alt-F4 in a program reading keys");
+        assert.ok(await leftAlone("Alt+ "), "Alt-Space in a program reading keys");
+        await c.page.keyboard.type("x");
+        await c.idle();
+
         // Ctrl keys are the program's, as a terminal sends them; Ctrl-Shift
         // ones the app's.
         await c.run(String.raw`IFS= read -rsn1 a; IFS= read -rsn6 b; IFS= read -rsn1 d; printf '%q %q %q\n' "$a" "$b" "$d"`, {wait: false});

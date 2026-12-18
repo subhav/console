@@ -593,16 +593,20 @@ function isRawInput(target) {
 }
 
 /**
- * Whether a key in the raw input goes to the program, not the app: every
- * key but Cmd on a Mac and Ctrl-Shift, as in a terminal emulator, so Ctrl-C
- * is ^C and Ctrl-V is ^V; and but Ctrl-\\, which stops the program. A
- * program reading keys often has the terminal's signals off, so that ^C
- * and ^\\ reach it as characters: Ctrl-\\ is what's sure to end it.
+ * Whether a key in the raw input goes to the program, not the app. Every
+ * key does, as in a terminal emulator, so Ctrl-C is ^C and Ctrl-V is ^V;
+ * but Cmd on a Mac and Ctrl-Shift, which are the app's; Windows' window
+ * keys; and Ctrl-\, which stops the program. A program reading keys often
+ * has the terminal's signals off, so that ^C and ^\ reach it as
+ * characters: Ctrl-\ is what's sure to end it.
  * @param {KeyboardEvent} e
  */
 function forProgram(e) {
-    return !(e.metaKey || e.ctrlKey && (e.shiftKey || e.key === "\\"));
+    return !(e.metaKey || e.ctrlKey && (e.shiftKey || e.key === "\\") || WINDOW_KEYS.some((k) => matches(e, k)));
 }
+
+/** Windows' own keys for a window, which no program gets: see keymap.js. */
+const WINDOW_KEYS = MAC ? [] : ["Alt-F4", "Alt-Space"];
 
 /**
  * How a finished command ended, as a class: "failed" for a nonzero exit,
