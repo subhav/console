@@ -466,3 +466,48 @@ func TestFishInterruptInFish(t *testing.T) {
 		}
 	}
 }
+
+// A command run while fish works out a completion or suggestion doesn't
+// wait for it: fish drops it, answering nothing.
+func TestFishRunInterruptsCompletion(t *testing.T) {
+	h := startFish(t)
+	h.run(1, `function __slow; while true; end; end
+complete -c spin -f -a '(__slow)'
+complete -c nap -f -a '(sleep 30; echo late)'`)
+	for i, line := range []string{"spin ", "nap "} {
+		id := 10 * (i + 1)
+		if err := h.s.Complete(id, 0, line); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.s.Suggest(id+1, line); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond)
+		start := time.Now()
+		if e := h.run(id+2, "echo ran"); e.Code != 0 || h.text(id+2) != "ran\r\n" {
+			t.Errorf("%q: %+v %q", line, e, h.out[id+2])
+		}
+		if d := time.Since(start); d > time.Second {
+			t.Errorf("%q: waited %v", line, d)
+		}
+		answers := 0
+		for _, e := range h.log {
+			if e.Kind == Completions && e.ID == id || e.Kind == Suggestion && e.ID == id+1 {
+				answers++
+				if len(e.Items) != 0 || e.Data != "" {
+					t.Errorf("%q: answered %+v", line, e)
+				}
+			}
+		}
+		if answers != 2 {
+			t.Errorf("%q: %d answers", line, answers)
+		}
+	}
+	// Completion still works.
+	if err := h.s.Complete(30, 0, "string spl"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 30 }); len(e.Items) == 0 {
+		t.Errorf("after: %+v", e)
+	}
+}

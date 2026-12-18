@@ -41,12 +41,14 @@
 #   history NUL
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
+#   resume NUL     after interrupted (see __rc_serve)
 #
 # Responses:
 #   ready NUL <pwd> NUL
 #   modes NUL      Go saves the terminal's modes, then answers NUL on fd 4
 #   latemodes NUL  the same, from the line editor's modes (see the end)
 #   key NUL        Go types the key that serves (fish 3)
+#   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
 #   elapsed NUL    Go answers the milliseconds since the run request, NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
@@ -143,6 +145,13 @@ function __rc_answer
 end
 
 function __rc_serve -S
+    # Go interrupts what fish works out for it (a completion, say) as a
+    # command is run: it sends the command once it knows. Completions and
+    # suggestions asked for until then Go has answered.
+    if set -q __rc_ready
+        __rc_send interrupted
+        set -g __rc_skipping
+    end
     # Cancelled while it ran (see above).
     if set -q __rc_id
         set -g __rc_status 130
@@ -167,6 +176,14 @@ function __rc_serve -S
                     read -z -g __rc_text
             end
         end </dev/fd/4
+        if set -q __rc_skipping
+            switch $__rc_kind
+                case complete suggest
+                    continue
+                case resume run
+                    set -e __rc_skipping
+            end
+        end
         switch $__rc_kind
             case run
                 __rc_run
