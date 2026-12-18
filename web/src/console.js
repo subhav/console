@@ -306,7 +306,7 @@ export class ConsoleElement extends LitElement {
      */
     rawKey = (e) => {
         if (e.isComposing || !forProgram(e)) return;
-        const data = encodeKey(e, {appCursor: this.session.running?.output.appCursor});
+        const data = encodeKey(e, {appCursor: this.session.running?.output.appCursor, mac: MAC});
         if (data === null) return;
         e.preventDefault();
         this.session.input(data);

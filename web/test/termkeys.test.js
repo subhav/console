@@ -31,6 +31,10 @@ test("keys as a terminal sends them", () => {
     assert.equal(enc(" ", {ctrl: true}), "\x00");
     assert.equal(enc("[", {ctrl: true}), "\x1b");
     assert.equal(enc("b", {alt: true}), "\x1bb");
+    const mac = (key, m = {}) => encodeKey({key, ctrlKey: !!m.ctrl, altKey: !!m.alt, shiftKey: !!m.shift, metaKey: false}, {mac: true});
+    assert.equal(mac("ƒ", {alt: true}), null, "Option types ƒ on a Mac");
+    assert.equal(mac("ArrowLeft", {alt: true}), "\x1b[1;3D", "but Option-Left is still a key");
+    assert.equal(mac("Backspace", {alt: true}), "\x1b\x7f");
     assert.equal(enc("x", {ctrl: true, alt: true}), "\x1b\x18");
     assert.equal(enc("c", {meta: true}), null, "Cmd is the app's");
     assert.equal(enc("@", {ctrl: true, alt: true}), null, "AltGr types text");

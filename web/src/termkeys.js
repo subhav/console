@@ -30,9 +30,11 @@ const CTRL_PUNCT = {" ": "\x00", "@": "\x00", "2": "\x00", "[": "\x1b", "\\": "\
  * What a key sends, or null if it's text (sent by the input event) or
  * sends nothing.
  * @param {KeyLike} e
- * @param {{appCursor?: boolean}} [modes] the terminal's modes the program
- *     set: appCursor, application cursor keys (DECCKM), in which arrows,
- *     Home and End send SS3 rather than CSI
+ * @param {{appCursor?: boolean, mac?: boolean}} [modes] the terminal's modes
+ *     the program set: appCursor, application cursor keys (DECCKM), in which
+ *     arrows, Home and End send SS3 rather than CSI; and mac, where Option
+ *     with a character types it (Option-F is ƒ), as in Terminal.app, rather
+ *     than sending ESC first
  * @returns {string | null}
  */
 export function encodeKey(e, modes = {}) {
@@ -64,6 +66,6 @@ export function encodeKey(e, modes = {}) {
     }
     // Alt with a character: ESC first, as xterm's metaSendsEscape. (Without
     // Ctrl: AltGr, which some layouts type characters with, is Ctrl+Alt.)
-    if (e.altKey) return `\x1b${k}`;
+    if (e.altKey && !modes.mac) return `\x1b${k}`;
     return null;
 }

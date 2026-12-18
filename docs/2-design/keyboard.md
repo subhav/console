@@ -52,7 +52,9 @@ Rules
    reading keys often do. Every other Ctrl key is the program's, as a
    terminal sends it: Ctrl-C is ^C (which interrupts, as in a terminal),
    Ctrl-V is ^V (vim's block selection), and Ctrl-J, Ctrl-K and Ctrl-L
-   move fzf and clear REPLs.
+   move fzf and clear REPLs. Alt keys are the program's too, as Meta: ESC
+   first. On a Mac, Option with a character types it instead (Option-F
+   is ƒ), as Terminal.app does unless told to use Option as Meta.
 
 A new key goes in `keymap.js` and must follow these; `npm run keymap`
 updates the tables here, and `npm test` fails until it's run.
