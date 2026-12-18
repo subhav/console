@@ -2,7 +2,7 @@
 // and working directory, and opens the console in headless Chromium.
 // Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
 import {spawn, execFileSync} from "node:child_process";
-import {mkdtempSync, mkdirSync} from "node:fs";
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -32,7 +32,7 @@ function build() {
 }
 
 /**
- * Starts a server, closed after the test file.
+ * Starts a server, or with args, a launcher; closed after the test file.
  * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
  *     replace the default listening address
  */
@@ -55,6 +55,23 @@ export async function startServer({env = {}, args = ["-addr", "127.0.0.1:0"]} = 
         proc.on("exit", (code) => reject(new Error(`server exited ${code}: ${log}`)));
     });
     return {url, home, dir, proc};
+}
+
+/**
+ * Starts a launcher (-app), whose browser only says how it was asked to
+ * open a window; closed after the test file.
+ * @param {{config?: string}} [opts] config: the config directory, where
+ *     the window's place is kept
+ */
+export async function startApp({config = mkdtempSync(join(tmpdir(), "console-e2e-config-"))} = {}) {
+    const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
+    const asked = join(bin, "asked");
+    writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
+    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config};
+    const {proc} = await startServer({env, args: ["-app"]});
+    for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
+    const args = readFileSync(asked, "utf8").trim().split("\n");
+    return {args, url: args[0].replace(/^--app=/, ""), config, proc};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);

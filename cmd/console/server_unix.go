@@ -3,12 +3,8 @@
 package main
 
 import (
-	"io/fs"
-	"os"
-
 	"github.com/raggedy/console/cmd/console/server"
 	"github.com/raggedy/console/internal/pager"
-	"github.com/raggedy/console/web"
 )
 
 // pagerMain runs the pager, if this program was run as one.
@@ -20,13 +16,9 @@ func pagerMain() (int, bool) {
 }
 
 func runServer() {
-	var client fs.FS = web.FS
-	if *webDir != "" {
-		client = os.DirFS(*webDir)
+	c := server.Config{Addr: *addr, Client: client(), Dir: *startDir, Shell: *shellCmd}
+	if *stdio {
+		server.Stdio(c)
 	}
-	where := *addr
-	if *serve && !flagSet("addr") {
-		where = "127.0.0.1:0"
-	}
-	server.Run(server.Config{Addr: where, Client: client, Dir: *startDir, Shell: *shellCmd, Launched: *serve})
+	server.Run(c)
 }

@@ -1,4 +1,5 @@
-// Messages exchanged over the session WebSocket, as JSON.
+// Messages exchanged in a session, as JSON: over a WebSocket, or relayed by
+// a launcher from a session over stdio (console -stdio).
 //
 // Plain TypeScript is fine in .d.ts files: they're only read by the type
 // checker, never served. Keep this in sync with cmd/console/server/protocol.go.
@@ -77,16 +78,15 @@ export type Request =
    * found in output has, in an editor at that line if there's one that can
    * go to a line. Answered only by an "error" if it can't be.
    */
-  | {type: "open"; uri: string}
-  /**
-   * An app window (-app) moved or resized: where it is, in CSS pixels, so
-   * the next one opens there. Ignored outside app mode.
-   */
-  | {type: "window"; window: {x: number; y: number; width: number; height: number}};
+  | {type: "open"; uri: string};
 
 /** Server → client */
 export type Update =
-  | {type: "hello"; shell: string; dir: string}
+  /**
+   * The shell is ready. version is the protocol's, which changes when a
+   * client and server of different versions wouldn't understand each other.
+   */
+  | {type: "hello"; version: number; shell: string; dir: string}
   /** id 0 is output from the shell outside any command, e.g. startup files. */
   | {type: "output"; id: number; stream: Stream; data: string}
   | {type: "exit"; id: number; code: number; dir: string}

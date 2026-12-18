@@ -1,31 +1,21 @@
-// App mode (-app): the server opens its own window, and lives only as long
-// as a window is open.
+// App mode (-app): the launcher opens a window, relays a session to it, and
+// lives only as long as a window is open.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync} from "node:fs";
-import {tmpdir} from "node:os";
+import {readFileSync, existsSync} from "node:fs";
 import {join} from "node:path";
-import {startServer, open, skip} from "./harness.js";
+import {startApp, open, skip} from "./harness.js";
 
 test("app mode", {skip}, async (t) => {
-    // A browser that only says how it was asked to open.
-    const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
-    const asked = join(bin, "asked");
-    writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
-    const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
-    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config};
-    const {proc} = await startServer({env, args: ["-app"]});
+    const {args, url, config, proc} = await startApp();
     const exited = new Promise((resolve) => proc.on("exit", (code) => resolve(code)));
 
     await t.test("opens a Chromium browser in app mode", async () => {
-        for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
-        const args = readFileSync(asked, "utf8").trim().split("\n");
         assert.equal(args.length, 1);
         assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#token=\w+&app$/);
     });
 
     await t.test("survives a reload, and exits once its window closes", async () => {
-        const url = readFileSync(asked, "utf8").trim().slice("--app=".length);
         const c = await open(url);
         await c.run("echo hi");
         // A resize is kept, for the next window.
@@ -50,7 +40,7 @@ test("app mode", {skip}, async (t) => {
         await c.page.waitForSelector(".cell.current .cm-content");
 
         // A connection lost without a goodbye, as when the computer sleeps:
-        // the server waits, and the window reconnects, to a new shell.
+        // the launcher waits, and the window reconnects, to a new shell.
         await c.run("cd /");
         await c.page.evaluate(() => window.sockets.at(-1).close());
         await c.page.waitForFunction(() => document.querySelector("rag-status")?.textContent.includes("Reconnected"));
@@ -65,9 +55,7 @@ test("app mode", {skip}, async (t) => {
     });
 
     await t.test("the next window opens where the last one was", async () => {
-        rmSync(asked);
-        await startServer({env, args: ["-app"]});
-        for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
-        assert.match(readFileSync(asked, "utf8"), /&app&window=-?\d+,-?\d+,640,420\n/);
+        const next = await startApp({config});
+        assert.match(next.url, /&app&window=-?\d+,-?\d+,640,420$/);
     });
 });

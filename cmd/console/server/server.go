@@ -1,13 +1,13 @@
-// Package server runs shells for the console's web client: it serves the
-// client, and a session over a WebSocket for each window, which runs a
-// shell (see internal/shell) for as long as the window is connected.
+// Package server runs shells for the console's web client: a session for
+// each connection, which runs a shell (see internal/shell) for as long as
+// the connection lasts. It serves the client, and a session over a
+// WebSocket for each page (Run); or one session over its stdin and stdout
+// (Stdio), for a launcher to relay to its window (see package launch).
 package server
 
 import (
+	"bufio"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,115 +29,77 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/raggedy/console/cmd/console/launch"
+	"github.com/raggedy/console/internal/loopback"
 	"github.com/raggedy/console/internal/shell"
-)
-
-// How long a launcher's server (-serve) waits for its window to connect;
-// after the last window closes, for another (a reload) before it exits; and
-// after it loses the last without a goodbye, as the computer sleeps, for it
-// to reconnect.
-const (
-	appFirstWindow = time.Minute
-	appLastWindow  = 3 * time.Second
-	appLostWindow  = 12 * time.Hour
 )
 
 // Config says what to serve, where, and how.
 type Config struct {
-	// Addr is where to listen: host:port, or unix:/path for a socket.
+	// Addr is where to listen, host:port: for Run.
 	Addr string
-	// Client is the web client's files.
+	// Client is the web client's files: for Run.
 	Client fs.FS
 	// Dir is where shells start.
 	Dir string
 	// Shell is the shell to run: bash or fish, or a path to one; "" for
 	// the user's, if it's fish, or else bash.
 	Shell string
-	// Launched is for a launcher's server (console -serve): it says how to
-	// reach it on stdout, and exits when no window is open or stdin closes.
-	Launched bool
 }
 
-// config is the server's, set once by Run.
+// config is the server's, set once by Run or Stdio.
 var config Config
 
-// Run serves until the server exits, which it does from here.
-func Run(c Config) {
+func setup(c Config) {
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}
 	config = c
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	handleSignals()
-	client := c.Client
+}
 
-	token := newToken()
+// Run serves the client, and a session for each of its pages, until the
+// server exits, which it does from here.
+func Run(c Config) {
+	setup(c)
+	token := loopback.NewToken()
 	mux := http.NewServeMux()
-	mux.Handle("/", noCache(http.FileServerFS(client)))
-	mux.Handle("/ws", requireLocalHost(sessionHandler(token)))
-	mux.Handle("POST /bye", requireLocalHost(byeHandler(token)))
-
-	ln, err := listen(c.Addr)
+	mux.Handle("/", loopback.Client(c.Client))
+	mux.Handle("/ws", loopback.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			log.Println(err)
+			return
+		}
+		defer conn.CloseNow()
+		serveSession(r.Context(), webSocket{conn})
+	})))
+	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if c.Launched {
-		// Its launcher tunnels to it, and opens the window.
-		report(launch.Handshake{Console: launch.ProtocolVersion, Addr: ln.Addr().String(), Token: token})
-		sessions.whenIdle(appFirstWindow, appLastWindow, appLostWindow, func() {
-			log.Print("no window open: exiting")
-			shutdown(0)
-		})
-		go func() {
-			io.Copy(io.Discard, os.Stdin)
-			log.Print("launcher gone: exiting")
-			shutdown(0)
-		}()
-	} else {
-		log.Printf("Open http://%s/#token=%s", ln.Addr(), token)
-	}
+	log.Printf("Open http://%s/#token=%s", ln.Addr(), token)
 	log.Print(http.Serve(ln, mux))
 	shutdown(1)
 }
 
-// listen listens on host:port, or on a Unix socket for unix:/path, which
-// only this user can connect to: a socket's permissions are the check.
-func listen(where string) (net.Listener, error) {
-	path, ok := strings.CutPrefix(where, "unix:")
-	if !ok {
-		return net.Listen("tcp", where)
-	}
-	old := syscall.Umask(0o077)
-	defer syscall.Umask(old)
-	ln, err := net.Listen("unix", path)
-	if err == nil {
-		socket = path
-	}
-	return ln, err
+// Stdio runs one session over stdin and stdout, a message per line, and
+// exits once its shell does, or once stdin closes. A launcher runs it, here
+// or on another machine (over ssh, or in WSL), to relay to its window.
+func Stdio(c Config) {
+	setup(c)
+	// Only messages go to stdout: anything else writing there would break
+	// them.
+	out := os.Stdout
+	os.Stdout = os.Stderr
+	serveSession(context.Background(), newLines(os.Stdin, out))
+	shutdown(0)
 }
-
-// socket is the Unix socket listened on, if any, to remove on the way out.
-var socket string
 
 // shutdown closes every session, so they don't outlive the server, and exits.
 func shutdown(code int) {
 	sessions.closeAll()
-	if socket != "" {
-		os.Remove(socket)
-	}
 	os.Exit(code)
-}
-
-// reportMu keeps lines to the launcher whole.
-var reportMu sync.Mutex
-
-// report tells the launcher something, as a line of JSON on stdout.
-func report(v any) {
-	data, _ := json.Marshal(v)
-	reportMu.Lock()
-	defer reportMu.Unlock()
-	os.Stdout.Write(append(data, '\n'))
 }
 
 // handleSignals makes SIGINT, SIGTERM and SIGHUP close every session
@@ -174,76 +136,18 @@ var sessions = openSessions{m: map[*shell.Session]bool{}}
 type openSessions struct {
 	mu sync.Mutex
 	m  map[*shell.Session]bool
-	// With whenIdle: what to do, and when, once no session is open.
-	idle      func()
-	idleAfter time.Duration // after a goodbye
-	idleLost  time.Duration // after a connection lost without one
-	idleTimer *time.Timer
-	byeAt     time.Time // the last goodbye
 }
-
-// A goodbye explains a connection that closes within this of it.
-const byeFresh = 10 * time.Second
 
 func (o *openSessions) add(s *shell.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.m[s] = true
-	if o.idleTimer != nil {
-		o.idleTimer.Stop()
-	}
 }
 
 func (o *openSessions) remove(s *shell.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	delete(o.m, s)
-	if o.idle != nil && len(o.m) == 0 {
-		if time.Since(o.byeAt) < byeFresh {
-			o.startIdle(o.idleAfter)
-		} else {
-			o.startIdle(o.idleLost)
-		}
-	}
-}
-
-// goodbye records that a window went on purpose (closed, reloaded), or its
-// shell exited: the connection that closes with it wasn't lost, so not
-// waited for. It may come just before that or just after.
-func (o *openSessions) goodbye() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.byeAt = time.Now()
-	if o.idle != nil && len(o.m) == 0 {
-		o.startIdle(o.idleAfter)
-	}
-}
-
-// whenIdle calls idle if no session opens within first, or once none has
-// been open for after, after a goodbye, or for lost, after a connection
-// closed without one: lost, as the computer slept, and to come back.
-func (o *openSessions) whenIdle(first, after, lost time.Duration, idle func()) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.idle, o.idleAfter, o.idleLost = idle, after, lost
-	if len(o.m) == 0 {
-		o.startIdle(first)
-	}
-}
-
-// startIdle calls o.idle after d, if no session is open then. o.mu is held.
-func (o *openSessions) startIdle(d time.Duration) {
-	if o.idleTimer != nil {
-		o.idleTimer.Stop()
-	}
-	o.idleTimer = time.AfterFunc(d, func() {
-		o.mu.Lock()
-		empty := len(o.m) == 0
-		o.mu.Unlock()
-		if empty {
-			o.idle()
-		}
-	})
 }
 
 func (o *openSessions) closeAll() {
@@ -260,76 +164,85 @@ func (o *openSessions) closeAll() {
 	wg.Wait()
 }
 
-// newToken returns a random per-launch secret. Any web page can send requests
-// to localhost, so the WebSocket requires this token in addition to the
-// Origin check that websocket.Accept does by default.
-func newToken() string {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		log.Fatal(err)
+// A transport carries a session's messages: a WebSocket, or lines of stdio.
+type transport interface {
+	// Read reads the next request. A *json.SyntaxError is for one that
+	// wasn't JSON; any other error ends the session.
+	Read(ctx context.Context, req *Request) error
+	Write(ctx context.Context, u Update) error
+	// Close ends the session, once its shell has exited.
+	Close()
+}
+
+type webSocket struct{ conn *websocket.Conn }
+
+func (w webSocket) Read(ctx context.Context, req *Request) error {
+	return wsjson.Read(ctx, w.conn, req)
+}
+
+func (w webSocket) Write(ctx context.Context, u Update) error {
+	return wsjson.Write(ctx, w.conn, u)
+}
+
+func (w webSocket) Close() { w.conn.Close(websocket.StatusNormalClosure, "shell exited") }
+
+// lines is a transport of a message per line, as JSON.
+type lines struct {
+	in   chan []byte // closed at the end of input
+	mu   sync.Mutex
+	out  io.Writer
+	done chan struct{}
+	once sync.Once
+}
+
+func newLines(r io.Reader, w io.Writer) *lines {
+	l := &lines{in: make(chan []byte), out: w, done: make(chan struct{})}
+	go func() {
+		defer close(l.in)
+		br := bufio.NewReader(r)
+		for {
+			line, err := br.ReadBytes('\n')
+			if len(line) > 0 {
+				select {
+				case l.in <- line:
+				case <-l.done:
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return l
+}
+
+func (l *lines) Read(ctx context.Context, req *Request) error {
+	select {
+	case line, ok := <-l.in:
+		if !ok {
+			return io.EOF
+		}
+		return json.Unmarshal(line, req)
+	case <-l.done:
+		return net.ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	return hex.EncodeToString(b)
 }
 
-// requireLocalHost rejects requests whose Host header isn't a loopback name,
-// which defeats DNS rebinding (where Origin and Host both name the attacker).
-func requireLocalHost(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil {
-			host = r.Host
-		}
-		switch strings.Trim(host, "[]") {
-		case "localhost", "127.0.0.1", "::1":
-			next.ServeHTTP(w, r)
-		default:
-			http.Error(w, "forbidden host", http.StatusForbidden)
-		}
-	})
+func (l *lines) Write(ctx context.Context, u Update) error {
+	data, err := json.Marshal(u)
+	if err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, err = l.out.Write(append(data, '\n'))
+	return err
 }
 
-func noCache(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// byeHandler takes a page's goodbye as it goes: see openSessions.goodbye.
-func byeHandler(token string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := r.URL.Query().Get("token")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-			http.Error(w, "bad token", http.StatusUnauthorized)
-			return
-		}
-		sessions.goodbye()
-		w.WriteHeader(http.StatusNoContent)
-	})
-}
-
-// windowOrigins are the pages, besides the server's own, that may connect:
-// the page of console.exe's window (launch.nativeWindow), the client built
-// into it, which Wails serves from this origin in-process. The origin
-// check only keeps other web pages out; the token is what admits a page.
-var windowOrigins = []string{"wails.localhost"}
-
-func sessionHandler(token string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := r.URL.Query().Get("token")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-			http.Error(w, "bad token", http.StatusUnauthorized)
-			return
-		}
-		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: windowOrigins})
-		if err != nil {
-			log.Println(err)
-			return
-		}
-		defer conn.CloseNow()
-		serveSession(r.Context(), conn)
-	})
-}
+func (l *lines) Close() { l.once.Do(func() { close(l.done) }) }
 
 // defaultShell is the user's shell if it's fish, which sessions can run as
 // well as bash, and bash otherwise.
@@ -344,11 +257,11 @@ func defaultShell() string {
 //
 // TODO: sessions should outlive connections, so that reloading the page or
 // opening a second window reattaches instead of starting a new shell.
-func serveSession(ctx context.Context, conn *websocket.Conn) {
+func serveSession(ctx context.Context, t transport) {
 	sess, err := shell.Start(shell.Options{Shell: config.Shell, Dir: config.Dir, Pager: pagerCommand()})
 	if err != nil {
 		log.Printf("starting %s: %v", config.Shell, err)
-		conn.Close(websocket.StatusInternalError, "could not start "+config.Shell)
+		t.Write(ctx, Update{Type: "error", Message: "could not start " + config.Shell})
 		return
 	}
 	sessions.add(sess)
@@ -360,7 +273,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 	send := func(u Update) error {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		return wsjson.Write(ctx, conn, u)
+		return t.Write(ctx, u)
 	}
 
 	// Forward session events. Keep draining after errors so the session
@@ -373,8 +286,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			}
 			if e.Kind == shell.Closed {
 				log.Printf("the shell exited (%d)", e.Code)
-				sessions.goodbye() // nothing to come back to
-				conn.Close(websocket.StatusNormalClosure, "shell exited")
+				t.Close()
 				return
 			}
 		}
@@ -382,7 +294,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 
 	for {
 		var req Request
-		if err := wsjson.Read(ctx, conn, &req); err != nil {
+		if err := t.Read(ctx, &req); err != nil {
 			var syntaxErr *json.SyntaxError
 			if errors.As(err, &syntaxErr) {
 				send(Update{Type: "error", Message: "malformed request"})
@@ -450,11 +362,6 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 					send(Update{Type: "error", Message: err.Error()})
 				}
 			}()
-		case "window":
-			// Kept by the launcher, where the window is.
-			if config.Launched && req.Window != nil {
-				report(launch.WindowReport{Window: *req.Window})
-			}
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
 				send(Update{Type: "error", Message: err.Error()})
@@ -468,7 +375,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 func toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
-		return Update{Type: "hello", Shell: filepath.Base(config.Shell), Dir: e.Dir}
+		return Update{Type: "hello", Version: Version, Shell: filepath.Base(config.Shell), Dir: e.Dir}
 	case shell.Output:
 		return Update{Type: "output", ID: ptr(e.ID), Stream: e.Stream, Data: e.Data}
 	case shell.Exit:

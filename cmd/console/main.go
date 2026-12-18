@@ -18,26 +18,28 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"runtime"
 
 	"github.com/raggedy/console/cmd/console/launch"
+	"github.com/raggedy/console/web"
 )
 
 var (
-	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on: host:port, or unix:/path for a socket. With -serve, a free port unless given")
+	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on, host:port. With -app, the launcher's, a free port unless given")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
-	serve    = flag.Bool("serve", false, "Run as a launcher's server: say how to reach it on stdout, and exit once no window is open or stdin closes")
-	app      = flag.Bool("app", false, "Open a window for the console, as an app: start a server for it (with -ssh, on another machine; with -wsl, in WSL), and exit with it. On Windows, it's all console.exe does")
-	sshHost  = flag.String("ssh", "", "With -app: run the server on this host over ssh ([user@]host, or a name from ~/.ssh/config), and tunnel to it")
+	stdio    = flag.Bool("stdio", false, "Run one session on stdin and stdout, a JSON message per line, for a launcher (-app) to relay; exit with its shell, or once stdin closes")
+	app      = flag.Bool("app", false, "Open a window for the console, as an app: run its shells (console -stdio) here, or with -ssh on another machine, or with -wsl in WSL, and exit with the window. On Windows, it's all console.exe does")
+	sshHost  = flag.String("ssh", "", "With -app: run the shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	wsl      wslFlag
 )
 
 func init() {
-	flag.Var(&wsl, "wsl", "On Windows: run the server in WSL, the default there; -wsl=name for a distribution other than the default")
+	flag.Var(&wsl, "wsl", "With -app: run the shells in WSL, from Windows, the default there; -wsl=name for a distribution other than the default")
 }
 
 // wslFlag is -wsl, for the default distribution, or -wsl=name.
@@ -74,20 +76,29 @@ func main() {
 	runServer()
 }
 
-// launchConfig passes the server's flags given to the launcher on to the
-// server: -dir and -shell, and, to one here, -addr and -web_dir.
+// launchConfig passes the flags for shells given to the launcher on to its
+// sessions: -dir and -shell.
 func launchConfig() launch.Config {
-	pass := map[string]bool{"dir": true, "shell": true}
-	if *sshHost == "" && !wsl.set && runtime.GOOS != "windows" {
-		pass["addr"], pass["web_dir"] = true, true
-	}
 	var args []string
 	flag.Visit(func(f *flag.Flag) {
-		if pass[f.Name] {
+		if f.Name == "dir" || f.Name == "shell" {
 			args = append(args, "-"+f.Name+"="+f.Value.String())
 		}
 	})
-	return launch.Config{Args: args, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	where := "127.0.0.1:0"
+	if flagSet("addr") {
+		where = *addr
+	}
+	return launch.Config{Addr: where, Client: client(), Args: args, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+}
+
+// client is the web client's files: those built in, or with -web_dir,
+// those on disk.
+func client() fs.FS {
+	if *webDir != "" {
+		return os.DirFS(*webDir)
+	}
+	return web.FS
 }
 
 // flagSet reports whether the flag was given on the command line.

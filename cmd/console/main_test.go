@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -30,8 +33,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// The launcher starts a server, opens a window for it with its token, keeps
-// the place the window reports, and exits once the window has gone.
+// The launcher opens a window, relays a session to its page, keeps the place
+// the window reports, and exits once the window has gone.
 func TestLaunch(t *testing.T) {
 	testLaunch(t, t.TempDir(), launch.Config{})
 }
@@ -65,6 +68,9 @@ func testLaunch(t *testing.T, dir string, c launch.Config) {
 	windowFile := filepath.Join(dir, "window.json")
 
 	exited := make(chan int, 1)
+	c.Addr = "127.0.0.1:0"
+	c.Client = fstest.MapFS{"index.html": {Data: []byte("the client")}}
+	c.Args = []string{"-shell=bash", "-dir=" + dir}
 	c.WindowFile = windowFile
 	go func() { exited <- launch.Run(c) }()
 	var link string
@@ -81,30 +87,50 @@ func testLaunch(t *testing.T, dir string, c launch.Config) {
 		t.Fatal(err)
 	}
 	frag, _ := url.ParseQuery(u.Fragment)
+	token := frag.Get("token")
+	if res, err := http.Get("http://" + u.Host + "/"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("the page: %v %v", res, err)
+	}
+
+	// A session, relayed.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, "ws://"+u.Host+"/ws?token="+frag.Get("token"), &websocket.DialOptions{HTTPHeader: map[string][]string{"Origin": {"http://" + u.Host}}})
+	conn, _, err := websocket.Dial(ctx, "ws://"+u.Host+"/ws?token="+token, &websocket.DialOptions{HTTPHeader: map[string][]string{"Origin": {"http://" + u.Host}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var hello server.Update
-	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" {
+	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != server.Version {
 		t.Fatalf("%+v %v", hello, err)
 	}
-	place := launch.Bounds{X: 10, Y: 20, Width: 800, Height: 600}
-	wsjson.Write(ctx, conn, server.Request{Type: "window", Window: &place})
-	for i := 0; ; i++ {
-		var b launch.Bounds
-		if data, err := os.ReadFile(windowFile); err == nil && json.Unmarshal(data, &b) == nil && b == place {
+	wsjson.Write(ctx, conn, server.Request{Type: "run", ID: 1, Command: "echo hi"})
+	for {
+		var u server.Update
+		if err := wsjson.Read(ctx, conn, &u); err != nil {
+			t.Fatal(err)
+		}
+		if u.Type == "output" && strings.TrimSpace(u.Data) == "hi" {
 			break
 		}
-		if i == 100 {
-			t.Fatal("the window's place wasn't kept")
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
+
+	// The window's place is kept.
+	place := launch.Bounds{X: 10, Y: 20, Width: 800, Height: 600}
+	data, _ := json.Marshal(place)
+	if _, err := http.Post("http://"+u.Host+"/window?token="+token, "application/json", bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	var b launch.Bounds
+	if data, err := os.ReadFile(windowFile); err != nil || json.Unmarshal(data, &b) != nil || b != place {
+		t.Errorf("the window's place wasn't kept: %s %v", data, err)
+	}
+	// Not without the token.
+	if res, err := http.Post("http://"+u.Host+"/window", "application/json", bytes.NewReader(data)); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without the token: %v %v", res, err)
+	}
+
 	// The window goes, saying goodbye, and so does the launcher.
-	if _, err := http.Post("http://"+u.Host+"/bye?token="+frag.Get("token"), "", nil); err != nil {
+	if _, err := http.Post("http://"+u.Host+"/bye?token="+token, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	conn.Close(websocket.StatusNormalClosure, "")
@@ -118,12 +144,51 @@ func testLaunch(t *testing.T, dir string, c launch.Config) {
 	}
 }
 
-// A server whose connection is lost (its launcher's ssh, say), with all of
-// its stdin, stdout and stderr at once, still closes its sessions and
-// removes their files on the way out.
-func TestServerConnectionLost(t *testing.T) {
+// A session over stdio ends with its shell, saying so.
+func TestStdio(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-stdio", "-shell", "bash")
+	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1")
+	stdin, _ := cmd.StdinPipe()
+	stdout, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	updates := json.NewDecoder(stdout)
+	next := func(want string) server.Update {
+		t.Helper()
+		for {
+			var u server.Update
+			if err := updates.Decode(&u); err != nil {
+				t.Fatalf("waiting for %s: %v", want, err)
+			}
+			if u.Type == want {
+				return u
+			}
+		}
+	}
+	next("hello")
+	io.WriteString(stdin, "not JSON\n")
+	next("error")
+	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
+	if u := next("output"); strings.TrimSpace(u.Data) != "hi" {
+		t.Errorf("output %q", u.Data)
+	}
+	next("exit")
+	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
+	if u := next("closed"); *u.Code != 3 {
+		t.Errorf("closed %d", *u.Code)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("server: %v", err)
+	}
+}
+
+// A session whose connection is lost (its launcher's ssh, say), with all of
+// its stdin, stdout and stderr at once, still closes and removes its files
+// on the way out.
+func TestStdioConnectionLost(t *testing.T) {
 	tmp := t.TempDir()
-	cmd := exec.Command(os.Args[0], "-serve", "-shell", "bash")
+	cmd := exec.Command(os.Args[0], "-stdio", "-shell", "bash")
 	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
@@ -131,19 +196,8 @@ func TestServerConnectionLost(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	var hs launch.Handshake
-	if err := json.NewDecoder(stdout).Decode(&hs); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	conn, _, err := websocket.Dial(ctx, "ws://"+hs.Addr+"/ws?token="+hs.Token, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.CloseNow()
 	var hello server.Update
-	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" {
+	if err := json.NewDecoder(stdout).Decode(&hello); err != nil || hello.Type != "hello" {
 		t.Fatalf("%+v %v", hello, err)
 	}
 	if dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*")); len(dirs) == 0 {

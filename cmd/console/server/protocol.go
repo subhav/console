@@ -1,33 +1,36 @@
 package server
 
-import (
-	"github.com/raggedy/console/cmd/console/launch"
-	"github.com/raggedy/console/internal/shell"
-)
+import "github.com/raggedy/console/internal/shell"
 
-// Messages exchanged over the session WebSocket, as JSON.
-// Keep in sync with web/src/protocol.d.ts, which says what each means.
+// Messages exchanged in a session, as JSON: over a WebSocket, or a line each
+// over stdio. Keep in sync with web/src/protocol.d.ts, which says what each
+// means.
+
+// Version is the session protocol's, which hello says: a launcher may relay
+// to a server of another version, and a client and server of different
+// versions may not understand each other. Change it when they wouldn't.
+const Version = 1
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string         `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window"
-	ID      int            `json:"id,omitempty"`
-	In      int            `json:"in,omitempty"` // complete, history: the command whose program answers
-	Command string         `json:"command,omitempty"`
-	Data    string         `json:"data,omitempty"`
-	Cols    uint16         `json:"cols,omitempty"`
-	Rows    uint16         `json:"rows,omitempty"`
-	Action  string         `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
-	Lines   int            `json:"lines,omitempty"`
-	Query   string         `json:"query,omitempty"`
-	URI     string         `json:"uri,omitempty"`    // open: a file:// link from output, #line:col for a location
-	Window  *launch.Bounds `json:"window,omitempty"` // window: an app window moved or resized
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window"
+	ID      int    `json:"id,omitempty"`
+	In      int    `json:"in,omitempty"` // complete, history: the command whose program answers
+	Command string `json:"command,omitempty"`
+	Data    string `json:"data,omitempty"`
+	Cols    uint16 `json:"cols,omitempty"`
+	Rows    uint16 `json:"rows,omitempty"`
+	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
+	Lines   int    `json:"lines,omitempty"`
+	Query   string `json:"query,omitempty"`
+	URI     string `json:"uri,omitempty"` // open: a file:// link from output, #line:col for a location
 }
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
 	Type       string             `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "closed" | "error"
 	ID         *int               `json:"id,omitempty"`
+	Version    int                `json:"version,omitempty"` // hello
 	Shell      string             `json:"shell,omitempty"`
 	Dir        string             `json:"dir,omitempty"`
 	Stream     string             `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"

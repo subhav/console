@@ -31,10 +31,11 @@ function launch() {
 }
 
 /**
- * The server's URL for path, with the token.
+ * The server's URL for path, with the token: or the launcher's, which
+ * relays to the server.
  * @param {string} path
  */
-function serverURL(path) {
+export function serverURL(path) {
     const {token, server} = launch();
     const url = new URL(path, server);
     url.searchParams.set("token", token);
@@ -64,13 +65,8 @@ export class Connection extends EventTarget {
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") now();
         });
-        // Going (closed, reloaded, navigated away): tell the server, so in
-        // app mode it doesn't wait for this window to come back. A beacon is
-        // what browsers reliably send as a page goes.
-        addEventListener("pagehide", () => {
-            this.#keep = false;
-            navigator.sendBeacon(serverURL("/bye"));
-        });
+        // Going (closed, reloaded, navigated away).
+        addEventListener("pagehide", () => (this.#keep = false));
         // Back from the back/forward cache.
         addEventListener("pageshow", (e) => {
             if (!e.persisted) return;
