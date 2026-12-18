@@ -121,6 +121,26 @@ for (const mac of [false, true]) {
             await c.press("Control+c");
         });
 
+        await t.test("Alt-Left and Alt-Right go back and forth through directories", async () => {
+            await c.prompt.click();
+            const dir = () => c.page.evaluate(() => document.querySelector("rag-console").session.dir);
+            const start = await dir();
+            await c.run("cd /");
+            await c.prompt.click();
+            await c.press("Alt+ArrowLeft");
+            await c.page.waitForFunction((d) => document.querySelector("rag-console").session.dir === d, start);
+            await c.press("Alt+ArrowRight");
+            await c.page.waitForFunction(() => document.querySelector("rag-console").session.dir === "/");
+            // With text, they move by word, as in fish.
+            await c.page.keyboard.type("echo one two");
+            await c.press("Alt+ArrowLeft");
+            await c.page.keyboard.type("X");
+            assert.equal(await c.doc(), "echo one Xtwo");
+            await c.press("Control+c");
+            assert.equal(await dir(), "/");
+            await c.run(`cd ${JSON.stringify(start)}`);
+        });
+
         await t.test("no Ctrl key reached the browser", async () => {
             assert.deepEqual(await c.page.evaluate(() => window.leaked), []);
         });

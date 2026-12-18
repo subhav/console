@@ -87,8 +87,10 @@ Keys
 | On an empty line: end of input (EOF) | `Ctrl-D` | same |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
-| At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` | `Option-→` |
-| The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Option-←`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+| At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |
+| On an empty line, back to the last directory (fish's prevd); otherwise, a word left | `Alt-←` | `Option-←` |
+| On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end | `Alt-→` | `Option-→` |
+| The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
 
 ### In a running program that reads keys (a REPL, a menu, fzf)
 

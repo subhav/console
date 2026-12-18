@@ -24,12 +24,14 @@
 # Requests (Go quotes arguments with $'...'):
 #   __rc_start <id> <command>; source <(...) <redirections>
 #   __rc_history <redirections>
+#   __rc_dir prev|next <redirections>
 #   __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...> <redirections>
 #
 # Responses:
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
+#   dir NUL <pwd> NUL
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # Bash runs PROMPT_COMMAND every time it returns to the top level, whether the
@@ -81,14 +83,16 @@ __rc_save() {
 # The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
 # top level (so their declarations are global), after commands only.
 __rc_hooks=()
-__rc_run_hooks='if [[ -v __rc_id ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_save "$__rc_status"; eval "$__rc_h"; done; unset __rc_h; fi'
+__rc_run_hooks='if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_save "$__rc_status"; eval "$__rc_h"; done; unset __rc_h; fi'
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
+	unset __rc_moved
 	[[ -v __rc_id ]] || return 0
 	__rc_adopt_hooks
+	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	unset __rc_id __rc_cmd
@@ -104,6 +108,41 @@ __rc_adopt_hooks() {
 		[[ $h == "${ours[0]}" || $h == "${ours[1]}" || $h == "${ours[2]}" ]] || __rc_hooks+=("$h")
 	done
 	PROMPT_COMMAND=("${ours[@]}")
+}
+
+# The directories commands left, for __rc_dir, as fish keeps them in dirprev
+# and dirnext: a command that changes directory clears the ones ahead.
+__rc_dirprev=() __rc_dirnext=() __rc_pwd=$PWD
+
+# __rc_moved_by <dir>: notes that a command left dir, if it did.
+__rc_moved_by() {
+	[[ $PWD == "$1" ]] && return
+	__rc_dirprev+=("$1")
+	((${#__rc_dirprev[@]} > 25)) && __rc_dirprev=("${__rc_dirprev[@]: -25}")
+	__rc_dirnext=()
+	__rc_pwd=$PWD
+}
+
+# __rc_dir prev|next: back to the directory the last left, or forward again,
+# as fish's prevd and nextd do; gone ones are passed over. The user's prompt
+# hooks run after it as after a command (direnv's, say): the directory is
+# one a command will run in.
+__rc_dir() {
+	local from=$PWD d to=next
+	[[ $1 == next ]] && to=prev
+	local -n stack=__rc_dir$1 other=__rc_dir$to
+	while ((${#stack[@]})); do
+		d=${stack[-1]}
+		unset 'stack[-1]'
+		if builtin cd -- "$d" 2>/dev/null; then
+			other+=("$from")
+			__rc_moved=1
+			break
+		fi
+	done
+	__rc_pwd=$PWD
+	__rc_send dir "$PWD"
+	return "$__rc_status"
 }
 
 # __rc_history: send the last 1000 history entries. The marker in place of a

@@ -78,6 +78,9 @@ const (
 	// it wrote, to its terminal (fish's is otherwise never shown) and its
 	// stderr. Ready may still follow.
 	Stuck
+	// Dir: the shell went back or forward through the directories it's been
+	// in, answering Move. Dir is set.
+	Dir
 )
 
 // StartTimeout is how long a shell may take to start before it's Stuck.
@@ -471,6 +474,21 @@ func (s *Session) ProgramHistory(in int) error {
 	}
 	s.emit(Event{Kind: History, ID: in, Entries: entries})
 	return nil
+}
+
+// Move goes back (or forward) through the directories the shell has been
+// in, as fish's prevd and nextd (Alt-Left and Alt-Right) do, as no command:
+// none is run, or added to history. Answered by a Dir event, with the
+// directory it's in, moved or not. Not while a command runs.
+func (s *Session) Move(back bool) error {
+	step := "next"
+	if back {
+		step = "prev"
+	}
+	if s.fish {
+		return s.request("dir", step)
+	}
+	return s.request("__rc_dir " + step + " </dev/null >/dev/null 2>&1\n")
 }
 
 // Complete asks for completions of the last word of before, a line up to
@@ -1208,6 +1226,12 @@ func (s *Session) readControl(r io.Reader) {
 				return
 			}
 			s.emit(Event{Kind: History, Entries: parseHistory(text)})
+		case "dir":
+			dir, err := field()
+			if err != nil {
+				return
+			}
+			s.emit(Event{Kind: Dir, Dir: dir})
 		case "fishhistory":
 			entries, err := fields()
 			if err != nil {

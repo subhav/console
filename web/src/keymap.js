@@ -61,13 +61,15 @@ export const KEYMAP = {
         },
         {
             keys: ["Ctrl-ArrowRight"],
-            mac: ["Alt-ArrowRight"],
+            mac: [],
             action: "acceptSuggestionWord",
             does: "At the end of the line, accept the suggestion's next word; elsewhere, move a word",
         },
+        {keys: ["Alt-ArrowLeft"], action: "previousDir", does: "On an empty line, back to the last directory (fish's prevd); otherwise, a word left"},
+        {keys: ["Alt-ArrowRight"], action: "nextDir", does: "On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end"},
         {
             keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-z", "Ctrl-y"],
-            mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Alt-ArrowLeft", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
+            mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },
     ],

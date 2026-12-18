@@ -387,6 +387,15 @@ export class Session extends EventTarget {
     }
 
     /**
+     * Back (or forward) through the directories the shell has been in,
+     * between commands.
+     * @param {boolean} back
+     */
+    move(back) {
+        if (this.connected && !this.running) this.send({type: "dir", action: back ? "prev" : "next"});
+    }
+
+    /**
      * Reads more of a command's paged output.
      * @param {Command<O>} c
      * @param {number} lines
@@ -453,6 +462,9 @@ export class Session extends EventTarget {
                 return;
             case "exit":
                 this.finish(u.id, u.code);
+                this.dir = u.dir;
+                break;
+            case "dir":
                 this.dir = u.dir;
                 break;
             case "pager": {

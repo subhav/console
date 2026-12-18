@@ -70,6 +70,7 @@ export class ConsoleElement extends LitElement {
             history: () => (session.running ? session.running.history : session.history),
             complete: (before) => session.complete(before),
             suggest: (line) => session.suggest(line),
+            move: (back) => session.move(back),
         });
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));

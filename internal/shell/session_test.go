@@ -647,3 +647,51 @@ func TestModesResetBetweenCommands(t *testing.T) {
 	os.WriteFile(home+"/.profile", []byte("stty -echoctl\n"), 0o644)
 	testModesReset(t, startIn(t, home))
 }
+
+// testMove goes back and forth through the directories commands left.
+func testMove(t *testing.T, h *harness, home string) {
+	t.Helper()
+	os.MkdirAll(home+"/a/b", 0o755)
+	h.run(1, "cd a")
+	h.run(2, "cd b")
+	move := func(back bool, want string) {
+		t.Helper()
+		if err := h.s.Move(back); err != nil {
+			t.Fatal(err)
+		}
+		if e := h.until(func(e Event) bool { return e.Kind == Dir }); e.Dir != want {
+			t.Errorf("back %v: %q, want %q", back, e.Dir, want)
+		}
+	}
+	move(true, home+"/a")
+	move(true, home)
+	move(true, home) // no further back
+	move(false, home+"/a")
+	if e := h.run(3, "pwd"); h.text(3) != home+"/a\r\n" || e.Dir != home+"/a" {
+		t.Errorf("ran in %q, %+v", h.text(3), e)
+	}
+	move(false, home+"/a/b")
+	move(false, home+"/a/b")
+	// A command that moves clears the way forward.
+	move(true, home+"/a")
+	h.run(4, "cd /")
+	move(false, "/")
+	move(true, home+"/a")
+}
+
+func TestMove(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	h := startIn(t, home)
+	testMove(t, h, home)
+	// The user's prompt hooks (direnv's, say) run after a move, as after a
+	// command.
+	h.run(5, `PROMPT_COMMAND+=('echo "$PWD" >~/hooked')`)
+	if err := h.s.Move(true); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == Dir })
+	time.Sleep(100 * time.Millisecond)
+	if b, _ := os.ReadFile(home + "/hooked"); string(b) != e.Dir+"\n" {
+		t.Errorf("hooked %q, moved to %q", b, e.Dir)
+	}
+}

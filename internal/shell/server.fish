@@ -42,6 +42,7 @@
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
 #   resume NUL     after interrupted (see __rc_serve)
+#   dir NUL prev|next NUL
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -56,6 +57,7 @@
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
 #       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
+#   dir NUL <pwd> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash:
@@ -174,6 +176,8 @@ function __rc_serve -S
                 case run complete suggest
                     read -z -g __rc_id_arg
                     read -z -g __rc_text
+                case dir
+                    read -z -g __rc_text
             end
         end </dev/fd/4
         if set -q __rc_skipping
@@ -187,6 +191,8 @@ function __rc_serve -S
         switch $__rc_kind
             case run
                 __rc_run
+            case dir
+                __rc_dir $__rc_text
             case history
                 set -g __rc_entries (history search --null | string split0)
                 __rc_send fishhistory (count $__rc_entries) $__rc_entries
@@ -250,6 +256,17 @@ function __rc_run -S
         emit fish_postexec $__rc_cmd
     end
     __rc_finish
+end
+
+# __rc_dir prev|next: back or forward through the directories fish has been
+# in, as Alt-Left and Alt-Right do in fish's line editor.
+function __rc_dir -S
+    if test $argv[1] = prev
+        prevd >/dev/null 2>&1
+    else
+        nextd >/dev/null 2>&1
+    end
+    __rc_send dir $PWD
 end
 
 function __rc_return

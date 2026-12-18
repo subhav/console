@@ -11,6 +11,7 @@ import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
     StateField, StateEffect, Decoration, WidgetType,
     defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
+    cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
 } from "@vendor/codemirror";
@@ -25,9 +26,11 @@ import {bindings} from "./keymap.js";
  *     completions for the text before the cursor, or null for none
  * @param {(line: string) => Promise<string>} opts.suggest
  *     a longer command line to suggest for one being typed, or ""
+ * @param {(back: boolean) => void} opts.move
+ *     back or forward through the directories the shell has been in
  * @returns {EditorView}
  */
-export function createPrompt({onSubmit, onEOF, history: entries, complete, suggest}) {
+export function createPrompt({onSubmit, onEOF, history: entries, complete, suggest, move}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -59,6 +62,10 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
         deleteWord: deleteGroupBackward,
         acceptSuggestion: ahead.accept,
         acceptSuggestionWord: ahead.acceptWord,
+        // As in fish: on an empty line, through directories; otherwise by
+        // word (which, on a Mac, Alt-Left and Alt-Right are anyway).
+        previousDir: (view) => (view.state.doc.length ? cursorGroupLeft(view) : move(true), true),
+        nextDir: (view) => (view.state.doc.length ? ahead.acceptWord(view) || cursorGroupRight(view) : move(false), true),
     };
 
     const view = new EditorView({

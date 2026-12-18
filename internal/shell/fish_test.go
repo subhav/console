@@ -3,6 +3,7 @@ package shell
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -510,4 +511,9 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 	if e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 30 }); len(e.Items) == 0 {
 		t.Errorf("after: %+v", e)
 	}
+}
+
+func TestFishMove(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	testMove(t, startFishIn(t, home), home)
 }

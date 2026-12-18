@@ -61,6 +61,12 @@ export type Request =
    */
   | {type: "pager"; id: number; action: "search"; query: string}
   /**
+   * Back ("prev") or forward ("next") through the directories the shell has
+   * been in, as fish's Alt-Left and Alt-Right do: no command is run.
+   * Answered with "dir", unless a command is running.
+   */
+  | {type: "dir"; action: "prev" | "next"}
+  /**
    * Open a file:// link from output with the desktop's default application;
    * or, with a line in its fragment ("#12" or "#12:5"), as a file location
    * found in output has, in an editor at that line if there's one that can
@@ -120,6 +126,8 @@ export type Update =
    */
   | {type: "pager"; id: number; state: "found"; lines: number}
   | {type: "pager"; id: number; state: "notfound"; lines?: number}
+  /** The shell is in dir, having answered a "dir" request. */
+  | {type: "dir"; dir: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
