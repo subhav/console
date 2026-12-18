@@ -8,7 +8,7 @@
  * "Copied", goes out as a "note" event, for the status bar.
  */
 import {LitElement, html, nothing} from "lit";
-import {createPrompt, highlighted} from "./editor.js";
+import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
@@ -179,7 +179,8 @@ export class ConsoleElement extends LitElement {
     /**
      * Ctrl-C. Off a Mac, with text selected, it copies, as usual there.
      * Otherwise it interrupts the running command, or closes a finished
-     * one's pager, or copies the selected command and its output.
+     * one's pager, or copies the selected command and its output, or, as in
+     * a shell, clears the prompt.
      * @param {KeyboardEvent} e
      */
     interrupt(e) {
@@ -191,8 +192,8 @@ export class ConsoleElement extends LitElement {
             this.session.send({type: "pager", id: paged.id, action: "close"});
             return true;
         }
-        if (!c) return false;
-        this.copy(c);
+        if (c) this.copy(c);
+        else clearLine(this.prompt);
         return true;
     }
 

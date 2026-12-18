@@ -10,9 +10,9 @@
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
     StateField, StateEffect, Decoration, WidgetType,
-    defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
+    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     StreamLanguage, syntaxHighlighting, classHighlighter, shell,
-    autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection,
+    autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
 
@@ -99,6 +99,28 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const appearance = new Compartment();
 
+/** Marks clearLine's transaction, which drops what goes with the line. */
+const cleared = Annotation.define();
+
+/**
+ * Ctrl-C at an idle prompt, as in a shell: clears the line, and with it its
+ * suggestion, the completion list or the one Tab is waiting for, and the
+ * place in history. Unlike in a shell, it's undone like any other change.
+ * @param {EditorView} view
+ */
+export function clearLine(view) {
+    closeCompletion(view);
+    view.dispatch({
+        changes: {from: 0, to: view.state.doc.length},
+        // Its own step to undo, not merged with the typing before.
+        annotations: [cleared.of(true), isolateHistory.of("full")],
+        userEvent: "delete.cut",
+    });
+}
+
+/** @param {import("@codemirror/view").ViewUpdate} u */
+const wasCleared = (u) => u.transactions.some((tr) => tr.annotation(cleared));
+
 /** Marks the changes history navigation makes, so typing can be told apart. */
 const fromHistory = Annotation.define();
 
@@ -149,7 +171,7 @@ function shellHistory(entries) {
         back: move(-1),
         forward: move(1),
         extension: EditorView.updateListener.of((u) => {
-            if (u.docChanged && !u.transactions.some((tr) => tr.annotation(fromHistory))) index = -1;
+            if (wasCleared(u) || u.docChanged && !u.transactions.some((tr) => tr.annotation(fromHistory))) index = -1;
         }),
     };
 }
@@ -164,6 +186,7 @@ function shellHistory(entries) {
 function completions(complete, entries) {
     /** @type {import("@codemirror/autocomplete").CompletionResult | null} */
     let pending = null;
+    let clears = 0; // clearLine drops a Tab's answer still to come
 
     /**
      * Ctrl-R: a list of past commands, newest first, narrowed fuzzily by the
@@ -213,9 +236,10 @@ function completions(complete, entries) {
     async function completeWord(view) {
         const pos = view.state.selection.main.head;
         const before = view.state.sliceDoc(0, pos);
+        const n = clears;
         const result = await complete(before);
         // Drop the answer if the text changed while waiting.
-        if (!result?.items.length || view.state.sliceDoc(0, view.state.selection.main.head) !== before) return;
+        if (!result?.items.length || n !== clears || view.state.sliceDoc(0, view.state.selection.main.head) !== before) return;
         const from = pos - result.word.length;
         const {items} = result;
         /** @param {Completion} c */
@@ -243,11 +267,16 @@ function completions(complete, entries) {
             completeWord(view);
             return true; // even when nothing comes back: Tab never leaves the prompt
         },
-        extension: autocompletion({
-            override: [(context) => (context.explicit ? pending : null)],
-            activateOnTyping: false,
-            icons: false,
-        }),
+        extension: [
+            autocompletion({
+                override: [(context) => (context.explicit ? pending : null)],
+                activateOnTyping: false,
+                icons: false,
+            }),
+            EditorView.updateListener.of((u) => {
+                if (wasCleared(u)) clears++;
+            }),
+        ],
     };
 }
 

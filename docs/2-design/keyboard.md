@@ -66,7 +66,7 @@ Keys
 | Find; on a selected command, in that command only | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
 | Previous match | `Ctrl-Shift-G`, `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
-| Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the focused command | `Ctrl-C` | same |
+| Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the selected command, or else clears the prompt (Ctrl-Z brings it back) | `Ctrl-C` | same |
 | Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
 | Paste | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |

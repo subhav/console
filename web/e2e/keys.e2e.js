@@ -101,6 +101,26 @@ for (const mac of [false, true]) {
             await c.press("Backspace");
         });
 
+        await t.test("Ctrl-C clears the prompt, which Ctrl-Z brings back", async () => {
+            await c.prompt.click();
+            await c.page.keyboard.type("echo half typed");
+            await c.press("Control+c");
+            assert.equal(await c.doc(), "");
+            await c.press(`${Mod}+z`);
+            assert.equal(await c.doc(), "echo half typed");
+            await c.press("Control+c");
+            await c.press("Control+c"); // on an empty line, too
+            assert.equal(await c.doc(), "");
+            // History starts again from the newest.
+            await c.press("ArrowUp");
+            const newest = await c.doc();
+            await c.press("ArrowUp");
+            await c.press("Control+c");
+            await c.press("ArrowUp");
+            assert.equal(await c.doc(), newest);
+            await c.press("Control+c");
+        });
+
         await t.test("no Ctrl key reached the browser", async () => {
             assert.deepEqual(await c.page.evaluate(() => window.leaked), []);
         });
