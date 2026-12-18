@@ -28,9 +28,9 @@ go run ./cmd/console -app
 ```
 
 It opens Chrome, Edge, Chromium or Brave in app mode (no tabs or address
-bar), and exits a few seconds after its last window closes. On WSL it opens
-Windows' Edge or Chrome. Without one of those it opens a tab in the default
-browser. It remembers where its window was.
+bar), and exits a few seconds after its last window closes. Without one of
+those it opens a tab in the default browser. It remembers where its window
+was. (On Windows, see below.)
 
 A window that loses its connection without closing, as when the computer
 sleeps, reconnects when it can, to a new shell: the old one, and whatever it
@@ -57,39 +57,28 @@ The window can't ask for ssh's password, so use a key (with `ssh-agent`, or
 one without a passphrase), and connect once from a terminal first to accept
 the host's key. If it fails to start, the window says why.
 
-### From a Windows shortcut
+### On Windows
 
-When it runs in WSL, build it somewhere fixed (`go build -o
-~/.local/bin/console ./cmd/console`), copy `web/static/console.ico` to the
-Windows side for the shortcut's icon, and give the shortcut a target that
-opens no console window, such as:
-
-```
-"C:\Program Files\WSL\wslg.exe" --cd ~ -- ~/.local/bin/console -app
-conhost.exe --headless wsl.exe --cd ~ -- ~/.local/bin/console -app
-```
-
-Add `-ssh user@host` for another machine, through WSL's ssh and its keys.
-
-Or, without WSL, build the launcher for Windows, which runs no shells itself
-and opens no console window, and give the shortcut it as the target, with
-`-app -ssh user@host`:
+On Windows the console runs in WSL, and `console.exe`, the launcher built
+for Windows, opens its window there: it runs no shells itself, and opens no
+console window. Build it, and the Linux console beside it, into a folder on
+the Windows side:
 
 ```bash
 GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
+GOOS=linux go build -o console-linux-amd64 ./cmd/console
 ```
 
-It uses Windows' own ssh and its agent. It can't copy itself to a Linux host,
-but it copies a Linux build beside it, as `-ssh` copies the console itself
-elsewhere, so build that too:
+Then `console.exe` is all a shortcut needs (with `web/static/console.ico` for
+its icon). It runs `console-linux-amd64` in your default WSL distribution,
+where it is, so the two are always the same version; `-wsl=Name` picks
+another distribution. Without it, it runs the `console` on WSL's `PATH`.
 
-```bash
-GOOS=linux GOARCH=amd64 go build -o console-linux-amd64 ./cmd/console
-```
-
-(Any launcher copies a `console-<os>-<arch>` beside it to hosts it can't run
-on.) Without one, it runs the console installed on the host, which must be
-as new as the launcher.
+`console.exe -ssh user@host` runs the server on another machine instead,
+with Windows' own ssh and its agent, and copies `console-linux-amd64` there.
+Any launcher copies a `console-<os>-<arch>` beside it to hosts it can't run
+on itself; without one, it runs the console installed on the host, which
+must be as new as the launcher.
 
 ## Links in output
 

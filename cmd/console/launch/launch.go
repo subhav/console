@@ -60,6 +60,11 @@ type Config struct {
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
+	// WSL is for a server in WSL, from Windows: which is the default for
+	// a launcher on Windows, which can't run one itself.
+	WSL bool
+	// Distro is the WSL distribution, or "" for the default.
+	Distro string
 	// WindowFile is where the window's place is kept, or "" for the
 	// user's config directory.
 	WindowFile string
@@ -98,7 +103,7 @@ func Run(c Config) int {
 	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &hs) != nil || hs.Token == "" {
 		cmd.Wait()
 		if tooOld != "" && strings.Contains(said.String(), "-serve") {
-			return failed(fmt.Errorf("The console on %s is older than this launcher: it can't be its server (console -serve). %s", c.SSH, tooOld))
+			return failed(fmt.Errorf("The console there is older than this launcher: it can't be its server (console -serve). %s", tooOld))
 		}
 		return failed(fmt.Errorf("the console didn't start%s", said.String()))
 	}
@@ -110,6 +115,17 @@ func Run(c Config) int {
 	where := hs.Addr
 	if local != "" {
 		where = local
+	}
+	// Before a window that would only say it can't connect.
+	if conn, err := net.DialTimeout("tcp", where, 5*time.Second); err != nil {
+		stdin.Close()
+		cmd.Wait()
+		if c.WSL || runtime.GOOS == "windows" {
+			return failed(fmt.Errorf("The console started in WSL, but Windows can't reach it at %s (%v). Is localhostForwarding off in .wslconfig?", where, err))
+		}
+		return failed(fmt.Errorf("the console started, but can't be reached at %s: %v", where, err))
+	} else {
+		conn.Close()
 	}
 	url := fmt.Sprintf("http://%s/#token=%s&app", where, hs.Token)
 	if b, ok := loadWindow(c.WindowFile); ok {
@@ -144,13 +160,43 @@ var tooOld string
 // another machine, the address here that's tunneled to it.
 func serverCommand(c Config) (cmd *exec.Cmd, local string, err error) {
 	args := append([]string{"-serve"}, c.Args...)
-	if c.SSH == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, "", err
-		}
-		return exec.Command(exe, args...), "", nil
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, "", err
 	}
+	switch {
+	case c.SSH != "":
+		return sshCommand(c, args)
+	case c.WSL || runtime.GOOS == "windows":
+		return wslCommand(c.Distro, exe, args), "", nil
+	}
+	return exec.Command(exe, args...), "", nil
+}
+
+// wslCommand runs the server in WSL, from Windows: the Linux build beside
+// this one (console-linux-amd64 beside console.exe), where it is, so the two
+// are the same version; or else the console on the PATH of a login shell.
+// The window connects to it where it says it listens: WSL forwards ports
+// on its localhost to Windows'. Run with -e, its arguments reach Linux as
+// they are, with no shell between to read them again.
+func wslCommand(distro, exe string, args []string) *exec.Cmd {
+	wsl := []string{"--cd", "~", "-e", "sh"}
+	if distro != "" {
+		wsl = append([]string{"-d", distro}, wsl...)
+	}
+	if bin, ok := binaryFor(exe, "linux", runtime.GOARCH, fileExists); ok {
+		wsl = append(wsl, "-c", `c=$(wslpath -u "$1") && shift && exec "$c" "$@"`, "sh", bin)
+	} else {
+		log.Printf("no console-linux-%s beside this launcher: running the console installed in WSL", runtime.GOARCH)
+		tooOld = fmt.Sprintf("Update the console in WSL, or build one (GOOS=linux GOARCH=%s go build -o console-linux-%[1]s ./cmd/console) and put it beside this launcher.", runtime.GOARCH)
+		wsl = append(wsl, "-lc", `exec console "$@"`, "sh")
+	}
+	return exec.Command("wsl.exe", append(wsl, args...)...)
+}
+
+// sshCommand runs the server on c.SSH, and returns the address here that
+// ssh tunnels to it.
+func sshCommand(c Config, args []string) (cmd *exec.Cmd, local string, err error) {
 	// The window connects here; ssh forwards each connection to the
 	// server's socket there, which it can make and only this user can use.
 	port, err := freePort()

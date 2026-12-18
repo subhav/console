@@ -32,7 +32,29 @@ func TestMain(m *testing.M) {
 // The launcher starts a server, opens a window for it with its token, keeps
 // the place the window reports, and exits once the window has gone.
 func TestLaunch(t *testing.T) {
+	testLaunch(t, t.TempDir(), launch.Config{})
+}
+
+// From Windows, in WSL: as wsl.exe -e and wslpath would run it, where the
+// path beside the launcher is the console itself.
+func TestLaunchWSL(t *testing.T) {
 	dir := t.TempDir()
+	args := filepath.Join(dir, "wsl-args")
+	os.WriteFile(filepath.Join(dir, "wsl.exe"), []byte(`#!/bin/sh
+echo "$@" > `+args+`
+while [ "$1" != -e ]; do shift; done
+shift
+exec "$@"
+`), 0o755)
+	os.WriteFile(filepath.Join(dir, "wslpath"), []byte("#!/bin/sh\necho \"$2\"\n"), 0o755)
+	testLaunch(t, dir, launch.Config{WSL: true, Distro: "Ubuntu"})
+	data, _ := os.ReadFile(args)
+	if !strings.HasPrefix(string(data), "-d Ubuntu --cd ~ -e sh -c ") {
+		t.Errorf("wsl.exe %s", data)
+	}
+}
+
+func testLaunch(t *testing.T, dir string, c launch.Config) {
 	t.Setenv("CONSOLE_TEST_MAIN", "1")
 	// A browser that says where it was sent.
 	opened := filepath.Join(dir, "opened")
@@ -42,7 +64,8 @@ func TestLaunch(t *testing.T) {
 	windowFile := filepath.Join(dir, "window.json")
 
 	exited := make(chan int, 1)
-	go func() { exited <- launch.Run(launch.Config{WindowFile: windowFile}) }()
+	c.WindowFile = windowFile
+	go func() { exited <- launch.Run(c) }()
 	var link string
 	for i := 0; link == ""; i++ {
 		if i == 100 {

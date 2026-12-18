@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-
-	"github.com/raggedy/console/cmd/console/launch"
 )
 
 // opener is the command that opens a path with the desktop's default
@@ -21,7 +19,7 @@ var opener = func(path string) *exec.Cmd {
 	switch {
 	case runtime.GOOS == "darwin":
 		return exec.Command("open", "--", path)
-	case launch.IsWSL():
+	case isWSL():
 		return windowsOpener(path)
 	}
 	return exec.Command("xdg-open", path)
@@ -154,3 +152,13 @@ func editorAt(path string, line, col int) *exec.Cmd {
 
 // lookPath finds a program, as exec.LookPath does; tests replace it.
 var lookPath = exec.LookPath
+
+// isWSL reports whether this is Linux under Windows (WSL), where the
+// desktop, its browsers and its default applications are Windows'.
+func isWSL() bool {
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	_, err := os.Stat("/proc/sys/fs/binfmt_misc/WSLInterop")
+	return err == nil
+}

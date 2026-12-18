@@ -14,13 +14,14 @@ func TestAppCommand(t *testing.T) {
 	notFound := func(string) (string, error) { return "", errors.New("not found") }
 	only := func(path string) func(string) bool { return func(p string) bool { return p == path } }
 
-	// On WSL, Windows' Edge, and with no Chromium browser, Windows' default.
-	edge := "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
-	if got := appCommand(url, "linux", true, only(edge), notFound).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
-		t.Errorf("WSL: %q", got)
+	// On Windows, Edge, and with no Chromium browser, the default.
+	t.Setenv("ProgramFiles(x86)", `C:\Program Files (x86)`)
+	edge := `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
+	if got := appCommand(url, "windows", only(edge), notFound).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
+		t.Errorf("Windows: %q", got)
 	}
-	if got := appCommand(url, "linux", true, none, notFound).Args; !slices.Equal(got, []string{"explorer.exe", url}) {
-		t.Errorf("WSL without Edge or Chrome: %q", got)
+	if got := appCommand(url, "windows", none, notFound).Args; !slices.Equal(got, []string{"rundll32", "url.dll,FileProtocolHandler", url}) {
+		t.Errorf("Windows without Edge or Chrome: %q", got)
 	}
 	if runtime.GOOS != "linux" {
 		return
@@ -31,10 +32,10 @@ func TestAppCommand(t *testing.T) {
 		}
 		return "", errors.New("not found")
 	}
-	if got := appCommand(url, "linux", false, none, chromium).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
+	if got := appCommand(url, "linux", none, chromium).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
 		t.Errorf("Linux: %q", got)
 	}
-	if got := appCommand(url, "linux", false, none, notFound).Args; !slices.Equal(got, []string{"xdg-open", url}) {
+	if got := appCommand(url, "linux", none, notFound).Args; !slices.Equal(got, []string{"xdg-open", url}) {
 		t.Errorf("Linux without a Chromium browser: %q", got)
 	}
 }

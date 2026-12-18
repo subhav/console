@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/raggedy/console/cmd/console/launch"
 )
@@ -25,10 +26,32 @@ var (
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
 	serve    = flag.Bool("serve", false, "Run as a launcher's server: say how to reach it on stdout, and exit once no window is open or stdin closes")
-	app      = flag.Bool("app", false, "Open a window for the console, as an app: start a server for it (with -ssh, on another machine), and exit with it")
+	app      = flag.Bool("app", false, "Open a window for the console, as an app: start a server for it (with -ssh, on another machine; with -wsl, in WSL), and exit with it. On Windows, it's all console.exe does")
 	sshHost  = flag.String("ssh", "", "With -app: run the server on this host over ssh ([user@]host, or a name from ~/.ssh/config), and tunnel to it")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
+	wsl      wslFlag
 )
+
+func init() {
+	flag.Var(&wsl, "wsl", "On Windows: run the server in WSL, the default there; -wsl=name for a distribution other than the default")
+}
+
+// wslFlag is -wsl, for the default distribution, or -wsl=name.
+type wslFlag struct {
+	set    bool
+	distro string
+}
+
+func (w *wslFlag) String() string   { return w.distro }
+func (w *wslFlag) IsBoolFlag() bool { return true }
+
+func (w *wslFlag) Set(v string) error {
+	w.set = true
+	if v != "true" {
+		w.distro = v
+	}
+	return nil
+}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "pager" {
@@ -36,11 +59,12 @@ func main() {
 		os.Exit(pagerMain())
 	}
 	flag.Parse()
-	if *app {
+	// On Windows it's only ever the launcher: there's no server to run.
+	if *app || runtime.GOOS == "windows" {
 		os.Exit(launch.Run(launchConfig()))
 	}
-	if *sshHost != "" {
-		fmt.Fprintln(os.Stderr, "-ssh goes with -app")
+	if *sshHost != "" || wsl.set {
+		fmt.Fprintln(os.Stderr, "-ssh and -wsl go with -app")
 		os.Exit(2)
 	}
 	runServer()
@@ -50,7 +74,7 @@ func main() {
 // server: -dir and -shell, and, to one here, -addr and -web_dir.
 func launchConfig() launch.Config {
 	pass := map[string]bool{"dir": true, "shell": true}
-	if *sshHost == "" {
+	if *sshHost == "" && !wsl.set && runtime.GOOS != "windows" {
 		pass["addr"], pass["web_dir"] = true, true
 	}
 	var args []string
@@ -59,7 +83,7 @@ func launchConfig() launch.Config {
 			args = append(args, "-"+f.Name+"="+f.Value.String())
 		}
 	})
-	return launch.Config{Args: args, SSH: *sshHost, SSHConsole: *sshCmd}
+	return launch.Config{Args: args, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // flagSet reports whether the flag was given on the command line.
