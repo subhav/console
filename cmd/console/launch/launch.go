@@ -1,4 +1,11 @@
-package main
+// Package launch opens a window for a console server, here or on another
+// machine: it runs the server (console -serve) as a child, directly or
+// over ssh, opens the window here, keeps its place, and exits with it.
+//
+// The server says how to reach it, and reports the window's place, in lines
+// of JSON on its stdout (Handshake, WindowReport), and exits when its stdin
+// closes: so whatever runs a command can run the server.
+package launch
 
 import (
 	"bufio"
@@ -7,7 +14,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"html"
 	"io"
@@ -24,31 +30,47 @@ import (
 	"time"
 )
 
-// protocolVersion is the launcher's protocol with its server: the lines it
-// writes (handshake, windowReport), the flags it's run with, and its stdin
+// ProtocolVersion is the launcher's protocol with its server: the lines it
+// writes (Handshake, WindowReport), the flags it's run with, and its stdin
 // closing as the launcher goes. A launcher and a server on two machines
 // may be of different versions; they must agree on this.
-const protocolVersion = 1
+const ProtocolVersion = 1
 
-// handshake is the server's first line: where it listens, and the token
+// Handshake is the server's first line: where it listens, and the token
 // its windows need.
-type handshake struct {
-	Console int    `json:"console"` // protocolVersion
+type Handshake struct {
+	Console int    `json:"console"` // ProtocolVersion
 	Addr    string `json:"addr"`
 	Token   string `json:"token"`
 }
 
-// windowReport is the window's place, as it changes, for the next window.
-type windowReport struct {
+// WindowReport is the window's place, as it changes, for the next window.
+type WindowReport struct {
 	Window Bounds `json:"window"`
 }
 
-// launch runs the launcher (-app): a server, here or over ssh; a window for
-// it; and the launcher's life is the server's, whose is the window's. It
-// returns the exit status.
-func launch() int {
+// Config says which server to run, and where.
+type Config struct {
+	// Args are the server's flags, after -serve: -dir and -shell, and,
+	// for one here, -addr and -web_dir.
+	Args []string
+	// SSH is the host to run the server on, over ssh, if not here.
+	SSH string
+	// SSHConsole is the console command there, if it's not to be copied.
+	SSHConsole string
+	// WindowFile is where the window's place is kept, or "" for the
+	// user's config directory.
+	WindowFile string
+}
+
+// Run runs the launcher: a server, a window for it, and the launcher's
+// life is the server's, whose is the window's. It returns the exit status.
+func Run(c Config) int {
 	log.SetFlags(0)
-	cmd, local, err := serverCommand()
+	if c.WindowFile == "" {
+		c.WindowFile = defaultWindowFile()
+	}
+	cmd, local, err := serverCommand(c)
 	if err != nil {
 		return failed(err)
 	}
@@ -70,31 +92,31 @@ func launch() int {
 	}()
 
 	lines := bufio.NewScanner(stdout)
-	var hs handshake
+	var hs Handshake
 	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &hs) != nil || hs.Token == "" {
 		cmd.Wait()
 		return failed(fmt.Errorf("the console didn't start%s", said.String()))
 	}
-	if hs.Console != protocolVersion {
+	if hs.Console != ProtocolVersion {
 		stdin.Close()
 		cmd.Wait()
-		return failed(fmt.Errorf("the console there speaks version %d of the launcher's protocol, and this one %d: update the older", hs.Console, protocolVersion))
+		return failed(fmt.Errorf("the console there speaks version %d of the launcher's protocol, and this one %d: update the older", hs.Console, ProtocolVersion))
 	}
 	where := hs.Addr
 	if local != "" {
 		where = local
 	}
 	url := fmt.Sprintf("http://%s/#token=%s&app", where, hs.Token)
-	if b, ok := loadWindow(); ok {
+	if b, ok := loadWindow(c.WindowFile); ok {
 		url += "&window=" + b.String()
 	}
 	log.Printf("Open %s", url)
 	openWindow(url)
 
 	for lines.Scan() {
-		var r windowReport
+		var r WindowReport
 		if json.Unmarshal(lines.Bytes(), &r) == nil && r.Window.valid() {
-			if err := saveWindow(r.Window); err != nil {
+			if err := saveWindow(c.WindowFile, r.Window); err != nil {
 				log.Println("keeping the window's place:", err)
 			}
 		}
@@ -111,13 +133,14 @@ func launch() int {
 
 // serverCommand is the command that runs the server, and, for one on
 // another machine, the address here that's tunneled to it.
-func serverCommand() (cmd *exec.Cmd, local string, err error) {
-	if *sshHost == "" {
+func serverCommand(c Config) (cmd *exec.Cmd, local string, err error) {
+	args := append([]string{"-serve"}, c.Args...)
+	if c.SSH == "" {
 		exe, err := os.Executable()
 		if err != nil {
 			return nil, "", err
 		}
-		return exec.Command(exe, serverArgs("addr", "web_dir")...), "", nil
+		return exec.Command(exe, args...), "", nil
 	}
 	// The window connects here; ssh forwards each connection to the
 	// server's socket there, which it can make and only this user can use.
@@ -126,36 +149,21 @@ func serverCommand() (cmd *exec.Cmd, local string, err error) {
 		return nil, "", err
 	}
 	socket := "/tmp/console-" + randomName() + ".sock"
-	remote, err := remoteConsole(*sshHost)
+	remote, err := remoteConsole(c.SSH, c.SSHConsole)
 	if err != nil {
 		return nil, "", err
 	}
-	line := shellQuote(remote) + " " + strings.Join(quoteAll(serverArgs()), " ") + " -addr " + shellQuote("unix:"+socket)
+	line := shellQuote(remote) + " " + strings.Join(quoteAll(args), " ") + " -addr " + shellQuote("unix:"+socket)
 	local = fmt.Sprintf("127.0.0.1:%d", port)
-	return exec.Command("ssh", "-o", "ExitOnForwardFailure=yes", "-L", local+":"+socket, *sshHost, line), local, nil
-}
-
-// serverArgs are the server's flags: -serve, and those given to the
-// launcher that go to the server (-dir, -shell, and also these).
-func serverArgs(also ...string) []string {
-	args := []string{"-serve"}
-	pass := append([]string{"dir", "shell"}, also...)
-	flag.Visit(func(f *flag.Flag) {
-		for _, name := range pass {
-			if f.Name == name {
-				args = append(args, "-"+f.Name+"="+f.Value.String())
-			}
-		}
-	})
-	return args
+	return exec.Command("ssh", "-o", "ExitOnForwardFailure=yes", "-L", local+":"+socket, c.SSH, line), local, nil
 }
 
 // remoteConsole is the console command to run on host: this very binary,
 // copied there once, if host can run it (the same OS and architecture), so
 // the two are always the same version; or else the console on its PATH.
-func remoteConsole(host string) (string, error) {
-	if *sshCmd != "" {
-		return *sshCmd, nil
+func remoteConsole(host, named string) (string, error) {
+	if named != "" {
+		return named, nil
 	}
 	exe, err := os.Executable()
 	if err != nil {

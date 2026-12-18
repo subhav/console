@@ -1,6 +1,4 @@
-//go:build !windows
-
-package main
+package server
 
 import (
 	"bytes"
@@ -13,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/raggedy/console/cmd/console/launch"
 )
 
 // opener is the command that opens a path with the desktop's default
@@ -21,7 +21,7 @@ var opener = func(path string) *exec.Cmd {
 	switch {
 	case runtime.GOOS == "darwin":
 		return exec.Command("open", "--", path)
-	case isWSL():
+	case launch.IsWSL():
 		return windowsOpener(path)
 	}
 	return exec.Command("xdg-open", path)

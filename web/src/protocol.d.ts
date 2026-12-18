@@ -1,7 +1,7 @@
 // Messages exchanged over the session WebSocket, as JSON.
 //
 // Plain TypeScript is fine in .d.ts files: they're only read by the type
-// checker, never served. Keep this in sync with cmd/console/protocol.go.
+// checker, never served. Keep this in sync with cmd/console/server/protocol.go.
 
 // Each command has its own terminal, named by the command's id: what's typed
 // to it, its modes, its output. A shell built for this would give each command

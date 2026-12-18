@@ -360,8 +360,8 @@ func TestStop(t *testing.T) {
 		within    time.Duration
 	}{
 		{"SIGINT", "sleep 30", 130, time.Second},
-		{"ignores SIGINT", `bash -c 'trap "" INT; sleep 30'`, 143, 2 * time.Second},
-		{"ignores SIGINT and SIGTERM", `bash -c 'trap "" INT TERM; sleep 30'`, 137, 3 * time.Second},
+		{"ignores SIGINT", `bash -c 'trap "" INT; echo ready; sleep 30'`, 143, 2 * time.Second},
+		{"ignores SIGINT and SIGTERM", `bash -c 'trap "" INT TERM; echo ready; sleep 30'`, 137, 3 * time.Second},
 		{"rest of list", "sleep 30; echo reached", 130, time.Second},
 		{"builtin loop", "while :; do :; done", 130, time.Second},
 	} {
@@ -370,8 +370,13 @@ func TestStop(t *testing.T) {
 			if err := h.s.Run(1, c.cmd); err != nil {
 				t.Fatal(err)
 			}
+			// Once it ignores signals, if it does; otherwise before bash
+			// has started it: Stop waits.
+			if strings.Contains(c.cmd, "ready") {
+				h.until(func(e Event) bool { return strings.Contains(h.out[1]["stdout"], "ready") })
+			}
 			began := time.Now()
-			h.s.Stop(1) // before bash has started it: Stop waits
+			h.s.Stop(1)
 			e := h.until(func(e Event) bool { return e.Kind == Exit })
 			if took := time.Since(began); e.Code != c.code || took > c.within+500*time.Millisecond {
 				t.Errorf("code %d after %v; want %d within %v", e.Code, took, c.code, c.within)

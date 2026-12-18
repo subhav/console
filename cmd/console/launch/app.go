@@ -1,4 +1,4 @@
-package main
+package launch
 
 import (
 	"log"
@@ -89,9 +89,9 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// isWSL reports whether this is Linux under Windows (WSL), where the
+// IsWSL reports whether this is Linux under Windows (WSL), where the
 // desktop, its browsers and its default applications are Windows'.
-func isWSL() bool {
+func IsWSL() bool {
 	if runtime.GOOS != "linux" {
 		return false
 	}
@@ -104,7 +104,7 @@ func isWSL() bool {
 
 // openWindow opens url as an app: see appCommand.
 func openWindow(url string) bool {
-	cmd := appCommand(url, runtime.GOOS, isWSL(), fileExists, exec.LookPath)
+	cmd := appCommand(url, runtime.GOOS, IsWSL(), fileExists, exec.LookPath)
 	detach(cmd) // so ^C to the launcher doesn't reach the browser
 	if err := cmd.Start(); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)

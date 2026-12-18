@@ -1,26 +1,27 @@
-//go:build !windows
+package server
 
-package main
-
-import "github.com/raggedy/console/internal/shell"
+import (
+	"github.com/raggedy/console/cmd/console/launch"
+	"github.com/raggedy/console/internal/shell"
+)
 
 // Messages exchanged over the session WebSocket, as JSON.
 // Keep in sync with web/src/protocol.d.ts, which says what each means.
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string  `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window"
-	ID      int     `json:"id,omitempty"`
-	In      int     `json:"in,omitempty"` // complete, history: the command whose program answers
-	Command string  `json:"command,omitempty"`
-	Data    string  `json:"data,omitempty"`
-	Cols    uint16  `json:"cols,omitempty"`
-	Rows    uint16  `json:"rows,omitempty"`
-	Action  string  `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
-	Lines   int     `json:"lines,omitempty"`
-	Query   string  `json:"query,omitempty"`
-	URI     string  `json:"uri,omitempty"`    // open: a file:// link from output, #line:col for a location
-	Window  *Bounds `json:"window,omitempty"` // window: an app window moved or resized
+	Type    string         `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window"
+	ID      int            `json:"id,omitempty"`
+	In      int            `json:"in,omitempty"` // complete, history: the command whose program answers
+	Command string         `json:"command,omitempty"`
+	Data    string         `json:"data,omitempty"`
+	Cols    uint16         `json:"cols,omitempty"`
+	Rows    uint16         `json:"rows,omitempty"`
+	Action  string         `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
+	Lines   int            `json:"lines,omitempty"`
+	Query   string         `json:"query,omitempty"`
+	URI     string         `json:"uri,omitempty"`    // open: a file:// link from output, #line:col for a location
+	Window  *launch.Bounds `json:"window,omitempty"` // window: an app window moved or resized
 }
 
 // Update is a server → client message. Type selects which fields are used.

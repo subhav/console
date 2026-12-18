@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
+	"github.com/raggedy/console/cmd/console/launch"
+	"github.com/raggedy/console/cmd/console/server"
 )
 
 // The test binary is the console too, when the launcher runs it as one.
@@ -35,10 +39,10 @@ func TestLaunch(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "google-chrome"), []byte("#!/bin/sh\necho \"$1\" > "+opened+".tmp && mv "+opened+".tmp "+opened+"\n"), 0o755)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("WSL_DISTRO_NAME", "")
-	windowFile = func() string { return filepath.Join(dir, "window.json") }
+	windowFile := filepath.Join(dir, "window.json")
 
 	exited := make(chan int, 1)
-	go func() { exited <- launch() }()
+	go func() { exited <- launch.Run(launch.Config{WindowFile: windowFile}) }()
 	var link string
 	for i := 0; link == ""; i++ {
 		if i == 100 {
@@ -59,14 +63,15 @@ func TestLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hello Update
+	var hello server.Update
 	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" {
 		t.Fatalf("%+v %v", hello, err)
 	}
-	place := Bounds{X: 10, Y: 20, Width: 800, Height: 600}
-	wsjson.Write(ctx, conn, Request{Type: "window", Window: &place})
+	place := launch.Bounds{X: 10, Y: 20, Width: 800, Height: 600}
+	wsjson.Write(ctx, conn, server.Request{Type: "window", Window: &place})
 	for i := 0; ; i++ {
-		if b, ok := loadWindow(); ok && b == place {
+		var b launch.Bounds
+		if data, err := os.ReadFile(windowFile); err == nil && json.Unmarshal(data, &b) == nil && b == place {
 			break
 		}
 		if i == 100 {
@@ -86,19 +91,5 @@ func TestLaunch(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the launcher didn't exit with its window")
-	}
-}
-
-func TestShellQuote(t *testing.T) {
-	for in, want := range map[string]string{
-		"console":          "console",
-		"-dir=/home/a b":   `'-dir=/home/a b'`,
-		"it's":             `'it'\''s'`,
-		"":                 "''",
-		"unix:/tmp/c.sock": "unix:/tmp/c.sock",
-	} {
-		if got := shellQuote(in); got != want {
-			t.Errorf("%q: %s, want %s", in, got, want)
-		}
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package launch
 
 import (
 	"encoding/json"
@@ -18,8 +18,8 @@ type Bounds struct {
 	Height int `json:"height"`
 }
 
-// windowFile is where the last app window's bounds are kept.
-var windowFile = func() string {
+// defaultWindowFile is where the last app window's bounds are kept.
+func defaultWindowFile() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
@@ -37,9 +37,9 @@ func (b Bounds) String() string {
 }
 
 // loadWindow returns the last app window's bounds, if there are any.
-func loadWindow() (Bounds, bool) {
+func loadWindow(path string) (Bounds, bool) {
 	var b Bounds
-	data, err := os.ReadFile(windowFile())
+	data, err := os.ReadFile(path)
 	if err != nil || json.Unmarshal(data, &b) != nil || !b.valid() {
 		return Bounds{}, false
 	}
@@ -48,11 +48,10 @@ func loadWindow() (Bounds, bool) {
 
 // saveWindow keeps an app window's bounds for the next one. It writes a
 // new file and renames it into place, so a crash never leaves half a file.
-func saveWindow(b Bounds) error {
+func saveWindow(path string, b Bounds) error {
 	if !b.valid() {
 		return fmt.Errorf("unlikely window bounds %v", b)
 	}
-	path := windowFile()
 	if path == "" {
 		return fmt.Errorf("no config directory")
 	}

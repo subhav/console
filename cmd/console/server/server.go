@@ -1,6 +1,7 @@
-//go:build !windows
-
-package main
+// Package server runs shells for the console's web client: it serves the
+// client, and a session over a WebSocket for each window, which runs a
+// shell (see internal/shell) for as long as the window is connected.
+package server
 
 import (
 	"context"
@@ -28,9 +29,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/raggedy/console/internal/pager"
+	"github.com/raggedy/console/cmd/console/launch"
 	"github.com/raggedy/console/internal/shell"
-	"github.com/raggedy/console/web"
 )
 
 // How long a launcher's server (-serve) waits for its window to connect;
@@ -43,21 +43,34 @@ const (
 	appLostWindow  = 12 * time.Hour
 )
 
-func pagerMain() int { return pager.Main() }
+// Config says what to serve, where, and how.
+type Config struct {
+	// Addr is where to listen: host:port, or unix:/path for a socket.
+	Addr string
+	// Client is the web client's files.
+	Client fs.FS
+	// Dir is where shells start.
+	Dir string
+	// Shell is the shell to run: bash or fish, or a path to one; "" for
+	// the user's, if it's fish, or else bash.
+	Shell string
+	// Launched is for a launcher's server (console -serve): it says how to
+	// reach it on stdout, and exits when no window is open or stdin closes.
+	Launched bool
+}
 
-func runServer() {
+// config is the server's, set once by Run.
+var config Config
+
+// Run serves until the server exits, which it does from here.
+func Run(c Config) {
+	if c.Shell == "" {
+		c.Shell = defaultShell()
+	}
+	config = c
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	if *shellCmd == "" {
-		*shellCmd = defaultShell()
-	}
 	handleSignals()
-
-	var client fs.FS
-	if *webDir != "" {
-		client = os.DirFS(*webDir)
-	} else {
-		client = web.FS
-	}
+	client := c.Client
 
 	token := newToken()
 	mux := http.NewServeMux()
@@ -65,17 +78,13 @@ func runServer() {
 	mux.Handle("/ws", requireLocalHost(sessionHandler(token)))
 	mux.Handle("POST /bye", requireLocalHost(byeHandler(token)))
 
-	where := *addr
-	if *serve && !flagSet("addr") {
-		where = "127.0.0.1:0"
-	}
-	ln, err := listen(where)
+	ln, err := listen(c.Addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if *serve {
+	if c.Launched {
 		// Its launcher tunnels to it, and opens the window.
-		report(handshake{Console: protocolVersion, Addr: ln.Addr().String(), Token: token})
+		report(launch.Handshake{Console: launch.ProtocolVersion, Addr: ln.Addr().String(), Token: token})
 		sessions.whenIdle(appFirstWindow, appLastWindow, appLostWindow, func() {
 			log.Print("no window open: exiting")
 			shutdown(0)
@@ -324,10 +333,10 @@ func defaultShell() string {
 // TODO: sessions should outlive connections, so that reloading the page or
 // opening a second window reattaches instead of starting a new shell.
 func serveSession(ctx context.Context, conn *websocket.Conn) {
-	sess, err := shell.Start(shell.Options{Shell: *shellCmd, Dir: *startDir, Pager: pagerCommand()})
+	sess, err := shell.Start(shell.Options{Shell: config.Shell, Dir: config.Dir, Pager: pagerCommand()})
 	if err != nil {
-		log.Printf("starting %s: %v", *shellCmd, err)
-		conn.Close(websocket.StatusInternalError, "could not start "+*shellCmd)
+		log.Printf("starting %s: %v", config.Shell, err)
+		conn.Close(websocket.StatusInternalError, "could not start "+config.Shell)
 		return
 	}
 	sessions.add(sess)
@@ -430,8 +439,8 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 			}()
 		case "window":
 			// Kept by the launcher, where the window is.
-			if *serve && req.Window != nil {
-				report(windowReport{Window: *req.Window})
+			if config.Launched && req.Window != nil {
+				report(launch.WindowReport{Window: *req.Window})
 			}
 		case "resize":
 			if err := sess.Resize(req.Cols, req.Rows); err != nil {
@@ -446,7 +455,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 func toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
-		return Update{Type: "hello", Shell: filepath.Base(*shellCmd), Dir: e.Dir}
+		return Update{Type: "hello", Shell: filepath.Base(config.Shell), Dir: e.Dir}
 	case shell.Output:
 		return Update{Type: "output", ID: ptr(e.ID), Stream: e.Stream, Data: e.Data}
 	case shell.Exit:
@@ -474,7 +483,7 @@ func toUpdate(e shell.Event) Update {
 	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	case shell.Stuck:
-		msg := stuckMessage(filepath.Base(*shellCmd), e.Data)
+		msg := stuckMessage(filepath.Base(config.Shell), e.Data)
 		log.Print(msg)
 		return Update{Type: "error", Message: msg}
 	}

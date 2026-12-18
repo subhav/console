@@ -95,9 +95,12 @@ the desktop's default application.
 
 ## Layout
 
-- `cmd/console`: the server. One shell session per connection, the WebSocket
-  protocol (`protocol.go`, mirrored in `web/src/protocol.d.ts`), and opening
-  file links on the desktop.
+- `cmd/console`: the command: flags, and which of the two it runs.
+- `cmd/console/server`: the server. One shell session per connection, the
+  WebSocket protocol (`protocol.go`, mirrored in `web/src/protocol.d.ts`),
+  and opening file links on the desktop.
+- `cmd/console/launch`: the launcher (`-app`). Runs a server, here or over
+  ssh, and opens its window; it alone builds for Windows.
 - `internal/shell`: runs bash or fish on a pty and tells commands, their
   output and their exit apart, plus completion. `server.bash` and
   `server.fish` are the shells' halves: bash reads requests as lines
