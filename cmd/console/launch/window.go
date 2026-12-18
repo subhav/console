@@ -11,11 +11,14 @@ import (
 // an app window's size only some of the time, so app mode keeps it itself:
 // the window reports its bounds as they change, and the next window is
 // opened with them in its URL and moves itself there (see web/src/main.js).
+// A window of the launcher's own (nativeWindow) keeps them as it closes,
+// with whether it was maximized: then the bounds are those it had before.
 type Bounds struct {
-	X      int `json:"x"`
-	Y      int `json:"y"`
-	Width  int `json:"width"`
-	Height int `json:"height"`
+	X         int  `json:"x"`
+	Y         int  `json:"y"`
+	Width     int  `json:"width"`
+	Height    int  `json:"height"`
+	Maximized bool `json:"maximized,omitempty"`
 }
 
 // defaultWindowFile is where the last app window's bounds are kept.

@@ -127,21 +127,32 @@ func Run(c Config) int {
 	} else {
 		conn.Close()
 	}
-	url := fmt.Sprintf("http://%s/#token=%s&app", where, hs.Token)
-	if b, ok := loadWindow(c.WindowFile); ok {
-		url += "&window=" + b.String()
-	}
-	log.Printf("Open %s", url)
-	openWindow(url)
-
-	for lines.Scan() {
-		var r WindowReport
-		if json.Unmarshal(lines.Bytes(), &r) == nil && r.Window.valid() {
-			if err := saveWindow(c.WindowFile, r.Window); err != nil {
-				log.Println("keeping the window's place:", err)
+	// The server's reports, until it exits.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for lines.Scan() {
+			var r WindowReport
+			if json.Unmarshal(lines.Bytes(), &r) == nil && r.Window.valid() {
+				if err := saveWindow(c.WindowFile, r.Window); err != nil {
+					log.Println("keeping the window's place:", err)
+				}
 			}
 		}
+	}()
+	page := fmt.Sprintf("http://%s/#token=%s", where, hs.Token)
+	if nativeWindow(page, c.WindowFile, done) {
+		// The window has gone, so the server goes too.
+		stdin.Close()
+	} else {
+		url := page + "&app"
+		if b, ok := loadWindow(c.WindowFile); ok {
+			url += "&window=" + b.String()
+		}
+		log.Printf("Open %s", url)
+		openWindow(url)
 	}
+	<-done
 	if err := cmd.Wait(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

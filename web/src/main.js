@@ -55,6 +55,19 @@ function keepWindowPlace(report) {
     watch();
 }
 
+/**
+ * The window of the launcher's own (console.exe's WebView2), if this page is
+ * in one: what the page asks of its window goes to the launcher as messages.
+ * @type {{postMessage(message: string): void} | undefined}
+ */
+const host = /** @type {any} */ (window).chrome?.webview;
+
+/** @param {string} title */
+function setTitle(title) {
+    document.title = title;
+    host?.postMessage(`title:${title}`);
+}
+
 const conn = new Connection();
 keepWindowPlace((b) => conn.send({type: "window", window: b}));
 /** @type {Session<import("./output.js").OutputView>} */
@@ -74,7 +87,9 @@ conn.addEventListener("update", (e) => session.apply(/** @type {CustomEvent<impo
 // closes only a window the page could have opened: an app window, or a tab
 // with nowhere to go back to.
 session.on("exited", () => {
-    if (session.ending || session.closed === 0) window.close();
+    if (!(session.ending || session.closed === 0)) return;
+    if (host) host.postMessage("close");
+    else window.close();
 });
 
 // Notes from the server, and from the console's own actions.
@@ -85,7 +100,8 @@ session.on("note", (text) => {
 view.addEventListener("note", (e) => status.note(/** @type {CustomEvent<string>} */ (e).detail));
 
 session.on("change", () => {
-    if (session.dir) document.title = `${session.dir.split("/").at(-1) || "/"} - Console`;
+    const title = session.dir ? `${session.dir.split("/").at(-1) || "/"} - Console` : "";
+    if (title && title !== document.title) setTitle(title);
 });
 
 document.body.append(view, status);

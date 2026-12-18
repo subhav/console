@@ -39,7 +39,7 @@ func TestSplitterAttributesOutput(t *testing.T) {
 	chunks, done := split(t, in)
 	want := []chunk{{0, "motd\r\n"}, {1, "hello\r\n"}, {0, "[1]+ Done\r\n"}}
 	if fmt.Sprint(chunks) != fmt.Sprint(want) || fmt.Sprint(done) != "[1]" {
-		t.Errorf("got %q done %v, want %q done [1]", chunks, done, want)
+		t.Errorf("got %+v done %v, want %+v done [1]", chunks, done, want)
 	}
 }
 
@@ -48,7 +48,7 @@ func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
 	for i := 1; i < len(in); i++ {
 		chunks, done := split(t, in[:i], in[i:])
 		if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{7, "out"}}) || fmt.Sprint(done) != "[7]" {
-			t.Fatalf("split at %d: got %q done %v", i, chunks, done)
+			t.Fatalf("split at %d: got %+v done %v", i, chunks, done)
 		}
 	}
 }
@@ -78,7 +78,7 @@ func TestSplitterIgnoresForeignMarkers(t *testing.T) {
 	osc := "\x1b]0;title\a"
 	chunks, done := split(t, mark("start", 2)+other+osc+"x"+mark("done", 2))
 	if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{2, other + osc + "x"}}) || len(done) != 1 {
-		t.Errorf("got %q done %v", chunks, done)
+		t.Errorf("got %+v done %v", chunks, done)
 	}
 }
 
@@ -86,7 +86,7 @@ func TestSplitterUnterminatedLookalike(t *testing.T) {
 	long := "\x1b]6973;" + strings.Repeat("x", 200)
 	chunks, _ := split(t, long)
 	if len(chunks) != 1 || chunks[0].data != long {
-		t.Errorf("got %q", chunks)
+		t.Errorf("got %+v", chunks)
 	}
 }
 
