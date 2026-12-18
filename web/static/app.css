@@ -1,6 +1,10 @@
 :root {
-  /* ui-monospace is only supported by Safari; other browsers skip it. */
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* ui-monospace is only supported by Safari; other browsers skip it. On
+     Windows, Cascadia Mono (Windows Terminal's, and Windows 11's) before
+     Consolas, which lacks most block elements (the eighths: ▉▊▋▍▎▏), so
+     progress bars drawn with them fall back to a font of another width and
+     overrun the line. */
+  --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
   --ui: system-ui, sans-serif;
 }
 
