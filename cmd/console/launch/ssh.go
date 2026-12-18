@@ -97,12 +97,15 @@ func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool
 func sshOutput(host string, stdin io.Reader, command string) (string, error) {
 	cmd := exec.Command("ssh", host, command)
 	cmd.Stdin = stdin
-	var stderr tail
-	cmd.Stderr = &stderr
 	quiet(cmd)
 	out, err := cmd.Output()
+	if exit, ok := err.(*exec.ExitError); ok {
+		if said := strings.TrimSpace(string(exit.Stderr)); said != "" {
+			return "", fmt.Errorf("%v:\n\n%s", err, said)
+		}
+	}
 	if err != nil {
-		return "", fmt.Errorf("%v%s", err, stderr.String())
+		return "", err
 	}
 	return string(out), nil
 }

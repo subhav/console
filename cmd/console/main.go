@@ -2,10 +2,10 @@
 // the program's icon, IDI_APPLICATION): from web/static/console.ico.
 //go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64,arm64
 
-// Command console is the Raggedy Console: a server that runs shells for its
-// web client (see package server), and a launcher that opens that client in
-// a window of its own, for a server here or on another machine (see package
-// launch).
+// Command console is the Raggedy Console: a server that serves its web
+// client, and a session for each page, which runs a shell (see packages
+// relay and server); and a launcher that opens that client in a window of
+// its own, for sessions here or on another machine (see package launch).
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
@@ -76,20 +76,25 @@ func main() {
 	runServer()
 }
 
-// launchConfig passes the flags for shells given to the launcher on to its
-// sessions: -dir and -shell.
-func launchConfig() launch.Config {
+// sessionArgs are the flags for shells given, to pass on to sessions:
+// -dir and -shell. Those not given are left to the session, whose home
+// directory, on another machine, may be another.
+func sessionArgs() []string {
 	var args []string
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "dir" || f.Name == "shell" {
 			args = append(args, "-"+f.Name+"="+f.Value.String())
 		}
 	})
+	return args
+}
+
+func launchConfig() launch.Config {
 	where := "127.0.0.1:0"
 	if flagSet("addr") {
 		where = *addr
 	}
-	return launch.Config{Addr: where, Client: client(), Args: args, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return launch.Config{Addr: where, Client: client(), Args: sessionArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

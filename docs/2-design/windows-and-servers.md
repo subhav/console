@@ -1,43 +1,58 @@
 Windows, launchers and servers
 ==============================
 
-Status: in use, but in between. This is how the console's window reaches
-its shell today, what's transitional about that, where it's heading, and
-what to clean up on the way.
+Status: in use. How the console's window reaches its shell, what that
+rests on, and what's left.
 
 The pieces
 ----------
 
-- The **server** (`console -serve`, `cmd/console/server`) runs shells in
-  ptys and serves sessions over a WebSocket, one session per connection.
-  It also serves the web client (`web/`, embedded), for browsers.
-- The **launcher** (`console -app`, `console.exe`, `cmd/console/launch`)
-  runs a server as its child, here, in WSL or over ssh, and opens a window
-  onto it. It exits with the server, and the server exits when the
-  launcher's pipe to it (its stdin) closes.
-- The **window** is either a browser's app window (`--app`), whose page
-  comes from the server, or on Windows a WebView2 of the launcher's own,
-  through Wails, whose page is the client built into `console.exe`.
+The core is a shell session on Linux (or macOS), and the rest sits around
+it in layers, each of which could go without the ones inside it noticing.
 
-The server's first line on stdout is a handshake: the launcher protocol's
-version, where it listens and its token. Later lines report a browser
-window's place.
+- The **session** (`console -stdio`, `cmd/console/server`) runs a shell in
+  a pty, and speaks the session protocol (`server/protocol.go`,
+  `web/src/protocol.d.ts`) on its stdin and stdout, a JSON message per
+  line. It exits with its shell, or when its stdin closes. It knows
+  nothing of HTTP, windows or launchers. `hello` says the protocol's
+  version.
+- The **relay** (`cmd/console/relay`) serves the web client on a loopback
+  port, behind a per-launch token, and relays each WebSocket a page opens
+  to a session it runs as a child, by whatever command it's given. It
+  checks that the session speaks the client's version. Plain `console` is
+  the relay with a command that runs `console -stdio` here.
+- The **launcher** (`console -app`, `console.exe`, `cmd/console/launch`)
+  is a relay whose sessions run here, in WSL (`wsl.exe`) or over ssh, and
+  which opens a window onto itself and exits with it. It finds or copies
+  the console on an ssh host. It starts the first session before the
+  window opens, so a failure is reported before there's a window.
+- The **window** is a browser's tab (plain `console`); a browser's app
+  window (`--app`), whose page comes from the launcher; or on Windows a
+  WebView2 of the launcher's own, through Wails, whose page is the client
+  built into `console.exe`. `web/src/window.js` has what differs between
+  them.
 
 How a window reaches its shell
 ------------------------------
 
-| Launch | Window | Page from | Connects to | Behind that |
+| Launch | Window | Page from | Connects to | Session through |
 |---|---|---|---|---|
-| `console` (plain) | any browser | server | server's port | the server |
-| `console -app` | browser `--app` | server | server's port | the server |
-| `-app -ssh host` | browser `--app` | server, through the tunnel | `ssh -L` port | Unix socket in the remote `/tmp`, the server |
-| `console.exe` (WSL) | WebView2 | `console.exe` (`wails.localhost`) | server's port, by WSL's port forwarding | the server in WSL |
-| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh -L` port | Unix socket in the remote `/tmp`, the server |
+| `console` (plain) | any browser | the relay | the relay's port | a child, here |
+| `console -app` | browser `--app` | the launcher | the launcher's port | a child, here |
+| `-app -ssh host` | browser `--app` | the launcher | the launcher's port | `ssh host console -stdio` |
+| `console.exe` (WSL) | WebView2 | `console.exe` (`wails.localhost`) | the launcher's port | `wsl.exe ... console -stdio` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | the launcher's port | `ssh host console -stdio` |
 
-So a window always reaches the server over a port on 127.0.0.1, behind the
-token. Copying the server: a launcher runs a `console-<os>-<arch>` beside
-it (or itself) on a host it can't otherwise trust to be the same version,
-copying it over ssh into `~/.cache/raggedy-console/<hash>/`.
+Each connection is a session of its own: a reload, or a reconnect after the
+computer sleeps, starts a new shell. A browser's app window keeps its
+place by telling the launcher (`POST /window`), and says goodbye as it goes
+(`POST /bye`), so the launcher can tell a closed window from a reload or a
+lost connection; it exits once none is open. The WebView2 window keeps its
+own place as it closes, and the launcher exits with it.
+
+Copying the console: a launcher runs a `console-<os>-<arch>` beside it (or
+itself) on a host it can't otherwise trust to be the same version, copying
+it over ssh into `~/.cache/raggedy-console/<hash>/`.
 
 Constraints found on the way
 ----------------------------
@@ -70,43 +85,23 @@ means it's from the code or the documentation, untried.
   (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
   positives works per build.
 
-Where it's heading
-------------------
-
-**A session over stdio.** `console -serve -stdio`: one session on the
-server's stdin and stdout, its JSON messages one per line, with no HTTP,
-WebSocket, port or token. The launcher already has those pipes, through
-ssh or `wsl.exe`. That removes `ssh -L`, the remote socket and its
-cleanup, and the reliance on WSL's port forwarding. It's one stream for one
-session: no multiplexer until something needs several.
-
-**The launcher relays.** The page's side of that stream is one of:
-
-- A WebSocket to a loopback port the launcher listens on: the page sees
-  the same thing as in local `--app` mode, only the launcher, not the
-  server, is behind the port. It ends the WebSocket and passes messages
-  on, so a page that reconnects (after sleep, a reload) can be put back
-  on the same session: the shell survives.
-- WebView2's message channel: no port at all, and with it no token, origin
-  rule or Local Network Access exception. But the client needs a second
-  kind of connection, and each output chunk crosses the JavaScript bridge
-  as a string: measure that first.
-
-Browser windows keep working: for a local launch the server's own port
-already has this shape, and for `-ssh` the launcher would serve the page
-and the relay on its loopback port.
-
-**The window first.** With the page in `console.exe`, the window can open
-before the server is up and show connecting, errors (in place of the
-separate error page), and later ssh's password prompt.
-
 Later, maybe
 ------------
 
+- Sessions that outlive connections: the relay keeps a session when its
+  page goes, for a reload or a reconnect after sleep to take back, so the
+  shell survives.
 - A tmux-style server: sessions that outlive windows, several to a server.
   The session protocol stays as it is; a layer around it (a session ID per
   message, or a multiplexer such as yamux, whose session is a
   `net.Listener`) picks the session.
+- The window first: with the page in `console.exe`, the window can open
+  before the session starts and show connecting, errors (in place of the
+  separate error page), and ssh's password prompt.
+- WebView2's message channel in place of the launcher's loopback port: no
+  port, token, origin rule or Local Network Access exception. But the
+  client needs a second kind of connection, and each output chunk crosses
+  the JavaScript bridge as a string: measure that first.
 - Native windows on Linux and macOS: Wails in a separate window binary, or
   WebKitGTK and WKWebView loaded at run time through purego. Wails v3 has
   experimental purego backends for both.
@@ -119,36 +114,14 @@ Later, maybe
 - Version information and a manifest in `console.exe`'s resources; code
   signing.
 
-Cleanup
--------
+What's left
+-----------
 
-What's in between now, to factor as the above lands:
-
-1. **Two ways to keep a window's place.** A browser window reports its
-   bounds through the page, the server (`Request.Window`, `WindowReport`)
-   and the launcher, and is put back by the page itself (`#window=`,
-   `resizeTo`). The WebView2 window saves its own as it closes. The units may
-   differ too (CSS pixels from the page, Wails' own from the window), in
-   one `window.json`. With the stdio session, the server needn't be involved.
-2. **Two lifecycles.** A browser window's server exits by idle timers and
-   the `/bye` beacon, since it can't tell a closed window from a reload.
-   The WebView2 window's launcher knows, and stops the server itself. The
-   timers and beacon stay for browsers only; the WebView2 page still
-   sends its beacon, harmlessly.
-3. **The page's window.** `web/src/main.js` asks either the browser
-   (`window.close()`, `document.title`, `resizeTo`) or the launcher
-   (`postMessage`: `close`, `title:`, `open:`) through scattered checks.
-   One small module with the two implementations would do.
-4. **The server knows about launchers.** `Config.Launched`, the stdout
-   reports, the `window` request and the `wails.localhost` origin are all
-   there for the launcher's sake. Most of it goes with the stdio session.
-5. **`launch.go` does a lot.** Server commands for ssh, WSL and here,
-   copying the binary, the handshake, the window's lifecycle, logging and
-   the error page. Split by what varies: ssh, WSL, the window.
-6. **Versions.** The launcher protocol has one; the session protocol
-   (`server/protocol.go`) doesn't. The client in `console.exe` and a
-   server elsewhere can now differ, so `hello` should carry one.
-7. **Logging.** Only `console.exe` without a terminal logs to a file
-   (`launcher.log`); the server's lines go through it unchanged.
-8. **Untested pieces.** The WebView2 window runs only on Windows, by hand;
-   macOS doesn't build (`internal/pager`'s `TCGETS`).
+- **Two ways to keep a window's place.** A browser window reports its
+  bounds, in CSS pixels, and is put back by the page itself (`#window=`,
+  `resizeTo`); the WebView2 window saves its own, in Wails' units, as it
+  closes. Both go in one `window.json`.
+- **Logging.** Only `console.exe` without a terminal logs to a file
+  (`launcher.log`); sessions' lines go through it unchanged.
+- **Untested pieces.** The WebView2 window runs only on Windows, by hand;
+  macOS doesn't build (`internal/pager`'s `TCGETS`).

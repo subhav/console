@@ -1,21 +1,17 @@
-// Package server runs shells for the console's web client: a session for
-// each connection, which runs a shell (see internal/shell) for as long as
-// the connection lasts. It serves the client, and a session over a
-// WebSocket for each page (Run); or one session over its stdin and stdout
-// (Stdio), for a launcher to relay to its window (see package launch).
+// Package server runs a shell session for the console's web client, on
+// stdin and stdout (console -stdio), a JSON message per line: for as long
+// as its shell runs, and its stdin is open. Whatever runs a command, here
+// or on another machine, can run one; a relay (see package relay) relays
+// one to each of a page's connections.
 package server
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -23,22 +19,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
-	"time"
 
-	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
-
-	"github.com/raggedy/console/internal/loopback"
 	"github.com/raggedy/console/internal/shell"
 )
 
-// Config says what to serve, where, and how.
+// Config says how to run shells.
 type Config struct {
-	// Addr is where to listen, host:port: for Run.
-	Addr string
-	// Client is the web client's files: for Run.
-	Client fs.FS
 	// Dir is where shells start.
 	Dir string
 	// Shell is the shell to run: bash or fish, or a path to one; "" for
@@ -46,69 +34,44 @@ type Config struct {
 	Shell string
 }
 
-// config is the server's, set once by Run or Stdio.
+// config is the server's, set once by Stdio.
 var config Config
 
-func setup(c Config) {
+// Stdio runs a session over stdin and stdout, and exits once its shell
+// does, or once stdin closes.
+func Stdio(c Config) {
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}
 	config = c
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	handleSignals()
-}
-
-// Run serves the client, and a session for each of its pages, until the
-// server exits, which it does from here.
-func Run(c Config) {
-	setup(c)
-	token := loopback.NewToken()
-	mux := http.NewServeMux()
-	mux.Handle("/", loopback.Client(c.Client))
-	mux.Handle("/ws", loopback.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, nil)
-		if err != nil {
-			log.Println(err)
-			return
-		}
-		defer conn.CloseNow()
-		serveSession(r.Context(), webSocket{conn})
-	})))
-	ln, err := net.Listen("tcp", c.Addr)
-	if err != nil {
-		log.Fatal(err)
-	}
-	log.Printf("Open http://%s/#token=%s", ln.Addr(), token)
-	log.Print(http.Serve(ln, mux))
-	shutdown(1)
-}
-
-// Stdio runs one session over stdin and stdout, a message per line, and
-// exits once its shell does, or once stdin closes. A launcher runs it, here
-// or on another machine (over ssh, or in WSL), to relay to its window.
-func Stdio(c Config) {
-	setup(c)
 	// Only messages go to stdout: anything else writing there would break
 	// them.
 	out := os.Stdout
 	os.Stdout = os.Stderr
-	serveSession(context.Background(), newLines(os.Stdin, out))
+	serveSession(newLines(os.Stdin, out))
 	shutdown(0)
 }
 
-// shutdown closes every session, so they don't outlive the server, and exits.
+// running is the session, once it's started, to close on the way out.
+var running atomic.Pointer[shell.Session]
+
+// shutdown closes the session, so it doesn't outlive the server, and exits.
 func shutdown(code int) {
-	sessions.closeAll()
+	if s := running.Load(); s != nil {
+		s.Close()
+	}
 	os.Exit(code)
 }
 
-// handleSignals makes SIGINT, SIGTERM and SIGHUP close every session
-// before the server exits, so they don't outlive it, and keeps SIGPIPE from
-// killing it first. A signal the server
-// was started with ignored (SIGINT and SIGQUIT from a script's `&`, SIGHUP
-// under nohup) stays ignored by the server. Handled, not ignored, so that
-// shells and their programs don't inherit it ignored: ignored signals stay
-// ignored across exec, and every program would ignore ^C.
+// handleSignals makes SIGINT, SIGTERM and SIGHUP close the session before
+// the server exits, so it doesn't outlive it, and keeps SIGPIPE from
+// killing it first. A signal the server was started with ignored (SIGINT
+// and SIGQUIT from a script's `&`, SIGHUP under nohup) stays ignored by the
+// server. Handled, not ignored, so that shells and their programs don't
+// inherit it ignored: ignored signals stay ignored across exec, and every
+// program would ignore ^C.
 func handleSignals() {
 	quit := make(chan os.Signal, 1)
 	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
@@ -120,73 +83,17 @@ func handleSignals() {
 	}
 	// A write to a closed stdout or stderr, as when an ssh connection drops,
 	// is then an error (EPIPE), not death by SIGPIPE before shutdown: the
-	// server sees stdin close and closes its sessions. Handled, not ignored,
+	// server sees stdin close and closes its session. Handled, not ignored,
 	// for the same reason as above.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	go func() {
 		sig := <-quit
-		log.Printf("%v: closing sessions", sig)
+		log.Printf("%v: closing the session", sig)
 		shutdown(0)
 	}()
 }
 
-// sessions are the open sessions, to close when the server stops.
-var sessions = openSessions{m: map[*shell.Session]bool{}}
-
-type openSessions struct {
-	mu sync.Mutex
-	m  map[*shell.Session]bool
-}
-
-func (o *openSessions) add(s *shell.Session) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.m[s] = true
-}
-
-func (o *openSessions) remove(s *shell.Session) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	delete(o.m, s)
-}
-
-func (o *openSessions) closeAll() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	var wg sync.WaitGroup
-	for s := range o.m {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			s.Close()
-		}()
-	}
-	wg.Wait()
-}
-
-// A transport carries a session's messages: a WebSocket, or lines of stdio.
-type transport interface {
-	// Read reads the next request. A *json.SyntaxError is for one that
-	// wasn't JSON; any other error ends the session.
-	Read(ctx context.Context, req *Request) error
-	Write(ctx context.Context, u Update) error
-	// Close ends the session, once its shell has exited.
-	Close()
-}
-
-type webSocket struct{ conn *websocket.Conn }
-
-func (w webSocket) Read(ctx context.Context, req *Request) error {
-	return wsjson.Read(ctx, w.conn, req)
-}
-
-func (w webSocket) Write(ctx context.Context, u Update) error {
-	return wsjson.Write(ctx, w.conn, u)
-}
-
-func (w webSocket) Close() { w.conn.Close(websocket.StatusNormalClosure, "shell exited") }
-
-// lines is a transport of a message per line, as JSON.
+// lines carries a session's messages, a line each, as JSON.
 type lines struct {
 	in   chan []byte // closed at the end of input
 	mu   sync.Mutex
@@ -217,7 +124,9 @@ func newLines(r io.Reader, w io.Writer) *lines {
 	return l
 }
 
-func (l *lines) Read(ctx context.Context, req *Request) error {
+// Read reads the next request. A *json.SyntaxError is for one that wasn't
+// JSON; any other error ends the session.
+func (l *lines) Read(req *Request) error {
 	select {
 	case line, ok := <-l.in:
 		if !ok {
@@ -225,13 +134,11 @@ func (l *lines) Read(ctx context.Context, req *Request) error {
 		}
 		return json.Unmarshal(line, req)
 	case <-l.done:
-		return net.ErrClosed
-	case <-ctx.Done():
-		return ctx.Err()
+		return errClosed
 	}
 }
 
-func (l *lines) Write(ctx context.Context, u Update) error {
+func (l *lines) Write(u Update) error {
 	data, err := json.Marshal(u)
 	if err != nil {
 		return err
@@ -242,7 +149,10 @@ func (l *lines) Write(ctx context.Context, u Update) error {
 	return err
 }
 
+// Close ends the session, once its shell has exited.
 func (l *lines) Close() { l.once.Do(func() { close(l.done) }) }
+
+var errClosed = errors.New("the session has ended")
 
 // defaultShell is the user's shell if it's fish, which sessions can run as
 // well as bash, and bash otherwise.
@@ -253,28 +163,22 @@ func defaultShell() string {
 	return "bash"
 }
 
-// serveSession runs one shell session for the life of a connection.
+// serveSession runs a shell session over t, until the shell exits or t's
+// input ends.
 //
 // TODO: sessions should outlive connections, so that reloading the page or
-// opening a second window reattaches instead of starting a new shell.
-func serveSession(ctx context.Context, t transport) {
+// opening a second window reattaches instead of starting a new shell: the
+// relay would keep them.
+func serveSession(t *lines) {
 	sess, err := shell.Start(shell.Options{Shell: config.Shell, Dir: config.Dir, Pager: pagerCommand()})
 	if err != nil {
 		log.Printf("starting %s: %v", config.Shell, err)
-		t.Write(ctx, Update{Type: "error", Message: "could not start " + config.Shell})
+		t.Write(Update{Type: "error", Message: "could not start " + config.Shell})
 		return
 	}
-	sessions.add(sess)
-	defer func() {
-		sess.Close()
-		sessions.remove(sess)
-	}()
-
-	send := func(u Update) error {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		return t.Write(ctx, u)
-	}
+	running.Store(sess)
+	defer sess.Close()
+	send := t.Write
 
 	// Forward session events. Keep draining after errors so the session
 	// can always deliver its final Closed event.
@@ -294,7 +198,7 @@ func serveSession(ctx context.Context, t transport) {
 
 	for {
 		var req Request
-		if err := t.Read(ctx, &req); err != nil {
+		if err := t.Read(&req); err != nil {
 			var syntaxErr *json.SyntaxError
 			if errors.As(err, &syntaxErr) {
 				send(Update{Type: "error", Message: "malformed request"})

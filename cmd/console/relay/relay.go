@@ -1,0 +1,272 @@
+// Package relay serves the console's web client on a loopback address, and
+// relays a session to each connection a page makes: a session run as a
+// child, console -stdio (see package server), on whichever machine the
+// command that runs it reaches. Pages need the per-launch token.
+package relay
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os/exec"
+	"strings"
+	"sync"
+
+	"github.com/coder/websocket"
+)
+
+// Version is the version of the session protocol (server.Version) that the
+// client speaks.
+const Version = 1
+
+// A Relay relays a session to each page's WebSocket.
+type Relay struct {
+	// Command is the command that runs a session.
+	Command func() *exec.Cmd
+	// Advice is what to do if the console it runs is too old for -stdio.
+	Advice string
+	// Origins are the pages, besides those the relay serves, that may
+	// connect. The origin check only keeps other web pages out; the token
+	// is what admits a page.
+	Origins []string
+
+	mu   sync.Mutex
+	next *session // started ahead, for the next connection
+}
+
+// Start starts a session ahead, for the next connection: so that its shell
+// starts as the page loads, and if it can't, says why before there's a page.
+func (r *Relay) Start() error {
+	s, err := r.start()
+	if err == nil {
+		r.mu.Lock()
+		r.next = s
+		r.mu.Unlock()
+	}
+	return err
+}
+
+// ServeHTTP relays a session to a page's WebSocket, both ways, for as long
+// as both last.
+func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: r.Origins})
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	defer conn.CloseNow()
+	ctx := req.Context()
+	sendError := func(err error) {
+		log.Print(err)
+		msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
+		conn.Write(ctx, websocket.MessageText, msg)
+	}
+
+	s, err := r.take()
+	if err != nil {
+		sendError(err)
+		conn.Close(websocket.StatusInternalError, "")
+		return
+	}
+	// The session's messages, to the page, until it ends.
+	go func() {
+		defer conn.Close(websocket.StatusNormalClosure, "")
+		for msg := s.first; ; {
+			if err := checkVersion(msg); err != nil {
+				sendError(err)
+				break
+			}
+			if conn.Write(ctx, websocket.MessageText, msg) != nil {
+				break
+			}
+			var err error
+			if msg, err = s.message(); err != nil {
+				break
+			}
+		}
+		s.in.Close()
+		s.cmd.Wait()
+	}()
+	// The page's requests, to the session, a line each.
+	for {
+		_, msg, err := conn.Read(ctx)
+		if err != nil {
+			break
+		}
+		var line bytes.Buffer
+		if json.Compact(&line, msg) != nil {
+			continue
+		}
+		line.WriteByte('\n')
+		if _, err := s.in.Write(line.Bytes()); err != nil {
+			break
+		}
+	}
+	s.in.Close() // and the session exits
+}
+
+// take is a session for a new connection: the one started ahead, or else
+// a new one.
+func (r *Relay) take() (*session, error) {
+	r.mu.Lock()
+	s := r.next
+	r.next = nil
+	r.mu.Unlock()
+	if s != nil {
+		return s, nil
+	}
+	return r.start()
+}
+
+// A session is a child, console -stdio, that runs a shell for one page.
+type session struct {
+	cmd   *exec.Cmd
+	in    io.WriteCloser
+	out   *bufio.Reader
+	first []byte // its first message, read by start
+}
+
+// start starts a session, and reads its first message: or, if it ends
+// before it says anything, what went wrong.
+func (r *Relay) start() (*session, error) {
+	cmd := r.Command()
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	// What it says goes to the log, and the last of it explains a failure.
+	var said tail
+	cmd.Stderr = io.MultiWriter(log.Writer(), &said)
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	s := &session{cmd: cmd, in: in, out: bufio.NewReader(out)}
+	first, err := s.message()
+	if err == nil {
+		err = checkVersion(first)
+	}
+	if err != nil {
+		in.Close()
+		cmd.Wait()
+		if r.Advice != "" && strings.Contains(said.String(), "-stdio") {
+			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console -stdio). %s", r.Advice)
+		}
+		if err != io.EOF {
+			return nil, err
+		}
+		return nil, fmt.Errorf("the console didn't start%s", said.String())
+	}
+	s.first = first
+	return s, nil
+}
+
+// message is the session's next message. Other lines are logged and
+// skipped: over ssh, a host's startup files may say things before the
+// console starts.
+func (s *session) message() ([]byte, error) {
+	for {
+		line, err := s.out.ReadBytes('\n')
+		if line = bytes.TrimSpace(line); len(line) > 0 {
+			if line[0] == '{' {
+				return line, nil
+			}
+			log.Printf("not a message: %s", line)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+// checkVersion checks that a session's hello says it speaks the client's
+// version of their protocol.
+func checkVersion(msg []byte) error {
+	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
+		return nil
+	}
+	var hello struct{ Version int }
+	json.Unmarshal(msg, &hello)
+	if hello.Version != Version {
+		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
+	}
+	return nil
+}
+
+// tail keeps the last few lines written to it.
+type tail struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > 4096 {
+		t.buf = t.buf[len(t.buf)-4096:]
+	}
+	return len(p), nil
+}
+
+// String is the lines kept, after a colon, or "".
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := strings.TrimSpace(string(t.buf))
+	if s == "" {
+		return ""
+	}
+	return ":\n\n" + s
+}
+
+// NewToken returns a random per-launch secret. Any web page can send
+// requests to localhost, so what a page asks for requires this token, as
+// well as the Origin check that websocket.Accept does by default.
+func NewToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// Guard admits requests that have the token (?token=) and name a loopback
+// host, which defeats DNS rebinding (where Origin and Host both name the
+// attacker).
+func Guard(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		switch strings.Trim(host, "[]") {
+		case "localhost", "127.0.0.1", "::1":
+		default:
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		got := r.URL.Query().Get("token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Client serves the client's files, to be checked for changes each time:
+// with -web_dir, they change as they're edited.
+func Client(files fs.FS) http.Handler {
+	fileServer := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		fileServer.ServeHTTP(w, r)
+	})
+}

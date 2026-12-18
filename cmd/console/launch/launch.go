@@ -1,13 +1,14 @@
-// Package launch opens a window for the console: its shells run here, or on
-// another machine, over ssh or in WSL, each as a child, console -stdio,
-// whose session the launcher relays to the window's page. It keeps the
-// window's place, and exits with the window.
+// Package launch opens a window for the console, as an app: its shells run
+// here, or on another machine, over ssh or in WSL, each as a child, console
+// -stdio, whose session it relays to the window's page (see package relay).
+// It keeps the window's place, and exits with the window.
 //
-// The server knows nothing of launchers: a session over stdio is all it
-// gives them. Whatever runs a command can run one.
+// Neither the server nor the relay knows of launchers: whatever runs a
+// command can run a session.
 package launch
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -23,7 +24,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/raggedy/console/internal/loopback"
+	"github.com/raggedy/console/cmd/console/relay"
 )
 
 // Config says where to run sessions, and how.
@@ -52,7 +53,7 @@ type Config struct {
 // life is the window's. It returns the exit status.
 func Run(c Config) int {
 	log.SetFlags(0)
-	logs = logTo()
+	logTo()
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
@@ -60,18 +61,43 @@ func Run(c Config) int {
 	if err != nil {
 		return failed(err)
 	}
-	l := &launcher{command: command, advice: advice, windowFile: c.WindowFile}
+	sessions := &relay.Relay{Command: command, Advice: advice, Origins: []string{nativeOrigin}}
 	// The first session starts now, while the window opens; and if it
 	// can't, it says why before there's a window.
-	if l.next, err = l.start(); err != nil {
+	if err := sessions.Start(); err != nil {
 		return failed(err)
 	}
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
 	}
-	token := loopback.NewToken()
-	go http.Serve(ln, l.handler(c.Client, token))
+	token := relay.NewToken()
+	var open windows
+	mux := http.NewServeMux()
+	mux.Handle("/", relay.Client(c.Client))
+	mux.Handle("/ws", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		open.add()
+		defer open.remove()
+		sessions.ServeHTTP(w, r)
+	})))
+	// A browser's window, as it goes (closed, reloaded): see windows.goodbye.
+	mux.Handle("POST /bye", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		open.goodbye()
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	// A browser's window, as it moves: where to open the next.
+	mux.Handle("POST /window", relay.Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b Bounds
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&b); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := saveWindow(c.WindowFile, b); err != nil {
+			log.Println("keeping the window's place:", err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	go http.Serve(ln, mux)
 	go func() {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -86,7 +112,7 @@ func Run(c Config) int {
 	}
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the launcher exits once none is open.
-	idle := l.windows.watch(windowFirst, windowAfter, windowLost)
+	idle := open.watch(windowFirst, windowAfter, windowLost)
 	url := fmt.Sprintf("http://%s/#token=%s&app", where, token)
 	if b, ok := loadWindow(c.WindowFile); ok {
 		url += "&window=" + b.String()
@@ -98,6 +124,10 @@ func Run(c Config) int {
 	return 0
 }
 
+// nativeOrigin is where a window of the launcher's own (nativeWindow) has
+// its page from, in-process; which may connect, as well as the launcher's.
+const nativeOrigin = "wails.localhost"
+
 // sessionCommand is the command that runs a session, and what to do if the
 // console it runs turns out to be too old.
 func sessionCommand(c Config) (command func() *exec.Cmd, advice string, err error) {
@@ -108,12 +138,21 @@ func sessionCommand(c Config) (command func() *exec.Cmd, advice string, err erro
 	}
 	switch {
 	case c.SSH != "":
-		return sshCommand(c, args)
+		command, advice, err = sshCommand(c, args)
 	case c.WSL || runtime.GOOS == "windows":
-		command, advice := wslCommand(c.Distro, exe, args)
-		return command, advice, nil
+		command, advice = wslCommand(c.Distro, exe, args)
+	default:
+		command = func() *exec.Cmd { return exec.Command(exe, args...) }
 	}
-	return func() *exec.Cmd { return exec.Command(exe, args...) }, "", nil
+	if err != nil {
+		return nil, "", err
+	}
+	run := command
+	return func() *exec.Cmd {
+		cmd := run()
+		quiet(cmd)
+		return cmd
+	}, advice, nil
 }
 
 // failed reports an error, and returns the exit status. With no terminal
@@ -126,19 +165,17 @@ func failed(err error) int {
 	return 1
 }
 
-// logs is where the launcher's log, and its sessions', go: see logTo.
-var logs io.Writer = os.Stderr
-
-// logTo is where the launcher's log, and its sessions', go: stderr, or for
-// console.exe with no terminal, which has no stderr, a file in its cache
+// logTo sets where the launcher's log, and its sessions', go: stderr, or
+// for console.exe with no terminal, which has no stderr, a file in its cache
 // directory, launcher.log, with the time of each line. Begun anew once big.
-func logTo() io.Writer {
+func logTo() {
 	if runtime.GOOS != "windows" || terminal(os.Stderr) {
-		return os.Stderr
+		return
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
-		return io.Discard
+		log.SetOutput(io.Discard)
+		return
 	}
 	path := filepath.Join(dir, "raggedy-console", "launcher.log")
 	os.MkdirAll(filepath.Dir(path), 0o755)
@@ -148,11 +185,11 @@ func logTo() io.Writer {
 	}
 	f, err := os.OpenFile(path, flags, 0o644)
 	if err != nil {
-		return io.Discard
+		log.SetOutput(io.Discard)
+		return
 	}
 	log.SetOutput(f)
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
-	return f
 }
 
 func terminal(f *os.File) bool {
