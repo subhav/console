@@ -1,3 +1,5 @@
+//go:build !windows
+
 package main
 
 import (
@@ -31,16 +33,6 @@ var opener = func(path string) *exec.Cmd {
 // it, and exits 1 even when it worked.
 func windowsOpener(path string) *exec.Cmd {
 	return exec.Command("sh", "-c", `explorer.exe "$(wslpath -w "$1")"; exit 0`, "sh", path)
-}
-
-// isWSL reports whether this is Linux under Windows (WSL), where the
-// desktop, its browsers and its default applications are Windows'.
-func isWSL() bool {
-	if os.Getenv("WSL_DISTRO_NAME") != "" {
-		return true
-	}
-	_, err := os.Stat("/proc/sys/fs/binfmt_misc/WSLInterop")
-	return err == nil
 }
 
 // runnable are extensions of things that opening would run rather than

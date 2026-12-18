@@ -5,17 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"syscall"
-	"time"
-)
-
-// How long app mode waits for its window to connect; after the last window
-// closes, for another (a reload) before the server exits; and after it loses
-// the last without a goodbye, as the computer sleeps, for it to reconnect.
-const (
-	appFirstWindow = time.Minute
-	appLastWindow  = 3 * time.Second
-	appLostWindow  = 12 * time.Hour
 )
 
 // windowsBrowsers are where Edge and Chrome install on Windows, as WSL
@@ -44,12 +33,14 @@ var linuxBrowsers = []string{
 // straight from its binary, the browser hands the window to its running
 // instance if there is one, so it opens fast and uses the user's profile.
 // With none of those browsers, the default browser opens it in a tab.
-func appCommand(url string, wsl bool, exists func(string) bool, lookPath func(string) (string, error)) *exec.Cmd {
+func appCommand(url, goos string, wsl bool, exists func(string) bool, lookPath func(string) (string, error)) *exec.Cmd {
 	var found string
 	switch {
 	case wsl:
 		found = first(windowsBrowsers, exists)
-	case runtime.GOOS == "darwin":
+	case goos == "windows":
+		found = first(nativeWindowsBrowsers(), exists)
+	case goos == "darwin":
 		found = first(macBrowsers, exists)
 	default:
 		for _, name := range linuxBrowsers {
@@ -64,10 +55,24 @@ func appCommand(url string, wsl bool, exists func(string) bool, lookPath func(st
 		return exec.Command(found, "--app="+url)
 	case wsl:
 		return exec.Command("explorer.exe", url)
-	case runtime.GOOS == "darwin":
+	case goos == "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case goos == "darwin":
 		return exec.Command("open", url)
 	}
 	return exec.Command("xdg-open", url)
+}
+
+// nativeWindowsBrowsers are windowsBrowsers as Windows itself names them.
+func nativeWindowsBrowsers() []string {
+	var paths []string
+	for _, dir := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LocalAppData")} {
+		if dir == "" {
+			continue
+		}
+		paths = append(paths, dir+`\Microsoft\Edge\Application\msedge.exe`, dir+`\Google\Chrome\Application\chrome.exe`)
+	}
+	return paths
 }
 
 func first(paths []string, exists func(string) bool) string {
@@ -84,19 +89,27 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// launchApp opens url as an app, and makes the server's life the window's:
-// see sessions.whenIdle.
-func launchApp(url string) {
-	cmd := appCommand(url, isWSL(), fileExists, exec.LookPath)
-	// Its own session, so ^C to the server doesn't reach the browser.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+// isWSL reports whether this is Linux under Windows (WSL), where the
+// desktop, its browsers and its default applications are Windows'.
+func isWSL() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	_, err := os.Stat("/proc/sys/fs/binfmt_misc/WSLInterop")
+	return err == nil
+}
+
+// openWindow opens url as an app: see appCommand.
+func openWindow(url string) bool {
+	cmd := appCommand(url, runtime.GOOS, isWSL(), fileExists, exec.LookPath)
+	detach(cmd) // so ^C to the launcher doesn't reach the browser
 	if err := cmd.Start(); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)
-		return
+		return false
 	}
 	go cmd.Wait() // the browser may hand off and exit at once, or not
-	sessions.whenIdle(appFirstWindow, appLastWindow, appLostWindow, func() {
-		log.Print("no window open: exiting")
-		os.Exit(0)
-	})
+	return true
 }

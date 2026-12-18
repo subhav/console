@@ -5,11 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sync/atomic"
 	"testing"
-	"time"
-
-	"github.com/raggedy/console/internal/shell"
 )
 
 func TestAppCommand(t *testing.T) {
@@ -20,10 +16,10 @@ func TestAppCommand(t *testing.T) {
 
 	// On WSL, Windows' Edge, and with no Chromium browser, Windows' default.
 	edge := "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
-	if got := appCommand(url, true, only(edge), notFound).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
+	if got := appCommand(url, "linux", true, only(edge), notFound).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
 		t.Errorf("WSL: %q", got)
 	}
-	if got := appCommand(url, true, none, notFound).Args; !slices.Equal(got, []string{"explorer.exe", url}) {
+	if got := appCommand(url, "linux", true, none, notFound).Args; !slices.Equal(got, []string{"explorer.exe", url}) {
 		t.Errorf("WSL without Edge or Chrome: %q", got)
 	}
 	if runtime.GOOS != "linux" {
@@ -35,52 +31,11 @@ func TestAppCommand(t *testing.T) {
 		}
 		return "", errors.New("not found")
 	}
-	if got := appCommand(url, false, none, chromium).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
+	if got := appCommand(url, "linux", false, none, chromium).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
 		t.Errorf("Linux: %q", got)
 	}
-	if got := appCommand(url, false, none, notFound).Args; !slices.Equal(got, []string{"xdg-open", url}) {
+	if got := appCommand(url, "linux", false, none, notFound).Args; !slices.Equal(got, []string{"xdg-open", url}) {
 		t.Errorf("Linux without a Chromium browser: %q", got)
-	}
-}
-
-// whenIdle waits for the first session, and then for a gap with none, which
-// a reload (one closing, the next opening) isn't. A session lost without a
-// goodbye is waited for longer.
-func TestWhenIdle(t *testing.T) {
-	o := openSessions{m: map[*shell.Session]bool{}}
-	var idle atomic.Int32
-	o.whenIdle(50*time.Millisecond, 50*time.Millisecond, time.Hour, func() { idle.Add(1) })
-	a, b := &shell.Session{}, &shell.Session{}
-	o.add(a)
-	time.Sleep(100 * time.Millisecond)
-	if idle.Load() != 0 {
-		t.Fatal("idle with a session open")
-	}
-	o.goodbye()
-	o.remove(a)
-	o.add(b) // a reload
-	time.Sleep(100 * time.Millisecond)
-	if idle.Load() != 0 {
-		t.Fatal("idle across a reload")
-	}
-	o.byeAt = time.Time{} // long ago
-	o.remove(b)           // lost, as the computer sleeps
-	time.Sleep(100 * time.Millisecond)
-	if idle.Load() != 0 {
-		t.Fatal("idle soon after a session was lost")
-	}
-	o.goodbye() // after the connection closed: the window went after all
-	time.Sleep(100 * time.Millisecond)
-	if idle.Load() != 1 {
-		t.Fatalf("idle %d times after the last window said goodbye", idle.Load())
-	}
-
-	o = openSessions{m: map[*shell.Session]bool{}}
-	idle.Store(0)
-	o.whenIdle(50*time.Millisecond, time.Hour, time.Hour, func() { idle.Add(1) })
-	time.Sleep(100 * time.Millisecond)
-	if idle.Load() != 1 {
-		t.Error("not idle with no session ever opened")
 	}
 }
 
