@@ -68,7 +68,7 @@ func Run(c Config) {
 		c.Shell = defaultShell()
 	}
 	config = c
-	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	handleSignals()
 	client := c.Client
 
@@ -366,6 +366,7 @@ func serveSession(ctx context.Context, conn *websocket.Conn) {
 				ok = send(toUpdate(e)) == nil
 			}
 			if e.Kind == shell.Closed {
+				log.Printf("the shell exited (%d)", e.Code)
 				sessions.goodbye() // nothing to come back to
 				conn.Close(websocket.StatusNormalClosure, "shell exited")
 				return
