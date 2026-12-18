@@ -51,8 +51,9 @@ func nativeWindow(server, token, windowFile string, done <-chan struct{}) bool {
 			WebviewUserDataPath: webviewDataDir(),
 			// The page, from its own origin, connects to the server on
 			// 127.0.0.1, which Chromium's Local Network Access checks
-			// would block (or ask the user about) as a public page
-			// reaching a private address.
+			// block as a public page reaching a private address. Edge
+			// 159's WebView2 doesn't enforce them for this page (see
+			// tools/webview2-test); a later one might.
 			DisabledFeatures: []string{"LocalNetworkAccessChecks"},
 		},
 		// What the page asks of its window (web/src/main.js), as a

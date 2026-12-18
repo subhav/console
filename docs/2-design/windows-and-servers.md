@@ -47,15 +47,17 @@ means it's from the code or the documentation, untried.
 
 - WebView2 serves a page in-process (Wails' `wails.localhost`) only by
   answering requests one at a time. A WebSocket needs a connection that
-  stays open, so the page's WebSocket has to reach a real socket. (Read:
-  an intercepted request is answered with a status, headers and a body;
-  there's a WebSocket kind of request to filter on, but nothing to answer
-  one with a connection.)
+  stays open, so the page's WebSocket has to reach a real socket. (Seen,
+  with `tools/webview2-test` in Edge 159's WebView2: a WebSocket to
+  `ws://wails.localhost/ws` fails at once, and the app's handler never
+  sees it.)
 - Chromium's Local Network Access checks block a page from its own origin
-  (`wails.localhost`) reaching 127.0.0.1. (Seen in Playwright's Chromium,
-  with the page served by request interception, as Wails serves it. Not
-  tried in WebView2, whose Edge version decides whether it enforces them:
-  the window turns them off regardless, as the browser tests do.)
+  (`wails.localhost`) reaching 127.0.0.1 in Playwright's Chromium, with the
+  page served by request interception as Wails serves it. WebView2 doesn't,
+  so far: with them on, Edge 159's let the page `fetch` from and open a
+  WebSocket to 127.0.0.1 (seen, with `tools/webview2-test`). The window
+  turns them off anyway, in case a later WebView2 enforces them; the
+  browser tests must.
 - WebView2 ignores a page's `window.close()` unless the app handles it,
   and Wails doesn't. (Seen: an older page's close left the window open
   until its server exited.) The window's page asks the launcher instead,
