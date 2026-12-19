@@ -14,7 +14,7 @@ const Version = 1
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors"
 	ID      int    `json:"id,omitempty"`
 	In      int    `json:"in,omitempty"` // complete, history: the command whose program answers
 	Command string `json:"command,omitempty"`
@@ -25,6 +25,8 @@ type Request struct {
 	Lines   int    `json:"lines,omitempty"`
 	Query   string `json:"query,omitempty"`
 	URI     string `json:"uri,omitempty"` // open: a file:// link from output, #line:col for a location
+	Fg      string `json:"fg,omitempty"`  // colors: the client's text color, #rrggbb
+	Bg      string `json:"bg,omitempty"`  // colors: its background
 }
 
 // Update is a server → client message. Type selects which fields are used.

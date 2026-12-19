@@ -29,6 +29,11 @@ export type Request =
   /** The size of commands' terminals: the output area, in characters. */
   | {type: "resize"; cols: number; rows: number}
   /**
+   * The client's colors, #rrggbb (or #rgb), which programs that ask the
+   * terminal for them are told: sent at first, and as they change.
+   */
+  | {type: "colors"; fg: string; bg: string}
+  /**
    * Ask for the shell's history, answered between commands; or with in, the
    * history of the program command in runs: its history file, where it keeps
    * one, and the lines given to a program of its name since the server

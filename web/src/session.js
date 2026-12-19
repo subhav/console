@@ -175,6 +175,8 @@ export class Session extends EventTarget {
         /** The size last sent; 0 until then. */
         this.cols = 0;
         this.rows = 0;
+        /** @type {{fg: string, bg: string} | null} the colors last set */
+        this.colors = null;
     }
 
     /** The command that hasn't finished yet, if any. */
@@ -255,6 +257,7 @@ export class Session extends EventTarget {
     setConnected(on) {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
+        if (on && this.colors) this.send({type: "colors", ...this.colors});
         if (!on && this.shellName && !this.ended) this.lose();
         this.emit("change");
     }
@@ -288,6 +291,18 @@ export class Session extends EventTarget {
         this.cols = cols;
         this.rows = rows;
         if (this.connected) this.send({type: "resize", cols, rows});
+    }
+
+    /**
+     * The colors of the text and the background, which programs that ask
+     * the terminal are told; sent if they changed.
+     * @param {string} fg
+     * @param {string} bg
+     */
+    setColors(fg, bg) {
+        if (this.colors?.fg === fg && this.colors?.bg === bg) return;
+        this.colors = {fg, bg};
+        if (this.connected) this.send({type: "colors", fg, bg});
     }
 
     /**

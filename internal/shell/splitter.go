@@ -46,6 +46,11 @@ type splitter struct {
 	// browse.Marker). Optional.
 	open    func(id int, url string)
 	openKey []byte
+	// query is called with each other sequence, which may be a query to
+	// answer, except while the program uses the alternate screen, whose
+	// terminal answers (the client's). Optional.
+	query func(seq *vt.Sequence)
+	alt   bool
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -77,13 +82,19 @@ func (s *splitter) Write(p []byte) {
 				}
 			case "done":
 				s.cur = 0
+				s.alt = false // a program that ends on it leaves it
 				s.done(id)
 			case "page", "page-end":
 				s.page(s.cur, id, kind == "page-end")
 			}
-		} else if on, ok := seq.AltScreen(); ok && s.screen != nil {
-			s.emitTo(seq.End)
-			s.screen(s.cur, on)
+		} else if on, ok := seq.AltScreen(); ok {
+			s.alt = on
+			if s.screen != nil {
+				s.emitTo(seq.End)
+				s.screen(s.cur, on)
+			}
+		} else if s.query != nil && !s.alt {
+			s.query(seq)
 		}
 	}
 

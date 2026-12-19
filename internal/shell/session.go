@@ -5,7 +5,6 @@ package shell
 
 import (
 	"bufio"
-	"bytes"
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
@@ -29,6 +28,7 @@ import (
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/vt"
 )
 
 // EventKind says which fields of an Event are set.
@@ -180,6 +180,8 @@ type Session struct {
 
 	pagerOn bool                  // whether Options.Pager was given
 	openKey string                // the browser's key, in its markers
+	answers chan string           // to programs' queries: see answerQueries
+	colors  Colors                // the client's
 	pagers  map[int]*pager.Stream // open pager streams, by command ID
 	paging  *paging               // the pager whose output is coming in
 	rows    int
@@ -385,6 +387,8 @@ func Start(opts Options) (*Session, error) {
 		tmp:     tmp,
 		pagerOn: opts.Pager != "",
 		openKey: openKey,
+		answers: make(chan string, 16),
+		colors:  Colors{Fg: "#1b1b1b", Bg: "#ffffff"}, // till the client says
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
@@ -395,6 +399,7 @@ func Start(opts Options) (*Session, error) {
 	go s.readStream(ptmx, "stdout", nonce)
 	go s.readStream(errR, "stderr", nonce)
 	go s.readControl(respR)
+	go s.answerQueries()
 	go s.poll()
 	go s.wait()
 	go s.watchStart()
@@ -1117,6 +1122,17 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		sp.screen = func(id int, alternate bool) {
 			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
 		}
+		sp.query = func(seq *vt.Sequence) {
+			s.mu.Lock()
+			a := answer(seq, s.rows, s.colors)
+			s.mu.Unlock()
+			if a != "" {
+				select {
+				case s.answers <- a:
+				default: // a flood of queries: drop it, as a terminal may
+				}
+			}
+		}
 		sp.openKey = []byte(s.openKey)
 		sp.open = func(id int, url string) {
 			s.emit(Event{Kind: Browse, ID: id, Data: url})
@@ -1138,13 +1154,9 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		}
 	}
 	buf := make([]byte, 32*1024)
-	var queries deviceQueries
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
-			if r == s.ptmx && queries.scan(buf[:n]) {
-				go s.answerDevice()
-			}
 			sp.Write(buf[:n])
 		}
 		if err != nil {
@@ -1155,30 +1167,28 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 	}
 }
 
-// deviceQueries finds a terminal's Primary Device Attributes query, which
-// programs, fish among them, send to learn what the terminal can do. Fish
-// waits for the answer before it reads any keys.
-type deviceQueries struct{ tail []byte }
-
-// scan reports whether data, after what was scanned before, has a query.
-func (q *deviceQueries) scan(data []byte) bool {
-	b := append(q.tail, data...)
-	found := bytes.Contains(b, []byte("\x1b[c")) || bytes.Contains(b, []byte("\x1b[0c"))
-	// Keep enough to find a query split across reads, but not one found.
-	keep := b[max(0, len(b)-3):]
-	if found {
-		keep = nil
+// answerQueries writes answers to programs' queries (see answer) to the
+// terminal, as typed there, in the order asked. Apart from reading the
+// terminal, which a program blocked on a full terminal would stop.
+func (s *Session) answerQueries() {
+	for {
+		select {
+		case a := <-s.answers:
+			s.ptyMu.Lock()
+			s.ptmx.WriteString(a)
+			s.ptyMu.Unlock()
+		case <-s.stop:
+			return
+		}
 	}
-	q.tail = append(q.tail[:0], keep...)
-	return found
 }
 
-// answerDevice answers a Primary Device Attributes query as a VT220 with
-// colour would, as typed on the terminal.
-func (s *Session) answerDevice() {
-	s.ptyMu.Lock()
-	defer s.ptyMu.Unlock()
-	s.ptmx.WriteString("\x1b[?62;22c")
+// SetColors sets the colors programs are told, if they ask the terminal:
+// the client's, which change as the system goes light or dark.
+func (s *Session) SetColors(c Colors) {
+	s.mu.Lock()
+	s.colors = c
+	s.mu.Unlock()
 }
 
 func (s *Session) readControl(r io.Reader) {

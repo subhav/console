@@ -130,6 +130,12 @@ func (s *Session) Handle(req Request) {
 		if err := sess.Resize(req.Cols, req.Rows); err != nil {
 			send(Update{Type: "error", Message: err.Error()})
 		}
+	case "colors":
+		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {
+			send(Update{Type: "error", Message: "colors are #rrggbb"})
+			return
+		}
+		sess.SetColors(shell.Colors{Fg: req.Fg, Bg: req.Bg})
 	default:
 		send(Update{Type: "error", Message: "unknown request type " + strconv.Quote(req.Type)})
 	}

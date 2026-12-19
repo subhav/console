@@ -53,5 +53,14 @@ session.on("change", () => {
     if (title && title !== document.title) win.setTitle(title);
 });
 
+// The theme's colors, for programs that ask the terminal (to pick light or
+// dark colors of their own): now, and as the system goes light or dark.
+const setColors = () => {
+    const css = getComputedStyle(document.documentElement);
+    session.setColors(css.getPropertyValue("--fg").trim(), css.getPropertyValue("--bg").trim());
+};
+setColors();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", setColors);
+
 document.body.append(view, status);
 conn.connect();
