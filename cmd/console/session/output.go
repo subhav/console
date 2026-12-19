@@ -53,7 +53,7 @@ type cell struct {
 	r           *lines.Renderer // nil once closed
 	final       *lines.Store    // the renderer's, kept
 	sent        int             // final lines the client was sent, or skipped
-	live        bool
+	live        bool            // its live lines changed since sent
 }
 
 func newCell(stream string, r *lines.Renderer) *cell {

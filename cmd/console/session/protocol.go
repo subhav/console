@@ -17,7 +17,7 @@ const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "lines" | "find"
+	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "colors" | "lines" | "find"
 	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
 	Req     int    `json:"req,omitempty"` // complete, suggest, lines, find: echoed by the answer
 	Command string `json:"command,omitempty"`

@@ -26,22 +26,22 @@ test("commands", {skip}, async (t) => {
         const cmd = c.page.locator(".command").last();
         await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start
         const blocks = cmd.locator(".cell.stdout .block");
-        const loaded = cmd.locator(".cell.stdout .block[data-loaded]");
+        const loaded = cmd.locator(".cell.stdout .block:has(.line)");
         assert.equal(await blocks.count(), 75); // of 200 lines
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "15000");
         assert.ok(await loaded.count() < 20, `${await loaded.count()} loaded`);
         // Scrolled to, the first lines load, as they were; the last go.
         await blocks.first().scrollIntoViewIfNeeded();
-        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.childElementCount);
         assert.equal(await blocks.first().locator(".line").first().innerText(), "x1");
         assert.equal(await blocks.first().locator(".line").count(), 200);
         const color = (span) => span.evaluate((el) => getComputedStyle(el).color);
         const red = await color(blocks.first().locator("span").first());
-        await c.page.waitForFunction(() => !document.querySelector(".command:last-child .block:last-child")?.dataset.loaded);
+        await c.page.waitForFunction(() => !document.querySelector(".command:last-child .block:last-child")?.childElementCount);
         assert.ok(await loaded.count() < 20, `${await loaded.count()} loaded`);
         // Back at the end, the last are there again, as they were.
         await blocks.last().scrollIntoViewIfNeeded();
-        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child")?.dataset.loaded);
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child")?.childElementCount);
         assert.equal(await blocks.last().locator(".line").last().innerText(), "15000");
         assert.equal(await color(blocks.last().locator("span").last()), red);
 
@@ -71,14 +71,14 @@ test("commands", {skip}, async (t) => {
             const command = el.session.commands.at(-1);
             command.output.apply({type: "dropped", id: command.id, cell: 0, from: 450});
         });
-        assert.equal(await cell.locator(".line.dropped").innerText(), "450 lines are no longer kept.");
+        assert.equal(await cell.locator(".line.gone").innerText(), "450 lines are no longer kept.");
         assert.equal(await cell.locator(".block").count(), 3); // of 200: 400-599 on
         // Not loaded, the first is as tall as its lines kept.
-        const first = await cell.locator(".block").first().evaluate((el) => [el.dataset.loaded, el.getBoundingClientRect().height, el.nextElementSibling.getBoundingClientRect().height]);
+        const first = await cell.locator(".block").first().evaluate((el) => [el.childElementCount, el.getBoundingClientRect().height, el.nextElementSibling.getBoundingClientRect().height]);
         assert.ok(!first[0] && Math.abs(first[1] / first[2] - 150 / 200) < 0.02, `${first}`);
         // The block partly gone loads from the first kept.
-        await cell.locator(".line.dropped").scrollIntoViewIfNeeded();
-        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
+        await cell.locator(".line.gone").scrollIntoViewIfNeeded();
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.childElementCount);
         assert.equal(await cell.locator(".block .line").first().innerText(), "451");
         // All of a short one gone, there's nothing to load: it says only that.
         await c.run("seq 6");
@@ -89,16 +89,16 @@ test("commands", {skip}, async (t) => {
             command.output.apply({type: "dropped", id: command.id, cell: 0, from: 6});
         });
         await c.page.waitForTimeout(100);
-        assert.equal(await short.locator(".line.dropped").innerText(), "6 lines are no longer kept.");
+        assert.equal(await short.locator(".line.gone").innerText(), "6 lines are no longer kept.");
 
         // Those it can't load go too, for the line, which says why.
         await c.run("seq 1000");
         const next = c.page.locator(".command").last().locator(".cell.stdout");
         await c.eval((el) => (el.session.commands.at(-1).output.range = async () => "The connection was lost."));
         await next.evaluate((el) => el.scrollIntoView());
-        await c.page.waitForFunction(() => document.querySelector(".command:last-child .line.dropped:not([hidden])"));
-        assert.equal(await next.locator(".line.dropped").innerText(), "The connection was lost.");
-        const missing = await next.locator(".block:not([data-loaded])").evaluateAll((els) => els.map((e) => e.offsetHeight));
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .line.gone:not([hidden])"));
+        assert.equal(await next.locator(".line.gone").innerText(), "The connection was lost.");
+        const missing = await next.locator(".block:not(:has(.line))").evaluateAll((els) => els.map((e) => e.offsetHeight));
         assert.ok(missing.length && missing.every((h) => h === 0), `${missing}`);
         assert.deepEqual(c.errors, []);
     });

@@ -12,8 +12,8 @@
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./style.js").Line} Line
  */
-import {styleToCSS, linkTarget, lineText} from "./style.js";
-import {recognize, annotate} from "./recognize.js";
+import {lineText} from "./style.js";
+import {appendLine} from "./line.js";
 import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
@@ -45,116 +45,11 @@ addEventListener("scroll", checkAll, {capture: true, passive: true});
 addEventListener("resize", checkAll);
 
 /**
- * @param {Line} line
- * @param {Node} parent
- * @param {import("./recognize.js").Context} context
- * @param {number} [caret] the column to show the program's cursor at
- */
-function appendLine(line, parent, context, caret) {
-    const found = recognize(lineText(line), context);
-    if (found.kind) {
-        // The line in an element of its own, to style as what it is.
-        const el = document.createElement("span");
-        el.className = `${found.kind}${found.level ? ` level-${found.level}` : ""}`;
-        parent.appendChild(el);
-        parent = el;
-    }
-    let pieces = annotate(line, found.marks);
-    if (caret !== undefined) pieces = withCaret(pieces, caret);
-    for (const {span, parts} of pieces) {
-        if (span === CARET) {
-            const el = document.createElement("span");
-            el.className = "caret";
-            parent.appendChild(el);
-            continue;
-        }
-        if (!parts.length) {
-            appendSpan(span, parent);
-            continue;
-        }
-        const el = document.createElement("span");
-        el.className = parts.map((p) => `log-${p}`).join(" ");
-        appendSpan(span, el);
-        parent.appendChild(el);
-    }
-}
-
-/**
  * The gutter of output a program wrote while reading keys with echo off: it
  * showed what was typed itself, so its output is a terminal's, typing and
  * all, not output alone.
  */
 const TERMINAL_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5l3.5 3.5-3.5 3.5M8.5 12h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-/** Stands for the cursor among a line's pieces. */
-const CARET = {text: ""};
-
-/**
- * A line's pieces with the cursor among them at a column, after spaces to
- * it if the line is shorter.
- * @param {{span: import("./style.js").Span, parts: import("./recognize.js").Part[]}[]} pieces
- * @param {number} col in characters (code points), as the server counts
- */
-function withCaret(pieces, col) {
-    /** @type {typeof pieces} */
-    const out = [];
-    let pos = 0;
-    let placed = false;
-    for (const p of pieces) {
-        const chars = [...p.span.text];
-        const end = pos + chars.length;
-        if (!placed && col < end) {
-            const cut = col - pos;
-            if (cut > 0) out.push({span: {...p.span, text: chars.slice(0, cut).join("")}, parts: p.parts});
-            out.push({span: CARET, parts: []});
-            out.push({span: {...p.span, text: chars.slice(cut).join("")}, parts: p.parts});
-            placed = true;
-        } else {
-            out.push(p);
-        }
-        pos = end;
-    }
-    if (!placed) {
-        if (col > pos) out.push({span: {text: " ".repeat(col - pos)}, parts: []});
-        out.push({span: CARET, parts: []});
-    }
-    return out;
-}
-
-/**
- * @param {import("./style.js").Span} span
- * @param {Node} parent
- */
-function appendSpan(span, parent) {
-    const css = styleToCSS(span.style);
-    const link = span.style?.link;
-    if (link) {
-        // A web link opens in a new tab; a file link, through the server
-        // (see Console.clickLink). Any other still shows where it goes.
-        const target = linkTarget(link);
-        const el = document.createElement(target ? "a" : "span");
-        el.className = target ? `link ${target.kind}` : "link dead";
-        if (target) {
-            const a = /** @type {HTMLAnchorElement} */ (el);
-            a.href = target.href;
-            if (target.kind === "web") {
-                a.target = "_blank";
-                a.rel = "noopener noreferrer";
-            }
-        }
-        el.title = link;
-        el.style.cssText = css;
-        el.textContent = span.text;
-        parent.appendChild(el);
-    } else if (css) {
-        const el = document.createElement("span");
-        el.style.cssText = css;
-        el.textContent = span.text;
-        parent.appendChild(el);
-    } else {
-        parent.appendChild(document.createTextNode(span.text));
-    }
-}
 
 /**
  * A cell of output, as the server makes them: a run from one stream, a
@@ -173,11 +68,9 @@ class Cell {
      * @param {boolean} isShell output of the shell itself, not a command
      * @param {() => void} onFold called when the user folds or unfolds it
      * @param {import("./recognize.js").Context} context
-     * @param {(block: HTMLElement, b: number) => void} [onBlock] called with each new block
      */
-    constructor(n, stream, isShell, onFold, context, onBlock = () => {}) {
+    constructor(n, stream, isShell, onFold, context) {
         this.n = n;
-        this.onBlock = onBlock;
         this.stream = stream;
         this.context = context;
 
@@ -220,14 +113,17 @@ class Cell {
         this.first = 0;
         /** Why the lines not loaded can't be, once they can't. */
         this.lost = "";
-        this.droppedEl = document.createElement("div");
-        this.droppedEl.className = "line dropped";
-        this.droppedEl.hidden = true;
-        this.final.append(this.droppedEl);
+        /** A line first, saying why lines aren't shown. */
+        this.noteEl = document.createElement("div");
+        this.noteEl.className = "line gone";
+        this.noteEl.hidden = true;
+        this.final.append(this.noteEl);
         /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
         this.scale = 1;
         /** @type {HTMLElement[]} */
         this.blocks = [];
+        /** @type {Set<number>} the blocks holding their lines */
+        this.loaded = new Set();
         /** @type {Line[]} */
         this.liveLines = [];
         /** @type {[number, number] | null} the cursor among the live lines: row, column */
@@ -271,8 +167,7 @@ class Cell {
      */
     line(i) {
         const b = Math.floor(i / BLOCK_LINES);
-        const block = this.blocks[b];
-        return i >= this.dropped && block?.dataset.loaded ? block.children[i - this.start(b)] ?? null : null;
+        return i >= this.dropped && this.loaded.has(b) ? this.blocks[b].children[i - this.start(b)] ?? null : null;
     }
 
     /**
@@ -288,8 +183,40 @@ class Cell {
      * @param {number} b
      */
     loadable(b) {
-        const block = this.blocks[b];
-        return !block.dataset.loaded && !this.lost && this.start(b) < Math.min(this.total, (b + 1) * BLOCK_LINES);
+        return !this.loaded.has(b) && !this.lost && this.start(b) < this.end(b);
+    }
+
+    /**
+     * Block b's end: the line after its last.
+     * @param {number} b
+     */
+    end(b) {
+        return Math.min(this.total, (b + 1) * BLOCK_LINES);
+    }
+
+    /**
+     * Its blocks between top and bottom, in px from the top of the view.
+     * @param {number} top
+     * @param {number} bottom
+     * @returns {number[]}
+     */
+    near(top, bottom) {
+        const blocks = this.blocks;
+        if (this.el.hidden || this.el.classList.contains("collapsed")) return [];
+        // The first block that ends below the top, then those that start above the bottom.
+        let lo = this.first, hi = blocks.length - 1;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (blocks[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
+            else hi = mid;
+        }
+        const near = [];
+        for (let b = lo; b < blocks.length; b++) {
+            const box = blocks[b].getBoundingClientRect();
+            if (box.top > bottom) break;
+            if (box.bottom >= top) near.push(b);
+        }
+        return near;
     }
 
     /**
@@ -301,13 +228,16 @@ class Cell {
         if (from <= this.dropped) return;
         this.dropped = from;
         const first = Math.floor(from / BLOCK_LINES);
-        for (let b = this.first; b < Math.min(first, this.blocks.length); b++) this.blocks[b].remove();
+        for (let b = this.first; b < Math.min(first, this.blocks.length); b++) {
+            this.blocks[b].remove();
+            this.loaded.delete(b);
+        }
         this.first = first;
         // What's loaded of a block partly gone, from its first, no longer
         // lines up; and it's as tall as only its lines kept.
         this.unload(first);
         if (first < this.blocks.length) this.place(first);
-        this.note();
+        this.drawNote();
     }
 
     /**
@@ -318,14 +248,13 @@ class Cell {
     lose(why) {
         this.lost = why;
         for (let b = this.first; b < this.blocks.length; b++) this.place(b);
-        this.note();
+        this.drawNote();
     }
 
-    /** Says, in a line first, why lines aren't shown. */
-    note() {
+    drawNote() {
         const n = this.dropped;
-        this.droppedEl.textContent = this.lost || (n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "");
-        this.droppedEl.hidden = !this.droppedEl.textContent;
+        this.noteEl.textContent = this.lost || (n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "");
+        this.noteEl.hidden = !this.noteEl.textContent;
     }
 
     /**
@@ -343,14 +272,13 @@ class Cell {
         while (this.blocks.length * BLOCK_LINES < end) {
             const block = document.createElement("div");
             block.className = "block";
-            if (this.blocks.length * BLOCK_LINES >= from) block.dataset.loaded = "1";
+            if (this.blocks.length * BLOCK_LINES >= from) this.loaded.add(this.blocks.length);
             this.blocks.push(block);
             this.final.appendChild(block);
-            this.onBlock(block, this.blocks.length - 1);
         }
         for (let i = Math.max(from, this.total); i < end; i++) {
-            const block = this.blocks[Math.floor(i / BLOCK_LINES)];
-            if (block.dataset.loaded) block.appendChild(this.lineEl(lines[i - from], i));
+            const b = Math.floor(i / BLOCK_LINES);
+            if (this.loaded.has(b)) this.blocks[b].appendChild(this.lineEl(lines[i - from], i));
         }
         this.total = end;
         // A long cell's blocks shrink, all of them, as it grows.
@@ -369,10 +297,10 @@ class Cell {
         const block = this.blocks[b];
         // Lines that came meanwhile make them too few: asked for again.
         const start = this.start(b);
-        if (!block || b < this.first || block.dataset.loaded || start + lines.length < Math.min(this.total, (b + 1) * BLOCK_LINES)) return;
+        if (!block || b < this.first || this.loaded.has(b) || start + lines.length < this.end(b)) return;
         block.replaceChildren(...lines.map((line, k) => this.lineEl(line, start + k)));
         block.style.height = "";
-        block.dataset.loaded = "1";
+        this.loaded.add(b);
     }
 
     /**
@@ -381,11 +309,11 @@ class Cell {
      */
     unload(b) {
         const block = this.blocks[b];
-        if (!block?.dataset.loaded || this.lost) return;
+        if (!this.loaded.has(b) || this.lost) return;
         const height = block.getBoundingClientRect().height;
         if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height);
         block.replaceChildren();
-        delete block.dataset.loaded;
+        this.loaded.delete(b);
         this.place(b);
     }
 
@@ -397,8 +325,8 @@ class Cell {
      */
     place(b) {
         const block = this.blocks[b];
-        if (block.dataset.loaded) return;
-        const lines = this.lost ? 0 : Math.max(0, Math.min(this.total, (b + 1) * BLOCK_LINES) - this.start(b));
+        if (this.loaded.has(b)) return;
+        const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
         const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * LINE_HEIGHT;
         block.style.height = `${height * this.scale}px`;
     }
@@ -481,12 +409,8 @@ export class OutputView {
         this.promptEl.className = "prompt-text";
         this.inline = false;
         this.cursor = false;
-        /** @type {Set<HTMLElement>} blocks near the view */
-        this.near = new Set();
-        /** @type {Set<HTMLElement>} blocks holding lines, or that did when last checked */
-        this.held = new Set();
-        /** @type {WeakMap<HTMLElement, [Cell, number]>} */
-        this.blockOf = new WeakMap();
+        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
+        this.near = [];
         this.loading = false;
         this.checkFrame = 0;
         views.add(this);
@@ -505,35 +429,15 @@ export class OutputView {
      * lets those of the others go.
      */
     check() {
-        /** @type {Set<HTMLElement>} */
-        const near = new Set();
         const top = -NEAR, bottom = innerHeight + NEAR;
         const r = this.el.getBoundingClientRect();
-        if (this.el.isConnected && r.bottom >= top && r.top <= bottom) {
-            for (const cell of this.cells) {
-                const blocks = cell.blocks;
-                if (cell.el.hidden || cell.el.classList.contains("collapsed") || cell.first >= blocks.length) continue;
-                // The first block that ends below the top, then those that start above the bottom.
-                let lo = cell.first, hi = blocks.length - 1;
-                while (lo < hi) {
-                    const mid = (lo + hi) >> 1;
-                    if (blocks[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
-                    else hi = mid;
-                }
-                for (let b = lo; b < blocks.length; b++) {
-                    const box = blocks[b].getBoundingClientRect();
-                    if (box.top > bottom) break;
-                    if (box.bottom >= top) near.add(blocks[b]);
-                }
-            }
+        const shown = this.el.isConnected && r.bottom >= top && r.top <= bottom;
+        this.near = [];
+        for (const cell of this.cells) {
+            const near = shown ? cell.near(top, bottom) : [];
+            for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
+            for (const b of near) this.near.push([cell, b]);
         }
-        for (const block of this.held) {
-            if (near.has(block) && block.dataset.loaded) continue;
-            const at = this.blockOf.get(block);
-            if (!near.has(block)) at?.[0].unload(at[1]);
-            this.held.delete(block);
-        }
-        this.near = near;
         this.load();
     }
 
@@ -550,27 +454,24 @@ export class OutputView {
     async load() {
         if (this.loading) return;
         const middle = innerHeight / 2;
-        /** @type {HTMLElement | null} */
+        /** @type {[Cell, number] | null} */
         let next = null;
         let distance = Infinity;
-        for (const block of this.near) {
-            const at = this.blockOf.get(block);
-            if (!at || !at[0].loadable(at[1])) continue;
-            const box = block.getBoundingClientRect();
+        for (const [cell, b] of this.near) {
+            if (!cell.loadable(b)) continue;
+            const box = cell.blocks[b].getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
-            if (d < distance) [next, distance] = [block, d];
+            if (d < distance) [next, distance] = [[cell, b], d];
         }
-        const at = next && this.blockOf.get(next);
-        if (!next || !at) return;
-        const [cell, b] = at;
+        if (!next) return;
+        const [cell, b] = next;
         this.loading = true;
-        const got = await this.range(cell.n, cell.start(b), Math.min(cell.total, (b + 1) * BLOCK_LINES));
+        const got = await this.range(cell.n, cell.start(b), cell.end(b));
         this.loading = false;
         if (typeof got === "string") {
             cell.lose(got);
         } else {
             cell.fill(b, got);
-            if (next.dataset.loaded) this.held.add(next);
             this.onLoad();
         }
         this.check();
@@ -591,7 +492,7 @@ export class OutputView {
             if (cell.total) {
                 // The client's own are all here; else, if the server's are gone, what's loaded.
                 const got = cell.n < 0 ? null : await this.range(cell.n, cell.dropped, cell.total);
-                if (cell.dropped) why ||= cell.droppedEl.textContent ?? "";
+                if (cell.dropped) why ||= cell.noteEl.textContent ?? "";
                 if (got === null || typeof got === "string") {
                     why ||= got ?? "";
                     lines = [...cell.final.querySelectorAll(".block .line")].map((l) => l.textContent ?? "");
@@ -618,7 +519,7 @@ export class OutputView {
         if (!cell) return null;
         const el = line < cell.total ? cell.line(line) : cell.live.children[line - cell.total] ?? null;
         if (el) return {el, loaded: true};
-        if (line < cell.dropped) return {el: cell.droppedEl, loaded: false};
+        if (line < cell.dropped) return {el: cell.noteEl, loaded: false};
         return {el: cell.blocks[Math.floor(line / BLOCK_LINES)] ?? cell.el, loaded: false};
     }
 
@@ -726,10 +627,7 @@ export class OutputView {
         const cell = new Cell(n, stream, this.isShell, () => {
             this.onFold();
             this.checkSoon();
-        }, this.context, (block, b) => {
-            this.blockOf.set(block, [cell, b]);
-            if (block.dataset.loaded) this.held.add(block);
-        });
+        }, this.context);
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
