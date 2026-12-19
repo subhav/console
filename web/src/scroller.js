@@ -219,7 +219,10 @@ export class Scroller {
         }
     }
 
-    /** Tells the server how many columns fit, so programs wrap and size bars to fit. */
+    /**
+     * Tells the server how many columns fit, so programs wrap and size bars
+     * to fit, and how many rows, for a program's full screen.
+     */
     sendSize() {
         const cells = this.cells;
         const probe = this.host.querySelector(".measure");
@@ -232,7 +235,15 @@ export class Scroller {
         // a glyph a little wider than the font's, as a progress bar's
         // ▋ from another font is.
         const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth) - 1);
-        const rows = Math.max(5, Math.floor(cells.clientHeight / height));
+        let rows = Math.max(5, Math.floor(cells.clientHeight / height));
+        // A program's full screen fills the view below its command's input.
+        const running = this.host.session.running;
+        const screen = running?.output.screen;
+        const input = running && this.host.commandEl(running)?.querySelector(":scope > .cell.input");
+        if (screen && input instanceof HTMLElement) {
+            rows = screen.rowsFor(cells.clientHeight - input.offsetHeight - 1);
+            screen.resize(cols, rows);
+        }
         this.host.session.resize(cols, rows);
     }
 }

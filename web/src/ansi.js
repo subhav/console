@@ -14,7 +14,8 @@
  * - erase in line / erase below
  * - hyperlinks (OSC 8)
  * Other sequences, including other OSCs (window titles etc.), are dropped
- * rather than shown. Full-screen programs need a real terminal emulator.
+ * rather than shown. A program on the full screen is drawn by xterm.js
+ * instead (screen.js).
  */
 
 /**

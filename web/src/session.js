@@ -497,7 +497,7 @@ export class Session extends EventTarget {
             }
             case "screen":
                 this.find(u.id)?.output.setFullScreen(u.alternate);
-                return;
+                break;
             case "job": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
@@ -552,6 +552,8 @@ export class Session extends EventTarget {
         c.exitCode = code;
         c.endedAt = Date.now();
         c.job = null;
+        // A program that ends without leaving the full screen leaves it.
+        c.output.setFullScreen(false);
         c.output.flush();
         clearTimeout(this.slowTimer);
         this.slowTimer = 0;

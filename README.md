@@ -8,7 +8,10 @@ and paged output (`git log`, `man`) reads on as you scroll. Keys follow the
 platform first and terminal habits only where they don't clash; see
 [docs/2-design/keyboard.md](docs/2-design/keyboard.md).
 
-Programs that need a terminal (full-screen ones like `vim` and `top`) aren't
+A program that uses the full screen, like `vim` or `htop`, gets a terminal in
+its command's output, as tall as the view, drawn by
+[xterm.js](https://xtermjs.org/); it's a first version. Programs that redraw
+the screen without switching to the full screen (procps `top`) aren't
 supported yet.
 
 ## Run

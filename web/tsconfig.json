@@ -14,7 +14,8 @@
     // Bare specifiers that the import map in index.html points at vendor/.
     // "lit" resolves through node_modules on its own.
     "paths": {
-      "@vendor/codemirror": ["./vendor-src/codemirror.js"]
+      "@vendor/codemirror": ["./vendor-src/codemirror.js"],
+      "@vendor/xterm": ["./vendor-src/xterm.js"]
     }
   },
   "include": ["src"]

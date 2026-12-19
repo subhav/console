@@ -89,6 +89,8 @@ export class ConsoleElement extends LitElement {
         this.hadSecret = false;
         /** @type {OutputView | null} the output showing its program's cursor */
         this.cursorIn = null;
+        /** @type {import("./screen.js").Screen | null} the running program's full screen */
+        this.screen = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         this.prompt = createPrompt({
@@ -425,6 +427,24 @@ export class ConsoleElement extends LitElement {
         if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
         cursorIn?.setCursor(true, !session.mode.echo);
         this.cursorIn = cursorIn;
+        // A program's full screen takes the view, held at its top, until the
+        // user scrolls away; and the size, once xterm.js can measure it.
+        const screen = session.running?.output.screen ?? null;
+        if (screen !== this.screen) {
+            this.screen = screen;
+            if (screen) {
+                screen.onData = (data) => session.input(data);
+                // Clicking it (to select, or for the program's mouse) keeps
+                // keys going to the raw input.
+                screen.el.addEventListener("focusin", () => this.focusInput());
+                this.scroller.anchor = /** @type {Command} */ (session.running);
+                this.scroller.following = false;
+                screen.ready.then(() => this.scroller.sendSize());
+            } else {
+                this.scroller.toEnd();
+            }
+            this.scroller.sendSize();
+        }
         if (session.raw && modeChanged) {
             // What was typed before the program started reading keys, it
             // gets now, as a terminal would have sent it.

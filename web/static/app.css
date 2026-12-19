@@ -313,3 +313,9 @@ rag-console .cells { position: relative; }
 .cell a.link:hover { text-decoration-color: currentColor; }
 .cell .link.dead { text-decoration: none; cursor: help; }
 .cell a.link.file { cursor: pointer; }
+
+/* A program's full screen (screen.js), drawn by xterm.js, in place of its
+   output before it. Lined up with output, after the gutter. */
+.output.full-screen > :not(.screen) { display: none; }
+.output > .screen { padding-left: 22px; }
+.command:has(> .output > .screen):hover { background: var(--bg); }

@@ -1,0 +1,67 @@
+// A program that uses the full screen draws in its command's output.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {startServer, open, skip} from "./harness.js";
+
+test("full screen", {skip}, async (t) => {
+    const {url} = await startServer({env: {TERM: "xterm-256color"}});
+    const c = await open(url);
+    for (let i = 0; i < 3; i++) await c.run(`seq ${i * 20 + 1} ${i * 20 + 20}`);
+    const screen = c.page.locator(".output > .screen .xterm-screen");
+    const rawFocused = () => c.page.waitForFunction(() => document.activeElement?.classList.contains("raw-input"));
+
+    const rows = await c.eval((el) => el.session.rows);
+
+    await t.test("vim draws its screen, the view's height, and takes keys", async () => {
+        await c.run("vim -u NONE -N notes.txt", {wait: false});
+        await screen.waitFor();
+        await rawFocused();
+        await c.page.keyboard.type("ihello from vim");
+        await c.press("Escape");
+        await c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.includes("hello from vim"));
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/vim.png`});
+        const fits = await c.page.evaluate(() => {
+            const cells = /** @type {HTMLElement} */ (document.querySelector(".cells")).getBoundingClientRect();
+            const s = /** @type {HTMLElement} */ (document.querySelector(".xterm-screen")).getBoundingClientRect();
+            const session = /** @type {any} */ (document.querySelector("rag-console")).session;
+            return {bottom: s.bottom <= cells.bottom + 1, slack: cells.bottom - s.bottom, top: s.top >= cells.top, rows: session.rows};
+        });
+        assert.ok(fits.top && fits.bottom, JSON.stringify(fits));
+        assert.ok(fits.slack < 20, `fills the view: ${JSON.stringify(fits)}`);
+        // The output before it is hidden, as in a terminal.
+        assert.equal(await c.page.locator(".command").last().locator(".cell.stdout:visible").count(), 0);
+    });
+
+    await t.test("leaving it brings back the output, and the size", async () => {
+        await c.page.keyboard.type(":wq\n");
+        await c.idle();
+        assert.equal(await screen.count(), 0);
+        assert.equal(await c.run("cat notes.txt").then(() => c.lastOutput()), "hello from vim");
+        assert.equal(await c.eval((el) => el.session.rows), rows, "the whole view again");
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/after.png`});
+    });
+
+    await t.test("the view scrolls away from it, and it stays live", async () => {
+        // A clock, on the full screen, until a key.
+        await c.run(String.raw`printf '\e[?1049h'; i=0; until read -rsn1 -t 0.1; do printf '\e[Htick %d' $((i++)); done; printf '\e[?1049l'`, {wait: false});
+        await screen.waitFor();
+        const top = () => c.page.locator(".cells").evaluate((el) => el.scrollTop);
+        await c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.includes("tick"));
+        const before = await top();
+        await c.page.mouse.move(400, 250);
+        await c.page.mouse.wheel(0, -400);
+        await c.page.waitForFunction((before) => document.querySelector(".cells").scrollTop < before - 200, before);
+        const clock = () => c.page.locator(".xterm-rows > :first-child").textContent();
+        const was = await clock();
+        await c.page.waitForFunction((was) => document.querySelector(".xterm-rows > :first-child")?.textContent !== was, was);
+        assert.ok(await top() < before - 200, "still scrolled away");
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/scrolled.png`});
+        // Keys go to it, and bring it back into view, as a terminal does.
+        await c.page.locator(".raw-input").focus();
+        await c.page.keyboard.type("q");
+        await c.idle();
+        assert.equal(await screen.count(), 0);
+    });
+
+    assert.deepEqual(c.errors, []);
+});

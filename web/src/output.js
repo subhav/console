@@ -15,6 +15,7 @@
  */
 import {Renderer, styleToCSS, linkTarget} from "./ansi.js";
 import {recognize, annotate} from "./recognize.js";
+import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
@@ -358,11 +359,8 @@ export class OutputView {
         /** @type {Set<Chunk>} */
         this.dirty = new Set();
         this.frame = 0;
-        /** Set while the program uses the alternate screen. */
-        this.fullScreen = false;
-        this.screenNote = document.createElement("div");
-        this.screenNote.className = "cell info";
-        this.screenNote.innerHTML = `<span class="gutter"></span><div class="body"></div>`;
+        /** @type {Screen | null} the program's screen, while it uses the full screen */
+        this.screen = null;
         /**
          * The partial line the program left the cursor after, such as
          * "Name: ", while setInlinePrompt is on. Shown in front of the input,
@@ -436,7 +434,10 @@ export class OutputView {
                 if (m[1].split(";").includes("1")) this.appCursor = m[2] === "h";
             }
         }
-        if (this.fullScreen) return; // meant for a terminal emulator; not supported yet
+        if (this.screen) {
+            if (stream !== "stdin") this.screen.write(data);
+            return;
+        }
         let chunk = this.chunks.at(-1);
         if (!chunk || chunk.stream !== stream) {
             if (chunk?.inline) {
@@ -528,17 +529,21 @@ export class OutputView {
         }
     }
 
-    /** @param {boolean} on */
+    /**
+     * The program switched to the full screen, or back. Its screen hides
+     * the output before it while it's shown, as in a terminal.
+     * @param {boolean} on
+     */
     setFullScreen(on) {
-        this.fullScreen = on;
+        if (on === Boolean(this.screen)) return;
         if (on) {
-            /** @type {HTMLElement} */ (this.screenNote.querySelector(".body")).textContent =
-                "This program uses the full screen, which isn't supported yet. " +
-                "Its screen isn't shown; type its quit command (e.g. :q) or press Ctrl-C.";
-            this.el.appendChild(this.screenNote);
+            this.screen = new Screen({appCursor: this.appCursor});
+            this.el.appendChild(this.screen.el);
         } else {
-            this.screenNote.remove();
+            this.screen?.dispose();
+            this.screen = null;
         }
+        this.el.classList.toggle("full-screen", on);
         this.onRender();
     }
 

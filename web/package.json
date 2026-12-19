@@ -7,7 +7,7 @@
   "scripts": {
     "check": "tsc",
     "test": "node --test",
-    "vendor": "esbuild vendor-src/*.js --bundle --format=esm --minify --outdir=vendor",
+    "vendor": "esbuild vendor-src/*.js --bundle --format=esm --minify --outdir=vendor && cp node_modules/@xterm/xterm/css/xterm.css vendor/",
     "keymap": "node scripts/keymap.js",
     "e2e": "node --test --test-concurrency=1 e2e/*.e2e.js"
   },
@@ -19,6 +19,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
+    "@xterm/xterm": "^6.0.0",
     "lit": "^3.3.3"
   },
   "devDependencies": {
