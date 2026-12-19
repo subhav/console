@@ -528,7 +528,7 @@ export class ConsoleElement extends LitElement {
             </div>
             ${c.output.el}
             ${this.renderPagerNote(c)}
-            ${c.done && c.exitCode !== undefined && c.exitCode !== 0
+            ${c.done && c.exitCode !== undefined && c.exitCode !== 0 && c.exitCode !== -1
                 ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
                     c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`
                 : nothing}
@@ -560,7 +560,7 @@ export class ConsoleElement extends LitElement {
         }
         const code = c.exitCode;
         return html`<span class="markers">
-            ${code === undefined ? nothing : code === 0
+            ${code === undefined || code === -1 ? nothing : code === 0
                 ? html`<span class="exit ok" title="Exit status 0">✓</span>`
                 : html`<span class="exit failed" title=${`Exit status ${code}`}>${code}</span>`}
             ${c.endedAt === undefined ? nothing
@@ -583,9 +583,9 @@ export class ConsoleElement extends LitElement {
 
     renderPrompt() {
         const session = this.session;
-        if (session.closed !== null) {
-            return html`<div class="cell info"><span class="gutter"></span><div class="body">Shell exited${
-                session.closed ? ` (${session.closed})` : ""}.</div></div>`;
+        if (session.ended) {
+            const why = session.lost ? "The connection was lost, and the shell with it." : `Shell exited${session.closed ? ` (${session.closed})` : ""}.`;
+            return html`<div class="cell info"><span class="gutter"></span><div class="body">${why}</div></div>`;
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;

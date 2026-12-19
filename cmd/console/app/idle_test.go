@@ -30,8 +30,7 @@ func TestWindowsIdle(t *testing.T) {
 	if isIdle(idle) {
 		t.Fatal("idle across a reload")
 	}
-	o.byeAt = time.Time{} // long ago
-	o.remove()            // lost, as the computer sleeps
+	o.remove() // lost, as the computer sleeps: the reload's goodbye was for the last
 	if isIdle(idle) {
 		t.Fatal("idle soon after a window was lost")
 	}

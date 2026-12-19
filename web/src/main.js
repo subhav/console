@@ -20,7 +20,10 @@ const status = new StatusElement(session);
 conn.addEventListener("open", () => session.setConnected(true));
 conn.addEventListener("close", () => {
     session.setConnected(false);
-    if (session.closed !== null) conn.stop(); // the shell exited: nothing to reconnect to
+    // The shell exited, or went with the connection: the session has ended,
+    // and there's nothing to reconnect to. Before there's a shell, it keeps
+    // trying.
+    if (session.ended) conn.stop();
 });
 conn.addEventListener("update", (e) => session.apply(/** @type {CustomEvent<import("./protocol").Update>} */ (e).detail));
 

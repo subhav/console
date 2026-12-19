@@ -7,12 +7,14 @@ import (
 
 // How long the app waits for a browser's window to connect; after the
 // last window closes, for another (a reload) before it exits; and after it
-// loses the last without a goodbye, as the computer sleeps, for it to
-// reconnect.
+// loses the last without a goodbye, for it to connect again, as a window
+// does only while it has no shell yet, retrying at most 15s apart. A
+// window whose shell was lost with its connection, as the computer slept,
+// doesn't: it says the session has ended.
 const (
 	windowFirst = time.Minute
 	windowAfter = 3 * time.Second
-	windowLost  = 12 * time.Hour
+	windowLost  = time.Minute
 )
 
 // windows counts a browser's windows, by their connections, to exit once
@@ -59,6 +61,7 @@ func (o *windows) remove() {
 	o.open--
 	if o.idle != nil && o.open == 0 {
 		if time.Since(o.byeAt) < byeFresh {
+			o.byeAt = time.Time{} // it explains this connection, not the next
 			o.startIdle(o.after)
 		} else {
 			o.startIdle(o.lost)

@@ -142,11 +142,14 @@ export class Session extends EventTarget {
         /** Set once the user ended the shell (Ctrl-D), to close the window as it exits. */
         this.ending = false;
         this.dir = "";
-        /** The shell's name, once it says hello; "" again once it's lost. */
+        /** The shell's name, once it says hello. */
         this.shellName = "";
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
-        /** Whether a shell was lost with the connection, until the next. */
+        /**
+         * Whether the shell was lost with the connection. The session has
+         * ended, as if the shell exited: there's no reconnecting to it.
+         */
         this.lost = false;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
@@ -173,6 +176,11 @@ export class Session extends EventTarget {
     /** The command that hasn't finished yet, if any. */
     get running() {
         return this.commands.find((c) => !c.done);
+    }
+
+    /** Whether the shell is gone: it exited, or was lost with the connection. */
+    get ended() {
+        return this.closed !== null || this.lost;
     }
 
     /** The running command's terminal's line discipline. */
@@ -237,28 +245,25 @@ export class Session extends EventTarget {
     /**
      * The connection opened or closed. Its shell lives only as long as the
      * connection: closed without the shell exiting, the shell is lost, and
-     * reconnecting starts a new one.
+     * the session has ended.
      * @param {boolean} on
      */
     setConnected(on) {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
-        if (!on && this.shellName && this.closed === null) this.lose();
+        if (!on && this.shellName && !this.ended) this.lose();
         this.emit("change");
     }
 
     /** The shell went with the connection. */
     lose() {
-        this.shellName = "";
         this.lost = true;
         this.answerAll();
         for (const c of this.commands) {
             if (c.done) continue;
-            c.output.append("stderr", "console: the connection was lost, and the shell with it\n");
+            c.output.append("stderr", "console: the connection was lost\n");
             this.finish(c.id, -1);
         }
-        // The next shell's history replaces it.
-        this.history = [];
     }
 
     /** Answers requests waiting on the shell with nothing. */
@@ -287,7 +292,7 @@ export class Session extends EventTarget {
      * @returns {Command<O> | null} the command, if it ran
      */
     run(text) {
-        if (this.closed !== null || this.running || text.trim() === "") return null;
+        if (this.ended || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
         const c = new Command(id, text, this.newOutput(false), Date.now(), this.dir);
@@ -443,10 +448,6 @@ export class Session extends EventTarget {
                 this.problem = "";
                 this.dir = u.dir;
                 this.send({type: "history"});
-                if (this.lost) {
-                    this.lost = false;
-                    this.emit("note", `Reconnected, to a new ${u.shell}`);
-                }
                 break;
             case "history": {
                 if (u.id !== undefined) {

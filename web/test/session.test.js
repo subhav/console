@@ -278,8 +278,8 @@ test("a job is shown only while its command runs", (t) => {
     assert.equal(c.job, null);
 });
 
-test("a lost connection loses its shell; the next is new", (t) => {
-    const {s, view} = setup(t);
+test("a lost connection loses its shell, and ends the session", (t) => {
+    const {s} = setup(t);
     s.setConnected(true);
     s.apply({type: "hello", shell: "bash", dir: "/home/me"});
     s.apply({type: "history", entries: ["old"]});
@@ -290,14 +290,8 @@ test("a lost connection loses its shell; the next is new", (t) => {
     assert.equal(c.done, true);
     assert.equal(c.exitCode, -1);
     assert.match(c.output.text, /connection was lost/);
-    assert.deepEqual(s.history, []);
-    s.setConnected(true);
-    s.apply({type: "hello", shell: "bash", dir: "/home/me"});
-    assert.deepEqual(view.notes, ["Reconnected, to a new bash"]);
-    // A shell that exited isn't lost.
-    s.apply({type: "closed", code: 0});
-    s.setConnected(false);
-    assert.equal(view.notes.length, 1);
+    assert.equal(s.ended, true);
+    assert.equal(s.run("echo more"), null, "nothing more runs");
     return asked.then((r) => assert.deepEqual(r, {word: "", items: []}));
 });
 

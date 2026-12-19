@@ -52,8 +52,9 @@ How a window reaches its shell
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
 
 `web` takes `-ssh` too. Every page connects to the app's port, and each
-connection is a server, and a session, of its own: a reload, or a reconnect after the
-computer sleeps, starts a new shell. A browser's app window says goodbye
+connection is a server, and a session, of its own: a reload starts a new
+shell, and a connection lost as the computer sleeps ends the session (the
+window says so, and doesn't reconnect). A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
 reload or a lost connection; it exits once none is open. The WebView2
 window keeps its place as it closes, and the app exits with it. With no

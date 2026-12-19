@@ -33,15 +33,16 @@ test("app mode", {skip}, async (t) => {
         await c.page.waitForSelector(".cell.current .cm-content");
 
         // A connection lost without a goodbye, as when the computer sleeps:
-        // the app waits, and the window reconnects, to a new shell.
-        await c.run("cd /");
+        // the shell went with it, and the window says so, rather than
+        // starting another. The app waits for the window to go.
+        await c.run("sleep 100", {wait: false});
         await c.page.evaluate(() => window.sockets.at(-1).close());
-        await c.page.waitForFunction(() => document.querySelector("rag-status")?.textContent.includes("Reconnected"));
+        await c.page.getByText("The connection was lost, and the shell with it.", {exact: true}).waitFor();
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/lost.png`});
         await c.page.waitForTimeout(4000);
+        assert.equal(await c.eval((el) => el.session.connected), false, "no reconnecting");
+        assert.equal(await c.page.evaluate(() => window.sockets.length), 1, "no new connection");
         assert.equal(proc.exitCode, null, "still running after a lost connection");
-        await c.run("pwd");
-        const pwd = (await c.page.locator(".command").last().locator(".cell.stdout .body").textContent()).trim();
-        assert.ok(pwd.startsWith("/") && pwd !== "/", `a new shell, where it starts: ${pwd}`);
         await c.page.close();
         const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 6000))]);
         assert.equal(code, 0);

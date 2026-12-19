@@ -37,8 +37,8 @@ listens (default `127.0.0.1:14501`). With no display to open a window on, as
 over ssh, `console` serves this way too.
 
 A window that loses its connection without closing, as when the computer
-sleeps, reconnects when it can, to a new shell: the old one, and whatever it
-was running, is gone. The console waits up to 12 hours for it.
+sleeps, loses its shell with it, and says the session has ended; it doesn't
+start another behind your back.
 
 Each page's shell runs in a server of its own, `console server`, which
 speaks to the page, through the app, over its stdin and stdout, and exits

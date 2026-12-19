@@ -52,9 +52,10 @@ export function serverURL(path) {
 }
 
 /**
- * A connection to the server, which reconnects (to a new shell) when it's
- * lost without the shell exiting: after the computer sleeps, say. It retries
- * with backoff, and at once when the window comes back into use.
+ * A connection to the server, which reconnects when it's lost until it's
+ * stopped: as it is once the shell has started, so that a lost connection
+ * ends the session (main.js). Till then it retries with backoff, and at
+ * once when the window comes back into use.
  */
 export class Connection extends EventTarget {
     /** @type {WebSocket | null} */
@@ -63,7 +64,7 @@ export class Connection extends EventTarget {
     #queue = [];
     #retries = 0;
     #timer = 0;
-    /** Whether to reconnect once lost: not once the shell exited, or the page is going. */
+    /** Whether to reconnect once lost: not once the session has ended, or the page is going. */
     #keep = true;
 
     constructor() {
@@ -84,7 +85,7 @@ export class Connection extends EventTarget {
         });
     }
 
-    /** Stops reconnecting: the shell exited. */
+    /** Stops reconnecting: the session has ended. */
     stop() {
         this.#keep = false;
         clearTimeout(this.#timer);
