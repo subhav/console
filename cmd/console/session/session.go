@@ -6,8 +6,6 @@
 package session
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -18,137 +16,122 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
-// A Conn carries a session's messages to and from its client.
-type Conn interface {
-	// Read reads the client's next request. A *json.SyntaxError is for
-	// one that wasn't JSON; any other error ends the session.
-	Read(*Request) error
-	Write(Update) error
-	// Close ends the session's input, once its shell has exited.
-	Close()
-}
-
-// A Session is a shell, run for a client.
+// A Session is a shell, run for a client: it does what the client's
+// requests say, and sends the client updates. How they reach each other is
+// the server's (see package server).
 type Session struct {
 	shell *shell.Session
-	name  string // the shell's, as hello says
+	name  string             // the shell's, as hello says
+	send  func(Update) error // to the client
+	done  chan struct{}      // closed once the shell has exited
 }
 
-// Start starts a session's shell.
-func Start(opts shell.Options) (*Session, error) {
+// Start starts a session's shell, which sends its updates, hello first,
+// with send. After send fails once, the rest are dropped.
+func Start(opts shell.Options, send func(Update) error) (*Session, error) {
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
 	}
-	return &Session{shell: sh, name: filepath.Base(opts.Shell)}, nil
+	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{})}
+	go s.forward()
+	return s, nil
 }
+
+// forward sends the shell's events as updates. It keeps draining them
+// after a failed send, so the shell can always deliver its last, Closed.
+func (s *Session) forward() {
+	ok := true
+	for e := range s.shell.Events() {
+		if ok {
+			ok = s.send(s.toUpdate(e)) == nil
+		}
+		if e.Kind == shell.Closed {
+			log.Printf("the shell exited (%d)", e.Code)
+			close(s.done)
+			return
+		}
+	}
+}
+
+// Done is closed once the session's shell has exited, and the client been
+// sent closed.
+func (s *Session) Done() <-chan struct{} { return s.done }
 
 // Close ends the session, and its shell.
 func (s *Session) Close() { s.shell.Close() }
 
-// Serve serves the session to a client over t, until the shell exits or
-// t's input ends.
-//
-// TODO: sessions should outlive connections, so that reloading the page or
-// opening a second window reattaches instead of starting a new shell: a
-// per-user server would keep them, and serve each to a client at a time.
-func (s *Session) Serve(t Conn) {
-	sess := s.shell
-	send := t.Write
-
-	// Forward session events. Keep draining after errors so the session
-	// can always deliver its final Closed event.
-	go func() {
-		ok := true
-		for e := range sess.Events() {
-			if ok {
-				ok = send(s.toUpdate(e)) == nil
-			}
-			if e.Kind == shell.Closed {
-				log.Printf("the shell exited (%d)", e.Code)
-				t.Close()
-				return
-			}
+// Handle does what a request from the client says. Some requests are
+// answered at once, by an error or an empty answer; others, by the shell's
+// updates later.
+func (s *Session) Handle(req Request) {
+	sess, send := s.shell, s.send
+	switch req.Type {
+	case "run":
+		if err := sess.Run(req.ID, req.Command); err != nil {
+			send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
 		}
-	}()
-
-	for {
-		var req Request
-		if err := t.Read(&req); err != nil {
-			var syntaxErr *json.SyntaxError
-			if errors.As(err, &syntaxErr) {
-				send(Update{Type: "error", Message: "malformed request"})
-				continue
-			}
-			return
+	case "input":
+		// Input that arrives just after its command ended is dropped.
+		if err := sess.Input(req.ID, req.Data); err != nil && err != shell.ErrNotRunning {
+			send(Update{Type: "error", Message: err.Error()})
 		}
-		switch req.Type {
-		case "run":
-			if err := sess.Run(req.ID, req.Command); err != nil {
-				send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
-			}
-		case "input":
-			// Input that arrives just after its command ended is dropped.
-			if err := sess.Input(req.ID, req.Data); err != nil && err != shell.ErrNotRunning {
-				send(Update{Type: "error", Message: err.Error()})
-			}
-		case "interrupt":
-			sess.Interrupt(req.ID)
-		case "stop":
-			sess.Stop(req.ID)
-		case "history":
-			if req.In != 0 {
-				if err := sess.ProgramHistory(req.In); err != nil && err != shell.ErrNotRunning {
-					send(Update{Type: "error", Message: "history: " + err.Error()})
-				}
-				break
-			}
-			if err := sess.History(); err != nil {
+	case "interrupt":
+		sess.Interrupt(req.ID)
+	case "stop":
+		sess.Stop(req.ID)
+	case "history":
+		if req.In != 0 {
+			if err := sess.ProgramHistory(req.In); err != nil && err != shell.ErrNotRunning {
 				send(Update{Type: "error", Message: "history: " + err.Error()})
 			}
-		case "complete":
-			// Always answer, so the client isn't left waiting.
-			if err := sess.Complete(req.ID, req.In, req.Command); err != nil {
-				send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
-			}
-		case "suggest":
-			if err := sess.Suggest(req.ID, req.Command); err != nil {
-				send(Update{Type: "suggestion", ID: ptr(req.ID)})
-			}
-		case "eof":
-			if err := sess.EOF(); err != nil {
-				send(Update{Type: "error", Message: "eof: " + err.Error()})
-			}
-		case "dir":
-			// Answered, moved or not, unless a command runs.
-			if err := sess.Move(req.Action == "prev"); err != nil && err != shell.ErrBusy {
-				send(Update{Type: "error", Message: "dir: " + err.Error()})
-			}
-		case "pager":
-			switch req.Action {
-			case "more":
-				sess.PagerMore(req.ID, req.Lines)
-			case "search":
-				sess.PagerSearch(req.ID, req.Query)
-			case "close":
-				sess.PagerClose(req.ID)
-			default:
-				send(Update{Type: "error", Message: "unknown pager action " + strconv.Quote(req.Action)})
-			}
-		case "open":
-			// In the background: the application may take a while to start.
-			go func() {
-				if err := openFile(req.URI); err != nil {
-					send(Update{Type: "error", Message: err.Error()})
-				}
-			}()
-		case "resize":
-			if err := sess.Resize(req.Cols, req.Rows); err != nil {
+			break
+		}
+		if err := sess.History(); err != nil {
+			send(Update{Type: "error", Message: "history: " + err.Error()})
+		}
+	case "complete":
+		// Always answer, so the client isn't left waiting.
+		if err := sess.Complete(req.ID, req.In, req.Command); err != nil {
+			send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
+		}
+	case "suggest":
+		if err := sess.Suggest(req.ID, req.Command); err != nil {
+			send(Update{Type: "suggestion", ID: ptr(req.ID)})
+		}
+	case "eof":
+		if err := sess.EOF(); err != nil {
+			send(Update{Type: "error", Message: "eof: " + err.Error()})
+		}
+	case "dir":
+		// Answered, moved or not, unless a command runs.
+		if err := sess.Move(req.Action == "prev"); err != nil && err != shell.ErrBusy {
+			send(Update{Type: "error", Message: "dir: " + err.Error()})
+		}
+	case "pager":
+		switch req.Action {
+		case "more":
+			sess.PagerMore(req.ID, req.Lines)
+		case "search":
+			sess.PagerSearch(req.ID, req.Query)
+		case "close":
+			sess.PagerClose(req.ID)
+		default:
+			send(Update{Type: "error", Message: "unknown pager action " + strconv.Quote(req.Action)})
+		}
+	case "open":
+		// In the background: the application may take a while to start.
+		go func() {
+			if err := openFile(req.URI); err != nil {
 				send(Update{Type: "error", Message: err.Error()})
 			}
-		default:
-			send(Update{Type: "error", Message: "unknown request type " + strconv.Quote(req.Type)})
+		}()
+	case "resize":
+		if err := sess.Resize(req.Cols, req.Rows); err != nil {
+			send(Update{Type: "error", Message: err.Error()})
 		}
+	default:
+		send(Update{Type: "error", Message: "unknown request type " + strconv.Quote(req.Type)})
 	}
 }
 

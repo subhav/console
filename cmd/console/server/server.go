@@ -47,15 +47,41 @@ func Run(c Config) {
 	out := os.Stdout
 	os.Stdout = os.Stderr
 	conn := newLines(os.Stdin, out)
-	s, err := session.Start(shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: pagerCommand()})
+	s, err := session.Start(shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: pagerCommand()}, conn.Write)
 	if err != nil {
 		log.Printf("starting %s: %v", c.Shell, err)
 		conn.Write(session.Update{Type: "error", Message: "could not start " + c.Shell})
 		shutdown(1)
 	}
 	running.Store(s)
-	s.Serve(conn)
+	serve(conn, s)
 	shutdown(0)
+}
+
+// serve relays the client's requests on conn to s, until its shell exits
+// or conn's input ends.
+//
+// TODO: sessions should outlive connections, so that reloading the page or
+// opening a second window reattaches instead of starting a new shell: a
+// per-user server would keep them, and route each connection's requests to
+// the sessions it's attached to.
+func serve(conn *lines, s *session.Session) {
+	go func() {
+		<-s.Done()
+		conn.Close()
+	}()
+	for {
+		var req session.Request
+		if err := conn.Read(&req); err != nil {
+			var syntaxErr *json.SyntaxError
+			if errors.As(err, &syntaxErr) {
+				conn.Write(session.Update{Type: "error", Message: "malformed request"})
+				continue
+			}
+			return
+		}
+		s.Handle(req)
+	}
 }
 
 // running is the session, once it's started, to close on the way out.
@@ -97,7 +123,8 @@ func handleSignals() {
 	}()
 }
 
-// lines is a session's Conn over stdio: its messages, a line each, as JSON.
+// lines is a connection to the client over stdio: its messages, a line
+// each, as JSON.
 type lines struct {
 	in   chan []byte // closed at the end of input
 	mu   sync.Mutex
@@ -128,6 +155,8 @@ func newLines(r io.Reader, w io.Writer) *lines {
 	return l
 }
 
+// Read reads the client's next request. A *json.SyntaxError is for one
+// that wasn't JSON; any other error ends the connection.
 func (l *lines) Read(req *session.Request) error {
 	select {
 	case line, ok := <-l.in:
@@ -140,6 +169,7 @@ func (l *lines) Read(req *session.Request) error {
 	}
 }
 
+// Write sends the client an update.
 func (l *lines) Write(u session.Update) error {
 	data, err := json.Marshal(u)
 	if err != nil {
@@ -151,6 +181,7 @@ func (l *lines) Write(u session.Update) error {
 	return err
 }
 
+// Close ends the connection's input, once the session's shell has exited.
 func (l *lines) Close() { l.once.Do(func() { close(l.done) }) }
 
 var errClosed = errors.New("the session has ended")
