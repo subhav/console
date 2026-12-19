@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -131,7 +130,7 @@ var ErrBusy = errors.New("a command is already running")
 // Session is one shell process and its pty.
 type Session struct {
 	cmd    *exec.Cmd
-	fish   bool // the shell is fish, not bash
+	fish   *fishState // for fish; nil for bash
 	ptmx   *os.File
 	ptyFd  int // ptmx's descriptor, read once so polling never races Close
 	req    *os.File
@@ -144,24 +143,12 @@ type Session struct {
 	started int              // ID of the command the shell has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 	closed  bool
-	halting int       // ID of the command Stop is ending, 0 if none
-	runAt   time.Time // when the running command was sent to fish
+	halting int // ID of the command Stop is ending, 0 if none
 	// History was asked for while a command ran, to answer once it's done.
 	historyLater bool
-	exitCode     *int         // the status fish 3 exits with, if it said
 	ready        bool         // the shell has said it's ready
 	early        []byte       // the end of its terminal output until then
 	words        map[int]word // completion requests: the word each completes
-	// Fish works out one suggestion at a time; while it does, only the
-	// latest of those asked for since waits (see Suggest).
-	suggesting  bool
-	nextSuggest *suggestion
-	// Completions and suggestions fish is working out, oldest first, and a
-	// command run asked for meanwhile, which waits while fish is
-	// interrupted to drop them (see Run).
-	asked       []fishAsk
-	runLater    *runLater
-	cancelTimer *time.Timer
 	// The terminal's modes once the shell's startup files have run, which
 	// each command starts with, whatever the last one left behind.
 	modes *unix.Termios
@@ -371,7 +358,6 @@ func Start(opts Options) (*Session, error) {
 
 	s := &Session{
 		cmd:     cmd,
-		fish:    fish,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
 		req:     reqW,
@@ -389,6 +375,9 @@ func Start(opts Options) (*Session, error) {
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
 		wake:    make(chan struct{}, 1),
+	}
+	if fish {
+		s.fish = &fishState{}
 	}
 
 	s.readers.Add(3)
@@ -450,13 +439,9 @@ func (s *Session) Run(id int, command string) error {
 	// next command quits less.
 	s.closePagers()
 	var err error
-	switch {
-	case s.fish && len(s.asked) > 0:
-		s.interruptAsked(id, command)
-	case s.fish:
-		err = s.fishRequest("run", strconv.Itoa(id), command)
-		s.runAt = time.Now()
-	default:
+	if s.fish != nil {
+		err = s.fishRun(id, command)
+	} else {
 		err = s.bashRun(id, command)
 	}
 	if err != nil {
@@ -530,8 +515,8 @@ func (s *Session) wait() {
 	case <-time.After(time.Second):
 	}
 	s.mu.Lock()
-	if s.exitCode != nil {
-		code = *s.exitCode
+	if s.fish != nil && s.fish.exitCode != nil {
+		code = *s.fish.exitCode
 	}
 	s.mu.Unlock()
 	// The session's files go before Close returns, which a server's exit

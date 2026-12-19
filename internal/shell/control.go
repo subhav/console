@@ -43,7 +43,7 @@ func (s *Session) readControl(r io.Reader) {
 		switch kind {
 		case "ready":
 			dir, _ := field()
-			if s.fish {
+			if s.fish != nil {
 				// Fish 3 serves from its line editor, which has changed
 				// them (see server.fish).
 				s.resetModes()
@@ -87,12 +87,12 @@ func (s *Session) readControl(r io.Reader) {
 			code, err := strconv.Atoi(codeStr)
 			if err == nil {
 				s.mu.Lock()
-				s.exitCode = &code
+				s.fish.exitCode = &code
 				s.mu.Unlock()
 			}
 		case "elapsed": // fish, as a command finishes
 			s.mu.Lock()
-			ms := time.Since(s.runAt).Milliseconds()
+			ms := time.Since(s.fish.runAt).Milliseconds()
 			s.req.WriteString(strconv.FormatInt(ms, 10) + "\x00")
 			s.mu.Unlock()
 		case "done":
