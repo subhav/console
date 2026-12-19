@@ -13,12 +13,12 @@ func TestStart(t *testing.T) {
 	sh := func(script string) func() *exec.Cmd {
 		return func() *exec.Cmd { return exec.Command("sh", "-c", script) }
 	}
-	r := &Relay{Command: sh(`echo Welcome to the host; echo '{"type":"hello","version":1}'; cat`)}
+	r := &Relay{Command: sh(`echo Welcome to the host; echo '{"type":"hello","version":2}'; cat`)}
 	s, err := r.start()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(s.first) != `{"type":"hello","version":1}` {
+	if string(s.first) != `{"type":"hello","version":2}` {
 		t.Errorf("first %s", s.first)
 	}
 	s.in.Close()
@@ -56,7 +56,7 @@ func TestPrepare(t *testing.T) {
 		if fail {
 			return nil, "", errors.New("ssh host: exit status 255")
 		}
-		return func() *exec.Cmd { return exec.Command("sh", "-c", `echo '{"type":"hello","version":1}'; cat`) }, "", nil
+		return func() *exec.Cmd { return exec.Command("sh", "-c", `echo '{"type":"hello","version":2}'; cat`) }, "", nil
 	}}
 	r.Start()
 	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "255") {

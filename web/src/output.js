@@ -442,8 +442,6 @@ export class OutputView {
                 if (e.isIntersecting && chunk) this.showEarlier(chunk, STEP);
             }
         });
-        /** How the program wants keys and pastes sent, as it last said. */
-        this.keys = {appCursor: false, bracketedPaste: false};
     }
 
     /** The line in front of the input, while there is one. */
@@ -684,7 +682,7 @@ export class OutputView {
     setFullScreen(on) {
         if (on === Boolean(this.screen)) return;
         if (on) {
-            this.screen = new Screen({appCursor: this.keys.appCursor});
+            this.screen = new Screen();
             this.el.appendChild(this.screen.el);
         } else {
             this.screen?.dispose();

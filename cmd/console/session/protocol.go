@@ -10,13 +10,13 @@ import "github.com/raggedy/console/internal/shell"
 // Version is the session protocol's, which hello says: a launcher may relay
 // to a server of another version, and a client and server of different
 // versions may not understand each other. Change it when they wouldn't.
-const Version = 1
+const Version = 2
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "output"
-	ID      int    `json:"id,omitempty"`
-	In      int    `json:"in,omitempty"` // complete, history: the command whose program answers
+	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "output"
+	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
+	Req     int    `json:"req,omitempty"` // complete, suggest, output: echoed by the answer
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
@@ -34,6 +34,7 @@ type Request struct {
 type Update struct {
 	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "kept" | "closed" | "error"
 	ID         *int   `json:"id,omitempty"`
+	Req        *int   `json:"req,omitempty"`     // completions, suggestion, kept: the request answered
 	Version    int    `json:"version,omitempty"` // hello
 	Shell      string `json:"shell,omitempty"`
 	Dir        string `json:"dir,omitempty"`

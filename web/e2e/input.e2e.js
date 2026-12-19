@@ -129,7 +129,7 @@ test("input to running commands", {skip}, async (t) => {
     await t.test("keys and pastes are sent as the program asks", async () => {
         await c.run(String.raw`printf '\e[?2004h\e[?1h'; IFS= read -rsN18 a; printf '\e[?2004l\e[?1l%q\n' "$a"`, {wait: false});
         await c.page.waitForFunction(() => document.activeElement?.classList.contains("raw-input"));
-        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.output.keys.bracketedPaste);
+        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.keys.bracketedPaste);
         await c.page.locator(".raw-input").evaluate((el) => {
             el.value = "a\nb";
             el.dispatchEvent(new InputEvent("input", {inputType: "insertFromPaste", bubbles: true}));

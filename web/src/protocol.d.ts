@@ -2,7 +2,7 @@
 // a launcher from a session over stdio (console -stdio).
 //
 // Plain TypeScript is fine in .d.ts files: they're only read by the type
-// checker, never served. Keep this in sync with cmd/console/server/protocol.go.
+// checker, never served. Keep this in sync with cmd/console/session/protocol.go.
 
 // Each command has its own terminal, named by the command's id: what's typed
 // to it, its modes, its output. A shell built for this would give each command
@@ -33,29 +33,29 @@ export type Request =
    * terminal for them are told: sent at first, and as they change.
    */
   | {type: "colors"; fg: string; bg: string}
-  /** Command id's output from the byte from on: answered by "kept". */
-  | {type: "output"; id: number; from: number}
+  /** Command id's output from the byte from on: answered by "kept" with the same req. */
+  | {type: "output"; req: number; id: number; from: number}
   /**
-   * Ask for the shell's history, answered between commands; or with in, the
-   * history of the program command in runs: its history file, where it keeps
+   * Ask for the shell's history, answered between commands; or with id, the
+   * history of the program command id runs: its history file, where it keeps
    * one, and the lines given to a program of its name since the server
    * started.
    */
-  | {type: "history"; in?: number}
+  | {type: "history"; id?: number}
   /**
    * Ask for completions of the last word of command, the text before the
-   * cursor: a command line, from the shell; or with in, a line typed to
-   * command in, from its program if it's waiting for a line in GNU readline.
-   * Always answered with "completions" and the same id, with no items if
+   * cursor: a command line, from the shell; or with id, a line typed to
+   * command id, from its program if it's waiting for a line in GNU readline.
+   * Always answered with "completions" and the same req, with no items if
    * there's nothing to ask.
    */
-  | {type: "complete"; id: number; command: string; in?: number}
+  | {type: "complete"; req: number; command: string; id?: number}
   /**
    * What to suggest for command, being typed with the cursor at its end, as
    * fish's autosuggestions do. Always answered with "suggestion" and the
-   * same id.
+   * same req.
    */
-  | {type: "suggest"; id: number; command: string}
+  | {type: "suggest"; req: number; command: string}
   /**
    * A command's paged output (see the "pager" update): read lines more
    * lines, or close it, which ends the program writing it as quitting less
@@ -126,9 +126,9 @@ export type Update =
   /** The shell's history, oldest first; with id, that command's program's. */
   | {type: "history"; id?: number; entries?: string[]}
   /** Completions replace word, the end of the text before the cursor. */
-  | {type: "completions"; id: number; word?: string; items?: Completion[]}
+  | {type: "completions"; req: number; word?: string; items?: Completion[]}
   /** A command line that starts with the one asked about, or none. */
-  | {type: "suggestion"; id: number; data?: string}
+  | {type: "suggestion"; req: number; data?: string}
   /**
    * The command's output went through $PAGER, and comes as output with
    * stream "pager", read only as far as asked. "open": it started, and the
@@ -157,7 +157,7 @@ export type Update =
    * keeps it, a message saying so. It keeps the output of recent commands,
    * to a limit.
    */
-  | {type: "kept"; id: number; output?: {stream: Stream; data: string}[]; end?: number; message?: string}
+  | {type: "kept"; req: number; output?: {stream: Stream; data: string}[]; end?: number; message?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

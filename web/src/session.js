@@ -27,8 +27,6 @@ export const QUIET_MS = SLOW_MS;
  * @property {(stream: Stream, data: string) => void} append
  * @property {() => void} flush
  * @property {(on: boolean) => void} setFullScreen
- * @property {{appCursor: boolean, bracketedPaste: boolean}} keys how the
- *     program wants keys and pastes sent
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
  *     the last line, while the command waits for a line
  * @property {() => string} promptText that line, while it's in front
@@ -87,6 +85,8 @@ export class Command {
         this.slow = false;
         /** Its terminal's line discipline. Replaced, not changed. */
         this.mode = COOKED;
+        /** How its program wants keys and pastes sent, as it last said. */
+        this.keys = {appCursor: false, bracketedPaste: false};
         /**
          * @type {string[]} its program's history, oldest first, from the
          *     server, and the lines typed to it since
@@ -170,8 +170,8 @@ export class Session extends EventTarget {
         this.slowTimer = 0;
         this.nextId = 1;
         /**
-         * Requests waiting for their answers, by type and ID; see ask.
-         * @type {Map<string, {lost: any, resolve: (answer: any) => void}>}
+         * Requests waiting for their answers, by req; see ask.
+         * @type {Map<number, {lost: any, resolve: (answer: any) => void}>}
          */
         this.asking = new Map();
         this.nextRequest = 1;
@@ -261,6 +261,7 @@ export class Session extends EventTarget {
         this.connected = on;
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
         if (on && this.colors) this.send({type: "colors", ...this.colors});
+        if (!on) this.answerAll();
         if (!on && this.shellName && !this.ended) this.lose();
         this.emit("change");
     }
@@ -268,7 +269,6 @@ export class Session extends EventTarget {
     /** The shell went with the connection. */
     lose() {
         this.lost = true;
-        this.answerAll();
         for (const c of this.commands) {
             if (c.done) continue;
             c.output.append("stderr", "console: the connection was lost\n");
@@ -277,32 +277,28 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Sends req, which the server answers with an update for its ID.
+     * Sends req, which the server answers with an update with the same req.
      * @template T
-     * @param {import("./protocol").Request & {id: number}} req
+     * @param {Request & {req: number}} req
      * @param {T} lost the answer if the connection is lost first
      * @returns {Promise<T>}
      */
     ask(req, lost) {
         if (!this.connected) return Promise.resolve(lost);
-        const key = `${req.type} ${req.id}`;
         return new Promise((resolve) => {
-            // The same asked again gets the same answer.
-            const earlier = this.asking.get(key);
-            this.asking.set(key, {lost, resolve: (a) => (earlier?.resolve(a), resolve(a))});
+            this.asking.set(req.req, {lost, resolve});
             this.send(req);
         });
     }
 
     /**
      * Answers what ask is waiting for.
-     * @param {string} type the request's
-     * @param {number} id
+     * @param {number} req
      * @param {any} answer
      */
-    answer(type, id, answer) {
-        this.asking.get(`${type} ${id}`)?.resolve(answer);
-        this.asking.delete(`${type} ${id}`);
+    answer(req, answer) {
+        this.asking.get(req)?.resolve(answer);
+        this.asking.delete(req);
     }
 
     /** Answers requests waiting on the shell with nothing. */
@@ -407,7 +403,7 @@ export class Session extends EventTarget {
         if (c.historyFor === key) return;
         c.historyFor = key;
         c.historyAnswers = c.history.length;
-        this.send({type: "history", in: c.id});
+        this.send({type: "history", id: c.id});
     }
 
     /** Ctrl-C to the running command, as typed. */
@@ -437,8 +433,7 @@ export class Session extends EventTarget {
     complete(before) {
         const running = this.running;
         if (!this.connected || (running && !running.mode.lineEditor)) return Promise.resolve(null);
-        const id = this.nextRequest++;
-        return this.ask(running ? {type: "complete", id, command: before, in: running.id} : {type: "complete", id, command: before}, {word: "", items: []});
+        return this.ask({type: "complete", req: this.nextRequest++, command: before, id: running?.id}, {word: "", items: []});
     }
 
     /**
@@ -448,7 +443,7 @@ export class Session extends EventTarget {
      * @returns {Promise<import("./output.js").Kept | string>} or why it has none
      */
     kept(id, from) {
-        return this.ask({type: "output", id, from}, "The connection was lost.");
+        return this.ask({type: "output", req: this.nextRequest++, id, from}, "The connection was lost.");
     }
 
     /**
@@ -460,7 +455,7 @@ export class Session extends EventTarget {
      */
     suggest(line) {
         if (!this.connected || this.running || !line) return Promise.resolve("");
-        return this.ask({type: "suggest", id: this.nextRequest++, command: line}, "");
+        return this.ask({type: "suggest", req: this.nextRequest++, command: line}, "");
     }
 
     /**
@@ -518,13 +513,13 @@ export class Session extends EventTarget {
                 return;
             }
             case "kept":
-                this.answer("output", u.id, u.output ? {output: u.output, end: u.end ?? 0} : u.message ?? "");
+                this.answer(u.req, u.output ? {output: u.output, end: u.end ?? 0} : u.message ?? "");
                 return;
             case "completions":
-                this.answer("complete", u.id, {word: u.word ?? "", items: u.items ?? []});
+                this.answer(u.req, {word: u.word ?? "", items: u.items ?? []});
                 return;
             case "suggestion":
-                this.answer("suggest", u.id, u.data ?? "");
+                this.answer(u.req, u.data ?? "");
                 return;
             case "output":
                 if (u.id === 0) {
@@ -564,7 +559,7 @@ export class Session extends EventTarget {
                 break;
             case "keys": {
                 const c = this.find(u.id);
-                if (c) c.output.keys = {appCursor: u.appCursor, bracketedPaste: u.bracketedPaste};
+                if (c) c.keys = {appCursor: u.appCursor, bracketedPaste: u.bracketedPaste};
                 break;
             }
             case "job": {

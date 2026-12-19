@@ -94,8 +94,8 @@ func (s *Session) Handle(req Request) {
 	case "stop":
 		sess.Stop(req.ID)
 	case "history":
-		if req.In != 0 {
-			if err := sess.ProgramHistory(req.In); err != nil && err != shell.ErrNotRunning {
+		if req.ID != 0 {
+			if err := sess.ProgramHistory(req.ID); err != nil && err != shell.ErrNotRunning {
 				send(Update{Type: "error", Message: "history: " + err.Error()})
 			}
 			break
@@ -105,12 +105,12 @@ func (s *Session) Handle(req Request) {
 		}
 	case "complete":
 		// Always answer, so the client isn't left waiting.
-		if err := sess.Complete(req.ID, req.In, req.Command); err != nil {
-			send(Update{Type: "completions", ID: ptr(req.ID), Items: []shell.Completion{}})
+		if err := sess.Complete(req.Req, req.ID, req.Command); err != nil {
+			send(Update{Type: "completions", Req: ptr(req.Req), Items: []shell.Completion{}})
 		}
 	case "suggest":
-		if err := sess.Suggest(req.ID, req.Command); err != nil {
-			send(Update{Type: "suggestion", ID: ptr(req.ID)})
+		if err := sess.Suggest(req.Req, req.Command); err != nil {
+			send(Update{Type: "suggestion", Req: ptr(req.Req)})
 		}
 	case "eof":
 		if err := sess.EOF(); err != nil {
@@ -147,9 +147,9 @@ func (s *Session) Handle(req Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if parts, end, ok := s.kept.get(req.ID, req.From); ok {
-			send(Update{Type: "kept", ID: ptr(req.ID), Output: parts, End: ptr(end)})
+			send(Update{Type: "kept", Req: ptr(req.Req), Output: parts, End: ptr(end)})
 		} else {
-			send(Update{Type: "kept", ID: ptr(req.ID), Message: "The rest of this output is no longer kept."})
+			send(Update{Type: "kept", Req: ptr(req.Req), Message: "The rest of this output is no longer kept."})
 		}
 	case "colors":
 		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {
@@ -185,9 +185,9 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		}
 		return u
 	case shell.Completions:
-		return Update{Type: "completions", ID: ptr(e.ID), Word: e.Word, Items: e.Items}
+		return Update{Type: "completions", Req: ptr(e.Req), Word: e.Word, Items: e.Items}
 	case shell.Suggestion:
-		return Update{Type: "suggestion", ID: ptr(e.ID), Data: e.Data}
+		return Update{Type: "suggestion", Req: ptr(e.Req), Data: e.Data}
 	case shell.Pager:
 		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
 	case shell.Dir:

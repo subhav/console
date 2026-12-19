@@ -15,14 +15,13 @@
 const LINE = 19;
 
 export class Screen {
-    /** @param {{appCursor?: boolean}} modes the terminal's, set before the switch */
-    constructor({appCursor = false} = {}) {
+    constructor() {
         this.el = document.createElement("div");
         this.el.className = "screen";
         /** @type {import("@vendor/xterm").Terminal | null} */
         this.term = null;
         /** What was written before xterm.js loaded. */
-        this.pending = "\x1b[?1049h" + (appCursor ? "\x1b[?1h" : "");
+        this.pending = "\x1b[?1049h";
         this.cols = 80;
         this.rows = 24;
         this.disposed = false;

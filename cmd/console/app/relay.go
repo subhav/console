@@ -24,7 +24,7 @@ import (
 
 // Version is the version of the session protocol (session.Version) that
 // the client speaks.
-const Version = 1
+const Version = 2
 
 // A Relay relays a session to each page's WebSocket.
 type Relay struct {

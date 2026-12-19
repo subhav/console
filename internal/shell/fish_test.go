@@ -160,7 +160,7 @@ func TestFishComplete(t *testing.T) {
 		if err := h.s.Complete(id, 0, line); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
+		return h.until(func(e Event) bool { return e.Kind == Completions && e.Req == id })
 	}
 
 	e := complete(1, "ls my")
@@ -223,7 +223,7 @@ func TestFishSuggest(t *testing.T) {
 		if err := h.s.Suggest(id, line); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Suggestion && e.ID == id }).Data
+		return h.until(func(e Event) bool { return e.Kind == Suggestion && e.Req == id }).Data
 	}
 	h.run(1, "echo first one")
 	h.run(2, "echo second one")
@@ -415,7 +415,7 @@ func TestFishSuggestionsDontQueue(t *testing.T) {
 	answered := map[int]string{}
 	for len(answered) < len(line) {
 		e := h.until(func(e Event) bool { return e.Kind == Suggestion })
-		answered[e.ID] = e.Data
+		answered[e.Req] = e.Data
 	}
 	if got := answered[100+len(line)]; got != "echo nosuchcommand-was-here" {
 		t.Errorf("the last: %q", got)
@@ -531,7 +531,7 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 		}
 		answers := 0
 		for _, e := range h.log {
-			if e.Kind == Completions && e.ID == id || e.Kind == Suggestion && e.ID == id+1 {
+			if e.Kind == Completions && e.Req == id || e.Kind == Suggestion && e.Req == id+1 {
 				answers++
 				if len(e.Items) != 0 || e.Data != "" {
 					t.Errorf("%q: answered %+v", line, e)
@@ -546,7 +546,7 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 	if err := h.s.Complete(30, 0, "string spl"); err != nil {
 		t.Fatal(err)
 	}
-	if e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 30 }); len(e.Items) == 0 {
+	if e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 30 }); len(e.Items) == 0 {
 		t.Errorf("after: %+v", e)
 	}
 }

@@ -430,7 +430,7 @@ complete -F _ns ns
 		if err := h.s.Complete(id, 0, before); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Completions && e.ID == id })
+		return h.until(func(e Event) bool { return e.Kind == Completions && e.Req == id })
 	}
 	inserts := func(e Event) (out []string) {
 		for _, c := range e.Items {
@@ -508,7 +508,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	if err := h.s.Complete(50, 0, "ec"); err != nil {
 		t.Fatal(err) // idle: bash completes
 	}
-	h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 50 })
+	h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 50 })
 
 	h.s.Run(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
 	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], ">>> ") })
@@ -517,7 +517,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	if err := h.s.Complete(51, 1, "x = pri"); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Completions && e.ID == 51 })
+	e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 51 })
 	var labels []string
 	for _, c := range e.Items {
 		labels = append(labels, c.Label)

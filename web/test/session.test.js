@@ -143,8 +143,8 @@ test("a program reading a line in readline is given lines", (t) => {
     // Readline completes.
     s.connected = true;
     const done = s.complete("ab");
-    assert.deepEqual(sent.at(-1), {type: "complete", id: 1, command: "ab", in: 1});
-    s.apply({type: "completions", id: 1, word: "ab", items: [{value: "abc"}]});
+    assert.deepEqual(sent.at(-1), {type: "complete", req: 1, command: "ab", id: 1});
+    s.apply({type: "completions", req: 1, word: "ab", items: [{value: "abc"}]});
     return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
 });
 
@@ -155,7 +155,7 @@ test("a running program has its own history", (t) => {
     assert.ok(c);
     assert.deepEqual(c.history, []);
     s.apply({type: "job", id: 1, pgid: 42, name: "python3"});
-    assert.deepEqual(sent.at(-1), {type: "history", in: 1});
+    assert.deepEqual(sent.at(-1), {type: "history", id: 1});
     // Typed before the answer comes: after it.
     assert.ok(s.line("1+1"));
     s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});
@@ -306,13 +306,12 @@ test("an error before hello says why there's no shell, until there is", (t) => {
 test("kept output is asked for from a byte, and answered", async (t) => {
     const {s, sent} = setup(t);
     s.setConnected(true);
-    s.apply({type: "hello", shell: "bash", dir: "/"});
     const got = s.kept(3, 10);
-    assert.deepEqual(sent.at(-1), {type: "output", id: 3, from: 10});
-    s.apply({type: "kept", id: 3, output: [{stream: "stdout", data: "more"}], end: 14});
+    assert.deepEqual(sent.at(-1), {type: "output", req: 1, id: 3, from: 10});
+    s.apply({type: "kept", req: 1, output: [{stream: "stdout", data: "more"}], end: 14});
     assert.deepEqual(await got, {output: [{stream: "stdout", data: "more"}], end: 14});
     const gone = s.kept(1, 0);
-    s.apply({type: "kept", id: 1, message: "no longer kept"});
+    s.apply({type: "kept", req: 2, message: "no longer kept"});
     assert.equal(await gone, "no longer kept");
     const lost = s.kept(2, 0);
     s.setConnected(false);
