@@ -303,8 +303,10 @@ class Cell {
         const first = Math.floor(from / BLOCK_LINES);
         for (let b = this.first; b < Math.min(first, this.blocks.length); b++) this.blocks[b].remove();
         this.first = first;
-        // What's loaded of a block partly gone, from its first, no longer lines up.
+        // What's loaded of a block partly gone, from its first, no longer
+        // lines up; and it's as tall as only its lines kept.
         this.unload(first);
+        if (first < this.blocks.length) this.place(first);
         this.note();
     }
 

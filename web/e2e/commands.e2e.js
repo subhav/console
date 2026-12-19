@@ -73,6 +73,9 @@ test("commands", {skip}, async (t) => {
         });
         assert.equal(await cell.locator(".line.dropped").innerText(), "450 lines are no longer kept.");
         assert.equal(await cell.locator(".block").count(), 3); // of 200: 400-599 on
+        // Not loaded, the first is as tall as its lines kept.
+        const first = await cell.locator(".block").first().evaluate((el) => [el.dataset.loaded, el.getBoundingClientRect().height, el.nextElementSibling.getBoundingClientRect().height]);
+        assert.ok(!first[0] && Math.abs(first[1] / first[2] - 150 / 200) < 0.02, `${first}`);
         // The block partly gone loads from the first kept.
         await cell.locator(".line.dropped").scrollIntoViewIfNeeded();
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
