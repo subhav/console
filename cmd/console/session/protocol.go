@@ -24,14 +24,15 @@ type Request struct {
 	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
 	Lines   int    `json:"lines,omitempty"`
 	Query   string `json:"query,omitempty"`
-	URI     string `json:"uri,omitempty"` // open: a file:// link from output, #line:col for a location
-	Fg      string `json:"fg,omitempty"`  // colors: the client's text color, #rrggbb
-	Bg      string `json:"bg,omitempty"`  // colors: its background
+	URI     string `json:"uri,omitempty"`  // open: a file:// link from output, #line:col for a location
+	Fg      string `json:"fg,omitempty"`   // colors: the client's text color, #rrggbb
+	Bg      string `json:"bg,omitempty"`   // colors: its background
+	From    int    `json:"from,omitempty"` // output: the byte to start at
 }
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "all-output" | "closed" | "error"
+	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "kept" | "closed" | "error"
 	ID         *int   `json:"id,omitempty"`
 	Version    int    `json:"version,omitempty"` // hello
 	Shell      string `json:"shell,omitempty"`
@@ -54,8 +55,9 @@ type Update struct {
 	State          string             `json:"state,omitempty"`
 	Lines          *int               `json:"lines,omitempty"`
 	Message        string             `json:"message,omitempty"`
-	URL            string             `json:"url,omitempty"` // browse: a web page to open, in the user's browser
-	Output         []Part             `json:"output,omitempty"`
+	URL            string             `json:"url,omitempty"`    // browse: a web page to open, in the user's browser
+	Output         []Part             `json:"output,omitempty"` // kept
+	End            *int               `json:"end,omitempty"`    // kept: the byte the output ends at
 }
 
 func ptr[T any](v T) *T { return &v }

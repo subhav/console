@@ -33,8 +33,8 @@ export type Request =
    * terminal for them are told: sent at first, and as they change.
    */
   | {type: "colors"; fg: string; bg: string}
-  /** All of command id's output: answered by "all-output". */
-  | {type: "output"; id: number}
+  /** Command id's output from the byte from on: answered by "kept". */
+  | {type: "output"; id: number; from: number}
   /**
    * Ask for the shell's history, answered between commands; or with in, the
    * history of the program command in runs: its history file, where it keeps
@@ -152,11 +152,12 @@ export type Update =
    */
   | {type: "browse"; id: number; url: string}
   /**
-   * All of command id's output as it was sent, up to now, but for what it
-   * drew on the alternate screen; or, if the server no longer keeps it, a
-   * message saying so. It keeps the output of recent commands, to a limit.
+   * Command id's output as it was sent, from the byte asked for to end, but
+   * for what it drew on the alternate screen; or, if the server no longer
+   * keeps it, a message saying so. It keeps the output of recent commands,
+   * to a limit.
    */
-  | {type: "all-output"; id: number; output?: {stream: Stream; data: string}[]; message?: string}
+  | {type: "kept"; id: number; output?: {stream: Stream; data: string}[]; end?: number; message?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

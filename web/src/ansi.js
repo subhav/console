@@ -317,6 +317,21 @@ export class Renderer {
     }
 
     /**
+     * A renderer in the state this one is in, but for the lines that became
+     * final, which it doesn't have.
+     * @returns {Renderer}
+     */
+    copy() {
+        const r = new Renderer(this.rows);
+        r.live = this.live.map((l) => ({chars: [...l.chars], styles: [...l.styles]}));
+        r.row = this.row;
+        r.col = this.col;
+        r.style = this.style;
+        r.pending = this.pending;
+        return r;
+    }
+
+    /**
      * Returns the lines that became final since the last call.
      * @returns {Line[]}
      */

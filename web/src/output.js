@@ -7,20 +7,25 @@
  * per animation frame.
  *
  * A very long output keeps the last LIMIT lines of each stream chunk, after a
- * note with a button that shows it all, as the server keeps it. Blocks use
+ * note saying how many it dropped. Scrolled to, the note gives way to them,
+ * STEP at a time, drawn again from the output the server keeps. Blocks use
  * content-visibility so the browser skips layout and paint for those
  * scrolled out of view.
  *
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
+ * @typedef {{output: {stream: Stream, data: string}[], end: number}} Kept
+ *     a command's output from a byte on, as the server kept it, and the
+ *     byte it ends at
  */
 import {Renderer, styleToCSS, linkTarget} from "./ansi.js";
 import {recognize, annotate} from "./recognize.js";
 import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
-const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
+const LINE_HEIGHT = 13 * 1.45; // px, from app.css
 const LIMIT = 10000;
+const STEP = 2000;
 /** Flush synchronously past this many unrendered final lines, so a hidden tab
  * (where animation frames don't run) can't buffer without limit. */
 const MAX_UNFLUSHED = 5000;
@@ -144,14 +149,17 @@ class Chunk {
      * @param {number} rows
      * @param {() => void} onFold called when the user folds or unfolds it
      * @param {import("./recognize.js").Context} context
-     * @param {number} limit how many final lines to keep
      */
-    constructor(stream, isShell, rows, onFold, context, limit) {
+    constructor(stream, isShell, rows, onFold, context) {
         this.stream = stream;
         this.context = context;
         // Paged output comes through a pipe, not the terminal, so nothing
         // goes back to change a finished line.
         this.renderer = new Renderer(stream === "pager" ? 1 : rows);
+        /** Where its output starts in the command's: see OutputView.received. */
+        this.start = 0;
+        /** @type {Renderer | null} the renderer's state at the start, if not new */
+        this.initial = null;
 
         this.el = document.createElement("div");
         this.el.className = `cell ${stream}${isShell ? " shell" : ""}`;
@@ -186,7 +194,8 @@ class Chunk {
             this.el.append(this.expand);
         }
 
-        this.limit = limit;
+        /** How many final lines to keep. */
+        this.limit = LIMIT;
         /** Final lines shown, and dropped before them. */
         this.lines = 0;
         this.omitted = 0;
@@ -243,10 +252,12 @@ class Chunk {
         this.omit(skip);
         for (const line of lines.slice(skip)) this.addLine(line);
         // Keep to the limit by whole blocks.
-        while (this.lines - BLOCK_LINES >= this.limit && this.final.firstElementChild) {
-            this.final.firstElementChild.remove();
-            this.lines -= BLOCK_LINES;
-            this.omit(BLOCK_LINES);
+        for (let first = /** @type {HTMLElement | null} */ (this.final.firstElementChild);
+            first && first !== this.block && this.lines - Number(first.dataset.lines) >= this.limit;
+            first = /** @type {HTMLElement | null} */ (this.final.firstElementChild)) {
+            first.remove();
+            this.lines -= Number(first.dataset.lines);
+            this.omit(Number(first.dataset.lines));
         }
 
         const live = this.renderer.liveLines();
@@ -299,6 +310,7 @@ class Chunk {
      * @param {number} lines
      */
     complete(block, lines) {
+        block.dataset.lines = String(lines);
         // Height only: contain-intrinsic-size with one length sets the width
         // too, and a block that wide would widen the whole column.
         block.style.containIntrinsicHeight = `auto ${lines * LINE_HEIGHT}px`;
@@ -310,7 +322,7 @@ class Chunk {
      * dropped.
      */
     text() {
-        const note = this.note ? `${this.note.firstChild?.textContent}\n` : "";
+        const note = this.note ? `${this.note.textContent}\n` : "";
         const live = this.live.textContent ?? "";
         return `${note}${this.final.textContent}${live}${live ? "\n" : ""}`;
     }
@@ -319,17 +331,47 @@ class Chunk {
     omit(n) {
         if (n <= 0) return;
         this.omitted += n;
+        this.showNote();
+    }
+
+    /** Says how many lines it dropped. */
+    showNote() {
         if (!this.note) {
             this.note = document.createElement("div");
             this.note.className = "omitted";
-            const showAll = document.createElement("button");
-            showAll.className = "chip";
-            showAll.textContent = "Show all";
-            showAll.addEventListener("click", () => this.el.dispatchEvent(new CustomEvent("show-all", {bubbles: true})));
-            this.note.append("", showAll);
             this.final.before(this.note);
         }
-        /** @type {Text} */ (this.note.firstChild).data = `… ${this.omitted.toLocaleString()} earlier lines not shown`;
+        this.note.textContent = `… ${this.omitted.toLocaleString()} earlier lines`;
+    }
+
+    /**
+     * Shows lines it dropped, the last of them, before those it shows.
+     * @param {Line[]} lines
+     */
+    prepend(lines) {
+        const first = this.final.firstChild;
+        for (let i = 0; i < lines.length; i += BLOCK_LINES) {
+            const block = document.createElement("div");
+            block.className = "block";
+            const some = lines.slice(i, i + BLOCK_LINES);
+            for (const line of some) {
+                appendLine(line, block, this.context);
+                block.appendChild(document.createTextNode("\n"));
+            }
+            this.complete(block, some.length);
+            this.final.insertBefore(block, first);
+        }
+        if (this.lead?.parentElement?.classList.contains("block")) this.final.firstElementChild?.prepend(this.lead);
+        // Kept, as asked for, as more comes.
+        this.lines += lines.length;
+        this.limit += lines.length;
+        this.omitted -= lines.length;
+        if (this.omitted > 0) {
+            this.showNote();
+        } else {
+            this.note?.remove();
+            this.note = null;
+        }
     }
 }
 
@@ -341,8 +383,10 @@ export class OutputView {
      * @param {() => void} [opts.onRender] called after the DOM changes
      * @param {() => void} [opts.onFold] called when the user folds or unfolds a chunk
      * @param {string} [opts.dir] the directory it ran in, for relative paths in it
+     * @param {(from: number) => Promise<Kept | string>} [opts.kept] the output the
+     *     server kept, from the byte from on; or why it has none
      */
-    constructor({isShell = false, rows = 24, onRender = () => {}, onFold = () => {}, dir = ""} = {}) {
+    constructor({isShell = false, rows = 24, onRender = () => {}, onFold = () => {}, dir = "", kept = async () => "No output is kept."} = {}) {
         this.isShell = isShell;
         this.context = {dir};
         this.rows = rows;
@@ -369,8 +413,23 @@ export class OutputView {
         this.interactive = false;
         /** Whether a form feed ended the last chunk: the next starts a page. */
         this.newPage = false;
-        /** How many final lines each chunk keeps: all, once shown all. */
-        this.limit = LIMIT;
+        this.kept = kept;
+        /**
+         * How much output it was sent, in characters, but for what went to
+         * the full screen: as much as the server keeps. Each chunk's output is
+         * from its start to the next's.
+         */
+        this.received = 0;
+        /** The output the server kept, as far as fetched, and where that ends (in bytes). */
+        this.fetched = {text: "", end: 0};
+        /** Loading lines that chunks dropped, one chunk at a time: see showEarlier. */
+        this.loading = Promise.resolve("");
+        this.notes = new IntersectionObserver((entries) => {
+            for (const e of entries) {
+                const chunk = this.chunks.find((c) => c.note === e.target);
+                if (e.isIntersecting && chunk) this.showEarlier(chunk, STEP);
+            }
+        });
         /** How the program wants keys and pastes sent, as it last said. */
         this.keys = {appCursor: false, bracketedPaste: false};
     }
@@ -392,20 +451,58 @@ export class OutputView {
     }
 
     /**
-     * Shows all of the output, as the server kept it, in place of what it
-     * shows: with nothing dropped, from now on. (Not while the program is on
-     * the full screen, which hides it.)
-     * @param {{stream: Stream, data: string}[]} output
+     * Shows all the lines it dropped.
+     * @returns {Promise<string>} once shown, ""; else why not
      */
-    showAll(output) {
-        if (this.screen) return;
-        for (const c of this.chunks) c.el.remove();
-        this.chunks = [];
-        this.dirty.clear();
-        this.newPage = false;
-        this.limit = Infinity;
-        for (const {stream, data} of output) this.append(stream, data);
-        this.flush();
+    async showAll() {
+        for (const c of this.chunks) {
+            const why = await this.showEarlier(c, Infinity);
+            if (why) return why;
+        }
+        return "";
+    }
+
+    /**
+     * Shows up to n more of the lines chunk dropped, drawn again from the
+     * output the server kept, keeping the view where it is.
+     * @param {Chunk} chunk
+     * @param {number} n
+     * @returns {Promise<string>} once shown, ""; else why not
+     */
+    showEarlier(chunk, n) {
+        this.loading = this.loading.then(async () => {
+            if (!chunk.omitted) return "";
+            const end = this.chunks[this.chunks.indexOf(chunk) + 1]?.start ?? this.received;
+            while (this.fetched.text.length < end) {
+                const got = await this.kept(this.fetched.end);
+                if (typeof got === "string" || got.end === this.fetched.end) {
+                    const why = typeof got === "string" ? got : "The rest of this output isn't kept.";
+                    if (chunk.note) {
+                        chunk.note.textContent += `: ${why}`;
+                        this.notes.unobserve(chunk.note);
+                    }
+                    return why;
+                }
+                this.fetched = {text: this.fetched.text + got.output.map((p) => p.data).join(""), end: got.end};
+            }
+            const r = chunk.initial?.copy() ?? new Renderer(chunk.renderer.rows);
+            r.write(this.fetched.text.slice(chunk.start, end));
+            const lines = r.takeFinal().slice(Math.max(0, chunk.omitted - n), chunk.omitted);
+            const anchor = chunk.final.firstElementChild;
+            const top = anchor?.getBoundingClientRect().top ?? 0;
+            const note = chunk.note;
+            chunk.prepend(lines);
+            // Where the browser doesn't keep the view where it was, as
+            // scrolled to the top, keep it.
+            const cells = this.el.closest(".cells");
+            if (anchor && cells) cells.scrollTop += anchor.getBoundingClientRect().top - top;
+            // A note still in view gives way to more.
+            if (note) this.notes.unobserve(note);
+            if (chunk.note) this.notes.observe(chunk.note);
+            this.onRender();
+            return "";
+        });
+        return this.loading;
     }
 
     /** Chunks that show something, which can be folded. */
@@ -459,7 +556,10 @@ export class OutputView {
         // (A terminal, with no pages, moves down a line.)
         if (data.includes("\f")) {
             data.split("\f").forEach((page, i) => {
-                if (i > 0) this.newPage = this.chunks.length > 0;
+                if (i > 0) {
+                    this.received++;
+                    this.newPage = this.chunks.length > 0;
+                }
                 if (page) this.append(stream, page);
             });
             return;
@@ -476,17 +576,19 @@ export class OutputView {
                 chunk.cursor = false;
                 this.dirty.add(chunk);
             }
-            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context, this.limit);
+            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context);
             chunk.inline = this.inline;
             chunk.cursor = this.cursor && (stream === "stdout" || stream === "stdin");
             if (this.interactive && stream === "stdout") chunk.markInteractive();
             chunk.lead = lead;
+            chunk.start = this.received;
             chunk.el.classList.toggle("page", this.newPage);
             this.newPage = false;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
         }
         chunk.write(data);
+        this.received += data.length;
         this.dirty.add(chunk);
         if (chunk.renderer.final.length > MAX_UNFLUSHED) {
             this.flush();
@@ -523,8 +625,10 @@ export class OutputView {
         if (last?.stream !== "stdout") return;
         const r = last.renderer;
         if (last.lines + last.omitted + r.final.length + r.row === 0) return; // nothing before it
-        const next = new Chunk("stdout", this.isShell, this.rows, () => this.onFold(), this.context, this.limit);
+        const next = new Chunk("stdout", this.isShell, this.rows, () => this.onFold(), this.context);
         next.renderer = r.split();
+        next.initial = next.renderer.copy();
+        next.start = this.received;
         next.inline = last.inline;
         next.cursor = last.cursor;
         last.inline = last.cursor = false;
@@ -578,7 +682,11 @@ export class OutputView {
     flush() {
         if (this.frame) cancelAnimationFrame(this.frame);
         this.frame = 0;
-        for (const chunk of this.dirty) chunk.flush();
+        for (const chunk of this.dirty) {
+            const note = chunk.note;
+            chunk.flush();
+            if (chunk.note && !note) this.notes.observe(chunk.note);
+        }
         this.dirty.clear();
         const prompt = this.chunks.at(-1)?.prompt;
         this.promptEl.replaceChildren();

@@ -71,15 +71,20 @@ func (k *kept) record(e shell.Event) {
 	}
 }
 
-// get is all of command id's output, if it's kept.
-func (k *kept) get(id int) ([]Part, bool) {
+// get is command id's output from the byte from on, if it's kept, and
+// where it ends: from for the next.
+func (k *kept) get(id, from int) (parts []Part, end int, ok bool) {
 	o := k.byID[id]
 	if o == nil {
-		return nil, false
+		return nil, 0, false
 	}
-	parts := make([]Part, len(o.streams))
+	at := 0
 	for i, s := range o.streams {
-		parts[i] = Part{s, string(o.data[i])}
+		d := o.data[i]
+		if at+len(d) > from {
+			parts = append(parts, Part{s, string(d[max(0, from-at):])})
+		}
+		at += len(d)
 	}
-	return parts, true
+	return parts, o.size, true
 }

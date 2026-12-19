@@ -282,7 +282,7 @@ rag-console .cells { position: relative; }
 
 /* Command output (output.js) */
 .cell .block.complete { content-visibility: auto; }
-.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; & > .chip { margin-left: 8px; } }
+.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; }
 
 /* Find (Ctrl-F), over the top right of the output. */
 .find {

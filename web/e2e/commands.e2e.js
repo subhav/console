@@ -21,24 +21,35 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
     });
 
-    await t.test("a long output shows its end, and all of it on asking", async () => {
-        const all = Array.from({length: 12000}, (_, i) => i + 1).join("\n");
+    await t.test("a long output shows its end, and earlier lines as they're scrolled to", async () => {
+        const seq = (n) => Array.from({length: n}, (_, i) => i + 1).join("\n");
         const cmd = c.page.locator(".command").last();
         const shown = () => cmd.locator(".cell.stdout > .body").evaluate((el) => el.textContent);
-        await c.run("seq 12000");
+        await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start
         const note = cmd.locator(".omitted");
-        assert.match(await note.innerText(), /^… [\d,]+ earlier lines not shown/);
-        assert.ok(!(await shown()).startsWith("1\n"));
-        await note.getByRole("button", {name: "Show all"}).click();
-        await note.waitFor({state: "detached"});
-        assert.equal((await shown()).trimEnd(), all);
+        assert.match(await note.innerText(), /^… [\d,]+ earlier lines$/);
+        assert.ok(!(await shown()).startsWith("x1\n"));
+        // Each time the note's scrolled to, more come before what's shown,
+        // which stays where it was.
+        for (let loads = 0; await note.count(); loads++) {
+            assert.ok(loads < 3, "loads in steps");
+            const first = await cmd.locator(".cell.stdout .block").first().elementHandle();
+            await note.scrollIntoViewIfNeeded();
+            const at = await first.evaluate((el) => el.getBoundingClientRect().top);
+            await c.page.waitForFunction((el) => el.previousElementSibling?.classList.contains("block"), first);
+            const moved = await first.evaluate((el, at) => el.getBoundingClientRect().top - at, at);
+            assert.ok(Math.abs(moved) < 2, `moved ${moved}px`); // as heights are rounded
+        }
+        assert.equal((await shown()).trimEnd(), `x${seq(15000)}`);
+        assert.equal(await cmd.locator(".cell.stdout .block").first().locator("span").first().evaluate((el) => getComputedStyle(el).color),
+            await cmd.locator(".cell.stdout .block").last().locator("span").last().evaluate((el) => getComputedStyle(el).color));
 
         // Copying copies all of it.
         await c.run("seq 12000");
         await c.press("Control+k");
         await c.press("Control+Shift+C");
         await c.page.waitForSelector("rag-status .notice");
-        assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${all}\n`);
+        assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${seq(12000)}\n`);
         assert.equal(await note.count(), 0);
         await c.press("Escape");
         assert.deepEqual(c.errors, []);

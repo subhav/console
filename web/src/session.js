@@ -27,8 +27,6 @@ export const QUIET_MS = SLOW_MS;
  * @property {(stream: Stream, data: string) => void} append
  * @property {() => void} flush
  * @property {(on: boolean) => void} setFullScreen
- * @property {(output: {stream: Stream, data: string}[]) => void} showAll
- *     shows this output, all of the command's, in place of what it shows
  * @property {{appCursor: boolean, bracketedPaste: boolean}} keys how the
  *     program wants keys and pastes sent
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
@@ -136,7 +134,7 @@ export function paging(c) {
 export class Session extends EventTarget {
     /**
      * @param {(r: Request) => void} send to the server
-     * @param {(isShell: boolean) => O} newOutput for a new command
+     * @param {(id: number) => O} newOutput for a new command (0: the shell's output)
      */
     constructor(send, newOutput) {
         super();
@@ -346,7 +344,7 @@ export class Session extends EventTarget {
         if (this.ended || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.newOutput(false), Date.now(), this.dir);
+        const c = new Command(id, text, this.newOutput(id), Date.now(), this.dir);
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
@@ -444,13 +442,13 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Shows all of c's output, which shows only the end of a long one, as
-     * the server kept it.
-     * @param {Command<O>} c
-     * @returns {Promise<string>} once shown, ""; else why not
+     * Command id's output from the byte from on, as the server kept it.
+     * @param {number} id
+     * @param {number} from
+     * @returns {Promise<import("./output.js").Kept | string>} or why it has none
      */
-    showAll(c) {
-        return this.ask({type: "output", id: c.id}, "The connection was lost.");
+    kept(id, from) {
+        return this.ask({type: "output", id, from}, "The connection was lost.");
     }
 
     /**
@@ -519,9 +517,8 @@ export class Session extends EventTarget {
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
             }
-            case "all-output":
-                if (u.output) this.find(u.id)?.output.showAll(u.output);
-                this.answer("output", u.id, u.message ?? "");
+            case "kept":
+                this.answer("output", u.id, u.output ? {output: u.output, end: u.end ?? 0} : u.message ?? "");
                 return;
             case "completions":
                 this.answer("complete", u.id, {word: u.word ?? "", items: u.items ?? []});
@@ -640,7 +637,7 @@ export class Session extends EventTarget {
     shellOutput() {
         let last = this.commands.at(-1);
         if (last?.id !== 0) {
-            last = new Command(0, "", this.newOutput(true), Date.now());
+            last = new Command(0, "", this.newOutput(0), Date.now());
             this.commands.push(last);
             this.emit("change");
         }

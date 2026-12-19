@@ -146,10 +146,10 @@ func (s *Session) Handle(req Request) {
 	case "output":
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if parts, ok := s.kept.get(req.ID); ok {
-			send(Update{Type: "all-output", ID: ptr(req.ID), Output: parts})
+		if parts, end, ok := s.kept.get(req.ID, req.From); ok {
+			send(Update{Type: "kept", ID: ptr(req.ID), Output: parts, End: ptr(end)})
 		} else {
-			send(Update{Type: "all-output", ID: ptr(req.ID), Message: "The rest of this output is no longer kept."})
+			send(Update{Type: "kept", ID: ptr(req.ID), Message: "The rest of this output is no longer kept."})
 		}
 	case "colors":
 		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {

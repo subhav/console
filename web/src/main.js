@@ -13,7 +13,7 @@ import {consoleWindow} from "./window.js";
 const win = consoleWindow();
 const conn = new Connection();
 /** @type {Session<import("./output.js").OutputView>} */
-const session = new Session((r) => conn.send(r), (isShell) => view.newOutput(isShell));
+const session = new Session((r) => conn.send(r), (id) => view.newOutput(id));
 const view = new ConsoleElement(session);
 const status = new StatusElement(session);
 

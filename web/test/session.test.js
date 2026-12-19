@@ -302,3 +302,19 @@ test("an error before hello says why there's no shell, until there is", (t) => {
     s.apply({type: "hello", shell: "fish", dir: "/"});
     assert.equal(s.problem, "");
 });
+
+test("kept output is asked for from a byte, and answered", async (t) => {
+    const {s, sent} = setup(t);
+    s.setConnected(true);
+    s.apply({type: "hello", shell: "bash", dir: "/"});
+    const got = s.kept(3, 10);
+    assert.deepEqual(sent.at(-1), {type: "output", id: 3, from: 10});
+    s.apply({type: "kept", id: 3, output: [{stream: "stdout", data: "more"}], end: 14});
+    assert.deepEqual(await got, {output: [{stream: "stdout", data: "more"}], end: 14});
+    const gone = s.kept(1, 0);
+    s.apply({type: "kept", id: 1, message: "no longer kept"});
+    assert.equal(await gone, "no longer kept");
+    const lost = s.kept(2, 0);
+    s.setConnected(false);
+    assert.equal(await lost, "The connection was lost.");
+});
