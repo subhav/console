@@ -371,6 +371,8 @@ export class OutputView {
         this.inline = false;
         this.cursor = false;
         this.interactive = false;
+        /** Whether a form feed ended the last chunk: the next starts a page. */
+        this.newPage = false;
         /** Application cursor keys (DECCKM), as the program last set them. */
         this.appCursor = false;
     }
@@ -438,8 +440,17 @@ export class OutputView {
             if (stream !== "stdin") this.screen.write(data);
             return;
         }
+        // A form feed starts a new page, as on a printer: here, a new chunk.
+        // (A terminal, with no pages, moves down a line.)
+        if (data.includes("\f")) {
+            data.split("\f").forEach((page, i) => {
+                if (i > 0) this.newPage = this.chunks.length > 0;
+                if (page) this.append(stream, page);
+            });
+            return;
+        }
         let chunk = this.chunks.at(-1);
-        if (!chunk || chunk.stream !== stream) {
+        if (!chunk || chunk.stream !== stream || this.newPage) {
             if (chunk?.inline) {
                 // Only the last chunk can hold the prompt.
                 chunk.inline = false;
@@ -455,6 +466,8 @@ export class OutputView {
             chunk.cursor = this.cursor && (stream === "stdout" || stream === "stdin");
             if (this.interactive && stream === "stdout") chunk.markInteractive();
             chunk.lead = lead;
+            chunk.el.classList.toggle("page", this.newPage);
+            this.newPage = false;
             this.chunks.push(chunk);
             this.el.appendChild(chunk.el);
         }

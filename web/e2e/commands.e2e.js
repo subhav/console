@@ -21,6 +21,17 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
     });
 
+    await t.test("a form feed starts a new page of output", async () => {
+        await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
+        const cells = c.page.locator(".command").last().locator(".cell.stdout");
+        assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo", "three", "four"]);
+        assert.deepEqual(await cells.evaluateAll((els) => els.map((el) => el.classList.contains("page"))), [false, true, true]);
+        if (process.env.SHOTS) {
+            await c.run("seq 30 | pr -l 15 -h numbers");
+            await c.page.screenshot({path: `${process.env.SHOTS}/pages.png`});
+        }
+    });
+
     await t.test("Up recalls history, starting with what's typed", async () => {
         await c.run("echo first");
         await c.run("printf second");

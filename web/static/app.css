@@ -331,3 +331,6 @@ rag-console .cells { position: relative; }
   & .problem { margin: 8px 0; color: var(--err-fg); font-family: var(--mono); white-space: pre-wrap; }
 }
 @keyframes starting-in { from { opacity: 0; } }
+
+/* Output after a form feed: a new page (output.js). */
+.cell.page { border-top: 1px dashed var(--border); }
