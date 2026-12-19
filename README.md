@@ -8,6 +8,10 @@ and paged output (`git log`, `man`) reads on as you scroll. Keys follow the
 platform first and terminal habits only where they don't clash; see
 [docs/2-design/keyboard.md](docs/2-design/keyboard.md).
 
+Programs that open a web page with `$BROWSER` (`gh auth login`, `az login`,
+Python's `webbrowser`, Jupyter) open it in your browser, on your machine,
+wherever the shell runs: over ssh, or in WSL.
+
 A program that uses the full screen, like `vim` or `htop`, gets a terminal in
 its command's output, as tall as the view, drawn by
 [xterm.js](https://xtermjs.org/); it's a first version. Programs that redraw
@@ -125,6 +129,8 @@ the desktop's default application.
   editor.
 - `internal/pager`: `$PAGER` for commands run in the console, so paged output
   comes to the client as it's read.
+- `internal/browse`: `$BROWSER` for them, which asks the client to open a
+  web page.
 - `internal/readline`, `internal/vt`: completion from programs reading lines,
   and scanning terminal escape sequences.
 - `web`: the client, with no build step; see [web/README.md](web/README.md).

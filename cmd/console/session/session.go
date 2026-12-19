@@ -163,6 +163,8 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
 	case shell.Dir:
 		return Update{Type: "dir", Dir: e.Dir}
+	case shell.Browse:
+		return Update{Type: "browse", ID: ptr(e.ID), URL: e.Data}
 	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	case shell.Stuck:

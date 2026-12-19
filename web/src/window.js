@@ -10,6 +10,8 @@ import {serverURL} from "./connection.js";
  * @typedef {object} ConsoleWindow
  * @property {(title: string) => void} setTitle
  * @property {() => void} close as the shell exits
+ * @property {(url: string) => void} openURL a web page, in the user's
+ *     browser, as a program asked (through $BROWSER)
  */
 
 /**
@@ -26,12 +28,19 @@ export function consoleWindow() {
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
     // window to come back. A beacon is what browsers reliably send as a
     // page goes.
-    if (sessionStorage.getItem("app")) addEventListener("pagehide", () => navigator.sendBeacon(serverURL("/bye")));
+    const app = Boolean(sessionStorage.getItem("app"));
+    if (app) addEventListener("pagehide", () => navigator.sendBeacon(serverURL("/bye")));
     return {
         setTitle: (title) => (document.title = title),
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
+        // The app opens it in the default browser: a page can open one only
+        // as the user clicks. A tab tries, and the link is there to click.
+        openURL(url) {
+            if (app) fetch(serverURL("/open"), {method: "POST", body: url});
+            else window.open(url, "_blank", "noopener");
+        },
     };
 }
 
@@ -59,5 +68,6 @@ function ownWindow(host) {
             host.postMessage(`title:${title}`);
         },
         close: () => host.postMessage("close"),
+        openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

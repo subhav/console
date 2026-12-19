@@ -26,6 +26,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
 )
@@ -82,6 +83,9 @@ const (
 	// Dir: the shell went back or forward through the directories it's been
 	// in, answering Move. Dir is set.
 	Dir
+	// Browse: a program asked to open a web page, through $BROWSER
+	// (Options.Browser), while command ID ran (0 if none). Data is its URL.
+	Browse
 )
 
 // StartTimeout is how long a shell may take to start before it's Stuck.
@@ -175,6 +179,7 @@ type Session struct {
 	tmp         string        // directory of the session's files (Start)
 
 	pagerOn bool                  // whether Options.Pager was given
+	openKey string                // the browser's key, in its markers
 	pagers  map[int]*pager.Stream // open pager streams, by command ID
 	paging  *paging               // the pager whose output is coming in
 	rows    int
@@ -215,6 +220,10 @@ type Options struct {
 	// Output with Stream "pager", read as far as PagerMore asks; reading no
 	// further holds up the program writing it. Without it, $PAGER is cat.
 	Pager string
+	// Browser is the path of a program that runs browse.Main when it's run
+	// by the name browse.Name. $BROWSER is a link to it by that name, and
+	// pages it's asked to open come as Browse events.
+	Browser string
 }
 
 // IsFish reports whether a shell (Options.Shell) is fish.
@@ -243,6 +252,12 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 	nonce := hex.EncodeToString(nonceBytes)
+	// The browser's key, which commands have (the nonce is the shell's).
+	keyBytes := make([]byte, 8)
+	if _, err := rand.Read(keyBytes); err != nil {
+		return nil, err
+	}
+	openKey := hex.EncodeToString(keyBytes)
 
 	// Files for the session: an inputrc, which programs using readline
 	// load, so completion can talk to them; and for fish, its hook (see
@@ -260,12 +275,19 @@ func Start(opts Options) (*Session, error) {
 	if err == nil && opts.Pager != "" {
 		err = linkOrCopy(opts.Pager, pagerLink)
 	}
+	browserLink := filepath.Join(tmp, browse.Name)
+	if err == nil && opts.Browser != "" {
+		err = linkOrCopy(opts.Browser, browserLink)
+	}
 	if err != nil {
 		os.RemoveAll(tmp)
 		return nil, err
 	}
 
-	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC")
+	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
+	if opts.Browser != "" {
+		env = append(withoutVars(env, "BROWSER"), "BROWSER="+browserLink, browse.KeyVar+"="+openKey)
+	}
 	if opts.Pager != "" {
 		cmd := shellWord(pagerLink)
 		env = append(env, "PAGER="+cmd, "GIT_PAGER="+cmd)
@@ -362,6 +384,7 @@ func Start(opts Options) (*Session, error) {
 		words:   make(map[int]word),
 		tmp:     tmp,
 		pagerOn: opts.Pager != "",
+		openKey: openKey,
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
@@ -1093,6 +1116,10 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		}
 		sp.screen = func(id int, alternate bool) {
 			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
+		}
+		sp.openKey = []byte(s.openKey)
+		sp.open = func(id int, url string) {
+			s.emit(Event{Kind: Browse, ID: id, Data: url})
 		}
 		if s.pagerOn {
 			sp.page = func(id, pid int, end bool) {

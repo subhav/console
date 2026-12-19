@@ -3,16 +3,22 @@
 package main
 
 import (
+	"os"
+
 	"github.com/raggedy/console/cmd/console/server"
+	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 )
 
-// pagerMain runs the pager, if this program was run as one.
-func pagerMain() (int, bool) {
-	if !pager.Invoked() {
-		return 0, false
+// helperMain runs the pager or the browser, if this program was run as one.
+func helperMain() (int, bool) {
+	switch {
+	case pager.Invoked():
+		return pager.Main(), true
+	case browse.Invoked():
+		return browse.Main(os.Args), true
 	}
-	return pager.Main(), true
+	return 0, false
 }
 
 func runServer() {

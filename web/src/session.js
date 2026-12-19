@@ -94,6 +94,8 @@ export class Command {
         this.historyFor = "";
         /** How many of history the server's answer replaces. */
         this.historyAnswers = 0;
+        /** @type {string[]} web pages it opened, in the user's browser */
+        this.opened = [];
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -121,6 +123,8 @@ export function paging(c) {
  *     answer to pagerSearch
  * @property {string} note something to tell the user, with nowhere else
  *     to show
+ * @property {{command: Command<O> | null, url: string}} browse a program
+ *     asked to open a web page, while command ran (null if none)
  * @property {undefined} exited the shell exited (see closed)
  */
 
@@ -484,6 +488,12 @@ export class Session extends EventTarget {
             case "dir":
                 this.dir = u.dir;
                 break;
+            case "browse": {
+                const c = u.id ? this.find(u.id) ?? null : null;
+                c?.opened.push(u.url);
+                this.emit("browse", {command: c, url: u.url});
+                break;
+            }
             case "pager": {
                 const c = this.find(u.id);
                 if (!c) return;

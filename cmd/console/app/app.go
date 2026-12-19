@@ -85,6 +85,18 @@ func Run(c Config) int {
 		open.goodbye()
 		w.WriteHeader(http.StatusNoContent)
 	})))
+	// A web page a program asked to open (through $BROWSER), for a
+	// browser's window, which can't open one itself without a click.
+	mux.Handle("POST /open", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+		u, err := url.Parse(string(body))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			http.Error(w, "only web pages open", http.StatusBadRequest)
+			return
+		}
+		openURL(u.String())
+		w.WriteHeader(http.StatusNoContent)
+	})))
 	go func() {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)

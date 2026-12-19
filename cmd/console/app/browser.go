@@ -77,6 +77,25 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// openURL opens a web page in the default browser.
+func openURL(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		log.Printf("couldn't open %s: %v", url, err)
+		return
+	}
+	go cmd.Wait()
+}
+
 // openWindow opens url as an app: see appCommand.
 func openWindow(url string) bool {
 	cmd := appCommand(url, runtime.GOOS, fileExists, exec.LookPath)

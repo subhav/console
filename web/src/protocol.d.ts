@@ -133,6 +133,11 @@ export type Update =
   | {type: "pager"; id: number; state: "notfound"; lines?: number}
   /** The shell is in dir, having answered a "dir" request. */
   | {type: "dir"; dir: string}
+  /**
+   * A program asked to open a web page, through $BROWSER, while command id
+   * ran (0 if none): to open in the user's browser.
+   */
+  | {type: "browse"; id: number; url: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

@@ -47,7 +47,8 @@ func Run(c Config) {
 	out := os.Stdout
 	os.Stdout = os.Stderr
 	conn := newLines(os.Stdin, out)
-	s, err := session.Start(shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: pagerCommand()}, conn.Write)
+	helper := helperCommand()
+	s, err := session.Start(shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: helper, Browser: helper}, conn.Write)
 	if err != nil {
 		log.Printf("starting %s: %v", c.Shell, err)
 		conn.Write(session.Update{Type: "error", Message: "could not start " + c.Shell})
@@ -195,9 +196,10 @@ func defaultShell() string {
 	return "bash"
 }
 
-// pagerCommand is the shell command that runs this binary as a pager, or ""
-// to page with cat if the binary can't be found.
-func pagerCommand() string {
+// helperCommand is this binary, which runs as the shell's pager and
+// browser (by links), or "" to page with cat, and leave $BROWSER be, if
+// it can't be found.
+func helperCommand() string {
 	exe, err := os.Executable()
 	if err != nil {
 		log.Println("paging with cat:", err)

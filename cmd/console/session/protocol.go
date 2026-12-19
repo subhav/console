@@ -29,7 +29,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type       string             `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "closed" | "error"
+	Type       string             `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "browse" | "closed" | "error"
 	ID         *int               `json:"id,omitempty"`
 	Version    int                `json:"version,omitempty"` // hello
 	Shell      string             `json:"shell,omitempty"`
@@ -49,6 +49,7 @@ type Update struct {
 	State      string             `json:"state,omitempty"`
 	Lines      *int               `json:"lines,omitempty"`
 	Message    string             `json:"message,omitempty"`
+	URL        string             `json:"url,omitempty"` // browse: a web page to open, in the user's browser
 }
 
 func ptr[T any](v T) *T { return &v }

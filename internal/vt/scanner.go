@@ -54,7 +54,7 @@ const (
 
 const (
 	maxParams = 64
-	maxData   = 512
+	maxData   = 8192 // for a long URL, in an OSC 8 link or a browse marker
 )
 
 // Scanner is fed one byte at a time. The zero value is ready to use.

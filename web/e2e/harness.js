@@ -66,12 +66,14 @@ export async function startApp() {
     const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
+    // What the app opens in the default browser, it says in bin/opened.
+    writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${join(bin, "opened")}\n`, {mode: 0o755});
     const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
     const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0"};
     const {proc} = await startServer({env, args: []});
     for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
     const args = readFileSync(asked, "utf8").trim().split("\n");
-    return {args, url: args[0].replace(/^--app=/, ""), proc};
+    return {args, url: args[0].replace(/^--app=/, ""), proc, bin};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);

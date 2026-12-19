@@ -42,6 +42,10 @@ type splitter struct {
 	// page is called when paged output starts or ends, with the pid the
 	// marker gave (0 if none). Optional.
 	page func(id, pid int, end bool)
+	// open is called when the browser asks to open url, with openKey (see
+	// browse.Marker). Optional.
+	open    func(id int, url string)
+	openKey []byte
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -58,7 +62,11 @@ func (s *splitter) Write(p []byte) {
 		if seq.Start < s.base {
 			continue // started before bytes we already passed through
 		}
-		if kind, id, ok := s.marker(seq); ok {
+		if url, ok := s.openMarker(seq); ok {
+			s.emitTo(seq.Start)
+			s.discardTo(seq.End)
+			s.open(s.cur, url)
+		} else if kind, id, ok := s.marker(seq); ok {
 			s.emitTo(seq.Start)
 			s.discardTo(seq.End)
 			switch kind {
@@ -82,11 +90,32 @@ func (s *splitter) Write(p []byte) {
 	// Emit everything except an unfinished escape sequence that could still
 	// be a marker, and an incomplete UTF-8 sequence.
 	end := s.base + int64(len(s.buf))
-	if start, ok := s.sc.Pending(); ok && start >= s.base && end-start <= maxMarkerLen {
+	if start, ok := s.sc.Pending(); ok && start >= s.base && (end-start <= maxMarkerLen ||
+		// The browser's, with a URL, may be longer.
+		s.open != nil && end-start <= maxOpenLen && bytes.HasPrefix(s.buf[start-s.base:], openPrefix)) {
 		end = start
 	}
 	end -= int64(incompleteUTF8(s.buf[:end-s.base]))
 	s.emitTo(end)
+}
+
+// maxOpenLen bounds how long an unfinished browser's marker is held back:
+// as long as the scanner keeps of one.
+const maxOpenLen = 8192
+
+var openPrefix = []byte("\x1b]" + markerID + ";open;")
+
+// openMarker parses the browser's marker, "6973;open;<key>;<url>", if it
+// has the key.
+func (s *splitter) openMarker(seq *vt.Sequence) (url string, ok bool) {
+	if s.open == nil || seq.Kind != vt.OSC || seq.Truncated {
+		return "", false
+	}
+	parts := bytes.SplitN(seq.Data, []byte(";"), 4)
+	if len(parts) != 4 || string(parts[0]) != markerID || string(parts[1]) != "open" || !bytes.Equal(parts[2], s.openKey) {
+		return "", false
+	}
+	return string(parts[3]), true
 }
 
 // marker parses one of our OSC markers: "6973;<kind>;<nonce>;<id>".

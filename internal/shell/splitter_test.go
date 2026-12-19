@@ -113,3 +113,22 @@ func TestSplitterHoldsShortSequences(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// The browser's marker, with a long URL, is recognized however the
+// writes break it, and taken out of the output.
+func TestSplitterOpenMarker(t *testing.T) {
+	url := "https://example.com/?q=" + strings.Repeat("x", 3000)
+	in := mark("start", 2) + "a" + "\x1b]6973;open;k3y;" + url + "\a" + "b" + mark("done", 2)
+	for _, at := range []int{20, 40, 500, 2000, 3020} {
+		var out string
+		var opened []string
+		s := newSplitter("n0nce", func(_ int, d []byte) { out += string(d) }, func(int) {})
+		s.openKey = []byte("k3y")
+		s.open = func(id int, u string) { opened = append(opened, fmt.Sprint(id, " ", u)) }
+		s.Write([]byte(in[:at]))
+		s.Write([]byte(in[at:]))
+		if out != "ab" || len(opened) != 1 || opened[0] != "2 "+url {
+			t.Fatalf("split at %d: output %.40q, opened %d", at, out, len(opened))
+		}
+	}
+}

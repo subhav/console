@@ -33,6 +33,14 @@ session.on("exited", () => {
     if (session.ending || session.closed === 0) win.close();
 });
 
+// A program asked to open a web page: in the user's browser, on this
+// machine, wherever the shell runs. The command notes it, with the link.
+session.on("browse", ({command, url}) => {
+    if (!/^https?:/i.test(url)) return;
+    win.openURL(url);
+    if (!command) status.note(`Opened ${url}`);
+});
+
 // Notes from the server, and from the console's own actions.
 session.on("note", (text) => {
     console.warn("server:", text);

@@ -528,6 +528,7 @@ export class ConsoleElement extends LitElement {
             </div>
             ${c.output.el}
             ${this.renderPagerNote(c)}
+            ${c.opened.map((url) => html`<div class="cell info"><span class="gutter"></span><div class="body">Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a></div></div>`)}
             ${c.done && c.exitCode !== undefined && c.exitCode !== 0 && c.exitCode !== -1
                 ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
                     c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`

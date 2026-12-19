@@ -72,8 +72,9 @@ func (w *wslFlag) Set(v string) error {
 }
 
 func main() {
-	if code, ok := pagerMain(); ok {
-		// Shells' programs run this binary as their $PAGER, by a link.
+	if code, ok := helperMain(); ok {
+		// Shells' programs run this binary as their $PAGER and $BROWSER,
+		// by links.
 		os.Exit(code)
 	}
 	command, args := "", os.Args[1:]
