@@ -88,6 +88,9 @@
 .tok-emphasis { font-style: italic; }
 
 html, body { margin: 0; height: 100%; }
+/* Only the list of commands scrolls: a trackpad's overscroll bounces it, not
+   the whole page with the status bar (Edge, and Chrome on a Mac). */
+html, body { overscroll-behavior: none; }
 body { display: flex; flex-direction: column; }
 /* Keep the hidden attribute working on elements that set display. */
 [hidden] { display: none !important; }
@@ -100,7 +103,7 @@ rag-console {
   flex: 1;
   min-height: 0;
 
-  & .cells { flex: 1; overflow-y: auto; }
+  & .cells { flex: 1; overflow-y: auto; overscroll-behavior-y: contain; }
 }
 
 rag-status {
