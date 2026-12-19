@@ -164,8 +164,8 @@ func TestEvict(t *testing.T) {
 	if got, ok := s.lineRange(2, 0, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
 		t.Errorf("the second's last lines aren't kept: %d", len(got))
 	}
-	if s.size > keptLimit {
-		t.Errorf("size %d", s.size)
+	if size := s.kept(); size > keptLimit {
+		t.Errorf("size %d", size)
 	}
 	// The client is told what's gone: all of the first, the second's first.
 	dropped := map[int]int{}

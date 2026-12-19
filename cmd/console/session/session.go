@@ -33,7 +33,6 @@ type Session struct {
 	ok      bool // no send has failed
 	outputs map[int]*output
 	order   []int // of outputs, oldest first
-	size    int   // of the lines kept
 	rows    int   // the terminal's
 	timer   *time.Timer
 	delay   time.Duration // until changes are sent

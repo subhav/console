@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 
 const (
 	// keptLimit bounds the lines kept, for all commands together: about so
-	// many bytes. Older lines are dropped first.
+	// many bytes (see lines.Store). Older lines are dropped first.
 	keptLimit = 64 << 20
 	// flushDelay is how long changes wait to be sent, with any that follow.
 	flushDelay = 16 * time.Millisecond
@@ -50,13 +51,14 @@ type cell struct {
 	interactive bool
 	lead        lines.Line      // a prompt the input in it follows, from the cell before
 	r           *lines.Renderer // nil once closed
-	final       []lines.Line
-	base        int // how many final lines before these were dropped
-	sent        int // final lines the client was sent, or skipped
+	final       *lines.Store    // the renderer's, kept
+	sent        int             // final lines the client was sent, or skipped
 	live        bool
 }
 
-func (c *cell) total() int { return c.base + len(c.final) }
+func newCell(stream string, r *lines.Renderer) *cell {
+	return &cell{stream: stream, r: r, final: r.Final(), live: true}
+}
 
 // last is the cell output goes to, if it's open.
 func (o *output) last() *cell {
@@ -127,7 +129,8 @@ func (s *Session) cellFor(id int, o *output, stream string) *cell {
 		// goes back to change a finished line.
 		rows = 1
 	}
-	c := &cell{stream: stream, page: o.page, interactive: o.interactive && stream == "stdout", lead: lead, r: lines.New(rows), live: true}
+	c := newCell(stream, lines.New(rows))
+	c.page, c.interactive, c.lead = o.page, o.interactive && stream == "stdout", lead
 	o.page = false
 	o.cells = append(o.cells, c)
 	s.emitCell(id, len(o.cells)-1, c)
@@ -173,7 +176,7 @@ func (s *Session) setInteractive(id int, on bool) {
 	}
 	n := len(o.cells) - 1
 	s.flushCell(id, n, c)
-	if row, _ := c.r.Cursor(); row == 0 && c.total() == 0 {
+	if row, _ := c.r.Cursor(); row == 0 && c.final.Len() == 0 {
 		// Nothing before the cursor: the cell is the program's from here.
 		if on && !c.interactive {
 			c.interactive = true
@@ -181,7 +184,8 @@ func (s *Session) setInteractive(id int, on bool) {
 		}
 		return
 	}
-	next := &cell{stream: "stdout", interactive: on, r: c.r.Split(), live: true}
+	next := newCell("stdout", c.r.Split())
+	next.interactive = on
 	s.finish(id, n, c)
 	o.cells = append(o.cells, next)
 	s.emitCell(id, n+1, next)
@@ -191,19 +195,13 @@ func (s *Session) setInteractive(id int, on bool) {
 
 // flushCell sends what changed in a cell.
 func (s *Session) flushCell(id, n int, c *cell) {
-	if c.r != nil {
-		for _, l := range c.r.TakeFinal() {
-			c.final = append(c.final, l)
-			s.size += lineSize(l)
-		}
-	}
-	if total := c.total(); total > c.sent {
+	if total := c.final.Len(); total > c.sent {
 		from := c.sent
 		if total-from > maxSend {
 			from = total - maxSend
 			s.flooded = true
 		}
-		s.emit(Update{Type: "lines", ID: ptr(id), Cell: ptr(n), From: ptr(from), Content: c.final[from-c.base:]})
+		s.emit(Update{Type: "lines", ID: ptr(id), Cell: ptr(n), From: ptr(from), Content: c.final.Lines(from, total)})
 		c.sent = total
 	}
 	if c.r != nil && c.live {
@@ -243,11 +241,13 @@ func (s *Session) flushLater() {
 	s.flush()
 }
 
-// lineSize is about how much memory a line takes.
-func lineSize(l lines.Line) int {
-	n := 24
-	for _, sp := range l {
-		n += 32 + len(sp.Text)
+// kept is about how much memory the lines kept take.
+func (s *Session) kept() int {
+	n := 0
+	for _, o := range s.outputs {
+		for _, c := range o.cells {
+			n += c.final.Size()
+		}
 	}
 	return n
 }
@@ -256,12 +256,12 @@ func lineSize(l lines.Line) int {
 // and tells the client which are gone. Of the last cell, which they're
 // likely coming to, it keeps the newer half.
 func (s *Session) evict() {
-	for s.size > keptLimit {
+	for size := s.kept(); size > keptLimit; size = s.kept() {
 		var oldest, newest *cell
 		var oldestID, oldestN int
 		for _, id := range s.order {
 			for i, c := range s.outputs[id].cells {
-				if oldest == nil && len(c.final) > 0 {
+				if oldest == nil && c.final.Len() > c.final.Base() {
 					oldest, oldestID, oldestN = c, id, i
 				}
 				newest = c
@@ -270,19 +270,15 @@ func (s *Session) evict() {
 		if oldest == nil {
 			return
 		}
-		n := oldest.sent - oldest.base
+		n := oldest.sent - oldest.final.Base()
 		if oldest == newest {
 			n /= 2
 		}
-		if n == 0 {
+		if n <= 0 {
 			return
 		}
-		for _, l := range oldest.final[:n] {
-			s.size -= lineSize(l)
-		}
-		oldest.final = append([]lines.Line(nil), oldest.final[n:]...)
-		oldest.base += n
-		s.emit(Update{Type: "dropped", ID: ptr(oldestID), Cell: ptr(oldestN), From: ptr(oldest.base)})
+		oldest.final.Drop(n)
+		s.emit(Update{Type: "dropped", ID: ptr(oldestID), Cell: ptr(oldestN), From: ptr(oldest.final.Base())})
 	}
 	// Forget commands that are done, with nothing kept.
 	order := s.order[:0]
@@ -290,7 +286,7 @@ func (s *Session) evict() {
 		o := s.outputs[id]
 		empty := true
 		for _, c := range o.cells {
-			empty = empty && len(c.final) == 0
+			empty = empty && c.final.Len() == c.final.Base()
 		}
 		if o.done && empty {
 			delete(s.outputs, id)
@@ -309,11 +305,11 @@ func (s *Session) lineRange(id, n, from, to int) ([]lines.Line, bool) {
 		return nil, false
 	}
 	c := o.cells[n]
-	if from < c.base || from > to {
+	if from < c.final.Base() || from > to {
 		return nil, false
 	}
-	to = min(to, c.total())
-	return c.final[min(from, to)-c.base : to-c.base], true
+	to = min(to, c.final.Len())
+	return c.final.Lines(min(from, to), to), true
 }
 
 // Found is a line with what was looked for in it, count times: final line
@@ -338,24 +334,31 @@ func (s *Session) find(query string) []Found {
 	// All the lines, numbered as the client was sent them.
 	s.flush()
 	fold := strings.ToLower(query) == query
-	count := func(l lines.Line) int {
-		t := l.Text()
+	q := []byte(query)
+	count := func(t []byte) int {
 		if fold {
-			t = strings.ToLower(t)
+			t = bytes.ToLower(t)
 		}
-		return strings.Count(t, query)
+		return bytes.Count(t, q)
 	}
 	var found []Found
 	n := 0
 	for _, id := range s.order {
 		for i, c := range s.outputs[id].cells {
-			ls := c.final
+			var live []lines.Line
 			if c.r != nil {
-				ls = append(ls[:len(ls):len(ls)], c.r.Live()...)
+				live = c.r.Live()
 			}
-			for k, l := range ls {
-				if m := count(l); m > 0 {
-					found = append(found, Found{id, i, c.base + k, m})
+			total := c.final.Len()
+			for k := c.final.Base(); k < total+len(live); k++ {
+				var t []byte
+				if k < total {
+					t = c.final.Text(k)
+				} else {
+					t = []byte(live[k-total].Text())
+				}
+				if m := count(t); m > 0 {
+					found = append(found, Found{id, i, k, m})
 					if n += m; n >= maxFound {
 						return found
 					}

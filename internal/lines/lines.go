@@ -72,7 +72,7 @@ type Renderer struct {
 	live     []cells // the last lines, which can still change
 	row, col int     // the cursor; row indexes live
 	style    *Style
-	final    []Line // lines that became final since TakeFinal
+	final    Store  // the lines that became final
 	pending  []byte // an escape sequence or character the last write left unfinished
 	styles   map[Style]*Style
 	nums     []int // for parsing
@@ -284,7 +284,7 @@ func (r *Renderer) down(n int) {
 			// The first line scrolls above the live ones and becomes final;
 			// its cells are reused for the new last line.
 			first := r.live[0]
-			r.final = append(r.final, first.spans())
+			r.final.add(first)
 			copy(r.live, r.live[1:])
 			first.truncate(0)
 			r.live[len(r.live)-1] = first
@@ -331,31 +331,33 @@ func (r *Renderer) Split() *Renderer {
 	rest.live = append([]cells(nil), r.live[r.row:]...)
 	rest.col, rest.style, rest.pending = r.col, r.style, r.pending
 	for _, l := range r.live[:r.row] {
-		r.final = append(r.final, l.spans())
+		r.final.add(l)
 	}
 	r.live = []cells{{}}
 	r.row, r.col, r.pending = 0, 0, nil
 	return rest
 }
 
-// TakeFinal returns the lines that became final since the last call.
-func (r *Renderer) TakeFinal() []Line {
-	out := r.final
-	r.final = nil
-	return out
-}
+// Final is the lines that became final, kept on after it's closed.
+func (r *Renderer) Final() *Store { return &r.final }
 
-// Live is the lines that can still change. A last line that's empty with the
-// cursor on it (the usual state after a trailing newline) is left out.
+// Live is the lines that can still change (see liveCells).
 func (r *Renderer) Live() []Line {
-	lines := make([]Line, len(r.live))
-	for i, l := range r.live {
+	live := r.liveCells()
+	lines := make([]Line, len(live))
+	for i, l := range live {
 		lines[i] = l.spans()
 	}
-	if n := len(lines); n > 0 && len(lines[n-1]) == 0 && r.row == n-1 {
-		lines = lines[:n-1]
-	}
 	return lines
+}
+
+// liveCells is the lines that can still change, but for a last line that's
+// empty with the cursor on it (the usual state after a trailing newline).
+func (r *Renderer) liveCells() []cells {
+	if n := len(r.live); n > 0 && len(r.live[n-1].chars) == 0 && r.row == n-1 {
+		return r.live[:n-1]
+	}
+	return r.live
 }
 
 // AtPrompt is whether the cursor is at the end of the last line, which isn't
@@ -373,8 +375,8 @@ func (r *Renderer) Close(lead bool) Line {
 		prompt = r.live[r.row].spans()
 		r.live = r.live[:r.row]
 	}
-	for _, l := range r.Live() {
-		r.final = append(r.final, l)
+	for _, l := range r.liveCells() {
+		r.final.add(l)
 	}
 	r.live = []cells{{}}
 	r.row, r.col, r.pending = 0, 0, nil
@@ -404,7 +406,8 @@ func (r *Renderer) intern(s Style) *Style {
 	if r.styles == nil || len(r.styles) > 1000 {
 		r.styles = map[Style]*Style{}
 	}
-	p := &s
+	p := new(Style) // not &s, which would make every call allocate it
+	*p = s
 	r.styles[s] = p
 	return p
 }
