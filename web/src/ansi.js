@@ -130,7 +130,7 @@ export class Renderer {
         this.col = 0;
         /** @type {Style} */
         this.style = PLAIN;
-        /** @type {Line[]} lines that became final since the last takeFinal() */
+        /** @type {Cells[]} lines that became final since the last takeFinal() */
         this.final = [];
         /** An escape sequence left unfinished by the previous write. */
         this.pending = "";
@@ -280,10 +280,8 @@ export class Renderer {
         while (this.live.length <= this.row) this.live.push(emptyLine());
         // Lines that scroll above the live region become final.
         const excess = this.live.length - this.rows;
-        if (excess > 0) {
-            for (const line of this.live.splice(0, excess)) this.final.push(toSpans(line));
-            this.row -= excess;
-        }
+        for (let i = 0; i < excess; i++) this.final.push(/** @type {Cells} */ (this.live.shift()));
+        if (excess > 0) this.row -= excess;
     }
 
     /** @param {string} ch */
@@ -309,7 +307,7 @@ export class Renderer {
         rest.col = this.col;
         rest.style = this.style;
         rest.pending = this.pending;
-        for (const line of this.live) this.final.push(toSpans(line));
+        this.final.push(...this.live);
         this.live = [emptyLine()];
         this.row = this.col = 0;
         this.pending = "";
@@ -336,9 +334,17 @@ export class Renderer {
      * @returns {Line[]}
      */
     takeFinal() {
-        const out = this.final;
+        const out = this.final.map(toSpans);
         this.final = [];
         return out;
+    }
+
+    /**
+     * Drops the first n of the lines that became final, unseen.
+     * @param {number} n
+     */
+    drop(n) {
+        this.final.splice(0, n);
     }
 
     /**

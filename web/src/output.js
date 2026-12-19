@@ -26,9 +26,8 @@ const BLOCK_LINES = 200;
 const LINE_HEIGHT = 13 * 1.45; // px, from app.css
 const LIMIT = 10000;
 const STEP = 2000;
-/** Flush synchronously past this many unrendered final lines, so a hidden tab
- * (where animation frames don't run) can't buffer without limit. */
-const MAX_UNFLUSHED = 5000;
+/** How often a flood of output is drawn: more lines come than could be. */
+const FLOOD_MS = 250;
 
 /**
  * @param {Line} line
@@ -243,14 +242,27 @@ class Chunk {
     /** @param {string} data */
     write(data) {
         this.renderer.write(data);
+        if (this.renderer.final.length > 2 * this.limit) this.trim();
+    }
+
+    /**
+     * Drops lines that would be dropped as soon as shown, unseen: once more
+     * are waiting than it keeps, all those shown, and those waiting past
+     * the limit.
+     */
+    trim() {
+        const over = this.renderer.final.length - this.limit;
+        if (over <= 0) return;
+        this.final.replaceChildren();
+        this.block = null;
+        this.omit(this.lines + over);
+        this.lines = 0;
+        this.renderer.drop(over);
     }
 
     flush() {
-        const lines = this.renderer.takeFinal();
-        // Lines that would be dropped anyway aren't rendered.
-        const skip = Math.max(0, lines.length - this.limit);
-        this.omit(skip);
-        for (const line of lines.slice(skip)) this.addLine(line);
+        this.trim();
+        for (const line of this.renderer.takeFinal()) this.addLine(line);
         // Keep to the limit by whole blocks.
         for (let first = /** @type {HTMLElement | null} */ (this.final.firstElementChild);
             first && first !== this.block && this.lines - Number(first.dataset.lines) >= this.limit;
@@ -259,6 +271,7 @@ class Chunk {
             this.lines -= Number(first.dataset.lines);
             this.omit(Number(first.dataset.lines));
         }
+        if (this.omitted) this.showNote();
 
         const live = this.renderer.liveLines();
         this.prompt = (this.inline || this.gave) && this.renderer.atPrompt() ? live.pop() ?? null : null;
@@ -329,9 +342,7 @@ class Chunk {
 
     /** @param {number} n */
     omit(n) {
-        if (n <= 0) return;
         this.omitted += n;
-        this.showNote();
     }
 
     /** Says how many lines it dropped. */
@@ -399,6 +410,7 @@ export class OutputView {
         /** @type {Set<Chunk>} */
         this.dirty = new Set();
         this.frame = 0;
+        this.timer = 0;
         /** @type {Screen | null} the program's screen, while it uses the full screen */
         this.screen = null;
         /**
@@ -487,7 +499,9 @@ export class OutputView {
             }
             const r = chunk.initial?.copy() ?? new Renderer(chunk.renderer.rows);
             r.write(this.fetched.text.slice(chunk.start, end));
-            const lines = r.takeFinal().slice(Math.max(0, chunk.omitted - n), chunk.omitted);
+            r.final.length = Math.min(r.final.length, chunk.omitted);
+            r.drop(Math.max(0, chunk.omitted - n));
+            const lines = r.takeFinal();
             const anchor = chunk.final.firstElementChild;
             const top = anchor?.getBoundingClientRect().top ?? 0;
             const note = chunk.note;
@@ -590,9 +604,10 @@ export class OutputView {
         chunk.write(data);
         this.received += data.length;
         this.dirty.add(chunk);
-        if (chunk.renderer.final.length > MAX_UNFLUSHED) {
-            this.flush();
-        } else if (!this.frame) {
+        if (this.frame || this.timer) return;
+        if (chunk.renderer.final.length > BLOCK_LINES) {
+            this.timer = setTimeout(() => this.flush(), FLOOD_MS);
+        } else {
             this.frame = requestAnimationFrame(() => this.flush());
         }
     }
@@ -680,8 +695,9 @@ export class OutputView {
     }
 
     flush() {
-        if (this.frame) cancelAnimationFrame(this.frame);
-        this.frame = 0;
+        cancelAnimationFrame(this.frame);
+        clearTimeout(this.timer);
+        this.frame = this.timer = 0;
         for (const chunk of this.dirty) {
             const note = chunk.note;
             chunk.flush();
