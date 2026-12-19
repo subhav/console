@@ -18,6 +18,12 @@ import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 13 * 1.45; // px, from app.css
+/**
+ * How tall a cell's blocks that aren't loaded can make it, in px: past
+ * that, they're shorter than their lines would be. (Chromium can't lay out
+ * a page taller than 2^25 px, and on some systems crashes trying.)
+ */
+const MAX_CELL_HEIGHT = 1_000_000;
 /** How near the view blocks are loaded, in px. */
 const NEAR = 1500;
 
@@ -208,6 +214,8 @@ class Cell {
 
         /** How many final lines it has. */
         this.total = 0;
+        /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
+        this.scale = 1;
         /** @type {HTMLElement[]} */
         this.blocks = [];
         /** @type {Line[]} */
@@ -281,7 +289,11 @@ class Cell {
             if (block.dataset.loaded) block.appendChild(this.lineEl(lines[i - from], i));
         }
         this.total = end;
-        for (let b = first; b < this.blocks.length; b++) this.place(b);
+        // A long cell's blocks shrink, all of them, as it grows.
+        const scale = Math.min(1, MAX_CELL_HEIGHT / (end * LINE_HEIGHT));
+        const all = scale < this.scale * 0.9;
+        if (all) this.scale = scale;
+        for (let b = all ? 0 : first; b < this.blocks.length; b++) this.place(b);
     }
 
     /**
@@ -314,14 +326,16 @@ class Cell {
 
     /**
      * Gives block b, not loaded, the height its lines would have: as it had
-     * when full, or as many lines without wrapping.
+     * when full, or as many lines without wrapping; in a long cell, scaled
+     * down.
      * @param {number} b
      */
     place(b) {
         const block = this.blocks[b];
         if (block.dataset.loaded) return;
         const lines = Math.min(this.total, (b + 1) * BLOCK_LINES) - b * BLOCK_LINES;
-        block.style.height = `${lines === BLOCK_LINES && block.dataset.height ? block.dataset.height : lines * LINE_HEIGHT}px`;
+        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * LINE_HEIGHT;
+        block.style.height = `${height * this.scale}px`;
     }
 
     /**
@@ -464,28 +478,37 @@ export class OutputView {
     }
 
     /**
-     * Loads blocks near the view that aren't, one at a time.
+     * Loads the block near the view that's nearest its middle, of those that
+     * aren't loaded; then, as that moved the others, finds which are near
+     * again, and so on.
      */
     async load() {
         if (this.loading) return;
+        const middle = innerHeight / 2;
+        /** @type {HTMLElement | null} */
+        let next = null;
+        let distance = Infinity;
         for (const block of this.near) {
-            const at = this.blockOf.get(block);
-            if (!at || block.dataset.loaded || block.dataset.failed) continue;
-            const [cell, b] = at;
-            this.loading = true;
-            const got = await this.range(cell.n, b * BLOCK_LINES, Math.min(cell.total, (b + 1) * BLOCK_LINES));
-            this.loading = false;
-            if (typeof got === "string") {
-                block.dataset.failed = "1";
-                block.textContent = got;
-            } else {
-                cell.fill(b, got);
-                if (block.dataset.loaded) this.held.add(block);
-                this.onLoad();
-            }
-            this.load();
-            return;
+            if (block.dataset.loaded || block.dataset.failed) continue;
+            const box = block.getBoundingClientRect();
+            const d = Math.max(0, box.top - middle, middle - box.bottom);
+            if (d < distance) [next, distance] = [block, d];
         }
+        const at = next && this.blockOf.get(next);
+        if (!next || !at) return;
+        const [cell, b] = at;
+        this.loading = true;
+        const got = await this.range(cell.n, b * BLOCK_LINES, Math.min(cell.total, (b + 1) * BLOCK_LINES));
+        this.loading = false;
+        if (typeof got === "string") {
+            next.dataset.failed = "1";
+            next.textContent = got;
+        } else {
+            cell.fill(b, got);
+            if (next.dataset.loaded) this.held.add(next);
+            this.onLoad();
+        }
+        this.check();
     }
 
     /**

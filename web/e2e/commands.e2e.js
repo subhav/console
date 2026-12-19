@@ -45,6 +45,14 @@ test("commands", {skip}, async (t) => {
         assert.equal(await blocks.last().locator(".line").last().innerText(), "15000");
         assert.equal(await color(blocks.last().locator("span").last()), red);
 
+        // A longer one isn't as tall as its lines would be: a page can be
+        // only so tall (2^25 px in Chromium, which crashes trying on some
+        // systems).
+        await c.run("seq 300000");
+        const height = await cmd.locator(".cell.stdout").evaluate((el) => el.getBoundingClientRect().height);
+        assert.ok(height < 1_100_000, `${height}px`);
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "300000");
+
         // Copying copies all of it.
         await c.run("seq 12000");
         await c.press("Control+k");
