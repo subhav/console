@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/raggedy/console/internal/shell"
 )
@@ -26,11 +27,17 @@ type Session struct {
 	send  func(Update) error // to the client
 	done  chan struct{}      // closed once the shell has exited
 
-	// mu makes keeping and sending an update one step, so that all of a
-	// command's output, as sent, includes what came before and nothing
-	// after.
-	mu   sync.Mutex
-	kept *kept
+	// mu guards commands' output (see output.go), and orders the updates
+	// sent from it.
+	mu      sync.Mutex
+	ok      bool // no send has failed
+	outputs map[int]*output
+	order   []int // of outputs, oldest first
+	size    int   // of the lines kept
+	rows    int   // the terminal's
+	timer   *time.Timer
+	delay   time.Duration // until changes are sent
+	flooded bool          // lines came faster than they were sent
 }
 
 // Start starts a session's shell, which sends its updates, hello first,
@@ -40,7 +47,8 @@ func Start(opts shell.Options, send func(Update) error) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{}), kept: newKept(keptLimit)}
+	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{}),
+		ok: true, outputs: map[int]*output{}, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
 }
@@ -48,13 +56,9 @@ func Start(opts shell.Options, send func(Update) error) (*Session, error) {
 // forward sends the shell's events as updates. It keeps draining them
 // after a failed send, so the shell can always deliver its last, Closed.
 func (s *Session) forward() {
-	ok := true
 	for e := range s.shell.Events() {
 		s.mu.Lock()
-		s.kept.record(e)
-		if ok {
-			ok = s.send(s.toUpdate(e)) == nil
-		}
+		s.event(e)
 		s.mu.Unlock()
 		if e.Kind == shell.Closed {
 			log.Printf("the shell exited (%d)", e.Code)
@@ -62,6 +66,32 @@ func (s *Session) forward() {
 			return
 		}
 	}
+}
+
+// event sends what an event changes. Output is rendered into lines, sent
+// later; other updates go now, after them.
+func (s *Session) event(e shell.Event) {
+	if e.Kind == shell.Output {
+		s.write(e.ID, e.Stream, e.Data)
+		return
+	}
+	switch e.Kind {
+	case shell.Screen:
+		if o := s.output(e.ID); e.Alternate && !o.alt {
+			s.closeCell(e.ID, o, false)
+			o.alt = true
+		} else {
+			o.alt = e.Alternate
+		}
+	case shell.Mode:
+		s.setInteractive(e.ID, !e.Canonical && !e.LineEditor && !e.Echo)
+	case shell.Exit:
+		o := s.output(e.ID)
+		s.closeCell(e.ID, o, false)
+		o.done = true
+	}
+	s.flush()
+	s.emit(s.toUpdate(e))
 }
 
 // Done is closed once the session's shell has exited, and the client been
@@ -78,8 +108,9 @@ func (s *Session) Handle(req Request) {
 	sess, send := s.shell, s.send
 	switch req.Type {
 	case "run":
+		// The shell's output before it is over.
 		s.mu.Lock()
-		s.kept.start(req.ID)
+		s.closeCell(0, s.output(0), false)
 		s.mu.Unlock()
 		if err := sess.Run(req.ID, req.Command); err != nil {
 			send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
@@ -140,16 +171,19 @@ func (s *Session) Handle(req Request) {
 			}
 		}()
 	case "resize":
+		s.mu.Lock()
+		s.rows = max(1, int(req.Rows))
+		s.mu.Unlock()
 		if err := sess.Resize(req.Cols, req.Rows); err != nil {
 			send(Update{Type: "error", Message: err.Error()})
 		}
-	case "output":
+	case "lines":
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if parts, end, ok := s.kept.get(req.ID, req.From); ok {
-			send(Update{Type: "kept", Req: ptr(req.Req), Output: parts, End: ptr(end)})
+		if lines, ok := s.lineRange(req.ID, req.Cell, req.From, req.To); ok {
+			s.emit(Update{Type: "range", Req: ptr(req.Req), Content: lines})
 		} else {
-			send(Update{Type: "kept", Req: ptr(req.Req), Message: "The rest of this output is no longer kept."})
+			s.emit(Update{Type: "range", Req: ptr(req.Req), Message: "These lines are no longer kept."})
 		}
 	case "colors":
 		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {
@@ -166,8 +200,6 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
 		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir}
-	case shell.Output:
-		return Update{Type: "output", ID: ptr(e.ID), Stream: e.Stream, Data: e.Data}
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:

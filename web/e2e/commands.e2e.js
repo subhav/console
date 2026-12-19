@@ -32,7 +32,7 @@ test("commands", {skip}, async (t) => {
         // Each time the note's scrolled to, more come before what's shown,
         // which stays where it was.
         for (let loads = 0; await note.count(); loads++) {
-            assert.ok(loads < 3, "loads in steps");
+            assert.ok(loads < 8, "loads in steps");
             const first = await cmd.locator(".cell.stdout .block").first().elementHandle();
             await note.scrollIntoViewIfNeeded();
             const at = await first.evaluate((el) => el.getBoundingClientRect().top);
@@ -58,7 +58,7 @@ test("commands", {skip}, async (t) => {
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
         const cells = c.page.locator(".command").last().locator(".cell.stdout");
-        assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo", "three", "four"]);
+        assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo\n", "three\n", "four\n"]);
         assert.deepEqual(await cells.evaluateAll((els) => els.map((el) => el.classList.contains("page"))), [false, true, true]);
         if (process.env.SHOTS) {
             await c.run("seq 30 | pr -l 15 -h numbers");

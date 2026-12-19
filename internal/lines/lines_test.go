@@ -37,11 +37,6 @@ func TestFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range fixtures {
-		for i, l := range f.Lines {
-			if len(l) == 0 {
-				f.Lines[i] = nil
-			}
-		}
 		if got := render(f.Input); !reflect.DeepEqual(got, f.Lines) {
 			want, _ := json.Marshal(f.Lines)
 			have, _ := json.Marshal(got)
@@ -102,6 +97,30 @@ func TestSplit(t *testing.T) {
 	rest.Write([]byte("y\r\nok\r\n"))
 	if got := text(append(rest.TakeFinal(), rest.Live()...)); got != "Continue? [Y/n] y\nok" {
 		t.Errorf("after: %q", got)
+	}
+}
+
+func TestClose(t *testing.T) {
+	r := New(24)
+	r.Write([]byte("a\r\nName: "))
+	if !r.AtPrompt() {
+		t.Error("not at the prompt")
+	}
+	if lead := r.Close(true); lead.Text() != "Name: " {
+		t.Errorf("lead %q", lead.Text())
+	}
+	if got := text(r.TakeFinal()); got != "a" {
+		t.Errorf("final %q", got)
+	}
+	r.Write([]byte("b\r\nc\x1b[A"))
+	if r.AtPrompt() {
+		t.Error("at the prompt, on a line above the last")
+	}
+	if lead := r.Close(true); lead != nil {
+		t.Errorf("lead %q", lead.Text())
+	}
+	if got := text(r.TakeFinal()); got != "b\nc" {
+		t.Errorf("final %q", got)
 	}
 }
 

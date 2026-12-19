@@ -24,7 +24,9 @@ export const QUIET_MS = SLOW_MS;
  * What the session needs of a command's output. The view's OutputView is
  * one; tests use a plain object.
  * @typedef {object} Output
- * @property {(stream: Stream, data: string) => void} append
+ * @property {(u: Extract<Update, {type: "cell" | "lines" | "live" | "output"}>) => void} apply
+ *     an update of the output from the server
+ * @property {(text: string) => void} note a line of the client's own
  * @property {() => void} flush
  * @property {(on: boolean) => void} setFullScreen
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
@@ -271,7 +273,7 @@ export class Session extends EventTarget {
         this.lost = true;
         for (const c of this.commands) {
             if (c.done) continue;
-            c.output.append("stderr", "console: the connection was lost\n");
+            c.output.note("console: the connection was lost");
             this.finish(c.id, -1);
         }
     }
@@ -437,13 +439,16 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Command id's output from the byte from on, as the server kept it.
+     * Final lines from to to of a cell of command id's output, as the
+     * server keeps them.
      * @param {number} id
+     * @param {number} cell
      * @param {number} from
-     * @returns {Promise<import("./output.js").Kept | string>} or why it has none
+     * @param {number} to
+     * @returns {Promise<import("./style.js").Line[] | string>} or why it has none
      */
-    kept(id, from) {
-        return this.ask({type: "output", req: this.nextRequest++, id, from}, "The connection was lost.");
+    lines(id, cell, from, to) {
+        return this.ask({type: "lines", req: this.nextRequest++, id, cell, from, to}, "The connection was lost.");
     }
 
     /**
@@ -512,8 +517,8 @@ export class Session extends EventTarget {
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
             }
-            case "kept":
-                this.answer(u.req, u.output ? {output: u.output, end: u.end ?? 0} : u.message ?? "");
+            case "range":
+                this.answer(u.req, u.message ?? u.content ?? []);
                 return;
             case "completions":
                 this.answer(u.req, {word: u.word ?? "", items: u.items ?? []});
@@ -521,11 +526,15 @@ export class Session extends EventTarget {
             case "suggestion":
                 this.answer(u.req, u.data ?? "");
                 return;
+            case "cell":
+            case "lines":
+            case "live":
             case "output":
                 if (u.id === 0) {
-                    this.shellOutput().append(u.stream, u.data);
+                    // A new cell after a command is in a new block.
+                    (u.type === "cell" ? this.shellOutput() : this.commands.findLast((c) => c.id === 0)?.output)?.apply(u);
                 } else {
-                    this.find(u.id)?.output.append(u.stream, u.data);
+                    this.find(u.id)?.output.apply(u);
                     this.stir();
                 }
                 return;
@@ -586,7 +595,7 @@ export class Session extends EventTarget {
                 break;
             case "error":
                 if (u.id !== undefined) {
-                    this.find(u.id)?.output.append("stderr", `console: ${u.message}\n`);
+                    this.find(u.id)?.output.note(`console: ${u.message}`);
                     this.finish(u.id, -1);
                 } else if (!this.shellName) {
                     // Before hello, it's why there's no shell yet.

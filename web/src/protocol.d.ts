@@ -1,3 +1,5 @@
+import type {Line} from "./style.js";
+
 // Messages exchanged in a session, as JSON: over a WebSocket, or relayed by
 // a launcher from a session over stdio (console -stdio).
 //
@@ -33,8 +35,11 @@ export type Request =
    * terminal for them are told: sent at first, and as they change.
    */
   | {type: "colors"; fg: string; bg: string}
-  /** Command id's output from the byte from on: answered by "kept" with the same req. */
-  | {type: "output"; req: number; id: number; from: number}
+  /**
+   * Final lines from to to of a cell of command id's output: answered by
+   * "range" with the same req.
+   */
+  | {type: "lines"; req: number; id: number; cell: number; from: number; to: number}
   /**
    * Ask for the shell's history, answered between commands; or with id, the
    * history of the program command id runs: its history file, where it keeps
@@ -94,7 +99,29 @@ export type Update =
    * client and server of different versions wouldn't understand each other.
    */
   | {type: "hello"; version: number; shell: string; dir: string}
-  /** id 0 is output from the shell outside any command, e.g. startup files. */
+  /**
+   * A command's output (id 0: the shell's, outside any command, e.g. from
+   * startup files) comes as cells of lines, rendered by the server: a run
+   * of output from one stream, a page (after a form feed), or what a
+   * program wrote while it read keys and showed what was typed itself
+   * (interactive: a terminal's). A cell's final lines, numbered from 0, don't
+   * change; while it's the last, it has a few live lines after them that
+   * can, with the program's cursor.
+   *
+   * "cell": a new cell, last, numbered from 0 in the command's output; or,
+   * one already sent, that it's now interactive. lead is the prompt
+   * ("Name: ") that its input, stdin, follows, taken from the cell before.
+   */
+  | {type: "cell"; id: number; cell: number; stream: Stream; page?: boolean; interactive?: boolean; lead?: Line}
+  /**
+   * More of a cell's final lines, from line from on. Lines that came too
+   * fast to send all are skipped: from is past the last sent. Ask for them
+   * with "lines".
+   */
+  | {type: "lines"; id: number; cell: number; from: number; content?: Line[]}
+  /** A cell's live lines now, and where its cursor is among them: row, column (in characters). */
+  | {type: "live"; id: number; cell: number; content?: Line[]; cursor: [number, number]}
+  /** Output while the command is on the full screen, for a terminal (see "screen"). */
   | {type: "output"; id: number; stream: Stream; data: string}
   | {type: "exit"; id: number; code: number; dir: string}
   /**
@@ -152,12 +179,10 @@ export type Update =
    */
   | {type: "browse"; id: number; url: string}
   /**
-   * Command id's output as it was sent, from the byte asked for to end, but
-   * for what it drew on the alternate screen; or, if the server no longer
-   * keeps it, a message saying so. It keeps the output of recent commands,
-   * to a limit.
+   * The lines asked for; or, if the server no longer keeps them, a message
+   * saying so. It keeps recent lines, to a limit.
    */
-  | {type: "kept"; req: number; output?: {stream: Stream; data: string}[]; end?: number; message?: string}
+  | {type: "range"; req: number; content?: Line[]; message?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

@@ -26,7 +26,7 @@
   --shadow: rgb(0 0 0 / 6%); --popup-shadow: rgb(0 0 0 / 8%);
   --find: #fde68a; --find-current: #f59e0b; --find-current-fg: #000;
 
-  /* Standard terminal colors, used by ansi.js. */
+  /* Standard terminal colors, used by style.js. */
   --ansi-0: #1b1b1b; --ansi-1: #c91b00; --ansi-2: #00a600; --ansi-3: #a68f00;
   --ansi-4: #0225c7; --ansi-5: #b225b2; --ansi-6: #00a5b2; --ansi-7: #b2b2b2;
   --ansi-8: #686868; --ansi-9: #ff6e67; --ansi-10: #2fb82f; --ansi-11: #c7b400;

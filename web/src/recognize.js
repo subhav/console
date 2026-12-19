@@ -24,8 +24,8 @@
 // recognizers: URLs, and file locations (path:line:col).
 
 /**
- * @typedef {import("./ansi.js").Line} Line
- * @typedef {import("./ansi.js").Span} Span
+ * @typedef {import("./style.js").Line} Line
+ * @typedef {import("./style.js").Span} Span
  * @typedef {"debug" | "info" | "warn" | "error"} Level
  * @typedef {"time" | "source" | "level" | "key"} Part
  * @typedef {{start: number, end: number, part?: Part, link?: string}} Mark
@@ -164,7 +164,7 @@ export function annotate(line, marks) {
         /** @param {number} to @param {Part[]} parts @param {string | undefined} link */
         const piece = (to, parts, link) => {
             if (to <= at) return;
-            const style = link && !span.style.link ? {...span.style, link} : span.style;
+            const style = link && !span.style?.link ? {...span.style, link} : span.style;
             out.push({span: {text: span.text.slice(at - pos, to - pos), style}, parts});
             at = to;
         };

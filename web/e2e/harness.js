@@ -156,7 +156,7 @@ export class Console {
 
     /** The text of the last command's output. */
     lastOutput() {
-        return this.page.locator(".command").last().locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts().then((t) => t.join("\n"));
+        return this.page.locator(".command").last().locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts().then((t) => t.map((s) => s.replace(/\n$/, "")).join("\n"));
     }
 
     /** The selected command's input, or null at the prompt. */

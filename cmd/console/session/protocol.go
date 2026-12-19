@@ -1,6 +1,9 @@
 package session
 
-import "github.com/raggedy/console/internal/shell"
+import (
+	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/shell"
+)
 
 // Messages exchanged in a session, between the client and the server, as
 // JSON: a line each over the server's stdio, and a message each over the
@@ -10,13 +13,13 @@ import "github.com/raggedy/console/internal/shell"
 // Version is the session protocol's, which hello says: a launcher may relay
 // to a server of another version, and a client and server of different
 // versions may not understand each other. Change it when they wouldn't.
-const Version = 2
+const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "output"
+	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "lines"
 	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
-	Req     int    `json:"req,omitempty"` // complete, suggest, output: echoed by the answer
+	Req     int    `json:"req,omitempty"` // complete, suggest, lines: echoed by the answer
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
@@ -27,24 +30,34 @@ type Request struct {
 	URI     string `json:"uri,omitempty"`  // open: a file:// link from output, #line:col for a location
 	Fg      string `json:"fg,omitempty"`   // colors: the client's text color, #rrggbb
 	Bg      string `json:"bg,omitempty"`   // colors: its background
-	From    int    `json:"from,omitempty"` // output: the byte to start at
+	Cell    int    `json:"cell,omitempty"` // lines: of the command's output
+	From    int    `json:"from,omitempty"` // lines: the first line
+	To      int    `json:"to,omitempty"`   // lines: after the last
 }
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "kept" | "closed" | "error"
-	ID         *int   `json:"id,omitempty"`
-	Req        *int   `json:"req,omitempty"`     // completions, suggestion, kept: the request answered
-	Version    int    `json:"version,omitempty"` // hello
-	Shell      string `json:"shell,omitempty"`
-	Dir        string `json:"dir,omitempty"`
-	Stream     string `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
-	Data       string `json:"data,omitempty"`
-	Code       *int   `json:"code,omitempty"`
-	Echo       *bool  `json:"echo,omitempty"`
-	Canonical  *bool  `json:"canonical,omitempty"`
-	LineEditor *bool  `json:"lineEditor,omitempty"` // mode: it reads lines in a line editor we drive
-	Alternate  *bool  `json:"alternate,omitempty"`
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "range" | "closed" | "error"
+	ID      *int   `json:"id,omitempty"`
+	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range: the request answered
+	Version int    `json:"version,omitempty"` // hello
+	Shell   string `json:"shell,omitempty"`
+	Dir     string `json:"dir,omitempty"`
+	Stream  string `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
+	Data    string `json:"data,omitempty"`   // output: for the full screen
+	// cell, lines, live: of a command's output (see output.go)
+	Cell        *int         `json:"cell,omitempty"`
+	Page        bool         `json:"page,omitempty"`        // cell: it starts a page
+	Interactive bool         `json:"interactive,omitempty"` // cell: a terminal's, typing and all
+	Lead        lines.Line   `json:"lead,omitempty"`        // cell: the prompt its input follows
+	From        *int         `json:"from,omitempty"`        // lines: the first's number
+	Content     []lines.Line `json:"content,omitempty"`     // lines, live, range
+	Cursor      *[2]int      `json:"cursor,omitempty"`      // live: row, column
+	Code        *int         `json:"code,omitempty"`
+	Echo        *bool        `json:"echo,omitempty"`
+	Canonical   *bool        `json:"canonical,omitempty"`
+	LineEditor  *bool        `json:"lineEditor,omitempty"` // mode: it reads lines in a line editor we drive
+	Alternate   *bool        `json:"alternate,omitempty"`
 	// keys: how the program wants keys and pastes sent
 	AppCursor      *bool              `json:"appCursor,omitempty"`
 	BracketedPaste *bool              `json:"bracketedPaste,omitempty"`
@@ -56,9 +69,7 @@ type Update struct {
 	State          string             `json:"state,omitempty"`
 	Lines          *int               `json:"lines,omitempty"`
 	Message        string             `json:"message,omitempty"`
-	URL            string             `json:"url,omitempty"`    // browse: a web page to open, in the user's browser
-	Output         []Part             `json:"output,omitempty"` // kept
-	End            *int               `json:"end,omitempty"`    // kept: the byte the output ends at
+	URL            string             `json:"url,omitempty"` // browse: a web page to open, in the user's browser
 }
 
 func ptr[T any](v T) *T { return &v }

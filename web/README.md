@@ -23,8 +23,9 @@ transpiler in the loop for our own code.
   view's lives in Lit reactive controllers: `scroller.js` (following output,
   reading on through paged output), `selection.js` (the selected command and
   its keys) and `find-bar.js` (Ctrl-F).
-- `output.js` draws one command's output, updating its own DOM as output
-  arrives; `ansi.js` parses it. `editor.js` is the prompt (CodeMirror).
+- `output.js` draws one command's output, updating its own DOM as it
+  arrives: lines of styled spans (`style.js`), which the server renders
+  (`internal/lines`). `editor.js` is the prompt (CodeMirror).
 - `keymap.js` is every key binding, in one table; `npm run keymap` writes it
   into `docs/2-design/keyboard.md`.
 

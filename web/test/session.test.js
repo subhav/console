@@ -12,7 +12,10 @@ function fakeOutput(isShell) {
         inline: false,
         fullScreen: false,
         flushed: 0,
-        append(stream, data) { this.text += data; },
+        apply(u) {
+            if (u.type === "lines") this.text += (u.content ?? []).map((l) => `${l.map((sp) => sp.text).join("")}\n`).join("");
+        },
+        note(text) { this.text += `${text}\n`; },
         flush() { this.flushed++; },
         setFullScreen(on) { this.fullScreen = on; },
         setInlinePrompt(on) { this.inline = on; },
@@ -88,11 +91,12 @@ test("a quick command never shows as running", (t) => {
 test("waiting for a line: once output and mode are still for QUIET_MS", (t) => {
     const {s, clock} = setup(t);
     const c = s.run("read -p 'Name: ' n");
-    s.apply({type: "output", id: c.id, stream: "stdout", data: "Name: "});
+    const live = {type: "live", id: c.id, cell: 0, content: [[{text: "Name: "}]], cursor: [0, 6]};
+    s.apply(live);
     c.output.prompt = "Name: ";
     clock.tick(QUIET_MS - 1);
     assert.equal(s.waiting, false);
-    s.apply({type: "output", id: c.id, stream: "stdout", data: ""}); // stirs again
+    s.apply(live); // stirs again
     clock.tick(QUIET_MS - 1);
     assert.equal(s.waiting, false);
     clock.tick(1);
@@ -196,14 +200,18 @@ test("closed ends everything and answers waiting completions", async (t) => {
 
 test("the shell's own output goes in a block between commands", (t) => {
     const {s} = setup(t);
-    s.apply({type: "output", id: 0, stream: "stdout", data: "motd\n"});
-    s.apply({type: "output", id: 0, stream: "stdout", data: "more\n"});
+    s.apply({type: "cell", id: 0, cell: 0, stream: "stdout"});
+    s.apply({type: "lines", id: 0, cell: 0, from: 0, content: [[{text: "motd"}]]});
+    s.apply({type: "lines", id: 0, cell: 0, from: 1, content: [[{text: "more"}]]});
     assert.equal(s.commands.length, 1);
     assert.equal(s.commands[0].output.text, "motd\nmore\n");
     assert.deepEqual(s.commandList, []);
     const c = s.run("ls");
     s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
-    s.apply({type: "output", id: 0, stream: "stderr", data: "bg job done\n"});
+    // The rest of the cell before it, in its block.
+    s.apply({type: "live", id: 0, cell: 0, content: [], cursor: [0, 0]});
+    assert.equal(s.commands.length, 2);
+    s.apply({type: "cell", id: 0, cell: 1, stream: "stderr"});
     assert.equal(s.commands.length, 3);
     assert.deepEqual(s.commandList, [c]);
 });
@@ -303,17 +311,17 @@ test("an error before hello says why there's no shell, until there is", (t) => {
     assert.equal(s.problem, "");
 });
 
-test("kept output is asked for from a byte, and answered", async (t) => {
+test("lines are asked for, and answered", async (t) => {
     const {s, sent} = setup(t);
     s.setConnected(true);
-    const got = s.kept(3, 10);
-    assert.deepEqual(sent.at(-1), {type: "output", req: 1, id: 3, from: 10});
-    s.apply({type: "kept", req: 1, output: [{stream: "stdout", data: "more"}], end: 14});
-    assert.deepEqual(await got, {output: [{stream: "stdout", data: "more"}], end: 14});
-    const gone = s.kept(1, 0);
-    s.apply({type: "kept", req: 2, message: "no longer kept"});
+    const got = s.lines(3, 1, 10, 12);
+    assert.deepEqual(sent.at(-1), {type: "lines", req: 1, id: 3, cell: 1, from: 10, to: 12});
+    s.apply({type: "range", req: 1, content: [[{text: "a"}], []]});
+    assert.deepEqual(await got, [[{text: "a"}], []]);
+    const gone = s.lines(1, 0, 0, 1);
+    s.apply({type: "range", req: 2, message: "no longer kept"});
     assert.equal(await gone, "no longer kept");
-    const lost = s.kept(2, 0);
+    const lost = s.lines(2, 0, 0, 1);
     s.setConnected(false);
     assert.equal(await lost, "The connection was lost.");
 });

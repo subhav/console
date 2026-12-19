@@ -140,8 +140,7 @@ export class ConsoleElement extends LitElement {
     newOutput(id) {
         return new OutputView({
             isShell: id === 0,
-            kept: (from) => this.session.kept(id, from),
-            rows: this.session.rows || 24,
+            range: (cell, from, to) => this.session.lines(id, cell, from, to),
             dir: this.session.dir,
             onFold: () => this.requestUpdate(),
             onRender: () => {
@@ -441,7 +440,7 @@ export class ConsoleElement extends LitElement {
         // A program reading keys shows its own cursor, in its output.
         const cursorIn = session.raw ? session.running?.output ?? null : null;
         if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
-        cursorIn?.setCursor(true, !session.mode.echo);
+        cursorIn?.setCursor(true);
         this.cursorIn = cursorIn;
         // A program's full screen takes the view, held at its top, until the
         // user scrolls away; and the size, once xterm.js can measure it.

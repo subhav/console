@@ -1,0 +1,170 @@
+package session
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/shell"
+)
+
+// testSession is a session without a shell, whose updates are kept in sent.
+func testSession(rows int) (*Session, *[]Update) {
+	var sent []Update
+	s := &Session{ok: true, outputs: map[int]*output{}, rows: rows, delay: flushDelay}
+	s.send = func(u Update) error {
+		sent = append(sent, u)
+		return nil
+	}
+	return s, &sent
+}
+
+func (s *Session) events(es ...shell.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range es {
+		s.event(e)
+	}
+	s.flush()
+}
+
+func out(stream, data string) shell.Event {
+	return shell.Event{Kind: shell.Output, ID: 1, Stream: stream, Data: data}
+}
+
+func texts(ls []lines.Line) string {
+	t := make([]string, len(ls))
+	for i, l := range ls {
+		t[i] = l.Text()
+	}
+	return strings.Join(t, "|")
+}
+
+// summary is the updates sent, briefly.
+func summary(sent []Update) string {
+	var b strings.Builder
+	for _, u := range sent {
+		switch u.Type {
+		case "cell":
+			fmt.Fprintf(&b, "cell %d %s", *u.Cell, u.Stream)
+			if u.Page {
+				b.WriteString(" page")
+			}
+			if u.Interactive {
+				b.WriteString(" interactive")
+			}
+			if u.Lead != nil {
+				fmt.Fprintf(&b, " lead %q", u.Lead.Text())
+			}
+		case "lines":
+			fmt.Fprintf(&b, "lines %d %d: %s", *u.Cell, *u.From, texts(u.Content))
+		case "live":
+			fmt.Fprintf(&b, "live %d: %s @%v", *u.Cell, texts(u.Content), *u.Cursor)
+		default:
+			b.WriteString(u.Type)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestCells(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(
+		out("stdout", "a\nb\nName: "),
+		out("stdin", "x\n"),
+		out("stdout", "c\fd\n"),
+		shell.Event{Kind: shell.Exit, ID: 1},
+	)
+	// A closed cell has no live lines.
+	want := `cell 0 stdout
+lines 0 0: a|b
+live 0:  @[0 0]
+cell 1 stdin lead "Name: "
+lines 1 0: x
+live 1:  @[0 0]
+cell 2 stdout
+lines 2 0: c
+live 2:  @[0 0]
+cell 3 stdout page
+lines 3 0: d
+live 3:  @[0 0]
+exit
+`
+	if got := summary(*sent); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestInteractive(t *testing.T) {
+	s, sent := testSession(24)
+	mode := func(raw bool) shell.Event {
+		return shell.Event{Kind: shell.Mode, ID: 1, Canonical: !raw, Echo: !raw}
+	}
+	s.events(out("stdout", "Reading\nContinue? "), mode(true), out("stdout", "y\n"), mode(false), out("stdout", "done\n"))
+	want := `cell 0 stdout
+live 0: Reading|Continue?  @[1 10]
+lines 0 0: Reading
+live 0:  @[0 0]
+cell 1 stdout interactive
+live 1: Continue?  @[0 10]
+mode
+live 1: Continue? y @[1 0]
+lines 1 0: Continue? y
+live 1:  @[0 0]
+cell 2 stdout
+live 2:  @[0 0]
+mode
+live 2: done @[1 0]
+`
+	if got := summary(*sent); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Lines that come faster than they're sent are skipped, and can be asked
+// for.
+func TestFlood(t *testing.T) {
+	s, sent := testSession(24)
+	var b strings.Builder
+	for i := range 5000 {
+		fmt.Fprintf(&b, "%d\n", i)
+	}
+	s.events(out("stdout", b.String()))
+	u := (*sent)[1]
+	// The last 24 lines, the last empty, are live.
+	if u.Type != "lines" || *u.From != 5001-24-maxSend || len(u.Content) != maxSend {
+		t.Fatalf("%s %d +%d", u.Type, *u.From, len(u.Content))
+	}
+	if s.delay != floodDelay {
+		t.Errorf("next flush in %v", s.delay)
+	}
+	got, ok := s.lineRange(1, 0, 10, 13)
+	if !ok || texts(got) != "10|11|12" {
+		t.Errorf("range %q %v", texts(got), ok)
+	}
+}
+
+// Older lines are dropped first, and of the last cell, the older half.
+func TestEvict(t *testing.T) {
+	s, _ := testSession(1)
+	line := strings.Repeat("x", 1000) + "\n"
+	s.events(out("stdout", strings.Repeat(line, 100)), shell.Event{Kind: shell.Exit, ID: 1})
+	s.events(shell.Event{Kind: shell.Output, ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
+	if _, ok := s.lineRange(1, 0, 0, 1); ok {
+		t.Error("the first command's lines are kept")
+	}
+	if s.outputs[1] != nil {
+		t.Error("the first command is remembered")
+	}
+	if _, ok := s.lineRange(2, 0, 0, 1); ok {
+		t.Error("the second's first line is kept")
+	}
+	if got, ok := s.lineRange(2, 0, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
+		t.Errorf("the second's last lines aren't kept: %d", len(got))
+	}
+	if s.size > keptLimit {
+		t.Errorf("size %d", s.size)
+	}
+}

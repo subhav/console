@@ -309,7 +309,7 @@ func (r *Renderer) put(ch rune) {
 }
 
 func (l cells) spans() Line {
-	var out Line
+	out := Line{} // not nil: an empty line is [] in JSON
 	start := 0
 	for k := 1; k <= len(l.chars); k++ {
 		if k == len(l.chars) || !sameStyle(l.styles[k], l.styles[start]) {
@@ -356,6 +356,29 @@ func (r *Renderer) Live() []Line {
 		lines = lines[:n-1]
 	}
 	return lines
+}
+
+// AtPrompt is whether the cursor is at the end of the last line, which isn't
+// empty: where a program that asks for something ("Name: ") leaves it.
+func (r *Renderer) AtPrompt() bool {
+	line := r.live[r.row]
+	return r.row == len(r.live)-1 && r.col == len(line.chars) && r.col > 0
+}
+
+// Close makes all its lines final; with lead, but for the line the cursor
+// is after if AtPrompt, which it returns instead.
+func (r *Renderer) Close(lead bool) Line {
+	var prompt Line
+	if lead && r.AtPrompt() {
+		prompt = r.live[r.row].spans()
+		r.live = r.live[:r.row]
+	}
+	for _, l := range r.Live() {
+		r.final = append(r.final, l)
+	}
+	r.live = []cells{{}}
+	r.row, r.col, r.pending = 0, 0, nil
+	return prompt
 }
 
 // Cursor is where the cursor is among the live lines: row may be one past

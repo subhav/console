@@ -107,7 +107,7 @@ func testApp(t *testing.T, dir string, c app.Config) {
 		if err := wsjson.Read(ctx, conn, &u); err != nil {
 			t.Fatal(err)
 		}
-		if u.Type == "output" && strings.TrimSpace(u.Data) == "hi" {
+		if (u.Type == "lines" || u.Type == "live") && len(u.Content) > 0 && u.Content[0].Text() == "hi" {
 			break
 		}
 	}
@@ -153,8 +153,8 @@ func TestSession(t *testing.T) {
 	io.WriteString(stdin, "not JSON\n")
 	next("error")
 	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
-	if u := next("output"); strings.TrimSpace(u.Data) != "hi" {
-		t.Errorf("output %q", u.Data)
+	if u := next("lines"); len(u.Content) != 1 || u.Content[0].Text() != "hi" {
+		t.Errorf("lines %+v", u.Content)
 	}
 	next("exit")
 	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
