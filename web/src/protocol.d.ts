@@ -109,6 +109,12 @@ export type Update =
    */
   | {type: "screen"; id: number; alternate: boolean}
   /**
+   * The command changed how it wants keys and pastes sent: arrows as
+   * application cursor keys (DECCKM), and pastes bracketed (mode 2004).
+   * Each command starts with both off.
+   */
+  | {type: "keys"; id: number; appCursor: boolean; bracketedPaste: boolean}
+  /**
    * The terminal's foreground process group changed while the command runs.
    * pgid 0 means bash itself (a builtin, function or loop); otherwise name is
    * the group leader's command name, if known. Polled, so a short-lived

@@ -153,6 +153,8 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		return Update{Type: "mode", ID: ptr(e.ID), Echo: ptr(e.Echo), Canonical: ptr(e.Canonical), LineEditor: ptr(e.LineEditor)}
 	case shell.Screen:
 		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
+	case shell.Keys:
+		return Update{Type: "keys", ID: ptr(e.ID), AppCursor: ptr(e.KeyModes.AppCursor), BracketedPaste: ptr(e.KeyModes.BracketedPaste)}
 	case shell.Job:
 		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
 	case shell.History:

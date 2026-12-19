@@ -212,13 +212,21 @@ func (s *Scanner) dispatch(k Kind, final byte) bool {
 // screen buffer, which full-screen programs use: CSI ? 1049 h, or the older
 // modes 47 and 1047.
 func (seq *Sequence) AltScreen() (on, ok bool) {
+	return seq.SetsMode("1049", "47", "1047")
+}
+
+// SetsMode reports whether seq sets (on) or resets (off) any of the DEC
+// private modes: CSI ? <mode> ; ... h, or l.
+func (seq *Sequence) SetsMode(modes ...string) (on, ok bool) {
 	if seq.Kind != CSI || seq.Private != '?' || len(seq.Intermediates) != 0 ||
 		(seq.Final != 'h' && seq.Final != 'l') {
 		return false, false
 	}
 	for _, p := range splitParams(seq.Params) {
-		if p == "1049" || p == "47" || p == "1047" {
-			return seq.Final == 'h', true
+		for _, m := range modes {
+			if p == m {
+				return seq.Final == 'h', true
+			}
 		}
 	}
 	return false, false

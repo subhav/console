@@ -53,6 +53,10 @@ const (
 	// alternate screen, as full-screen programs do. Alternate is set. It
 	// follows the Output that includes the switch.
 	Screen
+	// Keys: the program running as command ID changed how it wants keys and
+	// pastes sent. KeyModes is set. It follows the Output that includes the
+	// change. A command starts with the zero KeyModes.
+	Keys
 	// Job: the terminal's foreground process group changed while command ID
 	// runs. Pgid and Name are set; Pgid is 0 when bash itself is in the
 	// foreground, running a builtin, function or loop. Bash gives each
@@ -114,6 +118,7 @@ type Event struct {
 	// LineEditor: see Mode.
 	LineEditor bool
 	Alternate  bool
+	KeyModes   KeyModes
 	Pgid       int
 	Name       string // the group leader's command name, if known
 	Entries    []string
@@ -1121,6 +1126,9 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 		}
 		sp.screen = func(id int, alternate bool) {
 			s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
+		}
+		sp.keys = func(id int, k KeyModes) {
+			s.emit(Event{Kind: Keys, ID: id, KeyModes: k})
 		}
 		sp.query = func(seq *vt.Sequence) {
 			s.mu.Lock()

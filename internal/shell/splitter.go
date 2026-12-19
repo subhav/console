@@ -51,6 +51,38 @@ type splitter struct {
 	// terminal answers (the client's). Optional.
 	query func(seq *vt.Sequence)
 	alt   bool
+	// keys is called when the running program changes how it wants keys
+	// sent, after the output up to and including the change. Each command
+	// starts with the zero KeyModes. Optional.
+	keys    func(id int, k KeyModes)
+	keyMode KeyModes
+}
+
+// KeyModes are the terminal modes that change what the terminal sends for keys
+// and pastes, as programs set them.
+type KeyModes struct {
+	AppCursor      bool // application cursor keys (DECCKM, mode 1)
+	BracketedPaste bool // pastes between ESC [200~ and ESC [201~ (mode 2004)
+}
+
+// setKeys follows seq's changes to the key modes, if it makes any.
+func (s *splitter) setKeys(seq *vt.Sequence) bool {
+	k := s.keyMode
+	if on, ok := seq.SetsMode("1"); ok {
+		k.AppCursor = on
+	}
+	if on, ok := seq.SetsMode("2004"); ok {
+		k.BracketedPaste = on
+	}
+	if k == s.keyMode {
+		return false
+	}
+	s.keyMode = k
+	if s.keys != nil && s.cur != 0 {
+		s.emitTo(seq.End)
+		s.keys(s.cur, k)
+	}
+	return true
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -77,12 +109,14 @@ func (s *splitter) Write(p []byte) {
 			switch kind {
 			case "start":
 				s.cur = id
+				s.keyMode = KeyModes{}
 				if s.start != nil {
 					s.start(id)
 				}
 			case "done":
 				s.cur = 0
 				s.alt = false // a program that ends on it leaves it
+				s.keyMode = KeyModes{}
 				s.done(id)
 			case "page", "page-end":
 				s.page(s.cur, id, kind == "page-end")
@@ -93,6 +127,7 @@ func (s *splitter) Write(p []byte) {
 				s.emitTo(seq.End)
 				s.screen(s.cur, on)
 			}
+		} else if s.setKeys(seq) {
 		} else if s.query != nil && !s.alt {
 			s.query(seq)
 		}

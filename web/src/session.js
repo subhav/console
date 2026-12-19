@@ -27,6 +27,8 @@ export const QUIET_MS = SLOW_MS;
  * @property {(stream: Stream, data: string) => void} append
  * @property {() => void} flush
  * @property {(on: boolean) => void} setFullScreen
+ * @property {{appCursor: boolean, bracketedPaste: boolean}} keys how the
+ *     program wants keys and pastes sent
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
  *     the last line, while the command waits for a line
  * @property {() => string} promptText that line, while it's in front
@@ -524,6 +526,11 @@ export class Session extends EventTarget {
             case "screen":
                 this.find(u.id)?.output.setFullScreen(u.alternate);
                 break;
+            case "keys": {
+                const c = this.find(u.id);
+                if (c) c.output.keys = {appCursor: u.appCursor, bracketedPaste: u.bracketedPaste};
+                break;
+            }
             case "job": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;

@@ -307,7 +307,7 @@ export class ConsoleElement extends LitElement {
      */
     rawKey = (e) => {
         if (e.isComposing || !forProgram(e)) return;
-        const data = encodeKey(e, {appCursor: this.session.running?.output.appCursor, mac: MAC});
+        const data = encodeKey(e, {appCursor: this.session.running?.output.keys.appCursor, mac: MAC});
         if (data === null) return;
         e.preventDefault();
         this.session.input(data);
@@ -323,7 +323,15 @@ export class ConsoleElement extends LitElement {
         const field = /** @type {HTMLTextAreaElement} */ (e.target);
         const text = field.value;
         field.value = "";
-        if (text) this.session.input(text.replace(/\r?\n/g, "\r"));
+        if (!text) return;
+        const sent = text.replace(/\r?\n/g, "\r");
+        // A program that brackets pastes takes them as text, not as keys
+        // to act on, Enter among them; nothing in one may end it early.
+        if (/** @type {InputEvent} */ (e).inputType === "insertFromPaste" && this.session.running?.output.keys.bracketedPaste) {
+            this.session.input(`\x1b[200~${sent.replaceAll("\x1b[201~", "")}\x1b[201~`);
+        } else {
+            this.session.input(sent);
+        }
     };
 
     /** @param {SubmitEvent} e */

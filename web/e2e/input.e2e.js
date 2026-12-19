@@ -126,6 +126,19 @@ test("input to running commands", {skip}, async (t) => {
         assert.equal((await c.lastOutput()).trim(), String.raw`$'\026' $'\E[1;5A' $'\f'`);
     });
 
+    await t.test("keys and pastes are sent as the program asks", async () => {
+        await c.run(String.raw`printf '\e[?2004h\e[?1h'; IFS= read -rsN18 a; printf '\e[?2004l\e[?1l%q\n' "$a"`, {wait: false});
+        await c.page.waitForFunction(() => document.activeElement?.classList.contains("raw-input"));
+        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.output.keys.bracketedPaste);
+        await c.page.locator(".raw-input").evaluate((el) => {
+            el.value = "a\nb";
+            el.dispatchEvent(new InputEvent("input", {inputType: "insertFromPaste", bubbles: true}));
+        });
+        await c.press("ArrowUp");
+        await c.idle();
+        assert.equal((await c.lastOutput()).trim(), String.raw`$'\E[200~a\nb\E[201~\EOA'`);
+    });
+
 
     // bc reads lines with GNU readline where it's linked with it (Debian, Ubuntu).
     const bc = spawnSync("sh", ["-c", "ldd \"$(command -v bc)\" | grep -q libreadline"]).status === 0;

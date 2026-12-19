@@ -373,8 +373,8 @@ export class OutputView {
         this.interactive = false;
         /** Whether a form feed ended the last chunk: the next starts a page. */
         this.newPage = false;
-        /** Application cursor keys (DECCKM), as the program last set them. */
-        this.appCursor = false;
+        /** How the program wants keys and pastes sent, as it last said. */
+        this.keys = {appCursor: false, bracketedPaste: false};
     }
 
     /** The line in front of the input, while there is one. */
@@ -431,11 +431,6 @@ export class OutputView {
      * @param {string} data
      */
     append(stream, data) {
-        if (stream === "stdout" && data.includes("\x1b[?")) {
-            for (const m of data.matchAll(/\x1b\[\?([\d;]*)([hl])/g)) {
-                if (m[1].split(";").includes("1")) this.appCursor = m[2] === "h";
-            }
-        }
         if (this.screen) {
             if (stream !== "stdin") this.screen.write(data);
             return;
@@ -550,7 +545,7 @@ export class OutputView {
     setFullScreen(on) {
         if (on === Boolean(this.screen)) return;
         if (on) {
-            this.screen = new Screen({appCursor: this.appCursor});
+            this.screen = new Screen({appCursor: this.keys.appCursor});
             this.el.appendChild(this.screen.el);
         } else {
             this.screen?.dispose();
