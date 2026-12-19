@@ -6,9 +6,10 @@
  * to the DOM once, in blocks, and the few live lines are redrawn at most once
  * per animation frame.
  *
- * Very long outputs keep their first HEAD_LINES and last TAIL_LINES lines in
- * each stream chunk, with a note in between. Blocks use content-visibility so
- * the browser skips layout and paint for those scrolled out of view.
+ * A very long output keeps the last LIMIT lines of each stream chunk, after a
+ * note with a button that shows it all, as the server keeps it. Blocks use
+ * content-visibility so the browser skips layout and paint for those
+ * scrolled out of view.
  *
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./ansi.js").Line} Line
@@ -19,8 +20,7 @@ import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 19; // px, from app.css (13px * 1.45)
-const HEAD_LINES = 1000;
-const TAIL_LINES = 10000;
+const LIMIT = 10000;
 /** Flush synchronously past this many unrendered final lines, so a hidden tab
  * (where animation frames don't run) can't buffer without limit. */
 const MAX_UNFLUSHED = 5000;
@@ -144,8 +144,9 @@ class Chunk {
      * @param {number} rows
      * @param {() => void} onFold called when the user folds or unfolds it
      * @param {import("./recognize.js").Context} context
+     * @param {number} limit how many final lines to keep
      */
-    constructor(stream, isShell, rows, onFold, context) {
+    constructor(stream, isShell, rows, onFold, context, limit) {
         this.stream = stream;
         this.context = context;
         // Paged output comes through a pipe, not the terminal, so nothing
@@ -159,13 +160,11 @@ class Chunk {
         gutter.textContent = stream === "stderr" ? "⨯" : stream === "stdin" ? "›" : isShell ? "" : "‹";
         const body = document.createElement("div");
         body.className = "body";
-        this.head = document.createElement("div");
-        this.note = document.createElement("div");
-        this.note.className = "omitted";
-        this.note.hidden = true;
-        this.tail = document.createElement("div");
+        /** @type {HTMLElement | null} says lines were dropped, once they are */
+        this.note = null;
+        this.final = document.createElement("div");
         this.live = document.createElement("div");
-        body.append(this.head, this.note, this.tail, this.live);
+        body.append(this.final, this.live);
         this.el.append(gutter, body);
         this.gutter = gutter;
         if (!isShell) {
@@ -177,7 +176,7 @@ class Chunk {
                 onFold();
             });
             this.expand = document.createElement("button");
-            this.expand.className = "expand";
+            this.expand.className = "expand chip";
             // Three periods: heavier than an ellipsis, for a button.
             this.expand.textContent = "...";
             this.expand.addEventListener("click", () => {
@@ -187,10 +186,9 @@ class Chunk {
             this.el.append(this.expand);
         }
 
-        // Paged output is read only as far as wanted, so it all stays.
-        this.headLimit = stream === "pager" ? Infinity : HEAD_LINES;
-        this.headLines = 0;
-        this.tailLines = 0;
+        this.limit = limit;
+        /** Final lines shown, and dropped before them. */
+        this.lines = 0;
         this.omitted = 0;
         /** Show the cursor's line as the input's prompt instead of here. */
         this.inline = false;
@@ -228,7 +226,7 @@ class Chunk {
         this.el.classList.toggle("collapsed", collapsed);
         if (!this.expand) return;
         if (collapsed) {
-            const lines = this.headLines + this.omitted + this.tailLines + this.renderer.liveLines().length;
+            const lines = this.omitted + this.lines + this.renderer.liveLines().length;
             this.expand.title = `Show ${lines.toLocaleString()} line${lines === 1 ? "" : "s"}`;
         }
     }
@@ -240,23 +238,14 @@ class Chunk {
 
     flush() {
         const lines = this.renderer.takeFinal();
-        let i = 0;
-        // Fill the head first.
-        while (i < lines.length && this.headLines < this.headLimit) {
-            this.addLine(lines[i++], this.head);
-            this.headLines++;
-        }
-        // Lines that would be dropped from the tail anyway aren't rendered.
-        const skip = Math.max(0, lines.length - i - TAIL_LINES);
+        // Lines that would be dropped anyway aren't rendered.
+        const skip = Math.max(0, lines.length - this.limit);
         this.omit(skip);
-        for (i += skip; i < lines.length; i++) {
-            this.addLine(lines[i], this.tail);
-            this.tailLines++;
-        }
-        // Keep the tail to its limit by whole blocks.
-        while (this.tailLines - BLOCK_LINES >= TAIL_LINES && this.tail.firstElementChild) {
-            this.tail.firstElementChild.remove();
-            this.tailLines -= BLOCK_LINES;
+        for (const line of lines.slice(skip)) this.addLine(line);
+        // Keep to the limit by whole blocks.
+        while (this.lines - BLOCK_LINES >= this.limit && this.final.firstElementChild) {
+            this.final.firstElementChild.remove();
+            this.lines -= BLOCK_LINES;
             this.omit(BLOCK_LINES);
         }
 
@@ -273,7 +262,7 @@ class Chunk {
             appendLine(line, this.live, this.context, at?.row === k ? at.col : undefined);
         });
         // A chunk whose only line is the prompt has nothing to show here.
-        const shown = this.headLines + this.tailLines + this.omitted + live.length;
+        const shown = this.omitted + this.lines + live.length;
         this.el.hidden = shown === 0;
         // A line folded would take as much room as it does.
         if (this.expand && !this.foldable && shown > 1) {
@@ -282,23 +271,21 @@ class Chunk {
         }
     }
 
-    /**
-     * @param {Line} line
-     * @param {HTMLElement} section head or tail
-     */
-    addLine(line, section) {
-        if (!this.block || this.block.parentNode !== section || this.blockLines >= BLOCK_LINES) {
+    /** @param {Line} line */
+    addLine(line) {
+        if (!this.block || this.blockLines >= BLOCK_LINES) {
             if (this.block) this.complete(this.block, this.blockLines);
             this.block = document.createElement("div");
             this.block.className = "block";
-            section.appendChild(this.block);
+            this.final.appendChild(this.block);
             this.blockLines = 0;
         }
-        if (this.lead && this.headLines === 0 && this.blockLines === 0) this.block.appendChild(this.lead);
+        if (this.lead && this.lines + this.omitted === 0) this.block.appendChild(this.lead);
         appendLine(line, this.block, this.context);
         // Each final line ends in a newline, so empty lines keep their height.
         this.block.appendChild(document.createTextNode("\n"));
         this.blockLines++;
+        this.lines++;
     }
 
     /**
@@ -319,21 +306,30 @@ class Chunk {
     }
 
     /**
-     * The text it shows, collapsed or not, with a line saying where lines
-     * were dropped.
+     * The text it shows, collapsed or not, with a line saying if lines were
+     * dropped.
      */
     text() {
-        const note = this.omitted ? `${this.note.textContent}\n` : "";
+        const note = this.note ? `${this.note.firstChild?.textContent}\n` : "";
         const live = this.live.textContent ?? "";
-        return `${this.head.textContent}${note}${this.tail.textContent}${live}${live ? "\n" : ""}`;
+        return `${note}${this.final.textContent}${live}${live ? "\n" : ""}`;
     }
 
     /** @param {number} n */
     omit(n) {
         if (n <= 0) return;
         this.omitted += n;
-        this.note.hidden = false;
-        this.note.textContent = `… ${this.omitted.toLocaleString()} lines not shown …`;
+        if (!this.note) {
+            this.note = document.createElement("div");
+            this.note.className = "omitted";
+            const showAll = document.createElement("button");
+            showAll.className = "chip";
+            showAll.textContent = "Show all";
+            showAll.addEventListener("click", () => this.el.dispatchEvent(new CustomEvent("show-all", {bubbles: true})));
+            this.note.append("", showAll);
+            this.final.before(this.note);
+        }
+        /** @type {Text} */ (this.note.firstChild).data = `… ${this.omitted.toLocaleString()} earlier lines not shown`;
     }
 }
 
@@ -373,6 +369,8 @@ export class OutputView {
         this.interactive = false;
         /** Whether a form feed ended the last chunk: the next starts a page. */
         this.newPage = false;
+        /** How many final lines each chunk keeps: all, once shown all. */
+        this.limit = LIMIT;
         /** How the program wants keys and pastes sent, as it last said. */
         this.keys = {appCursor: false, bracketedPaste: false};
     }
@@ -386,6 +384,28 @@ export class OutputView {
     text() {
         this.flush();
         return this.chunks.filter((c) => !c.el.hidden).map((c) => c.text()).join("");
+    }
+
+    /** How many lines it dropped, of those it was sent. */
+    get omitted() {
+        return this.chunks.reduce((n, c) => n + c.omitted, 0);
+    }
+
+    /**
+     * Shows all of the output, as the server kept it, in place of what it
+     * shows: with nothing dropped, from now on. (Not while the program is on
+     * the full screen, which hides it.)
+     * @param {{stream: Stream, data: string}[]} output
+     */
+    showAll(output) {
+        if (this.screen) return;
+        for (const c of this.chunks) c.el.remove();
+        this.chunks = [];
+        this.dirty.clear();
+        this.newPage = false;
+        this.limit = Infinity;
+        for (const {stream, data} of output) this.append(stream, data);
+        this.flush();
     }
 
     /** Chunks that show something, which can be folded. */
@@ -456,7 +476,7 @@ export class OutputView {
                 chunk.cursor = false;
                 this.dirty.add(chunk);
             }
-            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context);
+            chunk = new Chunk(stream, this.isShell, this.rows, () => this.onFold(), this.context, this.limit);
             chunk.inline = this.inline;
             chunk.cursor = this.cursor && (stream === "stdout" || stream === "stdin");
             if (this.interactive && stream === "stdout") chunk.markInteractive();
@@ -502,8 +522,8 @@ export class OutputView {
         const last = this.chunks.at(-1);
         if (last?.stream !== "stdout") return;
         const r = last.renderer;
-        if (last.headLines + last.tailLines + last.omitted + r.final.length + r.row === 0) return; // nothing before it
-        const next = new Chunk("stdout", this.isShell, this.rows, () => this.onFold(), this.context);
+        if (last.lines + last.omitted + r.final.length + r.row === 0) return; // nothing before it
+        const next = new Chunk("stdout", this.isShell, this.rows, () => this.onFold(), this.context, this.limit);
         next.renderer = r.split();
         next.inline = last.inline;
         next.cursor = last.cursor;

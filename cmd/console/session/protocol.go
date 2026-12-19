@@ -14,7 +14,7 @@ const Version = 1
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors"
+	Type    string `json:"type"` // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "output"
 	ID      int    `json:"id,omitempty"`
 	In      int    `json:"in,omitempty"` // complete, history: the command whose program answers
 	Command string `json:"command,omitempty"`
@@ -31,7 +31,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "browse" | "closed" | "error"
+	Type       string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "all-output" | "closed" | "error"
 	ID         *int   `json:"id,omitempty"`
 	Version    int    `json:"version,omitempty"` // hello
 	Shell      string `json:"shell,omitempty"`
@@ -55,6 +55,7 @@ type Update struct {
 	Lines          *int               `json:"lines,omitempty"`
 	Message        string             `json:"message,omitempty"`
 	URL            string             `json:"url,omitempty"` // browse: a web page to open, in the user's browser
+	Output         []Part             `json:"output,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }

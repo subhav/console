@@ -125,6 +125,7 @@ export class ConsoleElement extends LitElement {
         window.addEventListener("keydown", this.globalKey, true);
         // After everything else has had the key.
         window.addEventListener("keydown", this.browserKey);
+        this.addEventListener("show-all", this.showAll);
     }
 
     disconnectedCallback() {
@@ -272,13 +273,27 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Copies a command and its output, as a transcript.
+     * Copies a command and all its output, as a transcript.
      * @param {Command} c
      */
-    copy(c) {
-        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n")
-            .then(() => this.note("Copied the command and its output"), () => this.note("Couldn't copy"));
+    async copy(c) {
+        const why = c.output.omitted ? await this.session.showAll(c) : "";
+        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n").then(
+            () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
+            () => this.note("Couldn't copy"));
     }
+
+    /**
+     * "Show all" in an output that dropped lines.
+     * @param {Event} e
+     */
+    showAll = async (e) => {
+        const el = /** @type {HTMLElement} */ (e.target).closest(".command");
+        const c = this.session.commands.find((c) => String(c.id) === /** @type {HTMLElement | null} */ (el)?.dataset.id);
+        if (!c) return;
+        const why = await this.session.showAll(c);
+        if (why) this.note(why);
+    };
 
     /**
      * Says something briefly, in the status bar: feedback for an action

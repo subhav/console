@@ -27,6 +27,8 @@ export const QUIET_MS = SLOW_MS;
  * @property {(stream: Stream, data: string) => void} append
  * @property {() => void} flush
  * @property {(on: boolean) => void} setFullScreen
+ * @property {(output: {stream: Stream, data: string}[]) => void} showAll
+ *     shows this output, all of the command's, in place of what it shows
  * @property {{appCursor: boolean, bracketedPaste: boolean}} keys how the
  *     program wants keys and pastes sent
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
@@ -169,10 +171,11 @@ export class Session extends EventTarget {
         /** Until the running command shows as running. */
         this.slowTimer = 0;
         this.nextId = 1;
-        /** @type {Map<number, (c: Completions) => void>} waiting completion requests */
-        this.completing = new Map();
-        /** @type {Map<number, (s: string) => void>} waiting suggestion requests */
-        this.suggesting = new Map();
+        /**
+         * Requests waiting for their answers, by type and ID; see ask.
+         * @type {Map<string, {lost: any, resolve: (answer: any) => void}>}
+         */
+        this.asking = new Map();
         this.nextRequest = 1;
         /** The size last sent; 0 until then. */
         this.cols = 0;
@@ -275,12 +278,39 @@ export class Session extends EventTarget {
         }
     }
 
+    /**
+     * Sends req, which the server answers with an update for its ID.
+     * @template T
+     * @param {import("./protocol").Request & {id: number}} req
+     * @param {T} lost the answer if the connection is lost first
+     * @returns {Promise<T>}
+     */
+    ask(req, lost) {
+        if (!this.connected) return Promise.resolve(lost);
+        const key = `${req.type} ${req.id}`;
+        return new Promise((resolve) => {
+            // The same asked again gets the same answer.
+            const earlier = this.asking.get(key);
+            this.asking.set(key, {lost, resolve: (a) => (earlier?.resolve(a), resolve(a))});
+            this.send(req);
+        });
+    }
+
+    /**
+     * Answers what ask is waiting for.
+     * @param {string} type the request's
+     * @param {number} id
+     * @param {any} answer
+     */
+    answer(type, id, answer) {
+        this.asking.get(`${type} ${id}`)?.resolve(answer);
+        this.asking.delete(`${type} ${id}`);
+    }
+
     /** Answers requests waiting on the shell with nothing. */
     answerAll() {
-        for (const resolve of this.completing.values()) resolve({word: "", items: []});
-        this.completing.clear();
-        for (const resolve of this.suggesting.values()) resolve("");
-        this.suggesting.clear();
+        for (const {lost, resolve} of this.asking.values()) resolve(lost);
+        this.asking.clear();
     }
 
     /**
@@ -410,8 +440,17 @@ export class Session extends EventTarget {
         const running = this.running;
         if (!this.connected || (running && !running.mode.lineEditor)) return Promise.resolve(null);
         const id = this.nextRequest++;
-        this.send(running ? {type: "complete", id, command: before, in: running.id} : {type: "complete", id, command: before});
-        return new Promise((resolve) => this.completing.set(id, resolve));
+        return this.ask(running ? {type: "complete", id, command: before, in: running.id} : {type: "complete", id, command: before}, {word: "", items: []});
+    }
+
+    /**
+     * Shows all of c's output, which shows only the end of a long one, as
+     * the server kept it.
+     * @param {Command<O>} c
+     * @returns {Promise<string>} once shown, ""; else why not
+     */
+    showAll(c) {
+        return this.ask({type: "output", id: c.id}, "The connection was lost.");
     }
 
     /**
@@ -423,9 +462,7 @@ export class Session extends EventTarget {
      */
     suggest(line) {
         if (!this.connected || this.running || !line) return Promise.resolve("");
-        const id = this.nextRequest++;
-        this.send({type: "suggest", id, command: line});
-        return new Promise((resolve) => this.suggesting.set(id, resolve));
+        return this.ask({type: "suggest", id: this.nextRequest++, command: line}, "");
     }
 
     /**
@@ -482,13 +519,15 @@ export class Session extends EventTarget {
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
             }
+            case "all-output":
+                if (u.output) this.find(u.id)?.output.showAll(u.output);
+                this.answer("output", u.id, u.message ?? "");
+                return;
             case "completions":
-                this.completing.get(u.id)?.({word: u.word ?? "", items: u.items ?? []});
-                this.completing.delete(u.id);
+                this.answer("complete", u.id, {word: u.word ?? "", items: u.items ?? []});
                 return;
             case "suggestion":
-                this.suggesting.get(u.id)?.(u.data ?? "");
-                this.suggesting.delete(u.id);
+                this.answer("suggest", u.id, u.data ?? "");
                 return;
             case "output":
                 if (u.id === 0) {

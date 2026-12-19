@@ -21,6 +21,29 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
     });
 
+    await t.test("a long output shows its end, and all of it on asking", async () => {
+        const all = Array.from({length: 12000}, (_, i) => i + 1).join("\n");
+        const cmd = c.page.locator(".command").last();
+        const shown = () => cmd.locator(".cell.stdout > .body").evaluate((el) => el.textContent);
+        await c.run("seq 12000");
+        const note = cmd.locator(".omitted");
+        assert.match(await note.innerText(), /^… [\d,]+ earlier lines not shown/);
+        assert.ok(!(await shown()).startsWith("1\n"));
+        await note.getByRole("button", {name: "Show all"}).click();
+        await note.waitFor({state: "detached"});
+        assert.equal((await shown()).trimEnd(), all);
+
+        // Copying copies all of it.
+        await c.run("seq 12000");
+        await c.press("Control+k");
+        await c.press("Control+Shift+C");
+        await c.page.waitForSelector("rag-status .notice");
+        assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${all}\n`);
+        assert.equal(await note.count(), 0);
+        await c.press("Escape");
+        assert.deepEqual(c.errors, []);
+    });
+
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
         const cells = c.page.locator(".command").last().locator(".cell.stdout");

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/raggedy/console/internal/shell"
 )
@@ -24,6 +25,12 @@ type Session struct {
 	name  string             // the shell's, as hello says
 	send  func(Update) error // to the client
 	done  chan struct{}      // closed once the shell has exited
+
+	// mu makes keeping and sending an update one step, so that all of a
+	// command's output, as sent, includes what came before and nothing
+	// after.
+	mu   sync.Mutex
+	kept *kept
 }
 
 // Start starts a session's shell, which sends its updates, hello first,
@@ -33,7 +40,7 @@ func Start(opts shell.Options, send func(Update) error) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{})}
+	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{}), kept: newKept(keptLimit)}
 	go s.forward()
 	return s, nil
 }
@@ -43,9 +50,12 @@ func Start(opts shell.Options, send func(Update) error) (*Session, error) {
 func (s *Session) forward() {
 	ok := true
 	for e := range s.shell.Events() {
+		s.mu.Lock()
+		s.kept.record(e)
 		if ok {
 			ok = s.send(s.toUpdate(e)) == nil
 		}
+		s.mu.Unlock()
 		if e.Kind == shell.Closed {
 			log.Printf("the shell exited (%d)", e.Code)
 			close(s.done)
@@ -68,6 +78,9 @@ func (s *Session) Handle(req Request) {
 	sess, send := s.shell, s.send
 	switch req.Type {
 	case "run":
+		s.mu.Lock()
+		s.kept.start(req.ID)
+		s.mu.Unlock()
 		if err := sess.Run(req.ID, req.Command); err != nil {
 			send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
 		}
@@ -129,6 +142,14 @@ func (s *Session) Handle(req Request) {
 	case "resize":
 		if err := sess.Resize(req.Cols, req.Rows); err != nil {
 			send(Update{Type: "error", Message: err.Error()})
+		}
+	case "output":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if parts, ok := s.kept.get(req.ID); ok {
+			send(Update{Type: "all-output", ID: ptr(req.ID), Output: parts})
+		} else {
+			send(Update{Type: "all-output", ID: ptr(req.ID), Message: "The rest of this output is no longer kept."})
 		}
 	case "colors":
 		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {

@@ -178,13 +178,14 @@ rag-status {
   & > .gutter { cursor: default; }
   & > .gutter::after { display: none; }
   & > .body { display: none; }
-  & > .expand {
-    display: inline-block; justify-self: start; align-self: center; margin: 2px 0;
-    padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
-    background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
-    &:hover { background: var(--chip-hover); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  }
+  & > .expand { display: inline-block; justify-self: start; align-self: center; margin: 2px 0; }
+}
+/* A small button in the output. */
+.chip {
+  padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
+  &:hover { background: var(--chip-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 
 .cell.shell { color: var(--muted); }
@@ -281,7 +282,7 @@ rag-console .cells { position: relative; }
 
 /* Command output (output.js) */
 .cell .block.complete { content-visibility: auto; }
-.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; }
+.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; & > .chip { margin-left: 8px; } }
 
 /* Find (Ctrl-F), over the top right of the output. */
 .find {
