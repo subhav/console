@@ -252,17 +252,17 @@ func lineSize(l lines.Line) int {
 	return n
 }
 
-// evict drops the oldest lines kept, sent ones, while there are too many.
-// Of the last cell, which they're likely coming to, it keeps the newer
-// half.
+// evict drops the oldest lines kept, sent ones, while there are too many,
+// and tells the client which are gone. Of the last cell, which they're
+// likely coming to, it keeps the newer half.
 func (s *Session) evict() {
 	for s.size > keptLimit {
-		var oldest *cell
-		var newest *cell
+		var oldest, newest *cell
+		var oldestID, oldestN int
 		for _, id := range s.order {
-			for _, c := range s.outputs[id].cells {
+			for i, c := range s.outputs[id].cells {
 				if oldest == nil && len(c.final) > 0 {
-					oldest = c
+					oldest, oldestID, oldestN = c, id, i
 				}
 				newest = c
 			}
@@ -282,6 +282,7 @@ func (s *Session) evict() {
 		}
 		oldest.final = append([]lines.Line(nil), oldest.final[n:]...)
 		oldest.base += n
+		s.emit(Update{Type: "dropped", ID: ptr(oldestID), Cell: ptr(oldestN), From: ptr(oldest.base)})
 	}
 	// Forget commands that are done, with nothing kept.
 	order := s.order[:0]

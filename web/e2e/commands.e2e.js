@@ -63,6 +63,33 @@ test("commands", {skip}, async (t) => {
         assert.deepEqual(c.errors, []);
     });
 
+    await t.test("lines the server no longer keeps go, for a line saying so", async () => {
+        await c.run("seq 1000");
+        const cell = c.page.locator(".command").last().locator(".cell.stdout");
+        // As the server would tell it, to keep its memory in bounds.
+        await c.eval((el) => {
+            const command = el.session.commands.at(-1);
+            command.output.apply({type: "dropped", id: command.id, cell: 0, from: 450});
+        });
+        assert.equal(await cell.locator(".line.dropped").innerText(), "450 lines are no longer kept.");
+        assert.equal(await cell.locator(".block").count(), 3); // of 200: 400-599 on
+        // The block partly gone loads from the first kept.
+        await cell.locator(".line.dropped").scrollIntoViewIfNeeded();
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
+        assert.equal(await cell.locator(".block .line").first().innerText(), "451");
+
+        // Those it can't load go too, for the line, which says why.
+        await c.run("seq 1000");
+        const next = c.page.locator(".command").last().locator(".cell.stdout");
+        await c.eval((el) => (el.session.commands.at(-1).output.range = async () => "The connection was lost."));
+        await next.evaluate((el) => el.scrollIntoView());
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .line.dropped:not([hidden])"));
+        assert.equal(await next.locator(".line.dropped").innerText(), "Lines not shown can't be: The connection was lost.");
+        const missing = await next.locator(".block:not([data-loaded])").evaluateAll((els) => els.map((e) => e.offsetHeight));
+        assert.ok(missing.length && missing.every((h) => h === 0), `${missing}`);
+        assert.deepEqual(c.errors, []);
+    });
+
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
         const cells = c.page.locator(".command").last().locator(".cell.stdout");

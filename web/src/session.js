@@ -24,7 +24,7 @@ export const QUIET_MS = SLOW_MS;
  * What the session needs of a command's output. The view's OutputView is
  * one; tests use a plain object.
  * @typedef {object} Output
- * @property {(u: Extract<Update, {type: "cell" | "lines" | "live" | "output"}>) => void} apply
+ * @property {(u: Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "output"}>) => void} apply
  *     an update of the output from the server
  * @property {(text: string) => void} note a line of the client's own
  * @property {() => void} flush
@@ -540,6 +540,7 @@ export class Session extends EventTarget {
                 return;
             case "cell":
             case "lines":
+            case "dropped":
             case "live":
             case "output":
                 if (u.id === 0) {

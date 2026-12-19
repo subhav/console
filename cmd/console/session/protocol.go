@@ -37,7 +37,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "range" | "found" | "closed" | "error"
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "closed" | "error"
 	ID      *int   `json:"id,omitempty"`
 	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found: the request answered
 	Version int    `json:"version,omitempty"` // hello
@@ -50,7 +50,7 @@ type Update struct {
 	Page        bool         `json:"page,omitempty"`        // cell: it starts a page
 	Interactive bool         `json:"interactive,omitempty"` // cell: a terminal's, typing and all
 	Lead        lines.Line   `json:"lead,omitempty"`        // cell: the prompt its input follows
-	From        *int         `json:"from,omitempty"`        // lines: the first's number
+	From        *int         `json:"from,omitempty"`        // lines: the first's number; dropped: how many are gone
 	Content     []lines.Line `json:"content,omitempty"`     // lines, live, range
 	Cursor      *[2]int      `json:"cursor,omitempty"`      // live: row, column
 	Found       []Found      `json:"found,omitempty"`

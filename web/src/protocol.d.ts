@@ -124,6 +124,8 @@ export type Update =
    * with "lines".
    */
   | {type: "lines"; id: number; cell: number; from: number; content?: Line[]}
+  /** The server no longer keeps a cell's first lines, before line from: to save memory, it drops the oldest. */
+  | {type: "dropped"; id: number; cell: number; from: number}
   /** A cell's live lines now, and where its cursor is among them: row, column (in characters). */
   | {type: "live"; id: number; cell: number; content?: Line[]; cursor: [number, number]}
   /** Output while the command is on the full screen, for a terminal (see "screen"). */

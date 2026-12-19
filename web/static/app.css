@@ -284,7 +284,7 @@ rag-console .cells { position: relative; }
 /* A line with nothing in it is still a line high. */
 .cell .line { min-height: 1lh; }
 /* A block whose lines couldn't load says why, in their place. */
-.cell .block[data-failed] { color: var(--muted); font-style: italic; overflow: hidden; }
+.cell .line.dropped { color: var(--muted); font-style: italic; }
 
 /* Find (Ctrl-F), over the top right of the output. */
 .find {

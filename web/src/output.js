@@ -214,6 +214,16 @@ class Cell {
 
         /** How many final lines it has. */
         this.total = 0;
+        /** How many of them, the first, the server no longer keeps; shown as a line saying so. */
+        this.dropped = 0;
+        /** The first block with lines kept. */
+        this.first = 0;
+        /** Why the lines not loaded can't be, once they can't. */
+        this.lost = "";
+        this.droppedEl = document.createElement("div");
+        this.droppedEl.className = "line dropped";
+        this.droppedEl.hidden = true;
+        this.final.append(this.droppedEl);
         /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
         this.scale = 1;
         /** @type {HTMLElement[]} */
@@ -260,8 +270,52 @@ class Cell {
      * @returns {Element | null}
      */
     line(i) {
-        const block = this.blocks[Math.floor(i / BLOCK_LINES)];
-        return block?.dataset.loaded ? block.children[i % BLOCK_LINES] ?? null : null;
+        const b = Math.floor(i / BLOCK_LINES);
+        const block = this.blocks[b];
+        return i >= this.dropped && block?.dataset.loaded ? block.children[i - this.start(b)] ?? null : null;
+    }
+
+    /**
+     * Block b's first line kept.
+     * @param {number} b
+     */
+    start(b) {
+        return Math.max(b * BLOCK_LINES, this.dropped);
+    }
+
+    /**
+     * The server no longer keeps its first lines, up to line from: they go,
+     * for a line saying so.
+     * @param {number} from
+     */
+    drop(from) {
+        if (from <= this.dropped) return;
+        this.dropped = from;
+        const first = Math.floor(from / BLOCK_LINES);
+        for (let b = this.first; b < Math.min(first, this.blocks.length); b++) this.blocks[b].remove();
+        this.first = first;
+        // What's loaded of a block partly gone, from its first, no longer lines up.
+        this.unload(first);
+        this.note();
+    }
+
+    /**
+     * Its lines not loaded can't be, for why: they go, and those loaded
+     * stay.
+     * @param {string} why
+     */
+    lose(why) {
+        this.lost = why;
+        for (let b = this.first; b < this.blocks.length; b++) this.place(b);
+        this.note();
+    }
+
+    /** Says, in a line first, which of its lines aren't shown. */
+    note() {
+        const n = this.dropped;
+        const dropped = n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "";
+        this.droppedEl.textContent = this.lost ? `${dropped ? `${dropped} ` : ""}Lines not shown can't be: ${this.lost}` : dropped;
+        this.droppedEl.hidden = !this.droppedEl.textContent;
     }
 
     /**
@@ -293,7 +347,7 @@ class Cell {
         const scale = Math.min(1, MAX_CELL_HEIGHT / (end * LINE_HEIGHT));
         const all = scale < this.scale * 0.9;
         if (all) this.scale = scale;
-        for (let b = all ? 0 : first; b < this.blocks.length; b++) this.place(b);
+        for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);
     }
 
     /**
@@ -304,8 +358,9 @@ class Cell {
     fill(b, lines) {
         const block = this.blocks[b];
         // Lines that came meanwhile make them too few: asked for again.
-        if (!block || block.dataset.loaded || b * BLOCK_LINES + lines.length < Math.min(this.total, (b + 1) * BLOCK_LINES)) return;
-        block.replaceChildren(...lines.map((line, k) => this.lineEl(line, b * BLOCK_LINES + k)));
+        const start = this.start(b);
+        if (!block || b < this.first || block.dataset.loaded || start + lines.length < Math.min(this.total, (b + 1) * BLOCK_LINES)) return;
+        block.replaceChildren(...lines.map((line, k) => this.lineEl(line, start + k)));
         block.style.height = "";
         block.dataset.loaded = "1";
     }
@@ -316,7 +371,7 @@ class Cell {
      */
     unload(b) {
         const block = this.blocks[b];
-        if (!block?.dataset.loaded) return;
+        if (!block?.dataset.loaded || this.lost) return;
         const height = block.getBoundingClientRect().height;
         if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height);
         block.replaceChildren();
@@ -333,7 +388,7 @@ class Cell {
     place(b) {
         const block = this.blocks[b];
         if (block.dataset.loaded) return;
-        const lines = Math.min(this.total, (b + 1) * BLOCK_LINES) - b * BLOCK_LINES;
+        const lines = this.lost ? 0 : Math.max(0, Math.min(this.total, (b + 1) * BLOCK_LINES) - this.start(b));
         const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * LINE_HEIGHT;
         block.style.height = `${height * this.scale}px`;
     }
@@ -447,9 +502,9 @@ export class OutputView {
         if (this.el.isConnected && r.bottom >= top && r.top <= bottom) {
             for (const cell of this.cells) {
                 const blocks = cell.blocks;
-                if (cell.el.hidden || cell.el.classList.contains("collapsed") || !blocks.length) continue;
+                if (cell.el.hidden || cell.el.classList.contains("collapsed") || cell.first >= blocks.length) continue;
                 // The first block that ends below the top, then those that start above the bottom.
-                let lo = 0, hi = blocks.length - 1;
+                let lo = cell.first, hi = blocks.length - 1;
                 while (lo < hi) {
                     const mid = (lo + hi) >> 1;
                     if (blocks[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
@@ -489,7 +544,7 @@ export class OutputView {
         let next = null;
         let distance = Infinity;
         for (const block of this.near) {
-            if (block.dataset.loaded || block.dataset.failed) continue;
+            if (block.dataset.loaded || this.blockOf.get(block)?.[0].lost) continue;
             const box = block.getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
             if (d < distance) [next, distance] = [block, d];
@@ -498,11 +553,10 @@ export class OutputView {
         if (!next || !at) return;
         const [cell, b] = at;
         this.loading = true;
-        const got = await this.range(cell.n, b * BLOCK_LINES, Math.min(cell.total, (b + 1) * BLOCK_LINES));
+        const got = await this.range(cell.n, cell.start(b), Math.min(cell.total, (b + 1) * BLOCK_LINES));
         this.loading = false;
         if (typeof got === "string") {
-            next.dataset.failed = "1";
-            next.textContent = got;
+            cell.lose(got);
         } else {
             cell.fill(b, got);
             if (next.dataset.loaded) this.held.add(next);
@@ -525,13 +579,14 @@ export class OutputView {
             let lines = [];
             if (cell.total) {
                 // The client's own are all here; else, if the server's are gone, what's loaded.
-                const got = cell.n < 0 ? null : await this.range(cell.n, 0, cell.total);
+                const got = cell.n < 0 ? null : await this.range(cell.n, cell.dropped, cell.total);
+                if (cell.dropped) why ||= cell.droppedEl.textContent ?? "";
                 if (got === null || typeof got === "string") {
                     why ||= got ?? "";
-                    lines = [...cell.final.querySelectorAll(".line")].map((l) => l.textContent ?? "");
+                    lines = [...cell.final.querySelectorAll(".block .line")].map((l) => l.textContent ?? "");
                 } else {
                     lines = got.map(lineText);
-                    if (cell.lead && lines.length) lines[0] = (cell.lead.textContent ?? "") + lines[0];
+                    if (cell.lead && lines.length && !cell.dropped) lines[0] = (cell.lead.textContent ?? "") + lines[0];
                 }
             }
             lines.push(...[...cell.live.children].map((l) => l.textContent ?? ""));
@@ -552,6 +607,7 @@ export class OutputView {
         if (!cell) return null;
         const el = line < cell.total ? cell.line(line) : cell.live.children[line - cell.total] ?? null;
         if (el) return {el, loaded: true};
+        if (line < cell.dropped) return {el: cell.droppedEl, loaded: false};
         return {el: cell.blocks[Math.floor(line / BLOCK_LINES)] ?? cell.el, loaded: false};
     }
 
@@ -605,7 +661,7 @@ export class OutputView {
     /**
      * An update of its output from the server: a cell, its lines, its live
      * lines, or output for the full screen.
-     * @param {Extract<Update, {type: "cell" | "lines" | "live" | "output"}>} u
+     * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "output"}>} u
      */
     apply(u) {
         if (u.type === "output") {
@@ -632,6 +688,9 @@ export class OutputView {
         if (!cell) return;
         if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
+            this.checkSoon();
+        } else if (u.type === "dropped") {
+            cell.drop(u.from);
             this.checkSoon();
         } else {
             cell.liveLines = u.content ?? [];
