@@ -11,6 +11,9 @@ import {paging} from "./session.js";
 /** A line of output, in px (13px * 1.45, from app.css). */
 const LINE = 19;
 
+/** Keys that scroll, outside what's edited. */
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
 
@@ -33,6 +36,10 @@ export class Scroller {
         this.scrolledTo = -1;
         /** Whether the shell's prompt is held at the bottom, scrolled up past. */
         this.promptStuck = false;
+        /** When the user last did something that scrolls (see scrolled). */
+        this.userAt = -Infinity;
+        /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
+        this.pressed = false;
         this.resizeObserver = new ResizeObserver(() => {
             this.sendSize();
             this.follow();
@@ -44,6 +51,17 @@ export class Scroller {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
             this.cells.addEventListener("scroll", () => this.scrolled());
+            const user = () => (this.userAt = performance.now());
+            for (const type of ["wheel", "touchmove"]) this.cells.addEventListener(type, user, {capture: true, passive: true});
+            addEventListener("keydown", (e) => {
+                const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
+                if (SCROLL_KEYS.has(e.key) && !editing) user();
+            }, {capture: true, passive: true});
+            this.cells.addEventListener("pointerdown", () => (this.pressed = true));
+            addEventListener("pointerup", () => {
+                this.pressed = false;
+                user();
+            });
             this.resizeObserver.observe(this.cells);
         }
         this.follow();
@@ -168,10 +186,16 @@ export class Scroller {
             this.anchor = null;
             this.host.requestUpdate();
         }
-        // Paged output isn't followed: it would read on without end.
-        // Nor is anything while a command is selected: the user is reading.
-        this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected
-            && cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        // Back at the end, it follows again. Paged output isn't followed: it
+        // would read on without end. Nor is anything while a command is
+        // selected: the user is reading.
+        const atEnd = cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        // Only the user scrolling up stops it: a scroll of the script's own,
+        // or the browser's to keep the view in place, can arrive after more
+        // output made the end move on.
+        const user = this.pressed || performance.now() - this.userAt < 500;
+        if (atEnd) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
+        else if (user && cells.scrollTop < this.scrolledTo - 1) this.following = false;
         this.markStuck();
         this.readAhead();
     }
