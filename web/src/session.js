@@ -452,6 +452,15 @@ export class Session extends EventTarget {
     }
 
     /**
+     * Finds query in all the output the server keeps.
+     * @param {string} query
+     * @returns {Promise<import("./protocol").Found[]>}
+     */
+    findInOutput(query) {
+        return this.ask({type: "find", req: this.nextRequest++, query}, []);
+    }
+
+    /**
      * What the shell suggests for a command line being typed, with the
      * cursor at its end: a longer line, or "" for none. Only between
      * commands.
@@ -517,6 +526,9 @@ export class Session extends EventTarget {
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
             }
+            case "found":
+                this.answer(u.req, u.found ?? []);
+                return;
             case "range":
                 this.answer(u.req, u.message ?? u.content ?? []);
                 return;

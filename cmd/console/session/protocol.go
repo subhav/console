@@ -17,9 +17,9 @@ const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "lines"
+	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "window" | "colors" | "lines" | "find"
 	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
-	Req     int    `json:"req,omitempty"` // complete, suggest, lines: echoed by the answer
+	Req     int    `json:"req,omitempty"` // complete, suggest, lines, find: echoed by the answer
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
@@ -37,9 +37,9 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "range" | "closed" | "error"
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "range" | "found" | "closed" | "error"
 	ID      *int   `json:"id,omitempty"`
-	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range: the request answered
+	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found: the request answered
 	Version int    `json:"version,omitempty"` // hello
 	Shell   string `json:"shell,omitempty"`
 	Dir     string `json:"dir,omitempty"`
@@ -53,6 +53,7 @@ type Update struct {
 	From        *int         `json:"from,omitempty"`        // lines: the first's number
 	Content     []lines.Line `json:"content,omitempty"`     // lines, live, range
 	Cursor      *[2]int      `json:"cursor,omitempty"`      // live: row, column
+	Found       []Found      `json:"found,omitempty"`
 	Code        *int         `json:"code,omitempty"`
 	Echo        *bool        `json:"echo,omitempty"`
 	Canonical   *bool        `json:"canonical,omitempty"`

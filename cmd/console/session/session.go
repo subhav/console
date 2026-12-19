@@ -185,6 +185,10 @@ func (s *Session) Handle(req Request) {
 		} else {
 			s.emit(Update{Type: "range", Req: ptr(req.Req), Message: "These lines are no longer kept."})
 		}
+	case "find":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.emit(Update{Type: "found", Req: ptr(req.Req), Found: s.find(req.Query)})
 	case "colors":
 		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {
 			send(Update{Type: "error", Message: "colors are #rrggbb"})

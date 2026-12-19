@@ -103,6 +103,35 @@ for (const mac of [false, true]) {
             await c.press("Escape");
         });
 
+        await t.test("find finds in lines not loaded, and goes to them", async () => {
+            // (Its input has no "haystack": ha""ystack.)
+            await c.run(`seq 30000 | sed "s/^12345$/ha""ystack 12345 ha""ystack/"`);
+            await c.press(`${Mod}+f`);
+            await c.page.keyboard.type("haystack");
+            await c.page.waitForFunction(() => /^[12] of 2/.test(document.querySelector(".find-status").textContent));
+            const at = () => c.page.locator(".find-status").innerText().then((t) => t.slice(0, 1));
+            const first = await at();
+            // Gone to, its line is loaded, highlighted, and in view.
+            const shown = () => c.page.evaluate(() => {
+                const r = CSS.highlights.get("find-current")?.values().next().value;
+                if (!r) return null;
+                const range = document.createRange();
+                range.setStart(r.startContainer, r.startOffset);
+                range.setEnd(r.endContainer, r.endOffset);
+                const box = range.getBoundingClientRect();
+                return {text: range.toString(), line: r.startContainer.parentElement.closest(".line").textContent, inView: box.top > 0 && box.bottom < innerHeight};
+            });
+            const inView = async () => {
+                for (let i = 0; i < 50 && !(await shown())?.inView; i++) await c.page.waitForTimeout(20);
+                return shown();
+            };
+            assert.deepEqual(await inView(), {text: "haystack", line: "haystack 12345 haystack", inView: true});
+            await c.press("Enter");
+            assert.equal(await at(), first === "1" ? "2" : "1");
+            assert.equal((await inView())?.inView, true);
+            await c.press("Escape");
+        });
+
         await t.test("prompt editing: Alt-Backspace, and the platform's keys", async () => {
             await c.prompt.click();
             await c.page.keyboard.type("echo hello world");

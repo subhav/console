@@ -41,6 +41,11 @@ export type Request =
    */
   | {type: "lines"; req: number; id: number; cell: number; from: number; to: number}
   /**
+   * Find query in all the output kept, ignoring case unless it has a capital
+   * letter: answered by "found" with the same req.
+   */
+  | {type: "find"; req: number; query: string}
+  /**
    * Ask for the shell's history, answered between commands; or with id, the
    * history of the program command id runs: its history file, where it keeps
    * one, and the lines given to a program of its name since the server
@@ -183,6 +188,12 @@ export type Update =
    * saying so. It keeps recent lines, to a limit.
    */
   | {type: "range"; req: number; content?: Line[]; message?: string}
+  /**
+   * The lines found, in order, each with how many times: a cell's final
+   * line, or after them, its live line line - (final lines). At most 10,000
+   * matches.
+   */
+  | {type: "found"; req: number; found?: Found[]}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};
@@ -193,6 +204,13 @@ export type Update =
  * never echoes. A program that turns echo off and echoes as it likes (one
  * reading keys) has that as its output.
  */
+export interface Found {
+  id: number;
+  cell: number;
+  line: number;
+  count: number;
+}
+
 export type Stream = "stdout" | "stderr" | "pager" | "stdin";
 
 export interface Completion {

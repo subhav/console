@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"time"
 
 	"github.com/raggedy/console/internal/lines"
@@ -312,4 +313,54 @@ func (s *Session) lineRange(id, n, from, to int) ([]lines.Line, bool) {
 	}
 	to = min(to, c.total())
 	return c.final[min(from, to)-c.base : to-c.base], true
+}
+
+// Found is a line with what was looked for in it, count times: final line
+// line of a cell, or after them, live line line - final lines.
+type Found struct {
+	ID    int `json:"id"`
+	Cell  int `json:"cell"`
+	Line  int `json:"line"`
+	Count int `json:"count"`
+}
+
+// maxFound bounds the matches found, so a short query in long output stays
+// fast. (The client says there may be more.)
+const maxFound = 10_000
+
+// find finds query in the lines kept, ignoring case unless it has a
+// capital letter, as the client and the pager do.
+func (s *Session) find(query string) []Found {
+	if query == "" {
+		return nil
+	}
+	// All the lines, numbered as the client was sent them.
+	s.flush()
+	fold := strings.ToLower(query) == query
+	count := func(l lines.Line) int {
+		t := l.Text()
+		if fold {
+			t = strings.ToLower(t)
+		}
+		return strings.Count(t, query)
+	}
+	var found []Found
+	n := 0
+	for _, id := range s.order {
+		for i, c := range s.outputs[id].cells {
+			ls := c.final
+			if c.r != nil {
+				ls = append(ls[:len(ls):len(ls)], c.r.Live()...)
+			}
+			for k, l := range ls {
+				if m := count(l); m > 0 {
+					found = append(found, Found{id, i, c.base + k, m})
+					if n += m; n >= maxFound {
+						return found
+					}
+				}
+			}
+		}
+	}
+	return found
 }

@@ -1,12 +1,19 @@
 /**
- * The find bar (Ctrl-F): finds text in the output, keeps its matches up to
- * date as output arrives, and past the last match, searches on through
- * paged output that hasn't been read yet, as less's "/" would. Opened on a
- * selected command, it finds only in that command, until widened.
+ * The find bar (Ctrl-F): finds text in commands and their output, keeps its
+ * matches up to date as output arrives, and past the last match, searches
+ * on through paged output that hasn't been read yet, as less's "/" would.
+ * Opened on a selected command, it finds only in that command, until
+ * widened.
+ *
+ * The server finds in output (most of which isn't loaded: see output.js),
+ * saying which lines match how many times; a match is the kth in its line.
+ * Those in lines that are loaded are highlighted.
  *
  * @typedef {import("./console.js").ConsoleElement} Host
  * @typedef {import("./console.js").Command} Command
- * @typedef {import("./find.js").Match} Match
+ * @typedef {{command: Command, cell: number, line: number, k: number}} Match
+ *     the kth in a line of a cell of a command's output, or with cell -1,
+ *     in its input
  */
 import {html, nothing} from "lit";
 import {findIn, MAX_MATCHES} from "./find.js";
@@ -14,27 +21,22 @@ import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {paging} from "./session.js";
 
-/** What find skips: the prompt, controls, and notes that aren't output. */
-const SKIP = ".cell.current, .cell.info, .markers, .gutter, .measure, .expand, .omitted, [hidden]";
+/** What find skips in a line: the prompt it follows, which is another's. */
+const SKIP = ".lead";
 
 /**
- * Where a match is on screen. Inside a block content-visibility skips, the
- * block's place stands in.
- * @param {Match} m
+ * A StaticRange's place on screen.
+ * @param {StaticRange} r
  */
-function matchRect(m) {
+function rangeRect(r) {
     try {
         const range = document.createRange();
-        range.setStart(m.range.startContainer, m.range.startOffset);
-        range.setEnd(m.range.endContainer, m.range.endOffset);
-        const r = range.getBoundingClientRect();
-        if (r.height) return r;
+        range.setStart(r.startContainer, r.startOffset);
+        range.setEnd(r.endContainer, r.endOffset);
+        return range.getBoundingClientRect();
     } catch {
-        // The output changed under it.
+        return null; // the output changed under it
     }
-    // In collapsed output, the chip stands for it.
-    const el = m.range.startContainer.parentElement;
-    return (el?.closest(".cell.collapsed") ?? el?.closest(".block") ?? el ?? document.body).getBoundingClientRect();
 }
 
 export class Finder {
@@ -51,7 +53,7 @@ export class Finder {
          * the selection, from it
          */
         this.from = null;
-        /** @type {Match[]} */
+        /** @type {Match[]} in order */
         this.matches = [];
         this.current = -1;
         /** Counts changes to the output, so matches know when they're stale. */
@@ -67,6 +69,8 @@ export class Finder {
         this.wrapped = false;
         /** Until matches are found again. */
         this.timer = 0;
+        /** Counts finds, so only the last one's answer counts. */
+        this.finds = 0;
         host.addController(this);
     }
 
@@ -153,11 +157,6 @@ export class Finder {
         /** @type {HTMLInputElement | null} */ (this.host.querySelector(".find input"))?.focus();
     }
 
-    /** Where to find: the scope's command, or all of it. */
-    get root() {
-        return this.scope ? this.host.commandEl(this.scope) : this.host.scroller.cells;
-    }
-
     /**
      * F3 and Shift-F3 from anywhere: the next or previous match, or with
      * nothing to find, the find bar.
@@ -169,29 +168,96 @@ export class Finder {
     }
 
     /**
+     * Where a command's input is, to find in.
+     * @param {Command} c
+     */
+    inputEl(c) {
+        return this.host.commandEl(c)?.querySelector(".cell.input .cm-content") ?? null;
+    }
+
+    /**
+     * Whether a comes before b.
+     * @param {Match} a
+     * @param {Match} b
+     */
+    before(a, b) {
+        const commands = this.host.session.commands;
+        const ca = commands.indexOf(a.command), cb = commands.indexOf(b.command);
+        return ca !== cb ? ca < cb : a.cell !== b.cell ? a.cell < b.cell : a.line !== b.line ? a.line < b.line : a.k < b.k;
+    }
+
+    /**
      * Finds the query again. With jump, the current match becomes the first
      * one from the top of the view down, and is scrolled to; otherwise it
      * stays the same match as before, as output changes around it.
      * @param {boolean} jump
      */
-    refresh(jump) {
-        const cells = this.host.scroller.cells;
-        const root = this.root;
-        if (!cells || !root) return;
-        const before = this.matches[this.current]?.offset ?? -1;
-        this.matches = this.query ? findIn(root, this.query, SKIP) : [];
-        this.version = this.outputVersion;
+    async refresh(jump) {
+        const version = this.outputVersion;
+        const query = this.query;
+        const find = ++this.finds;
+        const found = query ? await this.host.session.findInOutput(query) : [];
+        if (find !== this.finds || !this.open) return;
+        const before = this.matches[this.current];
+        /** @type {Match[]} */
+        const matches = [];
+        for (const command of this.scope ? [this.scope] : this.host.session.commands) {
+            const input = command.isCommand ? this.inputEl(command) : null;
+            const inInput = input ? findIn(input, query, SKIP).length : 0;
+            for (let k = 0; k < inInput; k++) matches.push({command, cell: -1, line: 0, k});
+            for (const f of found) {
+                // The shell's output, id 0, is in blocks between commands.
+                if (f.id !== command.id || command.id === 0 && !command.output.has(f.cell)) continue;
+                for (let k = 0; k < f.count; k++) matches.push({command, cell: f.cell, line: f.line, k});
+            }
+        }
+        this.matches = matches.slice(0, MAX_MATCHES);
+        this.version = version;
         this.wrapped = false;
         if (jump) {
-            const top = cells.getBoundingClientRect().top;
-            const i = this.matches.findIndex((m) => matchRect(m).bottom > top);
+            const top = this.host.scroller.cells?.getBoundingClientRect().top ?? 0;
+            const i = this.matches.findIndex((m) => this.rect(m).bottom > top);
             this.goTo(i >= 0 ? i : this.matches.length - 1);
         } else {
-            const i = this.matches.findIndex((m) => m.offset >= before);
-            this.current = before < 0 ? -1 : i >= 0 ? i : this.matches.length - 1;
+            const i = before ? this.matches.findIndex((m) => !this.before(m, before)) : -1;
+            this.current = !before ? -1 : i >= 0 ? i : this.matches.length - 1;
             this.highlight();
             this.host.requestUpdate();
         }
+    }
+
+    /**
+     * A match's text, if it's loaded.
+     * @param {Match} m
+     * @returns {StaticRange | null}
+     */
+    range(m) {
+        if (m.cell < 0) {
+            const input = this.inputEl(m.command);
+            return input ? findIn(input, this.query, SKIP)[m.k]?.range ?? null : null;
+        }
+        const at = m.command.output.locate(m.cell, m.line);
+        return at?.loaded ? findIn(at.el, this.query, SKIP)[m.k]?.range ?? null : null;
+    }
+
+    /**
+     * What a match is in, on screen: the folded output's chip, if it's
+     * folded, else its line, or what stands in for it.
+     * @param {Match} m
+     */
+    place(m) {
+        const el = m.cell < 0 ? this.inputEl(m.command) : m.command.output.locate(m.cell, m.line)?.el;
+        return el?.closest(".cell.collapsed") ?? el ?? null;
+    }
+
+    /**
+     * Where a match is on screen, or what it's in.
+     * @param {Match} m
+     */
+    rect(m) {
+        const r = this.range(m);
+        const rect = r && rangeRect(r);
+        return rect?.height ? rect : (this.place(m) ?? document.body).getBoundingClientRect();
     }
 
     /**
@@ -200,10 +266,10 @@ export class Finder {
      * find wraps around.
      * @param {number} by 1 or -1
      */
-    step(by) {
+    async step(by) {
         this.cancel();
         if (!this.query || this.waiting !== null) return;
-        if (this.version !== this.outputVersion) this.refresh(false);
+        if (this.version !== this.outputVersion) await this.refresh(false);
         const n = this.matches.length;
         this.wrapped = false;
         if (by > 0 && this.current >= n - 1) {
@@ -228,7 +294,7 @@ export class Finder {
      * @param {Command} c
      * @param {boolean} found
      */
-    answered(c, found) {
+    async answered(c, found) {
         if (this.waiting !== c) return;
         this.waiting = null;
         if (!found) {
@@ -239,41 +305,63 @@ export class Finder {
         // What it read on the way is in; the match is the first after the
         // last one known.
         c.output.flush();
-        const last = this.matches.at(-1)?.offset ?? -1;
-        this.refresh(false);
-        const i = this.matches.findIndex((m) => m.offset > last);
+        const last = this.matches.at(-1);
+        await this.refresh(false);
+        const i = last ? this.matches.findIndex((m) => this.before(last, m)) : 0;
         this.goTo(i >= 0 ? i : this.matches.length - 1);
     }
 
-    /** @param {number} i */
-    goTo(i) {
+    /**
+     * Makes match i the current one, and shows it: unfolded, its lines
+     * loaded, a third of the way down the view.
+     * @param {number} i
+     */
+    async goTo(i) {
         this.current = i;
         this.highlight();
         this.host.requestUpdate();
         const m = this.matches[i];
         const cells = this.host.scroller.cells;
         if (!m || !cells) return;
-        // A block skipped by content-visibility has no layout inside until
-        // it's on screen: bring it there, then place the match itself.
-        const el = m.range.startContainer.parentElement;
-        // Collapsed output still has its matches: landing on one unfolds it.
-        el?.closest(".cell.collapsed")?.querySelector(":scope > .expand")?.dispatchEvent(new MouseEvent("click"));
-        (el?.closest(".block") ?? el)?.scrollIntoView({block: "center"});
-        requestAnimationFrame(() => {
-            const r = matchRect(m);
-            if (r.height) cells.scrollTop += r.top - cells.getBoundingClientRect().top - cells.clientHeight / 3;
-        });
+        // The view goes to it, not on with the output.
+        this.host.scroller.release();
+        // Folded output still has its matches: landing on one unfolds it.
+        this.place(m)?.closest(".cell.collapsed")?.querySelector(":scope > .expand")?.dispatchEvent(new MouseEvent("click"));
+        this.place(m)?.scrollIntoView({block: "center"});
+        // Its lines load, scrolled to.
+        let r = this.range(m);
+        for (let frames = 0; !r && frames < 60; frames++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            r = this.range(m);
+        }
+        if (this.matches[this.current] !== m) return;
+        this.highlight();
+        const rect = r && rangeRect(r);
+        if (rect?.height) cells.scrollTop += rect.top - cells.getBoundingClientRect().top - cells.clientHeight / 3;
     }
 
-    /** Highlights the matches, if the browser can (the CSS Custom Highlight API). */
+    /**
+     * Highlights the matches that are loaded, if the browser can (the CSS
+     * Custom Highlight API).
+     */
     highlight() {
         if (!("highlights" in CSS)) return;
         CSS.highlights.delete("find");
         CSS.highlights.delete("find-current");
         if (!this.open || !this.matches.length) return;
-        CSS.highlights.set("find", new Highlight(...this.matches.map((m) => m.range)));
+        /** @type {StaticRange[]} */
+        const ranges = [];
+        // Each line with matches in it, found in once: at its first.
+        for (const m of this.matches) {
+            if (m.k > 0) continue;
+            const at = m.cell < 0 ? {el: this.inputEl(m.command), loaded: true} : m.command.output.locate(m.cell, m.line);
+            if (!at?.loaded || !at.el) continue;
+            ranges.push(...findIn(at.el, this.query, SKIP).map((f) => f.range));
+        }
+        if (ranges.length) CSS.highlights.set("find", new Highlight(...ranges));
         const current = this.matches[this.current];
-        if (current) CSS.highlights.set("find-current", new Highlight(current.range));
+        const r = current && this.range(current);
+        if (r) CSS.highlights.set("find-current", new Highlight(r));
     }
 
     /** @param {Event} e */
@@ -286,8 +374,8 @@ export class Finder {
     /** @param {KeyboardEvent} e */
     key = (e) => {
         dispatch(e, bindings("find", {
-            next: () => this.step(1),
-            previous: () => this.step(-1),
+            next: () => void this.step(1),
+            previous: () => void this.step(-1),
             // In an empty box, Backspace takes the scope away, as a chip would.
             widen: () => (this.scope && !this.query ? this.widen() : false),
             close: () => this.close(),

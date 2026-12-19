@@ -147,6 +147,7 @@ export class ConsoleElement extends LitElement {
                 this.scroller.follow();
                 this.finder.outputChanged();
             },
+            onLoad: () => this.finder.highlight(),
         });
     }
 

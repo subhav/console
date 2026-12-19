@@ -168,3 +168,19 @@ func TestEvict(t *testing.T) {
 		t.Errorf("size %d", s.size)
 	}
 }
+
+func TestFind(t *testing.T) {
+	s, _ := testSession(2)
+	s.events(out("stdout", "Go go\nno\nGOGO\nlive go"))
+	got := fmt.Sprint(s.find("go"))
+	if want := "[{1 0 0 2} {1 0 2 2} {1 0 3 1}]"; got != want {
+		t.Errorf("go: %s, want %s", got, want)
+	}
+	got = fmt.Sprint(s.find("Go"))
+	if want := "[{1 0 0 1}]"; got != want {
+		t.Errorf("Go: %s, want %s", got, want)
+	}
+	if got := s.find(""); got != nil {
+		t.Errorf("nothing: %v", got)
+	}
+}

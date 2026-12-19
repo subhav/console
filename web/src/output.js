@@ -353,13 +353,15 @@ export class OutputView {
     /**
      * @param {object} opts
      * @param {boolean} [opts.isShell] output of the shell, between commands
-     * @param {() => void} [opts.onRender] called after the DOM changes
+     * @param {() => void} [opts.onRender] called after the output changes
+     * @param {() => void} [opts.onLoad] called after lines load, as they're scrolled to
      * @param {() => void} [opts.onFold] called when the user folds or unfolds a cell
      * @param {string} [opts.dir] the directory it ran in, for relative paths in it
      * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} [opts.range]
      *     a cell's final lines, from the server; or why not
      */
-    constructor({isShell = false, onRender = () => {}, onFold = () => {}, dir = "", range = async () => "No lines are kept."} = {}) {
+    constructor({isShell = false, onRender = () => {}, onLoad = () => {}, onFold = () => {}, dir = "", range = async () => "No lines are kept."} = {}) {
+        this.onLoad = onLoad;
         this.isShell = isShell;
         this.context = {dir};
         this.onRender = onRender;
@@ -425,7 +427,7 @@ export class OutputView {
                 block.textContent = got;
             } else {
                 cell.fill(b, got);
-                this.onRender();
+                this.onLoad();
             }
             this.load();
             return;
@@ -459,6 +461,29 @@ export class OutputView {
             text += lines.map((l) => `${l}\n`).join("");
         }
         return {text, why};
+    }
+
+    /**
+     * Where a line is: its element, if it's loaded; else what stands in for
+     * it, its block or its cell.
+     * @param {number} n the cell's number
+     * @param {number} line a final line's number, or after them, a live line's
+     * @returns {{el: Element, loaded: boolean} | null} null if there's no such cell
+     */
+    locate(n, line) {
+        const cell = this.cells.find((c) => c.n === n);
+        if (!cell) return null;
+        const el = line < cell.total ? cell.line(line) : cell.live.children[line - cell.total] ?? null;
+        if (el) return {el, loaded: true};
+        return {el: cell.blocks[Math.floor(line / BLOCK_LINES)] ?? cell.el, loaded: false};
+    }
+
+    /**
+     * Whether it has cell n.
+     * @param {number} n
+     */
+    has(n) {
+        return this.cells.some((c) => c.n === n);
     }
 
     /** Cells that show something, which can be folded. */
