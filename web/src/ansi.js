@@ -19,8 +19,8 @@
  */
 
 /**
- * @typedef {object} Style
- * @property {string} [fg]
+ * @typedef {object} Style as the server sends it, too
+ * @property {string} [fg] a color: of the 256, by number ("1"), or "#rrggbb"
  * @property {string} [bg]
  * @property {boolean} [bold]
  * @property {boolean} [dim]
@@ -38,20 +38,25 @@
 /** @type {Style} */
 const PLAIN = Object.freeze({});
 
-/** The 16 standard colors, as CSS variables so themes can override them. */
-const BASIC = Array.from({length: 16}, (_, i) => `var(--ansi-${i})`);
-
-/** @param {number} n 0-255 */
-function color256(n) {
-    if (n < 16) return BASIC[n];
+/**
+ * A color as CSS: the 16 standard ones as CSS variables, so themes can
+ * override them.
+ * @param {string} c a Style's
+ */
+function cssColor(c) {
+    if (c.startsWith("#")) return c;
+    const n = Number(c);
+    if (n < 16) return `var(--ansi-${n})`;
     if (n < 232) {
-        const c = n - 16;
         const level = (/** @type {number} */ v) => (v === 0 ? 0 : 55 + v * 40);
-        return `rgb(${level(Math.floor(c / 36))}, ${level(Math.floor(c / 6) % 6)}, ${level(c % 6)})`;
+        return `rgb(${level(Math.floor((n - 16) / 36))}, ${level(Math.floor((n - 16) / 6) % 6)}, ${level((n - 16) % 6)})`;
     }
     const g = 8 + (n - 232) * 10;
     return `rgb(${g}, ${g}, ${g})`;
 }
+
+/** @param {number} v 0-255 */
+const hex = (v) => Math.min(255, Math.max(0, v)).toString(16).padStart(2, "0");
 
 /**
  * Applies SGR parameters to a style.
@@ -77,20 +82,19 @@ function applySGR(style, params) {
         else if (p === 24) delete s.underline;
         else if (p === 27) delete s.inverse;
         else if (p === 29) delete s.strike;
-        else if (p >= 30 && p <= 37) s.fg = BASIC[p - 30];
-        else if (p >= 90 && p <= 97) s.fg = BASIC[p - 90 + 8];
+        else if (p >= 30 && p <= 37) s.fg = String(p - 30);
+        else if (p >= 90 && p <= 97) s.fg = String(p - 90 + 8);
         else if (p === 39) delete s.fg;
-        else if (p >= 40 && p <= 47) s.bg = BASIC[p - 40];
-        else if (p >= 100 && p <= 107) s.bg = BASIC[p - 100 + 8];
+        else if (p >= 40 && p <= 47) s.bg = String(p - 40);
+        else if (p >= 100 && p <= 107) s.bg = String(p - 100 + 8);
         else if (p === 49) delete s.bg;
         else if (p === 38 || p === 48) {
             let color;
             if (params[i + 1] === 5) {
-                color = color256(params[i + 2] ?? 0);
+                color = String(Math.min(255, params[i + 2] ?? 0));
                 i += 2;
             } else if (params[i + 1] === 2) {
-                const [r, g, b] = params.slice(i + 2, i + 5).map((v) => v ?? 0);
-                color = `rgb(${r}, ${g}, ${b})`;
+                color = `#${hex(params[i + 2] ?? 0)}${hex(params[i + 3] ?? 0)}${hex(params[i + 4] ?? 0)}`;
                 i += 4;
             }
             if (color) s[p === 38 ? "fg" : "bg"] = color;
@@ -413,8 +417,8 @@ export function linkTarget(uri) {
  */
 export function styleToCSS(s) {
     if (s === PLAIN) return "";
-    let fg = s.fg;
-    let bg = s.bg;
+    let fg = s.fg && cssColor(s.fg);
+    let bg = s.bg && cssColor(s.bg);
     if (s.inverse) [fg, bg] = [bg ?? "var(--bg)", fg ?? "var(--fg)"];
     const css = [];
     if (fg) css.push(`color:${fg}`);
