@@ -284,6 +284,15 @@ class Cell {
     }
 
     /**
+     * Whether block b has lines to load: some kept, not loaded, that can be.
+     * @param {number} b
+     */
+    loadable(b) {
+        const block = this.blocks[b];
+        return !block.dataset.loaded && !this.lost && this.start(b) < Math.min(this.total, (b + 1) * BLOCK_LINES);
+    }
+
+    /**
      * The server no longer keeps its first lines, up to line from: they go,
      * for a line saying so.
      * @param {number} from
@@ -310,11 +319,10 @@ class Cell {
         this.note();
     }
 
-    /** Says, in a line first, which of its lines aren't shown. */
+    /** Says, in a line first, why lines aren't shown. */
     note() {
         const n = this.dropped;
-        const dropped = n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "";
-        this.droppedEl.textContent = this.lost ? `${dropped ? `${dropped} ` : ""}Lines not shown can't be: ${this.lost}` : dropped;
+        this.droppedEl.textContent = this.lost || (n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "");
         this.droppedEl.hidden = !this.droppedEl.textContent;
     }
 
@@ -544,7 +552,8 @@ export class OutputView {
         let next = null;
         let distance = Infinity;
         for (const block of this.near) {
-            if (block.dataset.loaded || this.blockOf.get(block)?.[0].lost) continue;
+            const at = this.blockOf.get(block);
+            if (!at || !at[0].loadable(at[1])) continue;
             const box = block.getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
             if (d < distance) [next, distance] = [block, d];

@@ -77,6 +77,16 @@ test("commands", {skip}, async (t) => {
         await cell.locator(".line.dropped").scrollIntoViewIfNeeded();
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
         assert.equal(await cell.locator(".block .line").first().innerText(), "451");
+        // All of a short one gone, there's nothing to load: it says only that.
+        await c.run("seq 6");
+        const short = c.page.locator(".command").last().locator(".cell.stdout");
+        await c.eval((el) => {
+            const command = el.session.commands.at(-1);
+            command.output.range = async () => "These lines are no longer kept.";
+            command.output.apply({type: "dropped", id: command.id, cell: 0, from: 6});
+        });
+        await c.page.waitForTimeout(100);
+        assert.equal(await short.locator(".line.dropped").innerText(), "6 lines are no longer kept.");
 
         // Those it can't load go too, for the line, which says why.
         await c.run("seq 1000");
@@ -84,7 +94,7 @@ test("commands", {skip}, async (t) => {
         await c.eval((el) => (el.session.commands.at(-1).output.range = async () => "The connection was lost."));
         await next.evaluate((el) => el.scrollIntoView());
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .line.dropped:not([hidden])"));
-        assert.equal(await next.locator(".line.dropped").innerText(), "Lines not shown can't be: The connection was lost.");
+        assert.equal(await next.locator(".line.dropped").innerText(), "The connection was lost.");
         const missing = await next.locator(".block:not([data-loaded])").evaluateAll((els) => els.map((e) => e.offsetHeight));
         assert.ok(missing.length && missing.every((h) => h === 0), `${missing}`);
         assert.deepEqual(c.errors, []);
