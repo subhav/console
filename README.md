@@ -62,7 +62,8 @@ host's `PATH`, or `-ssh_console` names one. The host needs only sshd.
 
 The window can't ask for ssh's password, so use a key (with `ssh-agent`, or
 one without a passphrase), and connect once from a terminal first to accept
-the host's key. If it fails to start, the window says why.
+the host's key. The window opens at once and says it's connecting; if it
+can't, it says why, and tries again.
 
 ### On Windows
 

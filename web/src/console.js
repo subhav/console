@@ -17,6 +17,7 @@ import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
+import {sessionsAt} from "./connection.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -81,6 +82,8 @@ export class ConsoleElement extends LitElement {
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
+        /** Whether the console has been drawn: see starting. */
+        this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
         /** The mode at the last update, to tell when it changes. */
@@ -128,10 +131,6 @@ export class ConsoleElement extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener("keydown", this.globalKey, true);
         window.removeEventListener("keydown", this.browserKey);
-    }
-
-    firstUpdated() {
-        this.prompt.focus();
     }
 
     /**
@@ -408,6 +407,11 @@ export class ConsoleElement extends LitElement {
 
     updated() {
         const session = this.session;
+        // The prompt takes the focus once it's drawn.
+        if (!this.drawn && !this.starting) {
+            this.drawn = true;
+            this.prompt.focus();
+        }
         // Tick the running command's duration.
         if (session.running && !this.ticker) {
             this.ticker = setInterval(() => this.requestUpdate(), 1000);
@@ -463,20 +467,41 @@ export class ConsoleElement extends LitElement {
         }
     }
 
+    /**
+     * Whether the first shell hasn't started yet: the window opens as the
+     * app connects (to a host over ssh, say), and the console is drawn once
+     * there's a shell.
+     */
+    get starting() {
+        const session = this.session;
+        return !session.shellName && !session.lost && session.closed === null && session.commands.length === 0;
+    }
+
     render() {
         const session = this.session;
         return html`
             ${this.finder.render()}
             <div class="cells" @click=${this.clickCells} @auxclick=${this.clickLink}>
-                <div class="commands" role="tree" aria-label="Commands"
-                    @keydown=${(/** @type {KeyboardEvent} */ e) => this.selection.key(e)}
-                    @focusout=${(/** @type {FocusEvent} */ e) => this.selection.blur(e)}>
-                    ${session.commands.map((c) => this.renderCommand(c))}
-                </div>
-                ${this.renderPrompt()}
-                <div class="spacer" aria-hidden="true"></div>
+                ${this.starting ? this.renderStarting() : html`
+                    <div class="commands" role="tree" aria-label="Commands"
+                        @keydown=${(/** @type {KeyboardEvent} */ e) => this.selection.key(e)}
+                        @focusout=${(/** @type {FocusEvent} */ e) => this.selection.blur(e)}>
+                        ${session.commands.map((c) => this.renderCommand(c))}
+                    </div>
+                    ${this.renderPrompt()}
+                    <div class="spacer" aria-hidden="true"></div>`}
                 <span class="measure" aria-hidden="true">0000000000</span>
             </div>`;
+    }
+
+    /** What's there till the first shell starts: where it's connecting, or why it can't. */
+    renderStarting() {
+        const to = sessionsAt();
+        const problem = this.session.problem;
+        return html`<div class="starting" role="status">
+            <div>${to ? `Connecting to ${to}…` : "Starting…"}</div>
+            ${problem ? html`<div class="problem">${problem}</div><div>Trying again…</div>` : nothing}
+        </div>`;
     }
 
     /** @param {Command} c */

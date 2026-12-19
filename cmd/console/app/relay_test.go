@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -41,5 +42,36 @@ func TestStart(t *testing.T) {
 		} else if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
+	}
+}
+
+// The first connection takes the session started ahead, once it has,
+// rather than starting another; and preparing is tried again until it
+// works, and then not again.
+func TestPrepare(t *testing.T) {
+	prepared := 0
+	fail := true
+	r := &Relay{Prepare: func() (func() *exec.Cmd, string, error) {
+		prepared++
+		if fail {
+			return nil, "", errors.New("ssh host: exit status 255")
+		}
+		return func() *exec.Cmd { return exec.Command("sh", "-c", `echo '{"type":"hello","version":1}'; cat`) }, "", nil
+	}}
+	r.Start()
+	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "255") {
+		t.Fatalf("took %v, want the error", err)
+	}
+	fail = false
+	for range 2 {
+		s, err := r.take()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.in.Close()
+		s.cmd.Wait()
+	}
+	if prepared != 2 {
+		t.Errorf("prepared %d times, want 2", prepared)
 	}
 }

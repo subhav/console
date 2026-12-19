@@ -11,23 +11,33 @@
  * the token out of the address bar into sessionStorage so it isn't left in
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
- * @returns {{token: string, server: URL}}
+ * And #to= names where the app runs sessions, if not on its own machine: a
+ * host, or WSL.
+ * @returns {{token: string, server: URL, to: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         sessionStorage.setItem("token", token);
-        const server = params.get("server");
-        if (server) sessionStorage.setItem("server", server);
-        else sessionStorage.removeItem("server");
+        for (const name of ["server", "to"]) {
+            const value = params.get(name);
+            if (value) sessionStorage.setItem(name, value);
+            else sessionStorage.removeItem(name);
+        }
         history.replaceState(null, "", location.pathname + location.search);
     }
     const server = sessionStorage.getItem("server");
     return {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
+        to: sessionStorage.getItem("to") ?? "",
     };
+}
+
+/** Where the app runs sessions, if not on its own machine: a host, or WSL. */
+export function sessionsAt() {
+    return launch().to;
 }
 
 /**

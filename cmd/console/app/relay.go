@@ -32,25 +32,43 @@ type Relay struct {
 	Command func() *exec.Cmd
 	// Advice is what to do if the console it runs is too old.
 	Advice string
+	// Prepare, if Command isn't set, finds Command and Advice, before the
+	// first session, and again until it works. Over ssh it asks the host
+	// what it is, and may copy the console there, which can take a while:
+	// so it's done with the window open, which says it's connecting.
+	Prepare func() (command func() *exec.Cmd, advice string, err error)
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token
 	// is what admits a page.
 	Origins []string
 
-	mu   sync.Mutex
-	next *session // started ahead, for the next connection
+	preparing sync.Mutex // held while preparing, and to read Command and Advice
+	mu        sync.Mutex
+	next      *ahead // started ahead, for the next connection
+}
+
+// A session starting ahead of a connection, or that couldn't.
+type ahead struct {
+	done chan struct{}
+	s    *session
+	err  error
 }
 
 // Start starts a session ahead, for the next connection: so that its shell
-// starts as the page loads, and if it can't, says why before there's a page.
-func (r *Relay) Start() error {
-	s, err := r.start()
-	if err == nil {
-		r.mu.Lock()
-		r.next = s
-		r.mu.Unlock()
-	}
-	return err
+// starts as the window opens and the page loads. If it can't, the page is
+// told why.
+func (r *Relay) Start() {
+	a := &ahead{done: make(chan struct{})}
+	r.mu.Lock()
+	r.next = a
+	r.mu.Unlock()
+	go func() {
+		defer close(a.done)
+		a.s, a.err = r.start()
+		if a.err != nil {
+			log.Print(a.err)
+		}
+	}()
 }
 
 // ServeHTTP relays a session to a page's WebSocket, both ways, for as long
@@ -112,17 +130,33 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	s.in.Close() // and the session exits
 }
 
-// take is a session for a new connection: the one started ahead, or else
-// a new one.
+// take is a session for a new connection: the one started ahead, once it
+// has, or else a new one.
 func (r *Relay) take() (*session, error) {
 	r.mu.Lock()
-	s := r.next
+	a := r.next
 	r.next = nil
 	r.mu.Unlock()
-	if s != nil {
-		return s, nil
+	if a == nil {
+		return r.start()
 	}
-	return r.start()
+	<-a.done
+	return a.s, a.err
+}
+
+// command is the command that runs a session, and what to do if the
+// console it runs is too old: prepared, the first time it works.
+func (r *Relay) command() (func() *exec.Cmd, string, error) {
+	r.preparing.Lock()
+	defer r.preparing.Unlock()
+	if r.Command == nil {
+		command, advice, err := r.Prepare()
+		if err != nil {
+			return nil, "", err
+		}
+		r.Command, r.Advice = command, advice
+	}
+	return r.Command, r.Advice, nil
 }
 
 // A session is a child, console server, that runs a shell for one page.
@@ -136,7 +170,11 @@ type session struct {
 // start starts a session, and reads its first message: or, if it ends
 // before it says anything, what went wrong.
 func (r *Relay) start() (*session, error) {
-	cmd := r.Command()
+	command, advice, err := r.command()
+	if err != nil {
+		return nil, err
+	}
+	cmd := command()
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.
@@ -153,8 +191,8 @@ func (r *Relay) start() (*session, error) {
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		if r.Advice != "" && strings.Contains(said.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console server). %s", r.Advice)
+		if advice != "" && strings.Contains(said.String(), "unknown command") {
+			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console server). %s", advice)
 		}
 		if err != io.EOF {
 			return nil, err

@@ -17,8 +17,9 @@ test("a client served elsewhere", {skip}, async (t) => {
     });
 
     await t.test("isn't let in from another origin", async () => {
-        const c = await open(url, {origin: "http://elsewhere.localhost"});
+        const c = await open(url, {origin: "http://elsewhere.localhost", started: false});
         await c.page.waitForTimeout(1500);
         assert.equal(await c.eval((el) => el.session.connected), false);
+        assert.equal(await c.page.locator(".starting").count(), 1, "no console");
     });
 });

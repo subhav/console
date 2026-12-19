@@ -319,3 +319,12 @@ rag-console .cells { position: relative; }
 .output.full-screen > :not(.screen) { display: none; }
 .output > .screen { padding-left: 22px; }
 .command:has(> .output > .screen):hover { background: var(--bg); }
+
+/* Till the first shell starts (console.js). Shown only if it takes a
+   moment, so a local shell, which starts at once, doesn't flash it. */
+.starting {
+  padding: 24px 32px; font: 13px/1.45 var(--ui); color: var(--muted);
+  animation: starting-in 0.2s ease-in 0.4s both;
+  & .problem { margin: 8px 0; color: var(--err-fg); font-family: var(--mono); white-space: pre-wrap; }
+}
+@keyframes starting-in { from { opacity: 0; } }

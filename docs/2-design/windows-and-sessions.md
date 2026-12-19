@@ -108,9 +108,8 @@ Later, maybe
 - One app for many windows: a second `console` asks the running one to
   open another window. Over ssh, connections to a host could share one
   (`ControlMaster`).
-- The window first: with the page in `console.exe`, the window can open
-  before the session starts and show connecting, errors (in place of the
-  separate error page), and ssh's password prompt.
+- ssh's password and host key prompts, in the window: it already opens
+  before the session starts, says it's connecting, and why it can't.
 - WebView2's message channel in place of the app's loopback port: no
   port, token, origin rule or Local Network Access exception. But the
   client needs a second kind of connection, and each output chunk crosses

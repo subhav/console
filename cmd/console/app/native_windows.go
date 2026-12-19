@@ -23,16 +23,17 @@ const pageOrigin = "http://" + nativeOrigin
 // nativeWindow shows the console in a window of the app's own, a
 // WebView2: one with no browser around it, so its keys are all the
 // console's. Its page is the client (client: the one built into this
-// program), which connects to the app at server (host:port) with
-// token. It returns once the window has closed. It keeps the window's place
+// program), which connects to the app at server (host:port) with what
+// launch says (its token). It returns once the window has closed. It keeps the window's place
 // itself, not through the page as a browser's window does. False: there's
 // no WebView2 here, so no window was opened.
-func nativeWindow(client fs.FS, server, token, windowFile string) bool {
+func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string) bool {
 	if !hasWebView2() {
 		log.Print("no WebView2 runtime: opening a browser window")
 		return false
 	}
-	page := "/#" + url.Values{"server": {server}, "token": {token}}.Encode()
+	launch.Set("server", server)
+	page := "/#" + launch.Encode()
 
 	// Windows' windows belong to the thread that made them.
 	runtime.LockOSThread()

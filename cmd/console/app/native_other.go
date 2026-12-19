@@ -2,8 +2,13 @@
 
 package app
 
-import "io/fs"
+import (
+	"io/fs"
+	"net/url"
+)
 
 // nativeWindow opens no window of the app's own here: the console's
 // window is a browser's (see openWindow).
-func nativeWindow(client fs.FS, server, token, windowFile string) bool { return false }
+func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string) bool {
+	return false
+}

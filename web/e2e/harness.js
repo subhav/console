@@ -81,11 +81,12 @@ after(() => browser?.close());
 /**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
- * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string}} [opts]
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, started?: boolean}} [opts]
  *     origin: serve the client from there, as console.exe's window does
- *     (from http://wails.localhost), not from the server
+ *     (from http://wails.localhost), not from the server; started: wait
+ *     for the shell to start, as it does unless false
  */
-export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin} = {}) {
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, started = true} = {}) {
     if (!playwright) throw new Error(String(skip));
     if (!browser) {
         // As console.exe's window does, whose page, from its own origin,
@@ -107,7 +108,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(url);
-    await page.waitForSelector(".current .cm-content");
+    if (started) await page.waitForSelector(".current .cm-content");
     return new Console(page, errors);
 }
 

@@ -17,6 +17,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -59,16 +60,13 @@ func Run(c Config) int {
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
-	command, advice, err := sessionCommand(c)
-	if err != nil {
-		return failed(err)
+	sessions := &Relay{
+		Prepare: func() (func() *exec.Cmd, string, error) { return sessionCommand(c) },
+		Origins: []string{nativeOrigin},
 	}
-	sessions := &Relay{Command: command, Advice: advice, Origins: []string{nativeOrigin}}
-	// The first session starts now, while the page loads; and if it can't,
-	// it says why before there's a page.
-	if err := sessions.Start(); err != nil {
-		return failed(err)
-	}
+	// The first session starts now, while the window opens, which says
+	// it's connecting, and why not, if it can't.
+	sessions.Start()
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
@@ -93,27 +91,45 @@ func Run(c Config) int {
 		log.Printf("%v: exiting", <-sig)
 		os.Exit(0) // and sessions, their stdin closed, exit too
 	}()
-	url := fmt.Sprintf("http://%s/#token=%s", ln.Addr(), token)
+	launch := url.Values{"token": {token}}
+	if to := target(c); to != "" {
+		launch.Set("to", to) // what the page says it's connecting to
+	}
+	link := fmt.Sprintf("http://%s/#%s", ln.Addr(), launch.Encode())
 
 	if c.Serve || !hasDisplay() {
-		log.Printf("Open %s", url)
+		log.Printf("Open %s", link)
 		log.Print(http.Serve(ln, mux))
 		return 1
 	}
 	go http.Serve(ln, mux)
-	if nativeWindow(c.Client, ln.Addr().String(), token, c.WindowFile) {
+	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile) {
 		log.Print("the window has closed")
 		return 0
 	}
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := open.watch(windowFirst, windowAfter, windowLost)
-	url += "&app"
-	log.Printf("Open %s", url)
-	openWindow(url)
+	link += "&app"
+	log.Printf("Open %s", link)
+	openWindow(link)
 	<-idle
 	log.Print("no window open: exiting")
 	return 0
+}
+
+// target is where sessions run, as the page names it: a host, WSL, or ""
+// for here.
+func target(c Config) string {
+	switch {
+	case c.SSH != "":
+		return c.SSH
+	case c.Distro != "":
+		return c.Distro + " in WSL"
+	case c.WSL || runtime.GOOS == "windows":
+		return "WSL"
+	}
+	return ""
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on
