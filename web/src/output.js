@@ -18,8 +18,25 @@ import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 13 * 1.45; // px, from app.css
-/** How near the view blocks are loaded. */
-const NEAR = "1500px 0px";
+/** How near the view blocks are loaded, in px. */
+const NEAR = 1500;
+
+/**
+ * Views whose blocks load as they come near the view, checked as it
+ * scrolls. (An IntersectionObserver would cost every frame, for every
+ * block.)
+ * @type {Set<OutputView>}
+ */
+const views = new Set();
+let checking = 0;
+function checkAll() {
+    checking ||= requestAnimationFrame(() => {
+        checking = 0;
+        for (const v of views) v.check();
+    });
+}
+addEventListener("scroll", checkAll, {capture: true, passive: true});
+addEventListener("resize", checkAll);
 
 /**
  * @param {Line} line
@@ -387,22 +404,58 @@ export class OutputView {
         this.cursor = false;
         /** @type {Set<HTMLElement>} blocks near the view */
         this.near = new Set();
+        /** @type {Set<HTMLElement>} blocks holding lines, or that did when last checked */
+        this.held = new Set();
         /** @type {WeakMap<HTMLElement, [Cell, number]>} */
         this.blockOf = new WeakMap();
         this.loading = false;
-        this.observer = new IntersectionObserver((entries) => {
-            for (const e of entries) {
-                const block = /** @type {HTMLElement} */ (e.target);
-                if (e.isIntersecting) {
-                    this.near.add(block);
-                } else {
-                    this.near.delete(block);
-                    const at = this.blockOf.get(block);
-                    at?.[0].unload(at[1]);
+        this.checkFrame = 0;
+        views.add(this);
+    }
+
+    /** Checks which blocks are near the view, soon. */
+    checkSoon() {
+        this.checkFrame ||= requestAnimationFrame(() => {
+            this.checkFrame = 0;
+            this.check();
+        });
+    }
+
+    /**
+     * Finds which blocks are near the view, which load their lines, and
+     * lets those of the others go.
+     */
+    check() {
+        /** @type {Set<HTMLElement>} */
+        const near = new Set();
+        const top = -NEAR, bottom = innerHeight + NEAR;
+        const r = this.el.getBoundingClientRect();
+        if (this.el.isConnected && r.bottom >= top && r.top <= bottom) {
+            for (const cell of this.cells) {
+                const blocks = cell.blocks;
+                if (cell.el.hidden || cell.el.classList.contains("collapsed") || !blocks.length) continue;
+                // The first block that ends below the top, then those that start above the bottom.
+                let lo = 0, hi = blocks.length - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (blocks[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
+                    else hi = mid;
+                }
+                for (let b = lo; b < blocks.length; b++) {
+                    const box = blocks[b].getBoundingClientRect();
+                    if (box.top > bottom) break;
+                    if (box.bottom >= top) near.add(blocks[b]);
                 }
             }
-            this.load();
-        }, {rootMargin: NEAR});
+        }
+        for (const block of this.held) {
+            if (near.has(block) && block.dataset.loaded) continue;
+            const at = this.blockOf.get(block);
+            if (!near.has(block)) at?.[0].unload(at[1]);
+            this.held.delete(block);
+        }
+        this.near = near;
+        this.load();
     }
 
     /** The line in front of the input, while there is one. */
@@ -427,6 +480,7 @@ export class OutputView {
                 block.textContent = got;
             } else {
                 cell.fill(b, got);
+                if (block.dataset.loaded) this.held.add(block);
                 this.onLoad();
             }
             this.load();
@@ -500,6 +554,7 @@ export class OutputView {
     /** @param {boolean} collapsed */
     setCollapsed(collapsed) {
         for (const c of this.foldable) c.setCollapsed(collapsed);
+        this.checkSoon();
     }
 
     /** Collapses all of it, or expands it all if it's all collapsed. */
@@ -554,7 +609,7 @@ export class OutputView {
         if (!cell) return;
         if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
-            this.load();
+            this.checkSoon();
         } else {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
@@ -575,9 +630,12 @@ export class OutputView {
             last.inline = last.showCursor = false;
             this.dirty.add(last);
         }
-        const cell = new Cell(n, stream, this.isShell, () => this.onFold(), this.context, (block, b) => {
+        const cell = new Cell(n, stream, this.isShell, () => {
+            this.onFold();
+            this.checkSoon();
+        }, this.context, (block, b) => {
             this.blockOf.set(block, [cell, b]);
-            this.observer.observe(block);
+            if (block.dataset.loaded) this.held.add(block);
         });
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
