@@ -21,28 +21,29 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
     });
 
-    await t.test("a long output shows its end, and earlier lines as they're scrolled to", async () => {
+    await t.test("a long output shows lines near the view, loading others as they're scrolled to", async () => {
         const seq = (n) => Array.from({length: n}, (_, i) => i + 1).join("\n");
         const cmd = c.page.locator(".command").last();
-        const shown = () => cmd.locator(".cell.stdout > .body").evaluate((el) => el.textContent);
         await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start
-        const note = cmd.locator(".omitted");
-        assert.match(await note.innerText(), /^… [\d,]+ earlier lines$/);
-        assert.ok(!(await shown()).startsWith("x1\n"));
-        // Each time the note's scrolled to, more come before what's shown,
-        // which stays where it was.
-        for (let loads = 0; await note.count(); loads++) {
-            assert.ok(loads < 8, "loads in steps");
-            const first = await cmd.locator(".cell.stdout .block").first().elementHandle();
-            await note.scrollIntoViewIfNeeded();
-            const at = await first.evaluate((el) => el.getBoundingClientRect().top);
-            await c.page.waitForFunction((el) => el.previousElementSibling?.classList.contains("block"), first);
-            const moved = await first.evaluate((el, at) => el.getBoundingClientRect().top - at, at);
-            assert.ok(Math.abs(moved) < 2, `moved ${moved}px`); // as heights are rounded
-        }
-        assert.equal((await shown()).trimEnd(), `x${seq(15000)}`);
-        assert.equal(await cmd.locator(".cell.stdout .block").first().locator("span").first().evaluate((el) => getComputedStyle(el).color),
-            await cmd.locator(".cell.stdout .block").last().locator("span").last().evaluate((el) => getComputedStyle(el).color));
+        const blocks = cmd.locator(".cell.stdout .block");
+        const loaded = cmd.locator(".cell.stdout .block[data-loaded]");
+        assert.equal(await blocks.count(), 75); // of 200 lines
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "15000");
+        assert.ok(await loaded.count() < 20, `${await loaded.count()} loaded`);
+        // Scrolled to, the first lines load, as they were; the last go.
+        await blocks.first().scrollIntoViewIfNeeded();
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block")?.dataset.loaded);
+        assert.equal(await blocks.first().locator(".line").first().innerText(), "x1");
+        assert.equal(await blocks.first().locator(".line").count(), 200);
+        const color = (span) => span.evaluate((el) => getComputedStyle(el).color);
+        const red = await color(blocks.first().locator("span").first());
+        await c.page.waitForFunction(() => !document.querySelector(".command:last-child .block:last-child")?.dataset.loaded);
+        assert.ok(await loaded.count() < 20, `${await loaded.count()} loaded`);
+        // Back at the end, the last are there again, as they were.
+        await blocks.last().scrollIntoViewIfNeeded();
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child")?.dataset.loaded);
+        assert.equal(await blocks.last().locator(".line").last().innerText(), "15000");
+        assert.equal(await color(blocks.last().locator("span").last()), red);
 
         // Copying copies all of it.
         await c.run("seq 12000");
@@ -50,7 +51,6 @@ test("commands", {skip}, async (t) => {
         await c.press("Control+Shift+C");
         await c.page.waitForSelector("rag-status .notice");
         assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${seq(12000)}\n`);
-        assert.equal(await note.count(), 0);
         await c.press("Escape");
         assert.deepEqual(c.errors, []);
     });
@@ -58,7 +58,7 @@ test("commands", {skip}, async (t) => {
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
         const cells = c.page.locator(".command").last().locator(".cell.stdout");
-        assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo\n", "three\n", "four\n"]);
+        assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo", "three", "four"]);
         assert.deepEqual(await cells.evaluateAll((els) => els.map((el) => el.classList.contains("page"))), [false, true, true]);
         if (process.env.SHOTS) {
             await c.run("seq 30 | pr -l 15 -h numbers");

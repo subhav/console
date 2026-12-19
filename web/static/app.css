@@ -281,8 +281,10 @@ rag-status {
 rag-console .cells { position: relative; }
 
 /* Command output (output.js) */
-.cell .block.complete { content-visibility: auto; }
-.cell .omitted { color: var(--muted); font-style: italic; padding: 2px 0; }
+/* A line with nothing in it is still a line high. */
+.cell .line { min-height: 1lh; }
+/* A block whose lines couldn't load says why, in their place. */
+.cell .block[data-failed] { color: var(--muted); font-style: italic; overflow: hidden; }
 
 /* Find (Ctrl-F), over the top right of the output. */
 .find {

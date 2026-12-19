@@ -276,8 +276,8 @@ export class ConsoleElement extends LitElement {
      * @param {Command} c
      */
     async copy(c) {
-        const why = await c.output.showAll();
-        navigator.clipboard.writeText(`$ ${c.input}\n${c.output.text()}`.trimEnd() + "\n").then(
+        const {text, why} = await c.output.allText();
+        navigator.clipboard.writeText(`$ ${c.input}\n${text}`.trimEnd() + "\n").then(
             () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
             () => this.note("Couldn't copy"));
     }

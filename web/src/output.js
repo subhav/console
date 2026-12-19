@@ -4,13 +4,9 @@
  * The server renders output into cells of lines (see
  * cmd/console/session/output.go): final lines, sent once, and the few live
  * lines at the end of the last cell, with the program's cursor, sent as
- * they change. This draws them. Final lines are added to the DOM once, in
- * blocks; live lines are redrawn at most once per animation frame.
- *
- * A long output shows the last LIMIT lines of each cell, after a note saying
- * how many come before. Scrolled to, the note gives way to them, STEP at a
- * time, asked of the server. Blocks use content-visibility so the browser
- * skips layout and paint for those scrolled out of view.
+ * they change. This draws them: final lines in blocks, only those near the
+ * view (asking the server for those it didn't send, or that went), and live
+ * lines at most once per animation frame.
  *
  * @typedef {import("./protocol").Stream} Stream
  * @typedef {import("./protocol").Update} Update
@@ -22,8 +18,8 @@ import {Screen} from "./screen.js";
 
 const BLOCK_LINES = 200;
 const LINE_HEIGHT = 13 * 1.45; // px, from app.css
-const LIMIT = 10000;
-const STEP = 2000;
+/** How near the view blocks are loaded. */
+const NEAR = "1500px 0px";
 
 /**
  * @param {Line} line
@@ -137,7 +133,15 @@ function appendSpan(span, parent) {
     }
 }
 
-/** A cell of output, as the server makes them: a run from one stream, a page, or a terminal's. */
+/**
+ * A cell of output, as the server makes them: a run from one stream, a
+ * page, or a terminal's.
+ *
+ * Its final lines are in blocks of BLOCK_LINES. Only blocks near the view
+ * hold lines; the others stand in for theirs at a height, until scrolled
+ * near (see OutputView.load). A block holds all the lines it can, so far:
+ * lines are added to one only in order.
+ */
 class Cell {
     /**
      * @param {number} n its number in the command's output, or -1 if it's
@@ -146,9 +150,11 @@ class Cell {
      * @param {boolean} isShell output of the shell itself, not a command
      * @param {() => void} onFold called when the user folds or unfolds it
      * @param {import("./recognize.js").Context} context
+     * @param {(block: HTMLElement, b: number) => void} [onBlock] called with each new block
      */
-    constructor(n, stream, isShell, onFold, context) {
+    constructor(n, stream, isShell, onFold, context, onBlock = () => {}) {
         this.n = n;
+        this.onBlock = onBlock;
         this.stream = stream;
         this.context = context;
 
@@ -159,8 +165,6 @@ class Cell {
         gutter.textContent = stream === "stderr" ? "⨯" : stream === "stdin" ? "›" : isShell ? "" : "‹";
         const body = document.createElement("div");
         body.className = "body";
-        /** @type {HTMLElement | null} says how many lines come before those shown, if any */
-        this.note = null;
         this.final = document.createElement("div");
         this.live = document.createElement("div");
         body.append(this.final, this.live);
@@ -185,13 +189,10 @@ class Cell {
             this.el.append(this.expand);
         }
 
-        /** How many final lines to show. */
-        this.limit = LIMIT;
-        /** Final lines shown, and before them, not. */
-        this.lines = 0;
-        this.omitted = 0;
-        /** @type {Line[]} final lines to show */
-        this.pending = [];
+        /** How many final lines it has. */
+        this.total = 0;
+        /** @type {HTMLElement[]} */
+        this.blocks = [];
         /** @type {Line[]} */
         this.liveLines = [];
         /** @type {[number, number] | null} the cursor among the live lines: row, column */
@@ -204,9 +205,6 @@ class Cell {
         this.showCursor = false;
         /** @type {HTMLElement | null} the prompt a stdin cell's input follows */
         this.lead = null;
-        /** @type {HTMLElement | null} block being filled */
-        this.block = null;
-        this.blockLines = 0;
     }
 
     /** Shows it as a terminal's: typing and output together. */
@@ -226,27 +224,102 @@ class Cell {
         this.el.classList.toggle("collapsed", collapsed);
         if (!this.expand) return;
         if (collapsed) {
-            const lines = this.omitted + this.lines + this.pending.length + this.liveLines.length;
+            const lines = this.total + this.liveLines.length;
             this.expand.title = `Show ${lines.toLocaleString()} line${lines === 1 ? "" : "s"}`;
         }
     }
 
     /**
+     * Final line i's element, if it's loaded.
+     * @param {number} i
+     * @returns {Element | null}
+     */
+    line(i) {
+        const block = this.blocks[Math.floor(i / BLOCK_LINES)];
+        return block?.dataset.loaded ? block.children[i % BLOCK_LINES] ?? null : null;
+    }
+
+    /**
      * More final lines, from line from on. Lines the server skipped, as they
-     * came too fast, are as if dropped: shown when scrolled to.
+     * came too fast, load when scrolled to.
      * @param {number} from
      * @param {Line[]} lines
      */
     addLines(from, lines) {
-        const next = this.omitted + this.lines + this.pending.length;
-        if (from > next) {
-            this.final.replaceChildren();
-            this.block = null;
-            this.pending = [];
-            this.omitted = from;
-            this.lines = 0;
+        const end = from + lines.length;
+        if (end <= this.total) return;
+        const first = Math.floor(this.total / BLOCK_LINES);
+        // A block with lines skipped no longer holds all it can.
+        if (from > this.total) this.unload(first);
+        while (this.blocks.length * BLOCK_LINES < end) {
+            const block = document.createElement("div");
+            block.className = "block";
+            if (this.blocks.length * BLOCK_LINES >= from) block.dataset.loaded = "1";
+            this.blocks.push(block);
+            this.final.appendChild(block);
+            this.onBlock(block, this.blocks.length - 1);
         }
-        this.pending.push(...lines.slice(Math.max(0, next - from)));
+        for (let i = Math.max(from, this.total); i < end; i++) {
+            const block = this.blocks[Math.floor(i / BLOCK_LINES)];
+            if (block.dataset.loaded) block.appendChild(this.lineEl(lines[i - from], i));
+        }
+        this.total = end;
+        for (let b = first; b < this.blocks.length; b++) this.place(b);
+    }
+
+    /**
+     * Shows block b's lines, which the server sent.
+     * @param {number} b
+     * @param {Line[]} lines
+     */
+    fill(b, lines) {
+        const block = this.blocks[b];
+        // Lines that came meanwhile make them too few: asked for again.
+        if (!block || block.dataset.loaded || b * BLOCK_LINES + lines.length < Math.min(this.total, (b + 1) * BLOCK_LINES)) return;
+        block.replaceChildren(...lines.map((line, k) => this.lineEl(line, b * BLOCK_LINES + k)));
+        block.style.height = "";
+        block.dataset.loaded = "1";
+    }
+
+    /**
+     * Lets block b go, keeping its place.
+     * @param {number} b
+     */
+    unload(b) {
+        const block = this.blocks[b];
+        if (!block?.dataset.loaded) return;
+        const height = block.getBoundingClientRect().height;
+        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height);
+        block.replaceChildren();
+        delete block.dataset.loaded;
+        this.place(b);
+    }
+
+    /**
+     * Gives block b, not loaded, the height its lines would have: as it had
+     * when full, or as many lines without wrapping.
+     * @param {number} b
+     */
+    place(b) {
+        const block = this.blocks[b];
+        if (block.dataset.loaded) return;
+        const lines = Math.min(this.total, (b + 1) * BLOCK_LINES) - b * BLOCK_LINES;
+        block.style.height = `${lines === BLOCK_LINES && block.dataset.height ? block.dataset.height : lines * LINE_HEIGHT}px`;
+    }
+
+    /**
+     * A line as an element.
+     * @param {Line} line
+     * @param {number} i its number, or -1 for a live line
+     * @param {number} [caret]
+     */
+    lineEl(line, i, caret) {
+        const el = document.createElement("div");
+        el.className = "line";
+        appendLine(line, el, this.context, caret);
+        // The prompt its input follows goes before its first line.
+        if (this.lead && (i === 0 || i < 0 && this.total === 0)) el.prepend(this.lead);
+        return el;
     }
 
     /** Whether the cursor is at the end of the last line, after some text: where a prompt ("Name: ") leaves it. */
@@ -256,132 +329,22 @@ class Cell {
         return Boolean(last && c && c[0] === this.liveLines.length - 1 && c[1] > 0 && c[1] === [...lineText(last)].length);
     }
 
+    /** Draws its live lines. */
     draw() {
-        // Lines that would be dropped as soon as shown aren't.
-        if (this.pending.length > this.limit) {
-            const over = this.pending.length - this.limit;
-            this.final.replaceChildren();
-            this.block = null;
-            this.omitted += this.lines + over;
-            this.lines = 0;
-            this.pending.splice(0, over);
-        }
-        for (const line of this.pending) this.addLine(line);
-        this.pending = [];
-        // Keep to the limit by whole blocks.
-        for (let first = /** @type {HTMLElement | null} */ (this.final.firstElementChild);
-            first && first !== this.block && this.lines - Number(first.dataset.lines) >= this.limit;
-            first = /** @type {HTMLElement | null} */ (this.final.firstElementChild)) {
-            first.remove();
-            this.lines -= Number(first.dataset.lines);
-            this.omitted += Number(first.dataset.lines);
-        }
-        if (this.omitted) this.showNote();
-
         const live = [...this.liveLines];
         this.prompt = this.inline && this.atPrompt() ? live.pop() ?? null : null;
-        this.live.replaceChildren();
-        // Goes before the first line, final or not; addLine moves it there.
-        if (this.lead && !this.lead.parentElement?.classList.contains("block")) this.live.appendChild(this.lead);
         // The cursor, on a line of its own after a newline, has one to be on.
         const at = this.showCursor && !this.prompt ? this.cursor : null;
         if (at && at[0] === live.length) live.push([]);
-        live.forEach((line, k) => {
-            if (k) this.live.appendChild(document.createTextNode("\n"));
-            appendLine(line, this.live, this.context, at?.[0] === k ? at[1] : undefined);
-        });
+        if (this.lead && this.total === 0 && !live.length) live.push([]);
+        this.live.replaceChildren(...live.map((line, k) => this.lineEl(line, -1, at?.[0] === k ? at[1] : undefined)));
         // A cell whose only line is the prompt has nothing to show here.
-        const shown = this.omitted + this.lines + live.length + (this.lead ? 1 : 0);
+        const shown = this.total + live.length;
         this.el.hidden = shown === 0;
         // A line folded would take as much room as it does.
         if (this.expand && !this.foldable && shown > 1) {
             this.el.classList.add("foldable");
             this.gutter.title = "Collapse output";
-        }
-    }
-
-    /** @param {Line} line */
-    addLine(line) {
-        if (!this.block || this.blockLines >= BLOCK_LINES) {
-            if (this.block) this.complete(this.block, this.blockLines);
-            this.block = document.createElement("div");
-            this.block.className = "block";
-            this.final.appendChild(this.block);
-            this.blockLines = 0;
-        }
-        if (this.lead && this.lines + this.omitted === 0) this.block.appendChild(this.lead);
-        appendLine(line, this.block, this.context);
-        // Each final line ends in a newline, so empty lines keep their height.
-        this.block.appendChild(document.createTextNode("\n"));
-        this.blockLines++;
-        this.lines++;
-    }
-
-    /**
-     * Lets the browser skip rendering a block that's off screen, once no
-     * more lines go in it. (A block still filling keeps rendering: skipped,
-     * it would keep the size it had when last on screen, and the output would
-     * seem shorter than it is.) The size it's given until first rendered is
-     * an estimate, which avoids forcing layout; after that, "auto" makes the
-     * browser remember its real size.
-     * @param {HTMLElement} block
-     * @param {number} lines
-     */
-    complete(block, lines) {
-        block.dataset.lines = String(lines);
-        // Height only: contain-intrinsic-size with one length sets the width
-        // too, and a block that wide would widen the whole column.
-        block.style.containIntrinsicHeight = `auto ${lines * LINE_HEIGHT}px`;
-        block.classList.add("complete");
-    }
-
-    /**
-     * The text it shows, collapsed or not, with a line saying if lines come
-     * before.
-     */
-    text() {
-        const note = this.note ? `${this.note.textContent}\n` : "";
-        const live = this.live.textContent ?? "";
-        return `${note}${this.final.textContent}${live}${live ? "\n" : ""}`;
-    }
-
-    /** Says how many lines come before those shown. */
-    showNote() {
-        if (!this.note) {
-            this.note = document.createElement("div");
-            this.note.className = "omitted";
-            this.final.before(this.note);
-        }
-        this.note.textContent = `… ${this.omitted.toLocaleString()} earlier lines`;
-    }
-
-    /**
-     * Shows lines that come before those it shows, the last of them.
-     * @param {Line[]} lines
-     */
-    prepend(lines) {
-        const first = this.final.firstChild;
-        for (let i = 0; i < lines.length; i += BLOCK_LINES) {
-            const block = document.createElement("div");
-            block.className = "block";
-            const some = lines.slice(i, i + BLOCK_LINES);
-            for (const line of some) {
-                appendLine(line, block, this.context);
-                block.appendChild(document.createTextNode("\n"));
-            }
-            this.complete(block, some.length);
-            this.final.insertBefore(block, first);
-        }
-        if (this.lead?.parentElement?.classList.contains("block")) this.final.firstElementChild?.prepend(this.lead);
-        // Kept, as asked for, as more comes.
-        this.lines += lines.length;
-        this.limit += lines.length;
-        this.omitted -= lines.length;
-        if (this.omitted > 0) {
-            this.showNote();
-        } else {
-            this.note?.remove();
-            this.note = null;
         }
     }
 }
@@ -420,14 +383,24 @@ export class OutputView {
         this.promptEl.className = "prompt-text";
         this.inline = false;
         this.cursor = false;
-        /** Loading earlier lines, one cell at a time: see showEarlier. */
-        this.loading = Promise.resolve("");
-        this.notes = new IntersectionObserver((entries) => {
+        /** @type {Set<HTMLElement>} blocks near the view */
+        this.near = new Set();
+        /** @type {WeakMap<HTMLElement, [Cell, number]>} */
+        this.blockOf = new WeakMap();
+        this.loading = false;
+        this.observer = new IntersectionObserver((entries) => {
             for (const e of entries) {
-                const cell = this.cells.find((c) => c.note === e.target);
-                if (e.isIntersecting && cell) this.showEarlier(cell, STEP);
+                const block = /** @type {HTMLElement} */ (e.target);
+                if (e.isIntersecting) {
+                    this.near.add(block);
+                } else {
+                    this.near.delete(block);
+                    const at = this.blockOf.get(block);
+                    at?.[0].unload(at[1]);
+                }
             }
-        });
+            this.load();
+        }, {rootMargin: NEAR});
     }
 
     /** The line in front of the input, while there is one. */
@@ -435,62 +408,57 @@ export class OutputView {
         return this.promptEl.textContent ?? "";
     }
 
-    /** All of its text, as shown, in order. */
-    text() {
-        this.flush();
-        return this.cells.filter((c) => !c.el.hidden).map((c) => c.text()).join("");
-    }
-
-    /** How many lines come before those shown. */
-    get omitted() {
-        return this.cells.reduce((n, c) => n + c.omitted, 0);
-    }
-
     /**
-     * Shows all the lines.
-     * @returns {Promise<string>} once shown, ""; else why not
+     * Loads blocks near the view that aren't, one at a time.
      */
-    async showAll() {
-        for (const c of this.cells) {
-            const why = await this.showEarlier(c, Infinity);
-            if (why) return why;
-        }
-        return "";
-    }
-
-    /**
-     * Shows up to n more of the lines before those a cell shows, asked of
-     * the server, keeping the view where it is.
-     * @param {Cell} cell
-     * @param {number} n
-     * @returns {Promise<string>} once shown, ""; else why not
-     */
-    showEarlier(cell, n) {
-        this.loading = this.loading.then(async () => {
-            if (!cell.omitted) return "";
-            const got = await this.range(cell.n, Math.max(0, cell.omitted - n), cell.omitted);
+    async load() {
+        if (this.loading) return;
+        for (const block of this.near) {
+            const at = this.blockOf.get(block);
+            if (!at || block.dataset.loaded || block.dataset.failed) continue;
+            const [cell, b] = at;
+            this.loading = true;
+            const got = await this.range(cell.n, b * BLOCK_LINES, Math.min(cell.total, (b + 1) * BLOCK_LINES));
+            this.loading = false;
             if (typeof got === "string") {
-                if (cell.note) {
-                    cell.note.textContent += `: ${got}`;
-                    this.notes.unobserve(cell.note);
-                }
-                return got;
+                block.dataset.failed = "1";
+                block.textContent = got;
+            } else {
+                cell.fill(b, got);
+                this.onRender();
             }
-            const anchor = cell.final.firstElementChild;
-            const top = anchor?.getBoundingClientRect().top ?? 0;
-            const note = cell.note;
-            cell.prepend(got);
-            // Where the browser doesn't keep the view where it was, as
-            // scrolled to the top, keep it.
-            const cells = this.el.closest(".cells");
-            if (anchor && cells) cells.scrollTop += anchor.getBoundingClientRect().top - top;
-            // A note still in view gives way to more.
-            if (note) this.notes.unobserve(note);
-            if (cell.note) this.notes.observe(cell.note);
-            this.onRender();
-            return "";
-        });
-        return this.loading;
+            this.load();
+            return;
+        }
+    }
+
+    /**
+     * All of its text, from the server.
+     * @returns {Promise<{text: string, why: string}>} why some isn't there, if it isn't
+     */
+    async allText() {
+        this.flush();
+        let text = "";
+        let why = "";
+        for (const cell of this.cells) {
+            if (cell.el.hidden) continue;
+            /** @type {string[]} */
+            let lines = [];
+            if (cell.total) {
+                // The client's own are all here; else, if the server's are gone, what's loaded.
+                const got = cell.n < 0 ? null : await this.range(cell.n, 0, cell.total);
+                if (got === null || typeof got === "string") {
+                    why ||= got ?? "";
+                    lines = [...cell.final.querySelectorAll(".line")].map((l) => l.textContent ?? "");
+                } else {
+                    lines = got.map(lineText);
+                    if (cell.lead && lines.length) lines[0] = (cell.lead.textContent ?? "") + lines[0];
+                }
+            }
+            lines.push(...[...cell.live.children].map((l) => l.textContent ?? ""));
+            text += lines.map((l) => `${l}\n`).join("");
+        }
+        return {text, why};
     }
 
     /** Cells that show something, which can be folded. */
@@ -561,6 +529,7 @@ export class OutputView {
         if (!cell) return;
         if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
+            this.load();
         } else {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
@@ -581,7 +550,10 @@ export class OutputView {
             last.inline = last.showCursor = false;
             this.dirty.add(last);
         }
-        const cell = new Cell(n, stream, this.isShell, () => this.onFold(), this.context);
+        const cell = new Cell(n, stream, this.isShell, () => this.onFold(), this.context, (block, b) => {
+            this.blockOf.set(block, [cell, b]);
+            this.observer.observe(block);
+        });
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
@@ -636,11 +608,7 @@ export class OutputView {
     flush() {
         cancelAnimationFrame(this.frame);
         this.frame = 0;
-        for (const cell of this.dirty) {
-            const note = cell.note;
-            cell.draw();
-            if (cell.note && !note) this.notes.observe(cell.note);
-        }
+        for (const cell of this.dirty) cell.draw();
         this.dirty.clear();
         const prompt = this.cells.at(-1)?.prompt;
         this.promptEl.replaceChildren();

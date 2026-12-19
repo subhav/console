@@ -68,7 +68,7 @@ test("input to running commands", {skip}, async (t) => {
         await c.page.keyboard.type("y");
         await c.idle();
         assert.match(await c.lastOutput(), /got y/);
-        assert.equal(await c.page.locator(".command").last().locator(".cell.stdin > .body").innerText(), "Continue? [y/n] y\n");
+        assert.equal(await c.page.locator(".command").last().locator(".cell.stdin > .body").innerText(), "Continue? [y/n] y");
 
         // A menu: arrows move it, Enter picks; its cursor is in its output.
         await c.run(String.raw`printf '%s\n' 'i=0; while :; do printf "\r> %d " $i; IFS= read -rsn1 k; case $k in $'"'"'\e'"'"') read -rsn2 k; [ "$k" = "[B" ] && i=$((i+1));; "") break;; esac; done; echo; echo "picked $i"' > menu.sh && bash menu.sh`, {wait: false});
