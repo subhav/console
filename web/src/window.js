@@ -12,6 +12,8 @@ import {serverURL} from "./connection.js";
  * @property {() => void} close as the shell exits
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
+ * @property {boolean} tabs whether a page it opens opens as a tab beside
+ *     it: in a browser's tab, not an app window, which has no tabs
  */
 
 /**
@@ -32,6 +34,7 @@ export function consoleWindow() {
     if (app) addEventListener("pagehide", () => navigator.sendBeacon(serverURL("/bye")));
     return {
         setTitle: (title) => (document.title = title),
+        tabs: !app,
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
@@ -68,6 +71,7 @@ function ownWindow(host) {
             host.postMessage(`title:${title}`);
         },
         close: () => host.postMessage("close"),
+        tabs: false,
         openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

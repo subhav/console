@@ -80,6 +80,8 @@ export class ConsoleElement extends LitElement {
     constructor(session) {
         super();
         this.session = session;
+        /** Whether a file is shown in a tab, not a window (see show). */
+        this.tabs = false;
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
@@ -411,12 +413,12 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Shows the file a file:// link names in a window of its own: a
-     * stopgap, until files show in the console's own panels.
+     * Shows the file a file:// link names in a tab or window of its own
+     * (see tabs): a stopgap, until files show in the console's own panels.
      * @param {string} uri
      */
     show(uri) {
-        const win = window.open("", "_blank", "popup,width=800,height=600");
+        const win = window.open("", "_blank", this.tabs ? "" : "popup,width=800,height=600");
         if (!win) {
             this.note("Couldn't open a window to show the file.");
             return;

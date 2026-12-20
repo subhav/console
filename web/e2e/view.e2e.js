@@ -33,6 +33,16 @@ test("files without a desktop", {skip: why}, async (t) => {
         await win.close();
     });
 
+    await t.test("in a browser's tab, it's a tab beside it", async () => {
+        await c.page.evaluate(() => {
+            const open = window.open;
+            window.open = (...args) => ((/** @type {any} */ (window).opened = args), open.apply(window, args));
+        });
+        await c.run("echo 'nums.txt:1: here'");
+        (await show()).close();
+        assert.deepEqual(await c.page.evaluate(() => /** @type {any} */ (window).opened), ["", "_blank", ""]);
+    });
+
     await t.test("what isn't text isn't shown", async () => {
         await c.run(String.raw`printf '\0\1' > bin.dat && echo 'bin.dat:1: here'`);
         const win = await show();

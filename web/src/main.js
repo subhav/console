@@ -15,6 +15,7 @@ const conn = new Connection();
 /** @type {Session<import("./output.js").OutputView>} */
 const session = new Session((r) => conn.send(r), (id) => view.newOutput(id));
 const view = new ConsoleElement(session);
+view.tabs = win.tabs;
 const status = new StatusElement(session);
 
 conn.addEventListener("open", () => session.setConnected(true));
