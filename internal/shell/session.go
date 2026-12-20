@@ -201,9 +201,10 @@ type Options struct {
 	Cols  uint16
 	Rows  uint16
 	// Pager is the path of a program that runs pager.Main when it's run by
-	// the name pager.Name (pager.Invoked). $PAGER and $GIT_PAGER are a link to
-	// it by that name (or a copy: see linkOrCopy), a plain path, so `cmd | $PAGER` works in fish too,
-	// which doesn't split variables into words. Paged output then comes as
+	// the name pager.Name (pager.Invoked). $PAGER, $GIT_PAGER and $JJ_PAGER
+	// (jj ignores $PAGER) are a link to it by that name (or a copy: see
+	// linkOrCopy), a plain path, so `cmd | $PAGER` works in fish too, which
+	// doesn't split variables into words. Paged output then comes as
 	// Output with Stream "pager", read as far as PagerMore asks; reading no
 	// further holds up the program writing it. Without it, $PAGER is cat.
 	Pager string
@@ -283,16 +284,16 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
+	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
 	if opts.Browser != "" {
 		env = append(withoutVars(env, "BROWSER"), "BROWSER="+browserLink, browse.KeyVar+"="+openKey)
 	}
 	if opts.Pager != "" {
 		cmd := shellWord(pagerLink)
-		env = append(env, "PAGER="+cmd, "GIT_PAGER="+cmd)
+		env = append(env, "PAGER="+cmd, "GIT_PAGER="+cmd, "JJ_PAGER="+cmd)
 	} else {
 		// Pagers take over the screen; print straight into the output.
-		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
+		env = append(env, "PAGER=cat", "GIT_PAGER=cat", "JJ_PAGER=cat")
 	}
 	cleanup := func() { os.RemoveAll(tmp) }
 
