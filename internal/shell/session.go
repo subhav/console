@@ -54,8 +54,8 @@ const (
 	// change. A command starts with the zero KeyModes.
 	Keys
 	// Job: the terminal's foreground process group changed while command ID
-	// runs. Pgid and Name are set; Pgid is 0 when bash itself is in the
-	// foreground, running a builtin, function or loop. Bash gives each
+	// runs. Pgid and Name are set; Pgid is 0 when the shell itself is in the
+	// foreground, running a builtin, function or loop. The shell gives each
 	// pipeline its own group, so a command can go through several. It's
 	// polled, so short-lived groups may never be reported.
 	Job
@@ -129,7 +129,7 @@ var ErrBusy = errors.New("a command is already running")
 
 // Session is one shell process and its pty.
 type Session struct {
-	shell  *exec.Cmd // its process
+	shell  *exec.Cmd // the shell's process
 	driver driver
 	// What the shell writes to the terminal between commands isn't shown:
 	// fish's line editor, as it serves from there (see server.fish).
@@ -447,9 +447,6 @@ func (s *Session) Run(id int, command string) error {
 	return nil
 }
 
-// Close ends the session as closing a terminal would: every process in it
-// gets SIGHUP (see hangup), bash and its jobs alike, even after bash has
-// exited by itself. Bash is killed if it hasn't exited shortly after.
 // EOF ends the shell's input, as Ctrl-D does at a prompt: the shell exits,
 // with the last command's status, and Closed follows. Not while a command
 // runs.
@@ -465,6 +462,10 @@ func (s *Session) EOF() error {
 	return s.req.Close()
 }
 
+// Close ends the session as closing a terminal would: every process in it
+// gets SIGHUP (see hangup), the shell and its jobs alike, even after the
+// shell has exited by itself. The shell is killed if it hasn't exited
+// shortly after.
 func (s *Session) Close() error {
 	hangup(s.shell.Process.Pid)
 	s.mu.Lock()
@@ -487,6 +488,8 @@ func (s *Session) Close() error {
 	return nil
 }
 
+// wait waits for the shell to exit, then for what it wrote, and sends
+// Closed.
 func (s *Session) wait() {
 	err := s.shell.Wait()
 	code := 0
@@ -497,7 +500,7 @@ func (s *Session) wait() {
 	s.closed = true
 	s.closePagers()
 	s.mu.Unlock()
-	// Deliver remaining output, but jobs bash left running may hold the pty
+	// Deliver remaining output, but jobs the shell left running may hold the pty
 	// or stderr pipe open, so don't wait on them forever.
 	done := make(chan struct{})
 	go func() { s.readers.Wait(); close(done) }()
