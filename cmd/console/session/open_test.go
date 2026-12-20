@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -159,5 +160,47 @@ func TestOpenAtLine(t *testing.T) {
 	}
 	if err := openFile("file://" + dir + "/gone.go#1"); err == nil || !strings.Contains(err.Error(), "there's no") {
 		t.Errorf("a missing file: %v", err)
+	}
+}
+
+func TestReadFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return "file://" + p
+	}
+	text := write("a.go", []byte("package a\n"))
+	if got, err := readFile(text + "#1:3"); got != "package a\n" || err != nil {
+		t.Errorf("a.go: %q, %v", got, err)
+	}
+	for _, uri := range []string{
+		write("bin", []byte("\x7fELF\x00")),
+		write("latin1.txt", []byte("caf\xe9")),
+		write("big.txt", make([]byte, maxShown+1)),
+		"file://" + dir,
+		"file://" + dir + "/missing",
+		"file://elsewhere.example" + strings.TrimPrefix(text, "file://"),
+	} {
+		if _, err := readFile(uri); err == nil {
+			t.Errorf("%s: read", uri)
+		}
+	}
+}
+
+func TestHasDesktop(t *testing.T) {
+	if isWSL() || runtime.GOOS != "linux" {
+		t.Skip("Linux, outside WSL, says by its display")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DISPLAY", "")
+	if hasDesktop() {
+		t.Error("a desktop without a display")
+	}
+	t.Setenv("DISPLAY", "localhost:10.0") // as ssh -X forwards it
+	if !hasDesktop() {
+		t.Error("no desktop with a display")
 	}
 }

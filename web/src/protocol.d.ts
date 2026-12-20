@@ -93,17 +93,22 @@ export type Request =
    * Open a file:// link from output with the desktop's default application;
    * or, with a line in its fragment ("#12" or "#12:5"), as a file location
    * found in output has, in an editor at that line if there's one that can
-   * go to a line. Answered only by an "error" if it can't be.
+   * go to a line. Answered only by an "error" if it can't be. Only if hello
+   * said desktop: elsewhere, the file is read to be shown.
    */
-  | {type: "open"; uri: string};
+  | {type: "open"; uri: string}
+  /** Read a text file a file:// link names, to show it. Answered by "file". */
+  | {type: "read"; req: number; uri: string};
 
 /** Server → client */
 export type Update =
   /**
    * The shell is ready. version is the protocol's, which changes when a
    * client and server of different versions wouldn't understand each other.
+   * desktop: a file opened by the server opens where the user sees it; it
+   * doesn't on a server over ssh, without a display.
    */
-  | {type: "hello"; version: number; shell: string; dir: string}
+  | {type: "hello"; version: number; shell: string; dir: string; desktop?: boolean}
   /**
    * A command's output (id 0: the shell's, outside any command, e.g. from
    * startup files) comes as cells of lines, rendered by the server: a run
@@ -196,6 +201,8 @@ export type Update =
    * matches.
    */
   | {type: "found"; req: number; found?: Found[]}
+  /** The text of the file asked for (data), or why it can't be (message). */
+  | {type: "file"; req: number; data?: string; message?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
   | {type: "error"; id?: number; message: string};

@@ -42,6 +42,18 @@ function stem(dir) {
 const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));
 
 /**
+ * Files shown in windows of their own (view.html), by window, which asks
+ * for its file once it's loaded.
+ * @type {WeakMap<object, Promise<import("./view.js").Shown>>}
+ */
+const shown = new WeakMap();
+addEventListener("message", (e) => {
+    const file = e.origin === location.origin && e.source ? shown.get(e.source) : undefined;
+    const win = /** @type {Window} */ (e.source);
+    file?.then((f) => win.postMessage(f, location.origin));
+});
+
+/**
  * Whether text is edited at target: the prompt, the find box, a program's
  * input.
  * @param {EventTarget | null} target
@@ -390,7 +402,8 @@ export class ConsoleElement extends LitElement {
      * A click on a file link from output (OSC 8, or a location such as
      * main.go:12 found in it) asks the server to open the file, as a file
      * manager would, or in an editor at the line: the browser won't open
-     * file:// links.
+     * file:// links. Where the server's desktop isn't the user's, as over
+     * ssh, it shows the file instead.
      * @param {MouseEvent} e
      */
     clickLink(e) {
@@ -398,10 +411,28 @@ export class ConsoleElement extends LitElement {
         if (!(a instanceof HTMLAnchorElement)) return false;
         e.preventDefault();
         if (e.button > 1) return true;
+        if (!this.session.desktop) {
+            this.show(a.href);
+            return true;
+        }
         this.session.send({type: "open", uri: a.href});
         const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
         this.note(`Opening ${name}${a.hash ? `:${a.hash.slice(1)}` : ""}…`);
         return true;
+    }
+
+    /**
+     * Shows the file a file:// link names in a window of its own: a
+     * stopgap, until files show in the console's own panels.
+     * @param {string} uri
+     */
+    show(uri) {
+        const win = window.open("./view.html", "_blank", "popup,width=800,height=600");
+        if (!win) {
+            this.note("Couldn't open a window to show the file.");
+            return;
+        }
+        shown.set(win, this.session.read(uri).then((f) => ({uri, ...f})));
     }
 
     /**

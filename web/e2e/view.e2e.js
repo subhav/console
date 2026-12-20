@@ -1,0 +1,42 @@
+// Files shown in a window of their own, where the server has no desktop to
+// open them on, as over ssh.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {existsSync} from "node:fs";
+import {startServer, open, skip} from "./harness.js";
+
+// Linux says it has a desktop by its display; WSL always has Windows'.
+const why = skip || (process.platform !== "linux" || existsSync("/proc/sys/fs/binfmt_misc/WSLInterop")) && "only Linux, outside WSL, has no desktop without a display";
+
+test("files without a desktop", {skip: why}, async (t) => {
+    const {url} = await startServer({env: {DISPLAY: "", WAYLAND_DISPLAY: "", WSL_DISTRO_NAME: ""}});
+    const c = await open(url);
+
+    /**
+     * Clicks the last command's file link, and waits for the file to show.
+     * @returns {Promise<import("playwright").Page>}
+     */
+    const show = async () => {
+        const link = c.page.locator(".command").last().locator("a.link.file");
+        const [win] = await Promise.all([c.page.waitForEvent("popup"), link.click()]);
+        await win.waitForFunction(() => !document.querySelector("main")?.textContent?.startsWith("Loading"));
+        return win;
+    };
+
+    await t.test("a location shows the file, at its line and column", async () => {
+        await c.run("seq 100 > nums.txt && echo 'nums.txt:42:2: note: here'");
+        const win = await show();
+        assert.equal(await win.locator(".line").count(), 100);
+        assert.equal(await win.locator(".line.at").innerText(), "42");
+        assert.equal(await win.locator(".col").innerText(), "2");
+        assert.equal(await win.title(), "nums.txt:42");
+        await win.close();
+    });
+
+    await t.test("what isn't text isn't shown", async () => {
+        await c.run(String.raw`printf '\0\1' > bin.dat && echo 'bin.dat:1: here'`);
+        const win = await show();
+        assert.match(await win.locator("main").innerText(), /isn't text/);
+        await win.close();
+    });
+});

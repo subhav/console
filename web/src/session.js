@@ -152,6 +152,8 @@ export class Session extends EventTarget {
         this.dir = "";
         /** The shell's name, once it says hello. */
         this.shellName = "";
+        /** Whether a file the server opens opens where the user sees it. */
+        this.desktop = false;
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -452,6 +454,15 @@ export class Session extends EventTarget {
     }
 
     /**
+     * The text of the file a file:// link names, or why it can't be shown.
+     * @param {string} uri
+     * @returns {Promise<{text: string} | {error: string}>}
+     */
+    read(uri) {
+        return this.ask({type: "read", req: this.nextRequest++, uri}, {error: "The connection was lost."});
+    }
+
+    /**
      * Finds query in all the output the server keeps.
      * @param {string} query
      * @returns {Promise<import("./protocol").Found[]>}
@@ -510,6 +521,7 @@ export class Session extends EventTarget {
         switch (u.type) {
             case "hello":
                 this.shellName = u.shell;
+                this.desktop = u.desktop ?? false;
                 this.problem = "";
                 this.dir = u.dir;
                 this.send({type: "history"});
@@ -528,6 +540,9 @@ export class Session extends EventTarget {
             }
             case "found":
                 this.answer(u.req, u.found ?? []);
+                return;
+            case "file":
+                this.answer(u.req, u.message ? {error: u.message} : {text: u.data ?? ""});
                 return;
             case "range":
                 this.answer(u.req, u.message ?? u.content ?? []);

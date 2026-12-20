@@ -13,7 +13,8 @@ test("output", {skip}, async (t) => {
     const opened = join(bin, "opened");
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$@" >> '${opened}'\n`);
     chmodSync(join(bin, "xdg-open"), 0o755);
-    const {url, dir} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`, VISUAL: "", EDITOR: ""}});
+    // A display, so the server opens files rather than having them shown.
+    const {url, dir} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`, VISUAL: "", EDITOR: "", DISPLAY: ":0"}});
     const c = await open(url);
 
     await t.test("web links open in a new tab; unsafe ones don't link", async () => {

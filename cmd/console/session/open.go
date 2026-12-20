@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
 // opener is the command that opens a path with the desktop's default
@@ -44,15 +45,8 @@ var runnable = map[string]bool{".app": true, ".command": true, ".desktop": true,
 // machine, never programs: a location in an editor at its line, if there's
 // one that can go to a line, and anything else as a file manager would.
 func openFile(uri string) error {
-	path, err := localPath(uri)
+	path, info, err := linkedFile(uri)
 	if err != nil {
-		return err
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("there's no %s", path)
-		}
 		return err
 	}
 	var cmd *exec.Cmd
@@ -76,6 +70,58 @@ func openFile(uri string) error {
 		return fmt.Errorf("couldn't open %s: %w", filepath.Base(path), err)
 	}
 	return nil
+}
+
+// hasDesktop reports whether a file opened here opens where the user sees
+// it, on this machine's desktop. An ssh session's isn't, unless it forwards
+// a display, which openFile then opens files on.
+func hasDesktop() bool {
+	switch {
+	case isWSL():
+		return true // Windows'
+	case runtime.GOOS == "darwin":
+		return os.Getenv("SSH_CONNECTION") == ""
+	}
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+}
+
+// maxShown bounds the files readFile reads.
+const maxShown = 4 << 20
+
+// readFile is the text of the file a file:// link names, for the client to
+// show where it can't be opened (see hasDesktop): a text file, not too big.
+func readFile(uri string) (string, error) {
+	path, info, err := linkedFile(uri)
+	switch {
+	case err != nil:
+		return "", err
+	case !info.Mode().IsRegular():
+		return "", fmt.Errorf("can't show %s: it isn't a file", filepath.Base(path))
+	case info.Size() > maxShown:
+		return "", fmt.Errorf("can't show %s: it's too big", filepath.Base(path))
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+		return "", fmt.Errorf("can't show %s: it isn't text", filepath.Base(path))
+	}
+	return string(b), nil
+}
+
+// linkedFile is the file a file:// link names, if it's on this machine and
+// there.
+func linkedFile(uri string) (string, os.FileInfo, error) {
+	path, err := localPath(uri)
+	if err != nil {
+		return "", nil, err
+	}
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return "", nil, fmt.Errorf("there's no %s", path)
+	}
+	return path, info, err
 }
 
 // localPath is the path a file:// URI names, if it's on this machine.

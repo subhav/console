@@ -17,9 +17,9 @@ const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
 type Request struct {
-	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "colors" | "lines" | "find"
+	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "read" | "colors" | "lines" | "find"
 	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
-	Req     int    `json:"req,omitempty"` // complete, suggest, lines, find: echoed by the answer
+	Req     int    `json:"req,omitempty"` // complete, suggest, lines, find, read: echoed by the answer
 	Command string `json:"command,omitempty"`
 	Data    string `json:"data,omitempty"`
 	Cols    uint16 `json:"cols,omitempty"`
@@ -27,7 +27,7 @@ type Request struct {
 	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
 	Lines   int    `json:"lines,omitempty"`
 	Query   string `json:"query,omitempty"`
-	URI     string `json:"uri,omitempty"`  // open: a file:// link from output, #line:col for a location
+	URI     string `json:"uri,omitempty"`  // open, read: a file:// link from output, #line:col for a location
 	Fg      string `json:"fg,omitempty"`   // colors: the client's text color, #rrggbb
 	Bg      string `json:"bg,omitempty"`   // colors: its background
 	Cell    int    `json:"cell,omitempty"` // lines: of the command's output
@@ -37,14 +37,15 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "closed" | "error"
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "closed" | "error"
 	ID      *int   `json:"id,omitempty"`
-	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found: the request answered
+	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found, file: the request answered
 	Version int    `json:"version,omitempty"` // hello
 	Shell   string `json:"shell,omitempty"`
 	Dir     string `json:"dir,omitempty"`
-	Stream  string `json:"stream,omitempty"` // "stdout" | "stderr" | "pager" | "stdin"
-	Data    string `json:"data,omitempty"`   // output: for the full screen
+	Desktop bool   `json:"desktop,omitempty"` // hello: files open where the user sees them
+	Stream  string `json:"stream,omitempty"`  // "stdout" | "stderr" | "pager" | "stdin"
+	Data    string `json:"data,omitempty"`    // output: for the full screen; file: its text
 	// cell, lines, live: of a command's output (see output.go)
 	Cell        *int         `json:"cell,omitempty"`
 	Page        bool         `json:"page,omitempty"`        // cell: it starts a page

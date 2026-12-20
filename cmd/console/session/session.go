@@ -170,6 +170,15 @@ func (s *Session) Handle(req Request) {
 				send(Update{Type: "error", Message: err.Error()})
 			}
 		}()
+	case "read":
+		go func() {
+			text, err := readFile(req.URI)
+			u := Update{Type: "file", Req: ptr(req.Req), Data: text}
+			if err != nil {
+				u.Message = err.Error()
+			}
+			send(u)
+		}()
 	case "resize":
 		s.mu.Lock()
 		s.rows = max(1, int(req.Rows))
@@ -203,7 +212,7 @@ func (s *Session) Handle(req Request) {
 func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
-		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir}
+		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir, Desktop: hasDesktop()}
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:
