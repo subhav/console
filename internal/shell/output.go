@@ -30,7 +30,7 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 				}
 				s.mu.Unlock()
 			}
-			if r == s.ptmx && s.fish != nil && id == 0 {
+			if r == s.ptmx && s.quiet && id == 0 {
 				return
 			}
 			s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})

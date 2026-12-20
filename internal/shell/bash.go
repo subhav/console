@@ -16,11 +16,17 @@ import (
 //go:embed server.bash
 var bashScript string
 
-// bashCommand is bash, to serve over ch: it reads requests on stdin, and
+// bashShell is bash serving a session.
+type bashShell struct {
+	s     *Session
+	words map[int]word // completion requests: the word each completes
+}
+
+// command is bash, to serve over ch: it reads requests on stdin, and
 // gets fds 3 and 4 for responses and commands' stderr, and fd 5 for
 // server.bash. That's the rcfile, which sources the user's startup files
 // itself (as for a login shell) so it controls their stdin and the prompts.
-func bashCommand(shell string, ch channel, env []string) (*exec.Cmd, error) {
+func (*bashShell) command(shell string, ch channel, env []string, _ string) (*exec.Cmd, error) {
 	scriptR, scriptW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -39,22 +45,62 @@ func bashCommand(shell string, ch channel, env []string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// bashRequest is a request that isn't a command, as the line bash reads: a
-// call of the function that serves it in server.bash, __rc_ and its kind,
-// with nothing to read and its output discarded. (So completion functions
-// can't read requests.)
-func bashRequest(fields []string) string {
+// send writes a request that isn't a command as the line bash reads: a call
+// of the function that serves it in server.bash, __rc_ and its kind, with
+// nothing to read and its output discarded. (So completion functions can't
+// read requests.)
+func (sh *bashShell) send(fields ...string) error {
 	var b strings.Builder
 	b.WriteString("__rc_" + fields[0])
 	for _, f := range fields[1:] {
 		b.WriteString(" " + ansiCQuote(f))
 	}
 	b.WriteString(" </dev/null >/dev/null 2>&1\n")
-	return b.String()
+	_, err := io.WriteString(sh.s.req, b.String())
+	return err
 }
 
-// bashRun asks bash to run a command. s.mu is held.
-func (s *Session) bashRun(id int, command string) error {
+// ready: bash's startup files have run, and left the modes each command
+// starts with.
+func (sh *bashShell) ready() { sh.s.saveModes() }
+
+// suggest answers none: only fish suggests.
+func (sh *bashShell) suggest(req int, _ string) error {
+	go sh.s.emit(Event{Kind: Suggestion, Req: req})
+	return nil
+}
+
+func (*bashShell) exitCode() (int, bool) { return 0, false }
+
+// control handles bash's answers to history and completion requests.
+func (sh *bashShell) control(kind string, in *responses) error {
+	s := sh.s
+	switch kind {
+	case "history":
+		text, err := in.field()
+		if err != nil {
+			return err
+		}
+		s.emit(Event{Kind: History, Entries: parseHistory(text)})
+	case "completions":
+		idStr, _ := in.field()
+		opts, _ := in.field()
+		id, _ := strconv.Atoi(idStr)
+		items, err := in.fields()
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		w := sh.words[id]
+		delete(sh.words, id)
+		s.mu.Unlock()
+		s.emit(Event{Kind: Completions, Req: id, Word: w.raw, Items: completions(w, items, opts)})
+	}
+	return nil
+}
+
+// run asks bash to run a command. s.mu is held.
+func (sh *bashShell) run(id int, command string) error {
 	// The command runs as one brace group, so bash parses all of it before
 	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
 	// "{" shares the first line so error messages give the right line number.
@@ -64,11 +110,12 @@ func (s *Session) bashRun(id int, command string) error {
 	if !onlyComments(command) {
 		line += `; source <(printf '{ %s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`
 	}
-	_, err := io.WriteString(s.req, line+"\n")
+	_, err := io.WriteString(sh.s.req, line+"\n")
 	return err
 }
 
-func (s *Session) bashComplete(id int, before string) error {
+func (sh *bashShell) complete(id int, before string) error {
+	s := sh.s
 	words, cur, line := splitWords(before)
 	// As readline gives them to completion functions: the words as typed,
 	// and the word being completed ($2) as typed but for an open quote. The
@@ -88,11 +135,11 @@ func (s *Session) bashComplete(id int, before string) error {
 	}
 	fields = append(fields, cur.raw)
 	s.mu.Lock()
-	s.words[id] = cur
+	sh.words[id] = cur
 	s.mu.Unlock()
 	if err := s.request(fields...); err != nil {
 		s.mu.Lock()
-		delete(s.words, id)
+		delete(sh.words, id)
 		s.mu.Unlock()
 		return err
 	}

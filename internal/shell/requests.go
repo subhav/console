@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -75,10 +74,7 @@ func (s *Session) Complete(req, in int, before string) error {
 		}
 		return s.completeInProgram(req, before)
 	}
-	if s.fish != nil {
-		return s.ask(Completions, req, "complete", strconv.Itoa(req), before)
-	}
-	return s.bashComplete(req, before)
+	return s.sh.complete(req, before)
 }
 
 // Suggest asks what to suggest for a command line being typed, with the
@@ -88,11 +84,7 @@ func (s *Session) Suggest(req int, line string) error {
 	if strings.ContainsRune(line, 0) {
 		return errors.New("command contains a NUL byte")
 	}
-	if s.fish == nil {
-		go s.emit(Event{Kind: Suggestion, Req: req})
-		return nil
-	}
-	return s.fishSuggest(req, line)
+	return s.sh.suggest(req, line)
 }
 
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
@@ -154,7 +146,7 @@ func (s *Session) captured(id int, data []byte) bool {
 }
 
 // request sends a request that isn't a command: its kind, then its
-// arguments, as the shell reads them (see bashRequest and fishRequest). The
+// arguments, as the shell reads them (see server.send). The
 // shell only reads it between commands, so it's refused while one runs.
 func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
@@ -165,9 +157,5 @@ func (s *Session) request(fields ...string) error {
 	if s.running != 0 {
 		return ErrBusy
 	}
-	if s.fish != nil {
-		return s.fishRequest(fields...)
-	}
-	_, err := io.WriteString(s.req, bashRequest(fields))
-	return err
+	return s.sh.send(fields...)
 }

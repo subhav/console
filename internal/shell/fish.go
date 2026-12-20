@@ -39,13 +39,13 @@ if set -q RAGGEDY_NONCE; and status is-interactive
 end
 `
 
-// fishCommand is fish, to serve over ch: fds 0 and 1 are the terminal, 2
+// command is fish, to serve over ch: fds 0 and 1 are the terminal, 2
 // commands' stderr, 3 for responses and 4 for requests. server.fish is the
 // init command, run after the user's config files (read from a descriptor,
 // as bash's is, it was found empty when the server ran in a console session
 // on some systems); its hook, a file in dir, has fish load it again
 // should a config exec fish.
-func fishCommand(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
+func (*fishShell) command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
 	if err := fishFiles(dir, fishScript); err != nil {
 		return nil, err
 	}
@@ -118,14 +118,14 @@ func externalModes(tio *unix.Termios) *unix.Termios {
 // sequence of a terminal.
 const requestKey = "\U000F6973"
 
-// fishRequest sends fish a request. s.mu is held.
-func (s *Session) fishRequest(fields ...string) error {
+// send sends fish a request, as fields. s.mu is held.
+func (f *fishShell) send(fields ...string) error {
 	var b strings.Builder
-	for _, f := range fields {
-		b.WriteString(f)
+	for _, field := range fields {
+		b.WriteString(field)
 		b.WriteByte(0)
 	}
-	_, err := s.req.WriteString(b.String())
+	_, err := f.s.req.WriteString(b.String())
 	return err
 }
 
@@ -149,57 +149,57 @@ func fishCompletions(fields []string) []Completion {
 	return items
 }
 
-// fishState is what a session keeps for fish, and not for bash: what fish
-// is working out (completions and suggestions, one at a time) and a
-// command waiting for those to be dropped, and what it says as it runs.
-// Guarded by Session.mu.
-type fishState struct {
+// fishShell is fish serving a session: what fish is working out
+// (completions and suggestions, one at a time) and a command waiting for
+// those to be dropped, and what it says as it runs. Guarded by Session.mu.
+type fishShell struct {
+	s *Session
 	// Completions and suggestions fish is working out, oldest first, and a
 	// command run asked for meanwhile, which waits while fish is
-	// interrupted to drop them (see fishRun).
+	// interrupted to drop them (see run).
 	asked       []fishAsk
 	runLater    *runLater
 	cancelTimer *time.Timer
 	// Fish works out one suggestion at a time; while it does, only the
-	// latest of those asked for since waits (see fishSuggest).
+	// latest of those asked for since waits (see suggest).
 	suggesting  bool
 	nextSuggest *suggestion
 	runAt       time.Time // when the running command was sent
-	exitCode    *int      // the status fish 3 exits with, if it said
+	exitStatus  *int      // the status fish 3 exits with, if it said
 }
 
-// fishRun asks fish to run a command, once it has dropped what it was
-// asked, if anything. s.mu is held.
-func (s *Session) fishRun(id int, command string) error {
-	if len(s.fish.asked) > 0 {
-		s.interruptAsked(id, command)
+// run asks fish to run a command, once it has dropped what it was
+// asked, if anything. f.s.mu is held.
+func (f *fishShell) run(id int, command string) error {
+	if len(f.asked) > 0 {
+		f.interruptAsked(id, command)
 		return nil
 	}
-	s.fish.runAt = time.Now()
-	return s.fishRequest("run", strconv.Itoa(id), command)
+	f.runAt = time.Now()
+	return f.send("run", strconv.Itoa(id), command)
 }
 
-// fishSuggest asks fish for a suggestion (see Suggest).
-func (s *Session) fishSuggest(req int, line string) error {
+// suggest asks fish for a suggestion.
+func (f *fishShell) suggest(req int, line string) error {
 	// One is asked for at each key typed, and fish works them out one at a
 	// time, each taking a while where commands are many or slow to list
 	// (Windows' on WSL): queued, they'd hold up the command run after.
-	s.mu.Lock()
-	if s.fish.suggesting {
-		if old := s.fish.nextSuggest; old != nil {
-			go s.emit(Event{Kind: Suggestion, Req: old.id})
+	f.s.mu.Lock()
+	if f.suggesting {
+		if old := f.nextSuggest; old != nil {
+			go f.s.emit(Event{Kind: Suggestion, Req: old.id})
 		}
-		s.fish.nextSuggest = &suggestion{req, line}
-		s.mu.Unlock()
+		f.nextSuggest = &suggestion{req, line}
+		f.s.mu.Unlock()
 		return nil
 	}
-	s.fish.suggesting = true
-	s.mu.Unlock()
-	err := s.ask(Suggestion, req, "suggest", strconv.Itoa(req), line)
+	f.suggesting = true
+	f.s.mu.Unlock()
+	err := f.ask(Suggestion, req, "suggest", strconv.Itoa(req), line)
 	if err != nil {
-		s.mu.Lock()
-		s.fish.suggesting = false
-		s.mu.Unlock()
+		f.s.mu.Lock()
+		f.suggesting = false
+		f.s.mu.Unlock()
 	}
 	return err
 }
@@ -226,49 +226,49 @@ const askTimeout = 2 * time.Second
 // doing and says so as it serves again (see server.fish); only then is the
 // command sent, which the interrupt would otherwise risk catching. A fish
 // that handles SIGINT itself, and isn't interrupted, is waited for only so
-// long. s.mu is held.
-func (s *Session) interruptAsked(id int, command string) {
-	s.fish.runLater = &runLater{id, command}
+// long. f.s.mu is held.
+func (f *fishShell) interruptAsked(id int, command string) {
+	f.runLater = &runLater{id, command}
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
-	syscall.Kill(-s.cmd.Process.Pid, syscall.SIGINT)
-	s.fish.cancelTimer = time.AfterFunc(askTimeout, s.askedDropped)
+	syscall.Kill(-f.s.cmd.Process.Pid, syscall.SIGINT)
+	f.cancelTimer = time.AfterFunc(askTimeout, f.askedDropped)
 }
 
 // askedDropped answers, with nothing, what fish was asked and dropped, and
 // sends the command that was waiting for that.
-func (s *Session) askedDropped() {
-	s.mu.Lock()
-	r := s.fish.runLater
+func (f *fishShell) askedDropped() {
+	f.s.mu.Lock()
+	r := f.runLater
 	if r == nil {
-		s.mu.Unlock()
+		f.s.mu.Unlock()
 		return
 	}
-	s.fish.runLater = nil
-	s.fish.cancelTimer.Stop()
-	dropped := s.fish.asked
-	s.fish.asked = nil
-	if s.fish.nextSuggest != nil {
-		dropped = append(dropped, fishAsk{Suggestion, s.fish.nextSuggest.id})
+	f.runLater = nil
+	f.cancelTimer.Stop()
+	dropped := f.asked
+	f.asked = nil
+	if f.nextSuggest != nil {
+		dropped = append(dropped, fishAsk{Suggestion, f.nextSuggest.id})
 	}
-	s.fish.suggesting, s.fish.nextSuggest = false, nil
-	if !s.closed {
-		s.fishRequest("run", strconv.Itoa(r.id), r.command)
-		s.fish.runAt = time.Now()
+	f.suggesting, f.nextSuggest = false, nil
+	if !f.s.closed {
+		f.send("run", strconv.Itoa(r.id), r.command)
+		f.runAt = time.Now()
 	}
-	s.mu.Unlock()
+	f.s.mu.Unlock()
 	for _, a := range dropped {
-		s.emit(Event{Kind: a.kind, Req: a.id})
+		f.s.emit(Event{Kind: a.kind, Req: a.id})
 	}
 }
 
-// answered takes what fish has answered off s.fish.asked.
-func (s *Session) answered(kind EventKind, id int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i, a := range s.fish.asked {
+// answered takes what fish has answered off asked.
+func (f *fishShell) answered(kind EventKind, id int) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	for i, a := range f.asked {
 		if a == (fishAsk{kind, id}) {
-			s.fish.asked = slices.Delete(s.fish.asked, i, i+1)
+			f.asked = slices.Delete(f.asked, i, i+1)
 			return
 		}
 	}
@@ -281,30 +281,119 @@ type suggestion struct {
 }
 
 // suggested asks for the suggestion that waited for the last, if any.
-func (s *Session) suggested() {
-	s.mu.Lock()
-	next := s.fish.nextSuggest
-	s.fish.suggesting, s.fish.nextSuggest = false, nil
-	s.mu.Unlock()
-	if next != nil && s.Suggest(next.id, next.line) != nil {
-		s.emit(Event{Kind: Suggestion, Req: next.id})
+func (f *fishShell) suggested() {
+	f.s.mu.Lock()
+	next := f.nextSuggest
+	f.suggesting, f.nextSuggest = false, nil
+	f.s.mu.Unlock()
+	if next != nil && f.s.Suggest(next.id, next.line) != nil {
+		f.s.emit(Event{Kind: Suggestion, Req: next.id})
 	}
 }
 
 // ask sends fish a request answered by an event of kind with id, which
 // a command run before it's answered can interrupt (see interruptAsked).
-func (s *Session) ask(kind EventKind, id int, fields ...string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+func (f *fishShell) ask(kind EventKind, id int, fields ...string) error {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	if f.s.closed {
 		return errors.New("session is closed")
 	}
-	if s.running != 0 {
+	if f.s.running != 0 {
 		return ErrBusy
 	}
-	if err := s.fishRequest(fields...); err != nil {
+	if err := f.send(fields...); err != nil {
 		return err
 	}
-	s.fish.asked = append(s.fish.asked, fishAsk{kind, id})
+	f.asked = append(f.asked, fishAsk{kind, id})
+	return nil
+}
+
+// ready: fish's startup files have run. Fish 3 serves from its line
+// editor, which has changed the modes (see server.fish): they go back to
+// those saved as its server loaded.
+func (f *fishShell) ready() { f.s.resetModes() }
+
+// complete asks fish for completions.
+func (f *fishShell) complete(req int, before string) error {
+	return f.ask(Completions, req, "complete", strconv.Itoa(req), before)
+}
+
+func (f *fishShell) exitCode() (int, bool) {
+	if f.exitStatus == nil {
+		return 0, false
+	}
+	return *f.exitStatus, true
+}
+
+// control handles fish's own responses: as its server loads, after it's
+// interrupted, from its line editor, and its answers.
+func (f *fishShell) control(kind string, in *responses) error {
+	s := f.s
+	switch kind {
+	case "modes", "latemodes": // as its server loads: answered once saved
+		s.saveModes()
+		if kind == "latemodes" {
+			s.mu.Lock()
+			s.modes = externalModes(s.modes)
+			s.mu.Unlock()
+		}
+		s.mu.Lock()
+		s.req.Write([]byte{0})
+		s.mu.Unlock()
+	case "interrupted": // serving again after SIGINT
+		s.resetModes()
+		// What it was asked before now it skips; Go answers it.
+		s.mu.Lock()
+		if !s.closed {
+			f.send("resume")
+		}
+		s.mu.Unlock()
+		f.askedDropped()
+	case "key": // at its line editor's prompt: to serve
+		s.typeKey(requestKey)
+	case "exit": // fish 3, exiting
+		codeStr, err := in.field()
+		if err != nil {
+			return err
+		}
+		if code, err := strconv.Atoi(codeStr); err == nil {
+			s.mu.Lock()
+			f.exitStatus = &code
+			s.mu.Unlock()
+		}
+	case "elapsed": // as a command finishes
+		s.mu.Lock()
+		ms := time.Since(f.runAt).Milliseconds()
+		s.req.WriteString(strconv.FormatInt(ms, 10) + "\x00")
+		s.mu.Unlock()
+	case "fishhistory":
+		entries, err := in.fields()
+		if err != nil {
+			return err
+		}
+		slices.Reverse(entries) // fish gives the newest first
+		s.emit(Event{Kind: History, Entries: entries})
+	case "suggestion":
+		idStr, _ := in.field()
+		text, err := in.field()
+		if err != nil {
+			return err
+		}
+		id, _ := strconv.Atoi(idStr)
+		f.answered(Suggestion, id)
+		s.emit(Event{Kind: Suggestion, Req: id, Data: text})
+		f.suggested()
+	case "candidates":
+		idStr, _ := in.field()
+		word, _ := in.field()
+		id, _ := strconv.Atoi(idStr)
+		items, err := in.fields()
+		if err != nil {
+			return err
+		}
+		f.answered(Completions, id)
+		s.emit(Event{Kind: Completions, Req: id, Word: word, Items: fishCompletions(items)})
+	}
 	return nil
 }
