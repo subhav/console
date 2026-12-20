@@ -13,6 +13,8 @@ import (
 // Version is the session protocol's, which hello says: a launcher may relay
 // to a server of another version, and a client and server of different
 // versions may not understand each other. Change it when they wouldn't.
+// Unreleased, the next is 0.4 (a string then), so that a release can
+// start again at 1.
 const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
