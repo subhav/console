@@ -79,7 +79,7 @@ location (`file:///a/b.go#12:5`). The page can't open files, so today it asks
 the server, which opens them with the desktop's application, or an editor
 at the line. Where the server's desktop isn't the user's (over ssh, with no
 display), the server reads the file instead, and the page shows it in a
-window of its own (`view.html`): a stopgap, until files show in panels of
+window of its own: a stopgap, until files show in panels of
 the console's own.
 
 What opening means depends on the host. In a VS Code extension, a file

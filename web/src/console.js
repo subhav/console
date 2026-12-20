@@ -18,6 +18,7 @@ import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
 import {sessionsAt} from "./connection.js";
+import {showFile} from "./view.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -40,18 +41,6 @@ function stem(dir) {
 
 /** The keys left to the browser (see browserKey). */
 const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));
-
-/**
- * Files shown in windows of their own (view.html), by window, which asks
- * for its file once it's loaded.
- * @type {WeakMap<object, Promise<import("./view.js").Shown>>}
- */
-const shown = new WeakMap();
-addEventListener("message", (e) => {
-    const file = e.origin === location.origin && e.source ? shown.get(e.source) : undefined;
-    const win = /** @type {Window} */ (e.source);
-    file?.then((f) => win.postMessage(f, location.origin));
-});
 
 /**
  * Whether text is edited at target: the prompt, the find box, a program's
@@ -427,12 +416,12 @@ export class ConsoleElement extends LitElement {
      * @param {string} uri
      */
     show(uri) {
-        const win = window.open("./view.html", "_blank", "popup,width=800,height=600");
+        const win = window.open("", "_blank", "popup,width=800,height=600");
         if (!win) {
             this.note("Couldn't open a window to show the file.");
             return;
         }
-        shown.set(win, this.session.read(uri).then((f) => ({uri, ...f})));
+        showFile(win, uri, this.session.read(uri));
     }
 
     /**

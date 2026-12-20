@@ -5,5 +5,5 @@ package web
 
 import "embed"
 
-//go:embed index.html view.html static src vendor
+//go:embed index.html static src vendor
 var FS embed.FS
