@@ -87,7 +87,8 @@ func (s *Session) event(e shell.Event) {
 	case shell.Exit:
 		o := s.output(e.ID)
 		s.closeCell(e.ID, o, false)
-		o.done, o.scanners = true, nil
+		o.done = true
+		clear(o.scanners)
 	}
 	s.flush()
 	s.emit(s.toUpdate(e))

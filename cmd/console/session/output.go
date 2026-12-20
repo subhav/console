@@ -42,7 +42,7 @@ type output struct {
 	alt         bool                   // on the full screen
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
-	scanners    map[string]*vt.Scanner // by stream, while it runs
+	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
 	dirty       bool                   // changed since flushed
 	done        bool
 }
@@ -68,9 +68,6 @@ func newCell(stream string, r *lines.Renderer) *cell {
 func (o *output) scanner(stream string) *vt.Scanner {
 	sc := o.scanners[stream]
 	if sc == nil {
-		if o.scanners == nil {
-			o.scanners = map[string]*vt.Scanner{}
-		}
 		sc = new(vt.Scanner)
 		o.scanners[stream] = sc
 	}
@@ -95,7 +92,7 @@ func (s *Session) emit(u Update) {
 func (s *Session) output(id int) *output {
 	o := s.outputs[id]
 	if o == nil {
-		o = &output{}
+		o = &output{scanners: map[string]*vt.Scanner{}}
 		s.outputs[id] = o
 		s.order = append(s.order, id)
 	}
@@ -113,19 +110,12 @@ func (s *Session) write(id int, stream, data string) {
 	sc := o.scanner(stream)
 	for p := []byte(data); len(p) > 0; {
 		n, found := sc.Next(p)
-		switch {
-		case found == vt.Control && p[n-1] == '\f':
+		if found == vt.Control && p[n-1] == '\f' {
 			// A form feed starts a new page, as on a printer: here, a new
 			// cell. (A terminal, with no pages, moves down a line.)
 			o.page = len(o.cells) > 0
-		case found == vt.Text:
-			s.cellFor(id, o, stream).r.Text(p[:n])
-			o.dirty = true
-		case found == vt.Control:
-			s.cellFor(id, o, stream).r.Control(p[n-1])
-			o.dirty = true
-		case found == vt.Seq:
-			s.cellFor(id, o, stream).r.Sequence(&sc.Seq)
+		} else if found != vt.More {
+			s.cellFor(id, o, stream).r.Render(found, p[:n], &sc.Seq)
 			o.dirty = true
 		}
 		p = p[n:]

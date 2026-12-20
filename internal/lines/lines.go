@@ -89,39 +89,41 @@ func New(rows int) *Renderer {
 // Rows is how many lines at the end can change.
 func (r *Renderer) Rows() int { return r.rows }
 
-// Text renders printable text, which may end in the middle of a character
-// the next Text finishes.
-func (r *Renderer) Text(p []byte) {
-	if len(r.partial) > 0 {
-		// Finish the character the last text left unfinished, or give up.
-		for len(p) > 0 && !utf8.FullRune(r.partial) && !utf8.RuneStart(p[0]) {
-			r.partial, p = append(r.partial, p[0]), p[1:]
-		}
-		if !utf8.FullRune(r.partial) && len(p) == 0 {
-			return
-		}
-		ch, _ := utf8.DecodeRune(r.partial)
-		r.put(ch)
-		r.partial = r.partial[:0]
-	}
-	for i := 0; i < len(p); i++ {
-		if c := p[i]; c < utf8.RuneSelf {
-			r.put(rune(c))
-			continue
-		}
-		if !utf8.FullRune(p[i:]) {
-			r.partial = append(r.partial, p[i:]...)
-			return
-		}
-		ch, size := utf8.DecodeRune(p[i:])
-		r.put(ch)
-		i += size - 1
+// Render renders a piece of output as vt.Scanner.Next found it: p is the
+// bytes Next took, and seq the scanner's Seq.
+func (r *Renderer) Render(found vt.Found, p []byte, seq *vt.Sequence) {
+	switch found {
+	case vt.Text:
+		r.text(p)
+	case vt.Control:
+		r.control(p[len(p)-1])
+	case vt.Seq:
+		r.sequence(seq)
 	}
 }
 
-// Control renders a control character.
-func (r *Renderer) Control(c byte) {
-	r.endText()
+// text renders printable text, which may end in the middle of a character
+// the next text finishes.
+func (r *Renderer) text(p []byte) {
+	if len(r.partial) > 0 {
+		p = append(r.partial, p...)
+		r.partial = nil
+	}
+	for i := 0; i < len(p); {
+		ch, size := rune(p[i]), 1
+		if ch >= utf8.RuneSelf {
+			if !utf8.FullRune(p[i:]) {
+				r.partial = bytes.Clone(p[i:])
+				return
+			}
+			ch, size = utf8.DecodeRune(p[i:])
+		}
+		r.put(ch)
+		i += size
+	}
+}
+
+func (r *Renderer) control(c byte) {
 	switch c {
 	case '\r':
 		r.col = 0
@@ -138,9 +140,7 @@ func (r *Renderer) Control(c byte) {
 	// Others are ignored.
 }
 
-// Sequence renders an escape sequence.
-func (r *Renderer) Sequence(seq *vt.Sequence) {
-	r.endText()
+func (r *Renderer) sequence(seq *vt.Sequence) {
 	switch {
 	case seq.Kind == vt.CSI && seq.Private == 0 && len(seq.Intermediates) == 0:
 		r.csi(seq.Params, seq.Final)
@@ -148,15 +148,6 @@ func (r *Renderer) Sequence(seq *vt.Sequence) {
 		r.osc(seq.Data)
 	}
 	// Others, such as private modes, are for a terminal.
-}
-
-// endText ends a character text left unfinished, as a control or sequence
-// interrupts it.
-func (r *Renderer) endText() {
-	if len(r.partial) > 0 {
-		r.partial = r.partial[:0]
-		r.put(utf8.RuneError)
-	}
 }
 
 // osc handles operating system commands: only hyperlinks, "8;params;URI" to

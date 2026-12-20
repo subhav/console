@@ -15,14 +15,7 @@ import (
 func feed(r *Renderer, sc *vt.Scanner, p []byte) {
 	for len(p) > 0 {
 		n, found := sc.Next(p)
-		switch found {
-		case vt.Text:
-			r.Text(p[:n])
-		case vt.Control:
-			r.Control(p[n-1])
-		case vt.Seq:
-			r.Sequence(&sc.Seq)
-		}
+		r.Render(found, p[:n], &sc.Seq)
 		p = p[n:]
 	}
 }
