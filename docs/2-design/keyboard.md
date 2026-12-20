@@ -131,8 +131,8 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Scroll the output down a line | `↓`, `j` | same |
-| Scroll the output up a line | `↑`, `k` | same |
+| Scroll the output down a few lines | `↓`, `j` | same |
+| Scroll the output up a few lines | `↑`, `k` | same |
 | Scroll the output down a page; paged output reads on | `Space`, `PageDown` | same |
 | Scroll the output up a page | `Shift-Space`, `PageUp` | same |
 | Top of the output | `g` | same |

@@ -39,9 +39,9 @@ test("selection", {skip}, async (t) => {
     });
 
     await t.test("typing on a selected command types at the prompt", async () => {
-        await c.page.keyboard.type("lsx");
+        await c.page.keyboard.type("pwd");
         assert.equal(await c.selected(), null);
-        assert.equal(await c.doc(), "lsx");
+        assert.equal(await c.doc(), "pwd");
         await c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
     });
 

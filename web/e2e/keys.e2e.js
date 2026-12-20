@@ -44,12 +44,24 @@ for (const mac of [false, true]) {
             await c.press("Control+k");
             assert.equal(await c.selected(), "seq 60");
             const top = () => c.page.evaluate(() => document.querySelector(".cells").scrollTop);
+            // Scrolled smoothly: done once it's where it was going.
+            const settled = () => c.page.waitForFunction(() => document.querySelector("rag-console").scroller.goal === null);
             const t0 = await top();
             await c.press("j");
+            await settled();
             const t1 = await top();
             await c.press("k");
+            await settled();
             assert.ok(t1 > t0, `j scrolls down: ${t0} → ${t1}`);
             assert.equal(await top(), t0);
+            // Pressed in a row, they add up, while it's still scrolling.
+            await c.press("j");
+            await c.press("j");
+            await settled();
+            assert.equal(await top(), t0 + 2 * (t1 - t0));
+            await c.press("k");
+            await c.press("k");
+            await settled();
             // h and l fold and unfold, as Left and Right do.
             const expanded = () => c.page.locator(".command.selected").getAttribute("aria-expanded");
             await c.press("h");

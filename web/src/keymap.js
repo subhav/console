@@ -96,8 +96,8 @@ export const KEYMAP = {
         {keys: ["Escape"], action: "close", does: "Close the find bar"},
     ],
     selection: [
-        {keys: ["ArrowDown", "j"], action: "lineDown", does: "Scroll the output down a line"},
-        {keys: ["ArrowUp", "k"], action: "lineUp", does: "Scroll the output up a line"},
+        {keys: ["ArrowDown", "j"], action: "lineDown", does: "Scroll the output down a few lines"},
+        {keys: ["ArrowUp", "k"], action: "lineUp", does: "Scroll the output up a few lines"},
         {keys: ["Space", "PageDown"], action: "pageDown", does: "Scroll the output down a page; paged output reads on"},
         {keys: ["Shift-Space", "PageUp"], action: "pageUp", does: "Scroll the output up a page"},
         {keys: ["g"], action: "top", does: "Top of the output"},

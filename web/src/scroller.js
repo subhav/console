@@ -11,6 +11,11 @@ import {paging} from "./session.js";
 /** A line of output, in px (13px * 1.45, from app.css). */
 const LINE = 19;
 
+/** What a line's key scrolls (selection mode's j, k, Up, Down): a mouse wheel's notch. */
+const STEP = 3 * LINE;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
 /** Keys that scroll, outside what's edited. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
@@ -42,6 +47,8 @@ export class Scroller {
         this.promptStuck = false;
         /** When the user last did something that scrolls (see scrolled). */
         this.userAt = -Infinity;
+        /** @type {number | null} where within is smoothly scrolling the view to */
+        this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
         this.resizeObserver = new ResizeObserver(() => {
@@ -58,13 +65,22 @@ export class Scroller {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
             this.cells.addEventListener("scroll", () => this.scrolled());
+            this.cells.addEventListener("scrollend", () => (this.goal = null));
             const user = () => (this.userAt = performance.now());
-            for (const type of ["wheel", "touchmove"]) this.cells.addEventListener(type, user, {capture: true, passive: true});
+            // The wheel or a touch stops a smooth scroll of within's.
+            const other = () => {
+                this.goal = null;
+                user();
+            };
+            for (const type of ["wheel", "touchmove"]) this.cells.addEventListener(type, other, {capture: true, passive: true});
             addEventListener("keydown", (e) => {
                 const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
                 if (SCROLL_KEYS.has(e.key) && !editing) user();
             }, {capture: true, passive: true});
-            this.cells.addEventListener("pointerdown", () => (this.pressed = true));
+            this.cells.addEventListener("pointerdown", () => {
+                this.pressed = true;
+                this.goal = null;
+            });
             addEventListener("pointerup", () => {
                 this.pressed = false;
                 user();
@@ -142,6 +158,7 @@ export class Scroller {
     /** @param {number} top */
     scrollTo(top) {
         if (!this.cells) return;
+        this.goal = null;
         this.cells.scrollTop = top;
         this.scrolledTo = this.cells.scrollTop;
     }
@@ -222,20 +239,24 @@ export class Scroller {
         const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
         // A page keeps a line of the last in view.
         const page = Math.max(LINE, view - (input?.offsetHeight ?? 0) - LINE);
-        let top = cells.scrollTop;
-        if (how === "line+") top += LINE;
-        else if (how === "line-") top -= LINE;
+        // From where a smooth scroll is going, so keys pressed in a row add up.
+        let top = this.goal ?? cells.scrollTop;
+        if (how === "line+") top += STEP;
+        else if (how === "line-") top -= STEP;
         else if (how === "page+") top += page;
         else if (how === "page-") top -= page;
         else if (how === "top") top = min;
         else top = max;
         this.release();
-        cells.scrollTop = Math.min(max, Math.max(min, top));
+        this.goal = Math.min(max, Math.max(min, top));
+        cells.scrollTo({top: this.goal, behavior: reducedMotion.matches ? "instant" : "smooth"});
     }
 
     /** The view scrolled, by the user or by script. */
     scrolled() {
         const cells = /** @type {HTMLElement} */ (this.cells);
+        // There: done scrolling smoothly (Safari has no scrollend).
+        if (this.goal !== null && Math.abs(cells.scrollTop - this.goal) < 1) this.goal = null;
         // The user scrolled: let go of a paged command.
         if (this.anchor && Math.abs(cells.scrollTop - this.scrolledTo) > 1) {
             this.anchor = null;
