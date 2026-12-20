@@ -16,8 +16,8 @@ import (
 //go:embed server.bash
 var bashScript string
 
-// bashShell is bash serving a session.
-type bashShell struct {
+// bashDriver is bash serving a session.
+type bashDriver struct {
 	s     *Session
 	words map[int]word // completion requests: the word each completes
 }
@@ -26,7 +26,7 @@ type bashShell struct {
 // gets fds 3 and 4 for responses and commands' stderr, and fd 5 for
 // server.bash. That's the rcfile, which sources the user's startup files
 // itself (as for a login shell) so it controls their stdin and the prompts.
-func (*bashShell) command(shell string, ch channel, env []string, _ string) (*exec.Cmd, error) {
+func (*bashDriver) command(shell string, ch channel, env []string, _ string) (*exec.Cmd, error) {
 	scriptR, scriptW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (*bashShell) command(shell string, ch channel, env []string, _ string) (*ex
 // of the function that serves it in server.bash, __rc_ and its kind, with
 // nothing to read and its output discarded. (So completion functions can't
 // read requests.)
-func (sh *bashShell) send(fields ...string) error {
+func (sh *bashDriver) send(fields ...string) error {
 	var b strings.Builder
 	b.WriteString("__rc_" + fields[0])
 	for _, f := range fields[1:] {
@@ -62,18 +62,18 @@ func (sh *bashShell) send(fields ...string) error {
 
 // ready: bash's startup files have run, and left the modes each command
 // starts with.
-func (sh *bashShell) ready() { sh.s.saveModes() }
+func (sh *bashDriver) ready() { sh.s.saveModes() }
 
 // suggest answers none: only fish suggests.
-func (sh *bashShell) suggest(req int, _ string) error {
+func (sh *bashDriver) suggest(req int, _ string) error {
 	go sh.s.emit(Event{Kind: Suggestion, Req: req})
 	return nil
 }
 
-func (*bashShell) exitCode() (int, bool) { return 0, false }
+func (*bashDriver) exitCode() (int, bool) { return 0, false }
 
 // control handles bash's answers to history and completion requests.
-func (sh *bashShell) control(kind string, in *responses) error {
+func (sh *bashDriver) control(kind string, in *responses) error {
 	s := sh.s
 	switch kind {
 	case "history":
@@ -100,7 +100,7 @@ func (sh *bashShell) control(kind string, in *responses) error {
 }
 
 // run asks bash to run a command. s.mu is held.
-func (sh *bashShell) run(id int, command string) error {
+func (sh *bashDriver) run(id int, command string) error {
 	// The command runs as one brace group, so bash parses all of it before
 	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
 	// "{" shares the first line so error messages give the right line number.
@@ -114,7 +114,7 @@ func (sh *bashShell) run(id int, command string) error {
 	return err
 }
 
-func (sh *bashShell) complete(id int, before string) error {
+func (sh *bashDriver) complete(id int, before string) error {
 	s := sh.s
 	words, cur, line := splitWords(before)
 	// As readline gives them to completion functions: the words as typed,

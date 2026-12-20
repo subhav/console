@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-// server is the shell serving a session, as the session needs it: how it
-// starts, and how it's asked for what isn't a command run (history,
-// completions, suggestions) and answers. Each shell does that its own way,
-// through its script (server.bash, server.fish); a headless shell protocol
-// would make it one way, for any shell, and this its Go side. What every
-// shell shares, the terminal and the commands run in it, is the Session's.
-type server interface {
+// driver drives the command server a shell runs for a session, in its own
+// language (server.bash, server.fish): how the shell starts, and how it's
+// asked for what the session needs of it (commands run, history,
+// completions, suggestions) and answers. A headless shell protocol would
+// make that one way, for any shell, and this its Go side. What every shell
+// shares, the terminal and the commands run in it, is the Session's.
+type driver interface {
 	// command is the shell, to start serving over ch, with env; its files
 	// go in dir.
 	command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error)

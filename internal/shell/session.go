@@ -129,8 +129,8 @@ var ErrBusy = errors.New("a command is already running")
 
 // Session is one shell process and its pty.
 type Session struct {
-	cmd *exec.Cmd
-	sh  server
+	cmd    *exec.Cmd
+	driver driver
 	// What the shell writes to the terminal between commands isn't shown:
 	// fish's line editor, as it serves from there (see server.fish).
 	quiet  bool
@@ -263,7 +263,7 @@ func Start(opts Options) (*Session, error) {
 
 	// Files for the session: an inputrc, which programs using readline
 	// load, so completion can talk to them, and the shell's own (see
-	// fishShell.command).
+	// fishDriver.command).
 	tmp, err := os.MkdirTemp("", "console-")
 	if err != nil {
 		return nil, err
@@ -317,11 +317,11 @@ func Start(opts Options) (*Session, error) {
 	ch := channel{tty: tty, requests: reqR, responses: respW, stderr: errW}
 	s := &Session{}
 	if IsFish(opts.Shell) {
-		s.sh = &fishShell{s: s}
+		s.driver = &fishDriver{s: s}
 	} else {
-		s.sh = &bashShell{s: s, words: map[int]word{}}
+		s.driver = &bashDriver{s: s, words: map[int]word{}}
 	}
-	cmd, err := s.sh.command(opts.Shell, ch, env, tmp)
+	cmd, err := s.driver.command(opts.Shell, ch, env, tmp)
 	if err != nil {
 		ch.close()
 		ptmx.Close()
@@ -354,7 +354,7 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	*s = Session{
-		sh:      s.sh,
+		driver:  s.driver,
 		quiet:   IsFish(opts.Shell),
 		cmd:     cmd,
 		ptmx:    ptmx,
@@ -434,7 +434,7 @@ func (s *Session) Run(id int, command string) error {
 	// next command quits less.
 	s.closePagers()
 	var err error
-	err = s.sh.run(id, command)
+	err = s.driver.run(id, command)
 	if err != nil {
 		return err
 	}
@@ -506,7 +506,7 @@ func (s *Session) wait() {
 	case <-time.After(time.Second):
 	}
 	s.mu.Lock()
-	if c, ok := s.sh.exitCode(); ok {
+	if c, ok := s.driver.exitCode(); ok {
 		code = c
 	}
 	s.mu.Unlock()

@@ -45,7 +45,7 @@ end
 // as bash's is, it was found empty when the server ran in a console session
 // on some systems); its hook, a file in dir, has fish load it again
 // should a config exec fish.
-func (*fishShell) command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
+func (*fishDriver) command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
 	if err := fishFiles(dir, fishScript); err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func externalModes(tio *unix.Termios) *unix.Termios {
 const requestKey = "\U000F6973"
 
 // send sends fish a request, as fields. s.mu is held.
-func (f *fishShell) send(fields ...string) error {
+func (f *fishDriver) send(fields ...string) error {
 	var b strings.Builder
 	for _, field := range fields {
 		b.WriteString(field)
@@ -149,10 +149,10 @@ func fishCompletions(fields []string) []Completion {
 	return items
 }
 
-// fishShell is fish serving a session: what fish is working out
+// fishDriver is fish serving a session: what fish is working out
 // (completions and suggestions, one at a time) and a command waiting for
 // those to be dropped, and what it says as it runs. Guarded by Session.mu.
-type fishShell struct {
+type fishDriver struct {
 	s *Session
 	// Completions and suggestions fish is working out, oldest first, and a
 	// command run asked for meanwhile, which waits while fish is
@@ -170,7 +170,7 @@ type fishShell struct {
 
 // run asks fish to run a command, once it has dropped what it was
 // asked, if anything. f.s.mu is held.
-func (f *fishShell) run(id int, command string) error {
+func (f *fishDriver) run(id int, command string) error {
 	if len(f.asked) > 0 {
 		f.interruptAsked(id, command)
 		return nil
@@ -180,7 +180,7 @@ func (f *fishShell) run(id int, command string) error {
 }
 
 // suggest asks fish for a suggestion.
-func (f *fishShell) suggest(req int, line string) error {
+func (f *fishDriver) suggest(req int, line string) error {
 	// One is asked for at each key typed, and fish works them out one at a
 	// time, each taking a while where commands are many or slow to list
 	// (Windows' on WSL): queued, they'd hold up the command run after.
@@ -227,7 +227,7 @@ const askTimeout = 2 * time.Second
 // command sent, which the interrupt would otherwise risk catching. A fish
 // that handles SIGINT itself, and isn't interrupted, is waited for only so
 // long. f.s.mu is held.
-func (f *fishShell) interruptAsked(id int, command string) {
+func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
@@ -237,7 +237,7 @@ func (f *fishShell) interruptAsked(id int, command string) {
 
 // askedDropped answers, with nothing, what fish was asked and dropped, and
 // sends the command that was waiting for that.
-func (f *fishShell) askedDropped() {
+func (f *fishDriver) askedDropped() {
 	f.s.mu.Lock()
 	r := f.runLater
 	if r == nil {
@@ -263,7 +263,7 @@ func (f *fishShell) askedDropped() {
 }
 
 // answered takes what fish has answered off asked.
-func (f *fishShell) answered(kind EventKind, id int) {
+func (f *fishDriver) answered(kind EventKind, id int) {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 	for i, a := range f.asked {
@@ -281,7 +281,7 @@ type suggestion struct {
 }
 
 // suggested asks for the suggestion that waited for the last, if any.
-func (f *fishShell) suggested() {
+func (f *fishDriver) suggested() {
 	f.s.mu.Lock()
 	next := f.nextSuggest
 	f.suggesting, f.nextSuggest = false, nil
@@ -293,7 +293,7 @@ func (f *fishShell) suggested() {
 
 // ask sends fish a request answered by an event of kind with id, which
 // a command run before it's answered can interrupt (see interruptAsked).
-func (f *fishShell) ask(kind EventKind, id int, fields ...string) error {
+func (f *fishDriver) ask(kind EventKind, id int, fields ...string) error {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 	if f.s.closed {
@@ -312,14 +312,14 @@ func (f *fishShell) ask(kind EventKind, id int, fields ...string) error {
 // ready: fish's startup files have run. Fish 3 serves from its line
 // editor, which has changed the modes (see server.fish): they go back to
 // those saved as its server loaded.
-func (f *fishShell) ready() { f.s.resetModes() }
+func (f *fishDriver) ready() { f.s.resetModes() }
 
 // complete asks fish for completions.
-func (f *fishShell) complete(req int, before string) error {
+func (f *fishDriver) complete(req int, before string) error {
 	return f.ask(Completions, req, "complete", strconv.Itoa(req), before)
 }
 
-func (f *fishShell) exitCode() (int, bool) {
+func (f *fishDriver) exitCode() (int, bool) {
 	if f.exitStatus == nil {
 		return 0, false
 	}
@@ -328,7 +328,7 @@ func (f *fishShell) exitCode() (int, bool) {
 
 // control handles fish's own responses: as its server loads, after it's
 // interrupted, from its line editor, and its answers.
-func (f *fishShell) control(kind string, in *responses) error {
+func (f *fishDriver) control(kind string, in *responses) error {
 	s := f.s
 	switch kind {
 	case "modes", "latemodes": // as its server loads: answered once saved

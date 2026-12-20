@@ -74,7 +74,7 @@ func (s *Session) Complete(req, in int, before string) error {
 		}
 		return s.completeInProgram(req, before)
 	}
-	return s.sh.complete(req, before)
+	return s.driver.complete(req, before)
 }
 
 // Suggest asks what to suggest for a command line being typed, with the
@@ -84,7 +84,7 @@ func (s *Session) Suggest(req int, line string) error {
 	if strings.ContainsRune(line, 0) {
 		return errors.New("command contains a NUL byte")
 	}
-	return s.sh.suggest(req, line)
+	return s.driver.suggest(req, line)
 }
 
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
@@ -146,7 +146,7 @@ func (s *Session) captured(id int, data []byte) bool {
 }
 
 // request sends a request that isn't a command: its kind, then its
-// arguments, as the shell reads them (see server.send). The
+// arguments, as the shell reads them (see driver.send). The
 // shell only reads it between commands, so it's refused while one runs.
 func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
@@ -157,5 +157,5 @@ func (s *Session) request(fields ...string) error {
 	if s.running != 0 {
 		return ErrBusy
 	}
-	return s.sh.send(fields...)
+	return s.driver.send(fields...)
 }

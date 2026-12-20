@@ -19,7 +19,7 @@ func (s *Session) readControl(r io.Reader) {
 		switch kind {
 		case "ready":
 			dir, _ := in.field()
-			s.sh.ready()
+			s.driver.ready()
 			s.mu.Lock()
 			s.ready, s.early = true, nil
 			s.mu.Unlock()
@@ -44,7 +44,7 @@ func (s *Session) readControl(r io.Reader) {
 			}
 			s.emit(Event{Kind: Dir, Dir: dir})
 		default:
-			if err := s.sh.control(kind, in); err != nil {
+			if err := s.driver.control(kind, in); err != nil {
 				return
 			}
 		}
@@ -52,7 +52,7 @@ func (s *Session) readControl(r io.Reader) {
 }
 
 // typeKey types key at the terminal, for the shell itself: fish's line
-// editor reads one to serve (see fishShell.control).
+// editor reads one to serve (see fishDriver.control).
 func (s *Session) typeKey(key string) {
 	s.ptyMu.Lock()
 	s.ptmx.WriteString(key)
