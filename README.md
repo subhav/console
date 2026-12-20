@@ -137,7 +137,10 @@ tab of its own, or a window from the app.
 - `internal/browse`: `$BROWSER` for them, which asks the client to open a
   web page.
 - `internal/vt`: parses terminal output: text, control characters and
-  escape sequences.
+  escape sequences. It's run twice over output: by `internal/shell`, for
+  the terminal's own business (where commands start and end, the alternate
+  screen, answering queries), and by the session, per command and stream,
+  to render it.
 - `internal/lines`: renders output into styled lines, as a terminal would
   for programs that write lines, with the last few still able to change.
 - `internal/readline`: completion from programs reading lines.
