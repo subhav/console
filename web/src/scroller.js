@@ -25,8 +25,12 @@ export class Scroller {
         this.cells = null;
         /** Whether to keep the view scrolled to the bottom as output arrives. */
         this.following = true;
-        /** @type {number | null} after Ctrl-L, where the view's top was put */
-        this.clearedAt = null;
+        /**
+         * @type {{above: Command | undefined, gap: number} | null} after
+         *     Ctrl-L, where the view's top was put: below the end of a
+         *     command, so that folding output above moves it too
+         */
+        this.cleared = null;
         /**
          * @type {Command | null} a paged command kept at the top of the view
          *     while its output grows, until the user scrolls
@@ -95,9 +99,10 @@ export class Scroller {
         // Nothing below a program's full screen: its bottom is the end.
         const reserve = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
         let height = reserve;
-        if (this.clearedAt !== null && !this.host.screen) {
-            height = Math.max(reserve, this.clearedAt + cells.clientHeight - spacer.offsetTop);
-            if (height === reserve) this.clearedAt = null; // filled: back to following
+        const clearedAt = this.clearedAt();
+        if (clearedAt !== null && !this.host.screen) {
+            height = Math.max(reserve, clearedAt + cells.clientHeight - spacer.offsetTop);
+            if (height === reserve) this.cleared = null; // filled: back to following
         }
         spacer.style.height = `${height}px`;
         if (this.anchor) {
@@ -144,12 +149,28 @@ export class Scroller {
      * prompt, or the running command, is at the top of the view.
      */
     clear() {
-        const top = this.host.session.running
+        const {commands, running} = this.host.session;
+        const top = running
             ? [...this.host.querySelectorAll(".command")].at(-1)
             : this.host.querySelector(".cell.current");
         if (!(top instanceof HTMLElement)) return;
-        this.clearedAt = top.offsetTop;
+        const above = commands.at(running ? -2 : -1);
+        this.cleared = {above, gap: top.offsetTop - this.end(above)};
         this.toEnd();
+    }
+
+    /** After Ctrl-L, where the view's top was put, now; or null. */
+    clearedAt() {
+        return this.cleared && this.end(this.cleared.above) + this.cleared.gap;
+    }
+
+    /**
+     * Where a command ends, or the top, for none.
+     * @param {Command | undefined} c
+     */
+    end(c) {
+        const el = c && this.host.commandEl(c);
+        return el ? el.offsetTop + el.offsetHeight : 0;
     }
 
     /**

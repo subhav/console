@@ -70,6 +70,23 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".expand:visible").count(), 0);
     });
 
+    await t.test("after Ctrl-L, folding output above keeps the prompt at the top", async () => {
+        for (let i = 0; i < 3; i++) await c.run("seq 30");
+        await c.prompt.click();
+        await c.press("Control+l");
+        const promptTop = () => c.page.evaluate(() => {
+            const cells = document.querySelector(".cells");
+            return Math.round(document.querySelector(".cell.current").getBoundingClientRect().top - cells.getBoundingClientRect().top);
+        });
+        assert.ok(Math.abs(await promptTop()) <= 1);
+        await c.page.locator(".command").last().locator(".cell.foldable > .gutter").click();
+        await c.page.mouse.wheel(0, 4000);
+        await c.page.waitForTimeout(200);
+        assert.ok(Math.abs(await promptTop()) <= 1, "not scrolled above the view");
+        await c.run("echo after");
+        assert.ok(await promptTop() > 0, "output fills the view below it, as before");
+    });
+
     assert.deepEqual(c.errors, []);
 });
 
