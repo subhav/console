@@ -8,6 +8,7 @@ package session
 import (
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -209,10 +210,22 @@ func (s *Session) Handle(req Request) {
 	}
 }
 
+// remoteHost is this machine's name, if the user is at another, here over
+// ssh; or "" if they're at this one.
+func remoteHost() string {
+	if os.Getenv("SSH_CONNECTION") == "" {
+		return ""
+	}
+	name, _ := os.Hostname()
+	name, _, _ = strings.Cut(name, ".")
+	return name
+}
+
 func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
-		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir, Desktop: hasDesktop()}
+		home, _ := os.UserHomeDir()
+		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:

@@ -105,10 +105,12 @@ export type Update =
   /**
    * The shell is ready. version is the protocol's, which changes when a
    * client and server of different versions wouldn't understand each other.
-   * desktop: a file opened by the server opens where the user sees it; it
-   * doesn't on a server over ssh, without a display.
+   * home is the user's home folder; host, this machine's name, if the user
+   * is at another (over ssh). desktop: a file opened by the server opens
+   * where the user sees it; it doesn't on a server over ssh, without a
+   * display.
    */
-  | {type: "hello"; version: number; shell: string; dir: string; desktop?: boolean}
+  | {type: "hello"; version: number; shell: string; dir: string; home?: string; host?: string; desktop?: boolean}
   /**
    * A command's output (id 0: the shell's, outside any command, e.g. from
    * startup files) comes as cells of lines, rendered by the server: a run

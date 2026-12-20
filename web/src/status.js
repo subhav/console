@@ -1,7 +1,8 @@
 /**
- * <rag-status>: the status bar. What the session is doing (the shell, the
- * foreground program, whether it reads keys), the connection and folder,
- * and brief notes like "Copied".
+ * <rag-status>: the status bar. On the left, where commands run (the
+ * folder, and the machine if it's another); in its place, briefly, a note
+ * like "Copied", or what's wrong (disconnected, the shell didn't start). On
+ * the right, the modes that change what keys do, and the shell.
  */
 import {LitElement, html, nothing} from "lit";
 
@@ -9,10 +10,14 @@ import {LitElement, html, nothing} from "lit";
 const NOTICE_MS = 2000;
 
 export class StatusElement extends LitElement {
-    /** @param {import("./session.js").Session<any>} session */
-    constructor(session) {
+    /**
+     * @param {import("./session.js").Session<any>} session
+     * @param {() => string[]} modes the modes in effect, such as "Reads keys"
+     */
+    constructor(session, modes) {
         super();
         this.session = session;
+        this.modes = modes;
         /** A note, like "Copied", until noticeTimer. */
         this.notice = "";
         this.noticeTimer = 0;
@@ -40,17 +45,17 @@ export class StatusElement extends LitElement {
     }
 
     render() {
-        const session = this.session;
-        const job = session.running?.job;
+        const s = this.session;
+        const problem = s.problem || (s.shellName && !s.connected ? "Disconnected" : "");
+        const left = this.notice
+            ? html`<span class="notice">${this.notice}</span>`
+            : problem
+              ? html`<span class="problem" title=${problem}>${problem}</span>`
+              : s.shellName ? html`<span title=${s.dir}>${s.where()}</span>` : "…";
+        const modes = this.modes();
         return html`
-            <span role="status">${this.notice ? html`<span class="notice">${this.notice}</span>` : nothing}${
-                session.shellName || (session.problem ? html`<span class="problem" title=${session.problem}>${session.problem}</span>` : "…")}${!job ? nothing : job.pgid === 0
-                ? html` · <span title="Bash is running a builtin, function or loop">running in bash</span>`
-                : html` · <span title=${`Foreground process group ${job.pgid}`}>running ${job.name || `group ${job.pgid}`}</span>`}${
-                session.raw
-                ? html` · <span title="This program reads keys: they go to it as you type.">reads keys</span>`
-                : nothing}</span>
-            <span>${session.connected ? `Connected · ${session.dir}` : "Disconnected"}</span>`;
+            <span role="status">${left}</span>
+            <span>${modes.join(" · ")}${modes.length && s.shellName ? " · " : nothing}<span class="shell">${s.shellName}</span></span>`;
     }
 }
 

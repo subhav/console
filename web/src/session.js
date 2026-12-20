@@ -154,6 +154,10 @@ export class Session extends EventTarget {
         this.shellName = "";
         /** Whether a file the server opens opens where the user sees it. */
         this.desktop = false;
+        /** The user's home folder, on the shell's machine. */
+        this.home = "";
+        /** The shell's machine's name, if the user is at another (over ssh). */
+        this.host = "";
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -248,6 +252,24 @@ export class Session extends EventTarget {
      */
     emit(type, detail) {
         this.dispatchEvent(new CustomEvent(type, {detail}));
+    }
+
+    /**
+     * Where commands run: the folder, home as ~, after the machine's name if
+     * it's another; with short, the folder's last part only.
+     * @param {boolean} [short]
+     */
+    where(short = false) {
+        let dir = this.dir;
+        if (this.home && (dir === this.home || dir.startsWith(`${this.home}/`))) dir = `~${dir.slice(this.home.length)}`;
+        if (short) dir = dir.split("/").at(-1) || "/";
+        return this.host ? `${this.host}:${dir}` : dir;
+    }
+
+    /** Who has the terminal: the running program, or the shell. */
+    get foreground() {
+        const job = this.running?.job;
+        return (job?.pgid && job.name) || this.shellName;
     }
 
     /** @param {number} id */
@@ -522,6 +544,8 @@ export class Session extends EventTarget {
             case "hello":
                 this.shellName = u.shell;
                 this.desktop = u.desktop ?? false;
+                this.home = u.home ?? "";
+                this.host = u.host ?? "";
                 this.problem = "";
                 this.dir = u.dir;
                 this.send({type: "history"});

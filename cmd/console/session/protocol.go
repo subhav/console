@@ -43,6 +43,8 @@ type Update struct {
 	Version int    `json:"version,omitempty"` // hello
 	Shell   string `json:"shell,omitempty"`
 	Dir     string `json:"dir,omitempty"`
+	Home    string `json:"home,omitempty"`    // hello: the user's home folder
+	Host    string `json:"host,omitempty"`    // hello: this machine's name, if the user is at another
 	Desktop bool   `json:"desktop,omitempty"` // hello: files open where the user sees them
 	Stream  string `json:"stream,omitempty"`  // "stdout" | "stderr" | "pager" | "stdin"
 	Data    string `json:"data,omitempty"`    // output: for the full screen; file: its text

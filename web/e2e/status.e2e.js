@@ -1,0 +1,42 @@
+// The status bar and the title: where commands run, who has the terminal,
+// and the modes that change what keys do.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {hostname} from "node:os";
+import {startServer, open, skip} from "./harness.js";
+
+test("status", {skip}, async (t) => {
+    const {url} = await startServer({env: {SSH_CONNECTION: ""}});
+    const c = await open(url);
+    const bar = c.page.locator("rag-status");
+
+    await t.test("the folder, home as ~; the shell; the title", async () => {
+        assert.equal(await bar.locator("[role=status]").innerText(), "~/project");
+        assert.equal(await bar.locator(".shell").innerText(), "bash");
+        assert.equal(await c.page.title(), "project - bash - Console");
+    });
+
+    await t.test("the title says what's running", async () => {
+        await c.prompt.fill("sleep 3");
+        await c.page.keyboard.press("Enter");
+        await c.page.waitForFunction(() => document.title === "project - sleep - Console");
+        await c.page.keyboard.press("Control+c");
+        await c.page.waitForFunction(() => document.title === "project - bash - Console");
+    });
+
+    await t.test("a selected command is a mode", async () => {
+        await c.run("echo hi");
+        await c.page.keyboard.press("Control+ArrowUp");
+        await c.page.waitForFunction(() => document.querySelector("rag-status")?.textContent?.includes("Selection"));
+        await c.page.keyboard.press("Escape");
+        await c.page.waitForFunction(() => !document.querySelector("rag-status")?.textContent?.includes("Selection"));
+    });
+
+    await t.test("over ssh, the machine's name goes first", async () => {
+        const {url} = await startServer({env: {SSH_CONNECTION: "10.0.0.1 50000 10.0.0.2 22"}});
+        const remote = await open(url);
+        const host = hostname().split(".")[0];
+        assert.equal(await remote.page.locator("rag-status [role=status]").innerText(), `${host}:~/project`);
+        assert.equal(await remote.page.title(), `${host}:project - bash - Console`);
+    });
+});

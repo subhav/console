@@ -16,7 +16,12 @@ const conn = new Connection();
 const session = new Session((r) => conn.send(r), (id) => view.newOutput(id));
 const view = new ConsoleElement(session);
 view.tabs = win.tabs;
-const status = new StatusElement(session);
+// Modes that change what keys do.
+const status = new StatusElement(session, () => [
+    ...(session.raw ? ["Reads keys"] : []),
+    ...(view.selection.selected ? ["Selection"] : []),
+]);
+view.addEventListener("selected", () => status.requestUpdate());
 
 conn.addEventListener("open", () => session.setConnected(true));
 conn.addEventListener("close", () => {
@@ -49,9 +54,12 @@ session.on("note", (text) => {
 });
 view.addEventListener("note", (e) => status.note(/** @type {CustomEvent<string>} */ (e).detail));
 
+// The title: where commands run, and who has the terminal.
 session.on("change", () => {
-    const title = session.dir ? `${session.dir.split("/").at(-1) || "/"} - Console` : "";
-    if (title && title !== document.title) win.setTitle(title);
+    if (!session.dir) return;
+    const parts = [session.where(true), ...(session.connected ? [session.foreground] : []), "Console"];
+    const title = parts.join(" - ");
+    if (title !== document.title) win.setTitle(title);
 });
 
 // The theme's colors, for programs that ask the terminal (to pick light or

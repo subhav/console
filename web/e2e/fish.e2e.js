@@ -32,7 +32,7 @@ test("fish", {skip: skip || noFish}, async (t) => {
         await c.press("Enter");
         await c.idle();
         assert.equal(await c.lastOutput(), "item a\nitem b");
-        assert.match(await c.page.locator("rag-status").innerText(), /^fish/);
+        assert.match(await c.page.locator("rag-status .shell").innerText(), /^fish/);
     });
 
     await t.test("Tab completes with fish's quoting and descriptions", async () => {

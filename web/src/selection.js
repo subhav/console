@@ -17,7 +17,18 @@ export class Selection {
     constructor(host) {
         this.host = host;
         /** @type {Command | null} */
-        this.selected = null;
+        this.current = null;
+    }
+
+    /** The selected command; host gets a "selected" event as it changes. */
+    get selected() {
+        return this.current;
+    }
+
+    set selected(c) {
+        if (c === this.current) return;
+        this.current = c;
+        this.host.dispatchEvent(new Event("selected"));
     }
 
     /**

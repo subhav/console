@@ -110,8 +110,9 @@ rag-status {
   display: flex; justify-content: space-between;
   padding: 2px 10px; border-top: 1px solid var(--border);
   background: var(--bar); font-size: 12px;
+  user-select: none; /* chrome, like the chips and the find bar */
   & .notice { font-weight: 600; }
-  & .notice::after { content: " · "; font-weight: normal; }
+  & .shell { color: var(--muted); }
   & [role=status] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .problem { color: var(--err-fg); }
 }
@@ -182,6 +183,7 @@ rag-status {
 }
 /* A small button in the output. */
 .chip {
+  user-select: none;
   padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
   background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
   &:hover { background: var(--chip-hover); }
@@ -292,6 +294,7 @@ rag-console .cells { position: relative; }
   display: flex; align-items: center; gap: 4px; padding: 4px 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
   box-shadow: 0 2px 8px var(--popup-shadow); font: 12px var(--ui);
+  user-select: none; /* but for its input, which is its own */
   & input {
     width: 200px; padding: 2px 6px; font: 12px var(--mono);
     border: 1px solid var(--border); border-radius: 3px; outline: none;
