@@ -97,6 +97,35 @@ exit
 	}
 }
 
+// Each stream is parsed on its own: a sequence it leaves unfinished is
+// finished by its next output, though that's in another cell.
+func TestStreams(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(
+		out("stdout", "a\x1b[3"),
+		out("stderr", "oops\n"),
+		out("stdout", "1mb\n"),
+		shell.Event{Kind: shell.Exit, ID: 1},
+	)
+	want := `cell 0 stdout
+lines 0 0: a
+live 0:  @[0 0]
+cell 1 stderr
+lines 1 0: oops
+live 1:  @[0 0]
+cell 2 stdout
+lines 2 0: b
+live 2:  @[0 0]
+exit
+`
+	if got := summary(*sent); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if l := (*sent)[7].Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
+		t.Errorf("b is %+v, not red", l)
+	}
+}
+
 func TestInteractive(t *testing.T) {
 	s, sent := testSession(24)
 	mode := func(raw bool) shell.Event {

@@ -1,9 +1,9 @@
-// Package vt finds escape sequences in terminal output.
+// Package vt parses terminal output: text, control characters and escape
+// sequences.
 //
-// It is a scanner, not a terminal emulator: it tracks where each escape
-// sequence starts and ends and what it says, and nothing else. Rendering is
-// the client's job. The server only needs to act on a few sequences, such as
-// the switch to the alternate screen.
+// It is a parser, not a terminal emulator: it says what each piece of output
+// is and where it starts and ends, and leaves acting on it to its callers,
+// such as the renderer (package lines) and the code that finds our markers.
 //
 // The states follow the DEC ANSI parser at https://vt100.net/emu/dec_ansi_parser,
 // which defines a transition for every byte in every state, so the scanner
@@ -68,6 +68,49 @@ type Scanner struct {
 	params        [maxParams]byte
 	intermediates [4]byte
 	data          [maxData]byte
+}
+
+// Found is what Next found.
+type Found uint8
+
+const (
+	More    Found = iota // part of a sequence not finished yet, or malformed
+	Text                 // printable text: no control characters
+	Control              // a control character (C0 or DEL), its last byte
+	Seq                  // a sequence, described by s.Seq
+)
+
+// Next consumes the start of p, at least one byte, and says what it was:
+// Text is p[:n]; a Control is p[n-1], which may come in the middle of a
+// sequence, as a terminal executes it there; a Seq ends at p[n-1]. Text may
+// end in the middle of a UTF-8 character, which the next Text continues.
+func (s *Scanner) Next(p []byte) (n int, found Found) {
+	if s.state == ground {
+		for n < len(p) && p[n] >= 0x20 && p[n] != 0x7f {
+			n++
+		}
+		if n > 0 {
+			s.pos += int64(n)
+			return n, Text
+		}
+	}
+	for i, c := range p {
+		// Inside a sequence, but for a string, C0 controls are executed;
+		// CAN and SUB, anywhere, also end it.
+		inString := s.state == oscString || s.state == ignoreString
+		control := c < 0x20 && c != 0x1b && (!inString || c == 0x18 || c == 0x1a) ||
+			c == 0x7f && s.state == ground
+		if s.Step(c) {
+			return i + 1, Seq
+		}
+		if control {
+			return i + 1, Control
+		}
+		if s.state == ground {
+			return i + 1, More // a malformed sequence ended
+		}
+	}
+	return len(p), More
 }
 
 // Step advances by one byte. It reports whether that byte completed a

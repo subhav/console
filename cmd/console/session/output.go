@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/vt"
 )
 
 // Commands' output, rendered into lines here, for the client only to draw.
@@ -38,10 +39,11 @@ const (
 
 type output struct {
 	cells       []*cell
-	alt         bool // on the full screen
-	interactive bool // reading keys, showing what's typed itself
-	page        bool // a form feed ended the last cell: the next starts a page
-	dirty       bool // changed since flushed
+	alt         bool                   // on the full screen
+	interactive bool                   // reading keys, showing what's typed itself
+	page        bool                   // a form feed ended the last cell: the next starts a page
+	scanners    map[string]*vt.Scanner // by stream, while it runs
+	dirty       bool                   // changed since flushed
 	done        bool
 }
 
@@ -58,6 +60,21 @@ type cell struct {
 
 func newCell(stream string, r *lines.Renderer) *cell {
 	return &cell{stream: stream, r: r, final: r.Final(), live: true}
+}
+
+// scanner parses what stream writes: one for each, as each is a stream of
+// its own, which may leave a sequence unfinished for its next write, or its
+// next cell.
+func (o *output) scanner(stream string) *vt.Scanner {
+	sc := o.scanners[stream]
+	if sc == nil {
+		if o.scanners == nil {
+			o.scanners = map[string]*vt.Scanner{}
+		}
+		sc = new(vt.Scanner)
+		o.scanners[stream] = sc
+	}
+	return sc
 }
 
 // last is the cell output goes to, if it's open.
@@ -93,21 +110,25 @@ func (s *Session) write(id int, stream, data string) {
 		s.emit(Update{Type: "output", ID: ptr(id), Stream: stream, Data: data})
 		return
 	}
-	// A form feed starts a new page, as on a printer: here, a new cell.
-	// (A terminal, with no pages, moves down a line.)
-	start := 0
-	for i := 0; i <= len(data); i++ {
-		if i < len(data) && data[i] != '\f' {
-			continue
-		}
-		if i > start {
-			s.cellFor(id, o, stream).r.Write([]byte(data[start:i]))
+	sc := o.scanner(stream)
+	for p := []byte(data); len(p) > 0; {
+		n, found := sc.Next(p)
+		switch {
+		case found == vt.Control && p[n-1] == '\f':
+			// A form feed starts a new page, as on a printer: here, a new
+			// cell. (A terminal, with no pages, moves down a line.)
+			o.page = len(o.cells) > 0
+		case found == vt.Text:
+			s.cellFor(id, o, stream).r.Text(p[:n])
+			o.dirty = true
+		case found == vt.Control:
+			s.cellFor(id, o, stream).r.Control(p[n-1])
+			o.dirty = true
+		case found == vt.Seq:
+			s.cellFor(id, o, stream).r.Sequence(&sc.Seq)
 			o.dirty = true
 		}
-		if i < len(data) {
-			o.page = len(o.cells) > 0
-		}
-		start = i + 1
+		p = p[n:]
 	}
 	if o.dirty && s.timer == nil {
 		s.timer = time.AfterFunc(s.delay, s.flushLater)

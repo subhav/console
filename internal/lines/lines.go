@@ -1,5 +1,6 @@
-// Package lines renders terminal output, text with escape sequences, into
-// styled lines, incrementally.
+// Package lines renders terminal output into styled lines, incrementally,
+// from its pieces as package vt parses them: text, control characters and
+// escape sequences.
 //
 // Like a terminal, only the last rows lines can change: the cursor can't move
 // above them. Lines that scroll past that are final.
@@ -22,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/raggedy/console/internal/vt"
 )
 
 // Style is how text is shown. A color is one of the 256 by number ("1"), or
@@ -73,7 +76,7 @@ type Renderer struct {
 	row, col int     // the cursor; row indexes live
 	style    *Style
 	final    Store  // the lines that became final
-	pending  []byte // an escape sequence or character the last write left unfinished
+	partial  []byte // a character the last text left unfinished
 	styles   map[Style]*Style
 	nums     []int // for parsing
 }
@@ -86,118 +89,91 @@ func New(rows int) *Renderer {
 // Rows is how many lines at the end can change.
 func (r *Renderer) Rows() int { return r.rows }
 
-// Write renders more output.
-func (r *Renderer) Write(p []byte) {
-	if len(r.pending) > 0 {
-		p = append(r.pending, p...)
-		r.pending = nil
+// Text renders printable text, which may end in the middle of a character
+// the next Text finishes.
+func (r *Renderer) Text(p []byte) {
+	if len(r.partial) > 0 {
+		// Finish the character the last text left unfinished, or give up.
+		for len(p) > 0 && !utf8.FullRune(r.partial) && !utf8.RuneStart(p[0]) {
+			r.partial, p = append(r.partial, p[0]), p[1:]
+		}
+		if !utf8.FullRune(r.partial) && len(p) == 0 {
+			return
+		}
+		ch, _ := utf8.DecodeRune(r.partial)
+		r.put(ch)
+		r.partial = r.partial[:0]
 	}
 	for i := 0; i < len(p); i++ {
-		switch c := p[i]; {
-		case c == 0x1b:
-			end := r.escape(p, i)
-			if end < 0 {
-				r.pending = bytes.Clone(p[i:])
-				return
-			}
-			i = end
-		case c == '\r':
-			r.col = 0
-		case c == '\n':
-			r.down(1)
-			r.col = 0
-		case c == '\b':
-			r.col = max(0, r.col-1)
-		case c == '\t':
-			for stop := (r.col/8 + 1) * 8; r.col < stop; {
-				r.put(' ')
-			}
-		case c < 0x20 || c == 0x7f:
-			// other control characters: ignored
-		case c < utf8.RuneSelf:
+		if c := p[i]; c < utf8.RuneSelf {
 			r.put(rune(c))
-		default:
-			if !utf8.FullRune(p[i:]) {
-				r.pending = bytes.Clone(p[i:])
-				return
-			}
-			ch, size := utf8.DecodeRune(p[i:])
-			r.put(ch)
-			i += size - 1
+			continue
 		}
+		if !utf8.FullRune(p[i:]) {
+			r.partial = append(r.partial, p[i:]...)
+			return
+		}
+		ch, size := utf8.DecodeRune(p[i:])
+		r.put(ch)
+		i += size - 1
 	}
 }
 
-// escape handles the escape sequence at p[i], returning the index of its
-// last byte, or -1 if it's unfinished.
-func (r *Renderer) escape(p []byte, i int) int {
-	if i+1 >= len(p) {
-		return -1
-	}
-	switch next := p[i+1]; next {
-	case '[':
-		for j := i + 2; j < len(p); j++ {
-			if p[j] >= 0x40 && p[j] <= 0x7e {
-				r.csi(p[i+2:j], p[j])
-				return j
-			}
+// Control renders a control character.
+func (r *Renderer) Control(c byte) {
+	r.endText()
+	switch c {
+	case '\r':
+		r.col = 0
+	case '\n':
+		r.down(1)
+		r.col = 0
+	case '\b':
+		r.col = max(0, r.col-1)
+	case '\t':
+		for stop := (r.col/8 + 1) * 8; r.col < stop; {
+			r.put(' ')
 		}
-		return -1
-	case ']', 'P', 'X', '^', '_':
-		// Strings run to BEL or ST (ESC \).
-		for j := i + 2; j < len(p); j++ {
-			end := -1
-			if p[j] == 0x07 {
-				end = j
-			} else if p[j] == 0x1b {
-				if j+1 >= len(p) {
-					return -1
-				}
-				if p[j+1] != '\\' {
-					return j - 1 // ESC without \ starts a new sequence
-				}
-				end = j + 1
-			}
-			if end < 0 {
-				continue
-			}
-			if next == ']' {
-				r.osc(string(p[i+2 : j]))
-			}
-			return end
-		}
-		return -1
 	}
-	// ESC with intermediates, then a final character.
-	j := i + 1
-	for j < len(p) && p[j] >= 0x20 && p[j] <= 0x2f {
-		j++
+	// Others are ignored.
+}
+
+// Sequence renders an escape sequence.
+func (r *Renderer) Sequence(seq *vt.Sequence) {
+	r.endText()
+	switch {
+	case seq.Kind == vt.CSI && seq.Private == 0 && len(seq.Intermediates) == 0:
+		r.csi(seq.Params, seq.Final)
+	case seq.Kind == vt.OSC && !seq.Truncated:
+		r.osc(seq.Data)
 	}
-	if j >= len(p) || !utf8.FullRune(p[j:]) {
-		return -1
+	// Others, such as private modes, are for a terminal.
+}
+
+// endText ends a character text left unfinished, as a control or sequence
+// interrupts it.
+func (r *Renderer) endText() {
+	if len(r.partial) > 0 {
+		r.partial = r.partial[:0]
+		r.put(utf8.RuneError)
 	}
-	_, size := utf8.DecodeRune(p[j:])
-	return j + size - 1
 }
 
 // osc handles operating system commands: only hyperlinks, "8;params;URI" to
 // start one and "8;;" to end it.
-func (r *Renderer) osc(body string) {
-	rest, ok := strings.CutPrefix(body, "8;")
+func (r *Renderer) osc(body []byte) {
+	rest, ok := bytes.CutPrefix(body, []byte("8;"))
 	if !ok {
 		return
 	}
-	_, uri, _ := strings.Cut(rest, ";")
+	_, uri, _ := bytes.Cut(rest, []byte(";"))
 	s := r.styleCopy()
-	s.Link = uri
+	s.Link = string(uri)
 	r.style = r.intern(s)
 }
 
-func (r *Renderer) csi(body []byte, final byte) {
-	if len(body) > 0 && body[0] >= '<' && body[0] <= '?' {
-		return // private modes
-	}
-	nums := r.params(body)
+func (r *Renderer) csi(params []byte, final byte) {
+	nums := r.params(params)
 	first := 0
 	if len(nums) > 0 {
 		first = nums[0]
@@ -246,13 +222,13 @@ func (r *Renderer) csi(body []byte, final byte) {
 
 // params are a CSI sequence's numbers, separated by ; or :. Empty or not a
 // number is 0.
-func (r *Renderer) params(body []byte) []int {
+func (r *Renderer) params(b []byte) []int {
 	nums := r.nums[:0]
-	if len(body) == 0 {
+	if len(b) == 0 {
 		return nums
 	}
 	n := 0
-	for _, c := range body {
+	for _, c := range b {
 		switch {
 		case c == ';' || c == ':':
 			nums = append(nums, n)
@@ -329,12 +305,13 @@ func sameStyle(a, b *Style) bool {
 func (r *Renderer) Split() *Renderer {
 	rest := New(r.rows)
 	rest.live = append([]cells(nil), r.live[r.row:]...)
-	rest.col, rest.style, rest.pending = r.col, r.style, r.pending
+	rest.col, rest.style = r.col, r.style
+	rest.partial, r.partial = r.partial, nil
 	for _, l := range r.live[:r.row] {
 		r.final.add(l)
 	}
 	r.live = []cells{{}}
-	r.row, r.col, r.pending = 0, 0, nil
+	r.row, r.col = 0, 0
 	return rest
 }
 
@@ -379,7 +356,7 @@ func (r *Renderer) Close(lead bool) Line {
 		r.final.add(l)
 	}
 	r.live = []cells{{}}
-	r.row, r.col, r.pending = 0, 0, nil
+	r.row, r.col, r.partial = 0, 0, nil
 	return prompt
 }
 

@@ -125,3 +125,65 @@ func BenchmarkText(b *testing.B) {
 		}
 	}
 }
+
+// next is what Next makes of chunks: text and controls as they are, and each
+// sequence as <kind:final:data>.
+func next(chunks ...string) string {
+	var s Scanner
+	var b strings.Builder
+	for _, chunk := range chunks {
+		for p := []byte(chunk); len(p) > 0; {
+			n, found := s.Next(p)
+			switch found {
+			case Text:
+				b.Write(p[:n])
+			case Control:
+				b.WriteByte(p[n-1])
+			case Seq:
+				fmt.Fprintf(&b, "<%d:%c:%s>", s.Seq.Kind, max(s.Seq.Final, '.'), s.Seq.Data)
+			}
+			p = p[n:]
+		}
+	}
+	return b.String()
+}
+
+func TestNext(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain text":                  "plain text",
+		"a\r\nb\tc\x07":               "a\r\nb\tc\x07",
+		"\x1b[1;31mred\x1b[0m":        "<2:m:>red<2:m:>",
+		"\x1b]8;;http://x\x07link":    "<3:.:8;;http://x>link",
+		"\x1b]0;title\x1b\\after":     "<3:.:0;title>after",
+		"\x1b[1\n2m":                  "\n<2:m:>",   // a control inside a CSI is executed
+		"\x1b]0;a\nb\x07":             "<3:.:0;ab>", // but not inside a string
+		"\x1b[1\x18text":              "\x18text",   // CAN abandons the sequence
+		"\x1b[1$:9mtext":              "text",       // malformed: ignored to its final byte
+		"\x1b]0;no end\x1b[2Jcleared": "<2:J:>cleared",
+		"\x1b7saved\x1b8":             "<1:7:>saved<1:8:>",
+		"a\x7fb":                      "a\x7fb",
+		"é ✓":                         "é ✓",
+	} {
+		if got := next(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+		// The same, however it's split.
+		for i := 1; i < len(in); i++ {
+			if got := next(in[:i], in[i:]); got != want {
+				t.Errorf("%q split at %d: %q, want %q", in, i, got, want)
+			}
+		}
+	}
+}
+
+func BenchmarkNext(b *testing.B) {
+	out := []byte(strings.Repeat("some ordinary output \x1b[32mok\x1b[0m\r\n", 1000))
+	b.SetBytes(int64(len(out)))
+	for i := 0; i < b.N; i++ {
+		var s Scanner
+		for p := out; len(p) > 0; {
+			n, _ := s.Next(p)
+			p = p[n:]
+		}
+	}
+}
