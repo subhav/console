@@ -139,8 +139,8 @@ Keys
 | Bottom of the output | `G` | same |
 | Select the first command | `Home` | same |
 | Select the last command | `End` | same |
-| Fold the output | `←` | same |
-| Unfold the output | `→` | same |
+| Fold the output | `←`, `h` | same |
+| Unfold the output | `→`, `l` | same |
 | Fold every command's output | `Shift-←` | same |
 | Unfold every command's output | `Shift-→` | same |
 | Find in this command | `/` | same |

@@ -38,7 +38,7 @@ for (const mac of [false, true]) {
             assert.equal(await c.selected(), null);
         });
 
-        await t.test("selection mode reads with j, k and Space", async () => {
+        await t.test("selection mode reads with j and k, and folds with h and l", async () => {
             await c.prompt.click();
             await c.press("Control+k");
             await c.press("Control+k");
@@ -50,6 +50,13 @@ for (const mac of [false, true]) {
             await c.press("k");
             assert.ok(t1 > t0, `j scrolls down: ${t0} → ${t1}`);
             assert.equal(await top(), t0);
+            // h and l fold and unfold, as Left and Right do.
+            const expanded = () => c.page.locator(".command.selected").getAttribute("aria-expanded");
+            await c.press("h");
+            assert.equal(await expanded(), "false");
+            await c.press("l");
+            assert.equal(await expanded(), "true");
+            assert.equal(await c.selected(), "seq 60");
         });
 
         await t.test(`${mac ? "Cmd" : "Ctrl-Shift"}-C copies the selected command`, async () => {
