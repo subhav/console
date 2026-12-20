@@ -22,7 +22,7 @@ test("exit", {skip}, async (t) => {
         await closed();
     });
 
-    await t.test("Ctrl-D with text typed does nothing", async () => {
+    await t.test("Ctrl-D with text typed doesn't close", async () => {
         const c = await open(url);
         await c.prompt.click();
         await c.page.keyboard.type("echo");

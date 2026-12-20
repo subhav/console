@@ -89,7 +89,8 @@ Keys
 | Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
-| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window | `Ctrl-D` | same |
+| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
+| Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |

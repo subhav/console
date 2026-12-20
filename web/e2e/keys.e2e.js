@@ -144,6 +144,27 @@ for (const mac of [false, true]) {
             await c.press("Backspace");
         });
 
+        await t.test(`${Mod === "Meta" ? "Cmd" : "Ctrl"}-D adds a cursor at the next match`, async () => {
+            await c.prompt.click();
+            await c.page.keyboard.type("mv foo foo.bak");
+            await c.press("Home");
+            for (let i = 0; i < 4; i++) await c.press("ArrowRight"); // in the first foo
+            await c.press(`${Mod}+d`); // the word
+            await c.press(`${Mod}+d`); // and the next foo
+            await c.page.keyboard.type("bar");
+            assert.equal(await c.doc(), "mv bar bar.bak");
+            assert.equal(await c.page.locator(".current .cm-cursor").count(), 2); // drawn: the browser shows one
+            await c.press("Escape");
+            await c.page.keyboard.type("!");
+            assert.equal(await c.doc(), "mv bar! bar.bak"); // back to the main cursor
+            assert.equal(await c.page.locator(".current .cm-cursorLayer").count(), 0);
+            if (mac) {
+                await c.press("Control+d"); // the Mac's delete forward, as anywhere
+                assert.equal(await c.doc(), "mv bar!bar.bak");
+            }
+            await c.press("Control+c");
+        });
+
         await t.test("Ctrl-C clears the prompt, which Ctrl-Z brings back", async () => {
             await c.prompt.click();
             await c.page.keyboard.type("echo half typed");

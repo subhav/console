@@ -14,8 +14,10 @@ import {
     cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
+    drawSelection, selectNextOccurrence,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
+import {MAC} from "./keys.js";
 
 /**
  * @param {object} opts
@@ -58,7 +60,10 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
         up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
         down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
         searchHistory: lists.searchHistory,
-        eof: (view) => view.state.doc.length === 0 && onEOF(),
+        // With text, Ctrl-D is VS Code's; on a Mac, that's Cmd-D, and
+        // Ctrl-D deletes forward, as in any text field there.
+        eof: (view) => (view.state.doc.length ? !MAC && selectNextOccurrence(view) : onEOF()),
+        selectNext: selectNextOccurrence,
         deleteWord: deleteGroupBackward,
         acceptSuggestion: ahead.accept,
         acceptSuggestionWord: ahead.acceptWord,
@@ -78,8 +83,16 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
                 past.extension,
                 ahead.extension,
                 history(),
-                // No drawSelection: the browser's own selection and caret,
-                // which look like the rest of the platform's.
+                // The browser's own selection and caret, which look like the
+                // rest of the platform's, until there's more than one cursor:
+                // those CodeMirror draws.
+                EditorState.allowMultipleSelections.of(true),
+                drawn.of([]),
+                EditorState.transactionExtender.of((tr) => {
+                    const many = tr.newSelection.ranges.length > 1;
+                    if (many === tr.startState.selection.ranges.length > 1) return null;
+                    return {effects: drawn.reconfigure(many ? drawSelection() : [])};
+                }),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 StreamLanguage.define(shell),
                 syntaxHighlighting(classHighlighter),
@@ -119,6 +132,9 @@ export function promptAction(view, name) {
  */
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const appearance = new Compartment();
+
+/** drawSelection, while there's more than one cursor. */
+const drawn = new Compartment();
 
 /** Marks clearLine's transaction, which drops what goes with the line. */
 const cleared = Annotation.define();

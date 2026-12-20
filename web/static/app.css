@@ -242,6 +242,10 @@ rag-status {
 @media (prefers-reduced-motion: reduce) { :root:has(.raw-input:focus) .cell .caret { animation: none; } }
 /* A suggestion after the cursor (editor.js), as fish shows one. */
 .cm-suggestion { color: var(--muted); white-space: pre-wrap; }
+/* Selections CodeMirror draws, while there are several cursors (editor.js):
+   the platform's color, lightened, as the text stays its own color. Over
+   CodeMirror's theme, whose rule is more specific. */
+.cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, Highlight 40%, transparent) !important; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
 /* The letters a fuzzy search (Ctrl-R) matched. */
