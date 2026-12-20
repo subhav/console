@@ -56,7 +56,13 @@ test("full screen", {skip}, async (t) => {
         await c.page.waitForFunction((was) => document.querySelector(".xterm-rows > :first-child")?.textContent !== was, was);
         assert.ok(await top() < before - 200, "still scrolled away");
         if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/scrolled.png`});
+        // Scrolled to the bottom, it's back in place: nothing is below it.
+        await c.page.mouse.wheel(0, 4000);
+        await c.page.waitForFunction((before) => document.querySelector(".cells").scrollTop >= before - 1, before);
+        assert.ok(Math.abs(await top() - before) <= 1, "no further than where it was");
         // Keys go to it, and bring it back into view, as a terminal does.
+        await c.page.mouse.wheel(0, -400);
+        await c.page.waitForFunction((before) => document.querySelector(".cells").scrollTop < before - 200, before);
         await c.page.locator(".raw-input").focus();
         await c.page.keyboard.type("q");
         await c.idle();

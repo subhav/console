@@ -82,7 +82,8 @@ export class Scroller {
 
     /**
      * Keeps the end of the output in view, terminal-style. A spacer after the
-     * prompt keeps some room below it, at least RESERVE of the view. After
+     * prompt keeps some room below it, at least RESERVE of the view (none
+     * below a program's full screen, which fills the view). After
      * Ctrl-L the spacer also fills the rest of the view below where it put
      * the prompt, so the view stays put while output fills it, and follows
      * once it's full. Scrolling up stops following until back at the bottom.
@@ -91,9 +92,10 @@ export class Scroller {
         const cells = this.cells;
         const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
         if (!cells || !spacer) return;
-        const reserve = Math.round(cells.clientHeight * RESERVE);
+        // Nothing below a program's full screen: its bottom is the end.
+        const reserve = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
         let height = reserve;
-        if (this.clearedAt !== null) {
+        if (this.clearedAt !== null && !this.host.screen) {
             height = Math.max(reserve, this.clearedAt + cells.clientHeight - spacer.offsetTop);
             if (height === reserve) this.clearedAt = null; // filled: back to following
         }
