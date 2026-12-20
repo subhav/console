@@ -316,7 +316,8 @@ func Start(opts Options) (*Session, error) {
 	}
 	ch := channel{tty: tty, requests: reqR, responses: respW, stderr: errW}
 	s := &Session{}
-	if IsFish(opts.Shell) {
+	fish := IsFish(opts.Shell)
+	if fish {
 		s.driver = &fishDriver{s: s}
 	} else {
 		s.driver = &bashDriver{s: s, words: map[int]word{}}
@@ -355,7 +356,7 @@ func Start(opts Options) (*Session, error) {
 
 	*s = Session{
 		driver:  s.driver,
-		quiet:   IsFish(opts.Shell),
+		quiet:   fish,
 		shell:   cmd,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
