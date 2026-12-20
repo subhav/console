@@ -80,7 +80,13 @@ the server, which opens them with the desktop's application, or an editor
 at the line.
 
 What opening means depends on the host. In a VS Code extension, a file
-opens in VS Code itself at the line (in the remote's file system, under
-Remote SSH), and a web URL through VS Code. So a link should keep saying
-what it points to, a file and a position or a URL, and the host decide how
-to open it: the server in the app, the extension in VS Code.
+should open in VS Code itself, at the line, and the page has to ask for
+that too: VS Code opens only http, https, mailto and vscode links clicked in
+a webview (and command links, if the extension allows them), not file
+links. So the webview posts the link to the extension, which opens it with
+VS Code's API: `vscode.Uri.file(path)`, the position as a selection (VS
+Code's own fragment is `#12,5`, not our `#12:5`). Under Remote SSH that needs
+no special case, as the extension runs on the remote and its file URIs are
+the remote's. A link should keep saying what it points to, a file and a
+position or a URL, and the host decide how to open it: the server in the
+app, the extension in VS Code.
