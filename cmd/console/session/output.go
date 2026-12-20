@@ -43,6 +43,7 @@ type output struct {
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
+	paging      bool                   // its paged output is still being read
 	dirty       bool                   // changed since flushed
 	done        bool
 }
@@ -150,6 +151,12 @@ func (s *Session) cellFor(id int, o *output, stream string) *cell {
 
 func (s *Session) emitCell(id, n int, c *cell) {
 	s.emit(Update{Type: "cell", ID: ptr(id), Cell: ptr(n), Stream: c.stream, Page: c.page, Interactive: c.interactive, Lead: c.lead})
+}
+
+// end closes command id's output, once it's done: none follows.
+func (s *Session) end(id int, o *output) {
+	s.closeCell(id, o, false)
+	clear(o.scanners)
 }
 
 // closeCell makes all of command id's last cell final; with lead, but for

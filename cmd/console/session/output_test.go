@@ -126,6 +126,33 @@ exit
 	}
 }
 
+// Paged output is read as far as the client asks, which may be after the
+// command exits: it goes on in the same cell.
+func TestPagedAfterExit(t *testing.T) {
+	s, sent := testSession(2)
+	pager := func(state string) shell.Event { return shell.Event{Kind: shell.Pager, ID: 1, State: state} }
+	s.events(
+		pager("open"),
+		out("pager", "1\n"),
+		pager("paused"),
+		shell.Event{Kind: shell.Exit, ID: 1},
+		out("pager", "2\n"),
+		pager("end"),
+	)
+	var cells []string
+	for _, u := range *sent {
+		if u.Type == "cell" {
+			cells = append(cells, u.Stream)
+		}
+	}
+	if len(cells) != 1 {
+		t.Errorf("cells %q, want one", cells)
+	}
+	if o := s.outputs[1]; o.last() != nil {
+		t.Error("open once the pager ended")
+	}
+}
+
 func TestInteractive(t *testing.T) {
 	s, sent := testSession(24)
 	mode := func(raw bool) shell.Event {

@@ -87,9 +87,23 @@ func (s *Session) event(e shell.Event) {
 		s.setInteractive(e.ID, !e.Canonical && !e.LineEditor && !e.Echo)
 	case shell.Exit:
 		o := s.output(e.ID)
-		s.closeCell(e.ID, o, false)
 		o.done = true
-		clear(o.scanners)
+		if !o.paging {
+			s.end(e.ID, o)
+		}
+	case shell.Pager:
+		// Paged output is read as far as asked, which may go on after the
+		// command exits.
+		o := s.output(e.ID)
+		switch e.State {
+		case "open":
+			o.paging = true
+		case "end", "closed":
+			o.paging = false
+			if o.done {
+				s.end(e.ID, o)
+			}
+		}
 	}
 	s.flush()
 	s.emit(s.toUpdate(e))
