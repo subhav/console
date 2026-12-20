@@ -14,6 +14,9 @@ const LINE = 19;
 /** What a line's key scrolls (selection mode's j, k, Up, Down): a mouse wheel's notch. */
 const STEP = 3 * LINE;
 
+/** How quickly within's glide closes in, in ms: about two thirds of the way in this time. */
+const GLIDE = 40;
+
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Keys that scroll, outside what's edited. */
@@ -47,7 +50,7 @@ export class Scroller {
         this.promptStuck = false;
         /** When the user last did something that scrolls (see scrolled). */
         this.userAt = -Infinity;
-        /** @type {number | null} where within is smoothly scrolling the view to */
+        /** @type {number | null} where within is gliding the view to */
         this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
@@ -65,9 +68,8 @@ export class Scroller {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
             this.cells.addEventListener("scroll", () => this.scrolled());
-            this.cells.addEventListener("scrollend", () => (this.goal = null));
             const user = () => (this.userAt = performance.now());
-            // The wheel or a touch stops a smooth scroll of within's.
+            // The wheel or a touch stops a glide of within's.
             const other = () => {
                 this.goal = null;
                 user();
@@ -239,7 +241,7 @@ export class Scroller {
         const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
         // A page keeps a line of the last in view.
         const page = Math.max(LINE, view - (input?.offsetHeight ?? 0) - LINE);
-        // From where a smooth scroll is going, so keys pressed in a row add up.
+        // From where a glide is going, so keys pressed in a row, or held, add up.
         let top = this.goal ?? cells.scrollTop;
         if (how === "line+") top += STEP;
         else if (how === "line-") top -= STEP;
@@ -248,15 +250,50 @@ export class Scroller {
         else if (how === "top") top = min;
         else top = max;
         this.release();
-        this.goal = Math.min(max, Math.max(min, top));
-        cells.scrollTo({top: this.goal, behavior: reducedMotion.matches ? "instant" : "smooth"});
+        this.glide(Math.min(max, Math.max(min, top)));
+    }
+
+    /**
+     * Scrolls the view to top, quickly at first, then slowing into place:
+     * each frame covers a share of the rest of the way. A new goal while it
+     * glides (a key held down) only moves where it's going, so it keeps its
+     * speed, as the browser's own scrolling does. (The browser's smooth
+     * scrollTo starts again from rest each time.)
+     * @param {number} top
+     */
+    glide(top) {
+        const cells = /** @type {HTMLElement} */ (this.cells);
+        const gliding = this.goal !== null;
+        this.goal = top;
+        if (reducedMotion.matches) {
+            cells.scrollTop = top;
+            return;
+        }
+        if (gliding) return;
+        let last = performance.now();
+        /** @param {number} now */
+        const frame = (now) => {
+            if (this.goal === null) return; // there, or stopped by the user
+            const rest = this.goal - cells.scrollTop;
+            // Most of the way in about a tenth of a second, at any frame rate.
+            const share = 1 - Math.exp(-(now - last) / GLIDE);
+            last = now;
+            if (Math.abs(rest) < 1) {
+                cells.scrollTop = this.goal;
+                this.goal = null;
+                return;
+            }
+            const was = cells.scrollTop;
+            cells.scrollTop += Math.sign(rest) * Math.max(1, Math.abs(rest) * share);
+            if (cells.scrollTop === was) this.goal = null; // as far as it goes
+            else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
     }
 
     /** The view scrolled, by the user or by script. */
     scrolled() {
         const cells = /** @type {HTMLElement} */ (this.cells);
-        // There: done scrolling smoothly (Safari has no scrollend).
-        if (this.goal !== null && Math.abs(cells.scrollTop - this.goal) < 1) this.goal = null;
         // The user scrolled: let go of a paged command.
         if (this.anchor && Math.abs(cells.scrollTop - this.scrolledTo) > 1) {
             this.anchor = null;
