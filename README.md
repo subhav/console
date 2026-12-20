@@ -108,6 +108,10 @@ and its forks, Sublime Text, Zed, gedit, Kate), or else in VS Code if
 `code` is installed. Otherwise the file opens as any file link does, with
 the desktop's default application.
 
+Where the shell's machine isn't the one you're at, as over ssh without a
+forwarded display, a file link shows the file instead, at its line: in a
+tab of its own, or a window from the app.
+
 ## Layout
 
 - `cmd/console`: the command: flags, and which of its commands it runs.
@@ -121,18 +125,22 @@ the desktop's default application.
   runs a session, on its stdin and stdout.
 - `cmd/console/session`: a session: a shell, run for the client, and what
   the client's requests do to it; its protocol (`protocol.go`, mirrored in
-  `web/src/protocol.d.ts`), and opening file links on the desktop.
+  `web/src/protocol.d.ts`), the output it keeps, rendered into lines, and
+  opening file links on the desktop, or reading them to show.
 - `internal/shell`: runs bash or fish on a pty and tells commands, their
   output and their exit apart, plus completion. `server.bash` and
   `server.fish` are the shells' halves: bash reads requests as lines
   without line editing; fish serves them in a loop in place of its line
   editor.
-- `internal/pager`: `$PAGER` for commands run in the console, so paged output
-  comes to the client as it's read.
+- `internal/pager`: `$PAGER` (and git's and jj's) for commands run in the
+  console, so paged output comes to the client as it's read.
 - `internal/browse`: `$BROWSER` for them, which asks the client to open a
   web page.
-- `internal/readline`, `internal/vt`: completion from programs reading lines,
-  and scanning terminal escape sequences.
+- `internal/vt`: parses terminal output: text, control characters and
+  escape sequences.
+- `internal/lines`: renders output into styled lines, as a terminal would
+  for programs that write lines, with the last few still able to change.
+- `internal/readline`: completion from programs reading lines.
 - `web`: the client, with no build step; see [web/README.md](web/README.md).
 - `docs/2-design`: design notes.
 

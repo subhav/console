@@ -1,7 +1,14 @@
 Server-side output
 ==================
 
-Status: proposed, not started.
+Status: built, differently in places. The server renders all output into
+lines (`internal/lines`, parsing with `internal/vt`), live region and all,
+and keeps them in memory, not spooled to disk: compactly (`lines.Store`), to
+64 MiB for all commands, dropping the oldest lines first and saying so. The
+client loads lines by range near the view, and find asks the server. Not
+yet: reconnecting to a session, saving whole output, regex search, and
+paged output kept as the rest is. The note below is the proposal, as
+written.
 
 Today the server passes each command's output through to the client and
 keeps none of it. The client renders what arrives and, for long output,

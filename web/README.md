@@ -25,7 +25,8 @@ transpiler in the loop for our own code.
   its keys) and `find-bar.js` (Ctrl-F).
 - `output.js` draws one command's output, updating its own DOM as it
   arrives: lines of styled spans (`style.js`), which the server renders
-  (`internal/lines`). `editor.js` is the prompt (CodeMirror).
+  (`internal/lines`). `editor.js` is the prompt (CodeMirror). `view.js`
+  shows a file a link names, where the server can't open it.
 - `keymap.js` is every key binding, in one table; `npm run keymap` writes it
   into `docs/2-design/keyboard.md`.
 
