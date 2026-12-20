@@ -14,9 +14,9 @@ import (
 // make that one way, for any shell, and this its Go side. What every shell
 // shares, the terminal and the commands run in it, is the Session's.
 type driver interface {
-	// command is the shell, to start serving over ch, with env; its files
-	// go in dir.
-	command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error)
+	// launch is the shell at path, its process to start, serving over ch
+	// with env; its files go in dir.
+	launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error)
 	// ready: the shell's startup files have run, and the terminal's modes
 	// are those each command starts with.
 	ready()

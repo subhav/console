@@ -141,7 +141,7 @@ func (s *Session) foreground() (int, bool) {
 	if err != nil || pgid <= 0 {
 		return 0, false
 	}
-	if pgid == s.cmd.Process.Pid {
+	if pgid == s.shell.Process.Pid {
 		return 0, true
 	}
 	return pgid, true

@@ -39,17 +39,17 @@ if set -q RAGGEDY_NONCE; and status is-interactive
 end
 `
 
-// command is fish, to serve over ch: fds 0 and 1 are the terminal, 2
+// launch is fish, to serve over ch: fds 0 and 1 are the terminal, 2
 // commands' stderr, 3 for responses and 4 for requests. server.fish is the
 // init command, run after the user's config files (read from a descriptor,
 // as bash's is, it was found empty when the server ran in a console session
 // on some systems); its hook, a file in dir, has fish load it again
 // should a config exec fish.
-func (*fishDriver) command(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
+func (*fishDriver) launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error) {
 	if err := fishFiles(dir, fishScript); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(shell, "--login", "--init-command", fishScript)
+	cmd := exec.Command(path, "--login", "--init-command", fishScript)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.tty, ch.tty, ch.stderr
 	cmd.ExtraFiles = []*os.File{ch.responses, ch.requests}
 	cmd.Env = fishEnv(env, dir)
@@ -231,7 +231,7 @@ func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
-	syscall.Kill(-f.s.cmd.Process.Pid, syscall.SIGINT)
+	syscall.Kill(-f.s.shell.Process.Pid, syscall.SIGINT)
 	f.cancelTimer = time.AfterFunc(askTimeout, f.askedDropped)
 }
 

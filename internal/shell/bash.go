@@ -22,11 +22,11 @@ type bashDriver struct {
 	words map[int]word // completion requests: the word each completes
 }
 
-// command is bash, to serve over ch: it reads requests on stdin, and
+// launch is bash, to serve over ch: it reads requests on stdin, and
 // gets fds 3 and 4 for responses and commands' stderr, and fd 5 for
 // server.bash. That's the rcfile, which sources the user's startup files
 // itself (as for a login shell) so it controls their stdin and the prompts.
-func (*bashDriver) command(shell string, ch channel, env []string, _ string) (*exec.Cmd, error) {
+func (*bashDriver) launch(path string, ch channel, env []string, _ string) (*exec.Cmd, error) {
 	scriptR, scriptW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func (*bashDriver) command(shell string, ch channel, env []string, _ string) (*e
 		scriptR.Close()
 		return nil, err
 	}
-	cmd := exec.Command(shell, "--noediting", "--rcfile", "/dev/fd/5", "-i")
+	cmd := exec.Command(path, "--noediting", "--rcfile", "/dev/fd/5", "-i")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.requests, ch.tty, ch.tty
 	cmd.ExtraFiles = []*os.File{ch.responses, ch.stderr, scriptR}
 	cmd.Env = env

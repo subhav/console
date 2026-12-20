@@ -129,7 +129,7 @@ var ErrBusy = errors.New("a command is already running")
 
 // Session is one shell process and its pty.
 type Session struct {
-	cmd    *exec.Cmd
+	shell  *exec.Cmd // its process
 	driver driver
 	// What the shell writes to the terminal between commands isn't shown:
 	// fish's line editor, as it serves from there (see server.fish).
@@ -321,7 +321,7 @@ func Start(opts Options) (*Session, error) {
 	} else {
 		s.driver = &bashDriver{s: s, words: map[int]word{}}
 	}
-	cmd, err := s.driver.command(opts.Shell, ch, env, tmp)
+	cmd, err := s.driver.launch(opts.Shell, ch, env, tmp)
 	if err != nil {
 		ch.close()
 		ptmx.Close()
@@ -356,7 +356,7 @@ func Start(opts Options) (*Session, error) {
 	*s = Session{
 		driver:  s.driver,
 		quiet:   IsFish(opts.Shell),
-		cmd:     cmd,
+		shell:   cmd,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
 		req:     reqW,
@@ -466,7 +466,7 @@ func (s *Session) EOF() error {
 }
 
 func (s *Session) Close() error {
-	hangup(s.cmd.Process.Pid)
+	hangup(s.shell.Process.Pid)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -477,7 +477,7 @@ func (s *Session) Close() error {
 	select {
 	case <-s.stop:
 	case <-time.After(2 * time.Second):
-		s.cmd.Process.Kill()
+		s.shell.Process.Kill()
 		// Its files go once it has: before a server's exit, too.
 		select {
 		case <-s.stop:
@@ -488,7 +488,7 @@ func (s *Session) Close() error {
 }
 
 func (s *Session) wait() {
-	err := s.cmd.Wait()
+	err := s.shell.Wait()
 	code := 0
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
