@@ -95,6 +95,18 @@ export class Scroller {
         this.follow();
     }
 
+    /** Back to the end, the prompt in its usual place, wherever Ctrl-L put it before. */
+    toPrompt() {
+        this.cleared = null;
+        this.toEnd();
+    }
+
+    /** Whether the view is scrolled to the end. */
+    atEnd() {
+        const cells = this.cells;
+        return !cells || cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+    }
+
     /**
      * Keeps the end of the output in view, terminal-style. Some room is kept
      * below the prompt's top, at least RESERVE of the view, which the prompt
@@ -232,7 +244,7 @@ export class Scroller {
         // Back at the end, it follows again. Paged output isn't followed: it
         // would read on without end. Nor is anything while a command is
         // selected: the user is reading.
-        const atEnd = cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        const atEnd = this.atEnd();
         // Only the user scrolling up stops it: a scroll of the script's own,
         // or the browser's to keep the view in place, can arrive after more
         // output made the end move on.

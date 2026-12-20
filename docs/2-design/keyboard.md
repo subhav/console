@@ -77,7 +77,7 @@ Keys
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
 | Select the previous command | `Ctrl-↑`, `Ctrl-Shift-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
-| Back to the prompt, scrolled to the top of the view | `Ctrl-L` | same |
+| Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
 ### At the prompt, and in a running command's input
 

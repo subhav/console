@@ -43,7 +43,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-\\"], action: "stop", does: "Stop the running command: SIGINT, then SIGTERM, then SIGKILL"},
         {keys: ["Ctrl-ArrowUp", "Ctrl-Shift-ArrowUp", "Ctrl-k"], mac: ["Mod-ArrowUp", "Ctrl-k"], action: "previousCommand", does: "Select the previous command"},
         {keys: ["Ctrl-ArrowDown", "Ctrl-Shift-ArrowDown", "Ctrl-j"], mac: ["Mod-ArrowDown", "Ctrl-j"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
-        {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt, scrolled to the top of the view"},
+        {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},

@@ -70,25 +70,43 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".expand:visible").count(), 0);
     });
 
-    await t.test("Ctrl-L puts the prompt at the top, where folding output above keeps it", async () => {
+    await t.test("Ctrl-L in stages: to the prompt, to the end, then clear", async () => {
         for (let i = 0; i < 3; i++) await c.run("seq 30");
-        // From scrolled up, where the prompt is held at the bottom.
-        await c.page.mouse.move(400, 200);
-        await c.page.mouse.wheel(0, -600);
-        await c.page.waitForFunction(() => document.querySelector(".cell.current.stuck"));
-        await c.prompt.click();
-        await c.press("Control+l");
         const promptTop = () => c.page.evaluate(() => {
             const cells = document.querySelector(".cells");
             return Math.round(document.querySelector(".cell.current").getBoundingClientRect().top - cells.getBoundingClientRect().top);
         });
+        const scrollTop = () => c.page.locator(".cells").evaluate((el) => el.scrollTop);
+        const usual = await promptTop();
+        // Scrolled up, with a command selected: the prompt is held at the bottom.
+        await c.page.mouse.move(400, 200);
+        await c.page.mouse.wheel(0, -600);
+        await c.page.waitForFunction(() => document.querySelector(".cell.current.stuck"));
+        await c.press("Control+ArrowUp");
+        await c.page.mouse.wheel(0, -300);
+        await c.page.waitForTimeout(200);
+        const was = await scrollTop();
+        await c.press("Control+l"); // to the prompt, the view left where it is
+        assert.equal(await c.selected(), null);
+        assert.ok(await c.eval((el) => el.prompt.hasFocus));
+        assert.equal(await scrollTop(), was);
+        await c.press("Control+l"); // to the end
+        assert.ok(Math.abs(await promptTop() - usual) <= 1, "in its usual place");
+        await c.press("Control+l"); // clear
         assert.ok(Math.abs(await promptTop()) <= 1);
+        // Folding output above keeps it there.
         await c.page.locator(".command").last().locator(".cell.foldable > .gutter").click();
         await c.page.mouse.wheel(0, 4000);
         await c.page.waitForTimeout(200);
         assert.ok(Math.abs(await promptTop()) <= 1, "not scrolled above the view");
         await c.run("echo after");
         assert.ok(await promptTop() > 0, "output fills the view below it, as before");
+        // Scrolled up from there, Ctrl-L goes to the end as usual, not where it was cleared.
+        await c.page.mouse.wheel(0, -600);
+        await c.page.waitForFunction(() => document.querySelector(".cell.current.stuck"));
+        await c.prompt.click();
+        await c.press("Control+l");
+        assert.ok(Math.abs(await promptTop() - usual) <= 1, "in its usual place again");
     });
 
     assert.deepEqual(c.errors, []);

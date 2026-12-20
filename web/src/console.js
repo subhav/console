@@ -231,10 +231,21 @@ export class ConsoleElement extends LitElement {
      * Ctrl-L: back to the prompt from wherever, and, like clear in a
      * terminal, it goes to the top of the view.
      */
+    /**
+     * Ctrl-L, in stages, each going further than the last: to the prompt,
+     * the view left where it is; then to the end, the prompt in its usual
+     * place; then, like clear in a terminal, the prompt to the top.
+     */
     backToPrompt() {
+        const field = this.querySelector(".secret-input, .raw-input");
+        const focused = field ? field === document.activeElement : this.prompt.hasFocus;
         if (this.selection.selected) this.selection.unselect(false);
-        this.focusInput();
-        this.scroller.clear();
+        else if (!focused) this.focusInput();
+        else if (!this.scroller.atEnd()) {
+            this.scroller.toPrompt();
+        } else {
+            this.scroller.clear();
+        }
     }
 
     /**
