@@ -4,6 +4,9 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -12,6 +15,43 @@ import (
 
 //go:embed server.bash
 var bashScript string
+
+// bashCommand is bash, to serve over ch: it reads requests on stdin, and
+// gets fds 3 and 4 for responses and commands' stderr, and fd 5 for
+// server.bash. That's the rcfile, which sources the user's startup files
+// itself (as for a login shell) so it controls their stdin and the prompts.
+func bashCommand(shell string, ch channel, env []string) (*exec.Cmd, error) {
+	scriptR, scriptW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	// The script is smaller than the pipe's buffer, so this doesn't block.
+	_, err = io.WriteString(scriptW, bashScript)
+	scriptW.Close()
+	if err != nil {
+		scriptR.Close()
+		return nil, err
+	}
+	cmd := exec.Command(shell, "--noediting", "--rcfile", "/dev/fd/5", "-i")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.requests, ch.tty, ch.tty
+	cmd.ExtraFiles = []*os.File{ch.responses, ch.stderr, scriptR}
+	cmd.Env = env
+	return cmd, nil
+}
+
+// bashRequest is a request that isn't a command, as the line bash reads: a
+// call of the function that serves it in server.bash, __rc_ and its kind,
+// with nothing to read and its output discarded. (So completion functions
+// can't read requests.)
+func bashRequest(fields []string) string {
+	var b strings.Builder
+	b.WriteString("__rc_" + fields[0])
+	for _, f := range fields[1:] {
+		b.WriteString(" " + ansiCQuote(f))
+	}
+	b.WriteString(" </dev/null >/dev/null 2>&1\n")
+	return b.String()
+}
 
 // bashRun asks bash to run a command. s.mu is held.
 func (s *Session) bashRun(id int, command string) error {
@@ -28,13 +68,8 @@ func (s *Session) bashRun(id int, command string) error {
 	return err
 }
 
-func (s *Session) bashHistory() error {
-	return s.request("__rc_history </dev/null >/dev/null 2>&1\n")
-}
-
 func (s *Session) bashComplete(id int, before string) error {
 	words, cur, line := splitWords(before)
-	var b strings.Builder
 	// As readline gives them to completion functions: the words as typed,
 	// and the word being completed ($2) as typed but for an open quote. The
 	// command's name and the word, unquoted, are for finding its compspec
@@ -47,18 +82,15 @@ func (s *Session) bashComplete(id int, before string) error {
 	if len(words) > 0 {
 		name = words[0].value
 	}
-	fmt.Fprintf(&b, "__rc_complete %d %d %s %s %s %s", id, len(words), ansiCQuote(line), ansiCQuote(name), ansiCQuote(cur.value), ansiCQuote(arg))
+	fields := []string{"complete", strconv.Itoa(id), strconv.Itoa(len(words)), line, name, cur.value, arg}
 	for _, w := range words {
-		b.WriteString(" " + ansiCQuote(w.raw))
+		fields = append(fields, w.raw)
 	}
-	b.WriteString(" " + ansiCQuote(cur.raw))
-	// Completion functions run with stdin off our request pipe, so they
-	// can't read requests, and their output is discarded.
-	b.WriteString(" </dev/null >/dev/null 2>&1\n")
+	fields = append(fields, cur.raw)
 	s.mu.Lock()
 	s.words[id] = cur
 	s.mu.Unlock()
-	if err := s.request(b.String()); err != nil {
+	if err := s.request(fields...); err != nil {
 		s.mu.Lock()
 		delete(s.words, id)
 		s.mu.Unlock()

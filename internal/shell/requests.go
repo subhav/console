@@ -17,12 +17,7 @@ import (
 // shell answers between commands: asked while one runs, it answers once it
 // has finished.
 func (s *Session) History() error {
-	var err error
-	if s.fish != nil {
-		err = s.request("history")
-	} else {
-		err = s.bashHistory()
-	}
+	err := s.request("history")
 	if err == ErrBusy {
 		s.mu.Lock()
 		s.historyLater = true
@@ -59,10 +54,7 @@ func (s *Session) Move(back bool) error {
 	if back {
 		step = "prev"
 	}
-	if s.fish != nil {
-		return s.request("dir", step)
-	}
-	return s.request("__rc_dir " + step + " </dev/null >/dev/null 2>&1\n")
+	return s.request("dir", step)
 }
 
 // Complete asks for completions of the last word of before, a line up to
@@ -161,9 +153,9 @@ func (s *Session) captured(id int, data []byte) bool {
 	return true
 }
 
-// request sends a request that isn't a command: a line for bash, or fields
-// for fish. The shell only reads it between commands, so it's refused while
-// one runs.
+// request sends a request that isn't a command: its kind, then its
+// arguments, as the shell reads them (see bashRequest and fishRequest). The
+// shell only reads it between commands, so it's refused while one runs.
 func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,6 +168,6 @@ func (s *Session) request(fields ...string) error {
 	if s.fish != nil {
 		return s.fishRequest(fields...)
 	}
-	_, err := io.WriteString(s.req, fields[0])
+	_, err := io.WriteString(s.req, bashRequest(fields))
 	return err
 }

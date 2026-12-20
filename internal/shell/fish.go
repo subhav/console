@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -37,6 +38,23 @@ if set -q RAGGEDY_NONCE; and status is-interactive
     end
 end
 `
+
+// fishCommand is fish, to serve over ch: fds 0 and 1 are the terminal, 2
+// commands' stderr, 3 for responses and 4 for requests. server.fish is the
+// init command, run after the user's config files (read from a descriptor,
+// as bash's is, it was found empty when the server ran in a console session
+// on some systems); its hook, a file in dir, has fish load it again
+// should a config exec fish.
+func fishCommand(shell string, ch channel, env []string, dir string) (*exec.Cmd, error) {
+	if err := fishFiles(dir, fishScript); err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(shell, "--login", "--init-command", fishScript)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.tty, ch.tty, ch.stderr
+	cmd.ExtraFiles = []*os.File{ch.responses, ch.requests}
+	cmd.Env = fishEnv(env, dir)
+	return cmd, nil
+}
 
 // fishFiles writes script, the server, and the hook for it into dir, for
 // fishEnv.

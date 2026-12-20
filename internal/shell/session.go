@@ -216,6 +216,22 @@ func IsFish(shell string) bool {
 	return strings.HasPrefix(filepath.Base(shell), "fish")
 }
 
+// channel is the shell's ends of how it serves a session, the same for each
+// shell: the terminal its commands run in, pipes for requests to it and
+// its responses, and one for its commands' stderr. A headless shell
+// protocol would be these and what goes over them, so any shell could
+// serve; each has its own requests and responses for now (see bash.go and
+// fish.go).
+type channel struct {
+	tty, requests, responses, stderr *os.File
+}
+
+func (c channel) close() {
+	for _, f := range []*os.File{c.tty, c.requests, c.responses, c.stderr} {
+		f.Close()
+	}
+}
+
 // Start launches the shell. Read events from Events until a Closed event.
 func Start(opts Options) (*Session, error) {
 	if opts.Shell == "" {
@@ -245,17 +261,14 @@ func Start(opts Options) (*Session, error) {
 	openKey := hex.EncodeToString(keyBytes)
 
 	// Files for the session: an inputrc, which programs using readline
-	// load, so completion can talk to them; and for fish, its hook (see
-	// fishFiles).
+	// load, so completion can talk to them, and the shell's own (see
+	// fishCommand).
 	tmp, err := os.MkdirTemp("", "console-")
 	if err != nil {
 		return nil, err
 	}
 	inputrc := filepath.Join(tmp, "inputrc")
 	err = os.WriteFile(inputrc, []byte(readline.Inputrc(opts.Env)), 0o600)
-	if err == nil && fish {
-		err = fishFiles(tmp, fishScript)
-	}
 	pagerLink := filepath.Join(tmp, pager.Name)
 	if err == nil && opts.Pager != "" {
 		err = linkOrCopy(opts.Pager, pagerLink)
@@ -280,9 +293,6 @@ func Start(opts Options) (*Session, error) {
 		// Pagers take over the screen; print straight into the output.
 		env = append(env, "PAGER=cat", "GIT_PAGER=cat")
 	}
-	if fish {
-		env = fishEnv(env, tmp)
-	}
 	cleanup := func() { os.RemoveAll(tmp) }
 
 	ptmx, tty, err := pty.Open()
@@ -299,35 +309,25 @@ func Start(opts Options) (*Session, error) {
 
 	reqR, reqW, _ := os.Pipe()
 	respR, respW, _ := os.Pipe()
-	errR, errW, _ := os.Pipe()
-	scriptR, scriptW, err := os.Pipe()
+	errR, errW, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-
+	ch := channel{tty: tty, requests: reqR, responses: respW, stderr: errW}
 	var cmd *exec.Cmd
-	script := bashScript
 	if fish {
-		// Fish serves the requests on fd 4 in a loop (server.fish).
-		// Commands' stderr is fish's: the pipe. Fd 3 is for responses. The
-		// script is the init command itself, run after the user's config
-		// files: read from a descriptor, as bash's is, it was found empty
-		// when the server ran in a console session on some systems.
-		script = ""
-		cmd = exec.Command(opts.Shell, "--login", "--init-command", fishScript)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, errW
-		cmd.ExtraFiles = []*os.File{respW, reqR}
+		cmd, err = fishCommand(opts.Shell, ch, env, tmp)
 	} else {
-		// Bash reads requests on stdin, and gets fds 3 and 4 for responses
-		// and command stderr and fd 5 for server.bash. server.bash is the
-		// rcfile. It sources the user's startup files itself (as for a login
-		// shell) so it controls their stdin and the prompts.
-		cmd = exec.Command(opts.Shell, "--noediting", "--rcfile", "/dev/fd/5", "-i")
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = reqR, tty, tty
-		cmd.ExtraFiles = []*os.File{respW, errW, scriptR}
+		cmd, err = bashCommand(opts.Shell, ch, env)
+	}
+	if err != nil {
+		ch.close()
+		ptmx.Close()
+		cleanup()
+		return nil, err
 	}
 	cmd.Dir = opts.Dir
-	cmd.Env = append(env,
+	cmd.Env = append(cmd.Env,
 		// Advertise a capable terminal and degrade gracefully, rather than
 		// TERM=dumb, which turns off colour in most programs.
 		"TERM=xterm-256color",
@@ -340,19 +340,14 @@ func Start(opts Options) (*Session, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
 
 	err = cmd.Start()
-	for _, f := range []*os.File{tty, reqR, respW, errW, scriptR} {
+	// The shell has its ends now.
+	ch.close()
+	for _, f := range cmd.ExtraFiles {
 		f.Close()
 	}
 	if err != nil {
 		ptmx.Close()
 		cleanup()
-		return nil, err
-	}
-	// The script is smaller than the pipe buffer, so this doesn't block.
-	_, err = io.WriteString(scriptW, script)
-	scriptW.Close()
-	if err != nil {
-		cmd.Process.Kill()
 		return nil, err
 	}
 
