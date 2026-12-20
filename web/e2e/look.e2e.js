@@ -70,8 +70,12 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".expand:visible").count(), 0);
     });
 
-    await t.test("after Ctrl-L, folding output above keeps the prompt at the top", async () => {
+    await t.test("Ctrl-L puts the prompt at the top, where folding output above keeps it", async () => {
         for (let i = 0; i < 3; i++) await c.run("seq 30");
+        // From scrolled up, where the prompt is held at the bottom.
+        await c.page.mouse.move(400, 200);
+        await c.page.mouse.wheel(0, -600);
+        await c.page.waitForFunction(() => document.querySelector(".cell.current.stuck"));
         await c.prompt.click();
         await c.press("Control+l");
         const promptTop = () => c.page.evaluate(() => {

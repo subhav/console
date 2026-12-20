@@ -48,6 +48,9 @@ export class Scroller {
             this.sendSize();
             this.follow();
         });
+        /** @type {HTMLElement | null} the current cell: the prompt, or a running command's input */
+        this.prompt = null;
+        this.promptObserver = new ResizeObserver(() => this.follow());
         host.addController(this);
     }
 
@@ -68,6 +71,14 @@ export class Scroller {
             });
             this.resizeObserver.observe(this.cells);
         }
+        // The prompt grows and shrinks with no update of ours: a line, a
+        // suggestion. The room below it follows.
+        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current"));
+        if (prompt !== this.prompt) {
+            if (this.prompt) this.promptObserver.unobserve(this.prompt);
+            if (prompt) this.promptObserver.observe(prompt);
+            this.prompt = prompt;
+        }
         this.follow();
     }
 
@@ -85,26 +96,28 @@ export class Scroller {
     }
 
     /**
-     * Keeps the end of the output in view, terminal-style. A spacer after the
-     * prompt keeps some room below it, at least RESERVE of the view (none
-     * below a program's full screen, which fills the view). After
-     * Ctrl-L the spacer also fills the rest of the view below where it put
-     * the prompt, so the view stays put while output fills it, and follows
-     * once it's full. Scrolling up stops following until back at the bottom.
+     * Keeps the end of the output in view, terminal-style. Some room is kept
+     * below the prompt's top, at least RESERVE of the view, which the prompt
+     * fills as it grows (a line, a suggestion) before it's pushed up. After
+     * Ctrl-L the room is the rest of the view below where it put the prompt,
+     * so the view stays put while output fills it, and follows once it's
+     * full. None below a program's full screen, which fills the view.
+     * Scrolling up stops following until back at the bottom.
      */
     follow() {
         const cells = this.cells;
         const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
         if (!cells || !spacer) return;
-        // Nothing below a program's full screen: its bottom is the end.
-        const reserve = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
-        let height = reserve;
+        const promptHeight = this.prompt?.offsetHeight ?? 0;
+        const promptTop = spacer.offsetTop - promptHeight;
+        let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
         const clearedAt = this.clearedAt();
         if (clearedAt !== null && !this.host.screen) {
-            height = Math.max(reserve, clearedAt + cells.clientHeight - spacer.offsetTop);
-            if (height === reserve) this.cleared = null; // filled: back to following
+            const rest = clearedAt + cells.clientHeight - promptTop;
+            if (rest > room) room = rest;
+            else this.cleared = null; // filled: back to following
         }
-        spacer.style.height = `${height}px`;
+        spacer.style.height = `${Math.max(0, room - promptHeight)}px`;
         if (this.anchor) {
             const el = this.host.commandEl(this.anchor);
             if (el) this.scrollTo(el.offsetTop); // or as far as there is
@@ -150,13 +163,20 @@ export class Scroller {
      */
     clear() {
         const {commands, running} = this.host.session;
-        const top = running
-            ? [...this.host.querySelectorAll(".command")].at(-1)
-            : this.host.querySelector(".cell.current");
-        if (!(top instanceof HTMLElement)) return;
+        const top = running ? this.host.commandEl(running)?.offsetTop : this.promptTop();
+        if (top === undefined) return;
         const above = commands.at(running ? -2 : -1);
-        this.cleared = {above, gap: top.offsetTop - this.end(above)};
+        this.cleared = {above, gap: top - this.end(above)};
         this.toEnd();
+    }
+
+    /**
+     * Where the prompt's top is in the list: above the spacer, as it's
+     * sticky, held at the bottom of the view when scrolled up past.
+     */
+    promptTop() {
+        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        return spacer ? spacer.offsetTop - (this.prompt?.offsetHeight ?? 0) : undefined;
     }
 
     /** After Ctrl-L, where the view's top was put, now; or null. */

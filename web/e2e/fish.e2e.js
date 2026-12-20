@@ -98,4 +98,20 @@ test("fish", {skip: skip || noFish}, async (t) => {
         assert.equal(await c.eval((el) => el.finder.open), true);
         await c.press("Escape");
     });
+
+    await t.test("a suggestion of several lines fills the room below the prompt", async () => {
+        for (let i = 0; i < 3; i++) await c.run("seq 30");
+        await c.prompt.click();
+        await c.press("Control+l");
+        const promptTop = () => c.page.evaluate(() => {
+            const cells = document.querySelector(".cells");
+            return Math.round(document.querySelector(".cell.current").getBoundingClientRect().top - cells.getBoundingClientRect().top);
+        });
+        assert.ok(Math.abs(await promptTop()) <= 1);
+        await c.page.keyboard.type("for f");
+        await c.page.locator(".cm-suggestion").waitFor();
+        await c.page.waitForTimeout(100);
+        assert.ok(Math.abs(await promptTop()) <= 1, "not pushed up");
+        await clear();
+    });
 });

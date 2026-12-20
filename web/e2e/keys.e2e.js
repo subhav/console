@@ -153,7 +153,9 @@ for (const mac of [false, true]) {
             await c.press(`${Mod}+d`); // and the next foo
             await c.page.keyboard.type("bar");
             assert.equal(await c.doc(), "mv bar bar.bak");
-            assert.equal(await c.page.locator(".current .cm-cursor").count(), 2); // drawn: the browser shows one
+            // Drawn, on the next frame: the browser shows only one.
+            await c.page.locator(".current .cm-cursor").nth(1).waitFor();
+            assert.equal(await c.page.locator(".current .cm-cursor").count(), 2);
             await c.press("Escape");
             await c.page.keyboard.type("!");
             assert.equal(await c.doc(), "mv bar! bar.bak"); // back to the main cursor
