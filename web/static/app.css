@@ -271,14 +271,14 @@ rag-picker:popover-open {
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter {
   padding: 0 6px 0 8px; white-space: nowrap;
-  & svg { margin-left: 6px; }
+  & svg { margin-left: 6px; stroke-width: 1.5; } /* bold too */
 }
 /* A deep folder is cut at its start: where the shell is stays in view.
    (Right to left, the start's where text overflows; the path itself, in
    its bdi, still reads left to right.) */
 .cell.current.idle > .gutter > .dir {
   display: inline-block; vertical-align: bottom; max-width: 40vw;
-  font-weight: bold; /* as heavy as the icon after it */
+  font-weight: bold;
   overflow: hidden; text-overflow: ellipsis; direction: rtl;
 }
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
