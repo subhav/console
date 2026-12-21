@@ -10,6 +10,9 @@ import {LitElement, html, nothing} from "lit";
 /** How long a note shows. */
 const NOTICE_MS = 2000;
 
+/** Version control's: a branch, forking. */
+const vcsIcon = html`<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 6.6c0 3-7 2.5-7 4.3"/></svg>`;
+
 export class StatusElement extends LitElement {
     /**
      * @param {import("./session.js").Session<any>} session
@@ -55,7 +58,7 @@ export class StatusElement extends LitElement {
               : s.shellName ? html`<span title=${s.dir}>${s.where()}</span>` : "…";
         const right = [
             ...this.modes().map((m) => html`${m}`),
-            ...s.status.map((st) => html`<span title=${st.name}>${st.text}</span>`),
+            ...s.status.map((st) => html`<span title=${st.name}>${st.icon === "vcs" ? vcsIcon : nothing}${st.text}</span>`),
         ];
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         return html`

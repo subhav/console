@@ -199,7 +199,7 @@ export type Update =
    * just after hello, and then before an update with a new folder (exit,
    * dir).
    */
-  | {type: "status"; status?: {name: string; text: string}[]; root?: string}
+  | {type: "status"; status?: {name: string; text: string; icon?: "vcs"}[]; root?: string}
   /**
    * The lines asked for; or, if the server no longer keeps them, a message
    * saying so. It keeps recent lines, to a limit.

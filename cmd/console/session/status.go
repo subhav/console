@@ -44,6 +44,7 @@ var Statuses = []Status{
 type Shown struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
+	Icon string `json:"icon,omitempty"` // "vcs", for version control's
 }
 
 // statusVars are the variables the shell reports: for Statuses, and PATH,
@@ -85,7 +86,11 @@ func shown(vars map[string]string, r repo, ran map[string]string) []Shown {
 		case "name":
 			v = st.Name
 		}
-		out = append(out, Shown{Name: st.Name, Text: v})
+		sh := Shown{Name: st.Name, Text: v}
+		if st.VCS != "" {
+			sh.Icon = "vcs"
+		}
+		out = append(out, sh)
 	}
 	return out
 }

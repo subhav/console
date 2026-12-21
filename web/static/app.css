@@ -113,6 +113,7 @@ rag-status {
   user-select: none; /* chrome, like the chips and the find bar */
   & .notice { font-weight: 600; }
   & .shell { color: var(--muted); }
+  & .icon { vertical-align: -2px; margin-right: 3px; }
   & [role=status] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .problem { color: var(--err-fg); }
 }

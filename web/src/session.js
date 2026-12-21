@@ -158,7 +158,7 @@ export class Session extends EventTarget {
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
         this.host = "";
-        /** @type {{name: string, text: string}[]} the shell's state worth showing: its venv, say */
+        /** @type {{name: string, text: string, icon?: "vcs"}[]} the shell's state worth showing: its venv, say */
         this.status = [];
         /** The top folder of the repo the shell's in, or "". */
         this.root = "";
