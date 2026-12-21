@@ -125,3 +125,23 @@ test("a log record's source is a link too", () => {
     const pieces = annotated("main.c:3:5: warning: unused x", "/src").map((p) => [p.span.text, p.parts.join(","), p.span.style?.link ?? null]);
     assert.deepEqual(pieces.slice(0, 2), [["main.c:3:5", "source", "file:///src/main.c#3:5"], [": ", "", null]]);
 });
+
+test("the console's own lines of fish's stack traces are quieter", () => {
+    const quiet = (/** @type {string} */ s) => recognize(s).level === "debug";
+    for (const s of [
+        "/tmp/console-3002937306/server.fish (line 2): ",
+        "in function '__rc_run'",
+        "in function '__rc_run' with arguments 'x'",
+        "\tcalled on line 205 of file /tmp/console-3002937306/server.fish",
+        "        called on line 205 of file /tmp/console-3002937306/server.fish",
+    ]) assert.ok(quiet(s), s);
+    for (const s of [
+        "fish: Unknown command: asdf",
+        "^~~^",
+        "in function 'mine'",
+        "\tcalled on line 3 of file /home/u/.config/fish/functions/mine.fish",
+        "/tmp/console-3002937306/server.fish (line 2): No matches for wildcard '*.x'.",
+        "/home/u/console/internal/shell/server.fish",
+        "function __rc_run -S",
+    ]) assert.ok(!quiet(s), s);
+});

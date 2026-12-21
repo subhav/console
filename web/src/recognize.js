@@ -18,7 +18,8 @@
 //
 // Line recognizers so far: Go's log records, from the log package and from
 // log/slog's text and JSON handlers; and the lines many tools start with a
-// level, such as git's "hint:" or a compiler's "main.c:3:5: warning:".
+// level, such as git's "hint:" or a compiler's "main.c:3:5: warning:"; and
+// the console's own part of fish's stack traces.
 // Neither is an error, on stderr or not, unless its level says so, and a
 // record's timestamp and source are less to read than its message. Range
 // recognizers: URLs, and file locations (path:line:col).
@@ -47,6 +48,8 @@ const LEVEL_STARTS = "efwhnidEFWHNID";
 
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 export const LINE_RECOGNIZERS = [
+    {guard: {contains: "/server.fish"}, find: ourTrace},
+    {guard: {contains: "__rc_"}, find: ourTrace},
     {guard: {starts: DIGITS}, find: goLog},
     {guard: {starts: "tl"}, find: slogText},
     {guard: {starts: "{"}, find: slogJSON},
@@ -60,6 +63,9 @@ export const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
     {guard: {contains: ":"}, find: locations},
 ];
+
+/** See ourTrace. Nothing after the location: a message there is the error's. */
+const OUR_TRACE = /^in function '__rc_\w+'|^\s+called on line \d+ of file \S.*\/console-\d+\/server\.fish$|^\/\S*\/console-\d+\/server\.fish \(line \d+\):\s*$/;
 
 /** Longer lines aren't log records or diagnostics, or not worth the look. */
 const MAX_RECOGNIZED = 4096;
@@ -413,6 +419,19 @@ function locations(text, context) {
         marks.push({start, end: after, link: uri});
     }
     return marks;
+}
+
+/**
+ * A line of fish's stack trace that's about the console's own code
+ * (server.fish), which runs the commands: "in function '__rc_run'", "called
+ * on line 205 of file /tmp/console-123/server.fish", or the "/tmp/…
+ * (line 2):" of an error in the command itself. It's quieter, not left out:
+ * it's of use in finding a bug of ours.
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function ourTrace(text) {
+    return OUR_TRACE.test(text) ? {kind: "log", level: "debug", marks: []} : null;
 }
 
 /**

@@ -32,6 +32,10 @@ recognizers go rather than being kept as a copy.
 What's recognized adds to the text and never replaces it: selection, copying
 and find see the program's text.
 
+So the console's own lines in fish's stack traces (`__rc_run`, `server.fish`),
+there since our functions run the commands, are drawn quieter, and not
+removed: they help find bugs of ours, and a wrong match loses nothing.
+
 Ideas
 -----
 

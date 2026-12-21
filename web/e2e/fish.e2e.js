@@ -35,6 +35,18 @@ test("fish", {skip: skip || noFish}, async (t) => {
         assert.match(await c.page.locator("rag-status .shell").innerText(), /^fish/);
     });
 
+    await t.test("an error is what stands out, not the console's part of its stack trace", async () => {
+        await c.run("function mine; nosuchcmd; end");
+        await c.run("mine");
+        const lines = await c.page.evaluate(() => [...[...document.querySelectorAll(".command")].at(-1).querySelectorAll(".cell.stderr .line")]
+            .map((el) => ({text: el.textContent, quiet: Boolean(el.querySelector(".level-debug"))})));
+        const text = lines.map((l) => l.text).join("\n");
+        assert.match(text, /Unknown command: nosuchcmd/);
+        assert.match(text, /in function 'mine'/);
+        assert.match(text, /__rc_run/, "it's all there");
+        for (const l of lines) assert.equal(l.quiet, /__rc_|server\.fish/.test(l.text), l.text);
+    });
+
     await t.test("Tab completes with fish's quoting and descriptions", async () => {
         await c.run("mkdir 'some dir'");
         await c.prompt.click();
