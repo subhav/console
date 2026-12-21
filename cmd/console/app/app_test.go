@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -45,7 +46,7 @@ func TestWindowBoundsAreKept(t *testing.T) {
 	if _, ok := loadWindow(path); ok {
 		t.Fatal("bounds before any were saved")
 	}
-	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600} // on a screen to the left
+	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600, Zoom: 1.25} // on a screen to the left, zoomed
 	if err := saveWindow(path, want); err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +58,11 @@ func TestWindowBoundsAreKept(t *testing.T) {
 	}
 	if got, _ := loadWindow(path); got != want {
 		t.Errorf("unlikely bounds replaced the last: %v", got)
+	}
+	// An unlikely zoom is none.
+	os.WriteFile(path, []byte(`{"x":0,"y":0,"width":900,"height":600,"zoom":40}`), 0o644)
+	if got, _ := loadWindow(path); got.Zoom != 0 {
+		t.Errorf("zoom %v", got.Zoom)
 	}
 }
 

@@ -113,8 +113,8 @@ export const KEYMAP = {
     ],
     browser: [
         {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "Zoom"},
-        {keys: ["F11"], mac: ["Ctrl-Mod-f"], does: "Full screen"},
-        {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], does: "Reload, which starts a new shell"},
+        {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
+        {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
         {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},
         {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-n", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-n", "Mod-q"], does: "Window and tab keys, which a page can't turn off"},
         {keys: ["Alt-F4", "Alt-Space"], mac: [], does: "Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them)"},

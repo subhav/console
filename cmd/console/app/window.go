@@ -8,14 +8,16 @@ import (
 )
 
 // Bounds is where a window of the app's own (nativeWindow) was on screen,
-// and whether it was maximized: then the bounds are those it had before.
-// It keeps them as it closes, for the next.
+// and whether it was maximized: then the bounds are those it had before;
+// and how far its page was zoomed (1: not), if it was. It keeps them as it
+// closes, for the next.
 type Bounds struct {
-	X         int  `json:"x"`
-	Y         int  `json:"y"`
-	Width     int  `json:"width"`
-	Height    int  `json:"height"`
-	Maximized bool `json:"maximized,omitempty"`
+	X         int     `json:"x"`
+	Y         int     `json:"y"`
+	Width     int     `json:"width"`
+	Height    int     `json:"height"`
+	Maximized bool    `json:"maximized,omitempty"`
+	Zoom      float64 `json:"zoom,omitempty"`
 }
 
 // defaultWindowFile is where the last window's bounds are kept.
@@ -35,8 +37,15 @@ func (b Bounds) valid() bool {
 func loadWindow(path string) (Bounds, bool) {
 	var b Bounds
 	data, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(data, &b) != nil || !b.valid() {
+	if err != nil || json.Unmarshal(data, &b) != nil {
 		return Bounds{}, false
+	}
+	if b.Zoom < 0.25 || b.Zoom > 5 {
+		b.Zoom = 0
+	}
+	if !b.valid() {
+		// Its zoom still holds.
+		return Bounds{Zoom: b.Zoom}, false
 	}
 	return b, true
 }

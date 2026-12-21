@@ -65,6 +65,8 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			case msg == "close":
 				log.Print("the page asks to close its window")
 				window.Close()
+			case msg == "fullscreen":
+				window.ToggleFullscreen()
 			case strings.HasPrefix(msg, "title:"):
 				window.SetTitle(strings.TrimPrefix(msg, "title:"))
 			case strings.HasPrefix(msg, "open:"):
@@ -75,8 +77,13 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			}
 		},
 	})
-	opts := application.WebviewWindowOptions{Title: "Console", URL: page, Width: 900, Height: 600}
+	// Zoom (Ctrl-+, Ctrl--, Ctrl-0, Ctrl-wheel), which Wails has off, as
+	// in a browser: for the window, kept with its place.
+	opts := application.WebviewWindowOptions{Title: "Console", URL: page, Width: 900, Height: 600, ZoomControlEnabled: true}
 	last, placed := loadWindow(windowFile)
+	if last.Zoom > 0 {
+		opts.Zoom = last.Zoom
+	}
 	if placed {
 		opts.InitialPosition = application.WindowXY
 		opts.X, opts.Y, opts.Width, opts.Height = last.X, last.Y, last.Width, last.Height
@@ -91,15 +98,13 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		log.Print("the window is closing")
 		b := last
+		b.Zoom = window.GetZoom()
 		switch {
 		case window.IsMinimised() || window.IsFullscreen():
-			return
+			// Its place as it was.
 		case window.IsMaximised():
 			// Its place as it was before, to go back to.
-			if !placed {
-				return
-			}
-			b.Maximized = true
+			b.Maximized = placed
 		default:
 			b.X, b.Y = window.Position()
 			b.Width, b.Height = window.Size()

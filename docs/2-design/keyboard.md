@@ -152,12 +152,17 @@ Keys
 |---|---|---|
 | Zoom | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+`, `Cmd--`, `Cmd-0` |
 | Full screen | `F11` | `Ctrl-Cmd-F` |
-| Reload, which starts a new shell | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
+| Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
 | Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-N`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-N`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
 <!-- /keymap -->
+
+In console.exe's window, WebView2 has the browser's keys off, but for
+zoom, which it's set to keep (and the window keeps its zoom with its
+place): the page does full screen (asking the app) and reload itself.
+There are no developer tools.
 
 Paging
 ------

@@ -5,6 +5,8 @@
  * WebView2), which the page asks things of by message.
  */
 import {serverURL} from "./connection.js";
+import {dispatch} from "./keys.js";
+import {bindings} from "./keymap.js";
 
 /**
  * @typedef {object} ConsoleWindow
@@ -65,6 +67,15 @@ function ownWindow(host) {
     };
     addEventListener("click", openLink, true);
     addEventListener("auxclick", openLink, true);
+    // The browser's keys that WebView2 has off (zoom it has on: see
+    // nativeWindow), for a key nothing here took.
+    addEventListener("keydown", (e) => {
+        if (e.defaultPrevented) return;
+        dispatch(e, bindings("browser", {
+            fullScreen: () => host.postMessage("fullscreen"),
+            reload: () => location.reload(),
+        }));
+    });
     return {
         setTitle(title) {
             document.title = title;
