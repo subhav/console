@@ -134,23 +134,31 @@ func (AskLines) requestType() string    { return "lines" }
 func (Find) requestType() string        { return "find" }
 
 // requests makes each request, by its type.
-var requests = map[string]func() Request{
-	"run":       func() Request { return &Run{} },
-	"input":     func() Request { return &Input{} },
-	"interrupt": func() Request { return &Interrupt{} },
-	"stop":      func() Request { return &Stop{} },
-	"resize":    func() Request { return &Resize{} },
-	"history":   func() Request { return &AskHistory{} },
-	"complete":  func() Request { return &Complete{} },
-	"suggest":   func() Request { return &Suggest{} },
-	"pager":     func() Request { return &PagerAction{} },
-	"dir":       func() Request { return &Move{} },
-	"eof":       func() Request { return &EOF{} },
-	"open":      func() Request { return &Open{} },
-	"read":      func() Request { return &Read{} },
-	"colors":    func() Request { return &Colors{} },
-	"lines":     func() Request { return &AskLines{} },
-	"find":      func() Request { return &Find{} },
+var requests = byType(
+	func() Request { return &Run{} },
+	func() Request { return &Input{} },
+	func() Request { return &Interrupt{} },
+	func() Request { return &Stop{} },
+	func() Request { return &Resize{} },
+	func() Request { return &AskHistory{} },
+	func() Request { return &Complete{} },
+	func() Request { return &Suggest{} },
+	func() Request { return &PagerAction{} },
+	func() Request { return &Move{} },
+	func() Request { return &EOF{} },
+	func() Request { return &Open{} },
+	func() Request { return &Read{} },
+	func() Request { return &Colors{} },
+	func() Request { return &AskLines{} },
+	func() Request { return &Find{} },
+)
+
+func byType(makers ...func() Request) map[string]func() Request {
+	m := map[string]func() Request{}
+	for _, newRequest := range makers {
+		m[newRequest().requestType()] = newRequest
+	}
+	return m
 }
 
 // Updates.
@@ -310,6 +318,19 @@ func (Status) updateType() string      { return "status" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }
+
+// A commandState is an update of a command's state, of which a client that
+// attaches is sent the last of each type (see attach.go).
+type commandState interface {
+	Update
+	commandID() int
+}
+
+func (u Mode) commandID() int   { return u.ID }
+func (u Screen) commandID() int { return u.ID }
+func (u Keys) commandID() int   { return u.ID }
+func (u Job) commandID() int    { return u.ID }
+func (u Pager) commandID() int  { return u.ID }
 
 // Type is an update's type, as it's sent.
 func Type(u Update) string { return u.updateType() }

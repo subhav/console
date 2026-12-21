@@ -25,7 +25,7 @@ type record struct {
 	started int64 // ms since the epoch
 	ended   int64 // ms since the epoch, once it has; with code
 	code    *int
-	state   map[string]Update // its last update of each of stateTypes
+	state   map[string]commandState // its last update of each of stateTypes
 }
 
 // stateTypes are the updates that say a command's state, of which the last
@@ -46,7 +46,7 @@ func (s *Session) started(id int, command string) {
 	if s.hello != nil {
 		dir = s.hello.Dir
 	}
-	s.records = append(s.records, &record{id: id, command: command, dir: dir, seq: s.next(), started: now(), state: map[string]Update{}})
+	s.records = append(s.records, &record{id: id, command: command, dir: dir, seq: s.next(), started: now(), state: map[string]commandState{}})
 	if len(s.records) > maxRecords {
 		s.records = s.records[len(s.records)-maxRecords:]
 	}
@@ -64,16 +64,13 @@ func (s *Session) record(id int) *record {
 // keep keeps what an update sent says of the session, for a client that
 // attaches later. Callers hold mu.
 func (s *Session) keep(u Update) {
-	var id int
 	switch u := u.(type) {
 	case Hello:
 		s.hello = &u
-		return
 	case Dir:
 		if s.hello != nil {
 			s.hello.Dir = u.Dir
 		}
-		return
 	case Exit:
 		if r := s.record(u.ID); r != nil {
 			r.code, r.ended = &u.Code, now()
@@ -81,24 +78,18 @@ func (s *Session) keep(u Update) {
 		if s.hello != nil {
 			s.hello.Dir = u.Dir
 		}
-		return
 	case Pager:
-		if u.State == "found" || u.State == "notfound" {
-			return
+		if u.State != "found" && u.State != "notfound" {
+			s.keepState(u)
 		}
-		id = u.ID
-	case Screen:
-		id = u.ID
-	case Keys:
-		id = u.ID
-	case Job:
-		id = u.ID
-	case Mode:
-		id = u.ID
-	default:
-		return
+	case commandState:
+		s.keepState(u)
 	}
-	if r := s.record(id); r != nil {
+}
+
+// keepState keeps the last of a command's state updates of each type.
+func (s *Session) keepState(u commandState) {
+	if r := s.record(u.commandID()); r != nil {
 		r.state[u.updateType()] = u
 	}
 }
