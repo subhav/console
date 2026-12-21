@@ -162,7 +162,7 @@ Keys
 In console.exe's window, WebView2 has the browser's keys off, but for
 zoom, which it's set to keep (and the window keeps its zoom with its
 place): the page does full screen (asking the app) and reload itself.
-There are no developer tools.
+The developer tools are there unless it's built with `-tags production`.
 
 Paging
 ------

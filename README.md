@@ -91,6 +91,19 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 GOOS=linux go build -o console-linux-amd64 ./cmd/console
 ```
 
+For builds to keep and share: `-tags production` turns off Wails' debug
+mode (the developer tools, and the browser's menu on a right-click), and
+`-trimpath -ldflags="-s -w"` leaves out debug info, a third of the size,
+which is what goes to each ssh host. Stack traces stay as they are.
+
+```bash
+GOOS=windows go build -tags production -trimpath -ldflags="-s -w -H=windowsgui" -o console.exe ./cmd/console
+```
+
+```bash
+GOOS=linux go build -trimpath -ldflags="-s -w" -o console-linux-amd64 ./cmd/console
+```
+
 Then `console.exe` is all a shortcut needs: it has the console's icon. It
 runs `console-linux-amd64` in your default WSL distribution,
 where it is, so the two are always the same version; `-wsl=Name` picks
