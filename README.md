@@ -60,7 +60,8 @@ This runs the shell on the host, in a server over ssh, and opens the
 window here; `console web -ssh user@host` serves it here instead. Closing
 the window ends it all. The console copies itself to the host the first
 time, into
-`~/.cache/raggedy-console/`, if the host runs the same OS and architecture, so
+`~/.cache/raggedy-console/` (or `$XDG_CACHE_HOME`'s, if ssh's commands get
+it there), if the host runs the same OS and architecture, so
 the two are always the same version; otherwise it runs the `console` on the
 host's `PATH`, or `-ssh_console` names one. The host needs only sshd.
 

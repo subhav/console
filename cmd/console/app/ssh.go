@@ -35,18 +35,16 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 	if named != "" {
 		return named, "", nil
 	}
-	// The host's OS and architecture, and the copies it has. Paths are
-	// relative to the home directory, where ssh runs commands, and the
-	// script is sh's, whatever the user's shell: fish reads sh's ill.
-	out, err := sshOutput(host, nil, `sh -c 'uname -sm; for c in `+cache+`/*/console; do if test -x "$c"; then echo "$c"; fi; done'`)
+	out, err := sshOutput(host, nil, probe)
 	if err != nil {
 		return "", "", fmt.Errorf("ssh %s: %v", host, err)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	fields := strings.Fields(lines[0])
-	if len(fields) < 2 {
-		return "", "", fmt.Errorf("ssh %s: uname said %q", host, lines[0])
+	if len(fields) < 2 || len(lines) < 2 {
+		return "", "", fmt.Errorf("ssh %s: said %q", host, out)
 	}
+	cache, copies := lines[1], lines[2:]
 	hostOS, hostArch := goos(fields[0]), goarch(fields[1])
 	exe, err := os.Executable()
 	if err != nil {
@@ -63,7 +61,7 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 		return "", "", err
 	}
 	path := cache + "/" + key + "/console"
-	if slices.Contains(lines[1:], path) {
+	if slices.Contains(copies, path) {
 		return path, "", nil
 	}
 	log.Printf("copying the console to %s:%s", host, path)
@@ -72,16 +70,24 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 		return "", "", err
 	}
 	defer f.Close()
-	dir := path[:strings.LastIndexByte(path, '/')]
-	if _, err := sshOutput(host, f, `sh -c 'mkdir -p `+dir+` && cat > `+path+`.$$ && chmod 755 `+path+`.$$ && mv `+path+`.$$ `+path+`'`); err != nil {
+	if _, err := sshOutput(host, f, copyTo(path)); err != nil {
 		return "", "", fmt.Errorf("copying the console to %s: %v", host, err)
 	}
 	return path, "", nil
 }
 
-// cache is where copies of the console go on a host, under its home
-// directory: one directory per build, named for its contents.
-const cache = ".cache/raggedy-console"
+// probe is the first command run on a host. It says the host's OS and
+// architecture; where copies of the console go there, one folder per
+// build, named for its contents: raggedy-console in its cache folder
+// ($XDG_CACHE_HOME, or ~/.cache); and the copies there. It's sh's, whatever
+// the user's shell, which ssh runs it with: fish reads sh's ill.
+const probe = `sh -c 'uname -sm; d=${XDG_CACHE_HOME:-$HOME/.cache}; case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; echo "$d"; for c in "$d"/*/console; do if test -x "$c"; then echo "$c"; fi; done'`
+
+// copyTo is the command that copies its input to path on a host, as an
+// executable, all at once.
+func copyTo(path string) string {
+	return `sh -c 'mkdir -p "$(dirname "$1")" && cat > "$1.$$" && chmod 755 "$1.$$" && mv "$1.$$" "$1"' sh ` + shellQuote(path)
+}
 
 // binaryFor is a console that runs on goos/goarch: this one (exe), or one
 // built for it beside this one, named console-goos-goarch.

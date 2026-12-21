@@ -62,7 +62,8 @@ display, as over ssh, `console` serves instead.
 
 Copying the console: the app runs a `console-<os>-<arch>` beside it (or
 itself) on a host it can't otherwise trust to be the same version,
-copying it over ssh into `~/.cache/raggedy-console/<hash>/`.
+copying it over ssh into `~/.cache/raggedy-console/<hash>/` (under
+`$XDG_CACHE_HOME`, if set there).
 
 Constraints found on the way
 ----------------------------
