@@ -12,11 +12,11 @@ import (
 func TestRunStatuses(t *testing.T) {
 	saved := Statuses
 	t.Cleanup(func() { Statuses = saved })
-	Statuses = []Status{{Name: "tool", When: ".mark", Run: "mytool; echo second line"}}
+	Statuses = []Status{{Name: "tool", VCS: "jj", Run: "mytool; echo second line"}}
 
 	top := t.TempDir()
 	bin := filepath.Join(top, "bin")
-	os.MkdirAll(filepath.Join(top, "proj", ".mark"), 0o755)
+	os.MkdirAll(filepath.Join(top, "proj", ".jj"), 0o755)
 	os.MkdirAll(filepath.Join(top, "proj", "sub"), 0o755)
 	os.MkdirAll(bin, 0o755)
 	// On the shell's PATH, not the server's.
@@ -50,7 +50,7 @@ func TestRunStatuses(t *testing.T) {
 	if got := shown(); len(got) != 1 || got[0].Text != "in sub" {
 		t.Errorf("in proj/sub: %v", got)
 	}
-	// Out of it, it goes at once, with the update of the folder.
+	// Out of the repo, it goes at once, with the update of the folder.
 	s.events(shell.Event{Kind: shell.Dir, Dir: top})
 	s.mu.Lock()
 	status := (*sent)[len(*sent)-2]

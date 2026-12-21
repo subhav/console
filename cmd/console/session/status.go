@@ -17,8 +17,9 @@ type Status struct {
 	Builtin string `json:"builtin,omitempty"` // a built-in: "git-branch" (see findRepo)
 	// A command, run by sh in the shell's folder in the background, after
 	// each command and with the shell's PATH: the first line it writes.
-	Run  string `json:"run,omitempty"`
-	When string `json:"when,omitempty"` // with Run: a file or folder there, or further up, without which it isn't run
+	Run string `json:"run,omitempty"`
+	// Only in a repo of this kind (see findRepo): "jj" or "git".
+	VCS string `json:"vcs,omitempty"`
 	// How the value is shown: "" as it is; "base", its last path element
 	// that isn't hidden (a project's .venv shows the project); "name", the
 	// status's name, while there is a value.
@@ -28,10 +29,10 @@ type Status struct {
 
 // Statuses are the ones shown.
 var Statuses = []Status{
-	{Name: "git", Builtin: "git-branch"},
+	{Name: "git", VCS: "git", Builtin: "git-branch"},
 	// Not snapshotting the working copy, as other jj commands do: that's
 	// slow, and writes.
-	{Name: "jj", When: ".jj", Run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
+	{Name: "jj", VCS: "jj", Run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
 	{Name: "venv", Env: "VIRTUAL_ENV", Show: "base"},
 	// conda may start every shell in base.
 	{Name: "conda", Env: "CONDA_DEFAULT_ENV", Hide: []string{"base"}},
@@ -63,6 +64,9 @@ func statusVars() []string {
 func shown(vars map[string]string, r repo, ran map[string]string) []Shown {
 	out := []Shown{}
 	for _, st := range Statuses {
+		if st.VCS != "" && st.VCS != r.vcs {
+			continue
+		}
 		var v string
 		switch {
 		case st.Env != "":

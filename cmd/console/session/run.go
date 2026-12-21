@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -13,8 +12,8 @@ import (
 // runTimeout bounds a status's command: what's slower isn't shown.
 const runTimeout = 2 * time.Second
 
-// runStatuses runs the commands of Statuses that apply in dir, in the
-// background, sending the status once they're done. What one said before
+// runStatuses runs the commands of Statuses that apply in dir, in s.repo,
+// in the background, sending the status once they're done. What one said before
 // stays shown till then; one that no longer applies goes at once. Called
 // with s.mu held, as each time the shell's folder is reported; a run
 // still going from the last time is stopped.
@@ -32,7 +31,7 @@ func (s *Session) runStatuses(dir string) {
 		if st.Run == "" {
 			continue
 		}
-		if st.When != "" && !above(dir, st.When) {
+		if st.VCS != "" && st.VCS != s.repo.vcs {
 			delete(s.ran, st.Name)
 			continue
 		}
@@ -63,18 +62,4 @@ func run(ctx context.Context, command, dir string, env []string) string {
 	}
 	line, _, _ := bytes.Cut(out, []byte("\n"))
 	return strings.TrimSpace(string(line))
-}
-
-// above reports whether name is in dir, or a folder further up.
-func above(dir, name string) bool {
-	for d := dir; ; {
-		if _, err := os.Stat(filepath.Join(d, name)); err == nil {
-			return true
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return false
-		}
-		d = parent
-	}
 }

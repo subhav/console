@@ -35,11 +35,11 @@ func TestFindRepo(t *testing.T) {
 	mkdir("plain")
 
 	for dir, want := range map[string]repo{
-		"app/web/src": {root: "app", branch: "main"},
-		"app":         {root: "app", branch: "main"},
-		"detached":    {root: "detached", branch: "0123456"},
-		"wt":          {root: "wt", branch: "feature/x"},
-		"colocated":   {root: "colocated"},
+		"app/web/src": {root: "app", vcs: "git", branch: "main"},
+		"app":         {root: "app", vcs: "git", branch: "main"},
+		"detached":    {root: "detached", vcs: "git", branch: "0123456"},
+		"wt":          {root: "wt", vcs: "git", branch: "feature/x"},
+		"colocated":   {root: "colocated", vcs: "jj"},
 	} {
 		got := findRepo(filepath.Join(top, dir))
 		want.root = filepath.Join(top, want.root)

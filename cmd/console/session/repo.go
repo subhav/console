@@ -9,24 +9,24 @@ import (
 // A repo is the version-controlled tree a directory is in.
 type repo struct {
 	root   string // its top folder, or "" outside any
+	vcs    string // "jj" or "git"
 	branch string // git's: the branch checked out, or the commit, short
 }
 
-// findRepo finds the repo dir is in, by its .jj or .git, reading git's
-// HEAD itself: a few file reads, and no process, each time the shell's
-// directory is reported.
+// findRepo finds the repo dir is in: the nearest folder with a .jj or a
+// .git, .jj first, as jj may share a .git with git, whose HEAD is then
+// detached, so misleads. It reads git's HEAD itself: a few file reads and
+// no process, each time the shell's folder is reported.
 func findRepo(dir string) repo {
 	if dir == "" {
 		return repo{}
 	}
 	for d := dir; ; {
-		// jj first: sharing .git with it, git's HEAD is detached at the
-		// parent of jj's working copy, which would mislead.
 		if fi, err := os.Stat(filepath.Join(d, ".jj")); err == nil && fi.IsDir() {
-			return repo{root: d}
+			return repo{root: d, vcs: "jj"}
 		}
 		if branch, ok := gitHead(d); ok {
-			return repo{root: d, branch: branch}
+			return repo{root: d, vcs: "git", branch: branch}
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
