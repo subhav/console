@@ -7,11 +7,15 @@ import (
 )
 
 // A Status is something about the shell's state worth showing, on the right
-// of the status bar, while it's so: the venv or conda environment a command
-// activated, say. It's data, so the list could also come from a file.
+// of the status bar, while it's so: the git branch, or the venv or conda
+// environment a command activated, say. It's data, so the list could also
+// come from a file.
 type Status struct {
-	Name string `json:"name"` // what it is, shown on hover
-	Env  string `json:"env"`  // the variable that says, in the shell
+	Name string `json:"name"`          // what it is, shown on hover
+	Env  string `json:"env,omitempty"` // the variable that says, in the shell
+	// Or what the shell's directory says: "branch", the git branch it's
+	// on (see findRepo).
+	Dir string `json:"dir,omitempty"`
 	// How the variable's value is shown: "" as it is; "base", its last
 	// path element that isn't hidden (a project's .venv shows the
 	// project); "name", the status's name, while the variable is set.
@@ -21,6 +25,7 @@ type Status struct {
 
 // Statuses are the ones shown.
 var Statuses = []Status{
+	{Name: "git", Dir: "branch"},
 	{Name: "venv", Env: "VIRTUAL_ENV", Show: "base"},
 	// conda may start every shell in base.
 	{Name: "conda", Env: "CONDA_DEFAULT_ENV", Hide: []string{"base"}},
@@ -38,17 +43,22 @@ type Shown struct {
 func statusVars() []string {
 	var vars []string
 	for _, st := range Statuses {
-		vars = append(vars, st.Env)
+		if st.Env != "" {
+			vars = append(vars, st.Env)
+		}
 	}
 	return vars
 }
 
-// shown says the statuses for the variables' values, in Statuses' order,
-// leaving out those with nothing to say.
-func shown(vars map[string]string) []Shown {
+// shown says the statuses for the shell's variables and the repo it's in,
+// in Statuses' order, leaving out those with nothing to say.
+func shown(vars map[string]string, r repo) []Shown {
 	out := []Shown{}
 	for _, st := range Statuses {
 		v := vars[st.Env]
+		if st.Dir == "branch" {
+			v = r.branch
+		}
 		if v == "" || slices.Contains(st.Hide, v) {
 			continue
 		}

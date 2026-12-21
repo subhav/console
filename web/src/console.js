@@ -659,7 +659,7 @@ export class ConsoleElement extends LitElement {
                         @keydown=${this.rawKey} @input=${this.rawInput} @compositionend=${this.rawInput}></textarea>
                 </div>`;
         }
-        const dir = stem(session.dir);
+        const dir = session.folder;
         // A paged command is waiting on the reader: it says so, held in view
         // at the bottom, wherever the reading is.
         const paused = running && command ? paging(command) : false;
@@ -667,7 +667,7 @@ export class ConsoleElement extends LitElement {
         return html`
             <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${paused ? "⏸" : running ? "›" : html`<span class="dir" title=${session.dir}>${dir}</span> ›`}</span>
+                <span class="gutter">${paused ? "⏸" : running ? "›" : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span> ›`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
                     : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>

@@ -69,6 +69,7 @@ type Update struct {
 	Name           string             `json:"name,omitempty"`
 	Entries        []string           `json:"entries,omitempty"`
 	Status         []Shown            `json:"status,omitempty"` // status: all there are (none, if left out)
+	Root           string             `json:"root,omitempty"`   // status: the top folder of the repo the shell's in
 	Word           string             `json:"word,omitempty"`
 	Items          []shell.Completion `json:"items,omitempty"`
 	State          string             `json:"state,omitempty"`

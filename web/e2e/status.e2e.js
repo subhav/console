@@ -41,6 +41,20 @@ test("status", {skip}, async (t) => {
         await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "bash");
     });
 
+    await t.test("in a repo: its branch, and the prompt's path from its folder", async () => {
+        const prompt = c.page.locator(".cell.current .dir");
+        await c.run("mkdir -p repo/.git repo/web/src && echo 'ref: refs/heads/main' > repo/.git/HEAD && cd repo/web/src");
+        await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "main · bash");
+        assert.equal(await prompt.innerText(), "repo/web/src");
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/repo.png`});
+        // A command that switches branches.
+        await c.run("echo 'ref: refs/heads/fix' > ../../.git/HEAD");
+        await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "fix · bash");
+        await c.run("cd ../../..");
+        await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "bash");
+        assert.equal(await prompt.innerText(), "project");
+    });
+
     await t.test("over ssh, the machine's name goes first", async () => {
         const {url} = await startServer({env: {SSH_CONNECTION: "10.0.0.1 50000 10.0.0.2 22"}});
         const remote = await open(url);

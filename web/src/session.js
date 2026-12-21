@@ -160,6 +160,8 @@ export class Session extends EventTarget {
         this.host = "";
         /** @type {{name: string, text: string}[]} the shell's state worth showing: its venv, say */
         this.status = [];
+        /** The top folder of the repo the shell's in, or "". */
+        this.root = "";
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -266,6 +268,18 @@ export class Session extends EventTarget {
         if (this.home && (dir === this.home || dir.startsWith(`${this.home}/`))) dir = `~${dir.slice(this.home.length)}`;
         if (short) dir = dir.split("/").at(-1) || "/";
         return this.host ? `${this.host}:${dir}` : dir;
+    }
+
+    /**
+     * The shell's folder as the prompt shows it: its name; in a repo, its
+     * path from the repo's own folder ("console/web/src").
+     */
+    get folder() {
+        const {dir, root} = this;
+        const name = (/** @type {string} */ path) => path.split("/").at(-1) || "/";
+        if (!dir) return "";
+        if (root && (dir === root || dir.startsWith(`${root}/`))) return name(root) + dir.slice(root.length);
+        return name(dir);
     }
 
     /** Who has the terminal: the running program, or the shell. */
@@ -601,6 +615,7 @@ export class Session extends EventTarget {
                 break;
             case "status":
                 this.status = u.status ?? [];
+                this.root = u.root ?? "";
                 break;
             case "browse": {
                 const c = u.id ? this.find(u.id) ?? null : null;

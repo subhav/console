@@ -11,22 +11,22 @@ func TestShown(t *testing.T) {
 		"CONDA_DEFAULT_ENV": "base", // hidden
 		"IN_NIX_SHELL":      "impure",
 		"CONTAINER_ID":      "",
-	})
-	want := []Shown{{Name: "venv", Text: "project"}, {Name: "nix", Text: "nix"}}
+	}, repo{root: "/home/me/project", branch: "main"})
+	want := []Shown{{Name: "git", Text: "main"}, {Name: "venv", Text: "project"}, {Name: "nix", Text: "nix"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-	if got := shown(map[string]string{"CONDA_DEFAULT_ENV": "ml"}); !reflect.DeepEqual(got, []Shown{{Name: "conda", Text: "ml"}}) {
+	if got := shown(map[string]string{"CONDA_DEFAULT_ENV": "ml"}, repo{}); !reflect.DeepEqual(got, []Shown{{Name: "conda", Text: "ml"}}) {
 		t.Errorf("conda: %v", got)
 	}
 }
 
 func TestBase(t *testing.T) {
 	for path, want := range map[string]string{
-		"/home/me/project/.venv": "project",
+		"/home/me/project/.venv":                                  "project",
 		"/home/me/.cache/pypoetry/virtualenvs/project-AbC-py3.12": "project-AbC-py3.12",
-		"/home/me/envs/ml/":      "ml",
-		"/.venv":                 ".venv",
+		"/home/me/envs/ml/":                                       "ml",
+		"/.venv":                                                  ".venv",
 	} {
 		if got := base(path); got != want {
 			t.Errorf("base(%q) = %q, want %q", path, got, want)

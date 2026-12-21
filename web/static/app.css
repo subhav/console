@@ -220,6 +220,13 @@ rag-status {
 /* The idle prompt: the directory's name, then ›. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }
+/* A deep folder is cut at its start: where the shell is stays in view.
+   (Right to left, the start's where text overflows; the path itself, in
+   its bdi, still reads left to right.) */
+.cell.current.idle > .gutter > .dir {
+  display: inline-block; vertical-align: bottom; max-width: 40vw;
+  overflow: hidden; text-overflow: ellipsis; direction: rtl;
+}
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }

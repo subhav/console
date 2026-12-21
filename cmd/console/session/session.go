@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -38,6 +39,12 @@ type Session struct {
 	timer   *time.Timer
 	delay   time.Duration // until changes are sent
 	flooded bool          // lines came faster than they were sent
+
+	// What's shown of the shell's state: from its variables, and the repo
+	// it's in; and what was last sent of it.
+	vars       map[string]string
+	repo       repo
+	statusSent *Update
 }
 
 // Start starts a session's shell, which sends its updates, hello first,
@@ -77,6 +84,22 @@ func (s *Session) event(e shell.Event) {
 		return
 	}
 	switch e.Kind {
+	case shell.Vars:
+		s.vars = e.Vars
+		s.status()
+		return
+	case shell.Ready, shell.Exit, shell.Dir:
+		// Each time: a command may have switched branches. Sent before the
+		// update, so the client knows the repo with the folder; but hello
+		// goes first.
+		if e.Dir != "" {
+			s.repo = findRepo(e.Dir)
+			if e.Kind != shell.Ready {
+				s.status()
+			}
+		}
+	}
+	switch e.Kind {
 	case shell.Screen:
 		if o := s.output(e.ID); e.Alternate && !o.alt {
 			s.closeCell(e.ID, o, false)
@@ -108,6 +131,19 @@ func (s *Session) event(e shell.Event) {
 	}
 	s.flush()
 	s.emit(s.toUpdate(e))
+	if e.Kind == shell.Ready {
+		s.status()
+	}
+}
+
+// status sends what's shown of the shell's state, if it changed.
+func (s *Session) status() {
+	u := Update{Type: "status", Status: shown(s.vars, s.repo), Root: s.repo.root}
+	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
+		return
+	}
+	s.statusSent = &u
+	s.emit(u)
 }
 
 // Done is closed once the session's shell has exited, and the client been
@@ -267,8 +303,6 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		return Update{Type: "dir", Dir: e.Dir}
 	case shell.Browse:
 		return Update{Type: "browse", ID: ptr(e.ID), URL: e.Data}
-	case shell.Vars:
-		return Update{Type: "status", Status: shown(e.Vars)}
 	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	case shell.Stuck:

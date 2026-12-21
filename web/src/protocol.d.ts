@@ -193,10 +193,13 @@ export type Update =
    */
   | {type: "browse"; id: number; url: string}
   /**
-   * What's worth showing of the shell's state (its venv, say), after it
-   * starts and when it changes: all there is, none if left out.
+   * What's worth showing of the shell's state (its git branch, its venv),
+   * after it starts and when it changes: all there is, none if left out;
+   * and the top folder of the repo it's in, if it is in one. It comes
+   * just after hello, and then before an update with a new folder (exit,
+   * dir).
    */
-  | {type: "status"; status?: {name: string; text: string}[]}
+  | {type: "status"; status?: {name: string; text: string}[]; root?: string}
   /**
    * The lines asked for; or, if the server no longer keeps them, a message
    * saying so. It keeps recent lines, to a limit.
