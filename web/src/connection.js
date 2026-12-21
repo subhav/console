@@ -19,15 +19,16 @@
  * window serves its own) is told where the app is too: #server=host:port.
  * And #to= names where the app runs sessions, if not on its own machine: a
  * host, or WSL. A window opened from another is also told its place: #host=,
- * and #dir= or #session=.
- * @returns {{token: string, server: URL, to: string, host: string, dir: string}}
+ * and #dir= or #session=. #accent= is the user's accent color, in the app's
+ * windows.
+ * @returns {{token: string, server: URL, to: string, host: string, dir: string, accent: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         sessionStorage.setItem("token", token);
-        for (const name of ["server", "to", "host", "dir"]) {
+        for (const name of ["server", "to", "host", "dir", "accent"]) {
             const value = params.get(name);
             if (value) sessionStorage.setItem(name, value);
             else sessionStorage.removeItem(name);
@@ -43,12 +44,18 @@ function launch() {
         to: sessionStorage.getItem("to") ?? "",
         host: sessionStorage.getItem("host") ?? "",
         dir: sessionStorage.getItem("dir") ?? "",
+        accent: sessionStorage.getItem("accent") ?? "",
     };
 }
 
 /** Where the app runs sessions, if not on its own machine: a host, or WSL. */
 export function sessionsAt() {
     return launch().to;
+}
+
+/** The user's accent color, if the app says it: "" for the console's own. */
+export function accentColor() {
+    return launch().accent;
 }
 
 /**

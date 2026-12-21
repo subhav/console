@@ -4,7 +4,7 @@
  *
  * @license GPL-3.0
  */
-import {Connection, serverURL} from "./connection.js";
+import {Connection, accentColor, serverURL} from "./connection.js";
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
@@ -115,6 +115,12 @@ session.on("change", () => {
     const title = parts.join(" - ");
     if (title !== document.title) win.setTitle(title);
 });
+
+// The user's accent color, in place of the console's (see app.css).
+if (accentColor()) {
+    document.documentElement.classList.add("user-accent");
+    document.documentElement.style.setProperty("--user-accent", accentColor());
+}
 
 // The theme's colors, for programs that ask the terminal (to pick light or
 // dark colors of their own): now, and as the system goes light or dark.

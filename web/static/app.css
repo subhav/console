@@ -19,9 +19,10 @@
   --ok: #2e9a2e;
   --hover: #fafafa;         /* a command under the pointer */
   --button-hover: #eaeaea; --button-hover-fg: #333;
-  --selected: #edf4fc;      /* the selected command */
-  --fold: #b9d4f2;          /* the fold line, and the folded chip's border */
-  --chip-hover: #eef5fd;
+  /* The selected command, or choice: gray, with a bar of the accent. */
+  --selected: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  --fold: color-mix(in srgb, var(--accent) 33%, var(--bg)); /* the fold line, and the folded chip's border */
+  --chip-hover: color-mix(in srgb, var(--accent) 8%, var(--bg));
   --prompting: #fffbe6; --prompting-fg: #a68f00;
   --shadow: rgb(0 0 0 / 6%); --popup-shadow: rgb(0 0 0 / 8%);
   --find: #fde68a; --find-current: #f59e0b; --find-current-fg: #000;
@@ -52,9 +53,8 @@
     --ok: #4cbb4c;
     --hover: #232324;
     --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
-    --selected: #1d3147;
-    --fold: #2f5a86;
-    --chip-hover: #1d3147;
+    --fold: color-mix(in srgb, var(--accent) 42%, var(--bg));
+    --chip-hover: color-mix(in srgb, var(--accent) 20%, var(--bg));
     --prompting: #2c2814; --prompting-fg: #d6b94a;
     --shadow: rgb(0 0 0 / 35%); --popup-shadow: rgb(0 0 0 / 45%);
     --find: #6b5416; --find-current: #f59e0b; --find-current-fg: #000;
@@ -125,6 +125,13 @@ rag-status {
   & .problem { color: var(--err-fg); }
 }
 
+/* The user's own accent color (main.js), as dark, or in the dark as light,
+   as it must be to read as text: it can be any color. */
+:root.user-accent { --accent: oklch(from var(--user-accent) min(l, 0.53) c h); }
+@media (prefers-color-scheme: dark) {
+  :root.user-accent { --accent: oklch(from var(--user-accent) max(l, 0.72) c h); }
+}
+
 /* A palette, as the platform's apps draw them: one surface, floating at the
    top, so the box stays put as the list under it changes. */
 rag-picker:popover-open {
@@ -151,8 +158,10 @@ rag-picker:popover-open {
     & span { overflow: hidden; text-overflow: ellipsis; }
     & .text { flex: none; max-width: 65%; }
     & .detail { color: var(--muted); font-size: 12px; }
-    &:hover { background: var(--button-hover); }
-    &[aria-selected=true] { background: var(--selected); }
+    &:hover { background: color-mix(in srgb, var(--fg) 4%, var(--surface)); }
+    &[aria-selected=true] {
+      background: linear-gradient(var(--accent) 0 0) 0 50% / 3px 16px no-repeat color-mix(in srgb, var(--fg) 8%, var(--surface));
+    }
     &[aria-disabled=true] { background: none; color: var(--muted); }
   }
 }
@@ -202,7 +211,9 @@ rag-picker:popover-open {
    shadow cast onto the output. Likewise the prompt below. */
 .command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px var(--shadow); }
 /* The command Ctrl-Up and Ctrl-Down moved to. */
-.command.selected, .command.selected > .cell.input { background: var(--selected); }
+.command.selected, .command.selected > .cell.input {
+  background: linear-gradient(var(--accent) 0 0) 0 0 / 3px 100% no-repeat var(--selected);
+}
 .command:focus { outline: none; } /* the highlight shows it */
 
 /* Foldable output (output.js): hovering the gutter draws a line along the
@@ -366,6 +377,16 @@ rag-console .cells { position: relative; }
 }
 ::highlight(find) { background-color: var(--find); }
 ::highlight(find-current) { background-color: var(--find-current); color: var(--find-current-fg); }
+
+/* Windows' contrast themes, which set backgrounds themselves: what's
+   selected is in the theme's colors for it, or outlined. */
+@media (forced-colors: active) {
+  rag-picker:popover-open .choice[aria-selected=true] {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
+    & .detail { color: inherit; }
+  }
+  .command.selected > .cell.input { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 /* Hyperlinks in output (OSC 8): the program's colors, underlined faintly
    until pointed at. */

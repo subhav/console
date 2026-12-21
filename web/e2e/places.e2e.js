@@ -82,6 +82,22 @@ test("sessions and hosts", {skip}, async (t) => {
         assert.deepEqual(c.errors, []);
     });
 
+    await t.test("in the app's windows, the accent is the user's, as readable text", async () => {
+        const accent = (page) => page.evaluate(() => {
+            const el = document.body.appendChild(document.createElement("i"));
+            el.style.color = "oklch(from var(--accent) l c h)";
+            const [l, , h] = (getComputedStyle(el).color.match(/[\d.]+/g) ?? []).map(Number);
+            el.remove();
+            return {l, h};
+        });
+        const pale = `${url}&accent=%23ffb900`;
+        const [ours, light, dark] = [await open(url), await open(pale), await open(pale, {colorScheme: "dark"})];
+        const [a, b, d] = [await accent(ours.page), await accent(light.page), await accent(dark.page)];
+        assert.ok(a.h > 200 && a.h < 280, `the console's own is blue: ${a.h}`);
+        assert.ok(b.h > 60 && b.h < 100 && b.l < 0.55, `yellow, darkened: ${b.h} ${b.l}`);
+        assert.ok(d.h > 60 && d.h < 100 && d.l > 0.7, `yellow, light: ${d.h} ${d.l}`);
+    });
+
     await t.test("works from a page of another origin", async () => {
         const c = await open(url, {origin: "http://wails.localhost"});
         await c.page.locator("rag-status button").click();
