@@ -359,14 +359,14 @@ rag-console .cells { position: relative; }
   box-shadow: 0 2px 8px var(--popup-shadow); font: 12px var(--ui);
   user-select: none; /* but for its input, which is its own */
   & input {
-    width: 200px; padding: 2px 6px; font: 12px var(--mono);
+    width: 200px; padding: 2px 6px; font: inherit;
     border: 1px solid var(--border); border-radius: 3px; outline: none;
     color: var(--fg); background: var(--bg);
     &:focus { border-color: var(--accent); }
   }
   /* As the input is: they're side by side. */
   & .find-scope {
-    display: flex; align-items: baseline; padding: 2px 2px 2px 6px; font: 12px var(--mono);
+    display: flex; align-items: baseline; padding: 2px 2px 2px 6px;
     border: 1px solid var(--fold); border-radius: 3px; color: var(--dim-fg); white-space: pre;
     & .find-scope-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     & .icon { padding: 0 4px; line-height: 1; }
