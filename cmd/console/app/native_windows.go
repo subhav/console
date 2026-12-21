@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"io/fs"
 	"log"
 	"log/slog"
@@ -126,6 +127,12 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	}
 	last, placed := loadWindow(windowFile)
 	newWindow(launch, last, placed)
+	// To each page, as an event (web/src/window.js).
+	go watchAccent(func(color string) {
+		for _, window := range app.Window.GetAll() {
+			window.ExecJS(fmt.Sprintf(`dispatchEvent(new CustomEvent("accent", {detail: %q}))`, color))
+		}
+	})
 
 	if err := app.Run(); err != nil {
 		log.Println("window:", err)

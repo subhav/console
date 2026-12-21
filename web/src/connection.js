@@ -59,6 +59,14 @@ export function accentColor() {
 }
 
 /**
+ * Keeps the accent color for when the page reloads.
+ * @param {string} color
+ */
+export function keepAccent(color) {
+    sessionStorage.setItem("accent", color);
+}
+
+/**
  * A place, for the app to open a window there: on this window's host,
  * unless it names another.
  * @param {Place} place

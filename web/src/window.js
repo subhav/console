@@ -17,6 +17,9 @@ import {bindings} from "./keymap.js";
  * @property {(id: string) => void} showing says which session it shows, if any
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
+ * @property {(changed: (color: string) => void) => void} onAccent calls
+ *     changed with the user's accent color as they choose another, if the
+ *     app can tell
  * @property {boolean} tabs whether a page it opens opens as a tab beside
  *     it: in a browser's tab, not an app window, which has no tabs
  */
@@ -44,6 +47,7 @@ export function consoleWindow() {
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
         showing() {},
+        onAccent() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
             if (app) fetch(serverURL("/new"), {method: "POST", body: placeQuery(place)});
@@ -65,6 +69,9 @@ export function consoleWindow() {
  * @returns {ConsoleWindow}
  */
 function ownWindow(host) {
+    // Wails runs no script in a page, such as to say the accent color has
+    // changed (see onAccent), until its own there says this.
+    host.postMessage("wails:runtime:ready");
     // A web link opens in the user's browser, not in another window of the
     // app's (which WebView2 would open for target=_blank).
     /** @param {MouseEvent} e */
@@ -96,6 +103,7 @@ function ownWindow(host) {
         close: () => host.postMessage("close"),
         showing: (id) => host.postMessage(`session:${id}`),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
+        onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
         tabs: false,
         openURL: (url) => host.postMessage(`open:${url}`),
     };

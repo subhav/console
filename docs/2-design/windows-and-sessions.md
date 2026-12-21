@@ -73,7 +73,8 @@ On Windows, the app's windows, a browser's or a WebView2, take the accent
 color the user chose, which the app reads (`accent_windows.go`) and tells the
 page: Chromium gives a page the real one (`AccentColor`) only in an installed
 web app. Everywhere else, `console web` and WSL included, it's the console's
-own blue.
+own blue. A WebView2's
+follows it as it changes; a browser's has it as of when it opened.
 
 `web` takes `-ssh` too. Every page connects to the app's port, and each
 connection is a server of its own. A browser's app window says goodbye

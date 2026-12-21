@@ -161,6 +161,7 @@ func sshHosts(config *bufio.Scanner) []string {
 // pageFor is what to launch another window's page with: launch, and what
 // the page that asks for it says (asked, a query): the host, and what to
 // call it (to), and the directory to start in, or the session to attach to.
+// The accent color, if launch has it, is as it is now.
 func pageFor(launch url.Values, asked string) url.Values {
 	page := url.Values{}
 	for name, value := range launch {
@@ -171,6 +172,9 @@ func pageFor(launch url.Values, asked string) url.Values {
 		if q.Has(name) {
 			page.Set(name, q.Get(name))
 		}
+	}
+	if page.Has("accent") {
+		page.Set("accent", accentColor())
 	}
 	return page
 }

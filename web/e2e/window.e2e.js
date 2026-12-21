@@ -48,6 +48,31 @@ test("a client served elsewhere", {skip}, async (t) => {
         assert.deepEqual(asked, ["zoom:in", "zoom:in", "zoom:in", "zoom:out", "zoom:out", "zoom:reset"]);
     });
 
+    await t.test("in console.exe's window, the accent color changes as the user's does", async () => {
+        const c = await open(url, {origin: "http://wails.localhost"});
+        await c.page.addInitScript(() => {
+            const w = /** @type {any} */ (window);
+            w.asked = [];
+            w.chrome = {webview: {postMessage: (/** @type {string} */ m) => w.asked.push(m)}};
+        });
+        await c.page.reload();
+        await c.page.waitForSelector(".current .cm-content");
+        assert.ok(await c.page.evaluate(() => /** @type {any} */ (window).asked.includes("wails:runtime:ready")), "Wails may run scripts");
+        const color = () => c.page.locator(".cell.current.idle > .gutter").evaluate((el) => getComputedStyle(el).color);
+        const ours = await color();
+        // As native_windows.go does.
+        await c.page.evaluate(() => dispatchEvent(new CustomEvent("accent", {detail: "rgb(3,131,135)"})));
+        const teal = await color();
+        assert.notEqual(teal, ours);
+        await c.page.evaluate(() => dispatchEvent(new CustomEvent("accent", {detail: "rgb(227,0,140)"})));
+        const pink = await color();
+        assert.notEqual(pink, teal);
+        await c.page.reload();
+        await c.page.waitForSelector(".cell.current.idle");
+        assert.equal(await color(), pink, "kept");
+        assert.deepEqual(c.errors, []);
+    });
+
     await t.test("isn't let in from another origin", async () => {
         const c = await open(url, {origin: "http://elsewhere.localhost", started: false});
         await c.page.waitForTimeout(1500);
