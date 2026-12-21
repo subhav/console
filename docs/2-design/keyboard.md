@@ -154,7 +154,9 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Zoom | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+`, `Cmd--`, `Cmd-0` |
+| Zoom in | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
+| Zoom out | `Ctrl--` | `Cmd--` |
+| Back to 100% | `Ctrl-0` | `Cmd-0` |
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
@@ -163,9 +165,9 @@ Keys
 
 <!-- /keymap -->
 
-In console.exe's window, WebView2 has the browser's keys off, but for
-zoom, which it's set to keep (and the window keeps its zoom with its
-place): the page does full screen (asking the app) and reload itself.
+In console.exe's window, WebView2 has the browser's keys off: the page does
+zoom and full screen (asking the app) and reload itself. The window keeps
+its zoom with its place.
 The developer tools are there unless it's built with `-tags production`.
 
 Paging

@@ -67,6 +67,8 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.Close()
 			case msg == "fullscreen":
 				window.ToggleFullscreen()
+			case strings.HasPrefix(msg, "zoom:"):
+				window.SetZoom(zoomed(window.GetZoom(), strings.TrimPrefix(msg, "zoom:")))
 			case strings.HasPrefix(msg, "session:"):
 				shown.set(raised{window}, strings.TrimPrefix(msg, "session:"))
 			case strings.HasPrefix(msg, "new:"):
@@ -87,8 +89,8 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	// newWindow opens a window with a page launched so, at a place, if it's
 	// placed there.
 	newWindow = func(page url.Values, at Bounds, placed bool) {
-		// Zoom (Ctrl-+, Ctrl--, Ctrl-0, Ctrl-wheel), which Wails has off, as
-		// in a browser: for the window, kept with its place.
+		// Zoom, as in a browser: for the window, kept with its place. This
+		// is Ctrl-wheel, which Wails has off; the page asks for the keys'.
 		opts := application.WebviewWindowOptions{Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, ZoomControlEnabled: true}
 		if at.Zoom > 0 {
 			opts.Zoom = at.Zoom

@@ -114,3 +114,26 @@ func TestShown(t *testing.T) {
 		t.Error("a window that's gone raised")
 	}
 }
+
+func TestZoomed(t *testing.T) {
+	for _, c := range []struct {
+		zoom float64
+		key  string
+		want float64
+	}{
+		{1, "in", 1.1},
+		{1, "out", 0.9},
+		{1.100000023, "in", 1.25},
+		{1.100000023, "out", 1},
+		{1.2, "in", 1.25}, // between levels, as Ctrl-wheel may leave it
+		{1.2, "out", 1.1},
+		{5, "in", 5},
+		{0.25, "out", 0.25},
+		{1.5, "reset", 1},
+		{-1, "in", 1.1}, // not known
+	} {
+		if got := zoomed(c.zoom, c.key); got != c.want {
+			t.Errorf("%v %s: %v, want %v", c.zoom, c.key, got, c.want)
+		}
+	}
+}

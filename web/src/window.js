@@ -76,13 +76,16 @@ function ownWindow(host) {
     };
     addEventListener("click", openLink, true);
     addEventListener("auxclick", openLink, true);
-    // The browser's keys that WebView2 has off (zoom it has on: see
-    // nativeWindow), for a key nothing here took.
+    // The browser's keys, which WebView2 has off, for a key nothing here
+    // took.
     addEventListener("keydown", (e) => {
         if (e.defaultPrevented) return;
         dispatch(e, bindings("browser", {
             fullScreen: () => host.postMessage("fullscreen"),
             reload: () => location.reload(),
+            zoomIn: () => host.postMessage("zoom:in"),
+            zoomOut: () => host.postMessage("zoom:out"),
+            zoomReset: () => host.postMessage("zoom:reset"),
         }));
     });
     return {

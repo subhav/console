@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -32,6 +33,35 @@ func defaultWindowFile() string {
 
 func (b Bounds) valid() bool {
 	return b.Width >= 200 && b.Height >= 150 && b.Width <= 20000 && b.Height <= 20000
+}
+
+// zoomLevels are the ones Edge's keys step through.
+var zoomLevels = []float64{0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5}
+
+// zoomed is the zoom after a key: the next level "in" or "out" from this
+// one, which may be between two (Ctrl-wheel), or for "reset", 1.
+func zoomed(zoom float64, key string) float64 {
+	const near = 0.005 // the same level, but for rounding
+	if zoom <= 0 {
+		zoom = 1 // not known
+	}
+	switch key {
+	case "in":
+		for _, level := range zoomLevels {
+			if level > zoom+near {
+				return level
+			}
+		}
+		return zoomLevels[len(zoomLevels)-1]
+	case "out":
+		for _, level := range slices.Backward(zoomLevels) {
+			if level < zoom-near {
+				return level
+			}
+		}
+		return zoomLevels[0]
+	}
+	return 1
 }
 
 // loadWindow returns the last window's bounds, if there are any.

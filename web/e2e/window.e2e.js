@@ -33,6 +33,21 @@ test("a client served elsewhere", {skip}, async (t) => {
         assert.match(state() ?? "", /closing/);
     });
 
+    await t.test("in console.exe's window, the page asks for the zoom keys, which WebView2 has off", async () => {
+        const c = await open(url, {origin: "http://wails.localhost"});
+        await c.page.addInitScript(() => {
+            const w = /** @type {any} */ (window);
+            w.asked = [];
+            w.chrome = {webview: {postMessage: (/** @type {string} */ m) => w.asked.push(m)}};
+        });
+        await c.page.reload();
+        await c.page.waitForSelector(".current .cm-content");
+        await c.prompt.click();
+        for (const k of ["Control+Equal", "Control+Shift+Equal", "Control+NumpadAdd", "Control+Minus", "Control+NumpadSubtract", "Control+0"]) await c.page.keyboard.press(k);
+        const asked = await c.page.evaluate(() => /** @type {any} */ (window).asked.filter((/** @type {string} */ m) => m.startsWith("zoom:")));
+        assert.deepEqual(asked, ["zoom:in", "zoom:in", "zoom:in", "zoom:out", "zoom:out", "zoom:reset"]);
+    });
+
     await t.test("isn't let in from another origin", async () => {
         const c = await open(url, {origin: "http://elsewhere.localhost", started: false});
         await c.page.waitForTimeout(1500);

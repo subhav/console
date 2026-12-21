@@ -116,7 +116,9 @@ export const KEYMAP = {
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
     browser: [
-        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "Zoom"},
+        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "zoomIn", does: "Zoom in"},
+        {keys: ["Ctrl--"], mac: ["Mod--"], action: "zoomOut", does: "Zoom out"},
+        {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "zoomReset", does: "Back to 100%"},
         {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
         {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
         {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},
