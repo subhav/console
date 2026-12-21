@@ -1,3 +1,5 @@
+//go:build !windows
+
 package app
 
 import (
@@ -12,21 +14,19 @@ import (
 )
 
 // accentColor is the accent color the user chose in Windows, as CSS has it
-// (#0078d4), here or in WSL; or "", for the console's own. A browser tells it
-// only to installed web apps, so the app does, and its windows look the
-// same in a browser as in a WebView2.
+// (#0078d4), if this is WSL; or "", for the console's own. A program in WSL
+// can't call Windows, only run its programs, so it asks reg.exe.
 func accentColor() string {
 	reg, err := exec.LookPath("reg.exe")
 	if err != nil {
 		// WSL can be set to leave Windows' folders out of PATH.
 		if reg = "/mnt/c/Windows/System32/reg.exe"; !fileExists(reg) {
-			return "" // not Windows
+			return "" // not WSL
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, reg, "query", `HKCU\Software\Microsoft\Windows\DWM`, "/v", "AccentColor")
-	quiet(cmd)
 	out, err := cmd.CombinedOutput()
 	color := parseAccent(string(out))
 	if color == "" {

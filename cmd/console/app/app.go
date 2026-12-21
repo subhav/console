@@ -61,6 +61,9 @@ func Run(c Config) int {
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
+	// A browser tells a page the user's accent color only in an installed web
+	// app, so the app does, and its windows look the same in a browser as in
+	// a WebView2.
 	accent := make(chan string, 1)
 	go func() { accent <- accentColor() }()
 	sessions := &hosts{config: c}
