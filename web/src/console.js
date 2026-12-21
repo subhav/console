@@ -17,7 +17,6 @@ import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {copyIcon, inputIcon, okIcon, pausedIcon, stopIcon} from "./icons.js";
 import {sessionsAt} from "./connection.js";
 import {showFile} from "./view.js";
 
@@ -72,6 +71,9 @@ function formatDuration(ms) {
     if (m < 60) return `${m}m ${s % 60}s`;
     return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+
+const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
+const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
     /** @param {import("./session.js").Session<OutputView>} session */
@@ -569,7 +571,7 @@ export class ConsoleElement extends LitElement {
                 role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
-                <span class="gutter">${inputIcon}</span>
+                <span class="gutter">›</span>
                 <div class="body">${inputView}</div>
                 ${this.renderMarkers(c)}
             </div>
@@ -609,7 +611,7 @@ export class ConsoleElement extends LitElement {
         const code = c.exitCode;
         return html`<span class="markers">
             ${code === undefined || code === -1 ? nothing : code === 0
-                ? html`<span class="exit ok" role="img" aria-label="Exit status 0" title="Exit status 0">${okIcon}</span>`
+                ? html`<span class="exit ok" title="Exit status 0">✓</span>`
                 : html`<span class="exit failed" title=${`Exit status ${code}`}>${code}</span>`}
             ${c.endedAt === undefined ? nothing
                 : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
@@ -644,7 +646,7 @@ export class ConsoleElement extends LitElement {
         if (session.secret) {
             return html`
                 <div class="cell current stdin prompting">
-                    <span class="gutter">${inputIcon}</span>
+                    <span class="gutter">›</span>
                     <form class="body" @submit=${this.submitSecret}>
                         ${command?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
@@ -672,7 +674,7 @@ export class ConsoleElement extends LitElement {
         return html`
             <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
+                <span class="gutter">${paused ? "⏸" : running ? "›" : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span> ›`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
                     : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>

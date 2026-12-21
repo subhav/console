@@ -7,11 +7,16 @@
  * showing (its venv, say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
-import {hostIcon, vcsIcon} from "./icons.js";
 import {MAC} from "./keys.js";
 
 /** How long a note shows. */
 const NOTICE_MS = 2000;
+
+/** Version control's: a branch, forking. */
+const vcsIcon = html`<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 6.6c0 3-7 2.5-7 4.3"/></svg>`;
+
+/** A place to be: a machine, connected. */
+const hostIcon = html`<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.7" y="2.7" width="12.6" height="8.1" rx="1"/><path d="M5 13.8h6M8 10.8v3"/></svg>`;
 
 export class StatusElement extends LitElement {
     /**

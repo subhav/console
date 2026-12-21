@@ -17,7 +17,6 @@
  */
 import {html, nothing} from "lit";
 import {findIn, MAX_MATCHES} from "./find.js";
-import {closeIcon, downIcon, upIcon} from "./icons.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {paging} from "./session.js";
@@ -400,13 +399,13 @@ export class Finder {
         return html`
             <div class="find" role="search">
                 ${this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"
-                    title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>${closeIcon}</button></span>` : nothing}
+                    title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>✕</button></span>` : nothing}
                 <input type="text" placeholder="Find in output" aria-label="Find in output" spellcheck="false"
                     .value=${this.query} @input=${this.input} @keydown=${this.key}>
                 <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>
-                <button class="icon" title="Previous match (Shift+Enter)" aria-label="Previous match" @click=${() => this.step(-1)}>${upIcon}</button>
-                <button class="icon" title="Next match (Enter)" aria-label="Next match" @click=${() => this.step(1)}>${downIcon}</button>
-                <button class="icon" title="Close (Escape)" aria-label="Close find" @click=${() => this.close()}>${closeIcon}</button>
+                <button class="icon" title="Previous match (Shift+Enter)" aria-label="Previous match" @click=${() => this.step(-1)}>↑</button>
+                <button class="icon" title="Next match (Enter)" aria-label="Next match" @click=${() => this.step(1)}>↓</button>
+                <button class="icon" title="Close (Escape)" aria-label="Close find" @click=${() => this.close()}>✕</button>
             </div>`;
     }
 }
