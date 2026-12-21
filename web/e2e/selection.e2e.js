@@ -89,7 +89,9 @@ test("selection", {skip}, async (t) => {
         await c.page.evaluate(() => { document.querySelector(".cells").scrollTop = 0; });
         await c.press("Control+k");
         assert.equal(await c.selected(), "seq 100");
-        assert.equal(await top(), await cmdTop("seq 100"), "too tall to show whole: its top at the top");
+        // To within a pixel: offsetTop is rounded, and lines aren't whole pixels tall.
+        const [at, want] = [await top(), await cmdTop("seq 100")];
+        assert.ok(Math.abs(at - want) <= 1, `too tall to show whole: its top at the top (${at}, ${want})`);
         await c.press("Escape");
     });
 
