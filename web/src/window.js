@@ -4,7 +4,7 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {pageURL, placeQuery, serverURL} from "./connection.js";
+import {accentColor, pageURL, placeQuery, serverURL} from "./connection.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
 
@@ -17,6 +17,8 @@ import {bindings} from "./keymap.js";
  * @property {(id: string) => void} showing says which session it shows, if any
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
+ * @property {string} accent the user's accent color, or "" for the
+ *     console's own, as in a tab
  * @property {boolean} tabs whether a page it opens opens as a tab beside
  *     it: in a browser's tab, not an app window, which has no tabs
  */
@@ -40,6 +42,8 @@ export function consoleWindow() {
     return {
         setTitle: (title) => (document.title = title),
         tabs: !app,
+        // An app window, whoever opened it.
+        accent: matchMedia("(display-mode: browser)").matches ? "" : accentColor(),
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
@@ -94,6 +98,7 @@ function ownWindow(host) {
         showing: (id) => host.postMessage(`session:${id}`),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         tabs: false,
+        accent: accentColor(),
         openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

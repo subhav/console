@@ -69,7 +69,7 @@ front (`POST /raise`; no page can raise another's window in a browser). The app 
 how many have no window. ssh still can't ask for a password or about a host
 key: only a host it can reach without works.
 
-The app's windows, a browser's or a WebView2, take the accent color the
+App windows, a browser's (`display-mode`) or a WebView2, take the accent color the
 user chose in Windows, which the app reads (`accent.go`) and tells the page:
 Chromium gives a page the real one (`AccentColor`) only in an installed web
 app. A tab has the console's own blue. The Mac's and Linux's aren't read

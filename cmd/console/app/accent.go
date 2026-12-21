@@ -1,12 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
-	"os"
+	"log"
 	"os/exec"
 	"regexp"
-	"runtime"
 	"strconv"
 	"time"
 )
@@ -16,15 +16,23 @@ import (
 // only to installed web apps, so the app does, and its windows look the
 // same in a browser as in a WebView2.
 func accentColor() string {
-	if runtime.GOOS != "windows" && os.Getenv("WSL_DISTRO_NAME") == "" {
-		return ""
+	reg, err := exec.LookPath("reg.exe")
+	if err != nil {
+		// WSL can be set to leave Windows' folders out of PATH.
+		if reg = "/mnt/c/Windows/System32/reg.exe"; !fileExists(reg) {
+			return "" // not Windows
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "reg.exe", "query", `HKCU\Software\Microsoft\Windows\DWM`, "/v", "AccentColor")
+	cmd := exec.CommandContext(ctx, reg, "query", `HKCU\Software\Microsoft\Windows\DWM`, "/v", "AccentColor")
 	quiet(cmd)
-	out, _ := cmd.Output()
-	return parseAccent(string(out))
+	out, err := cmd.CombinedOutput()
+	color := parseAccent(string(out))
+	if color == "" {
+		log.Printf("no accent color from Windows: %v %s", err, bytes.TrimSpace(out))
+	}
+	return color
 }
 
 var accentValue = regexp.MustCompile(`AccentColor\s+REG_DWORD\s+0x([0-9a-fA-F]+)`)

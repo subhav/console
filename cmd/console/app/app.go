@@ -61,11 +61,8 @@ func Run(c Config) int {
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
-	serve := c.Serve || !hasDisplay()
 	accent := make(chan string, 1)
-	if !serve {
-		go func() { accent <- accentColor() }()
-	}
+	go func() { accent <- accentColor() }()
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
@@ -133,15 +130,14 @@ func Run(c Config) int {
 		w.WriteHeader(http.StatusNoContent)
 	})))
 
-	if serve {
+	// For an app's window: a page in a tab leaves it.
+	if color := <-accent; color != "" {
+		launch.Set("accent", color)
+	}
+	if c.Serve || !hasDisplay() {
 		log.Printf("Open %s", link(launch))
 		log.Print(http.Serve(ln, mux))
 		return 1
-	}
-	// A window of the app's own, or a browser's, has the user's accent
-	// color; a tab, the console's.
-	if color := <-accent; color != "" {
-		launch.Set("accent", color)
 	}
 	go http.Serve(ln, mux)
 	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &shown) {

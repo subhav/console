@@ -19,8 +19,8 @@
  * window serves its own) is told where the app is too: #server=host:port.
  * And #to= names where the app runs sessions, if not on its own machine: a
  * host, or WSL. A window opened from another is also told its place: #host=,
- * and #dir= or #session=. #accent= is the user's accent color, in the app's
- * windows.
+ * and #dir= or #session=. #accent= is the user's accent color, for a
+ * window that isn't a tab.
  * @returns {{token: string, server: URL, to: string, host: string, dir: string, accent: string}}
  */
 function launch() {
