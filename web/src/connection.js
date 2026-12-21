@@ -3,6 +3,12 @@
  *
  * @typedef {import("./protocol").Request} Request
  * @typedef {import("./protocol").Update} Update
+ *
+ * @typedef {object} Place where a window's shell is, or starts
+ * @property {string} [host] as the app names it (see hosts.go)
+ * @property {string} [to] what to call it: "" for the app's own machine
+ * @property {string} [dir] the directory to start in
+ * @property {string} [session] the session to attach to, instead
  */
 
 /**
@@ -12,19 +18,22 @@
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * And #to= names where the app runs sessions, if not on its own machine: a
- * host, or WSL; and #dir= the directory to start this window's in.
- * @returns {{token: string, server: URL, to: string, dir: string}}
+ * host, or WSL. A window opened from another is also told its place: #host=,
+ * and #dir= or #session=.
+ * @returns {{token: string, server: URL, to: string, host: string, dir: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         sessionStorage.setItem("token", token);
-        for (const name of ["server", "to", "dir"]) {
+        for (const name of ["server", "to", "host", "dir"]) {
             const value = params.get(name);
             if (value) sessionStorage.setItem(name, value);
             else sessionStorage.removeItem(name);
         }
+        const session = params.get("session");
+        if (session) sessionStorage.setItem("session", session);
         history.replaceState(null, "", location.pathname + location.search);
     }
     const server = sessionStorage.getItem("server");
@@ -32,6 +41,7 @@ function launch() {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
         to: sessionStorage.getItem("to") ?? "",
+        host: sessionStorage.getItem("host") ?? "",
         dir: sessionStorage.getItem("dir") ?? "",
     };
 }
@@ -42,23 +52,34 @@ export function sessionsAt() {
 }
 
 /**
- * This page's URL, for another window like it, whose shell starts in dir.
- * @param {string} dir
+ * A place, for the app to open a window there: on this window's host,
+ * unless it names another.
+ * @param {Place} place
  */
-export function pageURL(dir) {
-    const {token, server, to} = launch();
+export function placeQuery(place) {
+    const {host, to} = launch();
+    return String(new URLSearchParams({host, to, ...place}));
+}
+
+/**
+ * This page's URL, for another like it, at place.
+ * @param {Place} place
+ */
+export function pageURL(place) {
+    const {token, server} = launch();
     const url = new URL(location.href);
-    url.hash = String(new URLSearchParams({token, server: server.host, to, dir}));
+    url.hash = `${new URLSearchParams({token, server: server.host})}&${placeQuery(place)}`;
     return url.href;
 }
 
 /**
- * The app's URL for path, with the token.
+ * The app's URL for path, with the token, and the host sessions run on.
  * @param {string} path
  */
 export function serverURL(path) {
-    const {token, server} = launch();
+    const {token, server, host} = launch();
     const url = new URL(path, server);
+    if (host) url.searchParams.set("host", host);
     url.searchParams.set("token", token);
     return url;
 }

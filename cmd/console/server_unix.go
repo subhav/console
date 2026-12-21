@@ -26,5 +26,5 @@ func runServer() {
 }
 
 func listSessions() int {
-	return server.Sessions(*kill, os.Stdout)
+	return server.Sessions(*kill, *asJSON, os.Stdout)
 }

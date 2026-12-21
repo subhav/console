@@ -4,7 +4,6 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,7 +40,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	defer runtime.UnlockOSThread()
 
 	var app *application.App
-	var newWindow func(dir string, at Bounds, placed bool)
+	var newWindow func(page url.Values, at Bounds, placed bool)
 	app = application.New(application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
@@ -72,7 +71,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				// Beside the one that asks, a little down and to the right.
 				at, placed := boundsOf(window)
 				at.X, at.Y = at.X+30, at.Y+30
-				newWindow(strings.TrimPrefix(msg, "new:"), at, placed)
+				newWindow(pageFor(launch, strings.TrimPrefix(msg, "new:")), at, placed)
 			case strings.HasPrefix(msg, "title:"):
 				window.SetTitle(strings.TrimPrefix(msg, "title:"))
 			case strings.HasPrefix(msg, "open:"):
@@ -83,13 +82,9 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			}
 		},
 	})
-	// newWindow opens a window at a place, if it's placed there, whose
-	// shell starts in dir, if it's not "".
-	newWindow = func(dir string, at Bounds, placed bool) {
-		page := maps.Clone(launch)
-		if dir != "" {
-			page.Set("dir", dir)
-		}
+	// newWindow opens a window with a page launched so, at a place, if it's
+	// placed there.
+	newWindow = func(page url.Values, at Bounds, placed bool) {
 		// Zoom (Ctrl-+, Ctrl--, Ctrl-0, Ctrl-wheel), which Wails has off, as
 		// in a browser: for the window, kept with its place.
 		opts := application.WebviewWindowOptions{Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, ZoomControlEnabled: true}
@@ -125,7 +120,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 		})
 	}
 	last, placed := loadWindow(windowFile)
-	newWindow("", last, placed)
+	newWindow(launch, last, placed)
 
 	if err := app.Run(); err != nil {
 		log.Println("window:", err)

@@ -11,7 +11,7 @@
 //	console [flags]         open a window
 //	console web [flags]     serve the console to a browser, with no window
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, for the app
-//	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one
+//	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
@@ -42,6 +42,7 @@ var (
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
+	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
 	wsl      wslFlag
 )
 
@@ -105,6 +106,9 @@ func main() {
 			var args []string
 			if *kill != "" {
 				args = []string{"-kill", *kill}
+			}
+			if *asJSON {
+				args = append(args, "-json")
 			}
 			os.Exit(app.Sessions(appConfig(false), args))
 		}

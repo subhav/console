@@ -270,13 +270,21 @@ export class Session extends EventTarget {
     }
 
     /**
+     * A folder on the shell's machine, with home as ~.
+     * @param {string} dir
+     */
+    short(dir) {
+        const {home} = this;
+        return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+    }
+
+    /**
      * Where commands run: the folder, home as ~, after the machine's name if
      * it's another; with short, the folder's last part only.
      * @param {boolean} [short]
      */
     where(short = false) {
-        let dir = this.dir;
-        if (this.home && (dir === this.home || dir.startsWith(`${this.home}/`))) dir = `~${dir.slice(this.home.length)}`;
+        let dir = this.short(this.dir);
         if (short) dir = dir.split("/").at(-1) || "/";
         return this.host ? `${this.host}:${dir}` : dir;
     }

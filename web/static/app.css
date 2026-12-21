@@ -107,15 +107,31 @@ rag-console {
 }
 
 rag-status {
-  display: flex; justify-content: space-between;
-  padding: 2px 10px; border-top: 1px solid var(--border);
+  display: flex; gap: 6px;
+  padding: 2px 10px 2px 4px; border-top: 1px solid var(--border);
   background: var(--bar); font-size: 12px;
   user-select: none; /* chrome, like the chips and the find bar */
   & .notice { font-weight: 600; }
   & .shell { color: var(--muted); }
   & .icon { vertical-align: -2px; margin-right: 3px; }
-  & [role=status] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A segment that's a button looks like the others, until pointed at. */
+  & button {
+    display: flex; align-items: center; gap: 4px;
+    border: 0; padding: 0 6px; background: none; color: inherit; font: inherit; white-space: nowrap;
+    & .icon { margin: 0; }
+    &:hover { background: var(--button-hover); }
+  }
+  & [role=status] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .problem { color: var(--err-fg); }
+}
+
+/* The browser's own controls, in its colors: only where they are. */
+rag-picker:popover-open {
+  position: fixed; inset: auto auto 26px 4px;
+  box-sizing: border-box; width: min(30rem, 100vw - 8px); padding: 6px;
+  border: 1px solid var(--border); box-shadow: 0 2px 8px var(--popup-shadow);
+  display: flex; flex-direction: column; gap: 6px;
+  & input, & select { font: inherit; }
 }
 
 .cell {

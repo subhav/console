@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-// Sessions lists the sessions running on this machine, to w, or with kill,
-// ends that one. It returns the exit status.
-func Sessions(kill string, w io.Writer) int {
+// Sessions lists the sessions running on this machine, to w, for people or
+// as JSON (a line, of Infos), or with kill, ends that one. It returns the
+// exit status.
+func Sessions(kill string, asJSON bool, w io.Writer) int {
 	if kill != "" {
 		conn, err := dial(kill)
 		if err != nil {
@@ -32,25 +33,15 @@ func Sessions(kill string, w io.Writer) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	socks, _ := filepath.Glob(filepath.Join(dir, "*.sock"))
+	all := running(dir)
+	if asJSON {
+		json.NewEncoder(w).Encode(all)
+		return 0
+	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "SESSION\tSTATE\tSHELL\tFOLDER\tRUNNING")
 	home, _ := os.UserHomeDir()
-	for _, sock := range socks {
-		id := strings.TrimSuffix(filepath.Base(sock), ".sock")
-		conn, err := dial(id)
-		if err != nil {
-			// Its process is gone, as when the machine restarted: so's the
-			// session.
-			os.Remove(sock)
-			os.Remove(logPath(dir, id))
-			continue
-		}
-		i, err := info(conn)
-		if err != nil {
-			fmt.Fprintf(tw, "%s\tnot answering\n", id)
-			continue
-		}
+	for _, i := range all {
 		state := "attached"
 		if !i.Attached {
 			state = "detached " + ago(time.Since(time.UnixMilli(i.Since)))
@@ -63,6 +54,30 @@ func Sessions(kill string, w io.Writer) int {
 	}
 	tw.Flush()
 	return 0
+}
+
+// running are the sessions with sockets in dir that answer.
+func running(dir string) []Info {
+	all := []Info{}
+	socks, _ := filepath.Glob(filepath.Join(dir, "*.sock"))
+	for _, sock := range socks {
+		id := strings.TrimSuffix(filepath.Base(sock), ".sock")
+		conn, err := dial(id)
+		if err != nil {
+			// Its process is gone, as when the machine restarted: so's the
+			// session.
+			os.Remove(sock)
+			os.Remove(logPath(dir, id))
+			continue
+		}
+		i, err := info(conn)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "session %s isn't answering\n", id)
+			continue
+		}
+		all = append(all, i)
+	}
+	return all
 }
 
 // info asks a session what it's doing.

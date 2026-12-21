@@ -58,6 +58,16 @@ if it's gone. The page asks the app (`POST /new`, or `new:` by message from
 a WebView2), which already knows how to run the console on the host, so
 doesn't ask it again. In a browser's tab the browser keeps the key.
 
+The button at the left of the status bar opens a picker
+(`web/src/places.js`): the host's other sessions, from `console sessions
+-json` run there (`GET /sessions`), and other hosts, those in
+`~/.ssh/config` or one typed (`GET /hosts`). A host opens a window, and so
+does a session, unless this window's shell hasn't been used: then it's
+here. The app has a relay for each host its pages name (`?host=`,
+`hosts.go`). A new window asks for the sessions too, so the button can say
+how many have no window. ssh still can't ask for a password or about a host
+key: only a host it can reach without works.
+
 `web` takes `-ssh` too. Every page connects to the app's port, and each
 connection is a server of its own. A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
@@ -131,8 +141,8 @@ means it's from the code or the documentation, untried.
 Later, maybe
 ------------
 
-- Choosing a session to attach to, in the window, and closing a window
-  without ending its session, as tmux does.
+- Closing a window without ending its session, as tmux does: now it ends
+  a minute later, so those listed were mostly lost, not left.
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.

@@ -59,7 +59,8 @@ test("status", {skip}, async (t) => {
         const {url} = await startServer({env: {SSH_CONNECTION: "10.0.0.1 50000 10.0.0.2 22"}});
         const remote = await open(url);
         const host = hostname().split(".")[0];
-        assert.equal(await remote.page.locator("rag-status [role=status]").innerText(), `${host}:~/project`);
+        assert.equal(await remote.page.locator("rag-status [role=status]").innerText(), "~/project");
+        assert.equal(await remote.page.locator("rag-status button").innerText(), host);
         assert.equal(await remote.page.title(), `${host}:project - bash - Console`);
     });
 });

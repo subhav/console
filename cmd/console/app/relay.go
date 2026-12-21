@@ -359,7 +359,8 @@ func NewToken() string {
 
 // Guard admits requests that have the token (?token=) and name a loopback
 // host, which defeats DNS rebinding (where Origin and Host both name the
-// attacker).
+// attacker). It lets the page of a window of the app's own, which is from
+// another origin, read the answers.
 func Guard(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
@@ -376,6 +377,9 @@ func Guard(token string, next http.Handler) http.Handler {
 		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
+		}
+		if origin := r.Header.Get("Origin"); origin == "http://"+nativeOrigin {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
 		}
 		next.ServeHTTP(w, r)
 	})

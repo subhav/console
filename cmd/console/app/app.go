@@ -60,14 +60,11 @@ func Run(c Config) int {
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
-	sessions := &Relay{
-		Prepare: func() (Command, string, error) { return sessionCommand(c) },
-		Args:    c.Args,
-		Origins: []string{nativeOrigin},
-	}
+	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
-	sessions.Start()
+	first, _ := sessions.relay("")
+	first.Start()
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
@@ -77,10 +74,17 @@ func Run(c Config) int {
 	mux := http.NewServeMux()
 	mux.Handle("/", Client(c.Client))
 	mux.Handle("/ws", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		relay, err := sessions.relay(r.URL.Query().Get("host"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		open.add()
 		defer open.remove()
-		sessions.ServeHTTP(w, r)
+		relay.ServeHTTP(w, r)
 	})))
+	mux.Handle("GET /sessions", Guard(token, http.HandlerFunc(sessions.serveSessions)))
+	mux.Handle("GET /hosts", Guard(token, http.HandlerFunc(sessions.serveHosts)))
 	// A browser's window, as it goes (closed, reloaded): see windows.goodbye.
 	mux.Handle("POST /bye", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		open.goodbye()
@@ -102,41 +106,41 @@ func Run(c Config) int {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		log.Printf("%v: exiting", <-sig)
-		sessions.Close()
+		sessions.close()
 		os.Exit(0)
 	}()
 	launch := url.Values{"token": {token}}
 	if to := target(c); to != "" {
 		launch.Set("to", to) // what the page says it's connecting to
 	}
-	link := fmt.Sprintf("http://%s/#%s", ln.Addr(), launch.Encode())
-	// Another browser's window, its shell starting in the directory named.
+	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
+	// Another browser's window, as the page asks: see pageFor.
 	mux.Handle("POST /new", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		dir, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
-		openWindow(link + "&app&" + url.Values{"dir": {string(dir)}}.Encode())
+		asked, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+		openWindow(link(pageFor(launch, string(asked))) + "&app")
 		w.WriteHeader(http.StatusNoContent)
 	})))
 
 	if c.Serve || !hasDisplay() {
-		log.Printf("Open %s", link)
+		log.Printf("Open %s", link(launch))
 		log.Print(http.Serve(ln, mux))
 		return 1
 	}
 	go http.Serve(ln, mux)
 	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile) {
 		log.Print("the window has closed")
-		sessions.Close()
+		sessions.close()
 		return 0
 	}
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := open.watch(windowFirst, windowAfter, windowLost)
-	link += "&app"
-	log.Printf("Open %s", link)
-	openWindow(link)
+	page := link(launch) + "&app"
+	log.Printf("Open %s", page)
+	openWindow(page)
 	<-idle
 	log.Print("no window open: exiting")
-	sessions.Close()
+	sessions.close()
 	return 0
 }
 

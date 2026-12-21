@@ -9,6 +9,8 @@ import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
 import {consoleWindow} from "./window.js";
+import {PickerElement} from "./picker.js";
+import {Places} from "./places.js";
 
 const win = consoleWindow();
 const conn = new Connection();
@@ -21,6 +23,33 @@ const status = new StatusElement(session, () => [
     ...(session.raw ? ["Reads keys"] : []),
     ...(view.selection.selected ? ["Selection"] : []),
 ]);
+
+// Other windows, sessions and hosts, from the status bar's button.
+const places = new Places(session, {
+    open: (place) => win.open(place),
+    attach(id) {
+        // In this window, if nothing has been done in it: its shell isn't
+        // waited for long, once left. Otherwise, in another.
+        const unused = !session.commandList.length && !view.prompt.state.doc.length;
+        if (!unused) return win.open({session: id});
+        conn.session = id;
+        location.reload();
+    },
+    change() {
+        status.detached = places.detached;
+        status.requestUpdate();
+        picker.requestUpdate();
+    },
+});
+const picker = new PickerElement("Session or host", (typed) => places.choices(typed));
+status.addEventListener("places", () => {
+    places.listSessions();
+    places.listHosts();
+    picker.show();
+});
+// Closed with nothing chosen, or a window opened: back to typing.
+picker.addEventListener("toggle", () => picker.open || view.focusInput());
+
 view.addEventListener("selected", () => status.requestUpdate());
 
 conn.addEventListener("open", () => session.setConnected(true));
@@ -40,6 +69,8 @@ conn.addEventListener("update", (e) => {
         return;
     }
     session.apply(u);
+    // A new shell, where others may be waiting: the status bar says so.
+    if (u.type === "hello" && !u.attached) places.listSessions();
     // The session to attach to again, if the connection's lost, or the
     // window reloads.
     if (u.type === "hello" || u.type === "gone" || u.type === "closed") conn.session = session.id;
@@ -64,7 +95,7 @@ session.on("note", (text) => {
     console.warn("server:", text);
     status.note(text);
 });
-view.addEventListener("newwindow", () => win.open(session.dir));
+view.addEventListener("newwindow", () => win.open({dir: session.dir}));
 view.addEventListener("note", (e) => status.note(/** @type {CustomEvent<string>} */ (e).detail));
 
 // The title: where commands run, and who has the terminal.
@@ -84,5 +115,5 @@ const setColors = () => {
 setColors();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", setColors);
 
-document.body.append(view, status);
+document.body.append(view, status, picker);
 conn.connect();
