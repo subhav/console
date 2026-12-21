@@ -271,7 +271,7 @@ rag-picker:popover-open {
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter {
   padding: 0 6px 0 8px; white-space: nowrap;
-  & svg { margin-left: 6px; stroke-width: 1.5; } /* bold too */
+  & svg { margin-left: 6px; }
 }
 /* A deep folder is cut at its start: where the shell is stays in view.
    (Right to left, the start's where text overflows; the path itself, in

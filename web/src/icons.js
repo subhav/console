@@ -10,7 +10,7 @@ import {html, svg} from "lit";
 
 /** @param {import("lit").TemplateResult<2>} shape */
 const icon = (shape) => html`<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"
-    fill="none" stroke="currentColor" stroke-width="1.25">${shape}</svg>`;
+    fill="none" stroke="currentColor" stroke-width="1.5">${shape}</svg>`;
 
 /** Input: a command, or what's typed to one. */
 export const inputIcon = icon(svg`<path d="M3.5 1.5L7 5L3.5 8.5"/>`);
