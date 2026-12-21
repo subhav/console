@@ -36,9 +36,20 @@ func TestProbe(t *testing.T) {
 				"":                       home + "/.cache/raggedy-console\n" + copy,
 				"relative":               home + "/.cache/raggedy-console\n" + copy, // not a path, so ignored
 				filepath.Join(home, "c"): filepath.Join(home, "c") + "/raggedy-console",
+				// Set in ~/.profile, which says something, and reads stdin.
+				"profile": filepath.Join(home, "p") + "/raggedy-console",
+				// A ~/.profile that fails, which only leaves it unread.
+				"broken": home + "/.cache/raggedy-console\n" + copy,
 			} {
 				env := []string{"HOME=" + home}
-				if xdg != "" {
+				os.Remove(filepath.Join(home, ".profile"))
+				switch xdg {
+				case "":
+				case "profile":
+					os.WriteFile(filepath.Join(home, ".profile"), []byte("echo Welcome\nread line\nexport XDG_CACHE_HOME="+filepath.Join(home, "p")+"\n"), 0o644)
+				case "broken":
+					os.WriteFile(filepath.Join(home, ".profile"), []byte("echo Welcome\nif then\nexit 3\n"), 0o644)
+				default:
 					env = append(env, "XDG_CACHE_HOME="+xdg)
 				}
 				lines := strings.SplitN(strings.TrimSpace(asLoginShell(t, shell, probe, env, "")), "\n", 2)

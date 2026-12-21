@@ -83,7 +83,13 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 // build, named for its contents: raggedy-console in its cache folder
 // ($XDG_CACHE_HOME, or ~/.cache); and the copies there. It's sh's, whatever
 // the user's shell, which ssh runs it with: fish reads sh's ill.
-const probe = `sh -c 'uname -sm; d=${XDG_CACHE_HOME:-$HOME/.cache}; case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; echo "$d"; for c in "$d"/*/console; do if test -x "$c"; then echo "$c"; fi; done'`
+//
+// ssh runs a command in a shell that's not a login shell, which doesn't
+// read ~/.profile, where XDG_CACHE_HOME is likely set; the console's own
+// shells, login shells, do. So the probe reads it (and /etc/profile) in a
+// subshell, which says only XDG_CACHE_HOME: what they write, or an error
+// in them, doesn't reach the probe's output.
+const probe = `sh -c 'uname -sm; d=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; echo "$d"; for c in "$d"/*/console; do if test -x "$c"; then echo "$c"; fi; done'`
 
 // copyTo is the command that copies its input to path on a host, as an
 // executable, all at once.
