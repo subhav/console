@@ -545,7 +545,8 @@ export class OutputView {
     /** @param {boolean} collapsed */
     setCollapsed(collapsed) {
         for (const c of this.foldable) c.setCollapsed(collapsed);
-        this.checkSoon();
+        // Folding moves the output of the commands after this one too.
+        checkAll();
     }
 
     /** Collapses all of it, or expands it all if it's all collapsed. */
@@ -626,7 +627,7 @@ export class OutputView {
         }
         const cell = new Cell(n, stream, this.isShell, () => {
             this.onFold();
-            this.checkSoon();
+            checkAll();
         }, this.context);
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");

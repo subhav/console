@@ -63,6 +63,19 @@ test("commands", {skip}, async (t) => {
         assert.deepEqual(c.errors, []);
     });
 
+    await t.test("folding output loads what it brings into view", async () => {
+        await c.run("seq 3000");
+        await c.run("seq 3000");
+        const [a, b] = [c.page.locator(".command").nth(-2), c.page.locator(".command").last()];
+        await a.locator(".cell.stdout .block").first().scrollIntoViewIfNeeded();
+        await c.page.waitForFunction(() => !document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
+        // Nothing scrolls: the output after it moves up.
+        await a.locator(".cell.stdout > .gutter").click({position: {x: 4, y: 4}});
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
+        assert.equal(await b.locator(".cell.stdout .block .line").first().innerText(), "1");
+        assert.deepEqual(c.errors, []);
+    });
+
     await t.test("lines the server no longer keeps go, for a line saying so", async () => {
         await c.run("seq 1000");
         const cell = c.page.locator(".command").last().locator(".cell.stdout");
