@@ -112,12 +112,12 @@ rag-status {
   user-select: none; /* chrome, like the chips and the find bar */
   & .notice { font-weight: 600; }
   & .shell { color: var(--muted); }
-  & .icon { vertical-align: -2px; margin-right: 3px; }
+  & svg { vertical-align: -2px; margin-right: 3px; }
   /* A segment that's a button looks like the others, until pointed at. */
   & button {
     display: flex; align-items: center; gap: 4px;
     border: 0; padding: 0 6px; background: none; color: inherit; font: inherit; white-space: nowrap;
-    & .icon { margin: 0; }
+    & svg { margin: 0; }
     &:hover { background: var(--button-hover); }
   }
   & [role=status] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -169,7 +169,11 @@ rag-picker:popover-open {
   border-bottom: 1px solid var(--border);
   font: 13px/1.45 var(--mono);
 
-  & > .gutter { color: var(--muted); text-align: center; user-select: none; }
+  & > .gutter {
+    color: var(--muted); text-align: center; user-select: none;
+    /* Centered on the first line's small letters, a little above its middle. */
+    & svg { height: 1lh; margin-top: -1.25px; vertical-align: top; }
+  }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
   &.input > .gutter { color: var(--dim-fg); }
@@ -263,9 +267,12 @@ rag-picker:popover-open {
 .cell.current.prompting > .gutter { color: var(--prompting-fg); }
 /* A paged command, waiting for its output to be read. */
 .cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
-/* The idle prompt: the directory's name, then ›. */
+/* The idle prompt: the directory's name, then its icon. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
-.cell.current.idle > .gutter { padding: 0 6px 0 8px; white-space: nowrap; }
+.cell.current.idle > .gutter {
+  padding: 0 4px 0 8px; white-space: nowrap;
+  & svg { margin-left: 3px; }
+}
 /* A deep folder is cut at its start: where the shell is stays in view.
    (Right to left, the start's where text overflows; the path itself, in
    its bdi, still reads left to right.) */
@@ -284,8 +291,6 @@ rag-picker:popover-open {
   position: absolute; width: 1px; height: 1px; opacity: 0; resize: none;
   border: 0; padding: 0; overflow: hidden; pointer-events: none;
 }
-/* A terminal's output, typing and all (output.js). */
-.cell.interactive > .gutter svg { vertical-align: -2px; }
 .cell .caret {
   display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom;
   border-left: 2px solid var(--muted); margin-right: -2px;
@@ -317,7 +322,7 @@ rag-picker:popover-open {
 }
 .command:hover .markers, .command.running .markers, .command.selected .markers,
 .markers:focus-within { visibility: visible; }
-.markers .exit.ok { color: var(--ok); }
+.markers .exit.ok { display: flex; color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }
 .markers .dir { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
@@ -362,11 +367,11 @@ rag-console .cells { position: relative; }
     display: flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px;
     border: 1px solid var(--fold); border-radius: 3px; color: var(--dim-fg); white-space: nowrap;
     & .find-scope-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
-    & .icon { padding: 0 4px; }
+    & .icon { padding: 1px 3px; }
   }
   & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   & .icon {
-    padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer; font: inherit;
+    display: flex; padding: 3px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer;
     &:hover { background: var(--button-hover); }
   }
 }

@@ -12,6 +12,8 @@
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./style.js").Line} Line
  */
+import {nothing, render} from "lit";
+import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
 import {lineText} from "./style.js";
 import {appendLine} from "./line.js";
 import {Screen} from "./screen.js";
@@ -45,13 +47,6 @@ addEventListener("scroll", checkAll, {capture: true, passive: true});
 addEventListener("resize", checkAll);
 
 /**
- * The gutter of output a program wrote while reading keys with echo off: it
- * showed what was typed itself, so its output is a terminal's, typing and
- * all, not output alone.
- */
-const TERMINAL_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5l3.5 3.5-3.5 3.5M8.5 12h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-/**
  * A cell of output, as the server makes them: a run from one stream, a
  * page, or a terminal's.
  *
@@ -78,7 +73,7 @@ class Cell {
         this.el.className = `cell ${stream}${isShell ? " shell" : ""}`;
         const gutter = document.createElement("span");
         gutter.className = "gutter";
-        gutter.textContent = stream === "stderr" ? "⨯" : stream === "stdin" ? "›" : isShell ? "" : "‹";
+        render(stream === "stderr" ? stderrIcon : stream === "stdin" ? inputIcon : isShell ? nothing : outputIcon, gutter);
         const body = document.createElement("div");
         body.className = "body";
         this.final = document.createElement("div");
@@ -138,10 +133,13 @@ class Cell {
         this.lead = null;
     }
 
-    /** Shows it as a terminal's: typing and output together. */
+    /**
+     * Shows it as a terminal's: a program that reads keys with echo off
+     * shows what's typed itself, so its output is typing and all.
+     */
     markInteractive() {
         this.el.classList.add("interactive");
-        this.gutter.innerHTML = TERMINAL_ICON;
+        render(terminalIcon, this.gutter);
     }
 
     /** Whether it can be folded: output of a command, of more than a line. */
