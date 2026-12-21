@@ -70,7 +70,8 @@ test("commands", {skip}, async (t) => {
         await a.locator(".cell.stdout .block").first().scrollIntoViewIfNeeded();
         await c.page.waitForFunction(() => !document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
         // Nothing scrolls: the output after it moves up.
-        await a.locator(".cell.stdout > .gutter").click({position: {x: 4, y: 4}});
+        // (Playwright's click would scroll: the gutter is far taller than the view.)
+        await a.locator(".cell.stdout > .gutter").evaluate((el) => el.click());
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
         assert.equal(await b.locator(".cell.stdout .block .line").first().innerText(), "1");
         assert.deepEqual(c.errors, []);
