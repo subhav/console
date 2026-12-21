@@ -278,6 +278,7 @@ rag-picker:popover-open {
    its bdi, still reads left to right.) */
 .cell.current.idle > .gutter > .dir {
   display: inline-block; vertical-align: bottom; max-width: 40vw;
+  font-weight: bold; /* as heavy as the icon after it */
   overflow: hidden; text-overflow: ellipsis; direction: rtl;
 }
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
