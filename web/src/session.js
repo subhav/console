@@ -151,6 +151,8 @@ export class Session extends EventTarget {
         /** Set once the user ended the shell (Ctrl-D), to close the window as it exits. */
         this.ending = false;
         this.dir = "";
+        /** Whether it's been asked to go on without this window. */
+        this.detaching = false;
         /** The shell's name, once it says hello. */
         this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
@@ -456,6 +458,16 @@ export class Session extends EventTarget {
         this.ending = true;
         this.send({type: "eof"});
         return true;
+    }
+
+    /**
+     * Leaves the session running, for another window to attach to: it says
+     * gone, once it's left.
+     */
+    detach() {
+        if (!this.connected || this.closed !== null) return;
+        this.detaching = true;
+        this.send({type: "detach"});
     }
 
     /**

@@ -4,7 +4,7 @@
  *
  * @license GPL-3.0
  */
-import {Connection} from "./connection.js";
+import {Connection, serverURL} from "./connection.js";
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
@@ -27,7 +27,10 @@ const status = new StatusElement(session, () => [
 // Other windows, sessions and hosts, from the status bar's button.
 const places = new Places(session, {
     open: (place) => win.open(place),
-    attach(id) {
+    async attach(id) {
+        // To the window that shows it, if the app can.
+        const raised = await fetch(serverURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+        if (raised) return;
         // In this window, if nothing has been done in it: its shell isn't
         // waited for long, once left. Otherwise, in another.
         const unused = !session.commandList.length && !view.prompt.state.doc.length;
@@ -35,6 +38,7 @@ const places = new Places(session, {
         conn.session = id;
         location.reload();
     },
+    detach: () => session.detach(),
     change() {
         status.detached = places.detached;
         status.requestUpdate();
@@ -42,12 +46,15 @@ const places = new Places(session, {
     },
 });
 const picker = new PickerElement("Session or host", (typed) => places.choices(typed));
-status.addEventListener("places", () => {
+const showPlaces = () => {
+    if (picker.open) return picker.hidePopover();
     places.listSessions();
     places.listHosts();
     view.focusInput(); // where the focus goes back to, not to the button
     picker.show();
-});
+};
+status.addEventListener("places", showPlaces);
+view.addEventListener("places", showPlaces);
 
 view.addEventListener("selected", () => status.requestUpdate());
 
@@ -72,7 +79,11 @@ conn.addEventListener("update", (e) => {
     if (u.type === "hello" && !u.attached) places.listSessions();
     // The session to attach to again, if the connection's lost, or the
     // window reloads.
-    if (u.type === "hello" || u.type === "gone" || u.type === "closed") conn.session = session.id;
+    if (u.type === "hello" || u.type === "gone" || u.type === "closed") {
+        conn.session = session.id;
+        win.showing(session.id);
+    }
+    if (u.type === "gone" && session.detaching) win.close();
 });
 
 // As a terminal's window does, it closes as its shell exits: on Ctrl-D, or

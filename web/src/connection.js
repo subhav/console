@@ -78,7 +78,7 @@ export function pageURL(place) {
  */
 export function serverURL(path) {
     const {token, server, host} = launch();
-    const url = new URL(path, server);
+    const url = new URL(path, server); // with any query of its own
     if (host) url.searchParams.set("host", host);
     url.searchParams.set("token", token);
     return url;

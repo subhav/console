@@ -17,7 +17,7 @@ import type {Line} from "./style.js";
 /** Client → server */
 export type Request =
   | Run | Input | Interrupt | Stop | Resize | Colors | AskLines | Find | AskHistory
-  | Complete | Suggest | PagerAction | Move | EOF | Open | Read;
+  | Complete | Suggest | PagerAction | Move | EOF | Open | Read | Detach;
 
 /** Server → client */
 export type Update =
@@ -119,6 +119,8 @@ export interface Move {type: "dir"; action: "prev" | "next"}
  * last command's status ("closed" follows). Not while a command runs.
  */
 export interface EOF {type: "eof"}
+/** Go, leaving the session running, however long: it answers gone. */
+export interface Detach {type: "detach"}
 /**
  * Open a file:// link from output with the desktop's default application;
  * or, with a line in its fragment ("#12" or "#12:5"), as a file location

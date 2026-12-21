@@ -78,6 +78,7 @@ type sessionServer struct {
 
 	mu       sync.Mutex
 	attached *client // nil while none is
+	closing  bool    // the last said goodbye
 	since    time.Time
 	timer    *time.Timer
 }
@@ -103,6 +104,7 @@ type client struct {
 	conn net.Conn
 	l    *lines
 	bye  bool // it said it's going on purpose
+	left bool // it said to leave the session running
 }
 
 func (c *client) close() {
@@ -147,7 +149,8 @@ type Info struct {
 	session.Info
 	PID      int   `json:"pid"`
 	Attached bool  `json:"attached"`
-	Since    int64 `json:"since,omitempty"` // when the last client went, in ms since the epoch
+	Closing  bool  `json:"closing,omitempty"` // its window closed, or is reloading: it ends soon, unless that comes back
+	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
 
 // serve serves a connection, whose first request says what it's for:
@@ -165,7 +168,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(&client{conn: conn, l: l})
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: d.pid, Attached: d.attached != nil}
+		i := Info{Info: d.s.Info(), PID: d.pid, Attached: d.attached != nil, Closing: d.attached == nil && d.closing}
 		if d.attached == nil {
 			i.Since = d.since.UnixMilli()
 		}
@@ -199,9 +202,16 @@ func (d *sessionServer) attach(c *client) {
 		if err != nil {
 			break
 		}
-		if messageType(line) == "bye" {
+		switch messageType(line) {
+		case "bye":
 			c.bye = true
 			continue
+		case "detach":
+			c.left = true
+			c.l.Write(session.Gone{Message: "Detached: the session is still running."})
+		}
+		if c.left {
+			break
 		}
 		req, err := session.DecodeRequest(line)
 		var syntaxErr *json.SyntaxError
@@ -219,9 +229,14 @@ func (d *sessionServer) attach(c *client) {
 		d.attached = nil
 		d.s.Detach()
 		d.since = time.Now()
-		if c.bye {
+		d.closing = false
+		switch {
+		case c.left:
+			// For as long as it takes.
+		case c.bye:
+			d.closing = true
 			d.wait(d.bye)
-		} else {
+		default:
 			log.Print("the client was lost")
 			d.wait(d.lost)
 		}

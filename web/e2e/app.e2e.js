@@ -56,7 +56,7 @@ test("app mode", {skip}, async (t) => {
         await c.page.close();
         const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 6000))]);
         assert.equal(code, 0);
-        assert.match(sessions(env)[0], /detached/);
+        assert.match(sessions(env)[0], /closing/);
     });
 });
 

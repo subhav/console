@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 // Bounds is where a window of the app's own (nativeWindow) was on screen,
@@ -68,4 +69,41 @@ func saveWindow(path string, b Bounds) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// shown are the app's own windows, by the session each shows.
+type shown struct {
+	mu      sync.Mutex
+	windows map[string]raiser
+}
+
+type raiser interface{ Raise() }
+
+// set says window w shows a session, and no other: or with "", none.
+func (s *shown) set(w raiser, session string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, other := range s.windows {
+		if other == w {
+			delete(s.windows, id)
+		}
+	}
+	if session == "" {
+		return
+	}
+	if s.windows == nil {
+		s.windows = map[string]raiser{}
+	}
+	s.windows[session] = w
+}
+
+// raise brings the window that shows a session to the front, if one does.
+func (s *shown) raise(session string) bool {
+	s.mu.Lock()
+	w, ok := s.windows[session]
+	s.mu.Unlock()
+	if ok {
+		w.Raise()
+	}
+	return ok
 }

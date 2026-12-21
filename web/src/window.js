@@ -14,6 +14,7 @@ import {bindings} from "./keymap.js";
  * @property {() => void} close as the shell exits
  * @property {(place: import("./connection.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
+ * @property {(id: string) => void} showing says which session it shows, if any
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
  * @property {boolean} tabs whether a page it opens opens as a tab beside
@@ -42,6 +43,7 @@ export function consoleWindow() {
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
+        showing() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
             if (app) fetch(serverURL("/new"), {method: "POST", body: placeQuery(place)});
@@ -89,6 +91,7 @@ function ownWindow(host) {
             host.postMessage(`title:${title}`);
         },
         close: () => host.postMessage("close"),
+        showing: (id) => host.postMessage(`session:${id}`),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         tabs: false,
         openURL: (url) => host.postMessage(`open:${url}`),

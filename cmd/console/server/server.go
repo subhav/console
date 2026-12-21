@@ -68,7 +68,8 @@ func say(u session.Update) {
 // JSON object with its type, and no more. The first on a connection to a
 // session's socket says what it's for: "attach", to be the client; "info",
 // to be told what the session is doing (an Info); or "kill", to end it.
-// "bye", from the app, says the client is going on purpose.
+// "bye", from the app, says the client is going on purpose; and "detach",
+// from the client, that it is, and to leave the session running.
 
 // message is a message of the server's own, of type t.
 func message(t string) string { return `{"type":"` + t + `"}` + "\n" }

@@ -10,6 +10,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -85,6 +86,12 @@ func Run(c Config) int {
 	})))
 	mux.Handle("GET /sessions", Guard(token, http.HandlerFunc(sessions.serveSessions)))
 	mux.Handle("GET /hosts", Guard(token, http.HandlerFunc(sessions.serveHosts)))
+	// The window with a session, to the front: only one of the app's own,
+	// as no page can raise another's in a browser.
+	var shown shown
+	mux.Handle("POST /raise", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(shown.raise(r.URL.Query().Get("session")))
+	})))
 	// A browser's window, as it goes (closed, reloaded): see windows.goodbye.
 	mux.Handle("POST /bye", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		open.goodbye()
@@ -127,7 +134,7 @@ func Run(c Config) int {
 		return 1
 	}
 	go http.Serve(ln, mux)
-	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile) {
+	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &shown) {
 		log.Print("the window has closed")
 		sessions.close()
 		return 0
@@ -171,6 +178,10 @@ func hasDisplay() bool {
 // nativeOrigin is where a window of the app's own (nativeWindow) has its
 // page from, in-process; which may connect, as well as the app's own.
 const nativeOrigin = "wails.localhost"
+
+// fromNative reports whether a request is from the page of a window of the
+// app's own.
+func fromNative(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+nativeOrigin }
 
 // sessionCommand is the command that runs the console where sessions run,
 // and what to do if it turns out to be too old.

@@ -95,3 +95,22 @@ func TestBinaryFor(t *testing.T) {
 		t.Error("a build that isn't there")
 	}
 }
+
+type fakeWindow struct{ raised int }
+
+func (w *fakeWindow) Raise() { w.raised++ }
+
+func TestShown(t *testing.T) {
+	var s shown
+	a, b := &fakeWindow{}, &fakeWindow{}
+	s.set(a, "one")
+	s.set(b, "two")
+	s.set(a, "three")
+	if s.raise("one") || !s.raise("three") || a.raised != 1 || b.raised != 0 {
+		t.Errorf("raised a %d, b %d", a.raised, b.raised)
+	}
+	s.set(b, "")
+	if s.raise("two") {
+		t.Error("a window that's gone raised")
+	}
+}

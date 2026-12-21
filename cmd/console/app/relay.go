@@ -134,9 +134,12 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) {
 				// The page went (closed, reloaded): the session needn't
-				// wait long for it.
+				// wait long for it. A window of the app's own may go
+				// without saying so; and its connection, on this
+				// machine, isn't lost any other way. (A browser's may
+				// be: from another machine, or by a tab put to sleep.)
 				s.bye()
 			}
 			break
@@ -378,8 +381,8 @@ func Guard(token string, next http.Handler) http.Handler {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin == "http://"+nativeOrigin {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
+		if fromNative(r) {
+			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 		}
 		next.ServeHTTP(w, r)
 	})

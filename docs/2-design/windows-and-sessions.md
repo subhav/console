@@ -63,7 +63,8 @@ The button at the left of the status bar opens a picker
 -json` run there (`GET /sessions`), and other hosts, those in
 `~/.ssh/config` or one typed (`GET /hosts`). A host opens a window, and so
 does a session, unless this window's shell hasn't been used: then it's
-here. The app has a relay for each host its pages name (`?host=`,
+here; or a window of the app's own shows it already: then that comes to the
+front (`POST /raise`; no page can raise another's window in a browser). The app has a relay for each host its pages name (`?host=`,
 `hosts.go`). A new window asks for the sessions too, so the button can say
 how many have no window. ssh still can't ask for a password or about a host
 key: only a host it can reach without works.
@@ -95,10 +96,13 @@ its state. A program on the full screen draws it again, made to by a
 change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
 
-How long a session waits with no client: a minute after one goes on
-purpose (the page closed or reloaded, as its WebSocket says, or the app
-closed: the app says `bye`); a day after one is lost (the computer slept,
-or ssh dropped), for it to come back. It ends at once with its shell.
+How long a session waits with no client: until it's ended, after one
+detaches (`detach`, in the picker); a minute after one goes on purpose (the
+page closed or reloaded, as its WebSocket says, or the app closed: the app
+says `bye`), listed as closing till then; a day after one is lost (the
+computer slept, or ssh dropped), for it to come back. A window of the
+app's own is never lost, only gone: its page is on the app's
+machine, and may go without a word. It ends at once with its shell.
 `console sessions` lists them, there (with `-ssh`, on that host), and
 `-kill id` ends one.
 
@@ -141,8 +145,6 @@ means it's from the code or the documentation, untried.
 Later, maybe
 ------------
 
-- Closing a window without ending its session, as tmux does: now it ends
-  a minute later, so those listed were mostly lost, not left.
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.

@@ -77,8 +77,16 @@ func TestAttaching(t *testing.T) {
 	c := attach()
 	next(b, "gone")
 	next(c, "hello")
-	io.WriteString(c, message("bye"))
-	c.Conn.(*net.UnixConn).CloseWrite()
+	// Detached from, it stays, whatever else its client says as it goes.
+	io.WriteString(c, message("detach")+message("bye"))
+	next(c, "gone")
+	if gone(time.Second) {
+		t.Fatal("ended once detached from")
+	}
+	e := attach()
+	next(e, "hello")
+	io.WriteString(e, message("bye"))
+	e.Conn.(*net.UnixConn).CloseWrite()
 	if !gone(5 * time.Second) {
 		t.Fatal("still running after its client said goodbye")
 	}

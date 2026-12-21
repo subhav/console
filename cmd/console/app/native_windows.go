@@ -28,7 +28,7 @@ const pageOrigin = "http://" + nativeOrigin
 // pages ask, and returns once all have closed. It keeps a window's place as
 // it closes, for the next first one. False: there's no WebView2 here, so
 // no window was opened.
-func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string) bool {
+func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string, shown *shown) bool {
 	if !hasWebView2() {
 		log.Print("no WebView2 runtime: opening a browser window")
 		return false
@@ -67,6 +67,8 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.Close()
 			case msg == "fullscreen":
 				window.ToggleFullscreen()
+			case strings.HasPrefix(msg, "session:"):
+				shown.set(raised{window}, strings.TrimPrefix(msg, "session:"))
 			case strings.HasPrefix(msg, "new:"):
 				// Beside the one that asks, a little down and to the right.
 				at, placed := boundsOf(window)
@@ -104,6 +106,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 		// destroys the window.
 		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 			log.Print("the window is closing")
+			shown.set(raised{window}, "")
 			b, ok := boundsOf(window)
 			if !ok {
 				// Its place as it was, to go back to.
@@ -127,6 +130,16 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	}
 	log.Print("the last window has gone")
 	return true
+}
+
+// raised is a window that can be brought to the front.
+type raised struct{ application.Window }
+
+func (w raised) Raise() {
+	if w.IsMinimised() {
+		w.UnMinimise()
+	}
+	w.Focus()
 }
 
 // boundsOf is where a window is, and its zoom. False: it's maximized,

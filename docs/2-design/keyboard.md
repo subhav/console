@@ -69,6 +69,7 @@ Keys
 | Action | Windows, Linux | Mac |
 |---|---|---|
 | New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
+| Go to another session or host, or detach from this one | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish) | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
 | Previous match | `Ctrl-Shift-G`, `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
@@ -107,6 +108,7 @@ Keys
 | Paste, as if typed | `Ctrl-Shift-V` | `Cmd-V` |
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
 | New window | `Ctrl-Shift-N` | `Cmd-N` |
+| Go to another session or host | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |

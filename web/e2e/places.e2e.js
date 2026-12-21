@@ -3,10 +3,10 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
-import {startServer, open, skip} from "./harness.js";
+import {startServer, open, sessions, skip} from "./harness.js";
 
 test("sessions and hosts", {skip}, async (t) => {
-    const {url, home} = await startServer();
+    const {url, home, env} = await startServer();
     mkdirSync(join(home, ".ssh"));
     writeFileSync(join(home, ".ssh", "config"), "Host devbox buildbox\nHost *.internal\n");
     const c = await open(url);
@@ -25,8 +25,9 @@ test("sessions and hosts", {skip}, async (t) => {
         await button.click();
         await listed(c.page, "sleep 100");
         await listed(c.page, "devbox");
-        assert.deepEqual(await rows(), ["New window | Ctrl-N", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
+        assert.deepEqual(await rows(), ["New window | Ctrl-N", "Detach | Close the window, and leave its session running", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New window/);
+        await c.press("ArrowDown");
         await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.page.keyboard.type("dev");
@@ -50,13 +51,22 @@ test("sessions and hosts", {skip}, async (t) => {
     });
 
     await t.test("says how many have no window, and goes to one from a window not used", async () => {
-        await other.page.evaluate(() => location.replace("about:blank"));
+        await other.press("Control+Shift+P");
+        await other.page.locator("rag-picker .choice", {hasText: "Detach"}).click();
+        await other.page.getByText("Detached: the session is still running.").waitFor();
+        await other.page.close();
+        // One whose window closed ends soon, so isn't listed.
+        const closed = await open(url);
+        await closed.run("mkdir closed && cd closed");
+        await closed.page.close();
         const fresh = await open(url);
+        const left = await fresh.eval((el) => el.session.id);
         await fresh.page.waitForFunction(() => document.querySelector("rag-status button").innerText === "1 detached");
         await fresh.page.locator("rag-status button").click();
         await fresh.page.locator("rag-picker .choice", {hasText: "sleep 100"}).click();
         await fresh.page.waitForFunction(() => document.querySelector("rag-console")?.session.running?.input === "sleep 100");
         assert.equal(await fresh.page.locator("rag-status [role=status]").innerText(), "~/project/left");
+        assert.match(sessions(env).find((l) => l.startsWith(left)), /closing/, "the one it left");
         assert.deepEqual(fresh.errors, []);
     });
 

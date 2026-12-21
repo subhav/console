@@ -2,7 +2,7 @@
  * Where else the user can go: the sessions running on this window's host,
  * and other hosts. They're listed by the app, as the picker opens.
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean}} Listed
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}} Listed
  *     a session, as console sessions -json lists it
  * @typedef {import("./picker.js").Choice} Choice
  */
@@ -15,6 +15,7 @@ export class Places {
      * @param {object} on
      * @param {(place: import("./connection.js").Place) => void} on.open opens a window
      * @param {(id: string) => void} on.attach goes to a session: here, or in a window
+     * @param {() => void} on.detach closes the window, leaving its session running
      * @param {() => void} on.change called as what's known changes
      */
     constructor(session, on) {
@@ -38,7 +39,7 @@ export class Places {
         try {
             /** @type {Listed[]} */
             const all = await get("/sessions");
-            this.sessions = all.filter((s) => s.id !== this.session.id);
+            this.sessions = all.filter((s) => s.id !== this.session.id && !s.closing);
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);
@@ -66,6 +67,7 @@ export class Places {
         const group = `Sessions on ${here}`;
         /** @type {Choice[]} */
         const list = [{text: "New window", detail: MAC ? "Cmd-N" : "Ctrl-N", run: () => on.open({dir: session.dir})}];
+        if (session.connected) list.push({text: "Detach", detail: "Close the window, and leave its session running", run: on.detach});
         for (const s of this.sessions ?? []) {
             const detail = [s.command || s.shell, ...(s.attached ? ["open in another window"] : [])].join(" · ");
             list.push({group, text: session.short(s.dir ?? ""), detail, run: () => on.attach(s.id)});
