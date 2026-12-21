@@ -17,6 +17,7 @@ import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
+import {inputIcon, pausedIcon} from "./icons.js";
 import {sessionsAt} from "./connection.js";
 import {showFile} from "./view.js";
 
@@ -571,7 +572,7 @@ export class ConsoleElement extends LitElement {
                 role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
-                <span class="gutter">›</span>
+                <span class="gutter">${inputIcon}</span>
                 <div class="body">${inputView}</div>
                 ${this.renderMarkers(c)}
             </div>
@@ -646,7 +647,7 @@ export class ConsoleElement extends LitElement {
         if (session.secret) {
             return html`
                 <div class="cell current stdin prompting">
-                    <span class="gutter">›</span>
+                    <span class="gutter">${inputIcon}</span>
                     <form class="body" @submit=${this.submitSecret}>
                         ${command?.output.promptEl}
                         <input class="secret-input" type="password" autocomplete="off" autofocus
@@ -674,7 +675,7 @@ export class ConsoleElement extends LitElement {
         return html`
             <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
-                <span class="gutter">${paused ? "⏸" : running ? "›" : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span> ›`}</span>
+                <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
                     : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
