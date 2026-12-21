@@ -47,10 +47,10 @@ type Session struct {
 	repo       repo
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
-	statusSent *Update
+	statusSent *Status
 
 	// What a client that attaches is told (see attach.go).
-	hello   *Update // once the shell has started, with its folder now
+	hello   *Hello // once the shell has started, with its folder now
 	records []*record
 	seq     int
 	redraw  bool // a program on the full screen is to draw it again
@@ -150,7 +150,7 @@ func (s *Session) event(e shell.Event) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := Update{Type: "status", Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root}
+	u := Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}
@@ -170,114 +170,114 @@ func (s *Session) Close() { s.shell.Close() }
 // updates later.
 func (s *Session) Handle(req Request) {
 	sess, send := s.shell, s.reply
-	switch req.Type {
-	case "run":
+	switch r := req.(type) {
+	case *Run:
 		// The shell's output before it is over.
 		s.mu.Lock()
 		s.closeCell(0, s.output(0), false)
-		s.started(req.ID, req.Command)
+		s.started(r.ID, r.Command)
 		s.mu.Unlock()
-		if err := sess.Run(req.ID, req.Command); err != nil {
-			send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
+		if err := sess.Run(r.ID, r.Command); err != nil {
+			send(Error{ID: r.ID, Message: err.Error()})
 		}
-	case "input":
+	case *Input:
 		// Input that arrives just after its command ended is dropped.
-		if err := sess.Input(req.ID, req.Data); err != nil && err != shell.ErrNotRunning {
-			send(Update{Type: "error", Message: err.Error()})
+		if err := sess.Input(r.ID, r.Data); err != nil && err != shell.ErrNotRunning {
+			send(Error{Message: err.Error()})
 		}
-	case "interrupt":
-		sess.Interrupt(req.ID)
-	case "stop":
-		sess.Stop(req.ID)
-	case "history":
-		if req.ID != 0 {
-			if err := sess.ProgramHistory(req.ID); err != nil && err != shell.ErrNotRunning {
-				send(Update{Type: "error", Message: "history: " + err.Error()})
+	case *Interrupt:
+		sess.Interrupt(r.ID)
+	case *Stop:
+		sess.Stop(r.ID)
+	case *AskHistory:
+		if r.ID != 0 {
+			if err := sess.ProgramHistory(r.ID); err != nil && err != shell.ErrNotRunning {
+				send(Error{Message: "history: " + err.Error()})
 			}
 			break
 		}
 		if err := sess.History(); err != nil {
-			send(Update{Type: "error", Message: "history: " + err.Error()})
+			send(Error{Message: "history: " + err.Error()})
 		}
-	case "complete":
+	case *Complete:
 		// Always answer, so the client isn't left waiting.
-		if err := sess.Complete(req.Req, req.ID, req.Command); err != nil {
-			send(Update{Type: "completions", Req: ptr(req.Req), Items: []shell.Completion{}})
+		if err := sess.Complete(r.Req, r.ID, r.Command); err != nil {
+			send(Completions{Answers: Answers{r.Req}})
 		}
-	case "suggest":
-		if err := sess.Suggest(req.Req, req.Command); err != nil {
-			send(Update{Type: "suggestion", Req: ptr(req.Req)})
+	case *Suggest:
+		if err := sess.Suggest(r.Req, r.Command); err != nil {
+			send(Suggestion{Answers: Answers{r.Req}})
 		}
-	case "eof":
+	case *EOF:
 		if err := sess.EOF(); err != nil {
-			send(Update{Type: "error", Message: "eof: " + err.Error()})
+			send(Error{Message: "eof: " + err.Error()})
 		}
-	case "dir":
+	case *Move:
 		// Answered, moved or not, unless a command runs.
-		if err := sess.Move(req.Action == "prev"); err != nil && err != shell.ErrBusy {
-			send(Update{Type: "error", Message: "dir: " + err.Error()})
+		if err := sess.Move(r.Action == "prev"); err != nil && err != shell.ErrBusy {
+			send(Error{Message: "dir: " + err.Error()})
 		}
-	case "pager":
-		switch req.Action {
+	case *PagerAction:
+		switch r.Action {
 		case "more":
-			sess.PagerMore(req.ID, req.Lines)
+			sess.PagerMore(r.ID, r.Lines)
 		case "search":
-			sess.PagerSearch(req.ID, req.Query)
+			sess.PagerSearch(r.ID, r.Query)
 		case "close":
-			sess.PagerClose(req.ID)
+			sess.PagerClose(r.ID)
 		default:
-			send(Update{Type: "error", Message: "unknown pager action " + strconv.Quote(req.Action)})
+			send(Error{Message: "unknown pager action " + strconv.Quote(r.Action)})
 		}
-	case "open":
+	case *Open:
 		// In the background: the application may take a while to start.
 		go func() {
-			if err := openFile(req.URI); err != nil {
-				send(Update{Type: "error", Message: err.Error()})
+			if err := openFile(r.URI); err != nil {
+				send(Error{Message: err.Error()})
 			}
 		}()
-	case "read":
+	case *Read:
 		go func() {
-			text, err := readFile(req.URI)
-			u := Update{Type: "file", Req: ptr(req.Req), Data: text}
+			text, err := readFile(r.URI)
+			u := File{Answers: Answers{r.Req}, Data: text}
 			if err != nil {
 				u.Message = err.Error()
 			}
 			send(u)
 		}()
-	case "resize":
+	case *Resize:
 		s.mu.Lock()
-		s.rows = max(1, int(req.Rows))
+		s.rows = max(1, int(r.Rows))
 		redraw := s.redraw && s.fullScreen()
 		s.redraw = false
 		s.mu.Unlock()
 		if redraw {
 			// The size changes, briefly, for the program on the full
 			// screen to draw it again, for a client that attached.
-			sess.Resize(req.Cols, req.Rows+1)
+			sess.Resize(r.Cols, r.Rows+1)
 		}
-		if err := sess.Resize(req.Cols, req.Rows); err != nil {
-			send(Update{Type: "error", Message: err.Error()})
+		if err := sess.Resize(r.Cols, r.Rows); err != nil {
+			send(Error{Message: err.Error()})
 		}
-	case "lines":
+	case *AskLines:
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if lines, ok := s.lineRange(req.ID, req.Cell, req.From, req.To); ok {
-			s.emit(Update{Type: "range", Req: ptr(req.Req), Content: lines})
+		if lines, ok := s.lineRange(r.ID, r.Cell, r.From, r.To); ok {
+			s.emit(Range{Answers: Answers{r.Req}, Content: lines})
 		} else {
-			s.emit(Update{Type: "range", Req: ptr(req.Req), Message: "These lines are no longer kept."})
+			s.emit(Range{Answers: Answers{r.Req}, Message: "These lines are no longer kept."})
 		}
-	case "find":
+	case *Find:
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.emit(Update{Type: "found", Req: ptr(req.Req), Found: s.find(req.Query)})
-	case "colors":
-		if !shell.ValidColor(req.Fg) || !shell.ValidColor(req.Bg) {
-			send(Update{Type: "error", Message: "colors are #rrggbb"})
+		s.emit(FoundIn{Answers: Answers{r.Req}, Found: s.find(r.Query)})
+	case *Colors:
+		if !shell.ValidColor(r.Fg) || !shell.ValidColor(r.Bg) {
+			send(Error{Message: "colors are #rrggbb"})
 			return
 		}
-		sess.SetColors(shell.Colors{Fg: req.Fg, Bg: req.Bg})
+		sess.SetColors(shell.Colors{Fg: r.Fg, Bg: r.Bg})
 	default:
-		send(Update{Type: "error", Message: "unknown request type " + strconv.Quote(req.Type)})
+		send(Error{Message: fmt.Sprintf("unknown request %T", req)})
 	}
 }
 
@@ -304,41 +304,37 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return Update{Type: "hello", Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
+		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
 	case shell.Exit:
-		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
+		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir}
 	case shell.Mode:
-		return Update{Type: "mode", ID: ptr(e.ID), Echo: ptr(e.Echo), Canonical: ptr(e.Canonical), LineEditor: ptr(e.LineEditor)}
+		return Mode{ID: e.ID, Echo: e.Echo, Canonical: e.Canonical, LineEditor: e.LineEditor}
 	case shell.Screen:
-		return Update{Type: "screen", ID: ptr(e.ID), Alternate: ptr(e.Alternate)}
+		return Screen{ID: e.ID, Alternate: e.Alternate}
 	case shell.Keys:
-		return Update{Type: "keys", ID: ptr(e.ID), AppCursor: ptr(e.KeyModes.AppCursor), BracketedPaste: ptr(e.KeyModes.BracketedPaste)}
+		return Keys{ID: e.ID, AppCursor: e.KeyModes.AppCursor, BracketedPaste: e.KeyModes.BracketedPaste}
 	case shell.Job:
-		return Update{Type: "job", ID: ptr(e.ID), Pgid: ptr(e.Pgid), Name: e.Name}
+		return Job{ID: e.ID, Pgid: e.Pgid, Name: e.Name}
 	case shell.History:
-		u := Update{Type: "history", Entries: e.Entries}
-		if e.ID != 0 {
-			u.ID = ptr(e.ID)
-		}
-		return u
+		return History{ID: e.ID, Entries: e.Entries}
 	case shell.Completions:
-		return Update{Type: "completions", Req: ptr(e.Req), Word: e.Word, Items: e.Items}
+		return Completions{Answers: Answers{e.Req}, Word: e.Word, Items: e.Items}
 	case shell.Suggestion:
-		return Update{Type: "suggestion", Req: ptr(e.Req), Data: e.Data}
+		return Suggestion{Answers: Answers{e.Req}, Data: e.Data}
 	case shell.Pager:
-		return Update{Type: "pager", ID: ptr(e.ID), State: e.State, Lines: ptr(e.Lines)}
+		return Pager{ID: e.ID, State: e.State, Lines: e.Lines}
 	case shell.Dir:
-		return Update{Type: "dir", Dir: e.Dir}
+		return Dir{Dir: e.Dir}
 	case shell.Browse:
-		return Update{Type: "browse", ID: ptr(e.ID), URL: e.Data}
+		return Browse{ID: e.ID, URL: e.Data}
 	case shell.Closed:
-		return Update{Type: "closed", Code: ptr(e.Code)}
+		return Closed{Code: e.Code}
 	case shell.Stuck:
 		msg := stuckMessage(s.name, e.Data)
 		log.Print(msg)
-		return Update{Type: "error", Message: msg}
+		return Error{Message: msg}
 	}
-	return Update{Type: "error", Message: fmt.Sprintf("unknown event %d", e.Kind)}
+	return Error{Message: fmt.Sprintf("unknown event %d", e.Kind)}
 }
 
 // escapes matches terminal escape sequences, as fish writes around its prompt.

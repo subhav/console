@@ -2,7 +2,6 @@ package server
 
 import (
 	"bufio"
-	"encoding/json"
 	"io"
 	"net"
 	"path/filepath"
@@ -42,7 +41,7 @@ func TestAttaching(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.WriteString(c, `{"type":"attach"}`+"\n")
+		io.WriteString(c, message("attach"))
 		return conn{c, bufio.NewReader(c)}
 	}
 	next := func(c conn, want string) {
@@ -53,9 +52,7 @@ func TestAttaching(t *testing.T) {
 			if err != nil {
 				t.Fatalf("waiting for %s: %v", want, err)
 			}
-			var u session.Update
-			json.Unmarshal(line, &u)
-			if u.Type == want {
+			if messageType(line) == want {
 				return
 			}
 		}
@@ -80,7 +77,7 @@ func TestAttaching(t *testing.T) {
 	c := attach()
 	next(b, "gone")
 	next(c, "hello")
-	io.WriteString(c, `{"type":"bye"}`+"\n")
+	io.WriteString(c, message("bye"))
 	c.Conn.(*net.UnixConn).CloseWrite()
 	if !gone(5 * time.Second) {
 		t.Fatal("still running after its client said goodbye")

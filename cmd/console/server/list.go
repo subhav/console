@@ -23,7 +23,7 @@ func Sessions(kill string, w io.Writer) int {
 			return 1
 		}
 		defer conn.Close()
-		io.WriteString(conn, `{"type":"kill"}`+"\n")
+		io.WriteString(conn, message("kill"))
 		io.Copy(io.Discard, conn)
 		return 0
 	}
@@ -70,7 +70,7 @@ func info(conn net.Conn) (Info, error) {
 	var i Info
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := io.WriteString(conn, `{"type":"info"}`+"\n"); err != nil {
+	if _, err := io.WriteString(conn, message("info")); err != nil {
 		return i, err
 	}
 	line, err := bufio.NewReader(conn).ReadBytes('\n')

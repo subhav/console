@@ -1,10 +1,12 @@
 import type {Line} from "./style.js";
 
-// Messages exchanged in a session, as JSON: over a WebSocket, or relayed by
-// a launcher from a session over stdio (console -stdio).
+// Messages exchanged in a session, as JSON objects, each with its type: over
+// the app's WebSocket, which relays them to and from the server.
 //
-// Plain TypeScript is fine in .d.ts files: they're only read by the type
-// checker, never served. Keep this in sync with cmd/console/session/protocol.go.
+// Each message is a type of its own, of the Request or Update union, named
+// as in cmd/console/session/protocol.go, which says the same: keep the two
+// in sync. Plain TypeScript is fine in .d.ts files: they're only read by the
+// type checker, never served.
 
 // Each command has its own terminal, named by the command's id: what's typed
 // to it, its modes, its output. A shell built for this would give each command
@@ -14,228 +16,268 @@ import type {Line} from "./style.js";
 
 /** Client → server */
 export type Request =
-  /**
-   * Run a command, with a new id. Answered by an "error" with that id if the
-   * shell can't run it now: bash and fish run one at a time.
-   */
-  | {type: "run"; id: number; command: string}
-  /** Write to command id's terminal, as if typed. */
-  | {type: "input"; id: number; data: string}
-  /** ^C command id, through its terminal, as if typed. */
-  | {type: "interrupt"; id: number}
-  /**
-   * End command id: signal its foreground process group with SIGINT, then
-   * SIGTERM, then SIGKILL, a second apart, until it finishes.
-   */
-  | {type: "stop"; id: number}
-  /** The size of commands' terminals: the output area, in characters. */
-  | {type: "resize"; cols: number; rows: number}
-  /**
-   * The client's colors, #rrggbb (or #rgb), which programs that ask the
-   * terminal for them are told: sent at first, and as they change.
-   */
-  | {type: "colors"; fg: string; bg: string}
-  /**
-   * Final lines from to to of a cell of command id's output: answered by
-   * "range" with the same req.
-   */
-  | {type: "lines"; req: number; id: number; cell: number; from: number; to: number}
-  /**
-   * Find query in all the output kept, ignoring case unless it has a capital
-   * letter: answered by "found" with the same req.
-   */
-  | {type: "find"; req: number; query: string}
-  /**
-   * Ask for the shell's history, answered between commands; or with id, the
-   * history of the program command id runs: its history file, where it keeps
-   * one, and the lines given to a program of its name since the server
-   * started.
-   */
-  | {type: "history"; id?: number}
-  /**
-   * Ask for completions of the last word of command, the text before the
-   * cursor: a command line, from the shell; or with id, a line typed to
-   * command id, from its program if it's waiting for a line in GNU readline.
-   * Always answered with "completions" and the same req, with no items if
-   * there's nothing to ask.
-   */
-  | {type: "complete"; req: number; command: string; id?: number}
-  /**
-   * What to suggest for command, being typed with the cursor at its end, as
-   * fish's autosuggestions do. Always answered with "suggestion" and the
-   * same req.
-   */
-  | {type: "suggest"; req: number; command: string}
-  /**
-   * A command's paged output (see the "pager" update): read lines more
-   * lines, or close it, which ends the program writing it as quitting less
-   * would.
-   */
-  | {type: "pager"; id: number; action: "more"; lines: number}
-  | {type: "pager"; id: number; action: "close"}
-  /**
-   * Read on until a line contains query (ignoring case unless it has a
-   * capital), then a screen more: answered by "found" or "notfound".
-   */
-  | {type: "pager"; id: number; action: "search"; query: string}
-  /**
-   * Back ("prev") or forward ("next") through the directories the shell has
-   * been in, as fish's Alt-Left and Alt-Right do: no command is run.
-   * Answered with "dir", unless a command is running.
-   */
-  | {type: "dir"; action: "prev" | "next"}
-  /**
-   * End the shell's input, as Ctrl-D does at a prompt: it exits, with the
-   * last command's status ("closed" follows). Not while a command runs.
-   */
-  | {type: "eof"}
-  /**
-   * Open a file:// link from output with the desktop's default application;
-   * or, with a line in its fragment ("#12" or "#12:5"), as a file location
-   * found in output has, in an editor at that line if there's one that can
-   * go to a line. Answered only by an "error" if it can't be. Only if hello
-   * said desktop: elsewhere, the file is read to be shown.
-   */
-  | {type: "open"; uri: string}
-  /** Read a text file a file:// link names, to show it. Answered by "file". */
-  | {type: "read"; req: number; uri: string};
+  | Run | Input | Interrupt | Stop | Resize | Colors | AskLines | Find | AskHistory
+  | Complete | Suggest | PagerAction | Move | EOF | Open | Read;
 
 /** Server → client */
 export type Update =
-  /**
-   * The shell is ready. version is the protocol's, which changes when a
-   * client and server of different versions wouldn't understand each other.
-   * home is the user's home folder; host, this machine's name, if the user
-   * is at another (over ssh). desktop: a file opened by the server opens
-   * where the user sees it; it doesn't on a server over ssh, without a
-   * display. session is the session's, for the app to attach to it again
-   * (a reload, or a lost connection): attached, the client was, and is sent
-   * the session as it is, its commands remembered as "command" updates,
-   * each followed by its output and state.
-   */
-  | {type: "hello"; version: number; shell: string; dir: string; home?: string; host?: string; desktop?: boolean; session?: string; attached?: boolean}
-  /**
-   * A command run before the client attached: what, where, when (ms since
-   * the epoch), and if it has ended, when and how.
-   */
-  | {type: "command"; id: number; command: string; dir?: string; started: number; ended?: number; code?: number}
-  /**
-   * A command's output (id 0: the shell's, outside any command, e.g. from
-   * startup files) comes as cells of lines, rendered by the server: a run
-   * of output from one stream, a page (after a form feed), or what a
-   * program wrote while it read keys and showed what was typed itself
-   * (interactive: a terminal's). A cell's final lines, numbered from 0, don't
-   * change; while it's the last, it has a few live lines after them that
-   * can, with the program's cursor.
-   *
-   * "cell": a new cell, last, numbered from 0 in the command's output; or,
-   * one already sent, that it's now interactive. lead is the prompt
-   * ("Name: ") that its input, stdin, follows, taken from the cell before.
-   */
-  | {type: "cell"; id: number; cell: number; stream: Stream; page?: boolean; interactive?: boolean; lead?: Line}
-  /**
-   * More of a cell's final lines, from line from on. Lines that came too
-   * fast to send all are skipped: from is past the last sent. Ask for them
-   * with "lines".
-   */
-  | {type: "lines"; id: number; cell: number; from: number; content?: Line[]}
-  /** The server no longer keeps a cell's first lines, before line from: to save memory, it drops the oldest. */
-  | {type: "dropped"; id: number; cell: number; from: number}
-  /** A cell's live lines now, and where its cursor is among them: row, column (in characters). */
-  | {type: "live"; id: number; cell: number; content?: Line[]; cursor: [number, number]}
-  /** Output while the command is on the full screen, for a terminal (see "screen"). */
-  | {type: "output"; id: number; stream: Stream; data: string}
-  | {type: "exit"; id: number; code: number; dir: string}
-  /**
-   * Command id's terminal changed its line discipline, which starts with
-   * both on. echo=false with canonical=true usually means a password prompt;
-   * canonical=false means the program reads keys, unless lineEditor: it
-   * reads a line in a line editor the server drives (readline), so input
-   * to it is lines, as in canonical mode.
-   */
-  | {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor?: boolean}
-  /**
-   * The command switched to or from the alternate screen, as full-screen
-   * programs (vim, top) do. Its output in between is meant for a terminal.
-   */
-  | {type: "screen"; id: number; alternate: boolean}
-  /**
-   * The command changed how it wants keys and pastes sent: arrows as
-   * application cursor keys (DECCKM), and pastes bracketed (mode 2004).
-   * Each command starts with both off.
-   */
-  | {type: "keys"; id: number; appCursor: boolean; bracketedPaste: boolean}
-  /**
-   * The terminal's foreground process group changed while the command runs.
-   * pgid 0 means bash itself (a builtin, function or loop); otherwise name is
-   * the group leader's command name, if known. Polled, so a short-lived
-   * group may not be reported, and one may arrive just after "exit".
-   */
-  | {type: "job"; id: number; pgid: number; name?: string}
-  /** The shell's history, oldest first; with id, that command's program's. */
-  | {type: "history"; id?: number; entries?: string[]}
-  /** Completions replace word, the end of the text before the cursor. */
-  | {type: "completions"; req: number; word?: string; items?: Completion[]}
-  /** A command line that starts with the one asked about, or none. */
-  | {type: "suggestion"; req: number; data?: string}
-  /**
-   * The command's output went through $PAGER, and comes as output with
-   * stream "pager", read only as far as asked. "open": it started, and the
-   * first few screens follow. "paused": read as far as asked ("more" reads
-   * on); the program waits. "end": read to the end. "closed": closed before
-   * the end, by "close" or by the next command. lines counts what was read.
-   */
-  | {type: "pager"; id: number; state: "open" | "paused" | "end" | "closed"; lines: number}
-  /**
-   * The answer to a search: "found" (lines is the matching line's number,
-   * and the output up to it and a screen more has been sent) or "notfound"
-   * (not in the next 200,000 lines, or before the end).
-   */
-  | {type: "pager"; id: number; state: "found"; lines: number}
-  | {type: "pager"; id: number; state: "notfound"; lines?: number}
-  /** The shell is in dir, having answered a "dir" request. */
-  | {type: "dir"; dir: string}
-  /**
-   * A program asked to open a web page, through $BROWSER, while command id
-   * ran (0 if none): to open in the user's browser.
-   */
-  | {type: "browse"; id: number; url: string}
-  /**
-   * What's worth showing of the shell's state (its git branch, its venv),
-   * after it starts and when it changes: all there is, none if left out;
-   * and the top folder of the repo it's in, if it is in one. It comes
-   * just after hello, and then before an update with a new folder (exit,
-   * dir).
-   */
-  | {type: "status"; status?: {name: string; text: string; icon?: "vcs"}[]; root?: string}
-  /**
-   * The lines asked for; or, if the server no longer keeps them, a message
-   * saying so. It keeps recent lines, to a limit.
-   */
-  | {type: "range"; req: number; content?: Line[]; message?: string}
-  /**
-   * The lines found, in order, each with how many times: a cell's final
-   * line, or after them, its live line line - (final lines). At most 10,000
-   * matches.
-   */
-  | {type: "found"; req: number; found?: Found[]}
-  /** The text of the file asked for (data), or why it can't be (message). */
-  | {type: "file"; req: number; data?: string; message?: string}
-  /** The shell exited. Nothing follows. */
-  | {type: "closed"; code: number}
-  /**
-   * The session can't be attached to, or no longer is: it has ended, or
-   * another window attached to it. Nothing follows.
-   */
-  | {type: "gone"; message: string}
-  | {type: "error"; id?: number; message: string};
+  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Mode | Screen
+  | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
+  | Range | FoundIn | File | Closed | Gone | Error;
+
+/** In a request answered by an update with the same req. */
+export interface Asks {
+  req: number;
+}
+
+/** In an update that answers a request (see Asks). */
+export interface Answers {
+  req: number;
+}
 
 /**
- * stdin is what was typed to the command, where the server received it among
- * the output, when the command's terminal has echo on: the terminal itself
- * never echoes. A program that turns echo off and echoes as it likes (one
- * reading keys) has that as its output.
+ * A cell of a command's output (id 0: the shell's, outside any command, e.g.
+ * from startup files), numbered from 0 in it: see "cell".
  */
+export interface CellOf {
+  id: number;
+  cell: number;
+}
+
+// Requests.
+
+/**
+ * Run a command, with a new id. Answered by an "error" with that id if the
+ * shell can't run it now: bash and fish run one at a time.
+ */
+export interface Run {type: "run"; id: number; command: string}
+/** Write to command id's terminal, as if typed. */
+export interface Input {type: "input"; id: number; data: string}
+/** ^C command id, through its terminal, as if typed. */
+export interface Interrupt {type: "interrupt"; id: number}
+/**
+ * End command id: signal its foreground process group with SIGINT, then
+ * SIGTERM, then SIGKILL, a second apart, until it finishes.
+ */
+export interface Stop {type: "stop"; id: number}
+/** The size of commands' terminals: the output area, in characters. */
+export interface Resize {type: "resize"; cols: number; rows: number}
+/**
+ * The client's colors, #rrggbb (or #rgb), which programs that ask the
+ * terminal for them are told: sent at first, and as they change.
+ */
+export interface Colors {type: "colors"; fg: string; bg: string}
+/**
+ * Final lines from to to of a cell of command id's output: answered by
+ * "range" with the same req.
+ */
+export interface AskLines extends Asks, CellOf {type: "lines"; from: number; to: number}
+/**
+ * Find query in all the output kept, ignoring case unless it has a capital
+ * letter: answered by "found" with the same req.
+ */
+export interface Find extends Asks {type: "find"; query: string}
+/**
+ * Ask for the shell's history, answered between commands; or with id, the
+ * history of the program command id runs: its history file, where it keeps
+ * one, and the lines given to a program of its name since the server
+ * started.
+ */
+export interface AskHistory {type: "history"; id?: number}
+/**
+ * Ask for completions of the last word of command, the text before the
+ * cursor: a command line, from the shell; or with id, a line typed to
+ * command id, from its program if it's waiting for a line in GNU readline.
+ * Always answered with "completions" and the same req, with no items if
+ * there's nothing to ask.
+ */
+export interface Complete extends Asks {type: "complete"; command: string; id?: number}
+/**
+ * What to suggest for command, being typed with the cursor at its end, as
+ * fish's autosuggestions do. Always answered with "suggestion" and the
+ * same req.
+ */
+export interface Suggest extends Asks {type: "suggest"; command: string}
+/**
+ * A command's paged output (see the "pager" update): read lines more lines;
+ * close it, which ends the program writing it as quitting less would; or
+ * read on until a line contains query (ignoring case unless it has a
+ * capital), then a screen more, answered by "found" or "notfound".
+ */
+export type PagerAction =
+  | {type: "pager"; id: number; action: "more"; lines: number}
+  | {type: "pager"; id: number; action: "close"}
+  | {type: "pager"; id: number; action: "search"; query: string};
+/**
+ * Back ("prev") or forward ("next") through the directories the shell has
+ * been in, as fish's Alt-Left and Alt-Right do: no command is run.
+ * Answered with "dir", unless a command is running.
+ */
+export interface Move {type: "dir"; action: "prev" | "next"}
+/**
+ * End the shell's input, as Ctrl-D does at a prompt: it exits, with the
+ * last command's status ("closed" follows). Not while a command runs.
+ */
+export interface EOF {type: "eof"}
+/**
+ * Open a file:// link from output with the desktop's default application;
+ * or, with a line in its fragment ("#12" or "#12:5"), as a file location
+ * found in output has, in an editor at that line if there's one that can
+ * go to a line. Answered only by an "error" if it can't be. Only if hello
+ * said desktop: elsewhere, the file is read to be shown.
+ */
+export interface Open {type: "open"; uri: string}
+/** Read a text file a file:// link names, to show it. Answered by "file". */
+export interface Read extends Asks {type: "read"; uri: string}
+
+// Updates.
+
+/**
+ * The shell is ready. version is the protocol's, which changes when a
+ * client and server of different versions wouldn't understand each other.
+ * home is the user's home folder; host, this machine's name, if the user
+ * is at another (over ssh). desktop: a file opened by the server opens
+ * where the user sees it; it doesn't on a server over ssh, without a
+ * display. session is the session's, for the app to attach to it again
+ * (a reload, or a lost connection): attached, the client was, and is sent
+ * the session as it is, its commands remembered as "command" updates,
+ * each followed by its output and state.
+ */
+export interface Hello {
+  type: "hello";
+  version: number;
+  session?: string;
+  attached?: boolean;
+  shell: string;
+  dir: string;
+  home?: string;
+  host?: string;
+  desktop?: boolean;
+}
+/**
+ * A command run before the client attached: what, where, when (ms since
+ * the epoch), and if it has ended, when and how.
+ */
+export interface Command {type: "command"; id: number; command: string; dir?: string; started: number; ended?: number; code?: number}
+/**
+ * A command's output comes as cells of lines, rendered by the server: a run
+ * of output from one stream, a page (after a form feed), or what a
+ * program wrote while it read keys and showed what was typed itself
+ * (interactive: a terminal's). A cell's final lines, numbered from 0, don't
+ * change; while it's the last, it has a few live lines after them that
+ * can, with the program's cursor.
+ *
+ * "cell": a new cell, last, numbered from 0 in the command's output; or,
+ * one already sent, that it's now interactive. lead is the prompt
+ * ("Name: ") that its input, stdin, follows, taken from the cell before.
+ */
+export interface Cell extends CellOf {type: "cell"; stream: Stream; page?: boolean; interactive?: boolean; lead?: Line}
+/**
+ * More of a cell's final lines, from line from on. Lines that came too
+ * fast to send all are skipped: from is past the last sent. Ask for them
+ * with "lines".
+ */
+export interface Lines extends CellOf {type: "lines"; from: number; content?: Line[]}
+/** The server no longer keeps a cell's first lines, before line from: to save memory, it drops the oldest. */
+export interface Dropped extends CellOf {type: "dropped"; from: number}
+/** A cell's live lines now, and where its cursor is among them: row, column (in characters). */
+export interface Live extends CellOf {type: "live"; content?: Line[]; cursor: [number, number]}
+/** Output while the command is on the full screen, for a terminal (see "screen"). */
+export interface Output {type: "output"; id: number; stream: Stream; data: string}
+export interface Exit {type: "exit"; id: number; code: number; dir: string}
+/**
+ * Command id's terminal changed its line discipline, which starts with
+ * both on. echo=false with canonical=true usually means a password prompt;
+ * canonical=false means the program reads keys, unless lineEditor: it
+ * reads a line in a line editor the server drives (readline), so input
+ * to it is lines, as in canonical mode.
+ */
+export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean}
+/**
+ * The command switched to or from the alternate screen, as full-screen
+ * programs (vim, top) do. Its output in between is meant for a terminal.
+ */
+export interface Screen {type: "screen"; id: number; alternate: boolean}
+/**
+ * The command changed how it wants keys and pastes sent: arrows as
+ * application cursor keys (DECCKM), and pastes bracketed (mode 2004).
+ * Each command starts with both off.
+ */
+export interface Keys {type: "keys"; id: number; appCursor: boolean; bracketedPaste: boolean}
+/**
+ * The terminal's foreground process group changed while the command runs.
+ * pgid 0 means bash itself (a builtin, function or loop); otherwise name is
+ * the group leader's command name, if known. Polled, so a short-lived
+ * group may not be reported, and one may arrive just after "exit".
+ */
+export interface Job {type: "job"; id: number; pgid: number; name?: string}
+/** The shell's history, oldest first; with id, that command's program's. */
+export interface History {type: "history"; id?: number; entries?: string[]}
+/** Completions replace word, the end of the text before the cursor. */
+export interface Completions extends Answers {type: "completions"; word?: string; items?: Completion[]}
+/** A command line that starts with the one asked about, or none. */
+export interface Suggestion extends Answers {type: "suggestion"; data?: string}
+/**
+ * The command's output went through $PAGER, and comes as output with
+ * stream "pager", read only as far as asked. "open": it started, and the
+ * first few screens follow. "paused": read as far as asked ("more" reads
+ * on); the program waits. "end": read to the end. "closed": closed before
+ * the end, by "close" or by the next command. lines counts what was read.
+ *
+ * Or the answer to a search: "found" (lines is the matching line's number,
+ * and the output up to it and a screen more has been sent) or "notfound"
+ * (not in the next 200,000 lines, or before the end).
+ */
+export interface Pager {type: "pager"; id: number; state: "open" | "paused" | "end" | "closed" | "found" | "notfound"; lines: number}
+/** The shell is in dir, having answered a "dir" request. */
+export interface Dir {type: "dir"; dir: string}
+/**
+ * A program asked to open a web page, through $BROWSER, while command id
+ * ran (0 if none): to open in the user's browser.
+ */
+export interface Browse {type: "browse"; id: number; url: string}
+/**
+ * What's worth showing of the shell's state (its git branch, its venv),
+ * after it starts and when it changes: all there is, none if left out;
+ * and the top folder of the repo it's in, if it is in one. It comes
+ * just after hello, and then before an update with a new folder (exit,
+ * dir).
+ */
+export interface Status {type: "status"; status?: Shown[]; root?: string}
+/**
+ * The lines asked for; or, if the server no longer keeps them, a message
+ * saying so. It keeps recent lines, to a limit.
+ */
+export interface Range extends Answers {type: "range"; content?: Line[]; message?: string}
+/**
+ * The lines found, in order, each with how many times: a cell's final
+ * line, or after them, its live line line - (final lines). At most 10,000
+ * matches.
+ */
+export interface FoundIn extends Answers {type: "found"; found?: Found[]}
+/** The text of the file asked for (data), or why it can't be (message). */
+export interface File extends Answers {type: "file"; data?: string; message?: string}
+/** The shell exited. Nothing follows. */
+export interface Closed {type: "closed"; code: number}
+/**
+ * The session can't be attached to, or no longer is: it has ended, or
+ * another window attached to it. Nothing follows.
+ */
+export interface Gone {type: "gone"; message: string}
+/** Something went wrong: with command id, if it's about one. */
+export interface Error {type: "error"; id?: number; message: string}
+
+// What messages hold.
+
+/** Something about the shell's state, shown in the status bar: its venv, say. */
+export interface Shown {
+  name: string;
+  text: string;
+  /** "vcs": a version control item, shown with a branch icon. */
+  icon?: "vcs";
+}
+
+/** A line found: see "found". */
 export interface Found {
   id: number;
   cell: number;
@@ -243,6 +285,12 @@ export interface Found {
   count: number;
 }
 
+/**
+ * stdin is what was typed to the command, where the server received it among
+ * the output, when the command's terminal has echo on: the terminal itself
+ * never echoes. A program that turns echo off and echoes as it likes (one
+ * reading keys) has that as its output.
+ */
 export type Stream = "stdout" | "stderr" | "pager" | "stdin";
 
 export interface Completion {

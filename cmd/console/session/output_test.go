@@ -45,9 +45,9 @@ func texts(ls []lines.Line) string {
 func summary(sent []Update) string {
 	var b strings.Builder
 	for _, u := range sent {
-		switch u.Type {
-		case "cell":
-			fmt.Fprintf(&b, "cell %d %s", *u.Cell, u.Stream)
+		switch u := u.(type) {
+		case Cell:
+			fmt.Fprintf(&b, "cell %d %s", u.Cell, u.Stream)
 			if u.Page {
 				b.WriteString(" page")
 			}
@@ -57,12 +57,12 @@ func summary(sent []Update) string {
 			if u.Lead != nil {
 				fmt.Fprintf(&b, " lead %q", u.Lead.Text())
 			}
-		case "lines":
-			fmt.Fprintf(&b, "lines %d %d: %s", *u.Cell, *u.From, texts(u.Content))
-		case "live":
-			fmt.Fprintf(&b, "live %d: %s @%v", *u.Cell, texts(u.Content), *u.Cursor)
+		case Lines:
+			fmt.Fprintf(&b, "lines %d %d: %s", u.Cell, u.From, texts(u.Content))
+		case Live:
+			fmt.Fprintf(&b, "live %d: %s @%v", u.Cell, texts(u.Content), u.Cursor)
 		default:
-			b.WriteString(u.Type)
+			b.WriteString(Type(u))
 		}
 		b.WriteString("\n")
 	}
@@ -121,7 +121,7 @@ exit
 	if got := summary(*sent); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if l := (*sent)[7].Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
+	if l := (*sent)[7].(Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
 	}
 }
@@ -141,7 +141,7 @@ func TestPagedAfterExit(t *testing.T) {
 	)
 	var cells []string
 	for _, u := range *sent {
-		if u.Type == "cell" {
+		if u, ok := u.(Cell); ok {
 			cells = append(cells, u.Stream)
 		}
 	}
@@ -188,10 +188,9 @@ func TestFlood(t *testing.T) {
 		fmt.Fprintf(&b, "%d\n", i)
 	}
 	s.events(out("stdout", b.String()))
-	u := (*sent)[1]
 	// The last 24 lines, the last empty, are live.
-	if u.Type != "lines" || *u.From != 5001-24-maxSend || len(u.Content) != maxSend {
-		t.Fatalf("%s %d +%d", u.Type, *u.From, len(u.Content))
+	if u, ok := (*sent)[1].(Lines); !ok || u.From != 5001-24-maxSend || len(u.Content) != maxSend {
+		t.Fatalf("%+v", (*sent)[1])
 	}
 	if s.delay != floodDelay {
 		t.Errorf("next flush in %v", s.delay)
@@ -226,8 +225,8 @@ func TestEvict(t *testing.T) {
 	// The client is told what's gone: all of the first, the second's first.
 	dropped := map[int]int{}
 	for _, u := range *sent {
-		if u.Type == "dropped" {
-			dropped[*u.ID] = *u.From
+		if u, ok := u.(Dropped); ok {
+			dropped[u.ID] = u.From
 		}
 	}
 	if dropped[1] != 100 || dropped[2] == 0 {

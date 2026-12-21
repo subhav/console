@@ -106,7 +106,7 @@ func (s *Session) write(id int, stream, data string) {
 	o := s.output(id)
 	if o.alt {
 		s.flush()
-		s.emit(Update{Type: "output", ID: ptr(id), Stream: stream, Data: data})
+		s.emit(Output{ID: id, Stream: stream, Data: data})
 		return
 	}
 	sc := o.scanner(stream)
@@ -152,7 +152,7 @@ func (s *Session) cellFor(id int, o *output, stream string) *cell {
 }
 
 func (s *Session) emitCell(id, n int, c *cell) {
-	s.emit(Update{Type: "cell", ID: ptr(id), Cell: ptr(n), Stream: c.stream, Page: c.page, Interactive: c.interactive, Lead: c.lead})
+	s.emit(Cell{CellOf: CellOf{id, n}, Stream: c.stream, Page: c.page, Interactive: c.interactive, Lead: c.lead})
 }
 
 // end closes command id's output, once it's done: none follows.
@@ -222,12 +222,12 @@ func (s *Session) flushCell(id, n int, c *cell) {
 			from = total - maxSend
 			s.flooded = true
 		}
-		s.emit(Update{Type: "lines", ID: ptr(id), Cell: ptr(n), From: ptr(from), Content: c.final.Lines(from, total)})
+		s.emit(Lines{CellOf: CellOf{id, n}, From: from, Content: c.final.Lines(from, total)})
 		c.sent = total
 	}
 	if c.r != nil && c.live {
 		row, col := c.r.Cursor()
-		s.emit(Update{Type: "live", ID: ptr(id), Cell: ptr(n), Content: c.r.Live(), Cursor: &[2]int{row, col}})
+		s.emit(Live{CellOf: CellOf{id, n}, Content: c.r.Live(), Cursor: [2]int{row, col}})
 		c.live = false
 	}
 }
@@ -299,7 +299,7 @@ func (s *Session) evict() {
 			return
 		}
 		oldest.final.Drop(n)
-		s.emit(Update{Type: "dropped", ID: ptr(oldestID), Cell: ptr(oldestN), From: ptr(oldest.final.Base())})
+		s.emit(Dropped{CellOf: CellOf{oldestID, oldestN}, From: oldest.final.Base()})
 	}
 	// Forget commands that are done, with nothing kept.
 	order := s.order[:0]

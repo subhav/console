@@ -51,7 +51,7 @@ func Run(c Config) {
 		var err error
 		if id, err = startSession(c); err != nil {
 			log.Print(err)
-			say(session.Update{Type: "error", Message: err.Error()})
+			say(session.Error{Message: err.Error()})
 			os.Exit(1)
 		}
 	}
@@ -60,8 +60,24 @@ func Run(c Config) {
 
 // say writes an update to stdout, for the app.
 func say(u session.Update) {
-	data, _ := json.Marshal(u)
+	data, _ := session.Encode(u)
 	os.Stdout.Write(append(data, '\n'))
+}
+
+// The server's own messages are of the session protocol's form, each a
+// JSON object with its type, and no more. The first on a connection to a
+// session's socket says what it's for: "attach", to be the client; "info",
+// to be told what the session is doing (an Info); or "kill", to end it.
+// "bye", from the app, says the client is going on purpose.
+
+// message is a message of the server's own, of type t.
+func message(t string) string { return `{"type":"` + t + `"}` + "\n" }
+
+// messageType is the type of a message.
+func messageType(line []byte) string {
+	var head struct{ Type string }
+	json.Unmarshal(line, &head)
+	return head.Type
 }
 
 // relay attaches to session id, and copies between it and stdin and
@@ -70,12 +86,12 @@ func relay(id string) int {
 	conn, err := dial(id)
 	if err != nil {
 		log.Printf("session %s: %v", id, err)
-		say(session.Update{Type: "gone", Message: "The session has ended."})
+		say(session.Gone{Message: "The session has ended."})
 		return 1
 	}
 	defer conn.Close()
-	if _, err := io.WriteString(conn, `{"type":"attach"}`+"\n"); err != nil {
-		say(session.Update{Type: "gone", Message: "The session has ended."})
+	if _, err := io.WriteString(conn, message("attach")); err != nil {
+		say(session.Gone{Message: "The session has ended."})
 		return 1
 	}
 	go func() {
@@ -194,23 +210,22 @@ func newLines(r io.Reader, w io.Writer) *lines {
 	return l
 }
 
-// Read reads the client's next request. A *json.SyntaxError is for one
-// that wasn't JSON; any other error ends the connection.
-func (l *lines) Read(req *session.Request) error {
+// Read reads the client's next message, which an error ends.
+func (l *lines) Read() ([]byte, error) {
 	select {
 	case line, ok := <-l.in:
 		if !ok {
-			return io.EOF
+			return nil, io.EOF
 		}
-		return json.Unmarshal(line, req)
+		return line, nil
 	case <-l.done:
-		return errClosed
+		return nil, errClosed
 	}
 }
 
 // Write sends the client an update.
 func (l *lines) Write(u session.Update) error {
-	data, err := json.Marshal(u)
+	data, err := session.Encode(u)
 	if err != nil {
 		return err
 	}

@@ -45,19 +45,23 @@ func TestAttach(t *testing.T) {
 	}
 	var b strings.Builder
 	for _, u := range again {
-		switch u.Type {
-		case "hello":
+		switch u := u.(type) {
+		case Hello:
 			fmt.Fprintf(&b, "hello %v %s\n", u.Attached, strings.TrimPrefix(u.Dir, dir))
-		case "command":
-			fmt.Fprintf(&b, "command %d %q", *u.ID, u.Command)
+		case Command:
+			fmt.Fprintf(&b, "command %d %q", u.ID, u.Command)
 			if u.Code != nil {
 				fmt.Fprintf(&b, " %d", *u.Code)
 			}
 			b.WriteString("\n")
-		case "cell", "lines", "live":
-			b.WriteString(fmt.Sprintf("%d ", *u.ID) + summary([]Update{u}))
+		case Cell:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
+		case Lines:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
+		case Live:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
 		default:
-			fmt.Fprintln(&b, u.Type)
+			fmt.Fprintln(&b, Type(u))
 		}
 	}
 	want := `hello true /x

@@ -12,7 +12,7 @@ import (
 func TestRunStatuses(t *testing.T) {
 	saved := Statuses
 	t.Cleanup(func() { Statuses = saved })
-	Statuses = []Status{{Name: "tool", VCS: "jj", Run: "mytool; echo second line"}}
+	Statuses = []Source{{Name: "tool", VCS: "jj", Run: "mytool; echo second line"}}
 
 	top := t.TempDir()
 	bin := filepath.Join(top, "bin")
@@ -28,10 +28,10 @@ func TestRunStatuses(t *testing.T) {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			s.mu.Lock()
-			var last *Update
-			for i := range *sent {
-				if (*sent)[i].Type == "status" {
-					last = &(*sent)[i]
+			var last *Status
+			for _, u := range *sent {
+				if u, ok := u.(Status); ok {
+					last = &u
 				}
 			}
 			s.mu.Unlock()
@@ -55,7 +55,7 @@ func TestRunStatuses(t *testing.T) {
 	s.mu.Lock()
 	status := (*sent)[len(*sent)-2]
 	s.mu.Unlock()
-	if status.Type != "status" || len(status.Status) != 0 {
+	if status, ok := status.(Status); !ok || len(status.Status) != 0 {
 		t.Errorf("outside: %+v", status)
 	}
 }

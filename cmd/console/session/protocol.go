@@ -1,91 +1,351 @@
 package session
 
 import (
+	"encoding/json"
+	"fmt"
+
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
 )
 
 // Messages exchanged in a session, between the client and the server, as
-// JSON: a line each over the server's stdio, and a message each over the
-// app's WebSocket. Keep in sync with web/src/protocol.d.ts, which says what each
-// means.
+// JSON objects, each with its type: a line each over the server's stdio,
+// and a message each over the app's WebSocket. Keep in sync with
+// web/src/protocol.d.ts, which says what each means.
+//
+// Each message is a struct of its own, of the Request or Update union,
+// named as in protocol.d.ts, its type on the wire said by its type method;
+// Encode and DecodeRequest add and read that.
 
 // Version is the session protocol's, which hello says: a launcher may relay
 // to a server of another version, and a client and server of different
 // versions may not understand each other. Change it when they wouldn't.
 const Version = 3
 
-// Request is a client → server message. Type selects which fields are used.
-// The server's own (see package server) are of the same form: "attach",
-// "info" and "kill" open a connection to a session's socket; "bye", from
-// the app, says the client is going on purpose.
-type Request struct {
-	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "read" | "colors" | "lines" | "find"
-	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
-	Req     int    `json:"req,omitempty"` // complete, suggest, lines, find, read: echoed by the answer
-	Command string `json:"command,omitempty"`
-	Data    string `json:"data,omitempty"`
-	Cols    uint16 `json:"cols,omitempty"`
-	Rows    uint16 `json:"rows,omitempty"`
-	Action  string `json:"action,omitempty"` // pager: "more" | "search" | "close"; dir: "prev" | "next"
-	Lines   int    `json:"lines,omitempty"`
-	Query   string `json:"query,omitempty"`
-	URI     string `json:"uri,omitempty"`  // open, read: a file:// link from output, #line:col for a location
-	Fg      string `json:"fg,omitempty"`   // colors: the client's text color, #rrggbb
-	Bg      string `json:"bg,omitempty"`   // colors: its background
-	Cell    int    `json:"cell,omitempty"` // lines: of the command's output
-	From    int    `json:"from,omitempty"` // lines: the first line
-	To      int    `json:"to,omitempty"`   // lines: after the last
+// Request is a client → server message.
+type Request interface{ requestType() string }
+
+// Update is a server → client message.
+type Update interface{ updateType() string }
+
+// Asks is in a request answered by an update with the same Req.
+type Asks struct {
+	Req int `json:"req"`
 }
 
-// Update is a server → client message. Type selects which fields are used.
-type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "status" | "command" | "closed" | "error"
-	ID      *int   `json:"id,omitempty"`
-	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found, file: the request answered
-	Version int    `json:"version,omitempty"` // hello
-	Session string `json:"session,omitempty"` // hello: the session's, to attach to again
-	// hello: sent to a client that attached, with the session as it is
-	// after it, each command remembered sent as "command"
-	Attached bool   `json:"attached,omitempty"`
-	Command  string `json:"command,omitempty"` // command: what was run
-	Started  int64  `json:"started,omitempty"` // command: when, in ms since the epoch
-	Ended    int64  `json:"ended,omitempty"`   // command: when it ended, with code, if it has
-	Shell    string `json:"shell,omitempty"`
-	Dir      string `json:"dir,omitempty"`
-	Home     string `json:"home,omitempty"`    // hello: the user's home folder
-	Host     string `json:"host,omitempty"`    // hello: this machine's name, if the user is at another
-	Desktop  bool   `json:"desktop,omitempty"` // hello: files open where the user sees them
-	Stream   string `json:"stream,omitempty"`  // "stdout" | "stderr" | "pager" | "stdin"
-	Data     string `json:"data,omitempty"`    // output: for the full screen; file: its text
-	// cell, lines, live: of a command's output (see output.go)
-	Cell        *int         `json:"cell,omitempty"`
-	Page        bool         `json:"page,omitempty"`        // cell: it starts a page
-	Interactive bool         `json:"interactive,omitempty"` // cell: a terminal's, typing and all
-	Lead        lines.Line   `json:"lead,omitempty"`        // cell: the prompt its input follows
-	From        *int         `json:"from,omitempty"`        // lines: the first's number; dropped: how many are gone
-	Content     []lines.Line `json:"content,omitempty"`     // lines, live, range
-	Cursor      *[2]int      `json:"cursor,omitempty"`      // live: row, column
-	Found       []Found      `json:"found,omitempty"`
-	Code        *int         `json:"code,omitempty"`
-	Echo        *bool        `json:"echo,omitempty"`
-	Canonical   *bool        `json:"canonical,omitempty"`
-	LineEditor  *bool        `json:"lineEditor,omitempty"` // mode: it reads lines in a line editor we drive
-	Alternate   *bool        `json:"alternate,omitempty"`
-	// keys: how the program wants keys and pastes sent
-	AppCursor      *bool              `json:"appCursor,omitempty"`
-	BracketedPaste *bool              `json:"bracketedPaste,omitempty"`
-	Pgid           *int               `json:"pgid,omitempty"`
-	Name           string             `json:"name,omitempty"`
-	Entries        []string           `json:"entries,omitempty"`
-	Status         []Shown            `json:"status,omitempty"` // status: all there are (none, if left out)
-	Root           string             `json:"root,omitempty"`   // status: the top folder of the repo the shell's in
-	Word           string             `json:"word,omitempty"`
-	Items          []shell.Completion `json:"items,omitempty"`
-	State          string             `json:"state,omitempty"`
-	Lines          *int               `json:"lines,omitempty"`
-	Message        string             `json:"message,omitempty"`
-	URL            string             `json:"url,omitempty"` // browse: a web page to open, in the user's browser
+// Answers is in an update that answers a request (see Asks).
+type Answers struct {
+	Req int `json:"req"`
 }
 
-func ptr[T any](v T) *T { return &v }
+// CellOf names a cell of a command's output (see output.go).
+type CellOf struct {
+	ID   int `json:"id"`
+	Cell int `json:"cell"`
+}
+
+// Requests.
+
+type (
+	Run struct {
+		ID      int    `json:"id"`
+		Command string `json:"command"`
+	}
+	Input struct {
+		ID   int    `json:"id"`
+		Data string `json:"data"`
+	}
+	Interrupt struct {
+		ID int `json:"id"`
+	}
+	Stop struct {
+		ID int `json:"id"`
+	}
+	Resize struct {
+		Cols uint16 `json:"cols"`
+		Rows uint16 `json:"rows"`
+	}
+	// AskHistory asks for the shell's history, or with ID, the history of
+	// the program that command runs.
+	AskHistory struct {
+		ID int `json:"id,omitempty"`
+	}
+	// Complete asks for completions of Command, the text before the
+	// cursor: the shell's, or with ID, the running program's.
+	Complete struct {
+		Asks
+		Command string `json:"command"`
+		ID      int    `json:"id,omitempty"`
+	}
+	Suggest struct {
+		Asks
+		Command string `json:"command"`
+	}
+	PagerAction struct {
+		ID     int    `json:"id"`
+		Action string `json:"action"` // "more" | "search" | "close"
+		Lines  int    `json:"lines,omitempty"`
+		Query  string `json:"query,omitempty"`
+	}
+	// Move moves the shell back or forward through its folders.
+	Move struct {
+		Action string `json:"action"` // "prev" | "next"
+	}
+	EOF  struct{}
+	Open struct {
+		URI string `json:"uri"` // a file:// link from output, #line:col for a location
+	}
+	Read struct {
+		Asks
+		URI string `json:"uri"`
+	}
+	// Colors are the client's text and background, #rrggbb.
+	Colors struct {
+		Fg string `json:"fg"`
+		Bg string `json:"bg"`
+	}
+	AskLines struct {
+		Asks
+		CellOf
+		From int `json:"from"`
+		To   int `json:"to"`
+	}
+	Find struct {
+		Asks
+		Query string `json:"query"`
+	}
+)
+
+func (Run) requestType() string         { return "run" }
+func (Input) requestType() string       { return "input" }
+func (Interrupt) requestType() string   { return "interrupt" }
+func (Stop) requestType() string        { return "stop" }
+func (Resize) requestType() string      { return "resize" }
+func (AskHistory) requestType() string  { return "history" }
+func (Complete) requestType() string    { return "complete" }
+func (Suggest) requestType() string     { return "suggest" }
+func (PagerAction) requestType() string { return "pager" }
+func (Move) requestType() string        { return "dir" }
+func (EOF) requestType() string         { return "eof" }
+func (Open) requestType() string        { return "open" }
+func (Read) requestType() string        { return "read" }
+func (Colors) requestType() string      { return "colors" }
+func (AskLines) requestType() string    { return "lines" }
+func (Find) requestType() string        { return "find" }
+
+// requests makes each request, by its type.
+var requests = map[string]func() Request{
+	"run":       func() Request { return &Run{} },
+	"input":     func() Request { return &Input{} },
+	"interrupt": func() Request { return &Interrupt{} },
+	"stop":      func() Request { return &Stop{} },
+	"resize":    func() Request { return &Resize{} },
+	"history":   func() Request { return &AskHistory{} },
+	"complete":  func() Request { return &Complete{} },
+	"suggest":   func() Request { return &Suggest{} },
+	"pager":     func() Request { return &PagerAction{} },
+	"dir":       func() Request { return &Move{} },
+	"eof":       func() Request { return &EOF{} },
+	"open":      func() Request { return &Open{} },
+	"read":      func() Request { return &Read{} },
+	"colors":    func() Request { return &Colors{} },
+	"lines":     func() Request { return &AskLines{} },
+	"find":      func() Request { return &Find{} },
+}
+
+// Updates.
+
+type (
+	Hello struct {
+		Version  int    `json:"version"`
+		Session  string `json:"session,omitempty"`  // to attach to again
+		Attached bool   `json:"attached,omitempty"` // the session as it is follows
+		Shell    string `json:"shell"`
+		Dir      string `json:"dir"`
+		Home     string `json:"home,omitempty"`    // the user's home folder
+		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
+		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
+	}
+	// Command is a command run before the client attached.
+	Command struct {
+		ID      int    `json:"id"`
+		Command string `json:"command"`
+		Dir     string `json:"dir,omitempty"`
+		Started int64  `json:"started"`         // ms since the epoch
+		Ended   int64  `json:"ended,omitempty"` // with Code, if it has
+		Code    *int   `json:"code,omitempty"`
+	}
+	// Output is what a program wrote to the full screen.
+	Output struct {
+		ID     int    `json:"id"`
+		Stream string `json:"stream"`
+		Data   string `json:"data"`
+	}
+	Cell struct {
+		CellOf
+		Stream      string     `json:"stream"`                // "stdout" | "stderr" | "pager" | "stdin"
+		Page        bool       `json:"page,omitempty"`        // it starts a page
+		Interactive bool       `json:"interactive,omitempty"` // a terminal's, typing and all
+		Lead        lines.Line `json:"lead,omitempty"`        // the prompt its input follows
+	}
+	Lines struct {
+		CellOf
+		From    int          `json:"from"` // the first's number
+		Content []lines.Line `json:"content,omitempty"`
+	}
+	Live struct {
+		CellOf
+		Content []lines.Line `json:"content,omitempty"`
+		Cursor  [2]int       `json:"cursor"` // row, column
+	}
+	Dropped struct {
+		CellOf
+		From int `json:"from"` // the first line still kept
+	}
+	Exit struct {
+		ID   int    `json:"id"`
+		Code int    `json:"code"`
+		Dir  string `json:"dir"`
+	}
+	Mode struct {
+		ID         int  `json:"id"`
+		Echo       bool `json:"echo"`
+		Canonical  bool `json:"canonical"`
+		LineEditor bool `json:"lineEditor"` // it reads lines in a line editor we drive
+	}
+	Screen struct {
+		ID        int  `json:"id"`
+		Alternate bool `json:"alternate"`
+	}
+	// Keys is how the program wants keys and pastes sent.
+	Keys struct {
+		ID             int  `json:"id"`
+		AppCursor      bool `json:"appCursor"`
+		BracketedPaste bool `json:"bracketedPaste"`
+	}
+	Job struct {
+		ID   int    `json:"id"`
+		Pgid int    `json:"pgid"`
+		Name string `json:"name,omitempty"`
+	}
+	History struct {
+		ID      int      `json:"id,omitempty"` // the program's, if not the shell's
+		Entries []string `json:"entries,omitempty"`
+	}
+	Completions struct {
+		Answers
+		Word  string             `json:"word,omitempty"`
+		Items []shell.Completion `json:"items,omitempty"`
+	}
+	Suggestion struct {
+		Answers
+		Data string `json:"data,omitempty"`
+	}
+	Pager struct {
+		ID    int    `json:"id"`
+		State string `json:"state"`
+		Lines int    `json:"lines"`
+	}
+	Dir struct {
+		Dir string `json:"dir"`
+	}
+	// Browse is a web page a program asked to open, in the user's browser.
+	Browse struct {
+		ID  int    `json:"id"`
+		URL string `json:"url"`
+	}
+	Range struct {
+		Answers
+		Content []lines.Line `json:"content,omitempty"`
+		Message string       `json:"message,omitempty"` // why there are none
+	}
+	FoundIn struct {
+		Answers
+		Found []Found `json:"found,omitempty"`
+	}
+	File struct {
+		Answers
+		Data    string `json:"data,omitempty"`
+		Message string `json:"message,omitempty"` // why there's none
+	}
+	Status struct {
+		Status []Shown `json:"status,omitempty"` // all there are
+		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
+	}
+	Closed struct {
+		Code int `json:"code"`
+	}
+	// Gone says the session can't be attached to, or no longer is.
+	Gone struct {
+		Message string `json:"message"`
+	}
+	Error struct {
+		ID      int    `json:"id,omitempty"` // the command it's about, if any
+		Message string `json:"message"`
+	}
+)
+
+func (Hello) updateType() string       { return "hello" }
+func (Command) updateType() string     { return "command" }
+func (Output) updateType() string      { return "output" }
+func (Cell) updateType() string        { return "cell" }
+func (Lines) updateType() string       { return "lines" }
+func (Live) updateType() string        { return "live" }
+func (Dropped) updateType() string     { return "dropped" }
+func (Exit) updateType() string        { return "exit" }
+func (Mode) updateType() string        { return "mode" }
+func (Screen) updateType() string      { return "screen" }
+func (Keys) updateType() string        { return "keys" }
+func (Job) updateType() string         { return "job" }
+func (History) updateType() string     { return "history" }
+func (Completions) updateType() string { return "completions" }
+func (Suggestion) updateType() string  { return "suggestion" }
+func (Pager) updateType() string       { return "pager" }
+func (Dir) updateType() string         { return "dir" }
+func (Browse) updateType() string      { return "browse" }
+func (Range) updateType() string       { return "range" }
+func (FoundIn) updateType() string     { return "found" }
+func (File) updateType() string        { return "file" }
+func (Status) updateType() string      { return "status" }
+func (Closed) updateType() string      { return "closed" }
+func (Gone) updateType() string        { return "gone" }
+func (Error) updateType() string       { return "error" }
+
+// Type is an update's type, as it's sent.
+func Type(u Update) string { return u.updateType() }
+
+// Encode is an update as it's sent: a JSON object, its type first.
+func Encode(u Update) ([]byte, error) {
+	body, err := json.Marshal(u)
+	if err != nil {
+		return nil, err
+	}
+	head := fmt.Sprintf(`{"type":%q`, u.updateType())
+	if len(body) > 2 { // not {}
+		head += ","
+	}
+	return append([]byte(head), body[1:]...), nil
+}
+
+// UnknownType is the error for a request of a type there's none of.
+type UnknownType string
+
+func (t UnknownType) Error() string { return fmt.Sprintf("unknown request type %q", string(t)) }
+
+// DecodeRequest reads a request as it's sent. A *json.SyntaxError is for
+// one that isn't JSON.
+func DecodeRequest(data []byte) (Request, error) {
+	var head struct{ Type string }
+	if err := json.Unmarshal(data, &head); err != nil {
+		return nil, err
+	}
+	newRequest, ok := requests[head.Type]
+	if !ok {
+		return nil, UnknownType(head.Type)
+	}
+	r := newRequest()
+	if err := json.Unmarshal(data, r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}

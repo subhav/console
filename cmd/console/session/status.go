@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// A Status is something about the shell's state worth showing, on the right
+// A Source is something about the shell's state worth showing, on the right
 // of the status bar, while it's so: the git branch, or the venv or conda
 // environment a command activated, say. It's data, so the list could also
 // come from a file.
-type Status struct {
+type Source struct {
 	Name string `json:"name"` // what it is, shown on hover
 	// Where it comes from, one of:
 	Env     string `json:"env,omitempty"`     // a variable, as the shell has it
@@ -28,7 +28,7 @@ type Status struct {
 }
 
 // Statuses are the ones shown.
-var Statuses = []Status{
+var Statuses = []Source{
 	{Name: "git", VCS: "git", Builtin: "git-branch"},
 	// Not snapshotting the working copy, as other jj commands do: that's
 	// slow, and writes.

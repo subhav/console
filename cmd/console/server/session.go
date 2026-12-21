@@ -138,12 +138,12 @@ type Info struct {
 // doing; or "kill", to end it.
 func (d *sessionServer) serve(conn net.Conn) {
 	l := newLines(conn, conn)
-	var req session.Request
-	if err := l.Read(&req); err != nil {
+	first, err := l.Read()
+	if err != nil {
 		conn.Close()
 		return
 	}
-	switch req.Type {
+	switch messageType(first) {
 	case "attach":
 		d.attach(&client{conn: conn, l: l})
 	case "info":
@@ -170,7 +170,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 func (d *sessionServer) attach(c *client) {
 	d.mu.Lock()
 	if old := d.attached; old != nil {
-		old.l.Write(session.Update{Type: "gone", Message: "The session was opened in another window."})
+		old.l.Write(session.Gone{Message: "The session was opened in another window."})
 		old.close()
 	}
 	d.attached = c
@@ -178,20 +178,24 @@ func (d *sessionServer) attach(c *client) {
 	d.s.Attach(c.l.Write)
 	d.mu.Unlock()
 	for {
-		var req session.Request
-		if err := c.l.Read(&req); err != nil {
-			var syntaxErr *json.SyntaxError
-			if errors.As(err, &syntaxErr) {
-				c.l.Write(session.Update{Type: "error", Message: "malformed request"})
-				continue
-			}
+		line, err := c.l.Read()
+		if err != nil {
 			break
 		}
-		if req.Type == "bye" {
+		if messageType(line) == "bye" {
 			c.bye = true
 			continue
 		}
-		d.s.Handle(req)
+		req, err := session.DecodeRequest(line)
+		var syntaxErr *json.SyntaxError
+		switch {
+		case errors.As(err, &syntaxErr):
+			c.l.Write(session.Error{Message: "malformed request"})
+		case err != nil:
+			c.l.Write(session.Error{Message: err.Error()})
+		default:
+			d.s.Handle(req)
+		}
 	}
 	d.mu.Lock()
 	if d.attached == c {

@@ -64,36 +64,42 @@ func (s *Session) record(id int) *record {
 // keep keeps what an update sent says of the session, for a client that
 // attaches later. Callers hold mu.
 func (s *Session) keep(u Update) {
-	switch u.Type {
-	case "hello":
+	var id int
+	switch u := u.(type) {
+	case Hello:
 		s.hello = &u
 		return
-	case "dir":
+	case Dir:
 		if s.hello != nil {
 			s.hello.Dir = u.Dir
 		}
 		return
-	}
-	if u.ID == nil {
-		return
-	}
-	r := s.record(*u.ID)
-	if r == nil {
-		return
-	}
-	switch u.Type {
-	case "exit":
-		r.code, r.ended = u.Code, now()
+	case Exit:
+		if r := s.record(u.ID); r != nil {
+			r.code, r.ended = &u.Code, now()
+		}
 		if s.hello != nil {
 			s.hello.Dir = u.Dir
 		}
-	case "pager":
+		return
+	case Pager:
 		if u.State == "found" || u.State == "notfound" {
 			return
 		}
-		r.state[u.Type] = u
-	case "screen", "keys", "job", "mode":
-		r.state[u.Type] = u
+		id = u.ID
+	case Screen:
+		id = u.ID
+	case Keys:
+		id = u.ID
+	case Job:
+		id = u.ID
+	case Mode:
+		id = u.ID
+	default:
+		return
+	}
+	if r := s.record(id); r != nil {
+		r.state[u.updateType()] = u
 	}
 }
 
@@ -145,8 +151,7 @@ func (s *Session) replay() {
 	}
 	for _, r := range s.records {
 		shellCells(r.seq)
-		u := Update{Type: "command", ID: ptr(r.id), Command: r.command, Dir: r.dir, Started: r.started, Code: r.code, Ended: r.ended}
-		s.emit(u)
+		s.emit(Command{ID: r.id, Command: r.command, Dir: r.dir, Started: r.started, Code: r.code, Ended: r.ended})
 		if o := s.outputs[r.id]; o != nil {
 			for i, c := range o.cells {
 				s.replayCell(r.id, i, c)
@@ -166,14 +171,14 @@ func (s *Session) replayCell(id, n int, c *cell) {
 	s.emitCell(id, n, c)
 	total, base := c.final.Len(), c.final.Base()
 	if from := max(base, total-tailLines); total > from {
-		s.emit(Update{Type: "lines", ID: ptr(id), Cell: ptr(n), From: ptr(from), Content: c.final.Lines(from, total)})
+		s.emit(Lines{CellOf: CellOf{id, n}, From: from, Content: c.final.Lines(from, total)})
 	}
 	if base > 0 {
-		s.emit(Update{Type: "dropped", ID: ptr(id), Cell: ptr(n), From: ptr(base)})
+		s.emit(Dropped{CellOf: CellOf{id, n}, From: base})
 	}
 	if c.r != nil {
 		row, col := c.r.Cursor()
-		s.emit(Update{Type: "live", ID: ptr(id), Cell: ptr(n), Content: c.r.Live(), Cursor: &[2]int{row, col}})
+		s.emit(Live{CellOf: CellOf{id, n}, Content: c.r.Live(), Cursor: [2]int{row, col}})
 	}
 }
 

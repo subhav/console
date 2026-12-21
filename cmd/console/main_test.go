@@ -21,7 +21,19 @@ import (
 
 	"github.com/raggedy/console/cmd/console/app"
 	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/internal/lines"
 )
+
+// update is any update, as the tests read them.
+type update struct {
+	Type     string
+	Version  int
+	Session  string
+	Attached bool
+	Command  string
+	Code     *int
+	Content  []lines.Line
+}
 
 // The test binary is the console too, when the app runs it as one.
 func TestMain(m *testing.M) {
@@ -112,13 +124,13 @@ func testApp(t *testing.T, dir string, c app.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hello session.Update
+	var hello update
 	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != session.Version {
 		t.Fatalf("%+v %v", hello, err)
 	}
-	wsjson.Write(ctx, conn, session.Request{Type: "run", ID: 1, Command: "echo hi"})
+	conn.Write(ctx, websocket.MessageText, []byte(`{"type":"run","id":1,"command":"echo hi"}`))
 	for {
-		var u session.Update
+		var u update
 		if err := wsjson.Read(ctx, conn, &u); err != nil {
 			t.Fatal(err)
 		}
@@ -152,10 +164,10 @@ func TestSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	updates := json.NewDecoder(stdout)
-	next := func(want string) session.Update {
+	next := func(want string) update {
 		t.Helper()
 		for {
-			var u session.Update
+			var u update
 			if err := updates.Decode(&u); err != nil {
 				t.Fatalf("waiting for %s: %v", want, err)
 			}
@@ -197,10 +209,10 @@ func TestSessionOutlivesConnection(t *testing.T) {
 		}
 		return cmd, stdin, json.NewDecoder(stdout), stdout, stderr
 	}
-	next := func(updates *json.Decoder, want string) session.Update {
+	next := func(updates *json.Decoder, want string) update {
 		t.Helper()
 		for {
-			var u session.Update
+			var u update
 			if err := updates.Decode(&u); err != nil {
 				t.Fatalf("waiting for %s: %v", want, err)
 			}
