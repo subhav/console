@@ -91,19 +91,9 @@ test("sessions and hosts", {skip}, async (t) => {
             return {l, h};
         });
         const pale = `${url}&accent=%23ffb900`;
-        /** Reloads a page as an app window's, which headless Chromium hasn't. */
-        const inApp = async (c) => {
-            await c.page.addInitScript(() => {
-                const real = window.matchMedia.bind(window);
-                window.matchMedia = (q) => (q === "(display-mode: browser)" ? /** @type {any} */ ({matches: false}) : real(q));
-            });
-            await c.page.reload();
-            await c.page.waitForSelector(".current .cm-content");
-            return c;
-        };
-        const [ours, light, dark] = [await open(pale), await inApp(await open(pale)), await inApp(await open(pale, {colorScheme: "dark"}))];
+        const [ours, light, dark] = [await open(url), await open(pale), await open(pale, {colorScheme: "dark"})];
         const [a, b, d] = [await accent(ours.page), await accent(light.page), await accent(dark.page)];
-        assert.ok(a.h > 200 && a.h < 280, `a tab has the console's own, blue: ${a.h}`);
+        assert.ok(a.h > 200 && a.h < 280, `the console's own is blue: ${a.h}`);
         assert.ok(b.h > 60 && b.h < 100 && b.l < 0.55, `yellow, darkened: ${b.h} ${b.l}`);
         assert.ok(d.h > 60 && d.h < 100 && d.l > 0.7, `yellow, light: ${d.h} ${d.l}`);
     });

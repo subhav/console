@@ -69,11 +69,11 @@ front (`POST /raise`; no page can raise another's window in a browser). The app 
 how many have no window. ssh still can't ask for a password or about a host
 key: only a host it can reach without works.
 
-App windows, a browser's (`display-mode`) or a WebView2, take the accent color the
-user chose in Windows, which the app reads (`accent_windows.go`, and `accent_unix.go` in WSL) and tells the page:
-Chromium gives a page the real one (`AccentColor`) only in an installed web
-app. A tab has the console's own blue. The Mac's and Linux's aren't read
-yet.
+On Windows, the app's windows, a browser's or a WebView2, take the accent
+color the user chose, which the app reads (`accent_windows.go`) and tells the
+page: Chromium gives a page the real one (`AccentColor`) only in an installed
+web app. Everywhere else, `console web` and WSL included, it's the console's
+own blue.
 
 `web` takes `-ssh` too. Every page connects to the app's port, and each
 connection is a server of its own. A browser's app window says goodbye
