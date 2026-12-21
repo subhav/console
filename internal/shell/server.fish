@@ -57,6 +57,8 @@
 #       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
 #   dir NUL <pwd> NUL
+#   vars NUL <value> NUL ...   after ready, done and dir: the variables
+#       RAGGEDY_VARS names, in its order, "" if unset
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash:
@@ -64,7 +66,9 @@
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
 
 set -g __rc_nonce $RAGGEDY_NONCE
+set -g __rc_vars (string split -n ' ' -- $RAGGEDY_VARS)
 set -e RAGGEDY_NONCE
+set -e RAGGEDY_VARS
 # Go put its hook first in XDG_DATA_DIRS (see fish.go): commands get it as
 # it was.
 if set -q RAGGEDY_XDG_DATA_DIRS
@@ -130,6 +134,14 @@ function __rc_send
     printf '%s\0' $argv >&3
 end
 
+function __rc_send_vars
+    set -l __rc_values
+    for __rc_name in $__rc_vars
+        set -a __rc_values "$$__rc_name"
+    end
+    __rc_send vars $__rc_values
+end
+
 function __rc_mark
     printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >/dev/tty
     printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >&2
@@ -164,6 +176,7 @@ function __rc_serve -S
     if not set -q __rc_ready
         set -g __rc_ready
         __rc_send ready $PWD
+        __rc_send_vars
     end
     while true
         set -g __rc_kind
@@ -267,6 +280,7 @@ function __rc_dir -S
         nextd >/dev/null 2>&1
     end
     __rc_send dir $PWD
+    __rc_send_vars
 end
 
 function __rc_return
@@ -276,6 +290,7 @@ end
 function __rc_finish
     __rc_mark done $__rc_id
     __rc_send done $__rc_id $__rc_status $PWD
+    __rc_send_vars
     set -e __rc_id
 end
 

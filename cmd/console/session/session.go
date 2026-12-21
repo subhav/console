@@ -43,6 +43,7 @@ type Session struct {
 // Start starts a session's shell, which sends its updates, hello first,
 // with send. After send fails once, the rest are dropped.
 func Start(opts shell.Options, send func(Update) error) (*Session, error) {
+	opts.Vars = statusVars()
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
@@ -266,6 +267,8 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		return Update{Type: "dir", Dir: e.Dir}
 	case shell.Browse:
 		return Update{Type: "browse", ID: ptr(e.ID), URL: e.Data}
+	case shell.Vars:
+		return Update{Type: "status", Status: shown(e.Vars)}
 	case shell.Closed:
 		return Update{Type: "closed", Code: ptr(e.Code)}
 	case shell.Stuck:

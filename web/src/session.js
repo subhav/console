@@ -158,6 +158,8 @@ export class Session extends EventTarget {
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
         this.host = "";
+        /** @type {{name: string, text: string}[]} the shell's state worth showing: its venv, say */
+        this.status = [];
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -596,6 +598,9 @@ export class Session extends EventTarget {
                 break;
             case "dir":
                 this.dir = u.dir;
+                break;
+            case "status":
+                this.status = u.status ?? [];
                 break;
             case "browse": {
                 const c = u.id ? this.find(u.id) ?? null : null;

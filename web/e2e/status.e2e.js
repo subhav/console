@@ -1,5 +1,5 @@
 // The status bar and the title: where commands run, who has the terminal,
-// and the modes that change what keys do.
+// the modes that change what keys do, and the shell's state.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {hostname} from "node:os";
@@ -30,6 +30,15 @@ test("status", {skip}, async (t) => {
         await c.page.waitForFunction(() => document.querySelector("rag-status")?.textContent?.includes("Selection"));
         await c.page.keyboard.press("Escape");
         await c.page.waitForFunction(() => !document.querySelector("rag-status")?.textContent?.includes("Selection"));
+    });
+
+    await t.test("the shell's state: a venv a command activated, until it's gone", async () => {
+        const right = bar.locator(":scope > :last-child");
+        await c.run("export VIRTUAL_ENV=$PWD/app/.venv");
+        await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "app · bash");
+        assert.equal(await right.locator("[title=venv]").innerText(), "app");
+        await c.run("unset VIRTUAL_ENV");
+        await c.page.waitForFunction(() => document.querySelector("rag-status > :last-child")?.textContent === "bash");
     });
 
     await t.test("over ssh, the machine's name goes first", async () => {

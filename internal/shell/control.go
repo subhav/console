@@ -3,6 +3,7 @@ package shell
 import (
 	"bufio"
 	"io"
+	"slices"
 	"strconv"
 
 	"golang.org/x/sys/unix"
@@ -43,6 +44,23 @@ func (s *Session) readControl(r io.Reader) {
 				return
 			}
 			s.emit(Event{Kind: Dir, Dir: dir})
+		case "vars":
+			// Options.Vars's values, after ready, done and dir; reported
+			// when they change.
+			values := make([]string, len(s.vars))
+			for i := range values {
+				if values[i], err = in.field(); err != nil {
+					return
+				}
+			}
+			if s.values == nil || !slices.Equal(values, s.values) {
+				s.values = values
+				vars := make(map[string]string, len(values))
+				for i, v := range values {
+					vars[s.vars[i]] = v
+				}
+				s.emit(Event{Kind: Vars, Vars: vars})
+			}
 		default:
 			if err := s.driver.control(kind, in); err != nil {
 				return

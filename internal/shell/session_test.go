@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -716,4 +717,62 @@ func testEOF(t *testing.T, h *harness) {
 
 func TestEOF(t *testing.T) {
 	testEOF(t, start(t))
+}
+
+func TestVars(t *testing.T) {
+	type step struct{ cmd, venv, name string }
+	shells := map[string][]step{
+		"bash": {
+			{`export VIRTUAL_ENV=/p/.venv; name="a b"`, "/p/.venv", "a b"},
+			{`unset VIRTUAL_ENV`, "", "a b"},
+		},
+		"fish": {
+			{`set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, "/p/.venv", "a b"},
+			{`set -e VIRTUAL_ENV`, "", "a b"},
+		},
+	}
+	for shell, steps := range shells {
+		t.Run(shell, func(t *testing.T) {
+			if _, err := exec.LookPath(shell); err != nil {
+				t.Skip("no " + shell)
+			}
+			h := startWith(t, Options{Shell: shell, Dir: t.TempDir(), Vars: []string{"VIRTUAL_ENV", "name"}})
+			isVars := func(e Event) bool { return e.Kind == Vars }
+			if e := h.until(isVars); e.Vars["VIRTUAL_ENV"] != "" || e.Vars["name"] != "" {
+				t.Errorf("at the start: %v", e.Vars)
+			}
+			id := 1
+			for _, st := range steps {
+				// Its vars may come before its Exit, or after.
+				n := len(h.log)
+				h.run(id, st.cmd)
+				id++
+				i := slices.IndexFunc(h.log[n:], isVars)
+				e := Event{}
+				if i >= 0 {
+					e = h.log[n+i]
+				} else {
+					e = h.until(isVars)
+				}
+				if e.Vars["VIRTUAL_ENV"] != st.venv || e.Vars["name"] != st.name {
+					t.Errorf("after %s: %v", st.cmd, e.Vars)
+				}
+				// Unchanged by the next, it isn't reported again.
+				h.log = nil
+				h.run(id, "true")
+				id++
+				h.run(id, "true") // by now, the last one's vars were read
+				id++
+				for _, e := range h.log {
+					if e.Kind == Vars {
+						t.Errorf("reported unchanged: %v", e.Vars)
+					}
+				}
+			}
+			h.run(id, `echo "[$RAGGEDY_VARS]"`)
+			if got := h.out[id]["stdout"]; !strings.Contains(got, "[]") {
+				t.Errorf("commands see RAGGEDY_VARS: %q", got)
+			}
+		})
+	}
 }

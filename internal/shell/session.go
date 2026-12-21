@@ -86,6 +86,9 @@ const (
 	// Browse: a program asked to open a web page, through $BROWSER
 	// (Options.Browser), while command ID ran (0 if none). Data is its URL.
 	Browse
+	// Vars: the shell's values of Options.Vars changed (or it started).
+	// Vars has each, "" if unset.
+	Vars
 )
 
 // StartTimeout is how long a shell may take to start before it's Stuck.
@@ -123,6 +126,7 @@ type Event struct {
 	Items      []Completion
 	State      string
 	Lines      int
+	Vars       map[string]string
 }
 
 var ErrBusy = errors.New("a command is already running")
@@ -171,6 +175,8 @@ type Session struct {
 	tmp         string        // directory of the session's files (Start)
 
 	pagerOn bool                  // whether Options.Pager was given
+	vars    []string              // Options.Vars
+	values  []string              // their values, as last reported
 	openKey string                // the browser's key, in its markers
 	answers chan string           // to programs' queries: see answerQueries
 	colors  Colors                // the client's
@@ -212,6 +218,10 @@ type Options struct {
 	// by the name browse.Name. $BROWSER is a link to it by that name, and
 	// pages it's asked to open come as Browse events.
 	Browser string
+	// Vars names variables whose values in the shell (where commands set
+	// them, as a venv's activate does) come as Vars events, when they
+	// change. Names of letters, digits and _.
+	Vars []string
 }
 
 // IsFish reports whether a shell (Options.Shell) is fish.
@@ -337,6 +347,7 @@ func Start(opts Options) (*Session, error) {
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
 		"RAGGEDY_NONCE="+nonce,
+		"RAGGEDY_VARS="+strings.Join(opts.Vars, " "),
 		"INPUTRC="+inputrc,
 	)
 	// A new session with the pty (fd 1) as its controlling terminal, so the
@@ -368,6 +379,7 @@ func Start(opts Options) (*Session, error) {
 		pending: make(map[int]*pending),
 		tmp:     tmp,
 		pagerOn: opts.Pager != "",
+		vars:    opts.Vars,
 		openKey: openKey,
 		answers: make(chan string, 16),
 		colors:  Colors{Fg: "#1b1b1b", Bg: "#ffffff"}, // till the client says

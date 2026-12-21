@@ -37,7 +37,7 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "closed" | "error"
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "status" | "closed" | "error"
 	ID      *int   `json:"id,omitempty"`
 	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found, file: the request answered
 	Version int    `json:"version,omitempty"` // hello
@@ -68,6 +68,7 @@ type Update struct {
 	Pgid           *int               `json:"pgid,omitempty"`
 	Name           string             `json:"name,omitempty"`
 	Entries        []string           `json:"entries,omitempty"`
+	Status         []Shown            `json:"status,omitempty"` // status: all there are (none, if left out)
 	Word           string             `json:"word,omitempty"`
 	Items          []shell.Completion `json:"items,omitempty"`
 	State          string             `json:"state,omitempty"`

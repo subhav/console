@@ -32,6 +32,8 @@
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
 #   dir NUL <pwd> NUL
+#   vars NUL <value> NUL ...   after ready, done and dir: the variables
+#       RAGGEDY_VARS names, in its order, "" if unset
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # Bash runs PROMPT_COMMAND every time it returns to the top level, whether the
@@ -46,7 +48,8 @@
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
 
 __rc_nonce=$RAGGEDY_NONCE
-unset RAGGEDY_NONCE
+read -ra __rc_vars <<<"$RAGGEDY_VARS"
+unset RAGGEDY_NONCE RAGGEDY_VARS
 
 # Move our descriptors out of the way of user commands, and open the terminal
 # that commands use for stdin and stdout.
@@ -54,6 +57,12 @@ exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- 5<&- {__rc_tty}<>/dev/tty
 
 __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"
+}
+
+__rc_send_vars() {
+	local __rc_name __rc_values=()
+	for __rc_name in "${__rc_vars[@]}"; do __rc_values+=("${!__rc_name-}"); done
+	__rc_send vars "${__rc_values[@]}"
 }
 
 __rc_mark() {
@@ -95,6 +104,7 @@ __rc_finish() {
 	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
+	__rc_send_vars
 	unset __rc_id __rc_cmd
 	[[ -n $HISTFILE ]] && history -a
 	return 0
@@ -142,6 +152,7 @@ __rc_dir() {
 	done
 	__rc_pwd=$PWD
 	__rc_send dir "$PWD"
+	__rc_send_vars
 	return "$__rc_status"
 }
 
@@ -292,3 +303,4 @@ PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
 
 __rc_send ready "$PWD"
+__rc_send_vars

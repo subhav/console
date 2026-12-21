@@ -2,7 +2,8 @@
  * <rag-status>: the status bar. On the left, where commands run (the
  * folder, and the machine if it's another); in its place, briefly, a note
  * like "Copied", or what's wrong (disconnected, the shell didn't start). On
- * the right, the modes that change what keys do, and the shell.
+ * the right, the modes that change what keys do, the shell's state worth
+ * showing (its venv, say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
 
@@ -52,10 +53,14 @@ export class StatusElement extends LitElement {
             : problem
               ? html`<span class="problem" title=${problem}>${problem}</span>`
               : s.shellName ? html`<span title=${s.dir}>${s.where()}</span>` : "…";
-        const modes = this.modes();
+        const right = [
+            ...this.modes().map((m) => html`${m}`),
+            ...s.status.map((st) => html`<span title=${st.name}>${st.text}</span>`),
+        ];
+        if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         return html`
             <span role="status">${left}</span>
-            <span>${modes.join(" · ")}${modes.length && s.shellName ? " · " : nothing}<span class="shell">${s.shellName}</span></span>`;
+            <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }
 }
 

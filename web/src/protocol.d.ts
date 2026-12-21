@@ -193,6 +193,11 @@ export type Update =
    */
   | {type: "browse"; id: number; url: string}
   /**
+   * What's worth showing of the shell's state (its venv, say), after it
+   * starts and when it changes: all there is, none if left out.
+   */
+  | {type: "status"; status?: {name: string; text: string}[]}
+  /**
    * The lines asked for; or, if the server no longer keeps them, a message
    * saying so. It keeps recent lines, to a limit.
    */
