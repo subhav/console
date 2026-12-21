@@ -11,21 +11,27 @@ import (
 // environment a command activated, say. It's data, so the list could also
 // come from a file.
 type Status struct {
-	Name string `json:"name"`          // what it is, shown on hover
-	Env  string `json:"env,omitempty"` // the variable that says, in the shell
-	// Or what the shell's directory says: "branch", the git branch it's
-	// on (see findRepo).
-	Dir string `json:"dir,omitempty"`
-	// How the variable's value is shown: "" as it is; "base", its last
-	// path element that isn't hidden (a project's .venv shows the
-	// project); "name", the status's name, while the variable is set.
+	Name string `json:"name"` // what it is, shown on hover
+	// Where it comes from, one of:
+	Env     string `json:"env,omitempty"`     // a variable, as the shell has it
+	Builtin string `json:"builtin,omitempty"` // a built-in: "git-branch" (see findRepo)
+	// A command, run by sh in the shell's folder in the background, after
+	// each command and with the shell's PATH: the first line it writes.
+	Run  string `json:"run,omitempty"`
+	When string `json:"when,omitempty"` // with Run: a file or folder there, or further up, without which it isn't run
+	// How the value is shown: "" as it is; "base", its last path element
+	// that isn't hidden (a project's .venv shows the project); "name", the
+	// status's name, while there is a value.
 	Show string   `json:"show,omitempty"`
 	Hide []string `json:"hide,omitempty"` // values not worth showing
 }
 
 // Statuses are the ones shown.
 var Statuses = []Status{
-	{Name: "git", Dir: "branch"},
+	{Name: "git", Builtin: "git-branch"},
+	// Not snapshotting the working copy, as other jj commands do: that's
+	// slow, and writes.
+	{Name: "jj", When: ".jj", Run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
 	{Name: "venv", Env: "VIRTUAL_ENV", Show: "base"},
 	// conda may start every shell in base.
 	{Name: "conda", Env: "CONDA_DEFAULT_ENV", Hide: []string{"base"}},
@@ -39,9 +45,10 @@ type Shown struct {
 	Text string `json:"text"`
 }
 
-// statusVars are the variables the shell reports, for Statuses.
+// statusVars are the variables the shell reports: for Statuses, and PATH,
+// for the commands they run.
 func statusVars() []string {
-	var vars []string
+	vars := []string{"PATH"}
 	for _, st := range Statuses {
 		if st.Env != "" {
 			vars = append(vars, st.Env)
@@ -50,14 +57,20 @@ func statusVars() []string {
 	return vars
 }
 
-// shown says the statuses for the shell's variables and the repo it's in,
-// in Statuses' order, leaving out those with nothing to say.
-func shown(vars map[string]string, r repo) []Shown {
+// shown says the statuses for the shell's variables, the repo it's in and
+// what their commands said, in Statuses' order, leaving out those with
+// nothing to say.
+func shown(vars map[string]string, r repo, ran map[string]string) []Shown {
 	out := []Shown{}
 	for _, st := range Statuses {
-		v := vars[st.Env]
-		if st.Dir == "branch" {
+		var v string
+		switch {
+		case st.Env != "":
+			v = vars[st.Env]
+		case st.Builtin == "git-branch":
 			v = r.branch
+		case st.Run != "":
+			v = ran[st.Name]
 		}
 		if v == "" || slices.Contains(st.Hide, v) {
 			continue

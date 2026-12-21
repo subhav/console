@@ -44,6 +44,8 @@ type Session struct {
 	// it's in; and what was last sent of it.
 	vars       map[string]string
 	repo       repo
+	ran        map[string]string // by statuses' commands (run.go)
+	cancelRuns func()            // stops those running
 	statusSent *Update
 }
 
@@ -94,6 +96,7 @@ func (s *Session) event(e shell.Event) {
 		// goes first.
 		if e.Dir != "" {
 			s.repo = findRepo(e.Dir)
+			s.runStatuses(e.Dir)
 			if e.Kind != shell.Ready {
 				s.status()
 			}
@@ -138,7 +141,7 @@ func (s *Session) event(e shell.Event) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := Update{Type: "status", Status: shown(s.vars, s.repo), Root: s.repo.root}
+	u := Update{Type: "status", Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}
