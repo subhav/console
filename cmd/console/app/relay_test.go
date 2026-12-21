@@ -14,7 +14,7 @@ func TestStart(t *testing.T) {
 		return func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }
 	}
 	r := &Relay{Command: sh(`echo Welcome to the host; echo '{"type":"hello","version":3}'; cat`)}
-	s, err := r.start("")
+	s, err := r.start()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestStart(t *testing.T) {
 		`echo '{"type":"error","message":"bash is stuck"}'; cat`: "",
 	} {
 		r := &Relay{Command: sh(script), Advice: "Update it."}
-		s, err := r.start("")
+		s, err := r.start()
 		if want == "" {
 			if err != nil {
 				t.Errorf("%s: %v", script, err)

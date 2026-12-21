@@ -64,6 +64,7 @@ session.on("note", (text) => {
     console.warn("server:", text);
     status.note(text);
 });
+view.addEventListener("newwindow", () => win.open(session.dir));
 view.addEventListener("note", (e) => status.note(/** @type {CustomEvent<string>} */ (e).detail));
 
 // The title: where commands run, and who has the terminal.

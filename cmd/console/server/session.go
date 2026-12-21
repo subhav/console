@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -49,7 +50,7 @@ func runSession(id string, c Config) {
 		fail("the session can't listen", err)
 	}
 	helper := helperCommand()
-	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: helper, Browser: helper})
+	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper})
 	if err != nil {
 		os.Remove(path)
 		fail("could not start "+c.Shell, err)
@@ -79,6 +80,22 @@ type sessionServer struct {
 	attached *client // nil while none is
 	since    time.Time
 	timer    *time.Timer
+}
+
+// existing is dir, or if it's gone, as a new window's may be (the one it
+// came from was in it), the nearest folder above it that isn't.
+func existing(dir string) string {
+	for dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			break
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			break
+		}
+		dir = up
+	}
+	return dir
 }
 
 // A client is a connection attached to the session.

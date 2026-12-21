@@ -4,7 +4,7 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {serverURL} from "./connection.js";
+import {pageURL, serverURL} from "./connection.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
 
@@ -12,6 +12,8 @@ import {bindings} from "./keymap.js";
  * @typedef {object} ConsoleWindow
  * @property {(title: string) => void} setTitle
  * @property {() => void} close as the shell exits
+ * @property {(dir: string) => void} open another window (or tab), with a
+ *     shell of its own, starting in dir
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
  * @property {boolean} tabs whether a page it opens opens as a tab beside
@@ -40,6 +42,11 @@ export function consoleWindow() {
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
+        // The app opens its windows. A tab opens another beside it.
+        open(dir) {
+            if (app) fetch(serverURL("/new"), {method: "POST", body: dir});
+            else window.open(pageURL(dir), "_blank", "noopener");
+        },
         // The app opens it in the default browser: a page can open one only
         // as the user clicks. A tab tries, and the link is there to click.
         openURL(url) {
@@ -82,6 +89,7 @@ function ownWindow(host) {
             host.postMessage(`title:${title}`);
         },
         close: () => host.postMessage("close"),
+        open: (dir) => host.postMessage(`new:${dir}`),
         tabs: false,
         openURL: (url) => host.postMessage(`open:${url}`),
     };

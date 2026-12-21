@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -72,7 +73,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.start("")
+		a.s, a.err = r.startNew()
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -80,7 +81,8 @@ func (r *Relay) Start() {
 }
 
 // ServeHTTP relays a session to a page's WebSocket, both ways, for as long
-// as both last.
+// as both last: the session it names (?session=), or a new one, in a
+// directory it names (?dir=) or else as Args say.
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: r.Origins})
 	if err != nil {
@@ -96,9 +98,12 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var s *session
-	if id := req.URL.Query().Get("session"); id != "" {
-		s, err = r.start(id)
-	} else {
+	switch q := req.URL.Query(); {
+	case q.Get("session") != "":
+		s, err = r.start("-attach", q.Get("session"))
+	case q.Get("dir") != "":
+		s, err = r.startNew("-dir=" + q.Get("dir")) // the last -dir counts
+	default:
 		s, err = r.take()
 	}
 	if err != nil {
@@ -156,7 +161,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.start("")
+		return r.startNew()
 	}
 	<-a.done
 	return a.s, a.err
@@ -227,18 +232,20 @@ func (r *Relay) Close() {
 	}
 }
 
-// start starts a session, or attaches to session id, and reads its first
-// message: or, if it ends before it says anything, what went wrong.
-func (r *Relay) start(id string) (*session, error) {
+// startNew starts a new session, with Args and these flags.
+func (r *Relay) startNew(flags ...string) (*session, error) {
+	return r.start(slices.Concat(r.Args, flags)...)
+}
+
+// start runs a server with flags, which starts a session or attaches to
+// one, and reads its first message: or, if it ends before it says anything,
+// what went wrong.
+func (r *Relay) start(flags ...string) (*session, error) {
 	command, advice, err := r.command()
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"server"}, r.Args...)
-	if id != "" {
-		args = []string{"server", "-attach", id}
-	}
-	cmd := command(args...)
+	cmd := command(append([]string{"server"}, flags...)...)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.

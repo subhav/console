@@ -52,11 +52,17 @@ How a window reaches its shell
 | `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server` |
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
 
+Ctrl-N opens another window of the same app: a new shell on the same
+machine, in the folder the first is in (`/ws?dir=`), or the nearest above it
+if it's gone. The page asks the app (`POST /new`, or `new:` by message from
+a WebView2), which already knows how to run the console on the host, so
+doesn't ask it again. In a browser's tab the browser keeps the key.
+
 `web` takes `-ssh` too. Every page connects to the app's port, and each
 connection is a server of its own. A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
-reload or a lost connection; it exits once none is open. The WebView2
-window keeps its place as it closes, and the app exits with it. With no
+reload or a lost connection; it exits once none is open. A WebView2
+window keeps its place as it closes, and the app exits with the last. With no
 display, as over ssh, `console` serves instead.
 
 Sessions
@@ -130,8 +136,8 @@ Later, maybe
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.
-- One app for many windows: a second `console` asks the running one to
-  open another window. Over ssh, connections to a host could share one
+- One app for every window: a second `console` asks the running one to
+  open another, as Ctrl-N does. Over ssh, connections to a host could share one
   (`ControlMaster`).
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.

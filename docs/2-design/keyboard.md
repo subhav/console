@@ -68,6 +68,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
+| New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
 | Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish) | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
 | Previous match | `Ctrl-Shift-G`, `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
@@ -105,6 +106,7 @@ Keys
 | Copy the selected text | `Ctrl-Shift-C` | `Cmd-C` |
 | Paste, as if typed | `Ctrl-Shift-V` | `Cmd-V` |
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
+| New window | `Ctrl-Shift-N` | `Cmd-N` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |
@@ -154,7 +156,7 @@ Keys
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
-| Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-N`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-N`, `Cmd-Q` |
+| Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
 <!-- /keymap -->

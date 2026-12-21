@@ -2,7 +2,9 @@
 // window, relays a session to it, and lives only as long as a window is open.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startApp, open, sessions, skip} from "./harness.js";
+import {readFileSync, rmSync, existsSync} from "node:fs";
+import {join} from "node:path";
+import {startApp, startServer, open, sessions, skip} from "./harness.js";
 
 test("app mode", {skip}, async (t) => {
     const {args, url, proc, env} = await startApp();
@@ -55,5 +57,57 @@ test("app mode", {skip}, async (t) => {
         const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 6000))]);
         assert.equal(code, 0);
         assert.match(sessions(env)[0], /detached/);
+    });
+});
+
+test("a new window starts a shell in the same folder", {skip}, async (t) => {
+    await t.test("the app opens another window", async () => {
+        const {url, bin} = await startApp();
+        const asked = join(bin, "asked");
+        /** The page of the window the app has asked the browser for. */
+        const window = async () => {
+            for (let i = 0; i < 100 && !(existsSync(asked) && readFileSync(asked, "utf8").endsWith("\n")); i++) await new Promise((r) => setTimeout(r, 20));
+            const page = readFileSync(asked, "utf8").trim().replace(/^--app=/, "");
+            rmSync(asked);
+            return page;
+        };
+        await window();
+        const c = await open(url);
+        await c.run("mkdir 'a & b' && cd 'a & b'");
+        await c.press("Control+n");
+        const second = await open(await window());
+        await second.run("basename \"$PWD\"");
+        assert.equal(await second.lastOutput(), "a & b");
+        assert.notEqual(await second.eval((el) => el.session.id), await c.eval((el) => el.session.id));
+
+        // A program reading keys gets Ctrl-N, not Ctrl-Shift-N.
+        await c.run("read -rsn1 k; printf %q \"$k\"", {wait: false});
+        await c.page.waitForSelector(".raw-input");
+        await c.press("Control+Shift+N");
+        await window();
+        await c.press("Control+n");
+        await c.idle();
+        assert.equal(await c.lastOutput(), "$'\\016'");
+        assert.ok(!existsSync(asked));
+
+        // One whose folder is gone opens in the nearest that isn't.
+        await c.run("rmdir \"$PWD\"");
+        await c.press("Control+n");
+        const third = await open(await window());
+        await third.run("basename \"$PWD\"");
+        assert.equal(await third.lastOutput(), "project");
+        assert.deepEqual([...c.errors, ...second.errors, ...third.errors], []);
+    });
+
+    await t.test("a tab opens another beside it", async () => {
+        const {url} = await startServer();
+        const c = await open(url);
+        await c.run("mkdir sub && cd sub");
+        const opened = c.page.context().waitForEvent("page");
+        await c.press("Control+n");
+        const page = await opened;
+        await page.waitForSelector(".current .cm-content");
+        assert.match(await page.locator("rag-status").innerText(), /project\/sub/);
+        assert.equal(new URL(page.url()).hash, "", "the token left the address");
     });
 });

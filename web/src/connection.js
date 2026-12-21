@@ -12,15 +12,15 @@
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * And #to= names where the app runs sessions, if not on its own machine: a
- * host, or WSL.
- * @returns {{token: string, server: URL, to: string}}
+ * host, or WSL; and #dir= the directory to start this window's in.
+ * @returns {{token: string, server: URL, to: string, dir: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         sessionStorage.setItem("token", token);
-        for (const name of ["server", "to"]) {
+        for (const name of ["server", "to", "dir"]) {
             const value = params.get(name);
             if (value) sessionStorage.setItem(name, value);
             else sessionStorage.removeItem(name);
@@ -32,12 +32,24 @@ function launch() {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
         to: sessionStorage.getItem("to") ?? "",
+        dir: sessionStorage.getItem("dir") ?? "",
     };
 }
 
 /** Where the app runs sessions, if not on its own machine: a host, or WSL. */
 export function sessionsAt() {
     return launch().to;
+}
+
+/**
+ * This page's URL, for another window like it, whose shell starts in dir.
+ * @param {string} dir
+ */
+export function pageURL(dir) {
+    const {token, server, to} = launch();
+    const url = new URL(location.href);
+    url.hash = String(new URLSearchParams({token, server: server.host, to, dir}));
+    return url.href;
 }
 
 /**
@@ -117,7 +129,9 @@ export class Connection extends EventTarget {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
         const url = serverURL("/ws");
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        const {dir} = launch();
         if (this.session) url.searchParams.set("session", this.session);
+        else if (dir) url.searchParams.set("dir", dir);
 
         const ws = new WebSocket(url);
         this.#ws = ws;

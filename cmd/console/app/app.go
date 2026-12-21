@@ -110,6 +110,12 @@ func Run(c Config) int {
 		launch.Set("to", to) // what the page says it's connecting to
 	}
 	link := fmt.Sprintf("http://%s/#%s", ln.Addr(), launch.Encode())
+	// Another browser's window, its shell starting in the directory named.
+	mux.Handle("POST /new", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dir, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+		openWindow(link + "&app&" + url.Values{"dir": {string(dir)}}.Encode())
+		w.WriteHeader(http.StatusNoContent)
+	})))
 
 	if c.Serve || !hasDisplay() {
 		log.Printf("Open %s", link)

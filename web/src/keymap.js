@@ -34,6 +34,7 @@ export const CONTEXTS = {
 /** @type {Record<Context, Entry[]>} */
 export const KEYMAP = {
     everywhere: [
+        {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these)"},
         {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish)"},
         {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
         {keys: ["Ctrl-Shift-g", "Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
@@ -79,6 +80,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], does: "Copy the selected text"},
         {keys: ["Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste, as if typed"},
         {keys: ["Ctrl-Shift-f"], mac: ["Mod-f"], does: "Find"},
+        {keys: ["Ctrl-Shift-n"], mac: ["Mod-n"], does: "New window"},
         {keys: ["Ctrl-Shift-ArrowUp", "Ctrl-Shift-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
         {keys: ["Ctrl-\\"], does: "Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off"},
         {keys: ["Ctrl-c", "Ctrl-v", "Ctrl-l", "Ctrl-ArrowUp", "F3"], does: "Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal"},
@@ -116,7 +118,7 @@ export const KEYMAP = {
         {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
         {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
         {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},
-        {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-n", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-n", "Mod-q"], does: "Window and tab keys, which a page can't turn off"},
+        {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-q"], does: "Window and tab keys, which a page can't turn off"},
         {keys: ["Alt-F4", "Alt-Space"], mac: [], does: "Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them)"},
     ],
 };

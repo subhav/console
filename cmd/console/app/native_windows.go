@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,27 +21,27 @@ import (
 // server, and no port.
 const pageOrigin = "http://" + nativeOrigin
 
-// nativeWindow shows the console in a window of the app's own, a
+// nativeWindow shows the console in windows of the app's own, each a
 // WebView2: one with no browser around it, so its keys are all the
 // console's. Its page is the client (client: the one built into this
 // program), which connects to the app at server (host:port) with what
-// launch says (its token). It returns once the window has closed. It keeps the window's place
-// itself, not through the page as a browser's window does. False: there's
-// no WebView2 here, so no window was opened.
+// launch says (its token). It opens one window, and others as their
+// pages ask, and returns once all have closed. It keeps a window's place as
+// it closes, for the next first one. False: there's no WebView2 here, so
+// no window was opened.
 func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string) bool {
 	if !hasWebView2() {
 		log.Print("no WebView2 runtime: opening a browser window")
 		return false
 	}
 	launch.Set("server", server)
-	page := "/#" + launch.Encode()
 
 	// Windows' windows belong to the thread that made them.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	var app *application.App
-	var window *application.WebviewWindow
+	var newWindow func(dir string, at Bounds, placed bool)
 	app = application.New(application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
@@ -57,7 +58,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 		},
 		// What the page asks of its window (web/src/main.js), as a
 		// browser's page does with window.close() and document.title.
-		RawMessageHandler: func(_ application.Window, msg string, from *application.OriginInfo) {
+		RawMessageHandler: func(window application.Window, msg string, from *application.OriginInfo) {
 			if from == nil || (from.TopOrigin != pageOrigin && !strings.HasPrefix(from.TopOrigin, pageOrigin+"/")) {
 				return
 			}
@@ -67,6 +68,11 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.Close()
 			case msg == "fullscreen":
 				window.ToggleFullscreen()
+			case strings.HasPrefix(msg, "new:"):
+				// Beside the one that asks, a little down and to the right.
+				at, placed := boundsOf(window)
+				at.X, at.Y = at.X+30, at.Y+30
+				newWindow(strings.TrimPrefix(msg, "new:"), at, placed)
 			case strings.HasPrefix(msg, "title:"):
 				window.SetTitle(strings.TrimPrefix(msg, "title:"))
 			case strings.HasPrefix(msg, "open:"):
@@ -77,49 +83,67 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			}
 		},
 	})
-	// Zoom (Ctrl-+, Ctrl--, Ctrl-0, Ctrl-wheel), which Wails has off, as
-	// in a browser: for the window, kept with its place.
-	opts := application.WebviewWindowOptions{Title: "Console", URL: page, Width: 900, Height: 600, ZoomControlEnabled: true}
+	// newWindow opens a window at a place, if it's placed there, whose
+	// shell starts in dir, if it's not "".
+	newWindow = func(dir string, at Bounds, placed bool) {
+		page := maps.Clone(launch)
+		if dir != "" {
+			page.Set("dir", dir)
+		}
+		// Zoom (Ctrl-+, Ctrl--, Ctrl-0, Ctrl-wheel), which Wails has off, as
+		// in a browser: for the window, kept with its place.
+		opts := application.WebviewWindowOptions{Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, ZoomControlEnabled: true}
+		if at.Zoom > 0 {
+			opts.Zoom = at.Zoom
+		}
+		if placed {
+			opts.InitialPosition = application.WindowXY
+			opts.X, opts.Y, opts.Width, opts.Height = at.X, at.Y, at.Width, at.Height
+			if at.Maximized {
+				opts.StartState = application.WindowStateMaximised
+			}
+		}
+		window := app.Window.NewWithOptions(opts)
+		// A hook, which runs before the window goes, not a listener, which may
+		// run after: listeners run concurrently with Wails' own, which
+		// destroys the window.
+		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+			log.Print("the window is closing")
+			b, ok := boundsOf(window)
+			if !ok {
+				// Its place as it was, to go back to.
+				zoom := b.Zoom
+				b = at
+				b.Zoom = zoom
+				if window.IsMaximised() {
+					b.Maximized = placed
+				}
+			}
+			if err := saveWindow(windowFile, b); err != nil {
+				log.Println("keeping the window's place:", err)
+			}
+		})
+	}
 	last, placed := loadWindow(windowFile)
-	if last.Zoom > 0 {
-		opts.Zoom = last.Zoom
-	}
-	if placed {
-		opts.InitialPosition = application.WindowXY
-		opts.X, opts.Y, opts.Width, opts.Height = last.X, last.Y, last.Width, last.Height
-		if last.Maximized {
-			opts.StartState = application.WindowStateMaximised
-		}
-	}
-	window = app.Window.NewWithOptions(opts)
-	// A hook, which runs before the window goes, not a listener, which may
-	// run after: listeners run concurrently with Wails' own, which
-	// destroys the window.
-	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
-		log.Print("the window is closing")
-		b := last
-		b.Zoom = window.GetZoom()
-		switch {
-		case window.IsMinimised() || window.IsFullscreen():
-			// Its place as it was.
-		case window.IsMaximised():
-			// Its place as it was before, to go back to.
-			b.Maximized = placed
-		default:
-			b.X, b.Y = window.Position()
-			b.Width, b.Height = window.Size()
-			b.Maximized = false
-		}
-		if err := saveWindow(windowFile, b); err != nil {
-			log.Println("keeping the window's place:", err)
-		}
-	})
+	newWindow("", last, placed)
 
 	if err := app.Run(); err != nil {
 		log.Println("window:", err)
 	}
-	log.Print("the window has gone")
+	log.Print("the last window has gone")
 	return true
+}
+
+// boundsOf is where a window is, and its zoom. False: it's maximized,
+// minimized or full screen, so only its zoom is known, not its place.
+func boundsOf(window application.Window) (Bounds, bool) {
+	b := Bounds{Zoom: window.GetZoom()}
+	if window.IsMinimised() || window.IsMaximised() || window.IsFullscreen() {
+		return b, false
+	}
+	b.X, b.Y = window.Position()
+	b.Width, b.Height = window.Size()
+	return b, true
 }
 
 // hasWebView2 reports whether the WebView2 runtime is installed, as
