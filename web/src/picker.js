@@ -1,25 +1,23 @@
 /**
- * <rag-picker>: a list to choose from, over the status bar, with a box that
- * narrows it. It's the browser's own controls, a popover with a text box
- * and a list box, so it looks and works as they do: css only places it.
+ * <rag-picker>: a palette: a list to choose from, over the top of the
+ * window, with a box that narrows it. As in VS Code or Windows Terminal, the
+ * focus stays in the box, and the arrow keys move through the list; to a
+ * screen reader it's a combobox, open.
  *
  * @typedef {object} Choice
  * @property {string} text
+ * @property {string} [detail] more about it, beside it
  * @property {string} [group] the heading it's under, with those beside it
  * @property {() => void} [run] what choosing it does; without one, it only
  *     says something, such as that more are on the way
  */
 import {LitElement, html, nothing} from "lit";
 
-/** The most rows it shows, before it scrolls. */
-const ROWS = 14;
-
 export class PickerElement extends LitElement {
     /**
      * @param {string} label what's chosen, and typed
-     * @param {(typed: string) => Choice[]} choices all there are; typed is
-     *     what's in the box, for a choice made of it, which is kept
-     *     whatever it says
+     * @param {(typed: string) => Choice[]} choices all there are, those of a
+     *     group together; typed is what's in the box, for a choice made of it
      */
     constructor(label, choices) {
         super();
@@ -28,11 +26,9 @@ export class PickerElement extends LitElement {
         this.typed = "";
         /** @type {Choice[]} those in the list, in order */
         this.shown = [];
-        /** What was selected, for typed as it was: see updated. */
-        this.was = /** @type {string | undefined} */ (undefined);
-        this.wasTyped = "";
-        this.popover = "auto";
-        this.addEventListener("keydown", this.key);
+        /** Which of them is selected, or -1. */
+        this.at = -1;
+        this.popover = "auto"; // on top, until Esc, or a click elsewhere
     }
 
     // Render into light DOM so app.css applies directly.
@@ -44,84 +40,88 @@ export class PickerElement extends LitElement {
         return /** @type {HTMLInputElement} */ (this.querySelector("input"));
     }
 
-    get list() {
-        return /** @type {HTMLSelectElement} */ (this.querySelector("select"));
-    }
-
     get open() {
         return this.matches(":popover-open");
     }
 
     async show() {
         this.typed = "";
+        this.at = -1;
         this.requestUpdate();
         await this.updateComplete;
         this.input.value = "";
-        this.list.selectedIndex = this.first();
         this.showPopover();
         this.input.focus();
     }
 
-    /** Those that match what's typed: each word of it, anywhere. */
-    matching() {
-        const words = this.typed.toLowerCase().split(/\s+/);
-        return this.choices(this.typed).filter((c) => words.every((w) => c.text.toLowerCase().includes(w)));
-    }
-
-    /** The first that can be chosen, or -1. */
-    first() {
-        return [...this.list.options].findIndex((o) => !o.disabled);
-    }
-
     /** @param {KeyboardEvent} e */
-    key = (e) => {
+    key(e) {
         if (e.isComposing) return;
-        if (e.key === "Enter") {
-            e.preventDefault();
-            this.choose();
-        } else if (e.target === this.input && ["ArrowUp", "ArrowDown"].includes(e.key)) {
-            e.preventDefault();
-            const {options, selectedIndex} = this.list;
-            const step = e.key === "ArrowUp" ? -1 : 1;
-            let i = selectedIndex + step;
-            while (options[i]?.disabled) i += step;
-            if (options[i]) this.list.selectedIndex = i;
-        }
-    };
-
-    choose() {
-        const run = this.shown[this.list.selectedIndex]?.run;
-        if (!run) return;
-        this.hidePopover();
-        run();
+        if (e.key === "Enter") this.choose(this.shown[this.at]);
+        else if (e.key === "ArrowDown") this.move(1);
+        else if (e.key === "ArrowUp") this.move(-1);
+        else return;
+        e.preventDefault();
     }
 
-    /** What's selected stays so as the list changes, or else the first is. */
+    /**
+     * Selects the next that can be chosen, or the one before; past the end,
+     * from the other.
+     * @param {number} step
+     */
+    move(step) {
+        const n = this.shown.length;
+        for (let k = 1; k <= n; k++) {
+            const i = (this.at + step * k + n * n) % n;
+            if (!this.shown[i].run) continue;
+            this.at = i;
+            this.requestUpdate();
+            return;
+        }
+    }
+
+    /** @param {Choice | undefined} choice */
+    choose(choice) {
+        if (!choice?.run) return;
+        this.hidePopover();
+        choice.run();
+    }
+
+    /** Lists those that match what's typed: each word of it, anywhere. */
+    willUpdate() {
+        const was = this.shown[this.at];
+        const words = this.typed.toLowerCase().split(/\s+/);
+        this.shown = this.choices(this.typed).filter((c) => {
+            const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
+            return words.every((w) => text.includes(w));
+        });
+        // The one selected stays so as others come; else the first is.
+        const same = this.shown.findIndex((c) => c.run && was && c.text === was.text && c.detail === was.detail);
+        this.at = same < 0 ? this.shown.findIndex((c) => c.run) : same;
+    }
+
     updated() {
-        const same = this.shown.findIndex((c) => c.run && c.text === this.was);
-        this.list.selectedIndex = same < 0 ? this.first() : same;
+        this.querySelector("[aria-selected=true]")?.scrollIntoView({block: "nearest"});
     }
 
     render() {
-        this.was = this.typed === this.wasTyped ? this.list?.selectedOptions[0]?.text : undefined;
-        this.wasTyped = this.typed;
-        this.shown = this.matching();
-        /** @type {Map<string, Choice[]>} */
-        const groups = new Map();
-        for (const c of this.shown) groups.set(c.group ?? "", [...(groups.get(c.group ?? "") ?? []), c]);
-        const options = (/** @type {Choice[]} */ list) => list.map((c) => html`<option ?disabled=${!c.run}>${c.text}</option>`);
-        const rows = this.shown.length + [...groups.keys()].filter(Boolean).length;
         return html`
-            <input type="text" aria-label=${this.label} placeholder=${this.label} autocomplete="off" spellcheck="false"
+            <input type="text" role="combobox" aria-expanded="true" aria-controls="choices"
+                aria-activedescendant=${this.at < 0 ? nothing : `choice-${this.at}`}
+                aria-label=${this.label} placeholder=${this.label} autocomplete="off" spellcheck="false"
+                @keydown=${this.key}
                 @input=${() => {
                     this.typed = this.input.value.trim();
+                    this.at = -1;
                     this.requestUpdate();
                 }}>
-            <select aria-label=${this.label} size=${Math.max(2, Math.min(ROWS, rows))}
-                @click=${(/** @type {MouseEvent} */ e) => e.target instanceof HTMLOptionElement && this.choose()}>
-                ${[...groups].map(([name, list]) => (name ? html`<optgroup label=${name}>${options(list)}</optgroup>` : options(list)))}
-                ${this.shown.length ? nothing : html`<option disabled>Nothing matches</option>`}
-            </select>`;
+            <div id="choices" role="listbox" aria-label=${this.label} @mousedown=${(/** @type {Event} */ e) => e.preventDefault()}>
+                ${this.shown.map((c, i) => html`
+                    ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
+                    <div class="choice" role="option" id=${`choice-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+                        @click=${() => this.choose(c)}><span class="text">${c.text}</span><span class="detail">${c.detail}</span></div>`)}
+                ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">Nothing matches</div>`}
+            </div>`;
     }
 }
 

@@ -7,6 +7,7 @@
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {serverURL} from "./connection.js";
+import {MAC} from "./keys.js";
 
 export class Places {
     /**
@@ -64,10 +65,10 @@ export class Places {
         const here = session.host || "this computer";
         const group = `Sessions on ${here}`;
         /** @type {Choice[]} */
-        const list = [{text: "New window", run: () => on.open({dir: session.dir})}];
+        const list = [{text: "New window", detail: MAC ? "Cmd-N" : "Ctrl-N", run: () => on.open({dir: session.dir})}];
         for (const s of this.sessions ?? []) {
-            const what = `${session.short(s.dir ?? "")} - ${s.command || s.shell}`;
-            list.push({group, text: s.attached ? `${what} (open in another window)` : what, run: () => on.attach(s.id)});
+            const detail = [s.command || s.shell, ...(s.attached ? ["open in another window"] : [])].join(" · ");
+            list.push({group, text: session.short(s.dir ?? ""), detail, run: () => on.attach(s.id)});
         }
         if (this.problem) list.push({group, text: this.problem.split("\n")[0]});
         else if (!this.sessions) list.push({group, text: "Looking for sessions..."});

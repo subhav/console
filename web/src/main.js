@@ -45,10 +45,9 @@ const picker = new PickerElement("Session or host", (typed) => places.choices(ty
 status.addEventListener("places", () => {
     places.listSessions();
     places.listHosts();
+    view.focusInput(); // where the focus goes back to, not to the button
     picker.show();
 });
-// Closed with nothing chosen, or a window opened: back to typing.
-picker.addEventListener("toggle", () => picker.open || view.focusInput());
 
 view.addEventListener("selected", () => status.requestUpdate());
 
