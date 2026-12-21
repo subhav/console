@@ -1,0 +1,251 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/internal/shell"
+)
+
+// How long a session waits, with no client attached, before it ends: for
+// its first; after a client went on purpose (its window closed, or
+// reloaded, to attach again); and after one was lost (as the computer
+// slept, or ssh dropped), to come back.
+const (
+	firstWait = time.Minute
+	byeWait   = time.Minute
+	lostWait  = 24 * time.Hour
+)
+
+// runSession runs session id, started by startSession: its shell, and a
+// socket that clients attach to, one at a time. It says "ready" on file 3
+// once they can, or why it can't. It exits once the shell does.
+func runSession(id string, c Config) {
+	if c.Shell == "" {
+		c.Shell = defaultShell()
+	}
+	ready := os.NewFile(3, "ready")
+	fail := func(msg string, err error) {
+		log.Printf("%s: %v", msg, err)
+		fmt.Fprintln(ready, msg)
+		os.Exit(1)
+	}
+	dir, err := socketDir()
+	if err != nil {
+		fail("no folder for the session's socket", err)
+	}
+	path := socketPath(dir, id)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		fail("the session can't listen", err)
+	}
+	helper := helperCommand()
+	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: helper, Browser: helper})
+	if err != nil {
+		os.Remove(path)
+		fail("could not start "+c.Shell, err)
+	}
+	d := newSessionServer(s, ln)
+	d.log = logPath(dir, id)
+	handleSignals(func() { d.end(0) })
+	fmt.Fprintln(ready, "ready")
+	ready.Close()
+	go d.accept()
+	<-s.Done()
+	d.end(0)
+}
+
+// A sessionServer serves a session's socket.
+type sessionServer struct {
+	s     *session.Session
+	ln    net.Listener
+	pid   int
+	first time.Duration
+	bye   time.Duration
+	lost  time.Duration
+	exit  func(code int) // os.Exit, but in tests
+	log   string         // the session's log, removed at its end
+
+	mu       sync.Mutex
+	attached *client // nil while none is
+	since    time.Time
+	timer    *time.Timer
+}
+
+// A client is a connection attached to the session.
+type client struct {
+	conn net.Conn
+	l    *lines
+	bye  bool // it said it's going on purpose
+}
+
+func (c *client) close() {
+	c.l.Close()
+	c.conn.Close()
+}
+
+func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
+	d := &sessionServer{s: s, ln: ln, pid: os.Getpid(), first: firstWait, bye: byeWait, lost: lostWait, exit: os.Exit, since: time.Now()}
+	d.wait(d.first)
+	return d
+}
+
+// wait ends the session after d, unless a client attaches. d.mu is held,
+// or the server is new.
+func (d *sessionServer) wait(after time.Duration) {
+	if d.timer != nil {
+		d.timer.Stop()
+	}
+	d.timer = time.AfterFunc(after, func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.attached == nil {
+			log.Printf("no client for %v: ending the session", after)
+			d.s.Close()
+		}
+	})
+}
+
+func (d *sessionServer) accept() {
+	for {
+		conn, err := d.ln.Accept()
+		if err != nil {
+			return
+		}
+		go d.serve(conn)
+	}
+}
+
+// Info is a session's, as console sessions lists it.
+type Info struct {
+	session.Info
+	PID      int   `json:"pid"`
+	Attached bool  `json:"attached"`
+	Since    int64 `json:"since,omitempty"` // when the last client went, in ms since the epoch
+}
+
+// serve serves a connection, whose first request says what it's for:
+// "attach", to be the client; "info", to be told what the session is
+// doing; or "kill", to end it.
+func (d *sessionServer) serve(conn net.Conn) {
+	l := newLines(conn, conn)
+	var req session.Request
+	if err := l.Read(&req); err != nil {
+		conn.Close()
+		return
+	}
+	switch req.Type {
+	case "attach":
+		d.attach(&client{conn: conn, l: l})
+	case "info":
+		d.mu.Lock()
+		i := Info{Info: d.s.Info(), PID: d.pid, Attached: d.attached != nil}
+		if d.attached == nil {
+			i.Since = d.since.UnixMilli()
+		}
+		d.mu.Unlock()
+		data, _ := json.Marshal(i)
+		conn.Write(append(data, '\n'))
+		conn.Close()
+	case "kill":
+		log.Print("killed")
+		conn.Close()
+		d.s.Close()
+	default:
+		conn.Close()
+	}
+}
+
+// attach makes c the client, in place of any other, and relays its
+// requests to the session until it goes.
+func (d *sessionServer) attach(c *client) {
+	d.mu.Lock()
+	if old := d.attached; old != nil {
+		old.l.Write(session.Update{Type: "gone", Message: "The session was opened in another window."})
+		old.close()
+	}
+	d.attached = c
+	d.timer.Stop()
+	d.s.Attach(c.l.Write)
+	d.mu.Unlock()
+	for {
+		var req session.Request
+		if err := c.l.Read(&req); err != nil {
+			var syntaxErr *json.SyntaxError
+			if errors.As(err, &syntaxErr) {
+				c.l.Write(session.Update{Type: "error", Message: "malformed request"})
+				continue
+			}
+			break
+		}
+		if req.Type == "bye" {
+			c.bye = true
+			continue
+		}
+		d.s.Handle(req)
+	}
+	d.mu.Lock()
+	if d.attached == c {
+		d.attached = nil
+		d.s.Detach()
+		d.since = time.Now()
+		if c.bye {
+			d.wait(d.bye)
+		} else {
+			log.Print("the client was lost")
+			d.wait(d.lost)
+		}
+	}
+	d.mu.Unlock()
+	c.close()
+}
+
+// end ends the session, closing its shell, its client and its socket, and
+// exits.
+func (d *sessionServer) end(code int) {
+	d.s.Close()
+	d.mu.Lock()
+	if c := d.attached; c != nil {
+		c.close()
+	}
+	d.mu.Unlock()
+	d.ln.Close() // and removes the socket
+	if d.log != "" {
+		os.Remove(d.log)
+	}
+	d.exit(code)
+}
+
+// handleSignals makes SIGINT, SIGTERM and SIGHUP call end, so the shell
+// doesn't outlive the session, and keeps SIGPIPE from killing it first. A
+// signal the process was started with ignored stays ignored by it. Handled,
+// not ignored, so that shells and their programs don't inherit it ignored:
+// ignored signals stay ignored across exec, and every program would ignore
+// ^C.
+func handleSignals(end func()) {
+	quit := make(chan os.Signal, 1)
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+		if signal.Ignored(sig) {
+			signal.Notify(make(chan os.Signal, 1), sig)
+		} else if sig != syscall.SIGQUIT {
+			signal.Notify(quit, sig)
+		}
+	}
+	// A write to a client gone is then an error (EPIPE), not death by
+	// SIGPIPE. Handled, not ignored, for the same reason as above.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+	go func() {
+		sig := <-quit
+		log.Printf("%v: ending the session", sig)
+		end()
+	}()
+}

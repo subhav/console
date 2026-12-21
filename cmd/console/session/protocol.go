@@ -16,6 +16,9 @@ import (
 const Version = 3
 
 // Request is a client → server message. Type selects which fields are used.
+// The server's own (see package server) are of the same form: "attach",
+// "info" and "kill" open a connection to a session's socket; "bye", from
+// the app, says the client is going on purpose.
 type Request struct {
 	Type    string `json:"type"`          // "run" | "input" | "interrupt" | "stop" | "resize" | "history" | "complete" | "suggest" | "pager" | "dir" | "eof" | "open" | "read" | "colors" | "lines" | "find"
 	ID      int    `json:"id,omitempty"`  // the command; complete, history: whose program answers, if any
@@ -37,17 +40,24 @@ type Request struct {
 
 // Update is a server → client message. Type selects which fields are used.
 type Update struct {
-	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "status" | "closed" | "error"
+	Type    string `json:"type"` // "hello" | "output" | "exit" | "mode" | "screen" | "job" | "history" | "completions" | "suggestion" | "pager" | "dir" | "keys" | "browse" | "cell" | "lines" | "live" | "dropped" | "range" | "found" | "file" | "status" | "command" | "closed" | "error"
 	ID      *int   `json:"id,omitempty"`
 	Req     *int   `json:"req,omitempty"`     // completions, suggestion, range, found, file: the request answered
 	Version int    `json:"version,omitempty"` // hello
-	Shell   string `json:"shell,omitempty"`
-	Dir     string `json:"dir,omitempty"`
-	Home    string `json:"home,omitempty"`    // hello: the user's home folder
-	Host    string `json:"host,omitempty"`    // hello: this machine's name, if the user is at another
-	Desktop bool   `json:"desktop,omitempty"` // hello: files open where the user sees them
-	Stream  string `json:"stream,omitempty"`  // "stdout" | "stderr" | "pager" | "stdin"
-	Data    string `json:"data,omitempty"`    // output: for the full screen; file: its text
+	Session string `json:"session,omitempty"` // hello: the session's, to attach to again
+	// hello: sent to a client that attached, with the session as it is
+	// after it, each command remembered sent as "command"
+	Attached bool   `json:"attached,omitempty"`
+	Command  string `json:"command,omitempty"` // command: what was run
+	Started  int64  `json:"started,omitempty"` // command: when, in ms since the epoch
+	Ended    int64  `json:"ended,omitempty"`   // command: when it ended, with code, if it has
+	Shell    string `json:"shell,omitempty"`
+	Dir      string `json:"dir,omitempty"`
+	Home     string `json:"home,omitempty"`    // hello: the user's home folder
+	Host     string `json:"host,omitempty"`    // hello: this machine's name, if the user is at another
+	Desktop  bool   `json:"desktop,omitempty"` // hello: files open where the user sees them
+	Stream   string `json:"stream,omitempty"`  // "stdout" | "stderr" | "pager" | "stdin"
+	Data     string `json:"data,omitempty"`    // output: for the full screen; file: its text
 	// cell, lines, live: of a command's output (see output.go)
 	Cell        *int         `json:"cell,omitempty"`
 	Page        bool         `json:"page,omitempty"`        // cell: it starts a page

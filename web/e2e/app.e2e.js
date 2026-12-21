@@ -2,10 +2,10 @@
 // window, relays a session to it, and lives only as long as a window is open.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startApp, open, skip} from "./harness.js";
+import {startApp, open, sessions, skip} from "./harness.js";
 
 test("app mode", {skip}, async (t) => {
-    const {args, url, proc} = await startApp();
+    const {args, url, proc, env} = await startApp();
     const exited = new Promise((resolve) => proc.on("exit", (code) => resolve(code)));
 
     await t.test("opens a Chromium browser in app mode", async () => {
@@ -13,7 +13,7 @@ test("app mode", {skip}, async (t) => {
         assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#token=\w+&app$/);
     });
 
-    await t.test("survives a reload, and exits once its window closes", async () => {
+    await t.test("keeps its session through a reload and a lost connection, and exits once its window closes", async () => {
         const c = await open(url);
         await c.run("echo hi");
         // Keep the page's WebSockets where the test can close them.
@@ -28,23 +28,32 @@ test("app mode", {skip}, async (t) => {
             };
         });
         await c.page.reload();
+        await c.page.waitForSelector(".cell.current .cm-content");
+        assert.deepEqual(await c.eval((el) => el.session.commandList.map((c) => c.input)), ["echo hi"], "the same shell");
+        await c.page.getByText("hi", {exact: true}).waitFor();
         await c.page.waitForTimeout(4000); // longer than the 3s a reload gets
         assert.equal(proc.exitCode, null, "still running");
-        await c.page.waitForSelector(".cell.current .cm-content");
 
         // A connection lost without a goodbye, as when the computer sleeps:
-        // the shell went with it, and the window says so, rather than
-        // starting another. The app waits for the window to go.
+        // the window attaches to the session again, its command still
+        // running.
         await c.run("sleep 100", {wait: false});
         await c.page.evaluate(() => window.sockets.at(-1).close());
-        await c.page.getByText("The connection was lost, and the shell with it.", {exact: true}).waitFor();
-        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/lost.png`});
-        await c.page.waitForTimeout(4000);
-        assert.equal(await c.eval((el) => el.session.connected), false, "no reconnecting");
-        assert.equal(await c.page.evaluate(() => window.sockets.length), 1, "no new connection");
-        assert.equal(proc.exitCode, null, "still running after a lost connection");
+        await c.page.waitForFunction(() => window.sockets.length === 2 && window.sockets[1].readyState === WebSocket.OPEN);
+        await c.page.waitForFunction(() => {
+            const s = document.querySelector("rag-console").session;
+            return s.connected && s.running?.input === "sleep 100";
+        });
+        await c.page.keyboard.press("Control+c");
+        await c.run("echo back");
+        await c.page.getByText("back", {exact: true}).waitFor();
+        assert.equal(sessions(env).length, 1);
+
+        // The window goes, and so does the app. The session, told so,
+        // doesn't wait long for it to come back.
         await c.page.close();
         const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 6000))]);
         assert.equal(code, 0);
+        assert.match(sessions(env)[0], /detached/);
     });
 });

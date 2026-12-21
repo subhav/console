@@ -303,6 +303,43 @@ test("a lost connection loses its shell, and ends the session", (t) => {
     return asked.then((r) => assert.deepEqual(r, {word: "", items: []}));
 });
 
+test("a lost connection waits to attach again, and then the session is as the server says", (t) => {
+    const {s, sent} = setup(t);
+    s.setConnected(true);
+    s.apply({type: "hello", shell: "bash", dir: "/home/me", session: "abc"});
+    const c = s.run("sleep 100");
+    s.setConnected(false);
+    assert.equal(s.away, true);
+    assert.equal(s.ended, false);
+    assert.equal(c.done, false, "still running, for all the client knows");
+    assert.equal(s.run("echo more"), null, "nothing runs while away");
+
+    s.setConnected(true);
+    s.apply({type: "hello", shell: "bash", dir: "/tmp", session: "abc", attached: true});
+    s.apply({type: "command", id: 1, command: "sleep 100", dir: "/home/me", started: 500, ended: 900, code: 0});
+    s.apply({type: "command", id: 2, command: "cat", dir: "/tmp", started: 950});
+    s.apply({type: "cell", id: 2, cell: 0, stream: "stdout"});
+    s.apply({type: "lines", id: 2, cell: 0, from: 0, content: [[{text: "meow"}]]});
+    assert.equal(s.away, false);
+    assert.deepEqual(s.commands.map((c) => [c.id, c.input, c.done, c.exitCode]), [[1, "sleep 100", true, 0], [2, "cat", false, undefined]]);
+    assert.equal(s.commands[0].endedAt - s.commands[0].startedAt, 400);
+    assert.equal(s.running?.output.text, "meow\n");
+    assert.equal(s.dir, "/tmp");
+    s.apply({type: "exit", id: 2, code: 0, dir: "/tmp"});
+    s.run("ls");
+    assert.equal(sent.at(-1).id, 3, "new commands follow those remembered");
+});
+
+test("a session gone ends", (t) => {
+    const {s} = setup(t);
+    s.setConnected(true);
+    s.apply({type: "hello", shell: "bash", dir: "/", session: "abc"});
+    s.apply({type: "gone", message: "The session was opened in another window."});
+    assert.equal(s.ended, true);
+    assert.equal(s.lostWhy, "The session was opened in another window.");
+    assert.equal(s.id, "");
+});
+
 test("an error before hello says why there's no shell, until there is", (t) => {
     const {s} = setup(t);
     s.apply({type: "error", message: "fish hasn't started after 10s"});

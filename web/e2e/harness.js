@@ -2,7 +2,7 @@
 // and working directory, and opens the console in headless Chromium.
 // Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
 import {spawn, execFileSync} from "node:child_process";
-import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync} from "node:fs";
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -37,15 +37,31 @@ function build() {
  * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
  *     replace the default listening address
  */
+/**
+ * The sessions running, as console sessions lists them, a line each.
+ * @param {Record<string, string>} env the server's
+ */
+export function sessions(env) {
+    return execFileSync(build(), ["sessions"], {env, encoding: "utf8"}).trim().split("\n").slice(1);
+}
+
 export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:0"]} = {}) {
     const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
     const dir = join(home, "project");
     mkdirSync(dir);
-    const proc = spawn(build(), [...args, "-web_dir", join(root, "web"), "-dir", dir], {
-        env: {...process.env, HOME: home, LANG: "C.UTF-8", ...env},
-        stdio: ["ignore", "ignore", "pipe"],
+    // Sessions' sockets, of these tests' own; and the sessions, which
+    // outlive the app, end after them.
+    const runtime = join(home, "run");
+    mkdirSync(runtime, {mode: 0o700});
+    env = {...process.env, HOME: home, LANG: "C.UTF-8", XDG_RUNTIME_DIR: runtime, ...env};
+    const proc = spawn(build(), [...args, "-web_dir", join(root, "web"), "-dir", dir], {env, stdio: ["ignore", "ignore", "pipe"]});
+    after(() => {
+        proc.kill();
+        const socks = join(runtime, "raggedy-console");
+        for (const name of existsSync(socks) ? readdirSync(socks) : []) {
+            if (name.endsWith(".sock")) execFileSync(build(), ["sessions", "-kill", name.slice(0, -5)], {env});
+        }
     });
-    after(() => proc.kill());
     const url = await new Promise((resolve, reject) => {
         let log = "";
         proc.stderr.on("data", (d) => {
@@ -55,7 +71,7 @@ export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:
         });
         proc.on("exit", (code) => reject(new Error(`server exited ${code}: ${log}`)));
     });
-    return {url, home, dir, proc};
+    return {url, home, dir, proc, env};
 }
 
 /**
@@ -70,10 +86,10 @@ export async function startApp() {
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${join(bin, "opened")}\n`, {mode: 0o755});
     const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
     const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0"};
-    const {proc} = await startServer({env, args: []});
+    const server = await startServer({env, args: []});
     for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
     const args = readFileSync(asked, "utf8").trim().split("\n");
-    return {args, url: args[0].replace(/^--app=/, ""), proc, bin};
+    return {args, url: args[0].replace(/^--app=/, ""), proc: server.proc, env: server.env, bin};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);

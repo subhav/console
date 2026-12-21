@@ -13,7 +13,7 @@ import {consoleWindow} from "./window.js";
 const win = consoleWindow();
 const conn = new Connection();
 /** @type {Session<import("./output.js").OutputView>} */
-const session = new Session((r) => conn.send(r), (id) => view.newOutput(id));
+const session = new Session((r) => conn.send(r), (id, dir) => view.newOutput(id, dir));
 const view = new ConsoleElement(session);
 view.tabs = win.tabs;
 // Modes that change what keys do.
@@ -26,12 +26,24 @@ view.addEventListener("selected", () => status.requestUpdate());
 conn.addEventListener("open", () => session.setConnected(true));
 conn.addEventListener("close", () => {
     session.setConnected(false);
-    // The shell exited, or went with the connection: the session has ended,
-    // and there's nothing to reconnect to. Before there's a shell, it keeps
-    // trying.
+    // The shell exited, or was lost: the session has ended, and there's
+    // nothing to reconnect to. Otherwise it keeps trying: before there's a
+    // shell, and to attach to it again.
     if (session.ended) conn.stop();
 });
-conn.addEventListener("update", (e) => session.apply(/** @type {CustomEvent<import("./protocol").Update>} */ (e).detail));
+conn.addEventListener("update", (e) => {
+    const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
+    if (u.type === "gone" && !session.shellName) {
+        // The session this window had, before a reload, has ended: it
+        // starts another.
+        conn.session = "";
+        return;
+    }
+    session.apply(u);
+    // The session to attach to again, if the connection's lost, or the
+    // window reloads.
+    if (u.type === "hello" || u.type === "gone" || u.type === "closed") conn.session = session.id;
+});
 
 // As a terminal's window does, it closes as its shell exits: on Ctrl-D, or
 // at an exit with status 0. Otherwise it stays to show why.

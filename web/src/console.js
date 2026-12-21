@@ -139,12 +139,13 @@ export class ConsoleElement extends LitElement {
     /**
      * The output of a new command, for the session.
      * @param {number} id 0 for the shell's own
+     * @param {string} dir where it ran
      */
-    newOutput(id) {
+    newOutput(id, dir) {
         return new OutputView({
             isShell: id === 0,
             range: (cell, from, to) => this.session.lines(id, cell, from, to),
-            dir: this.session.dir,
+            dir,
             onFold: () => this.requestUpdate(),
             onRender: () => {
                 this.scroller.follow();
@@ -630,8 +631,11 @@ export class ConsoleElement extends LitElement {
     renderPrompt() {
         const session = this.session;
         if (session.ended) {
-            const why = session.lost ? "The connection was lost, and the shell with it." : `Shell exited${session.closed ? ` (${session.closed})` : ""}.`;
+            const why = session.lost ? session.lostWhy : `Shell exited${session.closed ? ` (${session.closed})` : ""}.`;
             return html`<div class="cell info"><span class="gutter"></span><div class="body">${why}</div></div>`;
+        }
+        if (session.away) {
+            return html`<div class="cell info"><span class="gutter"></span><div class="body">The connection was lost. Reconnecting…</div></div>`;
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;

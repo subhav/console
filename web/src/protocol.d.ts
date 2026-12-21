@@ -108,9 +108,17 @@ export type Update =
    * home is the user's home folder; host, this machine's name, if the user
    * is at another (over ssh). desktop: a file opened by the server opens
    * where the user sees it; it doesn't on a server over ssh, without a
-   * display.
+   * display. session is the session's, for the app to attach to it again
+   * (a reload, or a lost connection): attached, the client was, and is sent
+   * the session as it is, its commands remembered as "command" updates,
+   * each followed by its output and state.
    */
-  | {type: "hello"; version: number; shell: string; dir: string; home?: string; host?: string; desktop?: boolean}
+  | {type: "hello"; version: number; shell: string; dir: string; home?: string; host?: string; desktop?: boolean; session?: string; attached?: boolean}
+  /**
+   * A command run before the client attached: what, where, when (ms since
+   * the epoch), and if it has ended, when and how.
+   */
+  | {type: "command"; id: number; command: string; dir?: string; started: number; ended?: number; code?: number}
   /**
    * A command's output (id 0: the shell's, outside any command, e.g. from
    * startup files) comes as cells of lines, rendered by the server: a run
@@ -215,6 +223,11 @@ export type Update =
   | {type: "file"; req: number; data?: string; message?: string}
   /** The shell exited. Nothing follows. */
   | {type: "closed"; code: number}
+  /**
+   * The session can't be attached to, or no longer is: it has ended, or
+   * another window attached to it. Nothing follows.
+   */
+  | {type: "gone"; message: string}
   | {type: "error"; id?: number; message: string};
 
 /**

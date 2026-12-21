@@ -25,14 +25,15 @@ import (
 // the server's (see package server).
 type Session struct {
 	shell *shell.Session
-	name  string             // the shell's, as hello says
-	send  func(Update) error // to the client
-	done  chan struct{}      // closed once the shell has exited
+	id    string        // the session's, as hello says
+	name  string        // the shell's, as hello says
+	done  chan struct{} // closed once the shell has exited
 
 	// mu guards commands' output (see output.go), and orders the updates
 	// sent from it.
 	mu      sync.Mutex
-	ok      bool // no send has failed
+	send    func(Update) error // to the client attached (see attach.go)
+	ok      bool               // a client is attached, and no send to it has failed
 	outputs map[int]*output
 	order   []int // of outputs, oldest first
 	rows    int   // the terminal's
@@ -47,18 +48,24 @@ type Session struct {
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
 	statusSent *Update
+
+	// What a client that attaches is told (see attach.go).
+	hello   *Update // once the shell has started, with its folder now
+	records []*record
+	seq     int
+	redraw  bool // a program on the full screen is to draw it again
 }
 
-// Start starts a session's shell, which sends its updates, hello first,
-// with send. After send fails once, the rest are dropped.
-func Start(opts shell.Options, send func(Update) error) (*Session, error) {
+// Start starts a session's shell; id is the session's, which hello says.
+// Its updates go to a client once one attaches.
+func Start(id string, opts shell.Options) (*Session, error) {
 	opts.Vars = statusVars()
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{shell: sh, name: filepath.Base(opts.Shell), send: send, done: make(chan struct{}),
-		ok: true, outputs: map[int]*output{}, rows: 24, delay: flushDelay}
+	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
+		outputs: map[int]*output{}, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
 }
@@ -133,7 +140,9 @@ func (s *Session) event(e shell.Event) {
 		}
 	}
 	s.flush()
-	s.emit(s.toUpdate(e))
+	u := s.toUpdate(e)
+	s.emit(u)
+	s.keep(u)
 	if e.Kind == shell.Ready {
 		s.status()
 	}
@@ -160,12 +169,13 @@ func (s *Session) Close() { s.shell.Close() }
 // answered at once, by an error or an empty answer; others, by the shell's
 // updates later.
 func (s *Session) Handle(req Request) {
-	sess, send := s.shell, s.send
+	sess, send := s.shell, s.reply
 	switch req.Type {
 	case "run":
 		// The shell's output before it is over.
 		s.mu.Lock()
 		s.closeCell(0, s.output(0), false)
+		s.started(req.ID, req.Command)
 		s.mu.Unlock()
 		if err := sess.Run(req.ID, req.Command); err != nil {
 			send(Update{Type: "error", ID: ptr(req.ID), Message: err.Error()})
@@ -237,7 +247,14 @@ func (s *Session) Handle(req Request) {
 	case "resize":
 		s.mu.Lock()
 		s.rows = max(1, int(req.Rows))
+		redraw := s.redraw && s.fullScreen()
+		s.redraw = false
 		s.mu.Unlock()
+		if redraw {
+			// The size changes, briefly, for the program on the full
+			// screen to draw it again, for a client that attached.
+			sess.Resize(req.Cols, req.Rows+1)
+		}
 		if err := sess.Resize(req.Cols, req.Rows); err != nil {
 			send(Update{Type: "error", Message: err.Error()})
 		}
@@ -264,6 +281,14 @@ func (s *Session) Handle(req Request) {
 	}
 }
 
+// reply sends the client an update now.
+func (s *Session) reply(u Update) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.emit(u)
+	return nil
+}
+
 // remoteHost is this machine's name, if the user is at another, here over
 // ssh; or "" if they're at this one.
 func remoteHost() string {
@@ -279,7 +304,7 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return Update{Type: "hello", Version: Version, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
+		return Update{Type: "hello", Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
 	case shell.Exit:
 		return Update{Type: "exit", ID: ptr(e.ID), Code: ptr(e.Code), Dir: e.Dir}
 	case shell.Mode:

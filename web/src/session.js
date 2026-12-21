@@ -136,7 +136,8 @@ export function paging(c) {
 export class Session extends EventTarget {
     /**
      * @param {(r: Request) => void} send to the server
-     * @param {(id: number) => O} newOutput for a new command (0: the shell's output)
+     * @param {(id: number, dir: string) => O} newOutput for a new command (0:
+     *     the shell's output), run in dir
      */
     constructor(send, newOutput) {
         super();
@@ -152,6 +153,13 @@ export class Session extends EventTarget {
         this.dir = "";
         /** The shell's name, once it says hello. */
         this.shellName = "";
+        /** The session's, to attach to it again, if the server says. */
+        this.id = "";
+        /**
+         * Whether the connection was lost, and the session waits for it,
+         * to attach again.
+         */
+        this.away = false;
         /** Whether a file the server opens opens where the user sees it. */
         this.desktop = false;
         /** The user's home folder, on the shell's machine. */
@@ -165,10 +173,13 @@ export class Session extends EventTarget {
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
-         * Whether the shell was lost with the connection. The session has
-         * ended, as if the shell exited: there's no reconnecting to it.
+         * Whether the session was lost: with the connection, if it can't be
+         * attached to again; or since, as it ended, or another window
+         * attached to it. It has ended, as if the shell exited.
          */
         this.lost = false;
+        /** Why it was lost. */
+        this.lostWhy = "";
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
         /** Whether the running command waits for line input; see settle. */
@@ -294,9 +305,9 @@ export class Session extends EventTarget {
     }
 
     /**
-     * The connection opened or closed. Its shell lives only as long as the
-     * connection: closed without the shell exiting, the shell is lost, and
-     * the session has ended.
+     * The connection opened or closed. Closed without the shell exiting,
+     * the session waits to be attached to again, if it can be; else its
+     * shell is lost, and it has ended.
      * @param {boolean} on
      */
     setConnected(on) {
@@ -304,18 +315,38 @@ export class Session extends EventTarget {
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
         if (on && this.colors) this.send({type: "colors", ...this.colors});
         if (!on) this.answerAll();
-        if (!on && this.shellName && !this.ended) this.lose();
+        if (!on && this.shellName && !this.ended) {
+            if (this.id) this.away = true;
+            else this.lose("The connection was lost, and the shell with it.");
+        }
         this.emit("change");
     }
 
-    /** The shell went with the connection. */
-    lose() {
+    /**
+     * The session's shell is lost to the client, for why.
+     * @param {string} why
+     */
+    lose(why) {
         this.lost = true;
+        this.lostWhy = why;
+        this.away = false;
+        this.id = "";
         for (const c of this.commands) {
             if (c.done) continue;
             c.output.note("console: the connection was lost");
             this.finish(c.id, -1);
         }
+    }
+
+    /** Forgets the commands, and what was typed, for the session as it is now. */
+    reset() {
+        clearTimeout(this.slowTimer);
+        this.slowTimer = 0;
+        this.inline = undefined;
+        this.waiting = false;
+        this.commands = [];
+        this.history = [];
+        this.nextId = 1;
     }
 
     /**
@@ -379,10 +410,10 @@ export class Session extends EventTarget {
      * @returns {Command<O> | null} the command, if it ran
      */
     run(text) {
-        if (this.ended || this.running || text.trim() === "") return null;
+        if (this.ended || this.away || this.running || text.trim() === "") return null;
         const id = this.nextId++;
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.newOutput(id), Date.now(), this.dir);
+        const c = new Command(id, text, this.newOutput(id, this.dir), Date.now(), this.dir);
         this.commands.push(c);
         // The server closes earlier pagers before running this.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
@@ -558,6 +589,9 @@ export class Session extends EventTarget {
     apply(u) {
         switch (u.type) {
             case "hello":
+                if (u.attached) this.reset();
+                this.id = u.session ?? "";
+                this.away = false;
                 this.shellName = u.shell;
                 this.desktop = u.desktop ?? false;
                 this.home = u.home ?? "";
@@ -609,6 +643,21 @@ export class Session extends EventTarget {
             case "exit":
                 this.finish(u.id, u.code);
                 this.dir = u.dir;
+                break;
+            case "command": {
+                const c = new Command(u.id, u.command, this.newOutput(u.id, u.dir ?? ""), u.started, u.dir);
+                if (u.code !== undefined) {
+                    c.done = true;
+                    c.exitCode = u.code;
+                    c.endedAt = u.ended;
+                }
+                this.commands.push(c);
+                this.nextId = Math.max(this.nextId, u.id + 1);
+                break;
+            }
+            case "gone":
+                this.answerAll();
+                this.lose(u.message);
                 break;
             case "dir":
                 this.dir = u.dir;
@@ -713,7 +762,7 @@ export class Session extends EventTarget {
     shellOutput() {
         let last = this.commands.at(-1);
         if (last?.id !== 0) {
-            last = new Command(0, "", this.newOutput(0), Date.now());
+            last = new Command(0, "", this.newOutput(0, this.dir), Date.now());
             this.commands.push(last);
             this.emit("change");
         }

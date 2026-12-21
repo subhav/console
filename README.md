@@ -40,14 +40,17 @@ Open the URL it prints: it carries a per-launch token. `-addr` sets where it
 listens (default `127.0.0.1:14501`). With no display to open a window on, as
 over ssh, `console` serves this way too.
 
-A window that loses its connection without closing, as when the computer
-sleeps, loses its shell with it, and says the session has ended; it doesn't
-start another behind your back.
+Each window's shell runs in a session of its own, which outlives the
+window's connection: a reload, or a connection lost as the computer sleeps
+or ssh drops, attaches to it again, commands still running. A session ends
+with its shell, a minute after its window closes, or a day after its
+connection was lost, if it doesn't come back. `console sessions` lists the
+sessions running (with `-ssh host`, on that host); `console sessions -kill
+id` ends one.
 
-Each page's shell runs in a server of its own, `console server`, which
-speaks to the page, through the app, over its stdin and stdout, and exits
-with its shell or when its stdin closes. So a server can run anywhere a
-command can. (See
+The app reaches a session through `console server`, which starts one, or
+attaches to one, and relays it over its stdin and stdout. So a session can
+run anywhere a command can. (See
 [docs/2-design/windows-and-sessions.md](docs/2-design/windows-and-sessions.md).)
 
 ### On another machine, over ssh
@@ -122,8 +125,9 @@ tab of its own, or a window from the app.
   WebSocket to a server it runs as a child, here, in WSL or over ssh;
   opens a window onto itself, and exits with it. It alone builds for
   Windows.
-- `cmd/console/server`: the server (`console server`): the process that
-  runs a session, on its stdin and stdout.
+- `cmd/console/server`: the server (`console server`): runs each session
+  in a process of its own, with a socket to attach to, and relays one over
+  its stdin and stdout; and `console sessions`.
 - `cmd/console/session`: a session: a shell, run for the client, and what
   the client's requests do to it; its protocol (`protocol.go`, mirrored in
   `web/src/protocol.d.ts`), the output it keeps, rendered into lines, and

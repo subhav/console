@@ -1,8 +1,9 @@
-// Package server is the console's server (console server): the process
-// that runs sessions (see package session), here or on another machine. For
-// now it runs one, over stdin and stdout, a JSON message per line, for as
-// long as its shell runs and its stdin is open; the app (see package app)
-// runs a server for each of a page's connections, and relays them.
+// Package server is the console's server (console server): it runs
+// sessions (see package session), here or on another machine, each in a
+// process of its own, which outlives the connections to it. The app (see
+// package app) runs a server for each of a page's connections, which
+// starts a session, or attaches to one already running, and relays it over
+// stdin and stdout, a JSON message per line.
 //
 // The server and the app share one binary but no code: the server never
 // serves HTTP or loads the client, and the app never runs a shell. The
@@ -15,116 +16,153 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"os"
-	"os/signal"
+	"os/exec"
+	"strings"
 	"sync"
-	"sync/atomic"
-	"syscall"
 
 	"github.com/raggedy/console/cmd/console/session"
 	"github.com/raggedy/console/internal/shell"
 )
 
-// Config says how to run shells.
+// Config says how to run shells, and which session to attach to.
 type Config struct {
 	// Dir is where shells start.
 	Dir string
 	// Shell is the shell to run: bash or fish, or a path to one; "" for
 	// the user's, if it's fish, or else bash.
 	Shell string
+	// Attach is the session to attach to, or "" to start one.
+	Attach string
 }
 
-// Run runs a session over stdin and stdout, and exits once its shell
-// does, or once stdin closes.
+// Run starts a session, or attaches to one, and relays it over stdin and
+// stdout until either ends. It exits.
 func Run(c Config) {
-	if c.Shell == "" {
-		c.Shell = defaultShell()
-	}
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
-	handleSignals()
-	// Only messages go to stdout: anything else writing there would break
-	// them.
-	out := os.Stdout
-	os.Stdout = os.Stderr
-	conn := newLines(os.Stdin, out)
-	helper := helperCommand()
-	s, err := session.Start(shell.Options{Shell: c.Shell, Dir: c.Dir, Pager: helper, Browser: helper}, conn.Write)
+	if id := os.Getenv(sessionEnv); id != "" {
+		os.Unsetenv(sessionEnv)
+		runSession(id, c)
+		return
+	}
+	id := c.Attach
+	if id == "" {
+		var err error
+		if id, err = startSession(c); err != nil {
+			log.Print(err)
+			say(session.Update{Type: "error", Message: err.Error()})
+			os.Exit(1)
+		}
+	}
+	os.Exit(relay(id))
+}
+
+// say writes an update to stdout, for the app.
+func say(u session.Update) {
+	data, _ := json.Marshal(u)
+	os.Stdout.Write(append(data, '\n'))
+}
+
+// relay attaches to session id, and copies between it and stdin and
+// stdout, until either ends. It returns the exit status.
+func relay(id string) int {
+	conn, err := dial(id)
 	if err != nil {
-		log.Printf("starting %s: %v", c.Shell, err)
-		conn.Write(session.Update{Type: "error", Message: "could not start " + c.Shell})
-		shutdown(1)
+		log.Printf("session %s: %v", id, err)
+		say(session.Update{Type: "gone", Message: "The session has ended."})
+		return 1
 	}
-	running.Store(s)
-	serve(conn, s)
-	shutdown(0)
-}
-
-// serve relays the client's requests on conn to s, until its shell exits
-// or conn's input ends.
-//
-// TODO: sessions should outlive connections, so that reloading the page or
-// opening a second window reattaches instead of starting a new shell: a
-// per-user server would keep them, and route each connection's requests to
-// the sessions it's attached to.
-func serve(conn *lines, s *session.Session) {
+	defer conn.Close()
+	if _, err := io.WriteString(conn, `{"type":"attach"}`+"\n"); err != nil {
+		say(session.Update{Type: "gone", Message: "The session has ended."})
+		return 1
+	}
 	go func() {
-		<-s.Done()
-		conn.Close()
+		// The app's requests; the end of them, its going.
+		io.Copy(conn, os.Stdin)
+		conn.(*net.UnixConn).CloseWrite()
 	}()
-	for {
-		var req session.Request
-		if err := conn.Read(&req); err != nil {
-			var syntaxErr *json.SyntaxError
-			if errors.As(err, &syntaxErr) {
-				conn.Write(session.Update{Type: "error", Message: "malformed request"})
-				continue
-			}
-			return
+	io.Copy(os.Stdout, conn)
+	return 0
+}
+
+// startSession starts a session in a process of its own, which outlives
+// this one, and returns its ID once it's ready to attach to.
+func startSession(c Config) (string, error) {
+	dir, err := socketDir()
+	if err != nil {
+		return "", err
+	}
+	id := newID()
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	logFile, err := os.OpenFile(logPath(dir, id), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return "", err
+	}
+	defer logFile.Close()
+	ready, readyW, err := os.Pipe()
+	if err != nil {
+		return "", err
+	}
+	defer ready.Close()
+	args := []string{"server", "-dir=" + c.Dir}
+	if c.Shell != "" {
+		args = append(args, "-shell="+c.Shell)
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Env = append(os.Environ(), sessionEnv+"="+id)
+	cmd.Dir = "/"
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.ExtraFiles = []*os.File{readyW}
+	detach(cmd)
+	err = cmd.Start()
+	readyW.Close()
+	if err != nil {
+		return "", err
+	}
+	cmd.Process.Release()
+	// It says "ready" once it's listening, or why it couldn't start.
+	said, _ := io.ReadAll(io.LimitReader(ready, 4096))
+	if msg := strings.TrimSpace(string(said)); msg != "ready" {
+		if msg == "" {
+			msg = "the session's process exited"
 		}
-		s.Handle(req)
+		return "", errors.New(msg)
 	}
+	return id, nil
 }
 
-// running is the session, once it's started, to close on the way out.
-var running atomic.Pointer[session.Session]
+// sessionEnv names the session that a server started with it is to run.
+const sessionEnv = "RAGGEDY_CONSOLE_SESSION"
 
-// shutdown closes the session, so it doesn't outlive the process, and exits.
-func shutdown(code int) {
-	if s := running.Load(); s != nil {
-		s.Close()
+// defaultShell is the user's shell if it's fish, which sessions can run as
+// well as bash, and bash otherwise.
+func defaultShell() string {
+	if sh := os.Getenv("SHELL"); shell.IsFish(sh) {
+		return sh
 	}
-	os.Exit(code)
+	return "bash"
 }
 
-// handleSignals makes SIGINT, SIGTERM and SIGHUP close the session before
-// the process exits, so it doesn't outlive it, and keeps SIGPIPE from
-// killing it first. A signal the process was started with ignored (SIGINT
-// and SIGQUIT from a script's `&`, SIGHUP under nohup) stays ignored by
-// it. Handled, not ignored, so that shells and their programs don't
-// inherit it ignored: ignored signals stay ignored across exec, and every
-// program would ignore ^C.
-func handleSignals() {
-	quit := make(chan os.Signal, 1)
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
-		if signal.Ignored(sig) {
-			signal.Notify(make(chan os.Signal, 1), sig)
-		} else if sig != syscall.SIGQUIT {
-			signal.Notify(quit, sig)
-		}
+// helperCommand is this binary, which runs as the shell's pager and
+// browser (by links), or "" to page with cat, and leave $BROWSER be, if
+// it can't be found.
+func helperCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		log.Println("paging with cat:", err)
+		return ""
 	}
-	// A write to a closed stdout or stderr, as when an ssh connection drops,
-	// is then an error (EPIPE), not death by SIGPIPE before shutdown: the
-	// session sees stdin close and closes. Handled, not ignored,
-	// for the same reason as above.
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	go func() {
-		sig := <-quit
-		log.Printf("%v: closing the session", sig)
-		shutdown(0)
-	}()
+	return exe
 }
 
-// lines is a connection to the client over stdio: its messages, a line
+var errClosed = errors.New("the connection has closed")
+
+// lines is a connection to a session's socket: its messages, a line
 // each, as JSON.
 type lines struct {
 	in   chan []byte // closed at the end of input
@@ -182,28 +220,5 @@ func (l *lines) Write(u session.Update) error {
 	return err
 }
 
-// Close ends the connection's input, once the session's shell has exited.
+// Close ends the connection's input.
 func (l *lines) Close() { l.once.Do(func() { close(l.done) }) }
-
-var errClosed = errors.New("the session has ended")
-
-// defaultShell is the user's shell if it's fish, which sessions can run as
-// well as bash, and bash otherwise.
-func defaultShell() string {
-	if sh := os.Getenv("SHELL"); shell.IsFish(sh) {
-		return sh
-	}
-	return "bash"
-}
-
-// helperCommand is this binary, which runs as the shell's pager and
-// browser (by links), or "" to page with cat, and leave $BROWSER be, if
-// it can't be found.
-func helperCommand() string {
-	exe, err := os.Executable()
-	if err != nil {
-		log.Println("paging with cat:", err)
-		return ""
-	}
-	return exe
-}

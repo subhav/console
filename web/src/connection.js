@@ -53,9 +53,9 @@ export function serverURL(path) {
 
 /**
  * A connection to the server, which reconnects when it's lost until it's
- * stopped: as it is once the shell has started, so that a lost connection
- * ends the session (main.js). Till then it retries with backoff, and at
- * once when the window comes back into use.
+ * stopped, as it is once the session has ended (main.js): to the session it
+ * names, if any, or else to a new one. It retries with backoff, and at once
+ * when the window comes back into use.
  */
 export class Connection extends EventTarget {
     /** @type {WebSocket | null} */
@@ -66,6 +66,8 @@ export class Connection extends EventTarget {
     #timer = 0;
     /** Whether to reconnect once lost: not once the session has ended, or the page is going. */
     #keep = true;
+    /** Whether it's been open: requests sent while it's closed since are dropped. */
+    #opened = false;
 
     constructor() {
         super();
@@ -85,6 +87,19 @@ export class Connection extends EventTarget {
         });
     }
 
+    /**
+     * The session to attach to, as it connects, or "" for a new one: kept
+     * for the window, so that a reload attaches to it again.
+     */
+    get session() {
+        return sessionStorage.getItem("session") ?? "";
+    }
+
+    set session(id) {
+        if (id) sessionStorage.setItem("session", id);
+        else sessionStorage.removeItem("session");
+    }
+
     /** Stops reconnecting: the session has ended. */
     stop() {
         this.#keep = false;
@@ -102,11 +117,13 @@ export class Connection extends EventTarget {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
         const url = serverURL("/ws");
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        if (this.session) url.searchParams.set("session", this.session);
 
         const ws = new WebSocket(url);
         this.#ws = ws;
         ws.onopen = () => {
             this.#retries = 0;
+            this.#opened = true;
             for (const req of this.#queue.splice(0)) ws.send(JSON.stringify(req));
             this.dispatchEvent(new Event("open"));
         };
@@ -126,7 +143,9 @@ export class Connection extends EventTarget {
     send(req) {
         if (this.#ws?.readyState === WebSocket.OPEN) {
             this.#ws.send(JSON.stringify(req));
-        } else {
+        } else if (!this.#opened) {
+            // Sent once there's a shell; but not to a session attached to
+            // again, which may have moved on.
             this.#queue.push(req);
         }
     }

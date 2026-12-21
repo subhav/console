@@ -57,6 +57,7 @@ type cell struct {
 	final       *lines.Store    // the renderer's, kept
 	sent        int             // final lines the client was sent, or skipped
 	live        bool            // its live lines changed since sent
+	seq         int             // when it began, among commands (see attach.go)
 }
 
 func newCell(stream string, r *lines.Renderer) *cell {
@@ -143,6 +144,7 @@ func (s *Session) cellFor(id int, o *output, stream string) *cell {
 	}
 	c := newCell(stream, lines.New(rows))
 	c.page, c.interactive, c.lead = o.page, o.interactive && stream == "stdout", lead
+	c.seq = s.next()
 	o.page = false
 	o.cells = append(o.cells, c)
 	s.emitCell(id, len(o.cells)-1, c)
@@ -204,6 +206,7 @@ func (s *Session) setInteractive(id int, on bool) {
 	}
 	next := newCell("stdout", c.r.Split())
 	next.interactive = on
+	next.seq = s.next()
 	s.finish(id, n, c)
 	o.cells = append(o.cells, next)
 	s.emitCell(id, n+1, next)

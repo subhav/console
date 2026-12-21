@@ -10,7 +10,8 @@
 //
 //	console [flags]         open a window
 //	console web [flags]     serve the console to a browser, with no window
-//	console server [flags]  run one session on stdin and stdout, for the app
+//	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, for the app
+//	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
@@ -25,6 +26,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/raggedy/console/cmd/console/app"
@@ -38,6 +40,8 @@ var (
 	shellCmd = flag.String("shell", "", "Shell to run: bash or fish, or a path to one. The default is $SHELL if it's fish, and bash otherwise")
 	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
+	attach   = flag.String("attach", "", "With server: the session to attach to")
+	kill     = flag.String("kill", "", "With sessions: the session to end")
 	wsl      wslFlag
 )
 
@@ -47,6 +51,7 @@ func init() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
   console [flags]      open a window: the console, as an app
   console web [flags]  serve it to a browser, at the URL it prints
+  console sessions     list the sessions running (with -ssh, on that host); -kill id ends one
 
 Flags:
 `)
@@ -94,6 +99,16 @@ func main() {
 	case "server":
 		// Run by the app, here or on another machine.
 		runServer()
+	case "sessions":
+		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
+			// Where sessions run.
+			var args []string
+			if *kill != "" {
+				args = []string{"-kill", *kill}
+			}
+			os.Exit(app.Sessions(appConfig(false), args))
+		}
+		os.Exit(listSessions())
 	default:
 		// Said so that an app newer than this console can tell it is.
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", command)

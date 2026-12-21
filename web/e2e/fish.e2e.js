@@ -59,6 +59,8 @@ test("fish", {skip: skip || noFish}, async (t) => {
         // second on, and again if that wasn't enough under load.
         for (let i = 0; ; i++) {
             await c.page.waitForTimeout(1000);
+            // A reload attaches to the session it had: not this time.
+            await c.page.evaluate(() => sessionStorage.removeItem("session"));
             await c.page.reload();
             await c.page.waitForFunction(() => document.querySelector("rag-console")?.session.history.length > 0);
             const last = await c.page.evaluate(() => document.querySelector("rag-console").session.history.at(-1));

@@ -5,6 +5,7 @@ import (
 	"log"
 	"os/exec"
 	"runtime"
+	"slices"
 )
 
 // wslCommand runs sessions in WSL, from Windows: the Linux build beside
@@ -13,7 +14,7 @@ import (
 // for which it returns what to do if that's too old. Run with -e, its
 // arguments reach Linux as they are, with no shell between to read them
 // again.
-func wslCommand(distro, exe string, args []string) (command func() *exec.Cmd, advice string) {
+func wslCommand(distro, exe string) (command Command, advice string) {
 	wsl := []string{"--cd", "~", "-e", "sh"}
 	if distro != "" {
 		wsl = append([]string{"-d", distro}, wsl...)
@@ -25,6 +26,7 @@ func wslCommand(distro, exe string, args []string) (command func() *exec.Cmd, ad
 		advice = fmt.Sprintf("Update the console in WSL, or build one (GOOS=linux GOARCH=%s go build -o console-linux-%[1]s ./cmd/console) and put it beside this console.", runtime.GOARCH)
 		wsl = append(wsl, "-lc", `exec console "$@"`, "sh")
 	}
-	wsl = append(wsl, args...)
-	return func() *exec.Cmd { return exec.Command("wsl.exe", wsl...) }, advice
+	return func(args ...string) *exec.Cmd {
+		return exec.Command("wsl.exe", append(slices.Clip(wsl), args...)...)
+	}, advice
 }

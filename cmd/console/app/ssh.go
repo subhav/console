@@ -14,16 +14,18 @@ import (
 	"strings"
 )
 
-// sshCommand runs sessions on c.SSH: the console there, which it finds or
-// copies there once, run as console server with args. It returns what to do
-// if the console there turns out to be too old.
-func sshCommand(c Config, args []string) (command func() *exec.Cmd, advice string, err error) {
+// sshCommand runs the console on c.SSH: the console there, which it finds
+// or copies there once. It returns what to do if the console there turns
+// out to be too old.
+func sshCommand(c Config) (command Command, advice string, err error) {
 	remote, advice, err := remoteConsole(c.SSH, c.SSHConsole)
 	if err != nil {
 		return nil, "", err
 	}
-	line := shellQuote(remote) + " " + strings.Join(quoteAll(args), " ")
-	return func() *exec.Cmd { return exec.Command("ssh", c.SSH, line) }, advice, nil
+	return func(args ...string) *exec.Cmd {
+		line := shellQuote(remote) + " " + strings.Join(quoteAll(args), " ")
+		return exec.Command("ssh", c.SSH, line)
+	}, advice, nil
 }
 
 // remoteConsole is the console command to run on host: this very binary,

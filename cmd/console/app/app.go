@@ -61,7 +61,8 @@ func Run(c Config) int {
 		c.WindowFile = defaultWindowFile()
 	}
 	sessions := &Relay{
-		Prepare: func() (func() *exec.Cmd, string, error) { return sessionCommand(c) },
+		Prepare: func() (Command, string, error) { return sessionCommand(c) },
+		Args:    c.Args,
 		Origins: []string{nativeOrigin},
 	}
 	// The first session starts now, while the window opens, which says
@@ -101,7 +102,8 @@ func Run(c Config) int {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		log.Printf("%v: exiting", <-sig)
-		os.Exit(0) // and sessions, their stdin closed, exit too
+		sessions.Close()
+		os.Exit(0)
 	}()
 	launch := url.Values{"token": {token}}
 	if to := target(c); to != "" {
@@ -117,6 +119,7 @@ func Run(c Config) int {
 	go http.Serve(ln, mux)
 	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile) {
 		log.Print("the window has closed")
+		sessions.Close()
 		return 0
 	}
 	// A browser's window, which may reload, or lose its connection as the
@@ -127,6 +130,7 @@ func Run(c Config) int {
 	openWindow(link)
 	<-idle
 	log.Print("no window open: exiting")
+	sessions.Close()
 	return 0
 }
 
@@ -158,31 +162,50 @@ func hasDisplay() bool {
 // page from, in-process; which may connect, as well as the app's own.
 const nativeOrigin = "wails.localhost"
 
-// sessionCommand is the command that runs a session, and what to do if the
-// console it runs turns out to be too old.
-func sessionCommand(c Config) (command func() *exec.Cmd, advice string, err error) {
-	args := append([]string{"server"}, c.Args...)
+// sessionCommand is the command that runs the console where sessions run,
+// and what to do if it turns out to be too old.
+func sessionCommand(c Config) (command Command, advice string, err error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, "", err
 	}
 	switch {
 	case c.SSH != "":
-		command, advice, err = sshCommand(c, args)
+		command, advice, err = sshCommand(c)
 	case c.WSL || runtime.GOOS == "windows":
-		command, advice = wslCommand(c.Distro, exe, args)
+		command, advice = wslCommand(c.Distro, exe)
 	default:
-		command = func() *exec.Cmd { return exec.Command(exe, args...) }
+		command = func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }
 	}
 	if err != nil {
 		return nil, "", err
 	}
 	run := command
-	return func() *exec.Cmd {
-		cmd := run()
+	return func(args ...string) *exec.Cmd {
+		cmd := run(args...)
 		quiet(cmd)
 		return cmd
 	}, advice, nil
+}
+
+// Sessions runs console sessions with args where sessions run, over ssh
+// or in WSL, with this process's stdio. It returns the exit status.
+func Sessions(c Config, args []string) int {
+	command, _, err := sessionCommand(c)
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	cmd := command(append([]string{"sessions"}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode()
+		}
+		log.Print(err)
+		return 1
+	}
+	return 0
 }
 
 // failed reports an error, and returns the exit status. With no terminal

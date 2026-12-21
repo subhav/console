@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -26,17 +27,23 @@ import (
 // the client speaks.
 const Version = 3
 
-// A Relay relays a session to each page's WebSocket.
+// A Command runs the console, with args, where sessions run.
+type Command func(args ...string) *exec.Cmd
+
+// A Relay relays a session to each page's WebSocket: a new one, or the one
+// the page names, which it had before (reloaded, or reconnecting).
 type Relay struct {
-	// Command is the command that runs a session.
-	Command func() *exec.Cmd
+	// Command is the command that runs the console where sessions run.
+	Command Command
+	// Args are a new session's flags, after console server.
+	Args []string
 	// Advice is what to do if the console it runs is too old.
 	Advice string
 	// Prepare, if Command isn't set, finds Command and Advice, before the
 	// first session, and again until it works. Over ssh it asks the host
 	// what it is, and may copy the console there, which can take a while:
 	// so it's done with the window open, which says it's connecting.
-	Prepare func() (command func() *exec.Cmd, advice string, err error)
+	Prepare func() (command Command, advice string, err error)
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token
 	// is what admits a page.
@@ -45,6 +52,7 @@ type Relay struct {
 	preparing sync.Mutex // held while preparing, and to read Command and Advice
 	mu        sync.Mutex
 	next      *ahead // started ahead, for the next connection
+	running   map[*session]bool
 }
 
 // A session starting ahead of a connection, or that couldn't.
@@ -64,7 +72,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.start()
+		a.s, a.err = r.start("")
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -87,7 +95,12 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		conn.Write(ctx, websocket.MessageText, msg)
 	}
 
-	s, err := r.take()
+	var s *session
+	if id := req.URL.Query().Get("session"); id != "" {
+		s, err = r.start(id)
+	} else {
+		s, err = r.take()
+	}
 	if err != nil {
 		sendError(err)
 		conn.Close(websocket.StatusInternalError, "")
@@ -110,12 +123,17 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		s.in.Close()
-		s.cmd.Wait()
+		<-s.exited
 	}()
 	// The page's requests, to the session, a line each.
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+				// The page went (closed, reloaded): the session needn't
+				// wait long for it.
+				s.bye()
+			}
 			break
 		}
 		var line bytes.Buffer
@@ -138,7 +156,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.start()
+		return r.start("")
 	}
 	<-a.done
 	return a.s, a.err
@@ -146,7 +164,7 @@ func (r *Relay) take() (*session, error) {
 
 // command is the command that runs a session, and what to do if the
 // console it runs is too old: prepared, the first time it works.
-func (r *Relay) command() (func() *exec.Cmd, string, error) {
+func (r *Relay) command() (Command, string, error) {
 	r.preparing.Lock()
 	defer r.preparing.Unlock()
 	if r.Command == nil {
@@ -159,22 +177,68 @@ func (r *Relay) command() (func() *exec.Cmd, string, error) {
 	return r.Command, r.Advice, nil
 }
 
-// A session is a child, console server, that runs a shell for one page.
+// A session is a child, console server, that relays a session to one page.
 type session struct {
-	cmd   *exec.Cmd
-	in    io.WriteCloser
-	out   *bufio.Reader
-	first []byte // its first message, read by start
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    *bufio.Reader
+	first  []byte        // its first message, read by start
+	exited chan struct{} // closed once it has
 }
 
-// start starts a session, and reads its first message: or, if it ends
-// before it says anything, what went wrong.
-func (r *Relay) start() (*session, error) {
+// bye tells the session the page went on purpose, and ends the relay.
+func (s *session) bye() {
+	io.WriteString(s.in, `{"type":"bye"}`+"\n")
+	s.in.Close()
+}
+
+// Close says goodbye to every session relayed, as the app exits, and
+// waits a little for them to hear it.
+func (r *Relay) Close() {
+	r.mu.Lock()
+	var all []*session
+	for s := range r.running {
+		all = append(all, s)
+	}
+	if a := r.next; a != nil {
+		r.next = nil
+		go func() {
+			if <-a.done; a.s != nil {
+				a.s.bye()
+			}
+		}()
+	}
+	r.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, s := range all {
+		wg.Go(func() {
+			s.bye()
+			<-s.exited
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+	}
+}
+
+// start starts a session, or attaches to session id, and reads its first
+// message: or, if it ends before it says anything, what went wrong.
+func (r *Relay) start(id string) (*session, error) {
 	command, advice, err := r.command()
 	if err != nil {
 		return nil, err
 	}
-	cmd := command()
+	args := append([]string{"server"}, r.Args...)
+	if id != "" {
+		args = []string{"server", "-attach", id}
+	}
+	cmd := command(args...)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.
@@ -183,7 +247,7 @@ func (r *Relay) start() (*session, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := &session{cmd: cmd, in: in, out: bufio.NewReader(out)}
+	s := &session{cmd: cmd, in: in, out: bufio.NewReader(out), exited: make(chan struct{})}
 	first, err := s.message()
 	if err == nil {
 		err = checkVersion(first)
@@ -200,6 +264,19 @@ func (r *Relay) start() (*session, error) {
 		return nil, fmt.Errorf("the console didn't start%s", said.String())
 	}
 	s.first = first
+	r.mu.Lock()
+	if r.running == nil {
+		r.running = map[*session]bool{}
+	}
+	r.running[s] = true
+	r.mu.Unlock()
+	go func() {
+		cmd.Wait()
+		close(s.exited)
+		r.mu.Lock()
+		delete(r.running, s)
+		r.mu.Unlock()
+	}()
 	return s, nil
 }
 

@@ -19,12 +19,13 @@ server's, and the server nothing that serves or shows the client
 one thing they agree on, and the app keeps a copy of it.
 
 - The **server** (`console server`, `cmd/console/server`) runs where
-  the shells are: here, on an ssh host, or in WSL. For now it holds one
-  **session** (`cmd/console/session`): a shell in a pty, which speaks the
-  session protocol (`session/protocol.go`, `web/src/protocol.d.ts`) with
-  the client, over the server's stdin and stdout, a JSON message per line.
-  It exits with its shell, or when its stdin closes. It knows nothing of
-  HTTP or windows. `hello` says the protocol's version.
+  the shells are: here, on an ssh host, or in WSL. It starts a
+  **session** (`cmd/console/session`), or with `-attach id`, attaches to
+  one, and relays it over its stdin and stdout, a JSON message per line.
+  A session is a shell in a pty, which speaks the session protocol
+  (`session/protocol.go`, `web/src/protocol.d.ts`) with the client. It
+  knows nothing of HTTP or windows. `hello` says the protocol's version,
+  and the session's ID.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client on a loopback port, behind a
   per-launch token, and relays each WebSocket a page opens to a server it
@@ -52,13 +53,38 @@ How a window reaches its shell
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
 
 `web` takes `-ssh` too. Every page connects to the app's port, and each
-connection is a server, and a session, of its own: a reload starts a new
-shell, and a connection lost as the computer sleeps ends the session (the
-window says so, and doesn't reconnect). A browser's app window says goodbye
+connection is a server of its own. A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
 reload or a lost connection; it exits once none is open. The WebView2
 window keeps its place as it closes, and the app exits with it. With no
 display, as over ssh, `console` serves instead.
+
+Sessions
+--------
+
+A session outlives its connection. `console server` starts it in a
+process of its own (in a session of its own, with no terminal, so it
+outlives an ssh connection too), which listens on a socket,
+`<id>.sock`, beside its log, in `$XDG_RUNTIME_DIR/raggedy-console`, or
+`raggedy-console-<uid>` in the temporary folder: a machine's own disk, not
+a home folder other machines share. It relays one connection, the client,
+at a time; another that attaches takes the session from it (`gone`).
+
+The page keeps the session's ID (`hello`) for the window, in
+`sessionStorage`: a reload, or a connection lost and found again,
+attaches to it (`/ws?session=`, `console server -attach`), and the session
+sends it all it needs to show the session as it is: `hello` (`attached`),
+the commands it remembers (`command`), each with its cells' last lines, and
+its state. A program on the full screen draws it again, made to by a
+change of size. A session that's gone says so (`gone`); after a reload, the
+window starts another.
+
+How long a session waits with no client: a minute after one goes on
+purpose (the page closed or reloaded, as its WebSocket says, or the app
+closed: the app says `bye`); a day after one is lost (the computer slept,
+or ssh dropped), for it to come back. It ends at once with its shell.
+`console sessions` lists them, there (with `-ssh`, on that host), and
+`-kill id` ends one.
 
 Copying the console: the app runs a `console-<os>-<arch>` beside it (or
 itself) on a host it can't otherwise trust to be the same version,
@@ -99,11 +125,8 @@ means it's from the code or the documentation, untried.
 Later, maybe
 ------------
 
-- A per-user server, as tmux has: sessions that outlive windows, several
-  to a server, to reattach to after a reload, a sleep or a dropped ssh
-  connection. `console server` would grow into it: run by the app as now,
-  it would start the per-user one if need be, connect to its socket, and
-  copy between that and its stdin and stdout. Nothing above it changes.
+- Choosing a session to attach to, in the window, and closing a window
+  without ending its session, as tmux does.
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.
