@@ -169,7 +169,8 @@ rag-picker:popover-open {
   border-bottom: 1px solid var(--border);
   font: 13px/1.45 var(--mono);
 
-  & > .gutter { color: var(--muted); text-align: center; user-select: none; }
+  /* A little larger than the text, on lines as high. */
+  & > .gutter { color: var(--muted); text-align: center; user-select: none; font-size: 15px; line-height: 18.85px; }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
   &.input > .gutter { color: var(--dim-fg); }
@@ -215,7 +216,7 @@ rag-picker:popover-open {
    output; clicking it collapses the output to a chip. */
 .cell.foldable > .gutter { position: relative; cursor: pointer; }
 .cell.foldable > .gutter::after {
-  content: ""; position: absolute; left: calc(50% - 1px); top: 1.45em; bottom: 2px; width: 2px;
+  content: ""; position: absolute; left: calc(50% - 1px); top: 1lh; bottom: 2px; width: 2px;
   border-radius: 1px;
 }
 .cell.foldable > .gutter:hover { color: var(--accent); }
@@ -270,7 +271,7 @@ rag-picker:popover-open {
    (Right to left, the start's where text overflows; the path itself, in
    its bdi, still reads left to right.) */
 .cell.current.idle > .gutter > .dir {
-  display: inline-block; vertical-align: bottom; max-width: 40vw;
+  display: inline-block; vertical-align: bottom; max-width: 40vw; font-size: 13px;
   overflow: hidden; text-overflow: ellipsis; direction: rtl;
 }
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
