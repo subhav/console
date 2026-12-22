@@ -89,6 +89,58 @@ func TestWindowsOpener(t *testing.T) {
 	}
 }
 
+// On WSL, a script that Windows would run opens as text, and other programs
+// don't open.
+func TestOpenFileWSL(t *testing.T) {
+	t.Setenv("WSL_DISTRO_NAME", "Debian")
+	defer func(o func(string) *exec.Cmd, l func(string) (string, error)) { opener, lookPath = o, l }(opener, lookPath)
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	for name, script := range map[string]string{
+		"wslpath": `echo "$2"`, "explorer.exe": `echo explorer >` + log, "notepad.exe": `echo notepad >` + log, "code": `echo code "$@" >` + log,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	opener = windowsOpener
+
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "next.js"), 0o755)
+	for _, name := range []string{"a.txt", "a.js", "A.HTA", "a.vbs.", "a.exe", "a.lnk", "a.desktop"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(filepath.Join(dir, "run.py"), nil, 0o755)
+	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))
+	open := func(name string) string {
+		os.Remove(log)
+		if err := openFile("file://" + dir + "/" + name); err != nil {
+			return "refused"
+		}
+		said, _ := os.ReadFile(log)
+		return strings.TrimSpace(string(said))
+	}
+	for name, want := range map[string]string{
+		"a.txt": "explorer", "next.js": "explorer",
+		"a.js": "notepad", "A.HTA": "notepad", "a.vbs.": "notepad", "run.py": "notepad",
+		"a.exe": "refused", "a.lnk": "refused", "a.desktop": "refused", "notes.txt": "refused",
+	} {
+		if got := open(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	lookPath = exec.LookPath
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "")
+	if got, want := open("a.js"), "code --goto "+dir+"/a.js:1"; got != want {
+		t.Errorf("with VS Code: %q, want %q", got, want)
+	}
+}
+
 // A location opens in an editor at its line, if there's one that can go to
 // a line; else as any file does.
 func TestOpenAtLine(t *testing.T) {

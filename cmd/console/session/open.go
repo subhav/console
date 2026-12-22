@@ -27,34 +27,93 @@ var opener = func(path string) *exec.Cmd {
 }
 
 // windowsOpener opens a path with Windows' default application, from WSL,
-// given its Windows path (\\wsl.localhost\... for a file in Linux).
-// explorer.exe takes the path as it is, where cmd.exe's start would parse
-// it, and exits 1 even when it worked.
+// given its Windows path (\\wsl.localhost\... for a file in Linux): a
+// script in Notepad, as its default application would run it. explorer.exe
+// takes the path as it is, where cmd.exe's start would parse it, and exits 1
+// even when it worked.
 func windowsOpener(path string) *exec.Cmd {
-	return exec.Command("sh", "-c", `explorer.exe "$(wslpath -w "$1")"; exit 0`, "sh", path)
+	program := "explorer.exe"
+	if info, err := os.Stat(path); err == nil && isWindowsScript(path, info) {
+		program = "notepad.exe"
+	}
+	return exec.Command("sh", "-c", `"$2" "$(wslpath -w "$1")"; exit 0`, "sh", path, program)
 }
 
 // runnable are extensions of things that opening would run rather than
 // show: app bundles and launchers.
 var runnable = map[string]bool{".app": true, ".command": true, ".desktop": true, ".terminal": true, ".tool": true, ".workflow": true}
 
+// windowsPrograms are extensions of files Windows runs, or that say what to
+// run, when opened; and windowsScripts, of those that are text.
+var (
+	windowsPrograms = extensions("appref-ms application chm com cpl exe gadget hlp jar lnk msc msi msix msp mst pif scf scr settingcontent-ms url xll")
+	windowsScripts  = extensions("bat cmd hta inf js jse ps1 psm1 py pyw reg rb pl sct sh vb vbe vbs ws wsc wsf wsh")
+)
+
+func extensions(names string) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range strings.Fields(names) {
+		set["."+name] = true
+	}
+	return set
+}
+
+// windowsExt is a path's extension as Windows sees it, which ignores dots
+// and spaces at the end.
+func windowsExt(path string) string {
+	return strings.ToLower(filepath.Ext(strings.TrimRight(path, ". ")))
+}
+
+// isWindowsScript reports whether Windows would run a file, which is text.
+func isWindowsScript(path string, info os.FileInfo) bool {
+	return info.Mode().IsRegular() && windowsScripts[windowsExt(path)]
+}
+
+// isProgram reports whether opening a file, or an app's folder, would run it.
+func isProgram(path string, info os.FileInfo) bool {
+	if runnable[strings.ToLower(filepath.Ext(path))] {
+		return true
+	}
+	if !info.Mode().IsRegular() {
+		return false
+	}
+	if isWSL() {
+		if isWindowsScript(path, info) {
+			return false // opens as text
+		}
+		if windowsPrograms[windowsExt(path)] {
+			return true
+		}
+	}
+	return info.Mode()&0o111 != 0
+}
+
 // openFile opens a file:// link from a program's output: one it made
 // (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
 // is the line and column ("#12:5"). The program chose where the link points
 // and the user may see only its text, so it opens files and folders on this
 // machine, never programs: a location in an editor at its line, if there's
-// one that can go to a line, and anything else as a file manager would.
+// one that can go to a line, and anything else as a file manager would. On
+// WSL, a script that Windows would run opens as text, in that editor too.
 func openFile(uri string) error {
 	path, info, err := linkedFile(uri)
 	if err != nil {
 		return err
 	}
 	var cmd *exec.Cmd
-	if line, col, ok := lineOf(uri); ok && info.Mode().IsRegular() {
+	line, col, ok := lineOf(uri)
+	if !ok && isWSL() && isWindowsScript(path, info) {
+		line, ok = 1, true
+	}
+	if ok && info.Mode().IsRegular() {
 		cmd = editorAt(path, line, col)
 	}
 	if cmd == nil {
-		if runnable[strings.ToLower(filepath.Ext(path))] || info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+		// What a symbolic link names, whose own name may not say what it is.
+		if path, err = filepath.EvalSymlinks(path); err != nil {
+			return err
+		}
+		if isProgram(path, info) {
 			return fmt.Errorf("not opening %s: it's a program", filepath.Base(path))
 		}
 		cmd = opener(path)
