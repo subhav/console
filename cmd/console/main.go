@@ -10,7 +10,7 @@
 //
 //	console [flags]         open a window
 //	console web [flags]     serve the console to a browser, with no window
-//	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, for the app
+//	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
 //
 // Run from the repository root. During development, serve the client straight
@@ -42,6 +42,7 @@ var (
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	alone    = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh and -dir")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
+	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
 	asApp    = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
@@ -100,11 +101,7 @@ func main() {
 	case "web":
 		os.Exit(app.Run(appConfig(true)))
 	case "server":
-		// One session: run by a client that has no app, as an editor.
 		runServer()
-	case "host":
-		// All the app's sessions, here or on another machine.
-		runHost()
 	case "sessions":
 		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
 			// Where sessions run.

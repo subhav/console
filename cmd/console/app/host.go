@@ -16,9 +16,9 @@ import (
 	"github.com/hashicorp/yamux"
 )
 
-// HostVersion is the version of what the app and console host say to each
-// other (server.HostVersion), besides the sessions' messages.
-const HostVersion = 1
+// MuxVersion is the version of what the app and console server -mux say to
+// each other (server.MuxVersion), besides the sessions' messages.
+const MuxVersion = 1
 
 const (
 	// How long a connection is kept with no session on it: a page that
@@ -29,8 +29,8 @@ const (
 	hostAnswer = 10 * time.Second
 )
 
-// A host is a child, console host, that runs sessions where it is, each on a
-// stream of the connection that its stdin and stdout are.
+// A host is a child, console server -mux, that runs sessions where it is, each
+// on a stream of the connection that its stdin and stdout are.
 type host struct {
 	mux *yamux.Session
 }
@@ -41,7 +41,7 @@ var errLost = errors.New("the connection was lost")
 // connect runs a host, and waits for it to say it's ready, sending the console
 // first if it's not there; or if it ends before that, returns what went wrong.
 func connect(console *remote, args []string) (*host, error) {
-	cmd := console.run(append([]string{"host"}, args...)...)
+	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	quiet(cmd)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
@@ -66,17 +66,17 @@ func connect(console *remote, args []string) (*host, error) {
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		if console.advice != "" && strings.Contains(stderr.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console host). %s", console.advice)
+		if console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux") {
+			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console server -mux). %s", console.advice)
 		}
 		return nil, fmt.Errorf("the console didn't start%s", stderr.String())
 	}
 	var is struct{ Version int }
 	json.Unmarshal(ready, &is)
-	if is.Version != HostVersion {
+	if is.Version != MuxVersion {
 		p.Close()
 		cmd.Wait()
-		return nil, fmt.Errorf("The console there speaks version %d of the host's protocol, and this one %d: update the older", is.Version, HostVersion)
+		return nil, fmt.Errorf("The console there speaks version %d of server -mux's protocol, and this one %d: update the older", is.Version, MuxVersion)
 	}
 	config := yamux.DefaultConfig()
 	config.LogOutput = log.Writer()

@@ -48,7 +48,7 @@ connection was lost, if it doesn't come back. `console sessions` lists the
 sessions running (with `-ssh host`, on that host); `console sessions -kill
 id` ends one.
 
-The app reaches sessions through `console host`, which starts them, or
+The app reaches sessions through `console server -mux`, which starts them, or
 attaches to them, and relays them over its stdin and stdout. So a session can
 run anywhere a command can, and a host needs one connection, however many tabs
 are on it. (See

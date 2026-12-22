@@ -55,7 +55,7 @@ func TestSessions(t *testing.T) {
 	host := fakeHost("")
 	r := &Relay{Console: func() (*remote, error) {
 		return &remote{run: func(args ...string) *exec.Cmd {
-			if args[0] == "host" {
+			if args[0] == "server" {
 				return host()
 			}
 			return exec.Command("sh", "-c", `echo Welcome; echo '[{"id":"a"}]'`)

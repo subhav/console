@@ -53,8 +53,8 @@ func TestIsolation(t *testing.T) {
 	if app.Version != session.Version {
 		t.Errorf("the app speaks protocol version %d, and the session %d", app.Version, session.Version)
 	}
-	if app.HostVersion != server.HostVersion {
-		t.Errorf("the app speaks the host's protocol version %d, and the host %d", app.HostVersion, server.HostVersion)
+	if app.MuxVersion != server.MuxVersion {
+		t.Errorf("the app speaks -mux's protocol version %d, and the server %d", app.MuxVersion, server.MuxVersion)
 	}
 }
 

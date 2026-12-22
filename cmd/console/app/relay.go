@@ -31,7 +31,7 @@ type Command func(args ...string) *exec.Cmd
 type Relay struct {
 	// Console finds the console where sessions run, before the first.
 	Console func() (*remote, error)
-	// Args are new sessions' flags, for console host.
+	// Args are new sessions' flags, for console server.
 	Args []string
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token

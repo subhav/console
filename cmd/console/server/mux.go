@@ -15,11 +15,11 @@ import (
 	"github.com/raggedy/console/cmd/console/session"
 )
 
-// HostVersion is the version of what the app and Host say to each other,
+// MuxVersion is the version of what the app and Mux say to each other,
 // besides the sessions' messages.
-const HostVersion = 1
+const MuxVersion = 1
 
-// Host runs sessions for an app, all over the one connection that its stdin
+// Mux runs sessions for an app, all over the one connection that its stdin
 // and stdout are, until that ends. It exits.
 //
 // It says it's ready, on a line, past anything that a host's startup files
@@ -28,13 +28,13 @@ const HostVersion = 1
 // and its first line says which: "start", a new one, in dir if it's given; or
 // "attach", to session. The rest of the stream is as Run's stdin and stdout
 // are.
-func Host(c Config) {
+func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal is for the app, which says goodbye to its
 	// sessions through this.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT)
 
-	ready, _ := json.Marshal(map[string]any{"type": "ready", "version": HostVersion})
+	ready, _ := json.Marshal(map[string]any{"type": "ready", "version": MuxVersion})
 	os.Stdout.Write(append(ready, '\n'))
 	config := yamux.DefaultConfig()
 	config.ConnectionWriteTimeout = 30 * time.Second // see the app's connect

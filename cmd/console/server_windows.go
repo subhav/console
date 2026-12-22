@@ -15,8 +15,6 @@ func runServer() {
 	os.Exit(2)
 }
 
-func runHost() { runServer() }
-
 func listSessions() int {
 	fmt.Fprintln(os.Stderr, "Sessions run on Linux and macOS: list them there")
 	return 2

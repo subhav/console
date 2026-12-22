@@ -13,7 +13,7 @@ ssh can share a connection itself (`ControlMaster`), but Windows' can't.
 What it is
 ----------
 
-The app runs `console host` (`cmd/console/server/host.go`) where the sessions
+The app runs `console server -mux` (`cmd/console/server/mux.go`) where the sessions
 are to run, the same way everywhere. That says `{"type":"ready","version":1}`
 on a line, past whatever the host's startup files say. From then on its stdin
 and stdout are a connection of [yamux](https://github.com/hashicorp/yamux)'s,
@@ -31,7 +31,7 @@ The app opens a stream for each session. Its first line says which:
 
 | | |
 | --- | --- |
-| `{"type":"start","dir":…}` | a new one, in that folder, or else in `console host`'s `-dir`; its shell is the host's `-shell` |
+| `{"type":"start","dir":…}` | a new one, in that folder, or else in its `-dir`; its shell is its `-shell` |
 | `{"type":"attach","session":…}` | one that's running |
 
 and the rest of the stream is as `console server`'s stdin and stdout are. That's

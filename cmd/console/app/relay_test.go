@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeHost is a console host whose sessions say hello, with what they were
+// fakeHost is a console server -mux whose sessions say hello, with what they were
 // asked for, and then what they're told; and which adds a line to the file
 // started, if it's given, as it starts.
 func fakeHost(started string) Command {
@@ -43,7 +43,7 @@ func runFakeHost() {
 		f.Close()
 	}
 	fmt.Println("Welcome to the host")
-	fmt.Printf(`{"type":"ready","version":%d}`+"\n", HostVersion)
+	fmt.Printf(`{"type":"ready","version":%d}`+"\n", MuxVersion)
 	a, b := net.Pipe()
 	go func() { io.Copy(a, os.Stdin); os.Exit(0) }()
 	go io.Copy(os.Stdout, a)
@@ -132,9 +132,9 @@ func TestOpen(t *testing.T) {
 // A host that can't start says why.
 func TestConnect(t *testing.T) {
 	for script, want := range map[string]string{
-		`echo '{"type":"ready","version":99}'; cat`:   "version 99",
-		`echo it broke >&2; exit 1`:                   "didn't start:\n\nit broke",
-		`echo "unknown command \"host\"" >&2; exit 2`: "older than this one",
+		`echo '{"type":"ready","version":99}'; cat`:              "version 99",
+		`echo it broke >&2; exit 1`:                              "didn't start:\n\nit broke",
+		`echo "flag provided but not defined: -mux" >&2; exit 2`: "older than this one",
 	} {
 		r := &Relay{Console: func() (*remote, error) {
 			return &remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."}, nil

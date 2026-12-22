@@ -18,7 +18,7 @@ server's, and the server nothing that serves or shows the client
 (`cmd/console/isolation_test.go` checks). The protocols' versions are the
 one thing they agree on, and the app keeps a copy of them.
 
-- The **server** (`console host`, `cmd/console/server`) runs where
+- The **server** (`console server -mux`, `cmd/console/server`) runs where
   the shells are: here, on an ssh host, or in WSL. It starts
   **sessions** (`cmd/console/session`), or attaches to them, and relays them all
   over its stdin and stdout ([host-connection.md](host-connection.md)), each a
@@ -32,8 +32,8 @@ one thing they agree on, and the app keeps a copy of them.
   per-launch token (and on Linux, only to the same user: others can read
   the token off the browser's command line, with `ps`), and relays each
   WebSocket a page opens to a session, through a server it
-  runs as a child, one for each host: `console host`, `ssh host console host`, or
-  `wsl.exe ... console host`. It checks that the session speaks the
+  runs as a child, one for each host: `console server -mux`, `ssh host console server -mux`, or
+  `wsl.exe ... console server -mux`. It checks that the session speaks the
   client's version, and starts the first server before any page loads,
   so a failure is reported at once. On an ssh host it finds the console,
   or copies itself there.
@@ -60,9 +60,9 @@ How a window reaches its shell
 |---|---|---|---|
 | `console web` | any browser | the app | a child, here |
 | `console` | browser `--app` | the app | a child, here |
-| `console -ssh host` | browser `--app` | the app | `ssh host console host` |
-| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console host` |
-| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console host` |
+| `console -ssh host` | browser `--app` | the app | `ssh host console server -mux` |
+| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server -mux` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server -mux` |
 
 Ctrl-N opens another window of the same app: a new shell on this machine, in
 the folder the first is in (`/ws?dir=`), if that's here too, or the nearest

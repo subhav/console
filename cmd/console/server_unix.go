@@ -22,11 +22,10 @@ func helperMain() (int, bool) {
 }
 
 func runServer() {
+	if *mux {
+		server.Mux(server.Config{Dir: *startDir, Shell: *shellCmd})
+	}
 	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach})
-}
-
-func runHost() {
-	server.Host(server.Config{Dir: *startDir, Shell: *shellCmd})
 }
 
 func listSessions() int {
