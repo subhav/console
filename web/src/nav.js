@@ -326,7 +326,7 @@ export class NavElement extends LitElement {
 
     /** @param {string} name @param {Parameters<typeof symbol>[0]} icon @param {boolean} on @param {() => void} run @param {string} [key] */
     tool(name, icon, on, run, key) {
-        return html`<button type="button" class="tool" title=${tip(name, key)} aria-label=${name} ?disabled=${!on}
+        return html`<button type="button" class="tool ${icon}" title=${tip(name, key)} aria-label=${name} ?disabled=${!on}
             @mousedown=${keepFocus} @click=${run}>${symbol(icon)}</button>`;
     }
 

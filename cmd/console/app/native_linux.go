@@ -141,7 +141,7 @@ func platformWindow(opts *application.WebviewWindowOptions) {
 // theirs, and shows it. Wails' own Frameless leaves a bare rectangle; this
 // is what an AdwWindow is: a window with a title bar of its own, which it
 // never shows. So GTK still draws its shadow and rounded corners, and its
-// edges size it; and libadwaita, if it's here, styles them.
+// edges size it; and libadwaita, if the desktop's apps have it, styles them.
 func platformShow(window application.Window) {
 	var once sync.Once
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { once.Do(func() { show(window) }) })
@@ -153,7 +153,7 @@ func show(window application.Window) {
 		if w == 0 {
 			return // gone already
 		}
-		if gtk.adwInit != nil {
+		if gtk.adwInit != nil && !gtk3() {
 			gtk.adwInit()
 		}
 		titlebar := gtk.boxNew(0, 0)

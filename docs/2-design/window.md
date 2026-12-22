@@ -135,6 +135,12 @@ It's in layers, so a platform can be changed without the others:
   button's menu goes, and the icons: SVG files, used as masks so that they're in
   the text's color, or Windows' font. The page has the same parts everywhere,
   with some hidden.
+- `gtk3.css` is over `gnome.css`, for a Linux desktop whose apps look as they
+  did before libadwaita: outlined buttons, on a gradient. The app says which it
+  is (`gtk3` in `cmd/console/app/desktop_linux.go`): libadwaita's look is for
+  GNOME 43 and later, as its shell tells its version, and GTK 3's for any other
+  desktop. GTK's own menus and window follow, as libadwaita isn't started then.
+  To see it anywhere: `&platform=gnome&gtk=3`.
 - `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
   or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.

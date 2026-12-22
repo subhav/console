@@ -5,7 +5,7 @@
  * app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {beside, localPlace, material, sameHost} from "./app.js";
+import {beside, gtk3, localPlace, material, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -62,6 +62,7 @@ export class AppWindow extends Page {
         const {win} = this;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
+        root.toggle("gtk3", platform === "gnome" && gtk3());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
         // A menu of the system's has the keyboard, but the window is still

@@ -25,16 +25,17 @@
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
- * system draws behind the page where it's transparent ("mica"). #app is for
+ * system draws behind the page where it's transparent ("mica"). #gtk=3 is for
+ * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
- * @returns {{token: string, server: URL, local: string, accent: string, material: string, app: string}}
+ * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
-        for (const name of ["token", "server", "local", "accent", "material"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        for (const name of ["token", "server", "local", "accent", "material", "gtk"]) sessionStorage.setItem(name, params.get(name) ?? "");
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
@@ -52,6 +53,7 @@ function launch() {
         local: sessionStorage.getItem("local") ?? "",
         accent: sessionStorage.getItem("accent") ?? "",
         material: sessionStorage.getItem("material") ?? "",
+        gtk: sessionStorage.getItem("gtk") ?? "",
         app: sessionStorage.getItem("app") ?? "",
     };
 }
@@ -64,6 +66,11 @@ export function accentColor() {
 /** What's behind the page, if the system draws anything there. */
 export function material() {
     return launch().material;
+}
+
+/** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
+export function gtk3() {
+    return launch().gtk === "3";
 }
 
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */

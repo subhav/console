@@ -1,0 +1,88 @@
+/* The look GTK's apps have on a desktop from before libadwaita's (GNOME 42,
+   say), and on those that aren't GNOME: Adwaita as it was, in GTK 3. It's over
+   gnome.css, as .gtk3 of the page's root, beside .gnome. The values are those of
+   GTK 3.24's own stylesheet (gtk/theme/Adwaita), by the names it has for them. */
+.gnome.gtk3 {
+  --window-bg: #f6f5f4;                      /* theme_bg_color */
+  --panel: #fbfafa;                          /* .sidebar */
+  --menu: #f6f5f4;                           /* popover.background */
+  --text: #2e3436; --text-2: #5b6163; --text-off: #929595; /* theme_fg_color; insensitive_fg_color */
+  --field: #fff;                             /* entry */
+  --hover-fill: #fff; --press-fill: #d6d1cd; /* modelbutton.flat:hover; button:active */
+  --line: #cdc7c2; --stroke: #cdc7c2;        /* borders */
+  --radius: 5px; --float-radius: 9px;
+  --float-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --bar-height: 47px; --bar-padding: 0 6px;
+  --tool-width: 36px;                        /* button.image-button */
+  --strip-height: 37px;
+  --item-padding: 4px 6px;
+
+  --title-bar: linear-gradient(#e1dedb, #dad6d2); --title-bar-line: #bfb8b1; --title-bar-light: rgb(255 255 255 / 80%); /* headerbar */
+  --button: linear-gradient(#f6f5f4, #edebe9 calc(100% - 2px)); --button-hover-face: linear-gradient(#f8f8f7 calc(100% - 1px), #f6f5f4);
+  --button-off: #faf9f8; --button-under: #bfb8b1; --button-light: #fff; /* button, :disabled, its lower border, and its upper edge */
+  --tabs: #e1dedb; --tab-line: #3584e4;      /* notebook > header; its tab:checked */
+  --behind: #d5d0cc;                         /* borders, in the backdrop */
+}
+@media (prefers-color-scheme: dark) {
+  .gnome.gtk3 {
+    --window-bg: #353535; --panel: #313131; --menu: #353535;
+    --text: #eeeeec; --text-2: #b8b8b6; --text-off: #919190;
+    --field: #2d2d2d; --hover-fill: #424242; --press-fill: #1e1e1e;
+    --line: #1b1b1b; --stroke: #1b1b1b;
+    --title-bar: linear-gradient(#2b2b2b, #262626); --title-bar-line: #070707; --title-bar-light: rgb(238 238 236 / 7%);
+    --button: linear-gradient(#353535, #323232 calc(100% - 2px)); --button-hover-face: linear-gradient(#373737 calc(100% - 1px), #323232);
+    --button-off: #323232; --button-under: #070707; --button-light: rgb(255 255 255 / 2%);
+    --tabs: #282828; --tab-line: #15539e;
+    --behind: #202020;
+    --bg: #2d2d2d; --fg: #eee;               /* theme_base_color */
+  }
+}
+
+.gnome.gtk3 {
+  & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--tab-line); box-shadow: inset 0 0 0 1px var(--tab-line); }
+
+  & rag-nav {
+    border-bottom: 1px solid var(--title-bar-line); background: var(--title-bar); box-shadow: inset 0 1px var(--title-bar-light);
+    & .tool, & .address { border: 1px solid var(--stroke); }
+    /* Back and forward are one, as a file manager's are (.linked). */
+    & .back { border-radius: var(--radius) 0 0 var(--radius); }
+    & .forward { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -7px; }
+    & .host { margin-left: 2px; }
+    & .address button { height: 26px; }
+    & .offered { left: -1px; right: -1px; }
+  }
+  & rag-nav .tool, & .window-buttons button:is(:hover, :active) {
+    border: 1px solid var(--stroke); border-bottom-color: var(--button-under); background: var(--button); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
+    &:hover:not(:disabled) { background: var(--button-hover-face); }
+    &:active:not(:disabled), &[aria-expanded=true] { background: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
+    &:disabled { background: var(--button-off); border-bottom-color: var(--stroke); box-shadow: none; }
+  }
+  & .window-buttons {
+    gap: 6px; margin: 0;
+    & button { width: 34px; height: 34px; box-sizing: border-box; border-radius: var(--radius); background: none; }
+  }
+  /* As a GtkNotebook's: a line under the one in front. */
+  & rag-tabs {
+    padding: 0; background: var(--tabs); box-shadow: inset 0 -1px var(--line);
+    & .strip { gap: 0; padding: 0 4px; }
+    & .tab {
+      margin: 0 4px; padding-bottom: 4px; border-radius: 0; transition: none;
+      &:hover { background: none; box-shadow: inset 0 -4px var(--line); }
+      &.front { background: none; &, &:hover { box-shadow: inset 0 -4px var(--tab-line); } }
+      &::before { display: none; }
+    }
+    & .tab .close { top: 4px; border-radius: var(--radius); }
+  }
+  /* The backdrop: flat, and what's on it lighter. */
+  &.unfocused {
+    & :is(rag-tabs, rag-nav) > * { filter: none; }
+    & rag-nav { border-color: var(--behind); background: var(--window-bg); color: var(--text-off); }
+    & rag-tabs { background: color-mix(in srgb, var(--tabs), var(--window-bg) 45%); color: var(--text-off); box-shadow: inset 0 -1px var(--behind); & .tab { box-shadow: none; } & .tab.front { box-shadow: inset 0 -4px var(--behind); } }
+    & rag-nav :is(.tool, .address) { border-color: var(--behind); color: var(--text-off); box-shadow: none; }
+    & rag-nav .tool { background: var(--window-bg); }
+    & rag-nav .tool:disabled { opacity: 0.6; }
+  }
+
+  & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
+  & rag-variables > input { border: 1px solid var(--stroke); }
+}

@@ -2,10 +2,10 @@
 // and working directory, and opens the console in headless Chromium.
 // Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
 import {spawn, execFileSync} from "node:child_process";
-import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync} from "node:fs";
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 import {after} from "node:test";
 
 const root = new URL("../..", import.meta.url).pathname;
@@ -23,6 +23,7 @@ export const playwright = (() => {
 export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
 
 let built = "";
+after(() => built && rmSync(dirname(built), {recursive: true}));
 export function build() {
     if (!built) {
         built = join(mkdtempSync(join(tmpdir(), "console-e2e-")), "console");
@@ -143,6 +144,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
         const launch = new URLSearchParams(server.hash.slice(1));
         launch.set("server", server.host);
         launch.delete("app"); // which is a browser's
+        launch.delete("gtk"); // which is as this computer's desktop is
         url = `${origin}/#${launch}`;
     }
     const page = await context.newPage();

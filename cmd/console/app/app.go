@@ -112,6 +112,9 @@ func Run(c Config) int {
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
+	if gtk3() {
+		launch.Set("gtk", "3")
+	}
 	go http.Serve(ln, srv.handler())
 	if native != nil {
 		native.run(ln.Addr().String(), launch, &srv.shown)

@@ -711,6 +711,21 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual(w.errors, []);
     });
 
+    await t.test("a Linux desktop from before libadwaita: GTK 3's look", async () => {
+        const w = await openWindow(url, "gnome");
+        const {page} = w;
+        const bar = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).backgroundImage);
+        assert.equal(await bar(), "none");
+        await page.evaluate(() => sessionStorage.setItem("gtk", "3")); // as the app says: see launch in src/app.js
+        await page.reload();
+        await page.locator(".tab-page:not(.behind) .current .cm-content").waitFor();
+        assert.match(await bar(), /^linear-gradient/);
+        // Back and forward share an edge.
+        const [back, forward] = await Promise.all(["Back", "Forward"].map((name) => page.getByRole("button", {name}).boundingBox()));
+        assert.equal(forward?.x, (back?.x ?? 0) + (back?.width ?? 0) - 1);
+        assert.deepEqual(w.errors, []);
+    });
+
     await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
         const w = await openWindow(url, "mac");
         const {page} = w;
