@@ -181,6 +181,9 @@ rag-toast {
      visible, each element would change with it, both ways: slow, with much
      in it. As it is, too, nothing there takes the focus, or is read out. */
   &.behind { content-visibility: hidden; }
+  /* Even so, one behind is a box the size of the window, that the pointer
+     would find if it were over the one in front. */
+  &:not(.behind) { z-index: 1; }
   & > rag-console { min-width: 0; }
 }
 rag-panel {

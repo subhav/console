@@ -472,6 +472,30 @@ test("a tab behind another stays where it's scrolled to", {skip}, async () => {
     assert.deepEqual(w.errors, []);
 });
 
+test("the tab in front has the pointer, though others come after it", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url);
+    const {page} = w;
+    const below = () => w.front.locator(".cells").evaluate((e) => Math.round(e.scrollHeight - e.scrollTop - e.clientHeight));
+    await w.idle();
+    await w.run("seq 200");
+    await page.keyboard.press("Control+t");
+    await w.shows(2);
+    await w.idle();
+    await page.keyboard.press("Control+1");
+    await w.shows(1);
+    await page.mouse.move(400, 200);
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(300);
+    assert.ok(await below() >= 300, `${await below()} px from the end`);
+    // So has its scrollbar, but for the window's edge, to size it by.
+    assert.ok(await w.front.locator(".cells").evaluate((e) => {
+        const {right, top} = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(right - 8, top + 150));
+    }));
+    assert.deepEqual(w.errors, []);
+});
+
 test("a window looks as its platform's do", {skip}, async (t) => {
     const {url} = await startApp();
     /** Where things are, from the top. @param {Awaited<ReturnType<typeof openWindow>>} w @param {string[]} names */
