@@ -54,7 +54,7 @@ export class Tab {
         this.session = client.session;
         this.view = client.view;
         this.view.connectingTo = place.to ?? "";
-        this.places = new Places(this.session, () => this.place, owner.choices(this));
+        this.places = new Places(this.session, () => this.place, owner.going());
 
         this.el = document.createElement("div");
         this.el.className = "tab-page behind";
@@ -72,16 +72,10 @@ export class Tab {
         });
     }
 
-    /**
-     * What its shell's folder is called, after its machine's name if the
-     * window has tabs on others; or till there is one, where it's starting.
-     */
+    /** What its shell's folder is called; or till there is one, where it's starting. */
     get folder() {
         const {session, place} = this;
-        if (session.dir) {
-            const others = this.owner.tabs.some((t) => t.session.dir && t.session.host !== session.host);
-            return others ? session.where(true) : session.short(session.dir).split("/").at(-1) || "/";
-        }
+        if (session.dir) return session.short(session.dir).split("/").at(-1) || "/";
         return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
     }
 

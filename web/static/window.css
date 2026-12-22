@@ -129,6 +129,7 @@ rag-nav {
     }
     & .text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
     & .detail { flex: 0 1 auto; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+    & .action { flex: none; min-width: 60px; text-align: right; }
     & .group { padding: var(--item-padding); color: var(--text-2); font-size: smaller; }
   }
 }

@@ -1,11 +1,11 @@
 /**
- * The app's window: tabs of consoles, under a strip of them and a bar about
+ * The app's window: tabs of consoles, all on one host, under a strip of them and a bar about
  * the one in front. In a window of the app's own, the one of those that's on
  * top, as the platform has it, is its title bar, which the page draws. A browser's
  * app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {beside, material} from "./app.js";
+import {beside, localPlace, material, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -46,8 +46,6 @@ export class AppWindow extends Page {
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, {
-            palette: () => this.showPalette(),
-            goToHost: (host, dir) => this.open({host, to: host, dir}),
             newTab: () => this.act("newTab"),
             note: (text) => this.toast.show(text),
         }, win.frame);
@@ -101,12 +99,13 @@ export class AppWindow extends Page {
     }
 
     /**
-     * Opens a tab, in front.
+     * Opens a tab, in front; or on another host, a window.
      * @param {Place} place
      * @param {number} [at]
      */
     open(place, at) {
-        this.show(this.add(place, at));
+        if (this.front && !sameHost(place, this.front.place)) this.win.open(place);
+        else this.show(this.add(place, at));
     }
 
     /**
@@ -196,7 +195,14 @@ export class AppWindow extends Page {
     actions = new Actions({
         ...this.doings,
         newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.session.dir}))},
-        address: {run: () => this.nav.edit()},
+        // On this machine; in the same folder, if that's where it is.
+        newWindow: {
+            run: (tab) => {
+                const local = localPlace();
+                this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.session.dir}) : local);
+            },
+        },
+        address: {run: () => this.nav.edit("path")},
         nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
         previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
         moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},

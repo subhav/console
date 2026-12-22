@@ -25,7 +25,7 @@ export class Page {
         this.title = "";
         this.pages = document.createElement("main");
         this.toast = new ToastElement();
-        this.palette = new PickerElement("Action, session or host", (typed) => this.front?.places.choices(typed) ?? []);
+        this.palette = new PickerElement("Action, session or host", (typed) => this.front ? this.offered(this.front, typed) : []);
     }
 
     /** Puts up the tabs it had, if the page has reloaded; or the first. */
@@ -96,14 +96,13 @@ export class Page {
     }
 
     /**
-     * Opens a place in a tab: in place of the one it's asked in, if there's
-     * nothing there to lose; else beside it.
+     * Goes back to a tab's own session, which it has left: the one time a
+     * tab is used again.
      * @param {Tab} tab
-     * @param {Place} place
+     * @param {string} session
      */
-    instead(tab, place) {
-        if (!tab.left && !tab.client.unused) return this.open(place);
-        this.show(this.add(place, this.tabs.indexOf(tab)));
+    reattach(tab, session) {
+        this.show(this.add(beside(tab.place, {session}), this.tabs.indexOf(tab)));
         this.remove(tab);
     }
 
@@ -139,19 +138,28 @@ export class Page {
     }
 
     /**
-     * What the palette offers in a tab, and does.
-     * @param {Tab} tab
+     * What the palette offers.
+     * @param {Tab} tab the one in front
+     * @param {string} typed
+     * @returns {import("./picker.js").Choice[]}
+     */
+    offered(tab, typed) {
+        return [...this.actions.choices(tab), ...tab.places.sessionChoices(), ...tab.places.hostChoices(typed)];
+    }
+
+    /**
+     * How a tab goes to other places: always in another, or a window.
      * @returns {ConstructorParameters<typeof import("./places.js").Places>[2]}
      */
-    choices(tab) {
+    going() {
         return {
-            first: () => this.actions.choices(tab),
-            open: (place) => this.instead(tab, place),
+            open: (place) => this.open(place),
+            opens: this.win.app ? "new window" : "",
             attach: async (place) => {
                 const id = place.session ?? "";
                 const shown = this.showing(id);
                 if (shown && !shown.left) return this.show(shown);
-                if (!await raise(id)) this.instead(tab, place);
+                if (!await raise(id)) this.open(place);
             },
             shows: (id) => Boolean(this.showing(id)),
             change: () => {

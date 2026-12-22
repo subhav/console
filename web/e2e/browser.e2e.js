@@ -96,6 +96,15 @@ test("a browser's address is the folder", {skip}, async (t) => {
         assert.deepEqual(c.errors, []);
     });
 
+    /** Asks for a new shell, which opens in another tab. */
+    const newShell = async () => {
+        const opened = page.context().waitForEvent("page");
+        await page.getByRole("button", {name: "New shell"}).click();
+        const another = await opened;
+        await another.waitForSelector(".current .cm-content");
+        return another;
+    };
+
     await t.test("detached, it offers the session again, or another shell", async () => {
         const id = await c.eval((el) => el.session.id);
         const detach = async () => {
@@ -109,20 +118,21 @@ test("a browser's address is the folder", {skip}, async (t) => {
         assert.equal(await c.eval((el) => el.session.id), id);
         assert.equal(await page.locator("rag-left").count(), 0);
         await detach();
-        await page.getByRole("button", {name: "New shell"}).click();
+        // Another shell is in a tab of its own: this one is still for that.
+        const another = await newShell();
+        await another.waitForFunction(() => location.hash === "#~/project/a%20%26%20b%20%231");
+        assert.notEqual(await another.locator("rag-console").evaluate((/** @type {any} */ el) => el.session.id), id);
+        await another.waitForFunction(() => document.querySelector("rag-status button")?.textContent?.includes("1 detached"));
+        await page.getByRole("button", {name: "Reattach"}).click();
         await page.waitForSelector(".current .cm-content");
-        await at("~/project/a & b #1");
-        assert.notEqual(await c.eval((el) => el.session.id), id);
-        await page.waitForFunction(() => document.querySelector("rag-status button")?.textContent?.includes("1 detached"));
+        assert.equal(await c.eval((el) => el.session.id), id);
     });
 
     await t.test("exited, where the browser won't close it, it offers another", async () => {
-        await c.run("exit", {wait: false});
+        await c.run("exit 0", {wait: false});
         await page.getByText("Shell exited.").waitFor();
-        await page.getByRole("button", {name: "New shell"}).click();
-        await page.waitForSelector(".current .cm-content");
-        await c.run("echo again");
-        assert.equal(await c.lastOutput(), "again");
+        await newShell();
+        assert.ok(await page.getByText("Shell exited.").isVisible(), "what was done stays");
         assert.deepEqual(c.errors, []);
     });
 });

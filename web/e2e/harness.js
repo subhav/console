@@ -80,6 +80,21 @@ export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:
 }
 
 /**
+ * An ssh, in bin, that runs the command here, in the home directory, as ssh
+ * would there; or fails, as a network does, while there's a file fail.
+ */
+export function fakeSSH() {
+    const bin = mkdtempSync(join(tmpdir(), "console-e2e-ssh-"));
+    const fail = join(bin, "fail");
+    writeFileSync(join(bin, "ssh"), `#!/bin/sh
+if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
+[ "$1" = -C ] && shift
+cd && exec sh -c "$2"
+`, {mode: 0o755});
+    return {bin, fail};
+}
+
+/**
  * Starts the console with a window (console), whose browser only says how
  * it was asked to open one; closed after the test file.
  */
@@ -125,7 +140,10 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
             route.fulfill({path: join(root, "web", path === "/" ? "index.html" : path)});
         });
         const server = new URL(url);
-        url = `${origin}/#${new URLSearchParams({server: server.host, token: new URLSearchParams(server.hash.slice(1)).get("token") ?? ""})}`;
+        const launch = new URLSearchParams(server.hash.slice(1));
+        launch.set("server", server.host);
+        launch.delete("app"); // which is a browser's
+        url = `${origin}/#${launch}`;
     }
     const page = await context.newPage();
     /** @type {string[]} */

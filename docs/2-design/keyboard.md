@@ -70,7 +70,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
+| New window: a new shell on this machine, in the same folder if the window is on it too. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
 | Command palette: what the window can do, and the sessions and hosts to go to | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish) | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
@@ -93,7 +93,7 @@ Keys
 | Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
 | The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
 | The last tab | `Ctrl-9` | `Cmd-9` |
-| Edit the address: the folder to go to | `Alt-D` | `Cmd-L` |
+| Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
 
 ### At the prompt, and in a running command's input
 

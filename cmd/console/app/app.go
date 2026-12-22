@@ -78,6 +78,9 @@ func Run(c Config) int {
 	if to := target(c); to != "" {
 		launch.Set("to", to)
 	}
+	if local := localName(c); local != "" {
+		launch.Set("local", local)
+	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
@@ -154,6 +157,12 @@ func target(c Config) string {
 		return "WSL"
 	}
 	return ""
+}
+
+// localName is target for this machine, wherever sessions run.
+func localName(c Config) string {
+	c.SSH = ""
+	return target(c)
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on

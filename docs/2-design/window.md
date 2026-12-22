@@ -9,17 +9,14 @@ What's there
 ------------
 
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
-  its own, on any host. The label is the folder, and the shell, or what has run there for
+  its own, all on the window's host (see One host for a window). The label is the folder, and the shell, or what has run there for
   a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **The bar** (`nav.js`): back, forward and home, and an address: the host,
-  the folder, and the shell's state worth showing (the branch). Typing a
-  folder goes there without running a command; `host:folder` opens a tab on
-  that host. From its chevron, or the machine's icon, or as one types, it
-  offers all there is to go to: folders, the machine's other sessions, and
-  hosts. Ctrl-Shift-P has the sessions and hosts too, after the window's
+  the folder, and the shell's state worth showing (the branch): see The
+  address. Ctrl-Shift-P has the sessions and hosts too, after the window's
   actions (see Actions). What was in the status bar is here, but for notes
   ("Copied"), which show for a moment over the bottom of the window
   (`toast.js`), and the shell's name, on the tab, pointed at.
@@ -38,6 +35,46 @@ What's there
 in front are `inert`, and leave the page's keys alone
 (`ConsoleElement.behind`). They keep their size, so their programs go on
 drawing as they were.
+
+One host for a window
+---------------------
+
+A window's tabs are all on one host, so the window can say which, and a new
+tab needs no asking:
+
+- A new tab is on the same host, in the same folder.
+- A new window (Ctrl-N) is on this machine (on Windows, its WSL), in the same
+  folder if the window it's asked in is on it too.
+- Going to another host opens a window, always. A tab dropped on a window of
+  another host's opens one too.
+- Attaching to a session opens a tab, or goes to the one that has it. The tab
+  it's asked in stays as it is, used or not. The one time a tab is used again
+  is to go back to its own session: Reattach, in a browser's.
+
+A host is known by what the app calls it, `to` in a page's place
+(`sameHost`, in `app.js`): the name the user goes to it by. By two names, it's
+two hosts.
+
+The address
+-----------
+
+It's edited as one, `[user@]host:folder`, from either part:
+
+- From the folder (a click, Alt-D, the chevron), the folder is selected, to
+  type another. Its list has the folders the shell has been in.
+- From the host's button, all of it is, as another host has other folders. Its
+  list has the host's other sessions, each with its state (in this window, in
+  another, open elsewhere, or detached and since when), and what choosing it
+  does; and the other hosts.
+
+Once something's typed, the list is of what it may be: folders it may go on
+to, under "Go to folder", then hosts, under "Connect to". A folder that's there
+comes first; one that's only begun like it, next. `staging:` can only be a host,
+and what has a slash, or starts with `~` or `.`, only a folder. The first row is
+selected, and is what Enter does, which waits for the shell to say what
+folders there are: how fast one types changes nothing. Until something's
+typed, no row is selected, and Enter goes nowhere. Sessions aren't found by
+typing: they have no address.
 
 Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.

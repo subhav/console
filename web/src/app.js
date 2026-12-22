@@ -7,12 +7,13 @@
  * @typedef {object} Place where a console's shell is, or starts
  * @property {string} [host] as the app names it (see hosts.go): "" for where
  *     it runs sessions itself
- * @property {string} [to] what to call it, if it's not the app's own machine
+ * @property {string} [to] what to call it, if it has a name: the same always,
+ *     for one host (see sameHost)
  * @property {string} [dir] the directory to start in
  * @property {string} [session] the session to attach to, instead
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}} Listed
- *     a session, as console sessions -json lists it
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, since?: number}} Listed
+ *     a session, as console sessions -json lists it; since is when its last client went
  */
 
 /**
@@ -21,18 +22,19 @@
  * the token out of the address bar into sessionStorage so it isn't left in
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
+ * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
  * system draws behind the page where it's transparent ("mica"). #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
- * @returns {{token: string, server: URL, accent: string, material: string, app: string}}
+ * @returns {{token: string, server: URL, local: string, accent: string, material: string, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
-        for (const name of ["token", "server", "accent", "material"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        for (const name of ["token", "server", "local", "accent", "material"]) sessionStorage.setItem(name, params.get(name) ?? "");
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
@@ -47,6 +49,7 @@ function launch() {
     return {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
+        local: sessionStorage.getItem("local") ?? "",
         accent: sessionStorage.getItem("accent") ?? "",
         material: sessionStorage.getItem("material") ?? "",
         app: sessionStorage.getItem("app") ?? "",
@@ -106,6 +109,19 @@ export function beside({host, to}, at) {
     return {host, to, ...at};
 }
 
+/** @param {Place} a @param {Place} b */
+export function sameHost(a, b) {
+    return (a.to ?? "") === (b.to ?? "");
+}
+
+/**
+ * The app's own machine; on Windows, its WSL.
+ * @returns {Place}
+ */
+export function localPlace() {
+    return {host: ".", to: launch().local};
+}
+
 /**
  * A place, for the app to open a window there.
  * @param {Place} place
@@ -128,9 +144,9 @@ export function placeOf(query) {
  * @param {Place} place
  */
 export function pageURL(place) {
-    const {token, server, app} = launch();
+    const {token, server, local, app} = launch();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token, server: server.host, ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token, server: server.host, local, ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 
@@ -182,6 +198,14 @@ async function get(path, host) {
     const r = await fetch(appURL(path, host));
     if (!r.ok) throw new Error((await r.text()).trim());
     return r.json();
+}
+
+/**
+ * The sessions the app's windows show, that raise can bring to the front.
+ * @returns {Promise<string[]>}
+ */
+export function shownSessions() {
+    return get("/shown");
 }
 
 /**

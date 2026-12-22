@@ -127,6 +127,13 @@ func (s *shown) set(w raiser, sessions []string) {
 	}
 }
 
+// ids are the sessions they show.
+func (s *shown) ids() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.AppendSeq([]string{}, maps.Keys(s.windows))
+}
+
 // raise brings the window that shows a session to the front, if one does.
 func (s *shown) raise(session string) bool {
 	s.mu.Lock()

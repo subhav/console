@@ -73,8 +73,8 @@ export class BrowserTab extends Page {
         tab.closePanel();
         const {place, session} = tab;
         tab.view.after(new LeftElement([
-            ...session.detaching ? [{text: "Reattach", run: () => this.instead(tab, beside(place, {session: session.detaching}))}] : [],
-            {text: "New shell", run: () => this.instead(tab, beside(place, {dir: session.dir}))},
+            ...session.detaching ? [{text: "Reattach", run: () => this.reattach(tab, session.detaching)}] : [],
+            {text: "New shell", run: () => this.open(beside(place, {dir: session.dir}))},
             {text: "Sessions and hosts…", run: () => this.showPalette()},
         ]));
     }

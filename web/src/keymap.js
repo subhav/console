@@ -35,7 +35,7 @@ export const CONTEXTS = {
 /** @type {Record<Context, Entry[]>} */
 export const KEYMAP = {
     everywhere: [
-        {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these)"},
+        {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on this machine, in the same folder if the window is on it too. (In a browser's tab, the browser keeps these)"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], action: "palette", does: "Command palette: what the window can do, and the sessions and hosts to go to"},
         {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish)"},
         {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
@@ -60,7 +60,7 @@ export const KEYMAP = {
             does: "The tab at that place",
         },
         {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
-        {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to"},
+        {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},

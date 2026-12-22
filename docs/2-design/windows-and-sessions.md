@@ -63,19 +63,19 @@ How a window reaches its shell
 | `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server` |
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
 
-Ctrl-N opens another window of the same app: a new shell on the same
-machine, in the folder the first is in (`/ws?dir=`), or the nearest above it
-if it's gone. The page asks the app (`POST /new`, or `new:` by message from
-a WebView2), which already knows how to run the console on the host, so
-doesn't ask it again. In a browser's tab the browser keeps the key.
+Ctrl-N opens another window of the same app: a new shell on this machine, in
+the folder the first is in (`/ws?dir=`), if that's here too, or the nearest
+above it if it's gone. The page asks the app (`POST /new`, or `new:` by message
+from a WebView2). In a browser's tab the browser keeps the key.
 
-The button at the left of the status bar, which opens the palette, or of the
-address, which opens its list, offers more (`web/src/places.js`): the host's other sessions, from `console sessions
--json` run there (`GET /sessions`), and other hosts, those in
-`~/.ssh/config` or one typed (`GET /hosts`). A host opens a tab, and so
-does a session, in place of this one if its shell hasn't been used; unless a
-tab, or a window of the app's own, shows it already: then that comes to the
-front (`POST /raise`; no page can raise another's window in a browser). The app has a relay for each host its pages name (`?host=`,
+The host's button in the address, or in a browser's tab, the status bar's,
+which opens the palette, offers more (`web/src/places.js`): the host's other
+sessions, from `console sessions -json` run there (`GET /sessions`), and other
+hosts, those in `~/.ssh/config` or one typed (`GET /hosts`). A host opens a
+window, and a session a tab; unless a tab, or a window of the app's own, shows
+it already (`GET /shown`): then that comes to the front (`POST /raise`; no page
+can raise another's window in a browser). An app's window is on one host:
+[window.md](window.md#one-host-for-a-window). The app has a relay for each host its pages name (`?host=`,
 `hosts.go`). A new window asks for the sessions too, so the button can say
 how many have no window. ssh still can't ask for a password or about a host
 key: only a host it can reach without works.
