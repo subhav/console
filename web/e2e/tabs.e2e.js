@@ -1,8 +1,9 @@
 // The app's window: its tabs, its bar, and its side panel, as in a window of
 // the app's own (console.exe's), whose title bar the page draws.
+import {execFileSync} from "node:child_process";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startServer, startApp, open, sessions, fakeSSH, skip} from "./harness.js";
+import {build, startServer, startApp, open, sessions, fakeSSH, skip} from "./harness.js";
 
 /**
  * Opens the app's window, as console.exe's page, which posts messages to it.
@@ -311,7 +312,8 @@ test("the bar", {skip}, async (t) => {
         await host.click();
         await offered.filter({hasText: "in this window"}).waitFor();
         assert.equal(await chosen.count(), 0);
-        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowDown"); // what was last known, till the host says
+        await offered.filter({hasText: /other[^]*in this window/}).waitFor();
         assert.match(await chosen.innerText(), /~\/project\/other[^]*in this window[^]*Switch to/);
         await page.keyboard.type("x"); // then they're not what's typed
         await offered.filter({hasText: "in this window"}).waitFor({state: "detached"});
@@ -445,6 +447,19 @@ test("a window on another host", {skip}, async () => {
     await page.getByRole("menuitem", {name: "Detach from session"}).click();
     await w.labeled(["src - bash"]);
     assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)));
+    // The button says so at once; and when another's gone, as the user's back.
+    const count = (/** @type {string} */ text) => page.waitForFunction((text) => (document.querySelector("rag-nav .host")?.textContent?.match(/\d+ detached/)?.[0] ?? "") === text, text);
+    await count("1 detached");
+    const other = await open(url);
+    await other.press("Control+Shift+P");
+    await other.page.locator("rag-picker .choice", {hasText: "Detach from"}).click();
+    await other.page.getByText("Detached: the session is still running.").waitFor();
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await count("2 detached");
+    const [ended] = sessions(env).filter((l) => /detached/.test(l) && !l.startsWith(left)).map((l) => l.split(" ")[0]);
+    execFileSync(build(), ["sessions", "-kill", ended], {env});
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await count("1 detached");
     await page.keyboard.press("Control+t");
     await w.labeled(["src - bash", "src - bash"]);
     await w.idle();

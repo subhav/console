@@ -27,7 +27,7 @@ const MuxVersion = 1
 // streams, each with its own flow control. The app opens one for each session,
 // and its first line says which: "start", a new one, in dir if it's given; or
 // "attach", to session. The rest of the stream is as Run's stdin and stdout
-// are.
+// are. Or it asks for "sessions", and is told those running.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal is for the app, which says goodbye to its
@@ -59,7 +59,8 @@ func Mux(c Config) {
 	os.Exit(0)
 }
 
-// serveStream relays the session that a stream's first line asks for.
+// serveStream relays the session that a stream's first line asks for, or
+// answers it.
 func serveStream(s *yamux.Stream, c Config) {
 	in := bufio.NewReader(s)
 	line, err := in.ReadBytes('\n')
@@ -82,6 +83,13 @@ func serveStream(s *yamux.Stream, c Config) {
 		relay(id, in, s)
 	case "attach":
 		relay(ask.Session, in, s)
+	case "sessions":
+		dir, err := socketDir()
+		if err != nil {
+			say(s, session.Error{Message: err.Error()})
+			return
+		}
+		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": running(dir)})
 	default:
 		say(s, session.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}

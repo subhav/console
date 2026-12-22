@@ -31,20 +31,20 @@ const canvas = document.createElement("canvas").getContext("2d");
 export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
+     * @param {import("./places.js").Places} places where one can go from it
      * @param {object} on
      * @param {() => void} on.newTab
      * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
-    constructor(menu, on, frame) {
+    constructor(menu, places, on, frame) {
         super();
         this.menu = menu;
         this.on = on;
         this.frame = frame;
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
-        /** @type {import("./places.js").Places | null} where one can go from it */
-        this.places = null;
+        this.places = places;
         /** Whether the address is being typed. */
         this.editing = false;
         /** Whether the press on the box is what began that: its click selects all. */
@@ -109,7 +109,7 @@ export class NavElement extends LitElement {
 
     /** What's before it, in full: the host, if it has a name. */
     get prefix() {
-        const host = this.places?.host;
+        const {host} = this.places;
         return host ? `${host}:` : "";
     }
 
@@ -148,7 +148,7 @@ export class NavElement extends LitElement {
         this.typed = null;
         this.known = Promise.resolve();
         this.input.value = this.prefix + this.path;
-        this.places?.listHosts();
+        this.places.listHosts();
         this.requestUpdate();
     }
 
@@ -181,7 +181,7 @@ export class NavElement extends LitElement {
 
     /** Opens the list. */
     offer() {
-        if (this.from === "host") this.places?.listSessions();
+        if (this.from === "host") this.places.listSessions();
         this.open = true;
         this.requestUpdate();
     }
@@ -192,7 +192,6 @@ export class NavElement extends LitElement {
      */
     choices() {
         const {typed, places} = this;
-        if (!places) return [];
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed) return this.from === "host" ? [...places.sessionChoices(), ...places.hostChoices()] : this.recent().map(folder("Recent folders"));
@@ -338,9 +337,9 @@ export class NavElement extends LitElement {
         const idle = s.connected && !s.running && !s.ended;
         const problem = s.shellName && !s.connected && !s.ended ? "Disconnected" : "";
         const {editing, open, from, places} = this;
-        const detached = places?.detached;
+        const {detached} = places;
         // Edited, it's in the box.
-        const host = [!editing && places?.remote ? places.host : "", detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
+        const host = [!editing && places.remote ? places.host : "", detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             ${windowButtons(this.frame, "left")}
             ${this.tool("Back", "back", idle && s.back, () => s.move(true), keyFor("previousDir"))}

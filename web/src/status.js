@@ -11,9 +11,13 @@ import {hostIcon, vcsIcon} from "./icons.js";
 import {keyFor} from "./keymap.js";
 
 export class StatusElement extends LitElement {
-    /** @param {() => void} palette shows it */
-    constructor(palette) {
+    /**
+     * @param {import("./places.js").Places} places
+     * @param {() => void} palette shows it
+     */
+    constructor(places, palette) {
         super();
+        this.places = places;
         this.palette = palette;
         /** @type {import("./tab.js").Tab | undefined} whose it is */
         this.tab = undefined;
@@ -26,7 +30,8 @@ export class StatusElement extends LitElement {
 
     render() {
         if (!this.tab) return nothing;
-        const {session: s, client, places: {detached}} = this.tab;
+        const {session: s, client} = this.tab;
+        const {detached} = this.places;
         const problem = s.problem || (s.shellName && !s.connected && !s.ended ? "Disconnected" : "");
         const left = problem
             ? html`<span class="problem" title=${problem}>${problem}</span>`

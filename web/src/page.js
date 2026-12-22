@@ -6,6 +6,7 @@
 import {Actions} from "./actions.js";
 import {beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {PickerElement} from "./picker.js";
+import {Places} from "./places.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -20,6 +21,7 @@ export class Page {
         this.tabs = [];
         /** @type {Tab | undefined} */
         this.front = undefined;
+        this.places = new Places(() => this.front ?? this.tabs[0], this.going());
         this.redraw = 0;
         /** The title the window was last told of. */
         this.title = "";
@@ -34,6 +36,8 @@ export class Page {
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
+        // Sessions may have been left, or have ended, while the user was elsewhere.
+        addEventListener("focus", () => this.front?.session.connected && this.places.listSessions());
     }
 
     /**
@@ -132,7 +136,7 @@ export class Page {
     showPalette() {
         const {palette, front} = this;
         if (palette.open) return palette.hidePopover();
-        front?.places.list();
+        this.places.list();
         front?.view.focusInput(); // where the focus goes back to
         palette.show();
     }
@@ -144,12 +148,12 @@ export class Page {
      * @returns {import("./picker.js").Choice[]}
      */
     offered(tab, typed) {
-        return [...this.actions.choices(tab), ...tab.places.sessionChoices(), ...tab.places.hostChoices(typed)];
+        return [...this.actions.choices(tab), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
     }
 
     /**
-     * How a tab goes to other places: always in another, or a window.
-     * @returns {ConstructorParameters<typeof import("./places.js").Places>[2]}
+     * How it goes to other places: always in another tab, or a window.
+     * @returns {ConstructorParameters<typeof Places>[1]}
      */
     going() {
         return {

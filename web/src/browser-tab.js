@@ -16,7 +16,7 @@ export class BrowserTab extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
         super(win);
-        this.status = new StatusElement(() => this.showPalette());
+        this.status = new StatusElement(this.places, () => this.showPalette());
         this.address = new Address({
             goTo: (dir) => {
                 const session = this.front?.session;

@@ -46,7 +46,7 @@ export class AppWindow extends Page {
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
-        this.nav = new NavElement(this.menu, {
+        this.nav = new NavElement(this.menu, this.places, {
             newTab: () => this.act("newTab"),
             note: (text) => this.toast.show(text),
         }, win.frame);
@@ -118,7 +118,6 @@ export class AppWindow extends Page {
         super.show(tab);
         this.nav.close();
         this.nav.client = tab.client;
-        this.nav.places = tab.places;
     }
 
     /** @param {Tab} front */

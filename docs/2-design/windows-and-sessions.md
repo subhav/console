@@ -71,13 +71,13 @@ from a WebView2). In a browser's tab the browser keeps the key.
 
 The host's button in the address, or in a browser's tab, the status bar's,
 which opens the palette, offers more (`web/src/places.js`): the host's other
-sessions, from `console sessions -json` run there (`GET /sessions`), and other
+sessions, asked for on its connection (`GET /sessions`), and other
 hosts, those in `~/.ssh/config` or one typed (`GET /hosts`). A host opens a
 window, and a session a tab; unless a tab, or a window of the app's own, shows
 it already (`GET /shown`): then that comes to the front (`POST /raise`; no page
 can raise another's window in a browser). An app's window is on one host:
 [window.md](window.md#one-host-for-a-window). The app has a relay for each host its pages name (`?host=`,
-`hosts.go`). A new window asks for the sessions too, so the button can say
+`hosts.go`). A window asks for the sessions at other times too, so the button can say
 how many have no window. ssh still can't ask for a password or about a host
 key: only a host it can reach without works.
 

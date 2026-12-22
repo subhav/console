@@ -7,7 +7,6 @@ import {Client} from "./client.js";
 import {Connection} from "./connection.js";
 import {openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
-import {Places} from "./places.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -54,7 +53,6 @@ export class Tab {
         this.session = client.session;
         this.view = client.view;
         this.view.connectingTo = place.to ?? "";
-        this.places = new Places(this.session, () => this.place, owner.going());
 
         this.el = document.createElement("div");
         this.el.className = "tab-page behind";
@@ -65,10 +63,11 @@ export class Tab {
         this.view.addEventListener("selected", () => owner.changed());
         this.view.addEventListener("palette", () => owner.showPalette());
         this.view.addEventListener("newwindow", () => owner.act("newWindow"));
-        // A new shell, where others may be waiting: the address says so.
+        // A new shell, where others may be waiting, or one left to wait: the
+        // address says how many do.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
-            if (u.type === "hello" && !u.attached) this.places.listSessions();
+            if (u.type === "hello" && !u.attached || u.type === "gone") owner.places.listSessions();
         });
     }
 

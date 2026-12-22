@@ -1,7 +1,7 @@
 /**
- * Where else the user can go from a console: the other sessions running on
- * its host, and other hosts. They're listed by the app, as the list that has
- * them opens: the address's, or the palette.
+ * Where else the user can go from a window's consoles, which are all on one
+ * host: the other sessions running there, and other hosts. They're listed by
+ * the app, as the list that has them opens: the address's, or the palette.
  *
  * @typedef {import("./picker.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
@@ -12,8 +12,7 @@ const CONNECT = "Connect to";
 
 export class Places {
     /**
-     * @param {import("./session.js").Session<any>} session the console's
-     * @param {() => Place} place where it is
+     * @param {() => import("./tab.js").Tab} front the console in front
      * @param {object} on
      * @param {(place: Place) => void} on.open opens a console on a host: a window, or in a browser, a tab
      * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
@@ -21,11 +20,10 @@ export class Places {
      * @param {(id: string) => boolean} on.shows whether this window shows a session
      * @param {() => void} on.change called as what's known changes
      */
-    constructor(session, place, on) {
-        this.place = place;
-        this.session = session;
+    constructor(front, on) {
+        this.front = front;
         this.on = on;
-        /** @type {import("./app.js").Listed[] | null} the host's other sessions; null until it has said */
+        /** @type {import("./app.js").Listed[] | null} the host's sessions; null until it has said */
         this.sessions = null;
         /** @type {string[]} those the app's windows show */
         this.shown = [];
@@ -35,19 +33,28 @@ export class Places {
         this.hosts = [];
     }
 
+    get session() {
+        return this.front().session;
+    }
+
+    /** The host's other sessions than the one in front. */
+    get others() {
+        return this.sessions?.filter((s) => s.id !== this.session.id && !s.closing);
+    }
+
     /** What the host is called: as the user goes to it, or its own name. */
     get host() {
-        return this.place().to || this.session.host;
+        return this.front().place.to || this.session.host;
     }
 
     /** Whether it's another machine than the user's. */
     get remote() {
-        return Boolean(this.session.host) || !sameHost(this.place(), localPlace());
+        return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
     }
 
     /** How many sessions have no window. */
     get detached() {
-        return this.sessions?.filter((s) => !s.attached).length ?? 0;
+        return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)).length ?? 0;
     }
 
     /** Finds out what there is to list. */
@@ -58,9 +65,7 @@ export class Places {
 
     async listSessions() {
         try {
-            const [sessions, shown] = await Promise.all([listSessions(this.place().host), shownSessions()]);
-            this.sessions = sessions.filter((s) => s.id !== this.session.id && !s.closing);
-            this.shown = shown;
+            [this.sessions, this.shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);
@@ -70,7 +75,7 @@ export class Places {
 
     async listHosts() {
         try {
-            this.hosts = await listHosts(this.place().host);
+            this.hosts = await listHosts(this.front().place.host);
         } catch {
             return; // the rest of the list is as good without
         }
@@ -82,18 +87,18 @@ export class Places {
      * @returns {Choice[]}
      */
     sessionChoices() {
-        const {session, on} = this;
+        const {session, others, on} = this;
         const group = `Sessions on ${this.host || "this computer"}`;
         if (this.problem) return [{group, text: this.problem.split("\n")[0]}];
-        if (!this.sessions) return [{group, text: "Looking for sessions…"}];
-        return this.sessions.map((s) => {
+        if (!others) return [{group, text: "Looking for sessions…"}];
+        return others.map((s) => {
             const [state, action] = on.shows(s.id) ? ["in this window", "Switch to"]
                 : this.shown.includes(s.id) ? ["in another window", "Switch to"]
                 : s.attached ? ["open elsewhere", "Take over"]
                 : [`${s.lost ? "connection lost" : "detached"} ${ago(Date.now() - (s.since ?? Date.now()))}`, "Attach"];
             return {
                 group, id: s.id, text: session.short(s.dir ?? ""), detail: `${s.command || s.shell} · ${state}`, action,
-                run: () => on.attach(beside(this.place(), {session: s.id})),
+                run: () => on.attach(beside(this.front().place, {session: s.id})),
             };
         });
     }
@@ -105,7 +110,7 @@ export class Places {
      * @returns {Choice[]}
      */
     hostChoices(typed = "") {
-        const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.place().to ?? ""));
+        const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.front().place.to ?? ""));
         if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
         return names.map((name) => this.connect(name));
     }

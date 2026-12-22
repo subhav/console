@@ -57,8 +57,12 @@ func runFakeHost() {
 			defer s.Close()
 			in := bufio.NewReader(s)
 			line, _ := in.ReadString('\n')
-			var ask struct{ Session string }
+			var ask struct{ Type, Session string }
 			json.Unmarshal([]byte(line), &ask)
+			if ask.Type == "sessions" {
+				fmt.Fprintln(s, `{"type":"sessions","sessions":[{"id":"a"}]}`)
+				return
+			}
 			version := Version
 			if ask.Session == "old" {
 				version = 99

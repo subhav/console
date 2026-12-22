@@ -3,7 +3,7 @@ package app
 import (
 	"bufio"
 	"net/url"
-	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -51,19 +51,18 @@ func TestHosts(t *testing.T) {
 	}
 }
 
+// They're asked for over the connection there is.
 func TestSessions(t *testing.T) {
-	host := fakeHost("")
-	r := &Relay{Console: func() (*remote, error) {
-		return &remote{run: func(args ...string) *exec.Cmd {
-			if args[0] == "server" {
-				return host()
-			}
-			return exec.Command("sh", "-c", `echo Welcome; echo '[{"id":"a"}]'`)
-		}}, nil
-	}}
+	started := filepath.Join(t.TempDir(), "started")
+	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
 	defer r.Close()
-	if got, err := r.Sessions(); err != nil || strings.TrimSpace(string(got)) != `[{"id":"a"}]` {
-		t.Errorf("sessions %s, %v", got, err)
+	for range 2 {
+		if got, err := r.Sessions(); err != nil || string(got) != `[{"id":"a"}]` {
+			t.Errorf("sessions %s, %v", got, err)
+		}
+	}
+	if n := len(lines(t, started)); n != 1 {
+		t.Errorf("%d connections, want 1", n)
 	}
 }
 

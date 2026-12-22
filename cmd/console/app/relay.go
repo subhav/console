@@ -225,22 +225,27 @@ func (r *Relay) Close() {
 	}
 }
 
-// open opens a session on the host's connection, as ask says: a new one, or one
-// to attach to. It connects first, if it must, and again if that turns out to
-// have been lost.
-func (r *Relay) open(ask map[string]string) (*session, error) {
-	began := time.Now()
+// ask opens a stream on the host's connection, for what ask says. It connects
+// first, if it must, and again if that turns out to have been lost.
+func (r *Relay) ask(ask map[string]string) (*host, *session, error) {
 	h, fresh, err := r.connection()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s, err := h.open(ask)
 	if err != nil && !fresh {
 		if h, _, err = r.connection(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		s, err = h.open(ask)
 	}
+	return h, s, err
+}
+
+// open opens a session, as ask says: a new one, or one to attach to.
+func (r *Relay) open(ask map[string]string) (*session, error) {
+	began := time.Now()
+	h, s, err := r.ask(ask)
 	if err == nil {
 		err = checkVersion(s.first)
 	}

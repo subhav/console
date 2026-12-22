@@ -124,9 +124,9 @@ export class PickerElement extends LitElement {
     }
 }
 
-/** Whether two are one, listed again. @param {Choice} a @param {Choice} b */
+/** Whether two are one, listed again: a session's folder may have changed since. @param {Choice} a @param {Choice} b */
 export function sameChoice(a, b) {
-    return a.group === b.group && a.text === b.text && a.id === b.id;
+    return a.group === b.group && a.id === b.id && (Boolean(a.id) || a.text === b.text);
 }
 
 /**

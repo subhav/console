@@ -23,7 +23,7 @@ export const playwright = (() => {
 export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
 
 let built = "";
-function build() {
+export function build() {
     if (!built) {
         built = join(mkdtempSync(join(tmpdir(), "console-e2e-")), "console");
         execFileSync("go", ["build", "-o", built, "./cmd/console"], {cwd: root, stdio: "inherit"});

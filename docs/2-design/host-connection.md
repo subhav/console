@@ -1,7 +1,7 @@
 One connection to a host
 ========================
 
-Status: in use for the app's sessions. The live list of them is next.
+Status: in use for the app's sessions.
 
 All an app's sessions on a host, whichever tabs and windows they're in, are
 over one connection to it: one ssh login, or one `wsl.exe`, or one child here.
@@ -37,6 +37,13 @@ The app opens a stream for each session. Its first line says which:
 and the rest of the stream is as `console server`'s stdin and stdout are. That's
 still there, for a client with one session, as VS Code's.
 
+Or it's `{"type":"sessions"}`, answered with the sessions running there, each
+asked over its socket, as `console sessions` does. A window keeps one list of
+them, for all its tabs, and asks as it's opened; and for the number that are
+detached, which the host's button says, as a shell starts or is left, and as the
+window gets the focus. In between it may be out of date: for it not to be, each
+session would have to tell every app of its changes.
+
 How long it lasts
 -----------------
 
@@ -61,9 +68,6 @@ more than what's to be shown, 85 KB/s.
 Next
 ----
 
-- `{"type":"sessions"}`: a stream that has the list of sessions, again whenever
-  it changes. Each session tells the host of its own changes, over its socket.
-  Till then, the list is a login of its own, as it was.
 - Who has a session: the app says what it's called as it attaches, for the list,
   and for the client that it's taken from. Sharing one is for later, with
   multiplayer.

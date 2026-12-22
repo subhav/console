@@ -2,7 +2,6 @@ package app
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -67,25 +66,21 @@ func (h *hosts) close() {
 
 // Sessions lists the sessions running where the relay's do, as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	// Connected, the console is there.
-	if _, _, err := r.connection(); err != nil {
+	h, s, err := r.ask(map[string]string{"type": "sessions"})
+	if err != nil {
 		return nil, err
 	}
-	var said tail
-	r.connecting.Lock()
-	console := *r.console
-	r.connecting.Unlock()
-	var list []byte
-	err := console.output([]string{"sessions", "-json"}, &said, func(line []byte) {
-		// Over ssh, a host's startup files may say things first.
-		if line = bytes.TrimSpace(line); bytes.HasPrefix(line, []byte("[")) && json.Valid(line) {
-			list = line
-		}
-	})
-	if err != nil || list == nil {
-		return nil, fmt.Errorf("the sessions there can't be listed%s", said.String())
+	s.end()
+	h.release()
+	var list struct {
+		Sessions json.RawMessage
+		Message  string // or why not
 	}
-	return list, nil
+	json.Unmarshal(s.first, &list)
+	if list.Sessions == nil {
+		return nil, fmt.Errorf("the sessions there can't be listed: %s", list.Message)
+	}
+	return list.Sessions, nil
 }
 
 // sshHosts are the hosts an ssh config names, not its patterns.

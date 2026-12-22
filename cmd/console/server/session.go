@@ -184,8 +184,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		conn.Close()
 	case "kill":
 		log.Print("killed")
-		conn.Close()
-		d.s.Close()
+		d.s.Close() // and the process exits, which closes conn: it's gone
 	default:
 		conn.Close()
 	}
@@ -214,7 +213,6 @@ func (d *sessionServer) attach(c *client) {
 			continue
 		case "detach":
 			c.left = true
-			c.l.Write(session.Gone{Message: "Detached: the session is still running."})
 		}
 		if c.left {
 			break
@@ -249,6 +247,9 @@ func (d *sessionServer) attach(c *client) {
 		}
 	}
 	d.mu.Unlock()
+	if c.left { // now that it's listed as detached
+		c.l.Write(session.Gone{Message: "Detached: the session is still running."})
+	}
 	c.close()
 }
 
