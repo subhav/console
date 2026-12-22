@@ -2,7 +2,8 @@
    bar, popovers, entries and sidebar (its stylesheet, src/stylesheet, for
    1.8), by the names they have there. */
 .gnome {
-  --chrome-font: menu;                       /* the font the user chose for their desktop */
+  --ui: -webkit-system-font, system-ui, sans-serif; /* the desktop's font: in WebKitGTK the first is, in browsers the second */
+  --chrome-font: 11pt var(--ui);             /* GNOME's own size, as browsers don't say the user's */
   --window-bg: #fafafb;
   --title-bar: var(--window-bg); --chrome: var(--window-bg); /* a flat header bar's */
   --panel: #ebebed;                          /* sidebar-bg-color */
@@ -23,6 +24,7 @@
   /* What the console shows in the window goes with it. */
   --bg: #fff; --fg: #323237;
 }
+.gnome.own { --chrome-font: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
 @media (prefers-color-scheme: dark) {
   .gnome {
     --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
