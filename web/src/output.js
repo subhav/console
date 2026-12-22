@@ -547,6 +547,12 @@ export class OutputView {
         return shown.length > 0 && shown.every((c) => c.el.classList.contains("collapsed"));
     }
 
+    /** Its console has gone: nothing more is loaded for it. */
+    dispose() {
+        views.delete(this);
+        this.screen?.dispose();
+    }
+
     /** @param {boolean} collapsed */
     setCollapsed(collapsed) {
         for (const c of this.foldable) c.setCollapsed(collapsed);

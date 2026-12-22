@@ -1,0 +1,168 @@
+/**
+ * A tab of the app's window: a console, connected to a session of its own,
+ * and beside it a panel, if one's open. Tabs not in front stay as they are,
+ * unseen: the size their programs draw at, and where they're scrolled to.
+ */
+import {Client} from "./client.js";
+import {Connection} from "./connection.js";
+import {FileElement} from "./file-panel.js";
+import {openFile} from "./opening.js";
+import {PanelElement} from "./panel.js";
+import {Places} from "./places.js";
+import {VariablesElement} from "./variables.js";
+
+/** @typedef {import("./app.js").Place} Place */
+
+export class Tab {
+    /**
+     * @param {Place} place where its session is, or starts
+     * @param {import("./app-window.js").AppWindow} owner
+     */
+    constructor(place, owner) {
+        this.place = place;
+        this.owner = owner;
+        /** The window's title for it. */
+        this.title = "";
+        /** @type {"" | "done" | "failed"} how a command ended that did since it was in front */
+        this.unseen = "";
+        /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
+        this.ran = undefined;
+        /** @type {PanelElement | null} */
+        this.panel = null;
+
+        const conn = new Connection(() => this.place);
+        this.conn = conn;
+        const client = new Client(conn, {
+            showing: (session) => {
+                this.place = {...this.place, session};
+                owner.changed();
+            },
+            close: () => owner.ended(this),
+            title: (parts) => {
+                this.title = [...parts, "Console"].join(" - ");
+                owner.changed();
+            },
+            note: (text) => owner.toast.show(text),
+            openURL: (url) => owner.win.openURL(url),
+            openFile: (uri) => {
+                const note = openFile(this.session, uri, (uri, file) => this.openPanel(new FileElement(uri, file), false));
+                if (note) owner.toast.show(note);
+            },
+        });
+        this.client = client;
+        this.session = client.session;
+        this.view = client.view;
+        this.view.connectingTo = place.to ?? "";
+        this.places = new Places(this.session, () => this.place, owner.choices(this));
+
+        this.el = document.createElement("div");
+        this.el.className = "tab-page";
+        this.el.role = "tabpanel";
+        this.el.inert = true;
+        this.el.append(this.view);
+
+        this.session.on("change", () => this.sessionChanged());
+        this.view.addEventListener("selected", () => owner.changed());
+        this.view.addEventListener("places", () => owner.showPlaces());
+        this.view.addEventListener("newwindow", () => owner.newWindow(this));
+        // A new shell, where others may be waiting: the address says so.
+        conn.addEventListener("update", (e) => {
+            const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
+            if (u.type === "hello" && !u.attached) this.places.listSessions();
+        });
+    }
+
+    /**
+     * What its shell's folder is called, after its machine's name if the
+     * window has tabs on others; or till there is one, where it's starting.
+     */
+    get folder() {
+        const {session, place} = this;
+        if (session.dir) {
+            const others = this.owner.tabs.some((t) => t.session.dir && t.session.host !== session.host);
+            return others ? session.where(true) : session.short(session.dir).split("/").at(-1) || "/";
+        }
+        return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
+    }
+
+    /** The folder, and what has run there for a while. */
+    get label() {
+        const c = this.session.running;
+        return c?.slow && this.session.foreground !== this.session.shellName ? `${this.folder} - ${this.session.foreground}` : this.folder;
+    }
+
+    get description() {
+        const {session} = this;
+        const running = session.running?.slow ? session.running.input : "";
+        return [session.where(), running, session.shellName].filter(Boolean).join("\n");
+    }
+
+    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    get state() {
+        const {session} = this;
+        const c = session.running;
+        if (c?.slow && session.prompting) return "asking";
+        // One that reads keys, or lines in an editor of its own, waits for
+        // the user more than it works: vim, a REPL.
+        if (c?.slow && !session.raw && !session.mode.lineEditor) return "busy";
+        return this.unseen;
+    }
+
+    get front() {
+        return this.owner.front === this;
+    }
+
+    sessionChanged() {
+        const c = this.session.running;
+        if (c?.slow) this.ran = c;
+        else if (this.ran?.done) {
+            if (!this.front) this.unseen = this.ran.exitCode ? "failed" : "done";
+            this.ran = undefined;
+        }
+        this.owner.changed();
+    }
+
+    /** Puts it in front, or behind the one that is. */
+    setFront(/** @type {boolean} */ front) {
+        this.el.inert = !front;
+        if (!front) return;
+        this.unseen = "";
+        this.view.finder.highlight();
+        this.view.focusInput();
+    }
+
+    /**
+     * @param {import("./panel.js").Content} content in place of what's open
+     * @param {boolean} focus whether it takes the focus
+     */
+    openPanel(content, focus) {
+        this.panel?.remove();
+        this.panel = new PanelElement(content, () => this.closePanel());
+        this.el.append(this.panel);
+        this.panel.updateComplete.then(() => focus && content.focus());
+        this.owner.changed();
+    }
+
+    closePanel() {
+        if (this.panel?.contains(document.activeElement)) this.view.focusInput();
+        this.panel?.remove();
+        this.panel = null;
+        this.owner.changed();
+    }
+
+    get showsVariables() {
+        return this.panel?.content instanceof VariablesElement;
+    }
+
+    toggleVariables() {
+        if (this.showsVariables) this.closePanel();
+        else this.openPanel(new VariablesElement(this.session), true);
+    }
+
+    /** It's gone; its session is left, and ends soon unless something attaches to it. */
+    dispose() {
+        this.conn.leave();
+        this.client.dispose();
+        this.el.remove();
+    }
+}

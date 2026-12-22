@@ -15,14 +15,29 @@ import {showFile} from "./view.js";
  * @property {() => void} close as the shell exits
  * @property {(place: import("./app.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
- * @property {(id: string) => void} showing says which session it shows, if any
+ * @property {boolean} app whether it's the app's: a browser's app window, or
+ *     its own; not a browser's tab
+ * @property {(ids: string[]) => void} showing says which sessions it shows
+ * @property {(show: (id: string) => void) => void} onShow calls show with a
+ *     session the window has, for it to be in front: the user asked for it
+ *     in another
+ * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
  * @property {(changed: (color: string) => void) => void} onAccent calls
  *     changed with the user's accent color as they choose another, if the
  *     app can tell
  * @property {(uri: string, file: Promise<import("./view.js").File>) => boolean} showFile
- *     shows a file in a tab or window of its own, if it can open one
+ *     shows a file in a tab of its own, if it can open one: the app's
+ *     windows show them beside their consoles instead
+ */
+
+/**
+ * @typedef {object} Frame
+ * @property {() => void} minimize
+ * @property {() => void} maximize or back from it
+ * @property {(edge: string) => void} resize by an edge or corner ("n", "ne"), until the button is let go
+ * @property {(changed: (maximized: boolean) => void) => void} onMaximized
  */
 
 /**
@@ -46,7 +61,9 @@ export function consoleWindow() {
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
+        app,
         showing() {},
+        onShow() {},
         onAccent() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
@@ -59,23 +76,12 @@ export function consoleWindow() {
             if (app) fetch(appURL("/open"), {method: "POST", body: url});
             else window.open(url, "_blank", "noopener");
         },
-        // An app window has no tabs.
-        showFile: (uri, file) => openFile(uri, file, app ? POPUP : ""),
+        showFile(uri, file) {
+            const win = window.open("", "_blank");
+            if (win) showFile(win, uri, file);
+            return Boolean(win);
+        },
     };
-}
-
-/** A window, not a tab, to window.open. */
-const POPUP = "popup,width=800,height=600";
-
-/**
- * @param {string} uri
- * @param {Promise<import("./view.js").File>} file
- * @param {string} features window.open's
- */
-function openFile(uri, file, features) {
-    const win = window.open("", "_blank", features);
-    if (win) showFile(win, uri, file);
-    return Boolean(win);
 }
 
 /**
@@ -117,10 +123,18 @@ function ownWindow(host) {
             host.postMessage(`title:${title}`);
         },
         close: () => host.postMessage("close"),
-        showing: (id) => host.postMessage(`session:${id}`),
+        app: true,
+        showing: (ids) => host.postMessage(`sessions:${ids.join(",")}`),
+        onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
+        frame: {
+            minimize: () => host.postMessage("minimize"),
+            maximize: () => host.postMessage("maximize"),
+            resize: (edge) => host.postMessage(`wails:resize:${edge}-resize`), // Wails' own
+            onMaximized: (changed) => addEventListener("maximized", (e) => changed(/** @type {CustomEvent<boolean>} */ (e).detail)),
+        },
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
-        showFile: (uri, file) => openFile(uri, file, POPUP),
+        showFile: () => false,
         openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

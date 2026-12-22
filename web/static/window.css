@@ -1,0 +1,262 @@
+/* The app's window (app-window.js): its tabs, its bar, and its panels. They
+   look as Windows 11's do (WinUI's Tabview and address bar), on its values
+   for text, fills and lines; a console in it looks as it does anywhere. */
+:root {
+  --frame: #eff3f8;         /* the title bar, behind the tabs */
+  --chrome: #f9f9f9;        /* the bar under them, and the tab in front */
+  --panel: #f9f9f9;
+  --menu: #fcfcfc;
+  --field: #fff;
+  --text: rgb(0 0 0 / 89.4%); --text-2: rgb(0 0 0 / 61%); --text-off: rgb(0 0 0 / 36%);
+  --subtle: rgb(0 0 0 / 4%); --subtle-pressed: rgb(0 0 0 / 2.5%);
+  --line: rgb(0 0 0 / 8%); --stroke: rgb(0 0 0 / 14%); --stroke-strong: rgb(0 0 0 / 45%);
+  --flyout-shadow: 0 8px 16px rgb(0 0 0 / 14%);
+  --vcs: #107c41;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --frame: #1b1d21; --chrome: #2b2b2b; --panel: #252525; --menu: #2c2c2c; --field: #1f1f1f;
+    --text: #fff; --text-2: rgb(255 255 255 / 77%); --text-off: rgb(255 255 255 / 36%);
+    --subtle: rgb(255 255 255 / 6%); --subtle-pressed: rgb(255 255 255 / 4%);
+    --line: rgb(255 255 255 / 8%); --stroke: rgb(255 255 255 / 12%); --stroke-strong: rgb(255 255 255 / 54%);
+    --flyout-shadow: 0 8px 16px rgb(0 0 0 / 35%);
+    --vcs: #6ccb8f;
+  }
+}
+
+.app-window body { background: var(--chrome); overflow: hidden; }
+.app-window body > main { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); }
+
+/* A tab's console and panel, over those of the others: they keep their size,
+   and their place, unseen. */
+.tab-page {
+  position: absolute; inset: 0; display: flex;
+  &[inert] { visibility: hidden; }
+  & > rag-console { min-width: 0; }
+}
+
+/* Buttons in the window's own parts, flat until pointed at. */
+.tool, :where(rag-tabs, rag-nav .address) button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit;
+  &:hover:not(:disabled) { background: var(--subtle); }
+  &:active:not(:disabled) { background: var(--subtle-pressed); color: var(--text-2); }
+  &:disabled { color: var(--text-off); }
+  &:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+}
+
+/* ---- Tabs ---- */
+
+rag-tabs {
+  display: flex; align-items: flex-end; flex: none;
+  height: 40px; padding-left: 8px; box-sizing: border-box;
+  background: var(--frame); color: var(--text); font: 12px/16px var(--ui);
+  user-select: none;
+  /* A browser's window has a title bar: one tab needs no strip. */
+  &.alone:not(.frame) { display: none; }
+  /* The title bar: what's empty in it moves the window. */
+  &.frame { app-region: drag; }
+  &.frame :is(.tab, button) { app-region: no-drag; }
+  &.frame.alone .tab { app-region: drag; }
+
+  /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
+  & .strip { display: flex; min-width: 0; margin: 0 -4px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+  & .strip.dragging { overflow: visible; }
+  & .tab {
+    position: relative; flex: 0 1 240px; min-width: 100px; height: 32px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; width: 240px;
+    border-radius: 8px 8px 0 0; color: var(--text-2);
+  }
+  /* A line between two that aren't in front, or pointed at. */
+  & .tab::before { content: ""; position: absolute; right: 0; top: 8px; bottom: 8px; width: 1px; background: var(--stroke); }
+  & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { visibility: hidden; }
+  & .tab:hover:not(.front) { background: var(--subtle); }
+  & .tab.front { background: var(--chrome); color: var(--text); z-index: 1; }
+  /* Its feet, curving out to the bar under it. */
+  & .tab.front::after {
+    content: ""; position: absolute; left: -4px; right: -4px; bottom: 0; height: 4px; pointer-events: none;
+    background:
+      radial-gradient(circle at 0 0, transparent 3.5px, var(--chrome) 4px) left / 4px 4px no-repeat,
+      radial-gradient(circle at 100% 0, transparent 3.5px, var(--chrome) 4px) right / 4px 4px no-repeat;
+  }
+  & .dragging .tab:not(.dragged) { transition: transform 0.15s cubic-bezier(0, 0, 0, 1); }
+  & .tab.dragged { z-index: 2; }
+  & .tab.out { opacity: 0.5; }
+  & .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .state { position: relative; display: flex; flex: none; }
+  /* A dot on its icon: a command has ended there, or asks for something. */
+  & .state:is(.asking, .done, .failed)::after {
+    content: ""; position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent); outline: 2px solid var(--frame);
+  }
+  & .state.failed::after { background: var(--err-fg); }
+  & .state.asking::after { background: var(--prompting-fg); }
+  & .front .state::after { outline-color: var(--chrome); }
+  & .ring {
+    fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 14 27;
+    animation: ring 1.2s linear infinite;
+  }
+  & .close { width: 24px; height: 24px; color: var(--text-2); }
+  & .close .icon { width: 12px; height: 12px; stroke-width: 1.33; }
+  & .tab:not(.front, :hover) .close { visibility: hidden; }
+  & .new { width: 32px; height: 28px; margin: 0 4px 2px 8px; }
+  & .rest { flex: 1; min-width: 32px; }
+  & .caption { display: flex; align-self: flex-start; }
+  & .caption button {
+    width: 46px; height: 32px; border-radius: 0;
+    &.close-window:hover { background: #c42b1c; color: #fff; }
+    &.close-window:active { background: #c84031; color: rgb(255 255 255 / 70%); }
+  }
+}
+@keyframes ring { to { transform: rotate(360deg); } }
+.ring { transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: reduce) { rag-tabs .ring { animation-duration: 4s; } rag-tabs .dragging .tab { transition: none !important; } }
+/* Filling the screen, the tabs reach its top, where they can't be missed. */
+.maximized rag-tabs { height: 32px; }
+.maximized .window-edge { display: none; }
+/* Another window is in use. */
+.unfocused rag-tabs { color: var(--text-2); & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
+
+/* ---- The bar ---- */
+
+rag-nav {
+  display: flex; align-items: center; gap: 4px; flex: none; padding: 5px 8px;
+  background: var(--chrome); color: var(--text); font: 13px/20px var(--ui);
+  user-select: none;
+  & > .tool { width: 34px; height: 30px; }
+  & .address {
+    position: relative; flex: 1; min-width: 0; height: 30px; box-sizing: border-box; margin: 0 4px;
+    display: flex; align-items: center; padding: 0 2px;
+    border: 1px solid var(--stroke); border-radius: 4px; background: var(--field);
+    &:hover:not(.editing) { background: color-mix(in srgb, var(--fg) 1.5%, var(--field)); }
+    /* As a WinUI text box shows the focus: a line under it. */
+    &.editing { border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+  }
+  & .host { gap: 6px; height: 24px; padding: 0 7px; color: var(--text-2); white-space: nowrap; }
+  & .host .icon { width: 14px; height: 14px; stroke-width: 1.15; }
+  & input {
+    flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
+    background: none; color: inherit; font: inherit; text-overflow: ellipsis; user-select: text;
+  }
+  & .states {
+    display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); font-size: 12px; white-space: nowrap;
+    & > span { overflow: hidden; text-overflow: ellipsis; }
+    & .icon { vertical-align: -2px; margin-right: 4px; }
+    & .vcs { color: var(--vcs); }
+    & .problem { color: var(--err-fg); flex: none; }
+  }
+  & .chevron { width: 24px; height: 24px; color: var(--text-2); & .icon { width: 12px; height: 12px; stroke-width: 1.33; } }
+  & .offered {
+    position: absolute; z-index: 10; top: calc(100% + 3px); left: -1px; right: -1px; max-height: min(330px, 60vh); overflow-y: auto;
+    box-sizing: border-box; padding: 4px; border: 1px solid var(--stroke); border-radius: 8px;
+    background: var(--menu); box-shadow: var(--flyout-shadow);
+    & > div { padding: 4px 10px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & > div:hover { background: var(--subtle); }
+    & > div[aria-selected=true] { background: var(--selected); }
+  }
+}
+
+/* ---- Menus, and notes ---- */
+
+rag-menu:popover-open {
+  position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
+  border: 1px solid var(--stroke); border-radius: 8px; outline: 0;
+  background: var(--menu); color: var(--text); font: 13px/20px var(--ui); box-shadow: var(--flyout-shadow);
+  user-select: none; app-region: no-drag;
+  & .item {
+    display: flex; justify-content: space-between; gap: 32px; padding: 5px 11px; border-radius: 4px; outline: 0; white-space: nowrap;
+    &:focus { background: var(--subtle); }
+    &[aria-disabled=true], &[aria-disabled=true] .key { color: var(--text-off); }
+  }
+  & .key { color: var(--text-2); font-size: 12px; }
+  & .line { height: 1px; margin: 4px -4px; background: var(--line); }
+}
+.app-window rag-picker:popover-open { top: 44px; app-region: no-drag; }
+
+rag-toast {
+  position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+  border: 1px solid var(--stroke); border-radius: 8px; background: var(--menu); color: var(--text); box-shadow: var(--flyout-shadow);
+  user-select: none; overflow-wrap: anywhere;
+  visibility: hidden; opacity: 0; transition: opacity 0.12s, translate 0.12s, visibility 0s 0.12s;
+  &.shown { visibility: visible; opacity: 1; translate: -50% 0; transition: opacity 0.12s, translate 0.12s; }
+  & button {
+    flex: none; margin: -2px -8px -2px 0; padding: 2px 8px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-weight: 600;
+    &:hover { background: var(--subtle); }
+  }
+}
+
+/* ---- The side panel ---- */
+
+rag-panel {
+  position: relative; flex: none; box-sizing: border-box; min-width: 0; max-width: 75%;
+  display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); color: var(--text);
+  & > .edge {
+    position: absolute; z-index: 5; top: 0; bottom: 0; left: -4px; width: 7px; cursor: col-resize; touch-action: none; outline: 0;
+    &:focus-visible, &:active { background: linear-gradient(to right, transparent 3px, var(--accent) 3px 5px, transparent 5px); }
+  }
+  & > header {
+    display: flex; align-items: center; gap: 8px; flex: none; height: 32px; padding: 0 4px 0 12px;
+    & h2 { flex: 1; min-width: 0; margin: 0; font: 600 13px/20px var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .tool { width: 26px; height: 26px; color: var(--text-2); }
+    & .tool .icon { width: 13px; height: 13px; }
+  }
+}
+rag-file {
+  flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  &.message { padding: 12px; color: var(--text-2); }
+  & .cm-editor { height: 100%; font: var(--mono-size)/1.45 var(--mono); outline: none !important; }
+  & .cm-editor .cm-scroller { font: inherit; }
+  & .cm-editor .cm-content { padding: 4px 0; }
+  & .cm-editor .cm-gutters { background: var(--bg); color: var(--muted); border: 0; }
+  & .cm-editor .cm-gutterElement { padding: 0 8px 0 12px; }
+  & .cm-editor .cm-activeLine, & .cm-editor .cm-activeLineGutter { background: var(--selected); }
+  & .cm-editor .cm-activeLineGutter { color: var(--fg); }
+}
+rag-variables {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  & > input {
+    flex: none; margin: 2px 8px 6px; height: 28px; box-sizing: border-box; padding: 0 8px; outline: 0;
+    border: 1px solid var(--stroke); border-radius: 4px; background: var(--field); color: inherit; font: inherit;
+    &:focus { border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+    &::placeholder { color: var(--text-2); }
+  }
+  & > .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 8px; outline: 0; }
+  & h3 { margin: 6px 12px 2px; color: var(--text-2); font: 600 12px/20px var(--ui); user-select: none; }
+  & p { margin: 6px 12px; color: var(--text-2); }
+  & dl { margin: 0; }
+  & .variable {
+    display: grid; grid-template-columns: minmax(80px, 2fr) 3fr; gap: 10px; padding: 1px 12px;
+    font: 12px/18px var(--mono);
+    &:hover { background: var(--subtle); }
+    & dt, & dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & dd { color: var(--text-2); }
+    &.changed { background: var(--selected); }
+    &.open { display: block; padding-block: 3px; }
+    &.open :is(dt, dd) { white-space: pre-wrap; overflow-wrap: anywhere; }
+    &.open dd { padding-left: 2ch; }
+  }
+}
+
+/* ---- A window with no frame ---- */
+
+.window-edge {
+  position: fixed; z-index: 100; app-region: no-drag;
+  &.n, &.s { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+  &.e, &.w { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+  &.ne, &.sw { cursor: nesw-resize; }
+  &.nw, &.se { cursor: nwse-resize; }
+  &.ne, &.nw, &.se, &.sw { width: 8px; height: 8px; }
+  &.n, &.ne, &.nw { top: 0; }
+  &.s, &.se, &.sw { bottom: 0; }
+  &.e, &.ne, &.se { right: 0; }
+  &.w, &.nw, &.sw { left: 0; }
+}
+
+/* Windows' contrast themes. */
+@media (forced-colors: active) {
+  rag-tabs .tab.front, rag-menu:popover-open .item:focus, rag-nav .offered > div[aria-selected=true] {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
+  }
+  rag-tabs .tab { border: 1px solid ButtonBorder; }
+}

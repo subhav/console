@@ -45,6 +45,23 @@ export function parse(spec) {
     return {parts: at < 0 ? [] : spec.slice(0, at).split("-"), named: spec.slice(at + 1)};
 }
 
+const NAMES = /** @type {Record<string, string>} */ ({
+    ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc",
+});
+
+/**
+ * A key as people write it: "Ctrl-Shift-F", "Cmd-↑", "Option-Backspace".
+ * @param {string} spec
+ * @param {boolean} [mac]
+ */
+export function show(spec, mac = MAC) {
+    const {parts, named: key} = parse(spec);
+    const mods = parts.map((m) => (m === "Mod" ? (mac ? "Cmd" : "Ctrl") : m === "Alt" && mac ? "Option" : m));
+    const chord = mods.some((m) => m !== "Shift");
+    const name = NAMES[key] ?? (chord && key.length === 1 ? key.toUpperCase() : key);
+    return [...mods, name].join("-");
+}
+
 /**
  * Runs the first binding that matches e and doesn't decline, and stops the
  * browser's own handling of the key. Reports whether one ran.

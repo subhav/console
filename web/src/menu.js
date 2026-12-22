@@ -1,0 +1,104 @@
+/**
+ * <rag-menu>: a menu, as the platform draws them: of a button, or where the
+ * user right-clicks. The arrow keys move through it, and a letter goes to
+ * the next item that starts with it.
+ *
+ * @typedef {object} MenuItem
+ * @property {string} text
+ * @property {string} [key] that does the same, to show beside it
+ * @property {boolean} [disabled]
+ * @property {() => void} run
+ */
+import {LitElement, html, nothing} from "lit";
+
+export class MenuElement extends LitElement {
+    /** @param {() => (MenuItem | null)[]} items as it opens; null: a line between groups */
+    constructor(items) {
+        super();
+        this.items = items;
+        /** @type {(MenuItem | null)[]} */
+        this.shown = [];
+        this.popover = "auto"; // on top, until Esc, or a click elsewhere
+        this.addEventListener("beforetoggle", (e) => {
+            if (/** @type {ToggleEvent} */ (e).newState !== "open") return;
+            this.shown = this.items();
+            this.requestUpdate();
+        });
+        this.addEventListener("keydown", (e) => this.key(e));
+        this.addEventListener("contextmenu", (e) => e.preventDefault());
+        this.tabIndex = -1;
+        this.autofocus = true; // as it opens
+        this.role = "menu";
+    }
+
+    // Render into light DOM so app.css applies directly.
+    createRenderRoot() {
+        return this;
+    }
+
+    /**
+     * The menu of a button: under it, its right edge at the button's. The
+     * button opens and closes it, as its popovertarget.
+     * @param {HTMLElement} button
+     */
+    under(button) {
+        this.addEventListener("beforetoggle", () => {
+            const {bottom, right} = button.getBoundingClientRect();
+            Object.assign(this.style, {top: `${bottom + 2}px`, right: `${innerWidth - right}px`, left: "auto"});
+        });
+    }
+
+    /**
+     * Opens where the user right-clicked, in the window.
+     * @param {number} x
+     * @param {number} y
+     */
+    async showAt(x, y) {
+        this.hidePopover();
+        Object.assign(this.style, {left: `${x}px`, top: `${y}px`, right: "auto"});
+        this.showPopover();
+        await this.updateComplete;
+        const {width, height} = this.getBoundingClientRect();
+        this.style.left = `${Math.max(0, Math.min(x, innerWidth - width - 4))}px`;
+        this.style.top = `${y + height + 4 > innerHeight ? Math.max(0, y - height) : y}px`;
+    }
+
+    /** @param {MenuItem} item */
+    choose(item) {
+        if (item.disabled) return;
+        this.hidePopover(); // and the focus goes back to where it was
+        item.run();
+    }
+
+    /** @param {KeyboardEvent} e */
+    key(e) {
+        const all = /** @type {HTMLElement[]} */ ([...this.querySelectorAll("[role=menuitem]:not([aria-disabled=true])")]);
+        const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+        const n = all.length;
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === "ArrowDown") all[(at + 1) % n]?.focus();
+        else if (e.key === "ArrowUp") all[at < 0 ? n - 1 : (at + n - 1) % n]?.focus();
+        else if (e.key === "Home") all[0]?.focus();
+        else if (e.key === "End") all[n - 1]?.focus();
+        else if (e.key === "Enter" || e.key === " ") all[at]?.click();
+        else if (e.key === "Tab") this.hidePopover();
+        else if (e.key.length === 1) {
+            const letter = e.key.toLowerCase();
+            [...all.slice(at + 1), ...all.slice(0, at + 1)].find((el) => el.textContent?.trim().toLowerCase().startsWith(letter))?.focus();
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    render() {
+        return this.shown.map((item) => item
+            ? html`<div class="item" role="menuitem" tabindex="-1" aria-disabled=${String(Boolean(item.disabled))}
+                @click=${() => this.choose(item)}
+                @pointermove=${(/** @type {PointerEvent} */ e) => item.disabled || /** @type {HTMLElement} */ (e.currentTarget).focus()}
+                @pointerleave=${() => this.focus()}
+                ><span>${item.text}</span>${item.key ? html`<span class="key">${item.key}</span>` : nothing}</div>`
+            : html`<div class="line" role="separator"></div>`);
+    }
+}
+
+customElements.define("rag-menu", MenuElement);

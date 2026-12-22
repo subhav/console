@@ -330,7 +330,7 @@ rag-picker:popover-open {
   visibility: hidden;
 }
 .command:hover .markers, .command.running .markers, .command.selected .markers,
-.markers:focus-within { visibility: visible; }
+.markers:focus-within { visibility: inherit; }
 .markers .exit.ok { color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }

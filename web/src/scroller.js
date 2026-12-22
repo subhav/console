@@ -52,6 +52,7 @@ export class Scroller {
         this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
+        this.gone = new AbortController();
         this.resizeObserver = new ResizeObserver(() => {
             this.sendSize();
             this.follow();
@@ -66,7 +67,9 @@ export class Scroller {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
             this.cells.addEventListener("scroll", () => this.scrolled());
-            const user = () => (this.userAt = performance.now());
+            const user = () => {
+                if (!this.host.behind) this.userAt = performance.now();
+            };
             // The wheel or a touch stops a glide of within's.
             const other = () => {
                 this.goal = null;
@@ -76,7 +79,7 @@ export class Scroller {
             addEventListener("keydown", (e) => {
                 const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
                 if (SCROLL_KEYS.has(e.key) && !editing) user();
-            }, {capture: true, passive: true});
+            }, {capture: true, passive: true, signal: this.gone.signal});
             this.cells.addEventListener("pointerdown", () => {
                 this.pressed = true;
                 this.goal = null;
@@ -84,7 +87,7 @@ export class Scroller {
             addEventListener("pointerup", () => {
                 this.pressed = false;
                 user();
-            });
+            }, {signal: this.gone.signal});
             this.resizeObserver.observe(this.cells);
         }
         // The prompt grows and shrinks with no update of ours: a line, a
@@ -96,6 +99,13 @@ export class Scroller {
             this.prompt = prompt;
         }
         this.follow();
+    }
+
+    /** Its console has gone. */
+    dispose() {
+        this.gone.abort();
+        this.resizeObserver.disconnect();
+        this.promptObserver.disconnect();
     }
 
     /** Stops following the output: the user is reading. */

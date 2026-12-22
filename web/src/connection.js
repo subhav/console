@@ -6,10 +6,12 @@
  */
 import {sessionURL} from "./app.js";
 
+/** @typedef {import("./app.js").Place} Place */
+
 /**
  * A connection to the server, which reconnects when it's lost until it's
- * stopped, as it is once the session has ended (main.js). It retries with backoff, and at once
- * when the window comes back into use.
+ * stopped, as it is once the session has ended (client.js). It retries with
+ * backoff, and at once when the window comes back into use.
  */
 export class Connection extends EventTarget {
     /** @type {WebSocket | null} */
@@ -22,29 +24,41 @@ export class Connection extends EventTarget {
     #keep = true;
     /** Whether it's been open: requests sent while it's closed since are dropped. */
     #opened = false;
+    #left = new AbortController();
 
-    constructor() {
+    /** @param {() => Place} place where its session is, or starts */
+    constructor(place) {
         super();
+        this.place = place;
         const now = () => this.#reconnect(0);
-        addEventListener("online", now);
-        addEventListener("focus", now);
+        const {signal} = this.#left;
+        addEventListener("online", now, {signal});
+        addEventListener("focus", now, {signal});
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") now();
-        });
+        }, {signal});
         // Going (closed, reloaded, navigated away).
-        addEventListener("pagehide", () => (this.#keep = false));
+        addEventListener("pagehide", () => (this.#keep = false), {signal});
         // Back from the back/forward cache.
         addEventListener("pageshow", (e) => {
             if (!e.persisted) return;
             this.#keep = true;
             now();
-        });
+        }, {signal});
     }
 
     /** Stops reconnecting: the session has ended. */
     stop() {
         this.#keep = false;
         clearTimeout(this.#timer);
+    }
+
+    /** Leaves the session on purpose, as a page that closes does: it won't wait long to be attached to again. */
+    leave() {
+        this.stop();
+        this.#left.abort();
+        if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
+        this.#ws?.close();
     }
 
     /** @param {number} delay ms */
@@ -56,7 +70,7 @@ export class Connection extends EventTarget {
 
     connect() {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
-        const ws = new WebSocket(sessionURL());
+        const ws = new WebSocket(sessionURL(this.place()));
         this.#ws = ws;
         ws.onopen = () => {
             this.#retries = 0;

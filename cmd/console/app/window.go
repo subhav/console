@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,30 +102,29 @@ func saveWindow(path string, b Bounds) error {
 	return os.Rename(tmp, path)
 }
 
-// shown are the app's own windows, by the session each shows.
+// shown are the app's own windows, by the sessions each shows.
 type shown struct {
 	mu      sync.Mutex
 	windows map[string]raiser
 }
 
-type raiser interface{ Raise() }
+// A raiser is a window that can be brought to the front, showing a session
+// it has.
+type raiser interface{ Raise(session string) }
 
-// set says window w shows a session, and no other: or with "", none.
-func (s *shown) set(w raiser, session string) {
+// set says window w shows these sessions, and no others.
+func (s *shown) set(w raiser, sessions []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for id, other := range s.windows {
-		if other == w {
-			delete(s.windows, id)
-		}
-	}
-	if session == "" {
-		return
-	}
+	maps.DeleteFunc(s.windows, func(_ string, other raiser) bool { return other == w })
 	if s.windows == nil {
 		s.windows = map[string]raiser{}
 	}
-	s.windows[session] = w
+	for _, id := range sessions {
+		if id != "" {
+			s.windows[id] = w
+		}
+	}
 }
 
 // raise brings the window that shows a session to the front, if one does.
@@ -133,7 +133,7 @@ func (s *shown) raise(session string) bool {
 	w, ok := s.windows[session]
 	s.mu.Unlock()
 	if ok {
-		w.Raise()
+		w.Raise(session)
 	}
 	return ok
 }

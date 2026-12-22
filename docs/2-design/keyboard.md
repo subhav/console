@@ -82,6 +82,18 @@ Keys
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
+### Everywhere in the app's window, which has tabs
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| New tab: a new shell on the same machine, in the same folder | `Ctrl-T`, `Ctrl-Shift-T` | `Cmd-T` |
+| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W` | `Cmd-W` |
+| Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
+| Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
+| The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
+| The last tab | `Ctrl-9` | `Cmd-9` |
+| Edit the address: the folder to go to | `Alt-D` | `Cmd-L` |
+
 ### At the prompt, and in a running command's input
 
 | Action | Windows, Linux | Mac |
@@ -110,6 +122,8 @@ Keys
 | Paste, as if typed | `Ctrl-Shift-V` | `Cmd-V` |
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
 | New window | `Ctrl-Shift-N` | `Cmd-N` |
+| New tab, or close the tab, in the app's window | `Ctrl-Shift-T`, `Ctrl-Shift-W` | `Cmd-T`, `Cmd-W` |
+| Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
 | Go to another session or host | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
@@ -162,7 +176,7 @@ Keys
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
-| Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
+| In a browser's tab, the browser's own tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
 <!-- /keymap -->

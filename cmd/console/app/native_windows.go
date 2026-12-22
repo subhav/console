@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
@@ -70,8 +71,12 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.ToggleFullscreen()
 			case strings.HasPrefix(msg, "zoom:"):
 				window.SetZoom(zoomed(window.GetZoom(), strings.TrimPrefix(msg, "zoom:")))
-			case strings.HasPrefix(msg, "session:"):
-				shown.set(raised{window}, strings.TrimPrefix(msg, "session:"))
+			case msg == "minimize":
+				window.Minimise()
+			case msg == "maximize":
+				window.ToggleMaximise()
+			case strings.HasPrefix(msg, "sessions:"):
+				shown.set(raised{window}, strings.Split(strings.TrimPrefix(msg, "sessions:"), ","))
 			case strings.HasPrefix(msg, "new:"):
 				// Beside the one that asks, a little down and to the right.
 				at, placed := boundsOf(window)
@@ -92,7 +97,15 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	newWindow = func(page url.Values, at Bounds, placed bool) {
 		// Zoom, as in a browser: for the window, kept with its place. This
 		// is Ctrl-wheel, which Wails has off; the page asks for the keys'.
-		opts := application.WebviewWindowOptions{Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, ZoomControlEnabled: true}
+		opts := application.WebviewWindowOptions{
+			Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240, ZoomControlEnabled: true,
+			// The page draws the title bar, with its tabs in it
+			// (web/src/tab-strip.js). Windows still gives the window its
+			// shadow and corners; and the parts of the page that say so
+			// (app-region: drag) move it, as a title bar does.
+			Frameless: true,
+			Windows:   application.WindowsWindow{NonClientRegionSupport: true},
+		}
 		if at.Zoom > 0 {
 			opts.Zoom = at.Zoom
 		}
@@ -104,12 +117,19 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			}
 		}
 		window := app.Window.NewWithOptions(opts)
+		// For the title bar's button, and its height.
+		tellMaximized := func(*application.WindowEvent) {
+			tell(window, "maximized", window.IsMaximised())
+		}
+		for _, event := range []events.WindowEventType{events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore, events.Common.WindowRuntimeReady} {
+			window.OnWindowEvent(event, tellMaximized)
+		}
 		// A hook, which runs before the window goes, not a listener, which may
 		// run after: listeners run concurrently with Wails' own, which
 		// destroys the window.
 		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 			log.Print("the window is closing")
-			shown.set(raised{window}, "")
+			shown.set(raised{window}, nil)
 			b, ok := boundsOf(window)
 			if !ok {
 				// Its place as it was, to go back to.
@@ -130,7 +150,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
 		for _, window := range app.Window.GetAll() {
-			window.ExecJS(fmt.Sprintf(`dispatchEvent(new CustomEvent("accent", {detail: %q}))`, color))
+			tell(window, "accent", color)
 		}
 	})
 
@@ -144,11 +164,21 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 // raised is a window that can be brought to the front.
 type raised struct{ application.Window }
 
-func (w raised) Raise() {
+func (w raised) Raise(session string) {
 	if w.IsMinimised() {
 		w.UnMinimise()
 	}
 	w.Focus()
+	tell(w.Window, "show", session)
+}
+
+// tell sends a window's page an event (web/src/window.js).
+func tell(window application.Window, event string, detail any) {
+	b, err := json.Marshal(detail)
+	if err != nil {
+		return
+	}
+	window.ExecJS(fmt.Sprintf(`dispatchEvent(new CustomEvent(%q, {detail: %s}))`, event, b))
 }
 
 // boundsOf is where a window is, and its zoom. False: it's maximized,

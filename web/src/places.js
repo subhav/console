@@ -1,22 +1,24 @@
 /**
- * Where else the user can go: the sessions running on this window's host,
- * and other hosts. They're listed by the app, as the picker opens.
+ * Where else the user can go from a console: the other sessions running on
+ * its host, and other hosts. They're listed by the app, as the picker opens.
  *
  * @typedef {import("./picker.js").Choice} Choice
  */
-import {listHosts, listSessions} from "./app.js";
-import {MAC} from "./keys.js";
+import {beside, listHosts, listSessions} from "./app.js";
 
 export class Places {
     /**
-     * @param {import("./session.js").Session<any>} session this window's
+     * @param {import("./session.js").Session<any>} session the console's
+     * @param {() => import("./app.js").Place} place where it is
      * @param {object} on
-     * @param {(place: import("./app.js").Place) => void} on.open opens a window
-     * @param {(id: string) => void} on.attach goes to a session: here, or in a window
-     * @param {() => void} on.detach closes the window, leaving its session running
+     * @param {(place: import("./app.js").Place) => void} on.open opens a console there
+     * @param {(place: import("./app.js").Place) => void} on.attach goes to a session: here, or in another console
+     * @param {() => Choice[]} on.first what's offered first
+     * @param {(id: string) => boolean} [on.shows] whether this window shows a session
      * @param {() => void} on.change called as what's known changes
      */
-    constructor(session, on) {
+    constructor(session, place, on) {
+        this.place = place;
         this.session = session;
         this.on = on;
         /** @type {import("./app.js").Listed[] | null} the host's other sessions; null until it has said */
@@ -32,9 +34,15 @@ export class Places {
         return this.sessions?.filter((s) => !s.attached).length ?? 0;
     }
 
+    /** Finds out what there is to list. */
+    list() {
+        this.listSessions();
+        this.listHosts();
+    }
+
     async listSessions() {
         try {
-            this.sessions = (await listSessions()).filter((s) => s.id !== this.session.id && !s.closing);
+            this.sessions = (await listSessions(this.place().host)).filter((s) => s.id !== this.session.id && !s.closing);
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);
@@ -44,7 +52,7 @@ export class Places {
 
     async listHosts() {
         try {
-            this.hosts = await listHosts();
+            this.hosts = await listHosts(this.place().host);
         } catch {
             return; // the rest of the list is as good without
         }
@@ -61,11 +69,10 @@ export class Places {
         const here = session.host || "this computer";
         const group = `Sessions on ${here}`;
         /** @type {Choice[]} */
-        const list = [{text: "New window", detail: MAC ? "Cmd-N" : "Ctrl-N", run: () => on.open({dir: session.dir})}];
-        if (session.connected) list.push({text: "Detach", detail: "Close the window, and leave its session running", run: on.detach});
+        const list = on.first();
         for (const s of this.sessions ?? []) {
-            const detail = [s.command || s.shell, ...(s.attached ? ["open in another window"] : [])].join(" · ");
-            list.push({group, text: session.short(s.dir ?? ""), detail, run: () => on.attach(s.id)});
+            const detail = [s.command || s.shell, ...(on.shows?.(s.id) ? ["open in this window"] : s.attached ? ["open in another window"] : [])].join(" · ");
+            list.push({group, text: session.short(s.dir ?? ""), detail, run: () => on.attach(beside(this.place(), {session: s.id}))});
         }
         if (this.problem) list.push({group, text: this.problem.split("\n")[0]});
         else if (!this.sessions) list.push({group, text: "Looking for sessions..."});

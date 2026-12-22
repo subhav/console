@@ -1,12 +1,12 @@
 /**
  * A console: a session, what draws it, and its connection to the server,
- * joined. Where it is (a window of the app's, main.js; an editor's tab, the
- * VS Code extension's webview) gives it the connection, and does for it what
+ * joined. Where it is (a browser's tab, page.js; a tab of the app's window,
+ * tabs.js; an editor's, the VS Code extension's webview) gives it the connection, and does for it what
  * only that place can: see Place.
  */
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
-import {colors, onAppearance} from "./appearance.js";
+import {colors, offAppearance, onAppearance} from "./appearance.js";
 
 /**
  * A connection to a server. It dispatches "open", "update" (a CustomEvent,
@@ -94,12 +94,24 @@ export class Client {
 
         // For programs that ask the terminal (to pick light or dark colors
         // of their own).
-        const setColors = () => {
+        this.setColors = () => {
             const {fg, bg} = colors();
             session.setColors(fg, bg);
         };
-        setColors();
-        onAppearance(setColors);
+        this.setColors();
+        onAppearance(this.setColors);
+    }
+
+    /** It's gone, for good, as its place goes on without it. */
+    dispose() {
+        this.conn.stop();
+        offAppearance(this.setColors);
+        this.view.dispose();
+    }
+
+    /** Whether nothing has been done in it, so that nothing's lost if it goes. */
+    get unused() {
+        return !this.session.commandList.length && !this.view.prompt.state.doc.length;
     }
 
     /** What changes what keys do, to show: "Reads keys". */

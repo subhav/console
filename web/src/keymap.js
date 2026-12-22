@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
+ * @typedef {"everywhere" | "window" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -18,11 +18,12 @@
  *     keys, in keys.js's notation, for Windows and Linux, and for the Mac
  *     too unless mac says otherwise.
  */
-import {MAC} from "./keys.js";
+import {MAC, show} from "./keys.js";
 
 /** @type {Record<Context, string>} */
 export const CONTEXTS = {
     everywhere: "Everywhere",
+    window: "Everywhere in the app's window, which has tabs",
     prompt: "At the prompt, and in a running command's input",
     raw: "In a running program that reads keys (a REPL, a menu, fzf)",
     list: "In a completion or history list",
@@ -46,6 +47,20 @@ export const KEYMAP = {
         {keys: ["Ctrl-ArrowUp", "Ctrl-Shift-ArrowUp", "Ctrl-k"], mac: ["Mod-ArrowUp", "Ctrl-k"], action: "previousCommand", does: "Select the previous command"},
         {keys: ["Ctrl-ArrowDown", "Ctrl-Shift-ArrowDown", "Ctrl-j"], mac: ["Mod-ArrowDown", "Ctrl-j"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
         {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does"},
+    ],
+    window: [
+        {keys: ["Ctrl-t", "Ctrl-Shift-t"], mac: ["Mod-t"], action: "newTab", does: "New tab: a new shell on the same machine, in the same folder"},
+        {keys: ["Ctrl-w", "Ctrl-Shift-w"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
+        {keys: ["Ctrl-Tab", "Ctrl-PageDown", "Ctrl-Shift-PageDown"], mac: ["Ctrl-Tab", "Mod-Shift-}"], action: "nextTab", does: "Next tab"},
+        {keys: ["Ctrl-Shift-Tab", "Ctrl-PageUp", "Ctrl-Shift-PageUp"], mac: ["Ctrl-Shift-Tab", "Mod-Shift-{"], action: "previousTab", does: "Previous tab"},
+        {
+            keys: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Ctrl-${n}`),
+            mac: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Mod-${n}`),
+            action: "goToTab",
+            does: "The tab at that place",
+        },
+        {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
+        {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
@@ -83,6 +98,8 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste, as if typed"},
         {keys: ["Ctrl-Shift-f"], mac: ["Mod-f"], does: "Find"},
         {keys: ["Ctrl-Shift-n"], mac: ["Mod-n"], does: "New window"},
+        {keys: ["Ctrl-Shift-t", "Ctrl-Shift-w"], mac: ["Mod-t", "Mod-w"], does: "New tab, or close the tab, in the app's window"},
+        {keys: ["Ctrl-Tab", "Ctrl-Shift-Tab"], does: "Next tab, or the previous one, in the app's window"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Go to another session or host"},
         {keys: ["Ctrl-Shift-ArrowUp", "Ctrl-Shift-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
         {keys: ["Ctrl-\\"], does: "Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off"},
@@ -123,7 +140,7 @@ export const KEYMAP = {
         {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
         {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
         {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},
-        {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-q"], does: "Window and tab keys, which a page can't turn off"},
+        {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-q"], does: "In a browser's tab, the browser's own tab keys, which a page can't turn off"},
         {keys: ["Alt-F4", "Alt-Space"], mac: [], does: "Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them)"},
     ],
 };
@@ -146,6 +163,17 @@ export function bindings(context, actions, mac = MAC) {
         const run = e.action && actions[e.action];
         return run ? keysFor(e, mac).map((key) => ({key, run})) : [];
     });
+}
+
+/**
+ * An action's key on this platform, the first if it has several, as people
+ * write it: for a menu, or a tooltip.
+ * @param {Context} context
+ * @param {string} action
+ */
+export function keyFor(context, action) {
+    const entry = KEYMAP[context].find((e) => e.action === action);
+    return entry ? show(keysFor(entry, MAC)[0]) : "";
 }
 
 /**

@@ -96,20 +96,20 @@ func TestBinaryFor(t *testing.T) {
 	}
 }
 
-type fakeWindow struct{ raised int }
+type fakeWindow struct{ raised []string }
 
-func (w *fakeWindow) Raise() { w.raised++ }
+func (w *fakeWindow) Raise(session string) { w.raised = append(w.raised, session) }
 
 func TestShown(t *testing.T) {
 	var s shown
 	a, b := &fakeWindow{}, &fakeWindow{}
-	s.set(a, "one")
-	s.set(b, "two")
-	s.set(a, "three")
-	if s.raise("one") || !s.raise("three") || a.raised != 1 || b.raised != 0 {
-		t.Errorf("raised a %d, b %d", a.raised, b.raised)
+	s.set(a, []string{"one"})
+	s.set(b, []string{"two"})
+	s.set(a, []string{"three", "four"})
+	if s.raise("one") || !s.raise("three") || !s.raise("four") || !slices.Equal(a.raised, []string{"three", "four"}) || b.raised != nil {
+		t.Errorf("raised a for %q, b for %q", a.raised, b.raised)
 	}
-	s.set(b, "")
+	s.set(b, []string{""}) // as a page with no session yet says
 	if s.raise("two") {
 		t.Error("a window that's gone raised")
 	}

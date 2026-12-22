@@ -2,28 +2,11 @@
 // npm run keymap. test/keymap.test.js checks the doc is current.
 import {readFileSync, writeFileSync} from "node:fs";
 import {CONTEXTS, KEYMAP, keysFor} from "../src/keymap.js";
-import {parse} from "../src/keys.js";
+import {show} from "../src/keys.js";
 
 export const DOC = new URL("../../docs/2-design/keyboard.md", import.meta.url);
 const BEGIN = "<!-- keymap: written by `npm run keymap` from web/src/keymap.js -->";
 const END = "<!-- /keymap -->";
-
-const NAMES = /** @type {Record<string, string>} */ ({
-    ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc",
-});
-
-/**
- * A key as people write it: "Ctrl-Shift-F", "Cmd-↑", "Option-Backspace".
- * @param {string} spec
- * @param {boolean} mac
- */
-export function show(spec, mac) {
-    const {parts, named: key} = parse(spec);
-    const mods = parts.map((m) => (m === "Mod" ? (mac ? "Cmd" : "Ctrl") : m === "Alt" && mac ? "Option" : m));
-    const chord = mods.some((m) => m !== "Shift");
-    const name = NAMES[key] ?? (chord && key.length === 1 ? key.toUpperCase() : key);
-    return [...mods, name].join("-");
-}
 
 /** The doc's tables, one for each context. */
 export function render() {

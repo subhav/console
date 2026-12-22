@@ -46,7 +46,10 @@ test("sessions and hosts", {skip}, async (t) => {
         const opened = c.page.context().waitForEvent("page");
         await c.press("Enter");
         const page = await opened;
-        await page.waitForFunction(() => sessionStorage.getItem("host") === "me@elsewhere" && sessionStorage.getItem("to") === "me@elsewhere");
+        await page.waitForFunction(() => {
+            const [place] = JSON.parse(sessionStorage.getItem("places") ?? "[{}]");
+            return place.host === "me@elsewhere" && place.to === "me@elsewhere";
+        });
         await page.close();
     });
 

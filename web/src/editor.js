@@ -18,7 +18,7 @@ import {
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
 import {MAC} from "./keys.js";
-import {dark, onAppearance} from "./appearance.js";
+import {dark, offAppearance, onAppearance} from "./appearance.js";
 
 /**
  * @param {object} opts
@@ -33,7 +33,7 @@ import {dark, onAppearance} from "./appearance.js";
  *     a longer command line to suggest for one being typed, or ""
  * @param {(back: boolean) => void} opts.move
  *     back or forward through the directories the shell has been in
- * @returns {EditorView}
+ * @returns {{view: EditorView, dispose: () => void}}
  */
 export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, suggest, move}) {
     /** @param {EditorView} view */
@@ -109,11 +109,16 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
             ],
         }),
     });
-    onAppearance(() => {
-        view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark()))});
-    });
+    const setDark = () => view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark()))});
+    onAppearance(setDark);
     promptActions.set(view, actions);
-    return view;
+    return {
+        view,
+        dispose() {
+            offAppearance(setDark);
+            view.destroy();
+        },
+    };
 }
 
 /** @type {WeakMap<EditorView, Record<string, (view: EditorView) => boolean>>} */
