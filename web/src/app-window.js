@@ -53,7 +53,7 @@ export class AppWindow {
         this.tabMenu = new MenuElement(() => this.menuTab ? this.tabItems(this.menuTab) : []);
         this.menu = new MenuElement(() => this.items());
         this.nav = new NavElement(this.menu, {
-            places: () => this.showPlaces(),
+            picker: () => this.showPlaces(),
             goToHost: (host, dir) => this.open({host, to: host, dir}),
             newTab: () => this.newTab(),
             note: (text) => this.toast.show(text),
@@ -129,7 +129,9 @@ export class AppWindow {
         this.front = tab;
         tab.setFront(true); // first, so the focus goes from one to the other
         last?.setFront(false);
+        this.nav.close();
         this.nav.client = tab.client;
+        this.nav.places = tab.places;
         this.changed();
     }
 
@@ -147,7 +149,6 @@ export class AppWindow {
         strip.tabs = [...tabs];
         strip.front = front;
         strip.requestUpdate();
-        nav.detached = front.places.detached;
         nav.requestUpdate();
         if (front.title) this.setTitle(front.title);
         const ids = tabs.map((t) => t.session.id).filter(Boolean).join(",");

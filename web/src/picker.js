@@ -90,11 +90,7 @@ export class PickerElement extends LitElement {
     /** Lists those that match what's typed: each word of it, anywhere. */
     willUpdate() {
         const was = this.shown[this.at];
-        const words = this.typed.toLowerCase().split(/\s+/);
-        this.shown = this.choices(this.typed).filter((c) => {
-            const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
-            return words.every((w) => text.includes(w));
-        });
+        this.shown = matching(this.choices(this.typed), this.typed);
         // The one selected stays so as others come; else the first is.
         const same = this.shown.findIndex((c) => c.run && was && c.text === was.text && c.detail === was.detail);
         this.at = same < 0 ? this.shown.findIndex((c) => c.run) : same;
@@ -123,6 +119,19 @@ export class PickerElement extends LitElement {
                 ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">Nothing matches</div>`}
             </div>`;
     }
+}
+
+/**
+ * Those that have each word typed, anywhere.
+ * @param {Choice[]} choices
+ * @param {string} typed
+ */
+export function matching(choices, typed) {
+    const words = typed.toLowerCase().split(/\s+/);
+    return choices.filter((c) => {
+        const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
+        return words.every((w) => text.includes(w));
+    });
 }
 
 customElements.define("rag-picker", PickerElement);

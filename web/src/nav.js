@@ -4,19 +4,23 @@
  * and home, through its folders; its address; and the window's menu.
  *
  * The address is the machine, if it's another, and the folder commands run
- * in, which is a box to type another in: going there runs no command. While
- * it's typed, it offers the folders it may go on to; empty, or from its
- * chevron, those the shell has been in. At its end is the shell's state
+ * in, which is a box to type another in: going there runs no command. It
+ * offers where one may go: the folders what's typed may go on to, or if it's
+ * empty, or from its chevron, those the shell has been in; and after them,
+ * the other sessions and hosts (places.js). At its end is the shell's state
  * worth showing (the repo's branch, say).
+ *
+ * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
 import {keyFor} from "./keymap.js";
+import {matching} from "./picker.js";
 import {icons, platform, tip} from "./platform.js";
 import {moveBy, windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
 /** How many of the folders the shell has been in are offered. */
-const RECENT = 12;
+const RECENT = 6;
 
 const canvas = document.createElement("canvas").getContext("2d");
 
@@ -24,7 +28,7 @@ export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
      * @param {object} on
-     * @param {() => void} on.places the other sessions and hosts
+     * @param {() => void} on.picker other sessions and hosts, with no shell here
      * @param {(host: string, dir: string) => void} on.goToHost a folder on
      *     another machine: "devbox:~/src"
      * @param {() => void} on.newTab
@@ -40,12 +44,16 @@ export class NavElement extends LitElement {
         moveBy(this, frame);
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
-        /** How many sessions on its host have no window. */
-        this.detached = 0;
+        /** @type {import("./places.js").Places | null} where one can go from it */
+        this.places = null;
         /** Whether the address is being typed. */
         this.editing = false;
         /** @type {string[] | null} the folders offered, or null if the list's closed */
-        this.offered = null;
+        this.folders = null;
+        /** What they were offered for. */
+        this.typedText = "";
+        /** @type {Choice[]} all the list has, in order */
+        this.shown = [];
         /** Which of them is selected, or -1. */
         this.at = -1;
         /** What asked for the folders offered last. */
@@ -69,6 +77,18 @@ export class NavElement extends LitElement {
     firstUpdated() {
         this.menu.under(/** @type {HTMLElement} */ (this.querySelector(".more")));
         this.fitted.observe(this.input);
+    }
+
+    /** Lists what's offered; what's selected stays so as more comes. */
+    willUpdate() {
+        const was = this.shown[this.at];
+        const {folders, typedText: typed} = this;
+        const group = typed ? "Folders" : "Recent folders";
+        this.shown = !folders ? [] : [
+            ...folders.map((f) => ({group, text: f, run: () => this.go(f)})),
+            ...matching(this.places?.elsewhere() ?? [], typed).filter((c) => c.run || !typed),
+        ];
+        this.at = was ? this.shown.findIndex((c) => c.group === was.group && c.text === was.text && c.detail === was.detail) : -1;
     }
 
     updated() {
@@ -126,14 +146,16 @@ export class NavElement extends LitElement {
 
     close() {
         this.asked++;
-        this.offered = null;
+        this.folders = null;
         this.at = -1;
         this.requestUpdate();
     }
 
-    /** @param {string[]} folders */
-    offer(folders) {
-        this.offered = folders.length ? folders : null;
+    /** @param {string[]} folders @param {string} [typed] what they're for */
+    offer(folders, typed = "") {
+        if (!this.folders) this.places?.list();
+        this.folders = folders;
+        this.typedText = typed;
         this.at = -1;
         this.requestUpdate();
     }
@@ -151,13 +173,13 @@ export class NavElement extends LitElement {
         const asked = ++this.asked;
         if (!text) return this.offer(this.recent());
         const folders = await this.session.folders(text);
-        if (asked === this.asked) this.offer(folders.filter((f) => f !== text));
+        if (asked === this.asked) this.offer(folders.filter((f) => f !== text), text);
     }
 
-    /** @param {MouseEvent} e */
-    chevron(e) {
+    /** Shows all there is to go to, or puts it away. @param {MouseEvent} e */
+    toggle(e) {
         e.preventDefault();
-        if (this.offered) return this.close();
+        if (this.folders) return this.close();
         this.edit();
         this.asked++;
         this.offer(this.recent());
@@ -166,24 +188,39 @@ export class NavElement extends LitElement {
     /** @param {KeyboardEvent} e */
     key(e) {
         if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-        const n = this.offered?.length ?? 0;
+        const {shown} = this;
         if (e.key === "Enter") {
-            this.go(this.offered?.[this.at] ?? this.input.value);
+            const chosen = shown[this.at];
+            if (chosen) this.choose(chosen);
+            else this.go(this.input.value);
         } else if (e.key === "Escape") {
-            if (this.offered) this.close();
+            if (this.folders) this.close();
             else this.leave();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            if (!n) this.offer(this.recent());
-            // Past either end, to what's typed.
-            else this.at = (this.at + 1 + (e.key === "ArrowDown" ? 1 : n) + n + 1) % (n + 1) - 1;
-            this.requestUpdate();
-        } else if (e.key === "Tab" && !e.shiftKey && this.offered && this.input.value) {
+            if (!this.folders) this.offer(this.recent());
+            else this.step(e.key === "ArrowDown" ? 1 : -1);
+        } else if (e.key === "Tab" && !e.shiftKey && this.folders?.length && this.input.value) {
             // As a shell completes: the one selected, or all they have in common.
-            const chosen = this.offered[this.at] ?? (n === 1 ? this.offered[0] : "");
-            this.input.value = chosen ? `${chosen}/` : common(this.offered, this.input.value);
+            const chosen = this.folders[this.at] ?? (this.folders.length === 1 ? this.folders[0] : "");
+            this.input.value = chosen ? `${chosen}/` : common(this.folders, this.input.value);
             this.typed();
         } else return;
         e.preventDefault();
+    }
+
+    /** Selects the next, or the one before; past either end, what's typed. @param {number} by */
+    step(by) {
+        const n = this.shown.length + 1;
+        do this.at = (this.at + 1 + by + n) % n - 1;
+        while (this.at >= 0 && !this.shown[this.at].run);
+        this.requestUpdate();
+    }
+
+    /** @param {Choice} choice */
+    choose(choice) {
+        if (!choice.run) return;
+        this.leave();
+        choice.run();
     }
 
     /**
@@ -217,7 +254,9 @@ export class NavElement extends LitElement {
         const s = client.session;
         const idle = s.connected && !s.running && !s.ended;
         const problem = s.shellName && !s.connected && !s.ended ? "Disconnected" : "";
-        const host = [s.host, this.detached ? `${this.detached} detached` : ""].filter(Boolean).join(" · ");
+        const detached = this.places?.detached;
+        const noShell = !s.shellName || s.ended;
+        const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             ${windowButtons(this.frame, "left")}
             ${this.tool("Back", icons.back, idle && s.back, () => s.move(true), keyFor("prompt", "previousDir"))}
@@ -226,11 +265,11 @@ export class NavElement extends LitElement {
             ${platform.tabsOnTop ? nothing : html`<button type="button" class="tool new" title=${tip("New tab", keyFor("window", "newTab"))} aria-label="New tab"
                 @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${icons.newTab}</button>`}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${tip("Sessions and hosts", keyFor("everywhere", "places"))} aria-label=${`Sessions and hosts ${host}`}
-                    aria-haspopup="dialog" @mousedown=${keepFocus} @click=${() => this.on.places()}>${icons.host}${host}</button>
-                <input type="text" role="combobox" aria-label="Folder" aria-expanded=${String(Boolean(this.offered))} aria-controls="folders"
-                    aria-activedescendant=${this.at < 0 ? nothing : `folder-${this.at}`} title=${this.editing ? nothing : s.dir}
-                    autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${!s.shellName || s.ended}
+                <button type="button" class="host" title=${tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`}
+                    aria-haspopup=${noShell ? "dialog" : "listbox"} @mousedown=${noShell ? keepFocus : this.toggle} @click=${() => noShell && this.on.picker()}>${icons.host}${host}</button>
+                <input type="text" role="combobox" aria-label="Folder" aria-expanded=${String(Boolean(this.folders))} aria-controls="offered"
+                    aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${this.editing ? nothing : s.dir}
+                    autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${noShell}
                     @focus=${this.focused} @blur=${this.blurred} @input=${this.typed} @keydown=${this.key}
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.input.select()}
                     @mousedown=${() => (this.clicked = !this.editing)}>
@@ -239,11 +278,13 @@ export class NavElement extends LitElement {
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
                     ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${st.icon === "vcs" ? icons.vcs : nothing}${st.text}</span>`)}
                 </span>
-                <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")} ?disabled=${!s.shellName || s.ended}
-                    @mousedown=${this.chevron}>${icons.chevron}</button>
-                ${this.offered ? html`<div class="offered" id="folders" role="listbox" aria-label="Folders" @mousedown=${keepFocus}>
-                    ${this.offered.map((f, i) => html`<div role="option" id=${`folder-${i}`} aria-selected=${String(i === this.at)}
-                        @click=${() => this.go(f)}>${f}</div>`)}
+                <button type="button" class="chevron" tabindex="-1" aria-label="Places to go" title=${tip("Places to go")} ?disabled=${noShell}
+                    @mousedown=${this.toggle}>${icons.chevron}</button>
+                ${this.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go" @mousedown=${keepFocus}>
+                    ${this.shown.map((c, i) => html`
+                        ${c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
+                        <div class="choice" role="option" id=${`offered-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+                            @click=${() => this.choose(c)}><span class="text">${c.text}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}</div>`)}
                 </div>` : nothing}
             </div>
             <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}

@@ -249,8 +249,8 @@ test("the bar", {skip}, async (t) => {
     });
 
     await t.test("offers folders the shell has been in; Escape leaves it as it was", async () => {
-        await page.getByRole("button", {name: "Recent folders"}).click();
-        assert.deepEqual(await offered.allInnerTexts(), ["~/project/src/web", "~/project"]);
+        await page.getByRole("button", {name: "Places to go"}).click();
+        assert.deepEqual((await offered.allInnerTexts()).slice(0, 2), ["~/project/src/web", "~/project"]);
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
@@ -261,6 +261,26 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Enter");
         await page.locator("rag-toast.shown", {hasText: "no folder nowhere"}).waitFor();
         await w.at("~");
+    });
+
+    await t.test("offers other sessions, too, from the machine's icon, and goes to one", async () => {
+        await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.run("cd ~/project/other");
+        await page.keyboard.press("Control+1");
+        const row = offered.filter({hasText: "open in this window"});
+        await page.getByRole("button", {name: /^Sessions and hosts/}).click();
+        await row.waitFor();
+        await page.keyboard.type("oth"); // both kinds, by what's typed
+        await row.waitFor();
+        await page.keyboard.press("ArrowUp"); // the last
+        assert.match(await page.locator("rag-nav [aria-selected=true]").innerText(), /~\/project\/other/);
+        await page.keyboard.press("Enter");
+        await w.shows(2);
+        await w.at("~/project/other");
+        assert.ok(await w.focused());
+        await w.run("exit", false);
+        await w.labeled(["~"]);
     });
 
     await t.test("a host in front opens a tab there", async () => {

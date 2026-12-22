@@ -95,9 +95,15 @@ rag-nav {
   }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
   & .offered {
-    position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(330px, 60vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
-    & > div { padding: var(--item-padding); border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    & > div:hover, & > div[aria-selected=true] { background: var(--hover-fill); }
+    position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
+    & .choice {
+      display: flex; gap: 16px; padding: var(--item-padding); border-radius: var(--radius); white-space: nowrap;
+      &:hover:not([aria-disabled=true]), &[aria-selected=true] { background: var(--hover-fill); }
+      &[aria-disabled=true] { color: var(--text-2); }
+    }
+    & .text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+    & .detail { flex: 0 1 auto; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+    & .group { padding: var(--item-padding); color: var(--text-2); font-size: smaller; }
   }
 }
 
@@ -223,7 +229,7 @@ rag-variables {
 
 /* Contrast themes. */
 @media (forced-colors: active) {
-  rag-tabs .tab.front, rag-menu:popover-open .item:focus, rag-nav .offered > div[aria-selected=true] {
+  rag-tabs .tab.front, rag-menu:popover-open .item:focus, rag-nav .offered .choice[aria-selected=true] {
     forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
   }
   rag-tabs .tab { border: 1px solid ButtonBorder; }

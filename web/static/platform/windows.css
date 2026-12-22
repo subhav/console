@@ -1,6 +1,7 @@
 /* Windows 11's look, on WinUI's own values: those of its TabView,
    MenuFlyout and TextBox (generic.xaml of Microsoft.WindowsAppSDK.WinUI
-   2.7), by the names they have there. */
+   2.7), by the names they have there; and where things are, by the pictures
+   of those in Microsoft's documentation. */
 .windows {
   --chrome-font: 14px/20px "Segoe UI Variable Text", "Segoe UI", var(--ui);
   --title-bar: #dadada;                      /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
@@ -12,7 +13,7 @@
   --text: rgb(0 0 0 / 89.4%); --text-2: rgb(0 0 0 / 62%); --text-off: rgb(0 0 0 / 36%); /* TextFillColor… */
   --hover-fill: rgb(0 0 0 / 3.5%); --press-fill: rgb(0 0 0 / 2.4%); /* SubtleFillColorSecondary, Tertiary */
   --tab-hover: rgb(0 0 0 / 3.9%);            /* LayerOnMicaBaseAltFillColorSecondary */
-  --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
+  --foot: #ddd; --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
   --stroke: rgb(0 0 0 / 5.9%);               /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
   --stroke-strong: rgb(0 0 0 / 44.7%);       /* ControlStrongStrokeColorDefault */
   --float-shadow: 0 8px 16px rgb(0 0 0 / 14%);
@@ -28,7 +29,7 @@
     --field: rgb(255 255 255 / 5.9%); --field-hover: rgb(255 255 255 / 8.2%); --field-focus: rgb(30 30 30 / 70%);
     --text: #fff; --text-2: rgb(255 255 255 / 77.3%); --text-off: rgb(255 255 255 / 36.5%);
     --hover-fill: rgb(255 255 255 / 5.9%); --press-fill: rgb(255 255 255 / 3.9%); --tab-hover: rgb(255 255 255 / 5.9%);
-    --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
+    --foot: #232323; --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
     --float-shadow: 0 8px 16px rgb(0 0 0 / 26%);
     --vcs: #6ccb5f;
   }
@@ -44,27 +45,29 @@
     &.caption { font-size: 10px; }
   }
   & rag-tabs {
-    align-items: flex-end; padding-left: 8px; background: var(--title-bar); font-size: 12px; line-height: 16px;
+    align-items: flex-end; padding-left: 8px; background: var(--title-bar); box-shadow: inset 0 -1px var(--line); font-size: 12px; line-height: 16px;
     /* What's empty in the title bar moves the window; and with one tab, it. */
     &.frame { app-region: drag; & :is(.tab, button) { app-region: no-drag; } &.alone .tab { app-region: drag; } }
     /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
     & .strip { margin: 0 -4px; padding: 0 4px; }
-    & .tab { flex: 0 1 240px; width: 240px; height: 32px; padding: 0 4px 0 9px; border-radius: 8px 8px 0 0; color: var(--text-2); }
+    & .tab { flex: 0 1 240px; width: 240px; height: 32px; padding: 0 5px 0 9px; border-radius: 8px 8px 0 0; color: var(--text-2); }
     & .state { margin-right: 10px; }
     & .label { flex: 1; }
-    & .tab .close { width: 32px; margin-left: 4px; }
-    & .tab:not(.front, :hover) .close { visibility: hidden; }
+    & .tab .close { width: 32px; margin-left: 4px; color: var(--text); }
     /* A line between two that aren't in front, or pointed at. */
     & .tab::before { content: ""; position: absolute; right: 0; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
     & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { visibility: hidden; }
     & .tab:hover:not(.front) { background: var(--tab-hover); }
-    & .tab.front { background: var(--chrome); color: var(--text); }
-    /* Its feet, curving out to the bar under it. */
+    & .tab.front {
+      padding: 0 3px 1px 7px; border: 1px solid var(--line); border-bottom: 0;
+      background: var(--chrome) padding-box; color: var(--text); font-weight: 600;
+    }
+    /* Its feet, curving out to the line under the others. */
     & .tab.front::after {
-      content: ""; position: absolute; left: -4px; right: -4px; bottom: 0; height: 4px; pointer-events: none;
+      content: ""; position: absolute; left: -5px; right: -5px; bottom: 0; height: 4px; pointer-events: none;
       background:
-        radial-gradient(circle at 0 0, transparent 3.5px, var(--chrome) 4px) left / 4px 4px no-repeat,
-        radial-gradient(circle at 100% 0, transparent 3.5px, var(--chrome) 4px) right / 4px 4px no-repeat;
+        radial-gradient(circle at 0 0, transparent 3px, var(--foot) 3px 4px, var(--chrome) 4px) left / 5px 4px no-repeat,
+        radial-gradient(circle at 100% 0, transparent 3px, var(--foot) 3px 4px, var(--chrome) 4px) right / 5px 4px no-repeat;
     }
     /* A dot on its icon: a command has ended there, or asks for something. */
     & .state:is(.asking, .done, .failed)::after {
@@ -99,9 +102,18 @@
     }
     & .host .glyph { font-size: 14px; }
     & .states { font-size: 12px; }
-    & .offered { left: -1px; right: -1px; }
+    /* It hangs from the box, as an AutoSuggestBox's does. */
+    & .offered { top: 100%; left: -1px; right: -1px; border-top: 0; border-radius: 0 0 8px 8px; }
+    & .address:has(.offered) { border-radius: 4px 4px 0 0; }
   }
-  & rag-menu:popover-open { padding: 4px; & .item { margin: 2px 0; } & .line { margin: 3px -4px; } & .key { font-size: 12px; } }
+  & rag-menu:popover-open {
+    padding: 2px 4px; line-height: 19px;
+    &::before { content: none; }
+    & .item { margin-block: 2px; }
+    & .item + .item { margin-top: 4px; }
+    & .line { margin: 0 -4px 1px; }
+    & .key { font-size: 12px; }
+  }
   & rag-variables > input { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
   & rag-panel > header { height: 40px; }
   & rag-panel > header .glyph { font-size: 14px; &.small { font-size: 11px; } }

@@ -18,7 +18,9 @@ What's there
 - **The bar** (`nav.js`): back, forward and home, and an address: the host,
   the folder, and the shell's state worth showing (the branch). Typing a
   folder goes there without running a command; `host:folder` opens a tab on
-  that host. What was in the status bar is here, but for notes ("Copied"),
+  that host. From its chevron, or the machine's icon, or as one types, it
+  offers all there is to go to: folders, the machine's other sessions, and
+  hosts. Ctrl-Shift-P has the sessions and hosts in a palette, by key. What was in the status bar is here, but for notes ("Copied"),
   which show for a moment over the bottom of the window (`toast.js`), and the
   shell's name, on the tab, pointed at.
 - **The panel** (`panel.js`), of a tab's own, for things to look at with its
@@ -109,7 +111,8 @@ What they don't have:
 - Menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
-driven, on X11. Windows' is by WinUI's values, in Chromium. The Mac's has
+driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
+pictures in Microsoft's documentation that are at 100%. The Mac's has
 only been built, and looked at in Chromium.
 
 Why not a framework

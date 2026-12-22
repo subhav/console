@@ -6,6 +6,8 @@
  */
 import {beside, listHosts, listSessions} from "./app.js";
 
+const CONNECT = "Connect to";
+
 export class Places {
     /**
      * @param {import("./session.js").Session<any>} session the console's
@@ -65,24 +67,31 @@ export class Places {
      * @returns {Choice[]}
      */
     choices(typed) {
+        const list = [...this.on.first(), ...this.elsewhere()];
+        if (/^[^\s-]\S*$/.test(typed) && !this.hosts.some((h) => h.name === typed)) {
+            list.push({group: CONNECT, text: typed, run: () => this.on.open({host: typed, to: typed})});
+        }
+        return list;
+    }
+
+    /**
+     * The sessions on its host, and the other hosts.
+     * @returns {Choice[]}
+     */
+    elsewhere() {
         const {session, on} = this;
-        const here = session.host || "this computer";
-        const group = `Sessions on ${here}`;
+        const group = `Sessions on ${session.host || "this computer"}`;
         /** @type {Choice[]} */
-        const list = on.first();
+        const list = [];
         for (const s of this.sessions ?? []) {
             const detail = [s.command || s.shell, ...(on.shows?.(s.id) ? ["open in this window"] : s.attached ? ["open in another window"] : [])].join(" · ");
             list.push({group, text: session.short(s.dir ?? ""), detail, run: () => on.attach(beside(this.place(), {session: s.id}))});
         }
         if (this.problem) list.push({group, text: this.problem.split("\n")[0]});
         else if (!this.sessions) list.push({group, text: "Looking for sessions..."});
-        const connect = "Connect to";
         for (const h of this.hosts) {
             if (h.name === session.host) continue;
-            list.push({group: connect, text: h.name || "This computer", run: () => on.open({host: h.host, to: h.name})});
-        }
-        if (/^[^\s-]\S*$/.test(typed) && !this.hosts.some((h) => h.name === typed)) {
-            list.push({group: connect, text: typed, run: () => on.open({host: typed, to: typed})});
+            list.push({group: CONNECT, text: h.name || "This computer", run: () => on.open({host: h.host, to: h.name})});
         }
         return list;
     }
