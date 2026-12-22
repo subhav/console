@@ -54,6 +54,7 @@ type Session struct {
 	wake    chan struct{} // a command was sent to run: see poll
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
+	watcher watcher // of the running command's terminal
 
 	// ptyMu is held while writing to the pty, and through a capture. It's
 	// locked before mu, never after.

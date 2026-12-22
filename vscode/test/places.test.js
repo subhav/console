@@ -65,8 +65,12 @@ test("what consoles open", {skip}, async (t) => {
     await t.test("says what's wrong without its server", async () => {
         c.set({"raggedyConsole.server": "/nope/console"});
         await p.prompt.click();
-        await c.command("Console: Start a New Shell");
-        await until("said", () => c.status(), (s) => s.includes("no console at /nope/console"));
+        // Again, if VS Code hadn't read the setting yet.
+        await until("said", async () => {
+            await c.command("Console: Start a New Shell");
+            await c.page.waitForTimeout(500);
+            return c.status();
+        }, (s) => s.includes("no console at /nope/console"));
     });
 });
 

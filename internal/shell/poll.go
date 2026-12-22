@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"sync"
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
@@ -17,10 +18,10 @@ import (
 //
 // Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
-// timer waking the CPU ten times a second for nothing costs battery.
+// timer waking the CPU ten times a second for nothing costs battery. As a
+// program takes the full screen, readTerminal looks too, without waiting.
 func (s *Session) poll() {
 	const every = 100 * time.Millisecond
-	w := watcher{s: s}
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -47,16 +48,17 @@ func (s *Session) poll() {
 		// Only a command's: between commands, fish's line editor has the
 		// terminal in raw mode.
 		if s.checkStarted(id) == nil {
-			w.look(id)
+			s.watcher.look(id)
 		}
 	}
 }
 
-// watcher is what poll last saw.
+// watcher is what was last seen of the terminal.
 type watcher struct {
 	s    *Session
-	mode Event // the last Mode
-	job  Event // the last Job
+	mu   sync.Mutex // guards the rest, and the order of what's sent
+	mode Event      // the last Mode
+	job  Event      // the last Job
 
 	// Whether the program leading process group pgid had readline loaded,
 	// looked up at lookedAt.
@@ -67,6 +69,8 @@ type watcher struct {
 
 // look looks at command id's terminal, and sends what changed.
 func (w *watcher) look(id int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
 		w.lookAtMode(Event{

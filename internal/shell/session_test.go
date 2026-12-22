@@ -323,6 +323,26 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+// A program that takes the full screen is known to read keys by then, not up
+// to a poll later: a key typed as it shows is the program's.
+func TestModeBeforeScreen(t *testing.T) {
+	h := start(t)
+	for id := 1; id <= 5; id++ {
+		h.run(id, `stty raw -echo; printf '\e[?1049h'; sleep 0.15; printf '\e[?1049l'; stty sane`)
+		raw := false
+		for _, e := range h.log {
+			if e.ID != id {
+				continue
+			}
+			if e.Kind == Mode {
+				raw = !e.Canonical
+			} else if e.Kind == Screen && e.Alternate && !raw {
+				t.Errorf("command %d: the screen came before the mode", id)
+			}
+		}
+	}
+}
+
 func TestAltScreenEvents(t *testing.T) {
 	h := start(t)
 	h.run(1, `printf 'before\e[?1049hfull screen\e[?1049lafter\n'`)
