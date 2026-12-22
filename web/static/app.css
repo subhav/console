@@ -16,6 +16,7 @@
   --muted: #8a8a8a;
   --dim-fg: #555;           /* gutters and icons a step above muted */
   --err-fg: #d0021b; --warn-fg: #9a6700;
+  --stderr-fg: #b3261e;     /* calmer than an error: much of it is none */
   --ok: #2e9a2e;
   --hover: #fafafa;         /* a command under the pointer */
   --button-hover: #eaeaea; --button-hover-fg: #333;
@@ -49,6 +50,7 @@
     --muted: #8b8b8b;
     --dim-fg: #ababab;
     --err-fg: #ff7b72; --warn-fg: #d29922;
+    --stderr-fg: #f2928a;
     --ok: #4cbb4c;
     --hover: #232324;
     --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
@@ -179,7 +181,7 @@ rag-picker:popover-open {
   &.input > .gutter { color: var(--dim-fg); }
   /* Red text marks the stream, with no background: plenty of stderr isn't an
      error (progress, warnings, logs), and the exit status says if it failed. */
-  &.stderr { color: var(--err-fg); }
+  &.stderr { color: var(--stderr-fg); }
   &.info { color: var(--muted); font-style: italic; }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
@@ -263,7 +265,7 @@ rag-picker:popover-open {
 .cell .log-time, .cell .log-source, .cell .log-key { color: var(--muted); }
 /* Its prompt, such as "Name: ", is the program's output, so not dim. */
 .cell.stdin .lead { color: var(--fg); }
-.cell.stdin .lead.stderr { color: var(--err-fg); }
+.cell.stdin .lead.stderr { color: var(--stderr-fg); }
 .cell.current.prompting > .gutter { color: var(--prompting-fg); }
 /* A paged command, waiting for its output to be read. */
 .cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
