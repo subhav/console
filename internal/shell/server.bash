@@ -21,7 +21,8 @@
 # /dev/tty, and resizing the pty sends SIGWINCH. No LD_PRELOAD hooks needed.
 #
 # Requests (Go quotes arguments with $'...'):
-#   __rc_start <id> <command>; source <(...) <redirections>
+#   { __rc_start <id> <command>; ... source <(__rc_text) ...; } 2>/dev/null
+#       (without the source if it's only comments, which leave $? be)
 #   __rc_history <redirections>
 #   __rc_dir prev|next <redirections>
 #   __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...> <redirections>
@@ -40,6 +41,9 @@
 # History and completion requests aren't commands: they leave $? alone, and
 # the user's own PROMPT_COMMAND hooks only run after commands.
 #
+# What we run at the top level has its stderr in /dev/null, where `set -x`
+# writes it; commands and hooks get theirs back.
+#
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, so Go can attribute output exactly even though the streams are
 # shared across commands:
@@ -56,9 +60,9 @@ __rc_nonce=$RAGGEDY_NONCE
 read -ra __rc_vars <<<"$RAGGEDY_VARS"
 unset RAGGEDY_NONCE RAGGEDY_VARS
 
-# Move our descriptors out of the way of user commands, and open the terminal
-# that commands use for stdin and stdout.
-exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}<>/dev/tty
+# Move our descriptors out of the way of user commands. Theirs for stdin and
+# stdout is the terminal by its own name: tmux won't have /dev/tty.
+exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}>&1
 
 __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"
@@ -75,29 +79,83 @@ __rc_mark() {
 	printf '\e]6973;%s;%s;%s\a' "$1" "$__rc_nonce" "$2" >&"$__rc_err"
 }
 
-__rc_status=0
+# What the last command left for the next: $?, $_ and PIPESTATUS.
+__rc_status=0 __rc_last= __rc_pipe=(0)
 
-# __rc_start <id> <command>: record the command and leave $? as it was after
-# the previous command, for the `source` that follows on the same line.
+# __rc_start <id> <command>: before the command: its history expansion
+# (sudo !!), shown as bash does, and its entry in history.
 __rc_start() {
-	__rc_id=$1
-	__rc_cmd=$2
-	history -s -- "$2"
+	__rc_id=$1 __rc_cmd=$2 __rc_state=
 	__rc_mark start "$1"
+	if [[ -o histexpand && $2 == *!* ]]; then
+		if ! __rc_cmd=$(history -p -- "$2" 2>&"$__rc_err"); then
+			__rc_status=1 __rc_cmd=
+			return 1
+		fi
+		[[ $__rc_cmd == "$2" ]] || printf '%s\n' "$__rc_cmd" >&"$__rc_err"
+	fi
+	history -s -- "$__rc_cmd"
 	return "$__rc_status"
 }
 
-# First in PROMPT_COMMAND: capture the command's status without changing $?
-# for the user's own prompt hooks.
-__rc_save() {
-	__rc_status=$1
+# __rc_text: the text to source for the command. It's one brace group, so bash
+# parses all of it before running any: a syntax error on line 3 doesn't run
+# lines 1-2. The "{" shares the first line so error messages give the right
+# line number.
+__rc_text() {
+	local s pipe=
+	if ((${#__rc_pipe[@]} > 1)); then
+		for s in "${__rc_pipe[@]}"; do pipe+="| __rc_return $s "; done
+		pipe="{ ${pipe:1}; } 2>/dev/null; "
+	fi
+	printf '{ __rc_begin "$__rc_last"; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
+}
+
+__rc_return() { return "$1"; }
+
+# __rc_begin <$_>: first in a command's text, which has now been parsed. The
+# command's stderr is for it only from here (see __rc_syntax_error); and it
+# finds $?, and $_, our argument, as the last left them.
+__rc_begin() {
+	local -
+	set +x
+	__rc_state=begun
+	exec 2>&"$__rc_err"
+	return "$__rc_status"
+}
+
+# __rc_end <$?> <$_> <PIPESTATUS...>: last in a command's text, but for one
+# that's interrupted, or returns. Its status is the shell's, should it exit.
+__rc_end() {
+	__rc_status=$1 __rc_last=$2 __rc_pipe=("${@:3}") __rc_state=ended
 	return "$1"
+}
+
+# __rc_save <$?>: first in PROMPT_COMMAND: the command's status, unless
+# __rc_end has said.
+__rc_save() {
+	case ${__rc_state-none} in
+	sourced)
+		if (($1 == 2)); then __rc_syntax_error 2>&"$__rc_err"; fi
+		__rc_status=$1 ;;
+	begun) __rc_status=$1 __rc_pipe=("$1") ;;
+	esac
+	unset __rc_state
+}
+
+# __rc_syntax_error: says what's wrong with a command bash couldn't parse. It
+# said so already, but of our text: of the "}" after an unfinished "if". What
+# parses by itself, but not there, ends too soon: in a "\", or a here-document.
+__rc_syntax_error() {
+	local opts=()
+	shopt -q extglob && opts=(-O extglob)
+	(exec -a bash "$BASH" "${opts[@]}" -n <<<"$__rc_cmd") && echo "bash: syntax error: unexpected end of file" >&2
 }
 
 # The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
 # top level (so their declarations are global), after commands only.
 __rc_hooks=()
-__rc_run_hooks='if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_save "$__rc_status"; eval "$__rc_h"; done; unset __rc_h; fi'
+__rc_run_hooks='{ if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_return "$__rc_status"; eval "$__rc_h" 2>&"$__rc_tty"; done; unset __rc_h; fi; } 2>/dev/null'
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
@@ -118,7 +176,7 @@ __rc_finish() {
 # Moves hooks a command added to PROMPT_COMMAND (as `eval "$(direnv hook
 # bash)"` does) into __rc_hooks, keeping ours at the ends.
 __rc_adopt_hooks() {
-	local h ours=('__rc_save $?' "$__rc_run_hooks" __rc_finish)
+	local h ours=('{ __rc_save $?; } 2>/dev/null' "$__rc_run_hooks" '{ __rc_finish; } 2>/dev/null')
 	for h in "${PROMPT_COMMAND[@]}"; do
 		[[ $h == "${ours[0]}" || $h == "${ours[1]}" || $h == "${ours[2]}" ]] || __rc_hooks+=("$h")
 	done

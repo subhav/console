@@ -529,6 +529,11 @@ export class OutputView {
         return this.cells.some((c) => c.n === n);
     }
 
+    /** Whether it shows nothing. */
+    get empty() {
+        return this.cells.every((c) => c.el.hidden);
+    }
+
     /** Cells that show something, which can be folded. */
     get foldable() {
         return this.cells.filter((c) => !c.el.hidden && c.foldable);

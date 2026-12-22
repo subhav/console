@@ -55,6 +55,7 @@ export const KEYMAP = {
         {keys: ["ArrowDown"], action: "down", does: "Down a line; from the last, the next command in history"},
         {keys: ["Ctrl-r"], action: "searchHistory", does: "Search history, fuzzily"},
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window. Otherwise, on Windows and Linux, as Cmd-D on a Mac"},
+        {keys: ["Ctrl-z"], action: "suspend", does: "On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo"},
         {keys: [], mac: ["Mod-d"], action: "selectNext", does: "Select the word at the cursor, then its next match, with another cursor (as VS Code)"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
@@ -72,7 +73,7 @@ export const KEYMAP = {
         {keys: ["Alt-ArrowLeft"], action: "previousDir", does: "On an empty line, back to the last directory (fish's prevd); otherwise, a word left"},
         {keys: ["Alt-ArrowRight"], action: "nextDir", does: "On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end"},
         {
-            keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-z", "Ctrl-y"],
+            keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-y"],
             mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },

@@ -594,3 +594,39 @@ end
 		fg(t, h, 1)
 	})
 }
+
+func TestFishUnread(t *testing.T) {
+	h := startFish(t)
+	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 1 })
+	if err := h.s.Input(1, "ls\n"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 }); e.Data != "ls\n" {
+		t.Errorf("unread %q", e.Data)
+	}
+}
+
+// A suspended command says so, as at fish's prompt; again after fg; and what
+// runs after it doesn't.
+func TestFishSuspend(t *testing.T) {
+	h := startFish(t)
+	for i, cmd := range []string{"cat", "fg"} {
+		if err := h.s.Run(i+1, cmd); err != nil {
+			t.Fatal(err)
+		}
+		h.until(func(e Event) bool { return e.Kind == Job && e.ID == i+1 && e.Name == "cat" })
+		if err := h.s.Suspend(i + 1); err != nil {
+			t.Fatal(err)
+		}
+		h.until(func(e Event) bool { return e.Kind == Exit && e.ID == i+1 })
+		if got := h.out[i+1]["stderr"]; !strings.Contains(got, "fish: Job 1, 'cat' has stopped\n") {
+			t.Errorf("%s, suspended: stderr %q", cmd, got)
+		}
+	}
+	if h.run(3, "true"); len(h.out[3]) != 0 {
+		t.Errorf("after: %q", h.out[3])
+	}
+}

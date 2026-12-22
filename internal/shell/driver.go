@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // driver is how a kind of shell serves a session: how it starts, and how it's
@@ -117,7 +119,7 @@ type baseDriver struct{ s *Session }
 
 func (d baseDriver) ready() { d.s.saveModes() }
 
-func (d baseDriver) interrupt() error { return interruptForeground(d.s.ptyFd) }
+func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
 
 // suggest answers none: only fish suggests.
 func (d baseDriver) suggest(req int, _ string) error {

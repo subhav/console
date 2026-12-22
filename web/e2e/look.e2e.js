@@ -107,6 +107,10 @@ test("output", {skip}, async (t) => {
         await c.prompt.click();
         await c.press("Control+l");
         assert.ok(Math.abs(await promptTop() - usual) <= 1, "in its usual place again");
+        await c.run("seq 50");
+        await c.run("clear");
+        await c.page.waitForTimeout(200);
+        assert.ok(Math.abs(await promptTop()) <= 1, "the clear command does too");
     });
 
     assert.deepEqual(c.errors, []);

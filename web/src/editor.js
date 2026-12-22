@@ -23,6 +23,8 @@ import {MAC} from "./keys.js";
  * @param {object} opts
  * @param {(text: string) => void} opts.onSubmit
  * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
+ * @param {() => boolean} opts.onSuspend Ctrl-Z on an empty prompt: whether
+ *     there was a command to suspend.
  * @param {() => string[]} opts.history entries, oldest first
  * @param {(before: string) => Promise<Completions | null>} opts.complete
  *     completions for the text before the cursor, or null for none
@@ -32,7 +34,7 @@ import {MAC} from "./keys.js";
  *     back or forward through the directories the shell has been in
  * @returns {EditorView}
  */
-export function createPrompt({onSubmit, onEOF, history: entries, complete, suggest, move}) {
+export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, suggest, move}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -63,6 +65,7 @@ export function createPrompt({onSubmit, onEOF, history: entries, complete, sugge
         // With text, Ctrl-D is VS Code's; on a Mac, that's Cmd-D, and
         // Ctrl-D deletes forward, as in any text field there.
         eof: (view) => (view.state.doc.length ? !MAC && selectNextOccurrence(view) : onEOF()),
+        suspend: (view) => !view.state.doc.length && onSuspend(),
         selectNext: selectNextOccurrence,
         deleteWord: deleteGroupBackward,
         acceptSuggestion: ahead.accept,

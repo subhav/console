@@ -37,6 +37,35 @@ test("input to running commands", {skip}, async (t) => {
         assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "focus is back at the prompt");
     });
 
+    await t.test("Ctrl-Z on an empty line suspends, and fg goes on", async () => {
+        const last = c.page.locator(".command").last();
+        await c.run("cat", {wait: false});
+        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.job?.name === "cat");
+        await c.press("Control+z");
+        await c.idle();
+        assert.match(await last.innerText(), /suspended/);
+        assert.doesNotMatch(await last.getAttribute("class") ?? "", /failed/);
+        await c.run("fg", {wait: false});
+        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.job?.name === "cat");
+        await c.page.keyboard.type("hello");
+        await c.press("Control+z"); // with text, undo
+        assert.equal(await c.eval((el) => el.prompt.state.doc.toString()), "");
+        await c.press("Control+d");
+        await c.idle();
+    });
+
+    await t.test("what's typed ahead goes to the prompt, not the next command", async () => {
+        await c.run("sleep 1", {wait: false});
+        await c.page.waitForFunction(() => document.querySelector("rag-console").session.running?.job?.name === "sleep");
+        await c.page.keyboard.type("echo ahead");
+        await c.press("Enter");
+        await c.idle();
+        assert.equal(await c.eval((el) => el.prompt.state.doc.toString()), "echo ahead");
+        await c.press("Enter");
+        await c.idle();
+        assert.equal(await c.lastOutput(), "ahead");
+    });
+
     await t.test("a busy command isn't prompting", async () => {
         await c.run("for i in $(seq 10); do echo $i; sleep 0.05; done", {wait: false});
         await c.page.waitForTimeout(300);

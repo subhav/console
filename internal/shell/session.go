@@ -66,6 +66,7 @@ type Session struct {
 	running int              // ID of the running command, 0 if idle
 	started int              // ID of the command the shell has actually started
 	halting int              // ID of the command Stop is ending, 0 if none
+	typed   string           // what's been typed to the running command, and shown
 	pending map[int]*pending // commands waiting for all three "done" signals
 	// History was asked for while a command ran, to answer once it's done.
 	historyLater bool
@@ -93,6 +94,7 @@ type pending struct {
 	signals int
 	code    int
 	dir     string
+	unread  string // see takeUnread
 }
 
 // Events delivers everything that happens in the session, in order, ending
@@ -129,7 +131,7 @@ func (s *Session) Run(id int, command string) error {
 	if err := s.driver.run(id, command); err != nil {
 		return err
 	}
-	s.running = id
+	s.running, s.typed = id, ""
 	s.pending[id] = &pending{}
 	select {
 	case s.wake <- struct{}{}:

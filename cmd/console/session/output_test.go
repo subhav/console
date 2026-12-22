@@ -97,6 +97,21 @@ exit
 	}
 }
 
+// A command that clears the scrollback, as clear does, says so.
+func TestClear(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(out("stdout", "a\n\x1b[H\x1b[2J\x1b[3Jb\n"), shell.Event{Kind: shell.Exit, ID: 1})
+	want := `cell 0 stdout
+clear
+lines 0 0: a|b
+live 0:  @[0 0]
+exit
+`
+	if got := summary(*sent); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // Each stream is parsed on its own: a sequence it leaves unfinished is
 // finished by its next output, though that's in another cell.
 func TestStreams(t *testing.T) {

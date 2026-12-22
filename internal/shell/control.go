@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
@@ -33,8 +34,9 @@ func (s *Session) readControl() {
 			}
 			// The shell doesn't read the terminal, so it's ours to reset
 			// between commands.
+			unread := s.takeUnread()
 			s.resetModes()
-			s.signal(id, &pending{code: code, dir: dir})
+			s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		case "dir":
 			dir := in.field()
 			if in.err == nil {
@@ -99,6 +101,31 @@ func (s *Session) resetModes() {
 	termios.Set(int(tty.Fd()), tio)
 }
 
+// takeUnread takes lines typed to a command that it ended without reading,
+// so that the next doesn't get them. They're returned if they were shown as
+// they were typed: not a password.
+func (s *Session) takeUnread() string {
+	fd, err := unix.Open(s.ttyName, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return ""
+	}
+	defer unix.Close(fd)
+	var unread []byte
+	for buf := make([]byte, 4096); ; {
+		n, err := unix.Read(fd, buf)
+		if n <= 0 || err != nil {
+			break
+		}
+		unread = append(unread, buf[:n]...)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.HasSuffix(s.typed, string(unread)) {
+		return ""
+	}
+	return string(unread)
+}
+
 // signal records one of the three "done" signals for a command, with the
 // result if it came from the control channel, and emits Exit after the last.
 func (s *Session) signal(id int, result *pending) {
@@ -110,7 +137,7 @@ func (s *Session) signal(id int, result *pending) {
 	}
 	p.signals++
 	if result != nil {
-		p.code, p.dir = result.code, result.dir
+		p.code, p.dir, p.unread = result.code, result.dir, result.unread
 	}
 	if p.signals < 3 {
 		s.mu.Unlock()
@@ -123,7 +150,7 @@ func (s *Session) signal(id int, result *pending) {
 	later := s.historyLater
 	s.historyLater = false
 	s.mu.Unlock()
-	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
+	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir, Data: p.unread})
 	if later {
 		s.History()
 	}

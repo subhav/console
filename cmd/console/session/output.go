@@ -119,6 +119,9 @@ func (s *Session) write(id int, stream, data string) {
 		} else if found != vt.More {
 			s.cellFor(id, o, stream).r.Render(found, p[:n], &sc.Seq)
 			o.dirty = true
+			if found == vt.Seq && sc.Seq.Kind == vt.CSI && sc.Seq.Final == 'J' && string(sc.Seq.Params) == "3" {
+				s.emit(Clear{ID: id})
+			}
 		}
 		p = p[n:]
 	}

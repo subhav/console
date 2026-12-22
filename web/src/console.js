@@ -103,6 +103,7 @@ export class ConsoleElement extends LitElement {
             onSubmit: (text) => this.submit(text),
             // To the running command, or else ending the shell.
             onEOF: () => session.input("\x04") || session.end(),
+            onSuspend: () => session.suspend(),
             // While a command runs, the prompt is its input: its program's
             // history, not the shell's, and completion only from a program
             // reading keys, which the server completes in if it's waiting in
@@ -114,6 +115,8 @@ export class ConsoleElement extends LitElement {
         });
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));
+        session.on("clear", (command) => this.cleared(command));
+        session.on("unread", (text) => this.typeAhead(text));
         session.on("searched", ({command, found}) => this.finder.answered(command, found));
     }
 
@@ -348,6 +351,28 @@ export class ConsoleElement extends LitElement {
         }
     };
 
+    /**
+     * What was typed ahead to a command that didn't read it: in the prompt,
+     * to run, as a terminal's shell would read it next.
+     * @param {string} text
+     */
+    typeAhead(text) {
+        const {doc} = this.prompt.state;
+        this.prompt.dispatch({changes: {from: 0, insert: doc.length ? text : text.trimEnd()}});
+        if (!doc.length) this.prompt.dispatch({selection: {anchor: this.prompt.state.doc.length}});
+    }
+
+    /**
+     * A command cleared the terminal (clear, or a tool that starts over): the
+     * view starts at the command, or once it's done with nothing to show, at
+     * the prompt. What was above is still there, scrolled up to.
+     * @param {Command} c
+     */
+    async cleared(c) {
+        await this.updateComplete;
+        if (this.scroller.following && (!c.done || c.output.empty)) this.scroller.clear();
+    }
+
     /** @param {SubmitEvent} e */
     submitSecret(e) {
         e.preventDefault();
@@ -556,7 +581,7 @@ export class ConsoleElement extends LitElement {
             ${c.output.el}
             ${this.renderPagerNote(c)}
             ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
-            ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`) : nothing}
+            ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(endedHow(c.exitCode)) : nothing}
         </div>`;
     }
 
@@ -646,7 +671,7 @@ export class ConsoleElement extends LitElement {
         const stuck = (!running || paused) && this.scroller.promptStuck;
         return html`
             <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
-                title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF." : ""}>
+                title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF, Ctrl-Z suspends." : ""}>
                 <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
@@ -687,16 +712,28 @@ function forProgram(e) {
 /** Windows' own keys for a window, which no program gets: see keymap.js. */
 const WINDOW_KEYS = MAC ? [] : ["Alt-F4", "Alt-Space"];
 
+/** 128 and SIGSTOP or SIGTSTP (^Z), by macOS's numbers and Linux's. */
+const SUSPENDED = [145, 146, 147, 148];
+
+/**
+ * What a nonzero exit status says.
+ * @param {number} code
+ */
+function endedHow(code) {
+    if (code === 130) return "interrupted";
+    return SUSPENDED.includes(code) ? "suspended" : `exit ${code}`;
+}
+
 /**
  * How a finished command ended, as a class: "failed" for a nonzero exit,
- * "interrupted" if it was stopped (^C, Stop) or lost with its shell, which
+ * "interrupted" if it was stopped (^C, ^Z, Stop) or lost with its shell, which
  * aren't failures of the command; "" otherwise.
  * @param {Command} c
  */
 function ending(c) {
     const code = c.exitCode;
     if (code === undefined || code === 0) return "";
-    if (code === 130 || code === -1 || c.stopping) return "interrupted";
+    if (code === 130 || code === -1 || c.stopping || SUSPENDED.includes(code)) return "interrupted";
     return "failed";
 }
 

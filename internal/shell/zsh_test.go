@@ -245,3 +245,26 @@ func TestZshBare(t *testing.T) {
 		t.Errorf("files: %v", fs)
 	}
 }
+
+func TestZshUnread(t *testing.T) { testUnread(t, startZsh(t)) }
+
+func TestZshSuspend(t *testing.T) { testSuspend(t, startZsh(t)) }
+
+func TestZshTraceAndUnset(t *testing.T) {
+	h := startZsh(t)
+	for i, c := range []struct{ cmd, stdout, stderr string }{
+		{"mkdir -p some/dir", "", ""},
+		{"echo $_", "some/dir\r\n", ""},
+		{"set -x", "", ""},
+		{"echo traced", "traced\r\n", "+(eval):1> echo traced\n"},
+		{"set +x", "", "+(eval):1> set +x\n"},
+		{"echo quiet", "quiet\r\n", ""},
+		{"set -u; echo $nope", "", "(eval):1: nope: parameter not set\n"},
+		{"echo fine", "fine\r\n", ""},
+	} {
+		h.run(i+1, c.cmd)
+		if out := h.out[i+1]; out["stdout"] != c.stdout || out["stderr"] != c.stderr {
+			t.Errorf("%q: stdout %q stderr %q", c.cmd, out["stdout"], out["stderr"])
+		}
+	}
+}

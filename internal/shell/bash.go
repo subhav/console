@@ -19,9 +19,10 @@ var bashScript string
 type bashDriver struct{ lineDriver }
 
 // launch is bash, to serve: fd 0 is for requests, 3 for responses, and 4 is
-// commands' stderr. server.bash is its rcfile, which sources the user's startup files itself (as for a login shell) so it
-// controls their stdin and the prompts. (Not a pipe: bash 3.2, macOS's, can't
-// source one, not even to say it's too old.)
+// commands' stderr. server.bash is its rcfile, which sources the user's
+// startup files itself (as for a login shell) so it controls their stdin and
+// the prompts. (Not a pipe: bash 3.2, macOS's, can't source one, not even to
+// say it's too old.)
 func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
 	script, err := l.writeFile("server.bash", bashScript)
 	if err != nil {
@@ -37,21 +38,16 @@ func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
 // send has a request read nothing, and discards its output: completion
 // functions can't read requests, then.
 func (sh *bashDriver) send(fields ...string) error {
-	return sh.sendLine(call(fields) + " </dev/null >/dev/null 2>&1")
+	return sh.sendLine("{ " + call(fields) + "; } </dev/null >/dev/null 2>&1")
 }
 
 // run asks bash to run a command. s.mu is held.
 func (sh *bashDriver) run(id int, command string) error {
-	// The command runs as one brace group, so bash parses all of it before
-	// running any of it: a syntax error on line 3 doesn't run lines 1-2. The
-	// "{" shares the first line so error messages give the right line number.
-	// An empty group is a syntax error, so a command with nothing to run only
-	// goes through __rc_start, which keeps $? and adds it to history.
-	line := fmt.Sprintf("__rc_start %d %s", id, ansiCQuote(command))
+	line := fmt.Sprintf("{ __rc_start %d %s; ", id, ansiCQuote(command))
 	if !onlyComments(command) {
-		line += `; source <(printf '{ %s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`
+		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty"; }; `
 	}
-	return sh.sendLine(line)
+	return sh.sendLine(line + "} 2>/dev/null")
 }
 
 func (sh *bashDriver) complete(req int, before string) error {

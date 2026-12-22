@@ -40,7 +40,9 @@ with one.
   should ignore SIGINT between commands.
 - **Job control.** Commands share the shell's process group: ^C reaches
   background jobs too, what's running has no name to show, and Stop can only
-  signal every process in the session.
+  signal every process in the session. Nothing can be suspended (^Z).
+- **Its descriptors.** Those it received stay open under low numbers, where a
+  command can hit them: `exec 3>&-` ends the session.
 - **Startup files.** They run before the first message, with the socket as
   their stdout. We turn them off, and evaluate them ourselves.
 - **History.** None is kept, and `history` isn't there. We read and append to

@@ -27,6 +27,9 @@ func (s *Session) Input(id int, data string) error {
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
+			s.mu.Lock()
+			s.typed += data
+			s.mu.Unlock()
 		}
 		// Lines read by a program, as its history; not what's typed
 		// unseen, like passwords.
@@ -57,6 +60,19 @@ func (s *Session) Interrupt(id int) error {
 		s.mu.Unlock()
 	}
 	return err
+}
+
+// Suspend stops command id's program, as ^Z typed at its terminal does: the
+// command ends, and the shell has a job to go on with (fg, bg). It does
+// nothing while the shell itself runs, in a builtin or function.
+func (s *Session) Suspend(id int) error {
+	if s.checkStarted(id) != nil {
+		return nil
+	}
+	if pgid, _ := s.foreground(); pgid == 0 {
+		return nil
+	}
+	return signalForeground(s.ptyFd, unix.SIGTSTP)
 }
 
 // Stop ends command id, if it's running, escalating until it has finished: the

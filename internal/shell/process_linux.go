@@ -41,8 +41,8 @@ func sessionPIDs(sid int) []int {
 	return pids
 }
 
-// interruptForeground sends SIGINT to the foreground job of the terminal
+// signalForeground sends sig to the foreground job of the terminal
 // whose pty master is fd.
-func interruptForeground(fd int) error {
-	return unix.IoctlSetInt(fd, unix.TIOCSIG, int(unix.SIGINT))
+func signalForeground(fd int, sig unix.Signal) error {
+	return unix.IoctlSetInt(fd, unix.TIOCSIG, int(sig))
 }

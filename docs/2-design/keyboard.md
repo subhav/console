@@ -19,6 +19,7 @@ Rules
    our context, or the clash is settled by something the user can see.
    Kept: Ctrl-C interrupts (with text selected, off a Mac, it copies, as in
    Windows Terminal and VS Code), Ctrl-D sends EOF on an empty line,
+   Ctrl-Z suspends the running command from one,
    Ctrl-\ stops, Ctrl-R searches history, Up and Down go through history
    from the first and last line, Tab completes, Ctrl-L goes back to the
    prompt, Alt-Backspace deletes a word everywhere, and Ctrl-J and Ctrl-K
@@ -92,13 +93,14 @@ Keys
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
 | On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
+| On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo | `Ctrl-Z` | same |
 | Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |
 | On an empty line, back to the last directory (fish's prevd); otherwise, a word left | `Alt-←` | `Option-←` |
 | On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end | `Alt-→` | `Option-→` |
-| The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Z`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
+| The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
 
 ### In a running program that reads keys (a REPL, a menu, fzf)
 

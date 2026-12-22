@@ -18,8 +18,9 @@
 #   4     requests from Go
 #
 # Requests (Go quotes arguments with $'...'):
-#   __rc_start <id> <command>; { eval ... } always { __rc_finish }
+#   __rc_start <id> <command>; { eval ... } always { { __rc_finish } ... }
 #       (without the eval if it's only comments, which leave $? be)
+#       A trace (set -x) is on only in what's evaluated.
 #   __rc_history
 #   __rc_dir prev|next
 #   __rc_complete <request id> <command line up to the cursor>
@@ -49,6 +50,7 @@ zmodload zsh/system zsh/parameter
 # Go's pipes are no business of the commands'.
 sysopen -w -o cloexec -u __rc_resp /dev/fd/3
 sysopen -r -o cloexec -u __rc_req /dev/fd/4
+sysopen -w -o cloexec -u __rc_err /dev/fd/2
 exec 3>&- 4<&-
 
 __rc_send() { printf '%s\0' "$@" >&$__rc_resp }
@@ -62,21 +64,23 @@ __rc_send_vars() {
 
 __rc_mark() {
 	printf '\e]6973;%s;%s;%s\a' $1 $__rc_nonce $2 >/dev/tty
-	printf '\e]6973;%s;%s;%s\a' $1 $__rc_nonce $2 >&2
+	printf '\e]6973;%s;%s;%s\a' $1 $__rc_nonce $2 >&$__rc_err
 }
 
-typeset -g __rc_status=0 __rc_id= __rc_cmd= __rc_again= __rc_pwd=$PWD
+typeset -g __rc_status=0 __rc_last= __rc_id= __rc_cmd= __rc_again= __rc_xtrace= __rc_pwd=$PWD
 typeset -ga __rc_dirprev __rc_dirnext
 
 # __rc_hooks <name> <arg>...: the user's hooks of a name, each with $? as
 # the last command left it, as zsh runs them.
 __rc_hooks() {
-	local __rc_f __rc_h=$1
+	local __rc_f
+	local -a __rc_fs=($1)
+	(( $+parameters[$1_functions] )) && __rc_fs+=(${(P)${:-$1_functions}})
 	shift
-	for __rc_f in $__rc_h ${(P)${:-${__rc_h}_functions}}; do
+	for __rc_f in $__rc_fs; do
 		(( $+functions[$__rc_f] )) || continue
 		__rc_return $__rc_status
-		$__rc_f "$@"
+		$__rc_f "$@" 2>&$__rc_err
 	done
 }
 
@@ -99,12 +103,23 @@ __rc_start() {
 __rc_remember() {
 	[[ -o histignorespace && $1 == ' '* ]] && return
 	local f
-	for f in zshaddhistory $zshaddhistory_functions; do
+	for f in zshaddhistory ${zshaddhistory_functions-}; do
 		(( $+functions[$f] )) || continue
 		$f "$1"$'\n' || return 0
 	done
 	print -rs -- "$1"
-	[[ -n $HISTFILE ]] && fc -AI
+	[[ -n ${HISTFILE-} ]] && fc -AI
+}
+
+# __rc_begin <$_>: first in what's evaluated for the command, which finds $?,
+# and $_, our argument, as the last left them.
+__rc_begin() { return $__rc_status }
+
+# __rc_end <$?> <$_>: after the command, but for one that's interrupted, or
+# returns.
+__rc_end() {
+	__rc_last=$2
+	return $1
 }
 
 # __rc_finish: after the command, however it ended, in an always block:
@@ -251,7 +266,7 @@ __rc_compadd() {
 }
 
 # Zsh reads the history file only to prompt.
-[[ -n $HISTFILE ]] && fc -R 2>/dev/null
+[[ -n ${HISTFILE-} ]] && fc -R 2>/dev/null
 # As before a first prompt: an environment's hook (direnv's, say) loads it.
 __rc_hooks precmd
 __rc_send ready "$PWD"

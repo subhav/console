@@ -58,6 +58,10 @@ type (
 	Interrupt struct {
 		ID int `json:"id"`
 	}
+	// Suspend is ^Z: the command ends, leaving the shell its job.
+	Suspend struct {
+		ID int `json:"id"`
+	}
 	Stop struct {
 		ID int `json:"id"`
 	}
@@ -119,6 +123,7 @@ type (
 func (Run) requestType() string         { return "run" }
 func (Input) requestType() string       { return "input" }
 func (Interrupt) requestType() string   { return "interrupt" }
+func (Suspend) requestType() string     { return "suspend" }
 func (Stop) requestType() string        { return "stop" }
 func (Resize) requestType() string      { return "resize" }
 func (AskHistory) requestType() string  { return "history" }
@@ -138,6 +143,7 @@ var requests = byType(
 	func() Request { return &Run{} },
 	func() Request { return &Input{} },
 	func() Request { return &Interrupt{} },
+	func() Request { return &Suspend{} },
 	func() Request { return &Stop{} },
 	func() Request { return &Resize{} },
 	func() Request { return &AskHistory{} },
@@ -211,9 +217,14 @@ type (
 		From int `json:"from"` // the first line still kept
 	}
 	Exit struct {
-		ID   int    `json:"id"`
-		Code int    `json:"code"`
-		Dir  string `json:"dir"`
+		ID     int    `json:"id"`
+		Code   int    `json:"code"`
+		Dir    string `json:"dir"`
+		Unread string `json:"unread,omitempty"` // lines typed to it that it didn't read
+	}
+	// Clear: a command cleared the terminal, scrollback and all.
+	Clear struct {
+		ID int `json:"id"`
 	}
 	Mode struct {
 		ID         int  `json:"id"`
@@ -301,6 +312,7 @@ func (Lines) updateType() string       { return "lines" }
 func (Live) updateType() string        { return "live" }
 func (Dropped) updateType() string     { return "dropped" }
 func (Exit) updateType() string        { return "exit" }
+func (Clear) updateType() string       { return "clear" }
 func (Mode) updateType() string        { return "mode" }
 func (Screen) updateType() string      { return "screen" }
 func (Keys) updateType() string        { return "keys" }

@@ -16,12 +16,12 @@ import type {Line} from "./style.js";
 
 /** Client → server */
 export type Request =
-  | Run | Input | Interrupt | Stop | Resize | Colors | AskLines | Find | AskHistory
-  | Complete | Suggest | PagerAction | Move | EOF | Open | Read | Detach;
+  | Run | Input | Interrupt | Suspend | Stop | Resize | Colors | AskLines | Find
+  | AskHistory | Complete | Suggest | PagerAction | Move | EOF | Open | Read | Detach;
 
 /** Server → client */
 export type Update =
-  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Mode | Screen
+  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Clear | Mode | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
   | Range | FoundIn | File | Closed | Gone | Error;
 
@@ -55,6 +55,8 @@ export interface Run {type: "run"; id: number; command: string}
 export interface Input {type: "input"; id: number; data: string}
 /** ^C command id, through its terminal, as if typed. */
 export interface Interrupt {type: "interrupt"; id: number}
+/** ^Z: the command ends, leaving the shell its job. */
+export interface Suspend {type: "suspend"; id: number}
 /**
  * End command id: signal its foreground process group with SIGINT, then
  * SIGTERM, then SIGKILL, a second apart, until it finishes.
@@ -186,7 +188,10 @@ export interface Dropped extends CellOf {type: "dropped"; from: number}
 export interface Live extends CellOf {type: "live"; content?: Line[]; cursor: [number, number]}
 /** Output while the command is on the full screen, for a terminal (see "screen"). */
 export interface Output {type: "output"; id: number; stream: Stream; data: string}
-export interface Exit {type: "exit"; id: number; code: number; dir: string}
+/** unread: lines typed to it that it ended without reading. */
+export interface Exit {type: "exit"; id: number; code: number; dir: string; unread?: string}
+/** Command id cleared the terminal and its scrollback, as clear does. */
+export interface Clear {type: "clear"; id: number}
 /**
  * Command id's terminal changed its line discipline, which starts with
  * both on. echo=false with canonical=true usually means a password prompt;

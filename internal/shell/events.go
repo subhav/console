@@ -8,7 +8,8 @@ const (
 	Ready EventKind = iota
 	// Output: ID (0 for output outside any command), Stream and Data are set.
 	Output
-	// Exit: command ID finished. Code and Dir are set.
+	// Exit: command ID finished. Code and Dir are set, and Data to the lines
+	// typed to it that it didn't read.
 	Exit
 	// Mode: command ID's terminal changed its line discipline. Echo and
 	// Canonical are set. A command's terminal starts with both on.

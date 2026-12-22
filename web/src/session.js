@@ -98,6 +98,8 @@ export class Command {
         this.historyFor = "";
         /** How many of history the server's answer replaces. */
         this.historyAnswers = 0;
+        /** Whether it cleared the terminal. */
+        this.cleared = false;
         /** @type {string[]} web pages it opened, in the user's browser */
         this.opened = [];
     }
@@ -129,6 +131,10 @@ export function paging(c) {
  *     to show
  * @property {{command: Command<O> | null, url: string}} browse a program
  *     asked to open a web page, while command ran (null if none)
+ * @property {string} unread lines typed to a command that ended without
+ *     reading them
+ * @property {Command<O>} clear the command cleared the terminal; and again,
+ *     once it's done
  * @property {undefined} exited the shell exited (see closed)
  */
 
@@ -507,6 +513,14 @@ export class Session extends EventTarget {
         return true;
     }
 
+    /** Ctrl-Z to the running command, as typed. */
+    suspend() {
+        const c = this.running;
+        if (!c) return false;
+        this.send({type: "suspend", id: c.id});
+        return true;
+    }
+
     /** Ends the running command, by signals, until it does. */
     stop() {
         const c = this.running;
@@ -663,7 +677,13 @@ export class Session extends EventTarget {
             case "exit":
                 this.finish(u.id, u.code);
                 this.dir = u.dir;
+                if (u.unread) this.emit("unread", u.unread);
                 break;
+            case "clear":
+                if (this.running?.id !== u.id) return;
+                this.running.cleared = true;
+                this.emit("clear", this.running);
+                return;
             case "command": {
                 const c = new Command(u.id, u.command, this.newOutput(u.id, u.dir ?? ""), u.started, u.dir);
                 if (u.code !== undefined) {
@@ -773,6 +793,7 @@ export class Session extends EventTarget {
         this.slowTimer = 0;
         this.settle();
         this.emit("change");
+        if (c.cleared) this.emit("clear", c);
     }
 
     /**

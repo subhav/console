@@ -38,9 +38,9 @@ func (z *zshDriver) run(id int, command string) error {
 	if onlyComments(command) {
 		line += " __rc_return $__rc_status"
 	} else {
-		line += ` builtin eval "$__rc_cmd"`
+		line += ` builtin eval '{ [[ -z $__rc_xtrace ]] || setopt xtrace; __rc_begin "$__rc_last" } 2>/dev/null; '"$__rc_cmd"; () { __rc_end "$@" } $? "$_" 2>/dev/null`
 	}
-	return z.sendLine(line + " } always { __rc_finish }")
+	return z.sendLine(line + ` } always { { __rc_finish; __rc_xtrace=${options[xtrace]:#off}; unsetopt xtrace } 2>/dev/null }`)
 }
 
 func (z *zshDriver) complete(req int, before string) error {

@@ -186,6 +186,8 @@ func (s *Session) Handle(req Request) {
 		}
 	case *Interrupt:
 		sess.Interrupt(r.ID)
+	case *Suspend:
+		sess.Suspend(r.ID)
 	case *Stop:
 		sess.Stop(r.ID)
 	case *AskHistory:
@@ -304,7 +306,7 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		home, _ := os.UserHomeDir()
 		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
 	case shell.Exit:
-		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir}
+		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir, Unread: e.Data}
 	case shell.Mode:
 		return Mode{ID: e.ID, Echo: e.Echo, Canonical: e.Canonical, LineEditor: e.LineEditor}
 	case shell.Screen:

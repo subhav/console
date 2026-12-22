@@ -788,3 +788,91 @@ func TestVars(t *testing.T) {
 		})
 	}
 }
+
+// What bash keeps from one command to the next, though ours run between.
+func TestCarriesOver(t *testing.T) {
+	h := start(t)
+	for i, c := range []struct{ cmd, stdout, stderr string }{
+		{"mkdir -p some/dir", "", ""},
+		{"echo $_", "some/dir\r\n", ""},
+		{"false | (exit 3) | true", "", ""},
+		{"echo ${PIPESTATUS[@]} $?", "1 3 0 0\r\n", ""},
+		{"echo ${PIPESTATUS[@]}", "0\r\n", ""},
+		// History expansion, shown first, as at bash's prompt.
+		{"echo one two", "one two\r\n", ""},
+		{"echo sudo !!", "sudo echo one two\r\n", "echo sudo echo one two\n"},
+		{"echo !$ 'a!b' wow!", "two a!b wow!\r\n", "echo two 'a!b' wow!\n"},
+		{"!nope; echo no", "", "bash: history: !nope; echo no: history expansion failed\n"},
+		// A trace is of the command alone.
+		{"set -x", "", ""},
+		{"echo traced", "traced\r\n", "++ echo traced\n"},
+		{"{ set +x; } 2>/dev/null", "", ""},
+		{"set -u; echo $nope", "", "bash: nope: unbound variable\n"},
+		{"echo fine", "fine\r\n", ""},
+	} {
+		h.run(i+1, c.cmd)
+		if out := h.out[i+1]; out["stdout"] != c.stdout || out["stderr"] != c.stderr {
+			t.Errorf("%q: stdout %q stderr %q", c.cmd, out["stdout"], out["stderr"])
+		}
+	}
+	// tmux needs the terminal by its own name.
+	if h.run(30, "tty"); !strings.HasPrefix(h.out[30]["stdout"], "/dev/pts/") && !strings.HasPrefix(h.out[30]["stdout"], "/dev/ttys") {
+		t.Errorf("tty: %q", h.out[30]["stdout"])
+	}
+}
+
+// Lines typed to a command that ends without reading them come back with its
+// Exit, and the next doesn't get them.
+func testUnread(t *testing.T, h *harness) {
+	t.Helper()
+	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 1 })
+	if err := h.s.Input(1, "ls\npwd\n"); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if e.Data != "ls\npwd\n" {
+		t.Errorf("unread %q", e.Data)
+	}
+	h.run(2, "read -t 0.2 x; echo \"[$x]\"")
+	if got := h.out[2]["stdout"]; got != "[]\r\n" {
+		t.Errorf("the next command read %q", got)
+	}
+}
+
+func TestUnread(t *testing.T) { testUnread(t, start(t)) }
+
+// Suspend leaves the shell a job, which fg goes on with.
+func testSuspend(t *testing.T, h *harness) {
+	t.Helper()
+	if err := h.s.Run(1, "cat"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.Name == "cat" })
+	if err := h.s.Suspend(1); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if e.Code != 128+int(syscall.SIGTSTP) {
+		t.Errorf("suspended: code %d", e.Code)
+	}
+	if err := h.s.Run(2, "fg"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 2 && e.Name == "cat" })
+	if err := h.s.Input(2, "hello\n"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout" })
+	if err := h.s.Input(2, "\x04"); err != nil {
+		t.Fatal(err)
+	}
+	e = h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+	if out := h.out[2]["stdout"]; e.Code != 0 || !strings.HasSuffix(out, "hello\r\n") {
+		t.Errorf("resumed: code %d, stdout %q", e.Code, out)
+	}
+}
+
+func TestSuspend(t *testing.T) { testSuspend(t, start(t)) }

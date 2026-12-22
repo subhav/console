@@ -210,10 +210,10 @@ function __rc_serve -S
                 __rc_send fishhistory (count $__rc_entries) $__rc_entries
                 set -e __rc_entries
             case complete
-                __rc_complete $__rc_id_arg $__rc_text
+                __rc_complete $__rc_id_arg $__rc_text 2>/dev/null
             case suggest
                 # Quoted: one field, if empty.
-                set -g __rc_line (__rc_suggestion $__rc_text | string collect)
+                set -g __rc_line (__rc_suggestion $__rc_text 2>/dev/null | string collect)
                 __rc_send suggestion $__rc_id_arg "$__rc_line"
                 set -e __rc_line
             case ''
@@ -254,8 +254,10 @@ function __rc_run -S
     if test $__rc_valid -eq 0
         set -g __rc_last $__rc_pipestatus
         set -e __rc_pipestatus
+        set -g __rc_stopped (__rc_stopped_jobs)
         eval (string join ' | ' "__rc_return "$__rc_last)\n$__rc_cmd\n'set -g __rc_pipestatus $pipestatus' 3>&- 4>&-
         set -q __rc_pipestatus; or set -g __rc_pipestatus $status
+        __rc_say_stopped
     else
         __rc_return $__rc_status
         eval $__rc_cmd 3>&- 4>&-
@@ -269,6 +271,23 @@ function __rc_run -S
         emit fish_postexec $__rc_cmd
     end
     __rc_finish
+end
+
+# __rc_stopped_jobs: the jobs that are stopped (^Z), the last used first, as
+# their number, a tab, and their command.
+function __rc_stopped_jobs
+    jobs 2>/dev/null | string replace -f -r '^(\d+)\t.*\bstopped\t' '$1\t'
+end
+
+# __rc_say_stopped: says that the command was suspended, as fish does at a
+# prompt: it left a stopped job, or stopped again one it went on with.
+function __rc_say_stopped
+    set -l job (__rc_stopped_jobs)[1]
+    test -n "$job"; or return
+    if not contains -- $job $__rc_stopped; or string match -q -r '\bfg\b' -- $__rc_cmd
+        set -l parts (string split -m 1 \t -- $job)
+        echo "fish: Job $parts[1], '$parts[2]' has stopped" >&2
+    end
 end
 
 # __rc_dir prev|next: back or forward through the directories fish has been
