@@ -17,9 +17,9 @@ import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
 import {lineText} from "./style.js";
 import {appendLine} from "./line.js";
 import {Screen} from "./screen.js";
+import {lineHeight} from "./appearance.js";
 
 const BLOCK_LINES = 200;
-const LINE_HEIGHT = 13 * 1.45; // px, from app.css
 /**
  * How tall a cell's blocks that aren't loaded can make it, in px: past
  * that, they're shorter than their lines would be. (Chromium can't lay out
@@ -280,7 +280,7 @@ class Cell {
         }
         this.total = end;
         // A long cell's blocks shrink, all of them, as it grows.
-        const scale = Math.min(1, MAX_CELL_HEIGHT / (end * LINE_HEIGHT));
+        const scale = Math.min(1, MAX_CELL_HEIGHT / (end * lineHeight()));
         const all = scale < this.scale * 0.9;
         if (all) this.scale = scale;
         for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);
@@ -325,7 +325,7 @@ class Cell {
         const block = this.blocks[b];
         if (this.loaded.has(b)) return;
         const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
-        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * LINE_HEIGHT;
+        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * lineHeight();
         block.style.height = `${height * this.scale}px`;
     }
 

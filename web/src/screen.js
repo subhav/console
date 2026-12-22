@@ -11,8 +11,7 @@
  * command's input.
  */
 
-/** A line's height until xterm.js has measured its own, in px (scroller.js). */
-const LINE = 19;
+import {fontSize, lineHeight, offAppearance, onAppearance, property} from "./appearance.js";
 
 export class Screen {
     constructor() {
@@ -30,17 +29,16 @@ export class Screen {
         /** Settles once it draws, or would have but for being disposed. */
         this.ready = import("@vendor/xterm").then(({Terminal}) => {
             if (this.disposed) return;
-            const css = getComputedStyle(document.documentElement);
             const term = new Terminal({
                 cols: this.cols,
                 rows: this.rows,
-                fontFamily: css.getPropertyValue("--mono"),
-                fontSize: 13,
+                fontFamily: property("--mono"),
+                fontSize: fontSize(),
                 scrollback: 0,
                 // The raw input keeps the focus, so the cursor always looks
                 // as when the terminal isn't focused.
                 cursorInactiveStyle: "block",
-                theme: theme(css),
+                theme: theme(),
             });
             term.attachCustomKeyEventHandler(() => false);
             // The wheel scrolls the view, unless the program takes the mouse.
@@ -50,6 +48,7 @@ export class Screen {
             term.write(this.pending);
             this.pending = "";
             this.term = term;
+            onAppearance(this.restyle);
         });
     }
 
@@ -65,7 +64,7 @@ export class Screen {
      */
     rowsFor(height) {
         const drawn = this.term?.element?.querySelector(".xterm-screen");
-        const line = drawn instanceof HTMLElement && drawn.offsetHeight ? drawn.offsetHeight / this.rows : LINE;
+        const line = drawn instanceof HTMLElement && drawn.offsetHeight ? drawn.offsetHeight / this.rows : lineHeight();
         return Math.max(5, Math.floor(height / line));
     }
 
@@ -79,20 +78,22 @@ export class Screen {
         this.term?.resize(cols, rows);
     }
 
+    /** Takes the console's look again, as it changes. */
+    restyle = () => {
+        if (this.term) Object.assign(this.term.options, {theme: theme(), fontFamily: property("--mono"), fontSize: fontSize()});
+    };
+
     dispose() {
         this.disposed = true;
+        offAppearance(this.restyle);
         this.term?.dispose();
         this.el.remove();
     }
 }
 
-/**
- * The app's colors, from app.css, for xterm.js.
- * @param {CSSStyleDeclaration} css
- */
-function theme(css) {
-    /** @param {string} name */
-    const v = (name) => css.getPropertyValue(name).trim();
+/** The console's colors, for xterm.js. */
+function theme() {
+    const v = property;
     /** @type {Record<string, string>} */
     const t = {foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: v("--selected")};
     ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].forEach((name, i) => {

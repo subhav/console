@@ -6,13 +6,11 @@
  * @typedef {import("./console.js").ConsoleElement} Host
  * @typedef {import("./console.js").Command} Command
  */
+import {lineHeight} from "./appearance.js";
 import {paging} from "./session.js";
 
-/** A line of output, in px (13px * 1.45, from app.css). */
-const LINE = 19;
-
-/** What a line's key scrolls (selection mode's j, k, Up, Down): a mouse wheel's notch. */
-const STEP = 3 * LINE;
+/** What a line's key scrolls (selection mode's j, k, Up, Down), in lines: a mouse wheel's notch. */
+const STEP = 3;
 
 /** How quickly within's glide closes in, in ms: about two thirds of the way in this time. */
 const GLIDE = 40;
@@ -242,11 +240,12 @@ export class Scroller {
         const min = el.offsetTop;
         const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
         // A page keeps a line of the last in view.
-        const page = Math.max(LINE, view - (input?.offsetHeight ?? 0) - LINE);
+        const line = Math.round(lineHeight());
+        const page = Math.max(line, view - (input?.offsetHeight ?? 0) - line);
         // From where a glide is going, so keys pressed in a row, or held, add up.
         let top = this.goal ?? cells.scrollTop;
-        if (how === "line+") top += STEP;
-        else if (how === "line-") top -= STEP;
+        if (how === "line+") top += STEP * line;
+        else if (how === "line-") top -= STEP * line;
         else if (how === "page+") top += page;
         else if (how === "page-") top -= page;
         else if (how === "top") top = min;

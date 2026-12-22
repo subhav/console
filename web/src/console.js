@@ -6,7 +6,7 @@
  * controllers: the Scroller (scroller.js), the Selection (selection.js)
  * and the find bar (find-bar.js). Feedback with nowhere else to show, like
  * "Copied", goes out as a "note" event, for the status bar; and what's its
- * window's to do, as "places", "newwindow" and "showfile" events (main.js).
+ * window's to do, as "places", "newwindow" and "openfile" events (client.js, main.js).
  */
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
@@ -85,6 +85,12 @@ export class ConsoleElement extends LitElement {
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
+        /**
+         * Keys to leave to what the console is in, such as an editor with
+         * keys of its own.
+         * @type {(e: KeyboardEvent) => boolean}
+         */
+        this.leaves = () => false;
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -198,6 +204,7 @@ export class ConsoleElement extends LitElement {
     globalKey = (e) => {
         if (e.isComposing) return;
         if (isRawInput(e.target) && forProgram(e)) return; // see rawKey
+        if (this.leaves(e)) return;
         dispatch(e, bindings("everywhere", {
             // One, however long it's held.
             places: () => void this.dispatchEvent(new Event("places")),
@@ -323,7 +330,7 @@ export class ConsoleElement extends LitElement {
      * @param {KeyboardEvent} e
      */
     rawKey = (e) => {
-        if (e.isComposing || !forProgram(e)) return;
+        if (e.isComposing || !forProgram(e) || this.leaves(e)) return;
         const data = encodeKey(e, {appCursor: this.session.running?.keys.appCursor, mac: MAC});
         if (data === null) return;
         e.preventDefault();
@@ -423,24 +430,16 @@ export class ConsoleElement extends LitElement {
 
     /**
      * A click on a file link from output (OSC 8, or a location such as
-     * main.go:12 found in it) asks the server to open the file, as a file
-     * manager would, or in an editor at the line: the browser won't open
-     * file:// links. Where the server's desktop isn't the user's, as over
-     * ssh, it shows the file instead.
+     * main.go:12 found in it) opens the file, as an "openfile" event: the
+     * browser won't open file:// links.
      * @param {MouseEvent} e
      */
     clickLink(e) {
         const a = /** @type {HTMLElement} */ (e.target).closest("a.link.file");
         if (!(a instanceof HTMLAnchorElement)) return false;
         e.preventDefault();
-        if (e.button > 1) return true;
-        if (!this.session.desktop) {
-            this.dispatchEvent(new CustomEvent("showfile", {detail: a.href}));
-            return true;
-        }
-        this.session.send({type: "open", uri: a.href});
-        const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
-        this.note(`Opening ${name}${a.hash ? `:${a.hash.slice(1)}` : ""}…`);
+        e.stopPropagation();
+        if (e.button <= 1) this.dispatchEvent(new CustomEvent("openfile", {detail: a.href}));
         return true;
     }
 

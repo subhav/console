@@ -18,6 +18,7 @@ import {
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
 import {MAC} from "./keys.js";
+import {dark, onAppearance} from "./appearance.js";
 
 /**
  * @param {object} opts
@@ -79,7 +80,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
     const view = new EditorView({
         state: EditorState.create({
             extensions: [
-                appearance.of(EditorView.darkTheme.of(dark.matches)),
+                appearance.of(EditorView.darkTheme.of(dark())),
                 // Before the prompt's keys, so the list's win while it's open.
                 lists.extension,
                 Prec.highest(keymap.of(bindings("prompt", actions))),
@@ -108,8 +109,8 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
             ],
         }),
     });
-    dark.addEventListener("change", () => {
-        view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark.matches))});
+    onAppearance(() => {
+        view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark()))});
     });
     promptActions.set(view, actions);
     return view;
@@ -129,11 +130,10 @@ export function promptAction(view, name) {
 }
 
 /**
- * The system's appearance. Colors are CSS variables that follow it (app.css),
+ * The appearance. Colors are CSS variables that follow it (app.css),
  * syntax colors included (classHighlighter's tok-* classes); CodeMirror's own
  * theme (cursor, selection, completion list) is told whether it's dark.
  */
-const dark = matchMedia("(prefers-color-scheme: dark)");
 const appearance = new Compartment();
 
 /** drawSelection, while there's more than one cursor. */
