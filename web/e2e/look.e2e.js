@@ -70,6 +70,24 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".expand:visible").count(), 0);
     });
 
+    await t.test("output that gets shorter, then longer, is followed still, after a click", async () => {
+        await c.run("seq 100");
+        await c.prompt.click();
+        const [following, below] = await c.eval((el) => {
+            const cells = /** @type {HTMLElement} */ (el.scroller.cells);
+            const output = /** @type {HTMLElement} */ ([...el.querySelectorAll(".command")].at(-1));
+            output.style.marginBottom = "-200px";
+            void cells.scrollTop; // laid out: the browser takes the view up to the end
+            output.style.marginBottom = "300px";
+            el.scroller.follow();
+            const at = [el.scroller.following, cells.scrollHeight - cells.scrollTop - cells.clientHeight];
+            output.style.marginBottom = "";
+            return at;
+        });
+        assert.equal(following, true);
+        assert.ok(below < 2, `${below} px from the end`);
+    });
+
     await t.test("output just as the user scrolls up doesn't take the view back", async () => {
         await c.run("seq 100");
         const [was, now] = await c.eval((el) => {

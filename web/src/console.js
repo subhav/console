@@ -261,7 +261,7 @@ export class ConsoleElement extends LitElement {
         const focused = field ? field === document.activeElement : this.prompt.hasFocus;
         if (this.selection.selected) this.selection.unselect(false);
         else if (!focused) this.focusInput();
-        else if (!this.scroller.atEnd()) this.scroller.toPrompt();
+        else if (!this.scroller.following && !this.scroller.atEnd()) this.scroller.toPrompt();
         else this.scroller.clear();
     }
 
@@ -407,8 +407,7 @@ export class ConsoleElement extends LitElement {
         const scroller = this.scroller;
         // Keep the command at the top of the view while it pages, unless
         // the user had scrolled away.
-        if (c.pager?.state === "open" && scroller.following) scroller.anchor = c;
-        scroller.following = false;
+        if (scroller.following) scroller.keep(c.pager?.state === "open" ? c : null);
         // The first time it waits to be read, it's what to read: it takes
         // the keyboard, unless the user is typing.
         const read = c.pager?.state === "paused" && from === "open" && !this.selection.selected
