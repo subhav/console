@@ -174,7 +174,10 @@ func target(c Config) string {
 // hasDisplay reports whether there's a display to open a window on: not on
 // Linux with neither X nor Wayland, as over ssh.
 func hasDisplay() bool {
-	if runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
+	switch {
+	case runtime.GOOS == "windows",
+		runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") == "",
+		os.Getenv("DISPLAY") != "", os.Getenv("WAYLAND_DISPLAY") != "":
 		return true
 	}
 	log.Print("no display to open a window on: serving, for a browser")

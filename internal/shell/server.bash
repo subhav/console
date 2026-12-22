@@ -1,7 +1,7 @@
 # Raggedy Console command server.
 #
-# Go starts `bash --noediting --rcfile /dev/fd/5 -i` as the leader of a new
-# session whose controlling terminal is a pty, with this script as the rcfile.
+# Go starts `bash --noediting --rcfile <this file> -i` as the leader of a new
+# session whose controlling terminal is a pty.
 # After it runs, bash reads one line per command from stdin, exactly like
 # lines typed at a prompt, which gives commands the same semantics as at a
 # prompt: ^C abandons the whole line, `declare` makes globals, and so on.
@@ -15,7 +15,6 @@
 #   1, 2  the pty; bash's own messages go here
 #   3     responses to Go: NUL-terminated fields
 #   4     stderr of commands (a pipe, so it stays separate from stdout)
-#   5     this script
 #
 # Because the pty is our controlling terminal, bash does ordinary job control
 # on it: Go interrupts a command by writing ^C to the pty, programs can open
@@ -47,13 +46,19 @@
 #   ESC ] 6973 ; start ; <nonce> ; <id> BEL
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
 
+# Bash before 5.1 has no list of PROMPT_COMMANDs, for one. macOS's own is 3.2.
+if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 501)); then
+	echo "The console needs bash 5.1 or later, and this is $BASH_VERSION: install a newer one, or use zsh or fish (-shell)."
+	exit 1
+fi
+
 __rc_nonce=$RAGGEDY_NONCE
 read -ra __rc_vars <<<"$RAGGEDY_VARS"
 unset RAGGEDY_NONCE RAGGEDY_VARS
 
 # Move our descriptors out of the way of user commands, and open the terminal
 # that commands use for stdin and stdout.
-exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- 5<&- {__rc_tty}<>/dev/tty
+exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}<>/dev/tty
 
 __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"

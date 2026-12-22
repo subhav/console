@@ -454,7 +454,7 @@ func TestFishCarriesOver(t *testing.T) {
 		}
 	}
 	// Go's pipes aren't the command's.
-	if h.run(20, "command ls /proc/self/fd/"); h.text(20) != "0  1  2  3\r\n" {
+	if h.run(20, "command ls -d /dev/fd/{4,5,6,7,8,9,10,11,12} 2>/dev/null"); h.text(20) != "" {
 		t.Errorf("descriptors: %q", h.text(20))
 	}
 }

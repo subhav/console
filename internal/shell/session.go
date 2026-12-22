@@ -137,13 +137,14 @@ type Session struct {
 	driver driver
 	// What the shell writes to the terminal between commands isn't shown:
 	// fish's line editor, as it serves from there (see server.fish).
-	quiet  bool
-	ptmx   *os.File
-	ptyFd  int // ptmx's descriptor, read once so polling never races Close
-	req    *os.File
-	errR   *os.File
-	respR  *os.File
-	events chan Event
+	quiet   bool
+	ptmx    *os.File
+	ptyFd   int    // ptmx's descriptor, read once so polling never races Close
+	ttyName string // the terminal's path
+	req     *os.File
+	errR    *os.File
+	respR   *os.File
+	events  chan Event
 
 	mu      sync.Mutex
 	running int              // ID of the running command, 0 if idle
@@ -300,7 +301,9 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	env := withoutVars(opts.Env, "TERM", "PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
+	// Startup files do things for the terminal the server was started from,
+	// by its name: macOS's zshrc keeps a history for each of Terminal's.
+	env := withoutVars(opts.Env, "TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
 	if opts.Browser != "" {
 		env = append(withoutVars(env, "BROWSER"), "BROWSER="+browserLink, browse.KeyVar+"="+openKey)
 	}
@@ -381,6 +384,7 @@ func Start(opts Options) (*Session, error) {
 		shell:   cmd,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
+		ttyName: tty.Name(),
 		req:     reqW,
 		errR:    errR,
 		respR:   respR,

@@ -181,8 +181,17 @@ What's left
 
 - **Logging.** Only `console.exe` without a terminal logs to a file
   (`app.log`); sessions' lines go through it unchanged.
-- **Untested pieces.** The WebView2 window runs only on Windows, by hand;
-  macOS doesn't build (`internal/pager`'s `TCGETS`).
+- **Untested pieces.** The WebView2 window runs only on Windows, by hand.
+- **macOS** builds, and what its terminals do differently is handled, but
+  from reading its kernel's source: it hasn't run on a Mac.
+  - Only `TIOCEXT` turns `EXTPROC` on; setting modes leaves it as it was.
+  - Setting modes or signaling (`TIOCSIG`) through a pty's master discards
+    output not yet read, so modes are set by the terminal and ^C is a
+    signal to the foreground process group.
+  - `/bin/bash` is 3.2, and the console needs 5.1. The default shell, zsh,
+    is new enough.
+  - Programs reading lines with readline aren't recognized, as that takes
+    `/proc`: they get keys as typed, without the prompt's completion.
 - **An older console on a host.** One from before `console session` (the
   server's old name) takes `server` for its own flags' end and serves
   instead, which the app waits on. Since then, a console says `unknown

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -22,25 +23,19 @@ type bashDriver struct {
 	words map[int]word // completion requests: the word each completes
 }
 
-// launch is bash, to serve over ch: it reads requests on stdin, and
-// gets fds 3 and 4 for responses and commands' stderr, and fd 5 for
-// server.bash. That's the rcfile, which sources the user's startup files
-// itself (as for a login shell) so it controls their stdin and the prompts.
-func (*bashDriver) launch(path string, ch channel, env []string, _ string) (*exec.Cmd, error) {
-	scriptR, scriptW, err := os.Pipe()
-	if err != nil {
+// launch is bash, to serve over ch: it reads requests on stdin, and gets
+// fds 3 and 4 for responses and commands' stderr. server.bash, a file in
+// dir, is its rcfile, which sources the user's startup files itself (as for a
+// login shell) so it controls their stdin and the prompts. (Not a pipe:
+// bash 3.2, macOS's, can't source one, not even to say it's too old.)
+func (*bashDriver) launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error) {
+	script := filepath.Join(dir, "server.bash")
+	if err := os.WriteFile(script, []byte(bashScript), 0o600); err != nil {
 		return nil, err
 	}
-	// The script is smaller than the pipe's buffer, so this doesn't block.
-	_, err = io.WriteString(scriptW, bashScript)
-	scriptW.Close()
-	if err != nil {
-		scriptR.Close()
-		return nil, err
-	}
-	cmd := exec.Command(path, "--noediting", "--rcfile", "/dev/fd/5", "-i")
+	cmd := exec.Command(path, "--noediting", "--rcfile", script, "-i")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.requests, ch.tty, ch.tty
-	cmd.ExtraFiles = []*os.File{ch.responses, ch.stderr, scriptR}
+	cmd.ExtraFiles = []*os.File{ch.responses, ch.stderr}
 	cmd.Env = env
 	return cmd, nil
 }

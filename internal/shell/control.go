@@ -3,10 +3,12 @@ package shell
 import (
 	"bufio"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 
 	"github.com/raggedy/console/internal/termios"
+	"golang.org/x/sys/unix"
 )
 
 func (s *Session) readControl(r io.Reader) {
@@ -92,9 +94,16 @@ func (s *Session) resetModes() {
 	s.mu.Lock()
 	tio := s.modes
 	s.mu.Unlock()
-	if tio != nil {
-		termios.Set(s.ptyFd, tio)
+	if tio == nil {
+		return
 	}
+	// By the terminal, not its master (see termios.Set).
+	tty, err := os.OpenFile(s.ttyName, os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		return // no process has it anymore
+	}
+	defer tty.Close()
+	termios.Set(int(tty.Fd()), tio)
 }
 
 // signal records one of the three "done" signals for a command, with the
