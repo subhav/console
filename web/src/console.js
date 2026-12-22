@@ -5,7 +5,8 @@
  * nothing; this element draws its commands. What's only the view's is in
  * controllers: the Scroller (scroller.js), the Selection (selection.js)
  * and the find bar (find-bar.js). Feedback with nowhere else to show, like
- * "Copied", goes out as a "note" event, for the status bar.
+ * "Copied", goes out as a "note" event, for the status bar; and what's its
+ * window's to do, as "places", "newwindow" and "showfile" events (main.js).
  */
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
@@ -18,8 +19,6 @@ import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
 import {inputIcon, pausedIcon} from "./icons.js";
-import {sessionsAt} from "./connection.js";
-import {showFile} from "./view.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -81,8 +80,8 @@ export class ConsoleElement extends LitElement {
     constructor(session) {
         super();
         this.session = session;
-        /** Whether a file is shown in a tab, not a window (see show). */
-        this.tabs = false;
+        /** Where the shell is starting, if it's another machine. */
+        this.connectingTo = "";
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
         this.finder = new Finder(this);
@@ -233,10 +232,6 @@ export class ConsoleElement extends LitElement {
     };
 
     /**
-     * Ctrl-L: back to the prompt from wherever, and, like clear in a
-     * terminal, it goes to the top of the view.
-     */
-    /**
      * Ctrl-L, in stages, each going further than the last: to the prompt,
      * the view left where it is; then to the end, the prompt in its usual
      * place; then, like clear in a terminal, the prompt to the top.
@@ -246,11 +241,8 @@ export class ConsoleElement extends LitElement {
         const focused = field ? field === document.activeElement : this.prompt.hasFocus;
         if (this.selection.selected) this.selection.unselect(false);
         else if (!focused) this.focusInput();
-        else if (!this.scroller.atEnd()) {
-            this.scroller.toPrompt();
-        } else {
-            this.scroller.clear();
-        }
+        else if (!this.scroller.atEnd()) this.scroller.toPrompt();
+        else this.scroller.clear();
     }
 
     /**
@@ -301,7 +293,6 @@ export class ConsoleElement extends LitElement {
             () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
             () => this.note("Couldn't copy"));
     }
-
 
     /**
      * Says something briefly, in the status bar: feedback for an action
@@ -419,27 +410,13 @@ export class ConsoleElement extends LitElement {
         e.preventDefault();
         if (e.button > 1) return true;
         if (!this.session.desktop) {
-            this.show(a.href);
+            this.dispatchEvent(new CustomEvent("showfile", {detail: a.href}));
             return true;
         }
         this.session.send({type: "open", uri: a.href});
         const name = decodeURIComponent(a.pathname.split("/").filter(Boolean).at(-1) ?? a.pathname);
         this.note(`Opening ${name}${a.hash ? `:${a.hash.slice(1)}` : ""}…`);
         return true;
-    }
-
-    /**
-     * Shows the file a file:// link names in a tab or window of its own
-     * (see tabs): a stopgap, until files show in the console's own panels.
-     * @param {string} uri
-     */
-    show(uri) {
-        const win = window.open("", "_blank", this.tabs ? "" : "popup,width=800,height=600");
-        if (!win) {
-            this.note("Couldn't open a window to show the file.");
-            return;
-        }
-        showFile(win, uri, this.session.read(uri));
     }
 
     /**
@@ -546,7 +523,7 @@ export class ConsoleElement extends LitElement {
 
     /** What's there till the first shell starts: where it's connecting, or why it can't. */
     renderStarting() {
-        const to = sessionsAt();
+        const to = this.connectingTo;
         const problem = this.session.problem;
         return html`<div class="starting" role="status">
             <div>${to ? `Connecting to ${to}…` : "Starting…"}</div>
@@ -578,11 +555,8 @@ export class ConsoleElement extends LitElement {
             </div>
             ${c.output.el}
             ${this.renderPagerNote(c)}
-            ${c.opened.map((url) => html`<div class="cell info"><span class="gutter"></span><div class="body">Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a></div></div>`)}
-            ${c.done && c.exitCode !== undefined && c.exitCode !== 0 && c.exitCode !== -1
-                ? html`<div class="cell info"><span class="gutter"></span><div class="body">${
-                    c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`}</div></div>`
-                : nothing}
+            ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
+            ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(c.exitCode === 130 ? "interrupted" : `exit ${c.exitCode}`) : nothing}
         </div>`;
     }
 
@@ -625,21 +599,19 @@ export class ConsoleElement extends LitElement {
     /** @param {Command} c */
     renderPagerNote(c) {
         const state = c.pager?.state;
-        let note = "";
-        if (state === "paused" || state === "reading") note = "More below…";
-        else if (state === "closed") note = `Stopped reading after ${c.pager?.lines.toLocaleString()} lines`;
-        else return nothing;
-        return html`<div class="cell info"><span class="gutter"></span><div class="body">${note}</div></div>`;
+        if (state === "paused" || state === "reading") return infoRow("More below…");
+        if (state === "closed") return infoRow(`Stopped reading after ${c.pager?.lines.toLocaleString()} lines`);
+        return nothing;
     }
 
     renderPrompt() {
         const session = this.session;
         if (session.ended) {
             const why = session.lost ? session.lostWhy : `Shell exited${session.closed ? ` (${session.closed})` : ""}.`;
-            return html`<div class="cell info"><span class="gutter"></span><div class="body">${why}</div></div>`;
+            return infoRow(why);
         }
         if (session.away) {
-            return html`<div class="cell info"><span class="gutter"></span><div class="body">The connection was lost. Reconnecting…</div></div>`;
+            return infoRow("The connection was lost. Reconnecting…");
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;
@@ -681,6 +653,14 @@ export class ConsoleElement extends LitElement {
                     : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
+}
+
+/**
+ * A row of the console's own, about the output above it.
+ * @param {unknown} content
+ */
+function infoRow(content) {
+    return html`<div class="cell info"><span class="gutter"></span><div class="body">${content}</div></div>`;
 }
 
 /**

@@ -4,15 +4,16 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {pageURL, placeQuery, serverURL} from "./connection.js";
+import {appURL, pageURL, placeQuery} from "./app.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
+import {showFile} from "./view.js";
 
 /**
  * @typedef {object} ConsoleWindow
  * @property {(title: string) => void} setTitle
  * @property {() => void} close as the shell exits
- * @property {(place: import("./connection.js").Place) => void} open another
+ * @property {(place: import("./app.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
  * @property {(id: string) => void} showing says which session it shows, if any
  * @property {(url: string) => void} openURL a web page, in the user's
@@ -20,8 +21,8 @@ import {bindings} from "./keymap.js";
  * @property {(changed: (color: string) => void) => void} onAccent calls
  *     changed with the user's accent color as they choose another, if the
  *     app can tell
- * @property {boolean} tabs whether a page it opens opens as a tab beside
- *     it: in a browser's tab, not an app window, which has no tabs
+ * @property {(uri: string, file: Promise<import("./view.js").File>) => boolean} showFile
+ *     shows a file in a tab or window of its own, if it can open one
  */
 
 /**
@@ -39,10 +40,9 @@ export function consoleWindow() {
     // window to come back. A beacon is what browsers reliably send as a
     // page goes.
     const app = Boolean(sessionStorage.getItem("app"));
-    if (app) addEventListener("pagehide", () => navigator.sendBeacon(serverURL("/bye")));
+    if (app) addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
     return {
         setTitle: (title) => (document.title = title),
-        tabs: !app,
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
@@ -50,16 +50,32 @@ export function consoleWindow() {
         onAccent() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
-            if (app) fetch(serverURL("/new"), {method: "POST", body: placeQuery(place)});
+            if (app) fetch(appURL("/new"), {method: "POST", body: placeQuery(place)});
             else window.open(pageURL(place), "_blank", "noopener");
         },
         // The app opens it in the default browser: a page can open one only
         // as the user clicks. A tab tries, and the link is there to click.
         openURL(url) {
-            if (app) fetch(serverURL("/open"), {method: "POST", body: url});
+            if (app) fetch(appURL("/open"), {method: "POST", body: url});
             else window.open(url, "_blank", "noopener");
         },
+        // An app window has no tabs.
+        showFile: (uri, file) => openFile(uri, file, app ? POPUP : ""),
     };
+}
+
+/** A window, not a tab, to window.open. */
+const POPUP = "popup,width=800,height=600";
+
+/**
+ * @param {string} uri
+ * @param {Promise<import("./view.js").File>} file
+ * @param {string} features window.open's
+ */
+function openFile(uri, file, features) {
+    const win = window.open("", "_blank", features);
+    if (win) showFile(win, uri, file);
+    return Boolean(win);
 }
 
 /**
@@ -104,7 +120,7 @@ function ownWindow(host) {
         showing: (id) => host.postMessage(`session:${id}`),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
-        tabs: false,
+        showFile: (uri, file) => openFile(uri, file, POPUP),
         openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

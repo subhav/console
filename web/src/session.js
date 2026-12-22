@@ -627,8 +627,8 @@ export class Session extends EventTarget {
                     if (c && !c.done) c.history = [...(u.entries ?? []), ...c.history.slice(c.historyAnswers)];
                     return;
                 }
-                // Commands run while it was on its way were run after bash
-                // answered, so they follow.
+                // Commands run while it was on its way were run after the
+                // shell answered, so they follow.
                 this.history = [...(u.entries ?? []), ...this.history];
                 return;
             }

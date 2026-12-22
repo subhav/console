@@ -1,10 +1,10 @@
 /**
  * <rag-status>: the status bar. On the left, a button for other places to
  * be, which names the machine if it's another, and says how many sessions
- * there have no window; and the folder commands run in, or in its place, briefly, a note
- * like "Copied", or what's wrong (disconnected, the shell didn't start). On
- * the right, the modes that change what keys do, the shell's state worth
- * showing (its venv, say), and the shell.
+ * there have no window; and the folder commands run in, or in its place,
+ * briefly, a note like "Copied", or what's wrong (disconnected, the shell
+ * didn't start). On the right, the modes that change what keys do, the
+ * shell's state worth showing (its venv, say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
 import {MAC} from "./keys.js";

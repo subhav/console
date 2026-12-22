@@ -2,18 +2,16 @@
  * Where else the user can go: the sessions running on this window's host,
  * and other hosts. They're listed by the app, as the picker opens.
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}} Listed
- *     a session, as console sessions -json lists it
  * @typedef {import("./picker.js").Choice} Choice
  */
-import {serverURL} from "./connection.js";
+import {listHosts, listSessions} from "./app.js";
 import {MAC} from "./keys.js";
 
 export class Places {
     /**
      * @param {import("./session.js").Session<any>} session this window's
      * @param {object} on
-     * @param {(place: import("./connection.js").Place) => void} on.open opens a window
+     * @param {(place: import("./app.js").Place) => void} on.open opens a window
      * @param {(id: string) => void} on.attach goes to a session: here, or in a window
      * @param {() => void} on.detach closes the window, leaving its session running
      * @param {() => void} on.change called as what's known changes
@@ -21,7 +19,7 @@ export class Places {
     constructor(session, on) {
         this.session = session;
         this.on = on;
-        /** @type {Listed[] | null} the host's other sessions; null until it has said */
+        /** @type {import("./app.js").Listed[] | null} the host's other sessions; null until it has said */
         this.sessions = null;
         /** Why they couldn't be listed, if they couldn't. */
         this.problem = "";
@@ -34,12 +32,9 @@ export class Places {
         return this.sessions?.filter((s) => !s.attached).length ?? 0;
     }
 
-    /** Asks for the sessions, over ssh if need be. */
     async listSessions() {
         try {
-            /** @type {Listed[]} */
-            const all = await get("/sessions");
-            this.sessions = all.filter((s) => s.id !== this.session.id && !s.closing);
+            this.sessions = (await listSessions()).filter((s) => s.id !== this.session.id && !s.closing);
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);
@@ -49,7 +44,7 @@ export class Places {
 
     async listHosts() {
         try {
-            this.hosts = await get("/hosts");
+            this.hosts = await listHosts();
         } catch {
             return; // the rest of the list is as good without
         }
@@ -84,14 +79,4 @@ export class Places {
         }
         return list;
     }
-}
-
-/**
- * Gets JSON from the app.
- * @param {string} path
- */
-async function get(path) {
-    const r = await fetch(serverURL(path));
-    if (!r.ok) throw new Error((await r.text()).trim());
-    return r.json();
 }

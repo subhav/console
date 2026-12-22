@@ -56,7 +56,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			// tools/webview2-test in commit 45b4841); a later one might.
 			DisabledFeatures: []string{"LocalNetworkAccessChecks"},
 		},
-		// What the page asks of its window (web/src/main.js), as a
+		// What the page asks of its window (web/src/window.js), as a
 		// browser's page does with window.close() and document.title.
 		RawMessageHandler: func(window application.Window, msg string, from *application.OriginInfo) {
 			if from == nil || (from.TopOrigin != pageOrigin && !strings.HasPrefix(from.TopOrigin, pageOrigin+"/")) {

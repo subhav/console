@@ -1,6 +1,6 @@
 /**
  * A file a link in output names, shown in a window of its own where the
- * server can't open it on the user's desktop (see ConsoleElement.show): a
+ * server can't open it on the user's desktop (see window.js): a
  * stopgap, until files show in the console's own panels.
  *
  * The console draws it into a blank window it opened, which loads nothing:

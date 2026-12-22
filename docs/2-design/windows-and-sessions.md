@@ -41,6 +41,11 @@ WebView2 of the app's own, through Wails, whose page is the client built
 into `console.exe`. `web/src/window.js` has what differs between a page in
 a tab, in an app window and in the WebView2.
 
+A client in something else, such as an editor's extension, would run `console
+server` itself and pass the messages on, with no app. In the page, it would
+have its own in place of `app.js`, `connection.js`, `window.js` and `main.js`;
+the rest of `web/src` knows nothing of the app.
+
 How a window reaches its shell
 ------------------------------
 

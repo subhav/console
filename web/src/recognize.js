@@ -1,28 +1,25 @@
-// What's in a line of output, beyond its text: recognized by its shape, so
-// the view can show it for what it is. Recognizers come in two sorts:
-//
-//   - A line recognizer says what the whole line is, such as a log record,
-//     with its level and the parts it has (time, source, level, keys). The
-//     first to recognize a line wins.
-//   - A range recognizer finds things anywhere in a line, such as URLs, as
-//     a terminal's URL detection does. All of them apply.
-//
-// Both give marks, ranges of the line's text, which annotate() applies to the
-// line's styled spans. A program's own links (OSC 8) win over any found, and
-// the first link found for a range wins over later ones.
-//
-// Every line is looked at, so each recognizer has a guard, which says
-// cheaply which lines it could find something in: the characters such a
-// line starts with, or text it must contain. Lines are dispatched by their
-// first character, so a recognizer costs nothing on lines it can't match.
-//
-// Line recognizers so far: Go's log records, from the log package and from
-// log/slog's text and JSON handlers; and the lines many tools start with a
-// level, such as git's "hint:" or a compiler's "main.c:3:5: warning:"; and
-// the console's own part of fish's stack traces.
-// Neither is an error, on stderr or not, unless its level says so, and a
-// record's timestamp and source are less to read than its message. Range
-// recognizers: URLs, and file locations (path:line:col).
+/**
+ * What's in a line of output, beyond its text: recognized by its shape, so
+ * the view can show it for what it is. Recognizers come in two sorts:
+ *
+ *   - A line recognizer says what the whole line is, such as a log record,
+ *     with its level and the parts it has (time, source, level, keys). The
+ *     first to recognize a line wins.
+ *   - A range recognizer finds things anywhere in a line, such as URLs, as
+ *     a terminal's URL detection does. All of them apply.
+ *
+ * Both give marks, ranges of the line's text, which annotate() applies to the
+ * line's styled spans. A program's own links (OSC 8) win over any found, and
+ * the first link found for a range wins over later ones.
+ *
+ * Every line is looked at, so each recognizer has a guard, which says
+ * cheaply which lines it could find something in: the characters such a
+ * line starts with, or text it must contain. Lines are dispatched by their
+ * first character, so a recognizer costs nothing on lines it can't match.
+ *
+ * A line isn't an error, on stderr or not, unless its level says so; and a
+ * record's timestamp and source are less to read than its message.
+ */
 
 /**
  * @typedef {import("./style.js").Line} Line

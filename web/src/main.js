@@ -4,7 +4,8 @@
  *
  * @license GPL-3.0
  */
-import {Connection, accentColor, keepAccent, serverURL} from "./connection.js";
+import {accentColor, keepAccent, raise, saveSession, sessionsAt} from "./app.js";
+import {Connection} from "./connection.js";
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
 import {StatusElement} from "./status.js";
@@ -17,7 +18,7 @@ const conn = new Connection();
 /** @type {Session<import("./output.js").OutputView>} */
 const session = new Session((r) => conn.send(r), (id, dir) => view.newOutput(id, dir));
 const view = new ConsoleElement(session);
-view.tabs = win.tabs;
+view.connectingTo = sessionsAt();
 // Modes that change what keys do.
 const status = new StatusElement(session, () => [
     ...(session.raw ? ["Reads keys"] : []),
@@ -28,14 +29,12 @@ const status = new StatusElement(session, () => [
 const places = new Places(session, {
     open: (place) => win.open(place),
     async attach(id) {
-        // To the window that shows it, if the app can.
-        const raised = await fetch(serverURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
-        if (raised) return;
+        if (await raise(id)) return;
         // In this window, if nothing has been done in it: its shell isn't
         // waited for long, once left. Otherwise, in another.
         const unused = !session.commandList.length && !view.prompt.state.doc.length;
         if (!unused) return win.open({session: id});
-        conn.session = id;
+        saveSession(id);
         location.reload();
     },
     detach: () => session.detach(),
@@ -71,7 +70,7 @@ conn.addEventListener("update", (e) => {
     if (u.type === "gone" && !session.shellName) {
         // The session this window had, before a reload, has ended: it
         // starts another.
-        conn.session = "";
+        saveSession("");
         return;
     }
     session.apply(u);
@@ -80,7 +79,7 @@ conn.addEventListener("update", (e) => {
     // The session to attach to again, if the connection's lost, or the
     // window reloads.
     if (u.type === "hello" || u.type === "gone" || u.type === "closed") {
-        conn.session = session.id;
+        saveSession(session.id);
         win.showing(session.id);
     }
     if (u.type === "gone" && session.detaching) win.close();
@@ -106,6 +105,10 @@ session.on("note", (text) => {
     status.note(text);
 });
 view.addEventListener("newwindow", () => win.open({dir: session.dir}));
+view.addEventListener("showfile", (e) => {
+    const uri = /** @type {CustomEvent<string>} */ (e).detail;
+    if (!win.showFile(uri, session.read(uri))) status.note("Couldn't open a window to show the file");
+});
 view.addEventListener("note", (e) => status.note(/** @type {CustomEvent<string>} */ (e).detail));
 
 // The title: where commands run, and who has the terminal.
