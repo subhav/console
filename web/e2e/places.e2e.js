@@ -25,10 +25,9 @@ test("sessions and hosts", {skip}, async (t) => {
         await button.click();
         await listed(c.page, "sleep 100");
         await listed(c.page, "devbox");
-        assert.deepEqual(await rows(), ["New window | Ctrl+N", "Detach | Close the window, and leave its session running", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
-        assert.match(await chosen(), /^New window/);
-        await c.press("ArrowDown");
-        await c.press("ArrowDown");
+        assert.deepEqual(await rows(), ["New Window | Ctrl+N", "Detach from Session | Close it here, and leave the session running", "Find… | Ctrl+F", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
+        assert.match(await chosen(), /^New Window/);
+        for (let i = 0; i < 3; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.page.keyboard.type("dev");
         assert.deepEqual(await rows(), ["devbox", "dev"]);

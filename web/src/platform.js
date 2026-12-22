@@ -35,7 +35,7 @@ const PLATFORMS = {
  * @returns {Platform}
  */
 function current() {
-    if (typeof navigator === "undefined") return PLATFORMS.gnome; // under test
+    if (typeof location === "undefined") return PLATFORMS.gnome; // under test
     const asked = new URLSearchParams(location.hash.slice(1)).get("platform");
     if (asked) sessionStorage.setItem("platform", asked);
     const name = sessionStorage.getItem("platform") ?? (MAC ? "mac" : /Win/.test(navigator.platform) ? "windows" : "gnome");
@@ -53,7 +53,11 @@ const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", 
  * @param {string} text as Windows has it
  */
 export function menuText(text) {
-    if (!platform.titleCase) return text;
+    return platform.titleCase ? titleCase(text) : text;
+}
+
+/** @param {string} text */
+export function titleCase(text) {
     return text.replace(/\S+/g, (word, at) => at && SMALL.has(word) ? word : word[0].toUpperCase() + word.slice(1));
 }
 

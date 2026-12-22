@@ -3,10 +3,10 @@
  * it. The browser has the tabs, and the window's own things. (The app's
  * window has its own: app-window.js.)
  */
+import {Actions} from "./actions.js";
 import {beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {Client} from "./client.js";
 import {Connection} from "./connection.js";
-import {keyFor} from "./keymap.js";
 import {openFile} from "./opening.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
@@ -38,14 +38,17 @@ export function showPage(win) {
     const {session, view} = client;
     view.connectingTo = place.to ?? "";
     const status = new StatusElement(session, () => client.modes);
-    const newWindow = () => win.open(beside(place, {dir: session.dir}));
+    /** @type {Actions<void>} */
+    const actions = new Actions({
+        newWindow: {run: () => win.open(beside(place, {dir: session.dir}))},
+        detach: {run: () => session.detach(), can: () => session.connected},
+        find: {run: () => view.finder.show()},
+        stop: {run: () => session.stop(), can: () => Boolean(session.running)},
+    });
 
     // Other windows, sessions and hosts, from the status bar's button.
     const places = new Places(session, () => place, {
-        first: () => [
-            {text: "New window", detail: keyFor("everywhere", "newWindow"), run: newWindow},
-            ...(session.connected ? [{text: "Detach", detail: "Close the window, and leave its session running", run: () => session.detach()}] : []),
-        ],
+        first: () => actions.choices(),
         open: (to) => win.open(to),
         async attach(to) {
             if (await raise(to.session ?? "")) return;
@@ -61,17 +64,17 @@ export function showPage(win) {
             picker.requestUpdate();
         },
     });
-    const picker = new PickerElement("Session or host", (typed) => places.choices(typed));
-    const showPlaces = () => {
+    const picker = new PickerElement("Action, session or host", (typed) => places.choices(typed));
+    const showPalette = () => {
         if (picker.open) return picker.hidePopover();
         places.list();
         view.focusInput(); // where the focus goes back to, not to the button
         picker.show();
     };
-    status.addEventListener("places", showPlaces);
-    view.addEventListener("places", showPlaces);
+    status.addEventListener("palette", showPalette);
+    view.addEventListener("palette", showPalette);
     view.addEventListener("selected", () => status.requestUpdate());
-    view.addEventListener("newwindow", newWindow);
+    view.addEventListener("newwindow", () => actions.run("newWindow", undefined));
 
     // A new shell, where others may be waiting: the status bar says so.
     conn.addEventListener("update", (e) => {

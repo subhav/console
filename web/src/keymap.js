@@ -36,7 +36,7 @@ export const CONTEXTS = {
 export const KEYMAP = {
     everywhere: [
         {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these)"},
-        {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], action: "places", does: "Go to another session or host, or detach from this one"},
+        {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], action: "palette", does: "Command palette: what the window can do, and the sessions and hosts to go to"},
         {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish)"},
         {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
         {keys: ["Ctrl-Shift-g", "Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
@@ -100,7 +100,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-n"], mac: ["Mod-n"], does: "New window"},
         {keys: ["Ctrl-Shift-t", "Ctrl-Shift-w"], mac: ["Mod-t", "Mod-w"], does: "New tab, or close the tab, in the app's window"},
         {keys: ["Ctrl-Tab", "Ctrl-Shift-Tab"], does: "Next tab, or the previous one, in the app's window"},
-        {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Go to another session or host"},
+        {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Command palette"},
         {keys: ["Ctrl-Shift-ArrowUp", "Ctrl-Shift-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
         {keys: ["Ctrl-\\"], does: "Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off"},
         {keys: ["Ctrl-c", "Ctrl-v", "Ctrl-l", "Ctrl-ArrowUp", "F3"], does: "Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal"},
@@ -166,13 +166,20 @@ export function bindings(context, actions, mac = MAC) {
 }
 
 /**
- * An action's key on this platform, the first if it has several, as its
- * menus have it.
- * @param {Context} context
+ * An action's entry: the first context's, if several have it.
  * @param {string} action
  */
-export function keyFor(context, action) {
-    const entry = KEYMAP[context].find((e) => e.action === action);
+export function entryFor(action) {
+    return Object.values(KEYMAP).flat().find((e) => e.action === action);
+}
+
+/**
+ * An action's key on this platform, the first if it has several, as its
+ * menus have it; "" if it has none.
+ * @param {string} action
+ */
+export function keyFor(action) {
+    const entry = entryFor(action);
     return entry ? menuKey(keysFor(entry, MAC)[0]) : "";
 }
 

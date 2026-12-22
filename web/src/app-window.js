@@ -4,9 +4,10 @@
  * top (see platform.js) is its title bar, which the page draws. A browser's
  * app window has one already.
  */
+import {Actions, MENUS} from "./actions.js";
 import {beside, material, raise, savePlaces, savedPlaces} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
-import {bindings, keyFor} from "./keymap.js";
+import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
@@ -40,7 +41,7 @@ export class AppWindow {
         this.strip = new TabStripElement({
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
-            new: () => this.newTab(),
+            new: () => this.act("newTab"),
             move: (tab, to) => this.move(tab, to),
             moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
             menu: (tab, e) => {
@@ -50,21 +51,21 @@ export class AppWindow {
         }, platform.tabsOnTop ? win.frame : undefined);
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
-        this.tabMenu = new MenuElement(() => this.menuTab ? this.tabItems(this.menuTab) : []);
-        this.menu = new MenuElement(() => this.items());
+        this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
+        this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, {
-            picker: () => this.showPlaces(),
+            palette: () => this.showPalette(),
             goToHost: (host, dir) => this.open({host, to: host, dir}),
-            newTab: () => this.newTab(),
+            newTab: () => this.act("newTab"),
             note: (text) => this.toast.show(text),
         }, platform.tabsOnTop ? undefined : win.frame);
-        this.picker = new PickerElement("Session or host", (typed) => this.front?.places.choices(typed) ?? []);
+        this.palette = new PickerElement("Action, session or host", (typed) => this.front?.places.choices(typed) ?? []);
         win.onShow((id) => {
             const tab = this.showing(id);
             if (tab) this.show(tab);
         });
         win.onTake((place) => this.open(place));
-        win.onCommand((command) => this.commands[/** @type {keyof typeof this.commands} */ (command)]?.());
+        win.onAction((name) => this.act(/** @type {import("./actions.js").ActionName} */ (name)));
     }
 
     /** Puts it up, with the tabs it had, if the page has reloaded. */
@@ -78,7 +79,7 @@ export class AppWindow {
         addEventListener("focus", seen);
         addEventListener("blur", seen);
         const bars = platform.tabsOnTop ? [this.strip, this.nav] : [this.nav, this.strip];
-        document.body.append(...bars, this.pages, this.toast, this.picker, this.menu, this.tabMenu);
+        document.body.append(...bars, this.pages, this.toast, this.palette, this.menu, this.tabMenu);
         const {frame} = win;
         if (frame) {
             root.add("own");
@@ -174,16 +175,6 @@ export class AppWindow {
         return this.tabs.find((t) => t.session.id === id);
     }
 
-    /** Another tab, with a shell in the folder of one: the one in front. */
-    newTab(tab = this.front) {
-        if (tab) this.open(beside(tab.place, {dir: tab.session.dir}));
-    }
-
-    /** @param {Tab} tab */
-    newWindow(tab) {
-        this.win.open(beside(tab.place, {dir: tab.session.dir}));
-    }
-
     /**
      * Closes a tab, as the user asked: its shell ends soon, unless it's
      * opened again.
@@ -240,26 +231,22 @@ export class AppWindow {
         this.remove(tab);
     }
 
-    showPlaces() {
-        const {picker, front} = this;
-        if (picker.open) return picker.hidePopover();
+    showPalette() {
+        const {palette, front} = this;
+        if (palette.open) return palette.hidePopover();
         front?.places.list();
         front?.view.focusInput(); // where the focus goes back to
-        picker.show();
+        palette.show();
     }
 
     /**
-     * What the picker offers in a tab, and does.
+     * What the palette offers in a tab, and does.
      * @param {Tab} tab
      * @returns {ConstructorParameters<typeof import("./places.js").Places>[2]}
      */
     choices(tab) {
         return {
-            first: () => [
-                {text: "New tab", detail: keyFor("window", "newTab"), run: () => this.newTab(tab)},
-                {text: "New window", detail: keyFor("everywhere", "newWindow"), run: () => this.newWindow(tab)},
-                ...(tab.session.connected ? [{text: "Detach", detail: "Close the tab, and leave its session running", run: () => tab.session.detach()}] : []),
-            ],
+            first: () => this.actions.choices(tab),
             open: (place) => this.instead(tab, place),
             attach: async (place) => {
                 const id = place.session ?? "";
@@ -270,7 +257,7 @@ export class AppWindow {
             shows: (id) => Boolean(this.showing(id)),
             change: () => {
                 this.changed();
-                this.picker.requestUpdate();
+                this.palette.requestUpdate();
             },
         };
     }
@@ -287,50 +274,53 @@ export class AppWindow {
         if (unused) this.remove(tab);
     }
 
-    /** What the window's menu does, or a Mac's menu bar (native_darwin.go). */
-    commands = {
-        newTab: () => this.newTab(),
-        newWindow: () => this.front && this.newWindow(this.front),
-        closeTab: () => this.front && this.close(this.front),
-        places: () => this.showPlaces(),
-        detach: () => this.front?.session.detach(),
-        find: () => this.front?.view.finder.show(),
-        variables: () => this.front?.toggleVariables(),
-    };
+    /**
+     * What can be done to a tab: the one in front, or whose menu it is.
+     * @type {Actions<Tab>}
+     */
+    actions = new Actions({
+        // With a shell in the same folder.
+        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.session.dir}))},
+        newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},
+        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.connected},
+        address: {run: () => this.nav.edit()},
+        find: {run: (tab) => tab.view.finder.show()},
+        stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
+        variables: {
+            run: (tab) => tab.toggleVariables(),
+            can: (tab) => !tab.session.ended,
+            title: (tab) => tab.variables ? "Hide variables" : "Show variables",
+        },
+        nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
+        previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
+        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},
+        closeTab: {run: (tab) => this.close(tab)},
+        closeOthers: {
+            run: (tab) => {
+                this.show(tab);
+                for (const other of [...this.tabs]) if (other !== tab) this.remove(other);
+            },
+            can: () => this.tabs.length > 1,
+        },
+        palette: {run: () => this.showPalette()},
+    });
 
-    /** The window's menu. */
-    items() {
-        const {commands} = this;
-        const tab = /** @type {Tab} */ (this.front);
-        const {session} = tab;
-        return [
-            {text: "New tab", key: keyFor("window", "newTab"), run: commands.newTab},
-            {text: "New window", key: keyFor("everywhere", "newWindow"), run: commands.newWindow},
-            null,
-            {text: "Go to session or host…", key: keyFor("everywhere", "places"), run: commands.places},
-            {text: "Detach from session", disabled: !session.connected, run: commands.detach},
-            null,
-            {text: "Find…", key: keyFor("everywhere", "find"), run: commands.find},
-            {text: tab.variables ? "Hide variables" : "Show variables", disabled: session.ended, run: commands.variables},
-        ];
+    /**
+     * Does an action, to the tab in front.
+     * @param {import("./actions.js").ActionName} name
+     */
+    act(name) {
+        if (this.front) this.actions.run(name, this.front);
     }
 
     /**
-     * A tab's own menu.
+     * Shows the tab so many after one, around the ends.
      * @param {Tab} tab
+     * @param {number} by
      */
-    tabItems(tab) {
-        const only = this.tabs.length === 1;
-        return [
-            {text: "New tab in this folder", run: () => this.newTab(tab)},
-            {text: "Move to new window", disabled: only || !tab.session.id, run: () => this.moveOut(tab)},
-            null,
-            {text: "Close tab", key: keyFor("window", "closeTab"), run: () => this.close(tab)},
-            {text: "Close other tabs", disabled: only, run: () => {
-                this.show(tab);
-                for (const other of [...this.tabs]) if (other !== tab) this.remove(other);
-            }},
-        ];
+    step(tab, by) {
+        const {tabs} = this;
+        this.show(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]);
     }
 
     /**
@@ -341,20 +331,18 @@ export class AppWindow {
     key(e) {
         if (e.isComposing || isRawInput(e.target) && forProgram(e) && !matches(e, "Ctrl-Tab")) return;
         const {tabs} = this;
-        const front = /** @type {Tab} */ (this.front);
-        const step = (/** @type {number} */ by) => this.show(tabs[(tabs.indexOf(front) + by + tabs.length) % tabs.length]);
         dispatch(e, bindings("window", {
             // One, however long it's held.
-            newTab: (e) => void (e.repeat || this.newTab()),
-            closeTab: (e) => void (e.repeat || this.close(front)),
-            nextTab: () => step(1),
-            previousTab: () => step(-1),
+            newTab: (e) => void (e.repeat || this.act("newTab")),
+            closeTab: (e) => void (e.repeat || this.act("closeTab")),
+            nextTab: () => this.act("nextTab"),
+            previousTab: () => this.act("previousTab"),
             goToTab: (e) => {
                 const tab = tabs[Number(e.key) - 1];
                 if (tab) this.show(tab);
             },
             lastTab: () => this.show(tabs[tabs.length - 1]),
-            address: () => this.nav.edit(),
+            address: () => this.act("address"),
         }));
     }
 }

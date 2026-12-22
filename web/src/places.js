@@ -1,6 +1,6 @@
 /**
  * Where else the user can go from a console: the other sessions running on
- * its host, and other hosts. They're listed by the app, as the picker opens.
+ * its host, and other hosts. They're listed by the app, as the palette or the address's list opens.
  *
  * @typedef {import("./picker.js").Choice} Choice
  */
@@ -62,7 +62,7 @@ export class Places {
     }
 
     /**
-     * What the picker offers.
+     * What the palette offers.
      * @param {string} typed
      * @returns {Choice[]}
      */

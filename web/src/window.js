@@ -27,7 +27,7 @@ import {showFile} from "./view.js";
  * @property {(show: (id: string) => void) => void} onShow calls show with a
  *     session the window has, for it to be in front: the user asked for it
  *     in another
- * @property {(run: (command: string) => void) => void} onCommand calls run
+ * @property {(run: (action: string) => void) => void} onAction calls run
  *     with what's chosen in a menu that's not the page's: a Mac's menu bar
  * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
@@ -85,7 +85,7 @@ export function consoleWindow() {
         showing() {},
         onShow() {},
         onTake() {},
-        onCommand() {},
+        onAction() {},
         dropAt(place) {
             this.open(place);
         },
@@ -166,7 +166,7 @@ function ownWindow(host) {
         onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
         frame,
         dropAt: (place, x, y) => host.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
-        onCommand: (run) => addEventListener("command", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
+        onAction: (run) => addEventListener("action", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
         onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),

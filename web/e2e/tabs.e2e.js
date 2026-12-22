@@ -211,7 +211,7 @@ test("a browser's app window has tabs once there are two", {skip}, async () => {
 });
 
 test("the bar", {skip}, async (t) => {
-    const {url} = await startApp();
+    const {url, env} = await startApp();
     const w = await openWindow(url);
     const {page, address, offered} = w;
     const back = page.getByRole("button", {name: "Back"});
@@ -306,6 +306,35 @@ test("the bar", {skip}, async (t) => {
         await page.getByRole("button", {name: "Menu"}).click();
         await page.getByRole("button", {name: "Menu"}).click();
         assert.equal(await menu.count(), 0, "its button closes it");
+    });
+
+    await t.test("a tab's own menu detaches from it, in front or not", async () => {
+        await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.run("mkdir -p ~/left; cd ~/left");
+        const left = await w.id();
+        await page.keyboard.press("Control+1");
+        await page.locator("rag-tabs .tab", {hasText: "left"}).click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach from session"}).click();
+        await page.getByText("Detached from left: its session is still running").waitFor();
+        await w.labeled(["~"]);
+        assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)), "it waits");
+    });
+
+    await t.test("the palette does what the menus do, and what can be done now", async () => {
+        const rows = page.locator("rag-picker .choice .text");
+        await page.keyboard.press("Control+Shift+P");
+        await rows.first().waitFor();
+        const all = await rows.allInnerTexts();
+        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach from session", "Go to folder…", "Find…"]);
+        assert.ok(!all.includes("Next tab") && !all.includes("Stop the running command"), "there's one tab, and nothing runs");
+        await page.keyboard.type("show var");
+        await page.keyboard.press("Enter");
+        await page.locator("rag-variables").waitFor();
+        await page.keyboard.press("Control+Shift+P");
+        await page.keyboard.type("hide var");
+        await page.keyboard.press("Enter");
+        await page.locator("rag-variables").waitFor({state: "detached"});
         assert.deepEqual(w.errors, []);
     });
 });
@@ -334,7 +363,7 @@ test("the side panel", {skip}, async (t) => {
     await t.test("shows the shell's variables, and what a command changed", async () => {
         await w.run("a=1; b=2");
         await page.getByRole("button", {name: "Menu"}).click();
-        await page.getByText("Show variables").click();
+        await page.getByRole("menuitem", {name: "Show variables"}).click();
         const names = panel.locator("dl").first().locator("dt");
         await names.first().waitFor();
         assert.deepEqual(await names.allInnerTexts(), ["a", "b"]);
@@ -449,7 +478,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const {page} = w;
         assert.equal(await page.locator(".window-buttons").count(), 0);
         assert.ok((await page.getByRole("button", {name: "Back"}).boundingBox())?.x ?? 0 >= 80);
-        await page.evaluate(() => dispatchEvent(new CustomEvent("command", {detail: "newTab"})));
+        await page.evaluate(() => dispatchEvent(new CustomEvent("action", {detail: "newTab"})));
         await page.locator("rag-tabs .tab").nth(1).waitFor();
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);

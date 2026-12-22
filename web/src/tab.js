@@ -63,8 +63,8 @@ export class Tab {
 
         this.session.on("change", () => this.sessionChanged());
         this.view.addEventListener("selected", () => owner.changed());
-        this.view.addEventListener("places", () => owner.showPlaces());
-        this.view.addEventListener("newwindow", () => owner.newWindow(this));
+        this.view.addEventListener("palette", () => owner.showPalette());
+        this.view.addEventListener("newwindow", () => owner.actions.run("newWindow", this));
         // A new shell, where others may be waiting: the address says so.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;

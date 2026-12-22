@@ -10,19 +10,20 @@ What's there
 ------------
 
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
-  its own, on any host. The label is the folder, and what has run there for a
-  while; the icon says a command is running, wants an answer, or in a tab
+  its own, on any host. The label is the folder, and what has run there for
+  a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
-  window's tabs, or out into a window of their own. One that's closed can be reopened, shell and all, while
-  its session waits (a minute).
+  window's tabs, or out into a window of their own. One that's closed can be
+  reopened, shell and all, while its session waits (a minute).
 - **The bar** (`nav.js`): back, forward and home, and an address: the host,
   the folder, and the shell's state worth showing (the branch). Typing a
   folder goes there without running a command; `host:folder` opens a tab on
   that host. From its chevron, or the machine's icon, or as one types, it
   offers all there is to go to: folders, the machine's other sessions, and
-  hosts. Ctrl-Shift-P has the sessions and hosts in a palette, by key. What was in the status bar is here, but for notes ("Copied"),
-  which show for a moment over the bottom of the window (`toast.js`), and the
-  shell's name, on the tab, pointed at.
+  hosts. Ctrl-Shift-P has the sessions and hosts too, after the window's
+  actions (see Actions). What was in the status bar is here, but for notes
+  ("Copied"), which show for a moment over the bottom of the window
+  (`toast.js`), and the shell's name, on the tab, pointed at.
 - **The panel** (`panel.js`), of a tab's own, for things to look at with its
   console: files that links name, if the server can't open them on the user's
   desktop (`file-panel.js`); and the shell's variables, those set since it
@@ -132,3 +133,28 @@ Left out, for later
 - A tree of files. The address offers folders as it's typed.
 - Jobs: the console doesn't handle them enough yet to list them.
 - Finding in a file shown in the panel.
+
+Actions
+-------
+
+What the UI can be told to do is an action (a command is a shell's), all of
+them in one table, `web/src/actions.js`: what each is called, and which
+menus have it. Its key is in `keymap.js`, by the same name. How it's done is
+the window's: `app-window.js`, or `page.js`, in a browser's tab, gives each
+it has a function, and says if it can be done now. An action is done to a
+tab: the one in front, or the one whose menu it's chosen from.
+
+The window's menu, a tab's, and the command palette (Ctrl-Shift-P) are made
+of these, so an action has one name, one key and one test of whether it can
+be done, wherever it's found. A Mac's menu bar is there before any page, so
+it's from a file made of the table (`npm run keymap`). The VS Code
+extension's commands are apart: VS Code wants them in `package.json`, and
+most are its own.
+
+It's ours, not a library's, as it's small: there are no plugins to add to
+it, no arguments, and which key goes to what is the keymap's contexts to
+say. If one of those changes, look again.
+
+Menus are drawn by the page (`menu.js`), but for the Mac's menu bar. Wails
+has context menus of the system's, but Windows' are the old ones, not
+WinUI's, and a browser's page has none.

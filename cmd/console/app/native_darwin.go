@@ -3,6 +3,8 @@
 package app
 
 import (
+	_ "embed"
+	"encoding/json"
 	"net/url"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -26,35 +28,49 @@ func platformShow(application.Window) {}
 // platformButtons is "": the system draws them.
 func platformButtons() string { return "" }
 
+// menuBar is what the menu bar has of the console's, made of the page's
+// actions (web/src/actions.js) by npm run keymap.
+//
+//go:embed menubar.json
+var menuBar []byte
+
 // platformMenu fills the menu bar, which has all a Mac's app can do. Copy
 // and paste work only from one that has them. What's the console's is for
-// the page in front to do (commands in web/src/app-window.js); a key there
-// is the page's first, so it's done once.
+// the page in front to do; a key there is the page's first, so it's done
+// once.
 func platformMenu(app *application.App) {
+	var ours []struct {
+		Title string
+		Items []*struct{ Action, Title, Key string } // nil: a line
+	}
+	if err := json.Unmarshal(menuBar, &ours); err != nil {
+		panic(err) // it's ours: a test checks it
+	}
 	bar := app.NewMenu()
 	bar.AddRole(application.AppMenu)
-	item := func(menu *application.Menu, label, key, command string) {
-		it := menu.Add(label).OnClick(func(*application.Context) {
-			if window := app.Window.Current(); window != nil {
-				tell(window, "command", command)
+	menus := map[string]*application.Menu{}
+	for _, m := range ours {
+		menu := bar.AddSubmenu(m.Title)
+		menus[m.Title] = menu
+		for _, item := range m.Items {
+			if item == nil {
+				menu.AddSeparator()
+				continue
 			}
-		})
-		if key != "" {
-			it.SetAccelerator(key)
+			it := menu.Add(item.Title).OnClick(func(*application.Context) {
+				if window := app.Window.Current(); window != nil {
+					tell(window, "action", item.Action)
+				}
+			})
+			if item.Key != "" {
+				it.SetAccelerator(item.Key)
+			}
+		}
+		if m.Title == "Shell" {
+			bar.AddRole(application.EditMenu) // after it, as every app has it
 		}
 	}
-	shell := bar.AddSubmenu("Shell") // as Terminal has it
-	item(shell, "New Window", "CmdOrCtrl+N", "newWindow")
-	item(shell, "New Tab", "CmdOrCtrl+T", "newTab")
-	shell.AddSeparator()
-	item(shell, "Go to Session or Host…", "CmdOrCtrl+Shift+P", "places")
-	item(shell, "Detach from Session", "", "detach")
-	shell.AddSeparator()
-	item(shell, "Close Tab", "CmdOrCtrl+W", "closeTab")
-	bar.AddRole(application.EditMenu)
-	view := bar.AddSubmenu("View")
-	item(view, "Find…", "CmdOrCtrl+F", "find")
-	item(view, "Show or Hide Variables", "", "variables")
+	view := menus["View"]
 	view.AddSeparator()
 	view.AddRole(application.ResetZoom)
 	view.AddRole(application.ZoomIn)

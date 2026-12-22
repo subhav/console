@@ -65,8 +65,8 @@ export class StatusElement extends LitElement {
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         const host = [s.host, this.detached ? `${this.detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
-            <button type="button" title=${`Sessions and hosts (${keyFor("everywhere", "places")})`} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
-                @click=${() => this.dispatchEvent(new Event("places"))}>${hostIcon}${host}</button>
+            <button type="button" title=${`Sessions and hosts (${keyFor("palette")})`} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
+                @click=${() => this.dispatchEvent(new Event("palette"))}>${hostIcon}${host}</button>
             <span role="status">${left}</span>
             <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }

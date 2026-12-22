@@ -6,7 +6,7 @@
  * controllers: the Scroller (scroller.js), the Selection (selection.js)
  * and the find bar (find-bar.js). Feedback with nowhere else to show, like
  * "Copied", goes out as a "note" event; and what's its window's to do, as
- * "places", "newwindow" and "openfile" events (client.js, page.js, tabs.js).
+ * "palette", "newwindow" and "openfile" events (client.js, page.js, tabs.js).
  *
  * A window may have several, of which one is in front: the others, in
  * something inert, leave the page's keys alone.
@@ -241,7 +241,7 @@ export class ConsoleElement extends LitElement {
         if (this.leaves(e)) return;
         dispatch(e, bindings("everywhere", {
             // One, however long it's held.
-            places: () => void this.dispatchEvent(new Event("places")),
+            palette: () => void this.dispatchEvent(new Event("palette")),
             newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),
             // As in fish, Ctrl-F at the end of the line accepts the suggestion.
             find: () => (this.prompt.hasFocus && promptAction(this.prompt, "acceptSuggestion")) || this.finder.show(),

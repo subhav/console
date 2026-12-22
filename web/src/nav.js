@@ -28,7 +28,7 @@ export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
      * @param {object} on
-     * @param {() => void} on.picker other sessions and hosts, with no shell here
+     * @param {() => void} on.palette other sessions and hosts, with no shell here
      * @param {(host: string, dir: string) => void} on.goToHost a folder on
      *     another machine: "devbox:~/src"
      * @param {() => void} on.newTab
@@ -259,14 +259,14 @@ export class NavElement extends LitElement {
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             ${windowButtons(this.frame, "left")}
-            ${this.tool("Back", icons.back, idle && s.back, () => s.move(true), keyFor("prompt", "previousDir"))}
-            ${this.tool("Forward", icons.forward, idle && s.forward, () => s.move(false), keyFor("prompt", "nextDir"))}
+            ${this.tool("Back", icons.back, idle && s.back, () => s.move(true), keyFor("previousDir"))}
+            ${this.tool("Forward", icons.forward, idle && s.forward, () => s.move(false), keyFor("nextDir"))}
             ${this.tool("Home", icons.home, idle && s.dir !== s.home, () => s.goTo("~"))}
-            ${platform.tabsOnTop ? nothing : html`<button type="button" class="tool new" title=${tip("New tab", keyFor("window", "newTab"))} aria-label="New tab"
+            ${platform.tabsOnTop ? nothing : html`<button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
                 @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${icons.newTab}</button>`}
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`}
-                    aria-haspopup=${noShell ? "dialog" : "listbox"} @mousedown=${noShell ? keepFocus : this.toggle} @click=${() => noShell && this.on.picker()}>${icons.host}${host}</button>
+                    aria-haspopup=${noShell ? "dialog" : "listbox"} @mousedown=${noShell ? keepFocus : this.toggle} @click=${() => noShell && this.on.palette()}>${icons.host}${host}</button>
                 <input type="text" role="combobox" aria-label="Folder" aria-expanded=${String(Boolean(this.folders))} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${this.editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${noShell}

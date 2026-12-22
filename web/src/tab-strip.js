@@ -156,7 +156,7 @@ export class TabStripElement extends LitElement {
                 ? html`<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>`
                 : icons.console}</span>
             <span class="label">${tab.label}</span>
-            <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("window", "closeTab"))} aria-label="Close tab"
+            <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("closeTab"))} aria-label="Close tab"
                 @click=${() => this.on.close(tab)}>${icons.close}</button>
         </div>`;
     }
@@ -170,7 +170,7 @@ export class TabStripElement extends LitElement {
                 @wheel=${(/** @type {WheelEvent} */ e) => (/** @type {HTMLElement} */ (e.currentTarget).scrollLeft += e.deltaY)}>
                 ${this.tabs.map((tab, i) => this.renderTab(tab, i))}
             </div>
-            ${platform.tabsOnTop ? html`<button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("window", "newTab"))} aria-label="New tab"
+            ${platform.tabsOnTop ? html`<button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
                 @mousedown=${keepFocus} @click=${() => this.on.new()}>${icons.newTab}</button>` : nothing}
             <div class="rest"></div>
             ${windowButtons(frame, "right")}`;

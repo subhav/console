@@ -69,7 +69,7 @@ if it's gone. The page asks the app (`POST /new`, or `new:` by message from
 a WebView2), which already knows how to run the console on the host, so
 doesn't ask it again. In a browser's tab the browser keeps the key.
 
-The button at the left of the status bar, or of the address, opens a picker
+The button at the left of the status bar, or of the address, opens a list
 (`web/src/places.js`): the host's other sessions, from `console sessions
 -json` run there (`GET /sessions`), and other hosts, those in
 `~/.ssh/config` or one typed (`GET /hosts`). A host opens a tab, and so
@@ -115,7 +115,7 @@ change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
 
 How long a session waits with no client: until it's ended, after one
-detaches (`detach`, in the picker); a minute after one goes on purpose (the
+detaches (`detach`, in the menus and the palette); a minute after one goes on purpose (the
 page closed or reloaded, as its WebSocket says, or the app closed: the app
 says `bye`; or a tab closed: the page does), listed as closing till then; a day after one is lost (the
 computer slept, or ssh dropped), for it to come back. A window of the
