@@ -277,7 +277,7 @@ test("the bar", {skip}, async (t) => {
         await row.waitFor();
         await page.keyboard.type("oth"); // both kinds, by what's typed
         await row.waitFor();
-        await page.keyboard.press("ArrowUp"); // the last
+        await page.keyboard.press("ArrowUp"); // the last, which stays so as the folders come
         assert.match(await page.locator("rag-nav [aria-selected=true]").innerText(), /~\/project\/other/);
         await page.keyboard.press("Enter");
         await w.shows(2);

@@ -157,7 +157,6 @@ export class NavElement extends LitElement {
         if (!this.folders) this.places?.list();
         this.folders = folders;
         this.typedText = typed;
-        this.at = -1;
         this.requestUpdate();
     }
 
@@ -172,6 +171,8 @@ export class NavElement extends LitElement {
     async typed() {
         const text = this.input.value;
         const asked = ++this.asked;
+        this.at = -1; // now: one may be selected before the folders come
+        this.requestUpdate();
         if (!text) return this.offer(this.recent());
         const folders = await this.session.folders(text);
         if (asked === this.asked) this.offer(folders.filter((f) => f !== text), text);
