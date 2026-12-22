@@ -134,7 +134,13 @@ func (o *oilsDriver) serve() {
 		case "history":
 			o.s.emit(Event{Kind: History, Entries: slices.Clone(o.history)})
 		case "dir":
-			err = o.move(request[1] == "prev")
+			if filepath.IsAbs(request[1]) {
+				err = o.goTo(request[1])
+			} else {
+				err = o.move(request[1] == "prev")
+			}
+		case "variables":
+			err = o.variables()
 		case "complete":
 			req, _ := strconv.Atoi(request[1])
 			err = o.completions(req, request[2])
@@ -200,7 +206,8 @@ func (o *oilsDriver) histfile() string {
 
 // respond sends a response, and Options.Vars after it.
 func (o *oilsDriver) respond(fields ...string) error {
-	fields = append(append(fields, "vars"), o.state.vars...)
+	last := func(dirs []string) string { return strings.Join(dirs[max(0, len(dirs)-1):], "") }
+	fields = append(append(fields, "vars", last(o.prev), last(o.next)), o.state.vars...)
 	_, err := io.WriteString(o.with.responses, strings.Join(fields, "\x00")+"\x00")
 	return err
 }
@@ -265,6 +272,38 @@ func (o *oilsDriver) move(back bool) error {
 		}
 	}
 	return o.respond("dir", o.state.pwd)
+}
+
+// goTo goes to a folder, as cd does, if it can.
+func (o *oilsDriver) goTo(dir string) error {
+	from := o.state.pwd
+	if _, err := o.query("__rc_cd " + o.quote(dir)); err != nil {
+		return err
+	}
+	if err := o.ask(""); err != nil {
+		return err
+	}
+	if o.state.pwd != from {
+		o.prev, o.next = append(o.prev, from), nil
+	}
+	return o.respond("dir", o.state.pwd)
+}
+
+// variables sends the shell's environment, as programs it runs get it: its
+// other variables it lists only as code.
+func (o *oilsDriver) variables() error {
+	out, err := o.query("env -0")
+	if err != nil {
+		return err
+	}
+	var vars []Variable
+	for _, kv := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		if name, value, ok := strings.Cut(kv, "="); ok {
+			vars = append(vars, Variable{Name: name, Value: value, Exported: true})
+		}
+	}
+	o.s.emit(Event{Kind: Variables, Variables: sorted(vars)})
+	return nil
 }
 
 // completions answers a completion request with what compexport says: whole

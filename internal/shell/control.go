@@ -43,9 +43,19 @@ func (s *Session) readControl() {
 				s.emit(Event{Kind: Dir, Dir: dir})
 			}
 		case "vars": // after each of these
+			back, forward := in.field() != "", in.field() != ""
 			values := in.take(len(s.vars))
 			if in.err == nil {
-				s.reportVars(values)
+				s.reportVars(back, forward, values)
+			}
+		case "variables":
+			fields := in.fields()
+			var vars []Variable
+			for ; len(fields) >= 3; fields = fields[3:] {
+				vars = append(vars, Variable{Name: fields[0], Value: fields[1], Exported: fields[2] != ""})
+			}
+			if in.err == nil {
+				s.emit(Event{Kind: Variables, Variables: sorted(vars)})
 			}
 		default:
 			s.driver.control(kind, in)
@@ -53,17 +63,26 @@ func (s *Session) readControl() {
 	}
 }
 
-// reportVars sends the values of Options.Vars, if they changed.
-func (s *Session) reportVars(values []string) {
-	if s.values != nil && slices.Equal(values, s.values) {
+// sorted is vars by name, without regard to case.
+func sorted(vars []Variable) []Variable {
+	slices.SortFunc(vars, func(a, b Variable) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return vars
+}
+
+// reportVars sends the values of Options.Vars, and whether the shell has
+// directories to go back and forward to, if they changed.
+func (s *Session) reportVars(back, forward bool, values []string) {
+	if s.values != nil && slices.Equal(values, s.values) && s.back == back && s.forward == forward {
 		return
 	}
-	s.values = values
+	s.values, s.back, s.forward = values, back, forward
 	vars := make(map[string]string, len(values))
 	for i, v := range values {
 		vars[s.vars[i]] = v
 	}
-	s.emit(Event{Kind: Vars, Vars: vars})
+	s.emit(Event{Kind: Vars, Vars: vars, Back: back, Forward: forward})
 }
 
 // typeKey types key at the terminal, for the shell itself: fish's line

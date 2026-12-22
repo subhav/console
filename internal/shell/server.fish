@@ -42,7 +42,8 @@
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
 #   resume NUL     after interrupted (see __rc_serve)
-#   dir NUL prev|next NUL
+#   dir NUL prev|next|/<folder> NUL
+#   variables NUL
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -58,8 +59,11 @@
 #       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
 #   dir NUL <pwd> NUL
-#   vars NUL <value> NUL ...   after ready, done and dir: the variables
-#       RAGGEDY_VARS names, in its order, "" if unset
+#   vars NUL <back> NUL <forward> NUL <value> NUL ...   after ready, done and
+#       dir: whether prevd and nextd have where to go (or ""), then the
+#       variables RAGGEDY_VARS names, in its order, "" if unset
+#   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
+#       x: exported
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash:
@@ -149,7 +153,7 @@ function __rc_send_vars
     for __rc_name in $__rc_vars
         set -a __rc_values "$$__rc_name"
     end
-    __rc_send vars $__rc_values
+    __rc_send vars "$dirprev" "$dirnext" $__rc_values
 end
 
 function __rc_mark
@@ -185,6 +189,7 @@ function __rc_serve -S
     # (see below).
     if not set -q __rc_ready
         set -g __rc_ready
+        set -g __rc_known (set --names)
         __rc_send ready $PWD
         __rc_send_vars
     end
@@ -215,6 +220,8 @@ function __rc_serve -S
                 __rc_run
             case dir
                 __rc_dir $__rc_text
+            case variables
+                __rc_variables
             case history
                 set -g __rc_entries (history search --null | string split0)
                 __rc_send fishhistory (count $__rc_entries) $__rc_entries
@@ -300,10 +307,29 @@ function __rc_say_stopped
     end
 end
 
-# __rc_dir prev|next: back or forward through the directories fish has been
-# in, as Alt-Left and Alt-Right do in fish's line editor.
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+function __rc_variables
+    set -l __rc_exported (set --names --export)
+    set -l __rc_list
+    for __rc_name in (set --names --global; set --names --universal)
+        if contains -- $__rc_name $__rc_exported
+            set -a __rc_list $__rc_name "$$__rc_name" x
+        else if not string match -q -r -- '^(__rc_.*|CMD_DURATION|dirprev|dirnext|__fish.*)$' $__rc_name
+            and not contains -- $__rc_name $__rc_known
+            set -a __rc_list $__rc_name "$$__rc_name" ''
+        end
+    end
+    __rc_send variables (count $__rc_list) $__rc_list
+end
+
+# __rc_dir prev|next|/<folder>: back or forward through the directories fish
+# has been in, as Alt-Left and Alt-Right do in fish's line editor; or to a
+# folder, as cd goes, if it can.
 function __rc_dir -S
-    if test $argv[1] = prev
+    if string match -q '/*' -- $argv[1]
+        cd $argv[1] >/dev/null 2>&1
+    else if test $argv[1] = prev
         prevd >/dev/null 2>&1
     else
         nextd >/dev/null 2>&1

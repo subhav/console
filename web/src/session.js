@@ -135,6 +135,7 @@ export function paging(c) {
  *     reading them
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
+ * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
  * @property {undefined} exited the shell exited (see closed)
  */
 
@@ -178,6 +179,9 @@ export class Session extends EventTarget {
         this.status = [];
         /** The top folder of the repo the shell's in, or "". */
         this.root = "";
+        /** Whether move has a folder to go to. */
+        this.back = false;
+        this.forward = false;
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -596,6 +600,29 @@ export class Session extends EventTarget {
     }
 
     /**
+     * To a folder, as cd goes, between commands: a path from the shell's, or
+     * from home (~).
+     * @param {string} dir
+     */
+    goTo(dir) {
+        if (this.connected && !this.running) this.send({type: "dir", action: "to", dir});
+    }
+
+    /**
+     * The folders a path being typed may go on to.
+     * @param {string} path
+     * @returns {Promise<string[]>}
+     */
+    folders(path) {
+        return this.ask({type: "folders", req: this.nextRequest++, path}, []);
+    }
+
+    /** Asks for the shell's variables, between commands: a "variables" event. */
+    askVariables() {
+        if (this.connected && !this.running && !this.ended) this.send({type: "variables"});
+    }
+
+    /**
      * Reads more of a command's paged output.
      * @param {Command<O>} c
      * @param {number} lines
@@ -652,6 +679,12 @@ export class Session extends EventTarget {
             case "file":
                 this.answer(u.req, u.message ? {error: u.message} : {text: u.data ?? ""});
                 return;
+            case "folders":
+                this.answer(u.req, u.folders ?? []);
+                return;
+            case "variables":
+                this.emit("variables", u.variables ?? []);
+                return;
             case "range":
                 this.answer(u.req, u.message ?? u.content ?? []);
                 return;
@@ -705,6 +738,8 @@ export class Session extends EventTarget {
             case "status":
                 this.status = u.status ?? [];
                 this.root = u.root ?? "";
+                this.back = Boolean(u.back);
+                this.forward = Boolean(u.forward);
                 break;
             case "browse": {
                 const c = u.id ? this.find(u.id) ?? null : null;

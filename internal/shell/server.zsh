@@ -23,7 +23,8 @@
 #       (without the eval if it's only comments, which leave $? be)
 #       A trace (set -x) is on only in what's evaluated.
 #   __rc_history
-#   __rc_dir prev|next
+#   __rc_dir prev|next|/<folder>
+#   __rc_variables
 #   __rc_complete <request id> <command line up to the cursor>
 #
 # Responses:
@@ -65,7 +66,7 @@ __rc_send_vars() {
 	emulate -L zsh
 	local __rc_name; local -a __rc_values
 	for __rc_name in $__rc_vars; do __rc_values+=("${(P)__rc_name}"); done
-	__rc_send vars "${__rc_values[@]}"
+	__rc_send vars "${__rc_dirprev[-1]}" "${__rc_dirnext[-1]}" "${__rc_values[@]}"
 }
 
 __rc_mark() {
@@ -154,8 +155,9 @@ __rc_moved_by() {
 	__rc_pwd=$PWD
 }
 
-# __rc_dir prev|next: back to the directory the last left, or forward again,
-# as fish's prevd and nextd do; gone ones are passed over. The user's prompt
+# __rc_dir prev|next|/<folder>: back to the directory the last left, or
+# forward again, as fish's prevd and nextd do; gone ones are passed over. Or
+# to a folder, as cd goes, if it can. The user's prompt
 # hooks run after it as after a command.
 __rc_dir() {
 	if __rc_go $1; then
@@ -170,6 +172,12 @@ __rc_dir() {
 
 __rc_go() {
 	emulate -L zsh
+	if [[ $1 == /* ]]; then
+		local from=$PWD
+		builtin cd -q -- $1 2>/dev/null || return
+		__rc_moved_by $from
+		return 0
+	fi
 	local d stack=__rc_dir$1 other=__rc_dirnext
 	[[ $1 == next ]] && other=__rc_dirprev
 	while d=${${(P)stack}[-1]}; [[ -n $d ]]; do
@@ -180,6 +188,35 @@ __rc_go() {
 		fi
 	done
 	return 1
+}
+
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+__rc_variables() {
+	emulate -L zsh
+	local __rc_name __rc_kind __rc_x; local -a __rc_list __rc_pairs
+	for __rc_name in ${(ok)parameters}; do
+		__rc_kind=$parameters[$__rc_name]
+		__rc_x=
+		[[ $__rc_kind == *export* ]] && __rc_x=x
+		if [[ -z $__rc_x ]]; then
+			[[ $__rc_name == (__rc_*|_) || $__rc_kind == *(local|special|hide)* ]] && continue
+			(( $+__rc_known[$__rc_name] )) && continue
+		fi
+		__rc_list+=($__rc_name)
+		# An array's as it would be written.
+		case $__rc_kind in
+		array*) [[ -n $__rc_x ]] && __rc_list+=("${(j.:.)${(@P)__rc_name}}") || __rc_list+=("(${(j. .)${(@q-)${(@P)__rc_name}}})") ;;
+		association*)
+			__rc_pairs=("${(@kvP)__rc_name}")
+			__rc_list+=("(${(j. .)${(@q-)__rc_pairs}})")
+			;;
+		*) __rc_list+=("${(P)__rc_name}") ;;
+		esac
+		__rc_list+=("$__rc_x")
+	done
+	__rc_send variables $#__rc_list "${__rc_list[@]}"
+	return $__rc_status
 }
 
 __rc_history() {
@@ -275,6 +312,9 @@ __rc_compadd() {
 [[ -n ${HISTFILE-} ]] && fc -R 2>/dev/null
 # As before a first prompt: an environment's hook (direnv's, say) loads it.
 __rc_hooks precmd
+typeset -gA __rc_known
+for __rc_name in ${(k)parameters}; do __rc_known[$__rc_name]=1; done
+unset __rc_name
 __rc_send ready "$PWD"
 __rc_send_vars
 [[ -n $__rc_aliases ]] && builtin setopt aliases

@@ -17,13 +17,14 @@ import type {Line} from "./style.js";
 /** Client → server */
 export type Request =
   | Run | Input | Interrupt | Suspend | Stop | Resize | Colors | AskLines | Find
-  | AskHistory | Complete | Suggest | PagerAction | Move | EOF | Open | Read | Detach;
+  | AskHistory | Complete | Suggest | PagerAction | Move | AskFolders | AskVariables | EOF
+  | Open | Read | Detach;
 
 /** Server → client */
 export type Update =
   | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Clear | Mode | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
-  | Range | FoundIn | File | Closed | Gone | Error;
+  | Range | FoundIn | File | Folders | Variables | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
 export interface Asks {
@@ -112,10 +113,15 @@ export type PagerAction =
   | {type: "pager"; id: number; action: "search"; query: string};
 /**
  * Back ("prev") or forward ("next") through the directories the shell has
- * been in, as fish's Alt-Left and Alt-Right do: no command is run.
- * Answered with "dir", unless a command is running.
+ * been in, as fish's Alt-Left and Alt-Right do; or to one, as cd goes: a path
+ * from the shell's, or from home (~). No command is run. Answered with
+ * "dir", unless a command is running; or an "error" if there's no such folder.
  */
-export interface Move {type: "dir"; action: "prev" | "next"}
+export type Move = {type: "dir"; action: "prev" | "next"} | {type: "dir"; action: "to"; dir: string};
+/** The folders a path being typed may go on to. Answered by "folders". */
+export interface AskFolders extends Asks {type: "folders"; path: string}
+/** Answered by "variables", unless a command is running: ask again after it. */
+export interface AskVariables {type: "variables"}
 /**
  * End the shell's input, as Ctrl-D does at a prompt: it exits, with the
  * last command's status ("closed" follows). Not while a command runs.
@@ -246,11 +252,15 @@ export interface Browse {type: "browse"; id: number; url: string}
 /**
  * What's worth showing of the shell's state (its git branch, its venv),
  * after it starts and when it changes: all there is, none if left out;
- * and the top folder of the repo it's in, if it is in one. It comes
- * just after hello, and then before an update with a new folder (exit,
- * dir).
+ * the top folder of the repo it's in, if it is in one; and whether "dir" has a
+ * folder to go back and forward to. It comes just after hello, and then
+ * before an update with a new folder (exit, dir), if that changes it.
  */
-export interface Status {type: "status"; status?: Shown[]; root?: string}
+export interface Status {type: "status"; status?: Shown[]; root?: string; back?: boolean; forward?: boolean}
+/** Folders, as path was typed: "~/src", "../src". */
+export interface Folders extends Answers {type: "folders"; folders?: string[]}
+/** The shell's variables, by name: those exported, and those set since it started. */
+export interface Variables {type: "variables"; variables?: Variable[]}
 /**
  * The lines asked for; or, if the server no longer keeps them, a message
  * saying so. It keeps recent lines, to a limit.
@@ -282,6 +292,13 @@ export interface Shown {
   text: string;
   /** "vcs": a version control item, shown with a branch icon. */
   icon?: "vcs";
+}
+
+export interface Variable {
+  name: string;
+  /** An array's is as the shell would write it. */
+  value: string;
+  exported?: boolean;
 }
 
 /** A line found: see "found". */
