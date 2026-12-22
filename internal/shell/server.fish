@@ -10,7 +10,7 @@
 # expanded: that's for the editor the user types in.
 #
 # Fish 4 serves from here, so it never starts its line editor, unless
-# cancelled. Fish 3 serves from a key binding, which Go types at the line
+# canceled. Fish 3 serves from a key binding, which Go types at the line
 # editor's prompt: only there has fish 3 the commandline builtin, which
 # tokenizes, and only there (not in an event handler) does fish give
 # commands the terminal. The line editor doesn't read while it serves.
@@ -22,8 +22,8 @@
 # that fish is running, this loop too, back to its line editor, which can't
 # be prevented. The line editor then draws its prompt, which has Go type the
 # key that serves again (__rc_prompt), first finishing the command that was
-# cancelled; and a queued execute brings the line editor round to the next
-# prompt, should that be cancelled too.
+# canceled; and a queued execute brings the line editor round to the next
+# prompt, should that be canceled too.
 #
 # Variables a command sets must outlive it, as at a prompt, so the functions
 # a command runs in don't shadow the top level's scope (-S), and use only
@@ -165,7 +165,7 @@ function __rc_serve -S
         __rc_send interrupted
         set -g __rc_skipping
     end
-    # Cancelled while it ran (see above).
+    # Canceled while it ran (see above).
     if set -q __rc_id
         set -g __rc_status 130
         set -g __rc_pipestatus 130
@@ -392,7 +392,7 @@ __rc_quiet
 
 # Serving, from the line editor: fish 3's start, and back after a cancel.
 # The queued execute runs only if serving returns, which it doesn't, unless
-# cancelled: then it ends the line editor's empty command line, so the next
+# canceled: then it ends the line editor's empty command line, so the next
 # prompt serves again.
 function __rc_serve_line -S
     set -e __rc_keyed

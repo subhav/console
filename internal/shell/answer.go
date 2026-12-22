@@ -72,3 +72,45 @@ func answer(seq *vt.Sequence, rows int, colors Colors) string {
 	}
 	return ""
 }
+
+// answerQuery has a query a command made of the terminal, if seq is one,
+// answered.
+func (s *Session) answerQuery(id int, seq *vt.Sequence) {
+	if id == hidden {
+		return
+	}
+	s.mu.Lock()
+	a := answer(seq, s.rows, s.colors)
+	s.mu.Unlock()
+	if a == "" {
+		return
+	}
+	select {
+	case s.answers <- a:
+	default: // a flood of queries: drop it, as a terminal may
+	}
+}
+
+// answerQueries writes answers to programs' queries to the
+// terminal, as typed there, in the order asked. Apart from reading the
+// terminal, which a program blocked on a full terminal would stop.
+func (s *Session) answerQueries() {
+	for {
+		select {
+		case a := <-s.answers:
+			s.ptyMu.Lock()
+			s.ptmx.WriteString(a)
+			s.ptyMu.Unlock()
+		case <-s.stop:
+			return
+		}
+	}
+}
+
+// SetColors sets the colors programs are told, if they ask the terminal:
+// the client's, which change as the system goes light or dark.
+func (s *Session) SetColors(c Colors) {
+	s.mu.Lock()
+	s.colors = c
+	s.mu.Unlock()
+}

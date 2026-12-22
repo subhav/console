@@ -14,14 +14,13 @@ import (
 // completions, suggestions) and answers. Most of that is in the shell's own
 // language (server.bash, server.zsh, server.fish); the shells of Oils have a
 // protocol for it (oils.go). What every shell shares, the terminal and the
-// commands run in it, is the Session's.
+// commands run in it, is the Session's, as are the responses all give
+// (readControl).
 //
 // baseDriver has what most do alike, and lineDriver more, for bash and zsh.
 type driver interface {
-	// launch is the shell's process, to start.
+	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
-	// started: the process has started.
-	started()
 	// ready: the shell's startup files have run, and the terminal's modes
 	// are those each command starts with.
 	ready()
@@ -40,7 +39,7 @@ type driver interface {
 	// with req.
 	suggest(req int, line string) error
 	// control handles a response of the shell's own, of kind.
-	control(kind string, in *responses) error
+	control(kind string, in *responses)
 	// exitCode is what the shell said it exits with, if that's not its
 	// status. s.mu is held.
 	exitCode() (int, bool)
@@ -116,8 +115,6 @@ func newDriver(kind string, s *Session) driver {
 // baseDriver is what a driver does, unless its shell differs.
 type baseDriver struct{ s *Session }
 
-func (baseDriver) started() {}
-
 func (d baseDriver) ready() { d.s.saveModes() }
 
 func (d baseDriver) interrupt() error { return interruptForeground(d.s.ptyFd) }
@@ -128,7 +125,7 @@ func (d baseDriver) suggest(req int, _ string) error {
 	return nil
 }
 
-func (baseDriver) control(string, *responses) error { return nil }
+func (baseDriver) control(string, *responses) {}
 
 func (baseDriver) exitCode() (int, bool) { return 0, false }
 
@@ -136,28 +133,37 @@ func (baseDriver) quiet() bool { return false }
 
 func (baseDriver) jobControl() bool { return true }
 
-// responses reads what the shell answers: NUL-terminated fields.
-type responses struct{ r *bufio.Reader }
+// responses reads what the shell answers: NUL-terminated fields. After an
+// error, err, they're empty.
+type responses struct {
+	r   *bufio.Reader
+	err error
+}
 
-func (in *responses) field() (string, error) {
-	f, err := in.r.ReadString(0)
-	return strings.TrimSuffix(f, "\x00"), err
+func (in *responses) field() string {
+	if in.err != nil {
+		return ""
+	}
+	var f string
+	f, in.err = in.r.ReadString(0)
+	return strings.TrimSuffix(f, "\x00")
+}
+
+func (in *responses) number() int {
+	n, _ := strconv.Atoi(in.field())
+	return n
+}
+
+// take reads n fields.
+func (in *responses) take(n int) []string {
+	out := make([]string, 0, min(n, maxItems))
+	for range n {
+		if out = append(out, in.field()); in.err != nil {
+			return nil
+		}
+	}
+	return out
 }
 
 // fields reads a count, then that many fields.
-func (in *responses) fields() ([]string, error) {
-	n, err := in.field()
-	if err != nil {
-		return nil, err
-	}
-	count, _ := strconv.Atoi(n)
-	out := make([]string, 0, min(count, 1000))
-	for range count {
-		f, err := in.field()
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, nil
-}
+func (in *responses) fields() []string { return in.take(in.number()) }

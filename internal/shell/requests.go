@@ -2,7 +2,6 @@ package shell
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"io"
 	"strings"
@@ -30,11 +29,8 @@ func (s *Session) History() error {
 // its terminal's foreground (see programHistory), answered by a History
 // event with its id.
 func (s *Session) ProgramHistory(in int) error {
-	s.mu.Lock()
-	running := s.running
-	s.mu.Unlock()
-	if in == 0 || in != running {
-		return ErrNotRunning
+	if err := s.checkStarted(in); err == ErrNotRunning {
+		return err
 	}
 	var entries []string
 	if pgid, _ := s.foreground(); pgid != 0 {
@@ -63,14 +59,11 @@ func (s *Session) Move(back bool) error {
 // if that's waiting for a line in readline; it fails otherwise.
 func (s *Session) Complete(req, in int, before string) error {
 	if strings.ContainsRune(before, 0) {
-		return errors.New("command contains a NUL byte")
+		return errNUL
 	}
 	if in != 0 {
-		s.mu.Lock()
-		running := s.running
-		s.mu.Unlock()
-		if in != running {
-			return ErrNotRunning
+		if err := s.checkStarted(in); err == ErrNotRunning {
+			return err
 		}
 		return s.completeInProgram(req, before)
 	}
@@ -79,10 +72,10 @@ func (s *Session) Complete(req, in int, before string) error {
 
 // Suggest asks what to suggest for a command line being typed, with the
 // cursor at its end, as fish's autosuggestions do: answered by a Suggestion
-// event with the same req. Only fish suggests; bash's answer is always none.
+// event with the same req. Only fish suggests; other shells' answer is always none.
 func (s *Session) Suggest(req int, line string) error {
 	if strings.ContainsRune(line, 0) {
-		return errors.New("command contains a NUL byte")
+		return errNUL
 	}
 	return s.driver.suggest(req, line)
 }
@@ -97,9 +90,7 @@ func (s *Session) completeInProgram(id int, before string) error {
 	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
 		return ErrNoPrompt
 	}
-	marker := make([]byte, 8)
-	rand.Read(marker)
-	c := readline.NewCompletion("__rc_" + hex.EncodeToString(marker))
+	c := readline.NewCompletion("__rc_" + rand.Text())
 
 	s.mu.Lock()
 	if s.capture != nil {
@@ -146,13 +137,13 @@ func (s *Session) captured(id int, data []byte) bool {
 }
 
 // request sends a request that isn't a command: its kind, then its
-// arguments, as the shell reads them (see driver.send). The
-// shell only reads it between commands, so it's refused while one runs.
+// arguments, as the shell reads them (see driver.send). The shell
+// only reads it between commands, so it's refused while one runs.
 func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return errors.New("session is closed")
+		return errClosed
 	}
 	if s.running != 0 {
 		return ErrBusy

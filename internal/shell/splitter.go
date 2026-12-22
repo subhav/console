@@ -2,15 +2,15 @@ package shell
 
 import (
 	"bytes"
+	"fmt"
 	"strconv"
 	"unicode/utf8"
 
 	"github.com/raggedy/console/internal/vt"
 )
 
-// markerID is the OSC number of the sequences that server.bash writes around
-// each command's output: ESC ] 6973 ; <kind> ; <nonce> ; <id> BEL. The pager
-// writes ESC ] 6973 ; page ; <pid> BEL and the same with page-end around
+// markerID is the OSC number of the sequences written around each command's
+// output (see marker). The pager writes ESC ] 6973 ; page ; <pid> BEL and the same with page-end around
 // paged output (see pager.Marker).
 const markerID = "6973"
 
@@ -49,7 +49,7 @@ type splitter struct {
 	// query is called with each other sequence, which may be a query to
 	// answer, except while the program uses the alternate screen, whose
 	// terminal answers (the client's). Optional.
-	query func(seq *vt.Sequence)
+	query func(id int, seq *vt.Sequence)
 	alt   bool
 	// keys is called when the running program changes how it wants keys
 	// sent, after the output up to and including the change. Each command
@@ -127,9 +127,8 @@ func (s *splitter) Write(p []byte) {
 				s.emitTo(seq.End)
 				s.screen(s.cur, on)
 			}
-		} else if s.setKeys(seq) {
-		} else if s.query != nil && !s.alt {
-			s.query(seq)
+		} else if !s.setKeys(seq) && s.query != nil && !s.alt {
+			s.query(s.cur, seq)
 		}
 	}
 
@@ -164,7 +163,13 @@ func (s *splitter) openMarker(seq *vt.Sequence) (url string, ok bool) {
 	return string(parts[3]), true
 }
 
-// marker parses one of our OSC markers: "6973;<kind>;<nonce>;<id>".
+// marker is the sequence that starts ("start") or ends ("done") the output of
+// command id, written to its terminal and stderr.
+func marker(kind, nonce, id string) string {
+	return fmt.Sprintf("\x1b]%s;%s;%s;%s\a", markerID, kind, nonce, id)
+}
+
+// marker parses one of our OSC markers.
 func (s *splitter) marker(seq *vt.Sequence) (kind string, id int, ok bool) {
 	if seq.Kind != vt.OSC {
 		return "", 0, false

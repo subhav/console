@@ -1,0 +1,112 @@
+package shell
+
+import (
+	"time"
+
+	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/termios"
+	"golang.org/x/sys/unix"
+)
+
+// poll watches the running command's terminal: its modes, and its
+// foreground process group.
+//
+// A program that turns off echo but keeps line editing on is almost always
+// asking for a password; one that turns off canonical mode is reading keys
+// itself. The foreground group says which pipeline of a command is running.
+//
+// Polling is crude, but Unix has no notification for either. It's done only
+// while a command runs: between commands there's nothing to watch, and a
+// timer waking the CPU ten times a second for nothing costs battery.
+func (s *Session) poll() {
+	const every = 100 * time.Millisecond
+	w := watcher{s: s}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		s.mu.Lock()
+		idle := s.running == 0
+		s.mu.Unlock()
+		if idle {
+			t.Stop()
+			select {
+			case <-s.stop:
+				return
+			case <-s.wake:
+			}
+			t.Reset(every)
+		}
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+		}
+		s.mu.Lock()
+		id := s.running
+		s.mu.Unlock()
+		// Only a command's: between commands, fish's line editor has the
+		// terminal in raw mode.
+		if s.checkStarted(id) == nil {
+			w.look(id)
+		}
+	}
+}
+
+// watcher is what poll last saw.
+type watcher struct {
+	s    *Session
+	mode Event // the last Mode
+	job  Event // the last Job
+
+	// Whether the program leading process group pgid had readline loaded,
+	// looked up at lookedAt.
+	pgid     int
+	readline bool
+	lookedAt time.Time
+}
+
+// look looks at command id's terminal, and sends what changed.
+func (w *watcher) look(id int) {
+	pgid, ok := w.s.foreground()
+	if tio, err := termios.Get(w.s.ptyFd); err == nil {
+		w.lookAtMode(Event{
+			Kind:       Mode,
+			ID:         id,
+			Echo:       tio.Lflag&unix.ECHO != 0,
+			Canonical:  tio.Lflag&unix.ICANON != 0,
+			LineEditor: readline.Modes(tio) && ok && pgid != 0 && w.usesReadline(pgid),
+		})
+	}
+	if ok && (id != w.job.ID || pgid != w.job.Pgid) {
+		w.job = Event{Kind: Job, ID: id, Pgid: pgid}
+		if pgid != 0 {
+			w.job.Name = processName(pgid)
+		}
+		w.s.emit(w.job)
+	}
+}
+
+func (w *watcher) lookAtMode(e Event) {
+	w.s.setLineEditor(e.ID, e.LineEditor)
+	last := w.mode
+	if e.ID != last.ID {
+		last = Event{Echo: true, Canonical: true} // as a command's terminal starts
+	}
+	w.mode = e
+	if e.Echo != last.Echo || e.Canonical != last.Canonical || e.LineEditor != last.LineEditor {
+		w.s.emit(e)
+	}
+}
+
+// usesReadline reports whether the program leading process group pgid, whose
+// terminal has readline's modes, has it loaded too. Mistaking a program that
+// reads keys for one in readline would break it, where the other way round
+// it only gets keys as typed, so both must hold. It looks again at most
+// every second, as that takes reading /proc: but it does, as Python's own
+// line editor loads its curses, which tells it apart, late.
+func (w *watcher) usesReadline(pgid int) bool {
+	if pgid != w.pgid || time.Since(w.lookedAt) > time.Second {
+		w.pgid, w.lookedAt, w.readline = pgid, time.Now(), readline.InUse(pgid)
+	}
+	return w.readline
+}

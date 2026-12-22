@@ -12,7 +12,7 @@ import (
 )
 
 // escapes matches terminal escape sequences, which fish writes around
-// commands: colour resets, character sets, OSC 133 marks.
+// commands: color resets, character sets, OSC 133 marks.
 var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
 
 // text is a command's stdout without escape sequences.

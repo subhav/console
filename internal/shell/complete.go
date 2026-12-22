@@ -3,11 +3,10 @@ package shell
 import (
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 )
 
-// word is a word of a command line: as typed, and as bash would see it.
+// word is a word of a command line: as typed, and as the shell would see it.
 // For the word being completed, as typed up to the cursor.
 type word struct {
 	raw   string // as typed, from its start to the cursor
@@ -101,36 +100,18 @@ func splitWords(before string) (words []word, cur word, line string) {
 	return words, cur, strings.TrimLeft(before[cmdStart:], " \t")
 }
 
-// completions turns bash's candidates into ones to show and insert: sorted,
-// without duplicates, quoted to match how the word was typed when they're
-// file names (as readline does with -o filenames), and directories marked
-// with a "/" and no space after them.
-func completions(w word, items []string, opts string) []Completion {
-	filenames := strings.Contains(opts, "filenames")
-	nospace := strings.Contains(opts, "nospace")
-	slices.Sort(items)
-	items = slices.Compact(items)
-	if len(items) > 1000 {
-		items = items[:1000]
+// maxItems bounds the completions and the history entries given, and expected
+// of a shell.
+const maxItems = 1000
+
+// baseName is what a file is shown as, of its path: its name, with a "/"
+// after a directory's.
+func baseName(file string) string {
+	name := path.Base(file)
+	if strings.HasSuffix(file, "/") {
+		name += "/"
 	}
-	out := make([]Completion, 0, len(items))
-	for _, item := range items {
-		if item == "" {
-			continue
-		}
-		c := Completion{Label: item, Insert: item, NoSpace: nospace || strings.HasSuffix(item, "/")}
-		if filenames {
-			c.Label = path.Base(item)
-			if strings.HasSuffix(item, "/") {
-				c.Label += "/"
-			}
-			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
-		} else if w.quote != 0 {
-			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
-		}
-		out = append(out, c)
-	}
-	return out
+	return name
 }
 
 // quoteWord quotes s for the shell in the style it was started in: inside
@@ -163,21 +144,4 @@ func quoteWord(s string, quote byte, finished bool) string {
 		b.WriteByte(quote)
 	}
 	return b.String()
-}
-
-// An entry's first line in `history` output: its number, "*" if modified,
-// and the time, which __rc_history sets to "\x1f" ("??" if it has none).
-var historyEntry = regexp.MustCompile(`^ *[0-9]+[* ] (?:\x1f|\?\?)`)
-
-// parseHistory splits the output of __rc_history into entries, oldest first.
-func parseHistory(text string) []string {
-	var entries []string
-	for _, line := range strings.Split(text, "\n") {
-		if m := historyEntry.FindString(line); m != "" {
-			entries = append(entries, line[len(m):])
-		} else if len(entries) > 0 {
-			entries[len(entries)-1] += "\n" + line
-		}
-	}
-	return entries
 }

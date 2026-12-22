@@ -5,18 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 )
-
-// Zsh reads requests as lines of a file it sources: see server.zsh.
 
 //go:embed server.zsh
 var zshScript string
 
-// zshDriver is zsh serving a session.
+// zshDriver is zsh serving a session: it reads requests as lines of a file
+// it sources (see server.zsh).
 type zshDriver struct{ lineDriver }
 
 // launch is zsh, to serve: fds 0 and 1 are the terminal, 2 commands' stderr,
@@ -52,26 +49,21 @@ func (z *zshDriver) complete(req int, before string) error {
 }
 
 // control handles zsh's answers to history and completion requests.
-func (z *zshDriver) control(kind string, in *responses) error {
+func (z *zshDriver) control(kind string, in *responses) {
 	switch kind {
 	case "history":
-		entries, err := in.fields()
-		if err != nil {
-			return err
+		entries := in.fields()
+		if in.err == nil {
+			slices.Reverse(entries)
+			z.s.emit(Event{Kind: History, Entries: entries})
 		}
-		slices.Reverse(entries)
-		z.s.emit(Event{Kind: History, Entries: entries})
 	case "completions":
-		idStr, _ := in.field()
-		id, _ := strconv.Atoi(idStr)
-		fields, err := in.fields()
-		if err != nil {
-			return err
+		req, fields := in.number(), in.fields()
+		if in.err == nil {
+			w := z.takeWord(req)
+			z.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: zshCompletions(w, fields)})
 		}
-		w := z.takeWord(id)
-		z.s.emit(Event{Kind: Completions, Req: id, Word: w.raw, Items: zshCompletions(w, fields)})
 	}
-	return nil
 }
 
 // zshCompletions makes Completions of w of zsh's matches, three fields each:
@@ -80,7 +72,7 @@ func (z *zshDriver) control(kind string, in *responses) error {
 func zshCompletions(w word, fields []string) []Completion {
 	seen := map[string]bool{}
 	var items []Completion
-	for ; len(fields) >= 3 && len(items) < 1000; fields = fields[3:] {
+	for ; len(fields) >= 3 && len(items) < maxItems; fields = fields[3:] {
 		item, detail, flags := fields[0], fields[1], fields[2]
 		if item == "" || seen[item] {
 			continue
@@ -89,10 +81,7 @@ func zshCompletions(w word, fields []string) []Completion {
 		c := Completion{Label: item, Insert: item, Detail: detail}
 		c.NoSpace = strings.Contains(flags, "s") || strings.HasSuffix(item, "/")
 		if strings.Contains(flags, "f") {
-			c.Label = path.Base(item)
-			if strings.HasSuffix(item, "/") {
-				c.Label += "/"
-			}
+			c.Label = baseName(item)
 		}
 		// A variable, or a path that starts with one, is as typed.
 		if !strings.HasPrefix(item, "$") {

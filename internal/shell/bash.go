@@ -5,21 +5,21 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 )
-
-// Bash reads requests on stdin, as lines typed at a prompt without line
-// editing: see server.bash.
 
 //go:embed server.bash
 var bashScript string
 
-// bashDriver is bash serving a session.
+// bashDriver is bash serving a session: it reads requests on stdin, as lines
+// typed at a prompt without line editing (see server.bash).
 type bashDriver struct{ lineDriver }
 
-// launch is bash, to serve: it reads requests on stdin, and gets fds 3 and 4
-// for responses and commands' stderr. server.bash is its rcfile, which
-// sources the user's startup files itself (as for a login shell) so it
+// launch is bash, to serve: fd 0 is for requests, 3 for responses, and 4 is
+// commands' stderr. server.bash is its rcfile, which sources the user's startup files itself (as for a login shell) so it
 // controls their stdin and the prompts. (Not a pipe: bash 3.2, macOS's, can't
 // source one, not even to say it's too old.)
 func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
@@ -38,30 +38,6 @@ func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
 // functions can't read requests, then.
 func (sh *bashDriver) send(fields ...string) error {
 	return sh.sendLine(call(fields) + " </dev/null >/dev/null 2>&1")
-}
-
-// control handles bash's answers to history and completion requests.
-func (sh *bashDriver) control(kind string, in *responses) error {
-	s := sh.s
-	switch kind {
-	case "history":
-		text, err := in.field()
-		if err != nil {
-			return err
-		}
-		s.emit(Event{Kind: History, Entries: parseHistory(text)})
-	case "completions":
-		idStr, _ := in.field()
-		opts, _ := in.field()
-		id, _ := strconv.Atoi(idStr)
-		items, err := in.fields()
-		if err != nil {
-			return err
-		}
-		w := sh.takeWord(id)
-		s.emit(Event{Kind: Completions, Req: id, Word: w.raw, Items: completions(w, items, opts)})
-	}
-	return nil
 }
 
 // run asks bash to run a command. s.mu is held.
@@ -97,4 +73,65 @@ func (sh *bashDriver) complete(req int, before string) error {
 		fields = append(fields, w.raw)
 	}
 	return sh.askCompletions(req, cur, append(fields, cur.raw)...)
+}
+
+// control handles bash's answers to history and completion requests.
+func (sh *bashDriver) control(kind string, in *responses) {
+	switch kind {
+	case "history":
+		text := in.field()
+		if in.err == nil {
+			sh.s.emit(Event{Kind: History, Entries: parseHistory(text)})
+		}
+	case "completions":
+		req, opts, items := in.number(), in.field(), in.fields()
+		if in.err == nil {
+			w := sh.takeWord(req)
+			sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: bashCompletions(w, items, opts)})
+		}
+	}
+}
+
+// bashCompletions turns bash's candidates into ones to show and insert: sorted,
+// without duplicates, quoted to match how the word was typed when they're
+// file names (as readline does with -o filenames), and directories marked
+// with a "/" and no space after them.
+func bashCompletions(w word, items []string, opts string) []Completion {
+	filenames := strings.Contains(opts, "filenames")
+	nospace := strings.Contains(opts, "nospace")
+	slices.Sort(items)
+	items = slices.Compact(items)
+	items = items[:min(len(items), maxItems)]
+	out := make([]Completion, 0, len(items))
+	for _, item := range items {
+		if item == "" {
+			continue
+		}
+		c := Completion{Label: item, Insert: item, NoSpace: nospace || strings.HasSuffix(item, "/")}
+		if filenames {
+			c.Label = baseName(item)
+			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
+		} else if w.quote != 0 {
+			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// An entry's first line in `history` output: its number, "*" if modified,
+// and the time, which __rc_history sets to "\x1f" ("??" if it has none).
+var historyEntry = regexp.MustCompile(`^ *[0-9]+[* ] (?:\x1f|\?\?)`)
+
+// parseHistory splits the output of __rc_history into entries, oldest first.
+func parseHistory(text string) []string {
+	var entries []string
+	for _, line := range strings.Split(text, "\n") {
+		if m := historyEntry.FindString(line); m != "" {
+			entries = append(entries, line[len(m):])
+		} else if len(entries) > 0 {
+			entries[len(entries)-1] += "\n" + line
+		}
+	}
+	return entries
 }

@@ -3,7 +3,6 @@ package shell
 import (
 	"bytes"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -17,18 +16,13 @@ import (
 // own, and shows what's typed as input, not as the program's output. So the
 // pty is in EXTPROC mode, made for this (telnet's linemode used it): the
 // kernel still hands programs whole lines, and their modes read as they set
-// them, but it doesn't echo, and leaves signals to us (TIOCSIG).
+// them, but it doesn't echo, and leaves signals to us (interruptForeground).
 //
 // Packet mode (TIOCPKT) would also tell us when a program changes modes,
 // rather than our polling, but its notices overtake output not yet read, so
 // they can't be placed between commands: one comes before the command's
 // start marker, and fish's line editor takes the terminal back before the
 // end marker.
-
-// takeLineDiscipline puts the pty, by its master, in EXTPROC mode.
-func takeLineDiscipline(ptmx *os.File) error {
-	return termios.External(int(ptmx.Fd()))
-}
 
 // echoOf is how the terminal, with modes tio, would show data typed to it:
 // nothing with echo off (a password, or a program that shows keys itself);
@@ -83,17 +77,14 @@ func mapInput(data string, tio *unix.Termios) string {
 // the terminal would send, or with signals off (a program reading keys), the
 // key itself. Like Input, only once the command has started.
 func (s *Session) interrupt(id int) error {
-	s.mu.Lock()
-	running, started := s.running, s.started
-	s.mu.Unlock()
-	if id == 0 || id != running {
-		return ErrNotRunning
-	}
-	if started != id {
-		return ErrNotStarted
+	if err := s.checkStarted(id); err != nil {
+		return err
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
+	s.mu.Lock()
+	s.editor.queue = nil // as a terminal drops what's typed ahead
+	s.mu.Unlock()
 	tio, err := termios.Get(s.ptyFd)
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
 		return s.driver.interrupt()
@@ -102,10 +93,30 @@ func (s *Session) interrupt(id int) error {
 	return err
 }
 
+// lineEditor is input on its way to a line editor: readline, in the running
+// command's program.
+type lineEditor struct {
+	id int // the command whose program reads lines in one, by poll; or 0
+	// Input waiting for it, and the command that's for.
+	queue    []queuedInput
+	queueFor int
+	// A line was sent, whose echo is to be dropped, until then.
+	echoing   bool
+	echoUntil time.Time
+	outputAt  time.Time // when the terminal last had output
+}
+
+// queuedInput is input waiting its turn: a line, or other keys, sent as they
+// are.
+type queuedInput struct {
+	text string
+	line bool
+}
+
 // toLineEditor turns input for command id into lines for readline, if its
 // program reads lines in it (see Mode.LineEditor): each line pasted into
 // readline's line, as typed text, and accepted. A line is shown as stdin
-// when it's sent, and readline's own echo of it is dropped (dropEchoes).
+// when it's sent, and readline's own echo of it is dropped (dropEcho).
 //
 // A program reads one line at a time and answers it before the next, so
 // one line goes now and the rest wait, each until the one before has been
@@ -115,40 +126,35 @@ func (s *Session) interrupt(id int) error {
 func (s *Session) toLineEditor(id int, data string) (now string, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ed := &s.editor
 	end := strings.LastIndexByte(data, '\n')
-	if s.lineEditor != id || end < 0 {
+	if ed.id != id || end < 0 {
 		return "", false
 	}
-	if s.queuedFor != id { // left from a command that's gone
-		s.queued, s.queuedFor, s.echoes = nil, id, 0
+	if ed.queueFor != id { // left from a command that's gone
+		ed.queue, ed.queueFor, ed.echoing = nil, id, false
 	}
 	for _, line := range strings.Split(data[:end], "\n") {
-		s.queued = append(s.queued, queuedInput{text: line, line: true})
+		ed.queue = append(ed.queue, queuedInput{text: line, line: true})
 	}
 	if rest := data[end+1:]; rest != "" {
-		s.queued = append(s.queued, queuedInput{text: rest})
+		ed.queue = append(ed.queue, queuedInput{text: rest})
 	}
-	if s.echoes == 0 {
+	if !ed.echoing {
 		now = s.nextQueued(id)
 	}
 	return now, true
 }
 
-// queuedInput is input for a line editor, waiting its turn: a line, or
-// other keys, sent as they are.
-type queuedInput struct {
-	text string
-	line bool
-}
-
-// nextQueued takes the next of s.queued, and returns what to type for it.
-// Called with s.mu held, and the pty written to before it's released.
+// nextQueued takes the next input queued, and returns what to type for it.
+// Called with s.mu held, and the pty written to before ptyMu is released.
 func (s *Session) nextQueued(id int) string {
-	if len(s.queued) == 0 {
+	ed := &s.editor
+	if len(ed.queue) == 0 {
 		return ""
 	}
-	q := s.queued[0]
-	s.queued = s.queued[1:]
+	q := ed.queue[0]
+	ed.queue = ed.queue[1:]
 	if !q.line {
 		return q.text
 	}
@@ -156,23 +162,36 @@ func (s *Session) nextQueued(id int) string {
 		remember(pgid, q.text)
 	}
 	go s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
-	s.echoes = 1
-	s.echoesUntil = time.Now().Add(time.Second)
+	ed.echoing, ed.echoUntil = true, time.Now().Add(time.Second)
 	return readline.Line(q.text)
+}
+
+// setLineEditor says whether command id's program reads lines in a line
+// editor now, and if so, sends it the next one waiting. (While it works on
+// one, it doesn't.)
+func (s *Session) setLineEditor(id int, on bool) {
+	s.mu.Lock()
+	s.editor.id = 0
+	if on {
+		s.editor.id = id
+	}
+	waiting := on && s.editor.queueFor == id && len(s.editor.queue) > 0
+	s.mu.Unlock()
+	if waiting {
+		s.sendQueued(id)
+	}
 }
 
 // sendQueued sends the next line waiting for command id's line editor, once
 // it's had its answer to the last: the echo of it is gone, readline has the
-// terminal again, and output has been quiet a moment. Poll calls it.
+// terminal again, and output has been quiet a moment.
 func (s *Session) sendQueued(id int) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
 	s.mu.Lock()
 	var now string
-	if s.lineEditor == id && s.echoes == 0 && time.Since(s.outputAt) >= 50*time.Millisecond {
+	if ed := &s.editor; !ed.echoing && time.Since(ed.outputAt) >= 50*time.Millisecond {
 		now = s.nextQueued(id)
-	} else if s.lineEditor != id {
-		s.queued = nil // it doesn't read lines anymore
 	}
 	s.mu.Unlock()
 	if now != "" {
@@ -180,25 +199,26 @@ func (s *Session) sendQueued(id int) {
 	}
 }
 
-// dropEchoes drops readline's echo of the line last sent to it, up to the
+// dropEcho drops readline's echo of the line last sent to it, up to the
 // newline it ends it with when it accepts the line, from command id's
 // terminal output; and returns the rest. It gives up after a second, in
 // case an echo never comes.
-func (s *Session) dropEchoes(id int, data []byte) []byte {
+func (s *Session) dropEcho(id int, data []byte) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.outputAt = time.Now()
-	if s.echoes == 0 || id != s.running {
+	ed := &s.editor
+	ed.outputAt = time.Now()
+	if !ed.echoing || id != s.running {
 		return data
 	}
-	if time.Now().After(s.echoesUntil) {
-		s.echoes = 0
+	if time.Now().After(ed.echoUntil) {
+		ed.echoing = false
 		return data
 	}
 	i := bytes.IndexByte(data, '\n')
 	if i < 0 {
 		return nil
 	}
-	s.echoes = 0
+	ed.echoing = false
 	return data[i+1:]
 }

@@ -182,7 +182,7 @@ func TestStreamWriteBlocksWhenFull(t *testing.T) {
 
 func TestSearchReadsOnToTheMatch(t *testing.T) {
 	r, w, _ := os.Pipe()
-	// Coloured, as git's is: the match must ignore the escapes.
+	// Colored, as git's is: the match must ignore the escapes.
 	go func() {
 		w.WriteString(lines(500) + "\x1b[33mcommit\x1b[m Needle here\n" + lines(5000))
 		w.Close()

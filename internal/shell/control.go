@@ -2,73 +2,66 @@ package shell
 
 import (
 	"bufio"
-	"io"
 	"os"
 	"slices"
-	"strconv"
 
 	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
 
-func (s *Session) readControl(r io.Reader) {
+// readControl handles the shell's responses, until it closes its end.
+func (s *Session) readControl() {
 	defer s.readers.Done()
-	in := &responses{bufio.NewReader(r)}
+	in := &responses{r: bufio.NewReader(s.respR)}
 	for {
-		kind, err := in.field()
-		if err != nil {
+		kind := in.field()
+		if in.err != nil {
 			return
 		}
 		switch kind {
 		case "ready":
-			dir, _ := in.field()
+			dir := in.field()
 			s.driver.ready()
 			s.mu.Lock()
 			s.ready, s.early = true, nil
 			s.mu.Unlock()
 			s.emit(Event{Kind: Ready, Dir: dir})
 		case "done":
-			idStr, _ := in.field()
-			codeStr, _ := in.field()
-			dir, err := in.field()
-			if err != nil {
+			id, code, dir := in.number(), in.number(), in.field()
+			if in.err != nil {
 				return
 			}
-			id, _ := strconv.Atoi(idStr)
-			code, _ := strconv.Atoi(codeStr)
 			// The shell doesn't read the terminal, so it's ours to reset
 			// between commands.
 			s.resetModes()
 			s.signal(id, &pending{code: code, dir: dir})
 		case "dir":
-			dir, err := in.field()
-			if err != nil {
-				return
+			dir := in.field()
+			if in.err == nil {
+				s.emit(Event{Kind: Dir, Dir: dir})
 			}
-			s.emit(Event{Kind: Dir, Dir: dir})
-		case "vars":
-			// Options.Vars's values, after ready, done and dir; reported
-			// when they change.
-			values := make([]string, len(s.vars))
-			for i := range values {
-				if values[i], err = in.field(); err != nil {
-					return
-				}
-			}
-			if s.values == nil || !slices.Equal(values, s.values) {
-				s.values = values
-				vars := make(map[string]string, len(values))
-				for i, v := range values {
-					vars[s.vars[i]] = v
-				}
-				s.emit(Event{Kind: Vars, Vars: vars})
+		case "vars": // after each of these
+			values := in.take(len(s.vars))
+			if in.err == nil {
+				s.reportVars(values)
 			}
 		default:
-			if err := s.driver.control(kind, in); err != nil {
-				return
-			}
+			s.driver.control(kind, in)
 		}
 	}
+}
+
+// reportVars sends the values of Options.Vars, if they changed.
+func (s *Session) reportVars(values []string) {
+	if s.values != nil && slices.Equal(values, s.values) {
+		return
+	}
+	s.values = values
+	vars := make(map[string]string, len(values))
+	for i, v := range values {
+		vars[s.vars[i]] = v
+	}
+	s.emit(Event{Kind: Vars, Vars: vars})
 }
 
 // typeKey types key at the terminal, for the shell itself: fish's line
@@ -127,12 +120,10 @@ func (s *Session) signal(id int, result *pending) {
 	if s.running == id {
 		s.running = 0
 	}
-	s.mu.Unlock()
-	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
-	s.mu.Lock()
 	later := s.historyLater
 	s.historyLater = false
 	s.mu.Unlock()
+	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir})
 	if later {
 		s.History()
 	}

@@ -1,8 +1,8 @@
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. Bash, zsh, fish, osh or ysh runs headless
-behind a WebSocket, and each command becomes a cell: its input, its output
-(stdout and stderr apart), its exit status and duration. Output can be
+A shell with a GUI, not a terminal emulator. Bash, zsh, fish, osh or ysh runs
+headless behind a WebSocket, and each command becomes a cell: its input, its
+output (stdout and stderr apart), its exit status and duration. Output can be
 folded, searched, selected and copied like any other text, links in it open,
 and paged output (`git log`, `man`) reads on as you scroll. Keys follow the
 platform first and terminal habits only where they don't clash; see
@@ -59,14 +59,13 @@ run anywhere a command can. (See
 console -ssh user@host
 ```
 
-This runs the shell on the host, in a server over ssh, and opens the
-window here; `console web -ssh user@host` serves it here instead. Closing
-the window ends it all. The console copies itself to the host the first
-time, into
-`~/.cache/raggedy-console/` (or `$XDG_CACHE_HOME`'s, if ssh's commands get
-it there), if the host runs the same OS and architecture, so
-the two are always the same version; otherwise it runs the `console` on the
-host's `PATH`, or `-ssh_console` names one. The host needs only sshd.
+This runs the shell on the host, in a server over ssh, and opens the window
+here; `console web -ssh user@host` serves it here instead. Closing the window
+ends it all. The console copies itself to the host the first time, into
+`~/.cache/raggedy-console/` (or `$XDG_CACHE_HOME`'s, if ssh's commands get it
+there), if the host runs the same OS and architecture, so the two are always
+the same version; otherwise it runs the `console` on the host's `PATH`, or
+`-ssh_console` names one. The host needs only sshd.
 
 The window can't ask for ssh's password, so use a key (with `ssh-agent`, or
 one without a passphrase), and connect once from a terminal first to accept
@@ -76,15 +75,14 @@ can't, it says why, and tries again.
 ### On Windows
 
 On Windows the console's shells run in WSL, and `console.exe`, the console
-built for Windows, opens its window onto them: it runs no shells itself, and opens no
-console window. Its window is its own, a WebView2 (Edge's engine, part of
-Windows 11 and most of Windows 10), with no browser around it, so keys
-such as Ctrl+W, Ctrl+N and F5 are all the console's, and the page in it
-is the client built into `console.exe`: it matches the window, whatever
-the version of the console in WSL. Without WebView2, it opens an Edge or
-Chrome app window as other platforms do. `console.exe web` serves it, for
-any browser. Build it, and the
-Linux console beside it, into a folder on the Windows side:
+built for Windows, opens its window onto them: it runs no shells itself, and
+opens no console window. Its window is its own, a WebView2 (Edge's engine,
+part of Windows 11 and most of Windows 10), with no browser around it, so keys
+such as Ctrl+W, Ctrl+N and F5 are all the console's, and the page in it is the
+client built into `console.exe`: it matches the window, whatever the version
+of the console in WSL. Without WebView2, it opens an Edge or Chrome app window
+as other platforms do. `console.exe web` serves it, for any browser. Build it,
+and the Linux console beside it, into a folder on the Windows side:
 
 ```bash
 GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console

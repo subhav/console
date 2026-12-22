@@ -173,6 +173,20 @@ func TestLinesToReadline(t *testing.T) {
 	}
 }
 
+// Lines pasted together wait for a program that takes a while over one.
+func TestLinesWaitForSlowProgram(t *testing.T) {
+	const python = "/usr/bin/python3"
+	if exec.Command(python, "-c", "import readline").Run() != nil {
+		t.Skip("no " + python + " with readline")
+	}
+	h := start(t)
+	h.s.Run(1, python+` -c 'import readline, time
+for _ in range(3): print("got", input()); time.sleep(0.4)'`)
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	h.s.Input(1, "a\nb\nc\n")
+	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.text(1), "got c") })
+}
+
 // Python 3.13's REPL loads readline but edits lines itself: it reads keys.
 func TestPyreplIsntReadline(t *testing.T) {
 	const python = "/usr/bin/python3"

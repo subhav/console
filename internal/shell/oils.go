@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -92,6 +91,7 @@ func (o *oilsDriver) launch(l launch) (*exec.Cmd, error) {
 	cmd.ExtraFiles = []*os.File{l.tty}
 	cmd.Env = l.env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
+	go o.serve()
 	return cmd, nil
 }
 
@@ -107,8 +107,6 @@ func (c channel) dup() (channel, error) {
 	return d, errors.Join(errs...)
 }
 
-func (o *oilsDriver) started() { go o.serve() }
-
 // jobControl: headless, there's none.
 func (*oilsDriver) jobControl() bool { return false }
 
@@ -121,14 +119,15 @@ func (o *oilsDriver) serve() {
 	if err := o.start(); err != nil {
 		return
 	}
-	in := &responses{bufio.NewReader(o.with.requests)}
+	in := &responses{r: bufio.NewReader(o.with.requests)}
 	for {
-		request, err := in.fields()
-		if err != nil {
+		request := in.fields()
+		if in.err != nil {
 			// With the last command's status, as at a prompt.
 			o.eval("exit $__rc_status", o.with.tty, o.with.tty, o.with.stderr)
 			return
 		}
+		var err error
 		switch request[0] {
 		case "run":
 			err = o.command(request[1], request[2])
@@ -177,7 +176,7 @@ func (o *oilsDriver) start() error {
 	}
 	if b, err := os.ReadFile(o.histfile()); err == nil {
 		o.history = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-		o.history = o.history[max(0, len(o.history)-1000):]
+		o.history = o.history[max(0, len(o.history)-maxItems):]
 	}
 	return o.respond("ready", o.state.pwd)
 }
@@ -209,7 +208,7 @@ func (o *oilsDriver) respond(fields ...string) error {
 // command runs command id.
 func (o *oilsDriver) command(id, command string) error {
 	mark := func(what string) {
-		m := fmt.Sprintf("\x1b]6973;%s;%s;%s\a", what, o.with.nonce, id)
+		m := marker(what, o.with.nonce, id)
 		io.WriteString(o.with.tty, m)
 		io.WriteString(o.with.stderr, m)
 	}
@@ -297,16 +296,13 @@ func oilsCompletions(w word, before, out string) []Completion {
 		_, whole, _ := splitWords(c.Insert)
 		c.Label = whole.value
 		if strings.Contains(w.raw, "/") {
-			c.Label = path.Base(whole.value)
-			if strings.HasSuffix(whole.value, "/") {
-				c.Label += "/"
-			}
+			c.Label = baseName(whole.value)
 		}
 		items = append(items, c)
 	}
 	slices.SortFunc(items, func(a, b Completion) int { return strings.Compare(a.Label, b.Label) })
 	items = slices.Compact(items)
-	return items[:min(len(items), 1000)]
+	return items[:min(len(items), maxItems)]
 }
 
 // Evaluating code.

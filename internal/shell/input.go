@@ -12,27 +12,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var (
-	ErrNotStarted = errors.New("the command hasn't started")
-	ErrNotRunning = errors.New("the command isn't running")
-)
-
 // Input writes to command id's terminal as if typed. "\x04" at the start of
 // a line is EOF. Commands share the session's terminal, so only the running
-// command has one.
-//
-// It fails until the shell has started the command: input that reaches the
-// terminal while the shell is still reading the request could interrupt
-// that read (^C) or end up as stdin of the wrong command.
+// command has one, once the shell has started it (see checkStarted).
 func (s *Session) Input(id int, data string) error {
-	s.mu.Lock()
-	running, started := s.running, s.started
-	s.mu.Unlock()
-	if id == 0 || id != running {
-		return ErrNotRunning
-	}
-	if started != id {
-		return ErrNotStarted
+	if err := s.checkStarted(id); err != nil {
+		return err
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
@@ -77,10 +62,10 @@ func (s *Session) Interrupt(id int) error {
 // Stop ends command id, if it's running, escalating until it has finished: the
 // foreground process group gets SIGINT, then SIGTERM after a second, then
 // SIGKILL after another. Each new group the command starts (as in "a; b") is
-// stopped the same way, and SIGINT, unlike the others, also makes bash abandon
-// the rest of a list or loop. While bash itself is in the foreground (a
-// builtin or function), it gets ^C, since signalling bash's own group would
-// end the session.
+// stopped the same way, and SIGINT, unlike the others, also makes the shell
+// abandon the rest of a list or loop. While the shell itself is in the
+// foreground (a builtin or function), it gets ^C, since signaling its own
+// group would end the session.
 //
 // Unlike Interrupt, the signals don't go through the terminal, so they work
 // on programs that read keys themselves.
@@ -98,42 +83,28 @@ func (s *Session) Stop(id int) {
 
 func (s *Session) halt(id int) {
 	const step = time.Second
-	ladder := []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
 	var target int     // group being stopped
-	var rung int       // next signal in the ladder for target
-	var next time.Time // when to send it
+	var rung int       // of the ladder, for target
+	var next time.Time // when to go up one
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
 	for {
 		s.mu.Lock()
-		running, started := s.running, s.started
-		if running != id {
+		running := s.running == id
+		if !running {
 			s.halting = 0
 		}
 		s.mu.Unlock()
-		if running != id {
+		if !running {
 			return
 		}
-		if started == id {
-			if pgid, ok := s.foreground(); ok && time.Now().After(next) {
+		if s.checkStarted(id) == nil && time.Now().After(next) {
+			if pgid, ok := s.foreground(); ok {
 				if pgid != target {
 					target, rung = pgid, 0
 				}
-				if pgid == 0 && (rung == 0 || s.driver.jobControl()) {
-					s.interrupt(id)
-					rung = 1
-				} else if pgid == 0 && rung < len(ladder) {
-					// The command shares the shell's group.
-					for _, pid := range sessionPIDs(s.shell.Process.Pid) {
-						if pid != s.shell.Process.Pid {
-							syscall.Kill(pid, ladder[rung])
-						}
-					}
-					rung++
-				} else if rung < len(ladder) {
-					syscall.Kill(-pgid, ladder[rung])
-					rung++
-				}
+				s.haltGroup(id, pgid, rung)
+				rung++
 				next = time.Now().Add(step)
 			}
 		}
@@ -142,6 +113,28 @@ func (s *Session) halt(id int) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// haltLadder are the signals that end a command, one after another.
+var haltLadder = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
+
+// haltGroup sends process group pgid of command id, 0 if it's the shell's, the
+// signal at rung of haltLadder, if there is one.
+func (s *Session) haltGroup(id, pgid, rung int) {
+	switch {
+	case pgid == 0 && (rung == 0 || s.driver.jobControl()):
+		s.interrupt(id)
+	case rung >= len(haltLadder):
+	case pgid == 0:
+		// The command shares the shell's group.
+		for _, pid := range sessionPIDs(s.shell.Process.Pid) {
+			if pid != s.shell.Process.Pid {
+				syscall.Kill(pid, haltLadder[rung])
+			}
+		}
+	default:
+		syscall.Kill(-pgid, haltLadder[rung])
 	}
 }
 
