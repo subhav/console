@@ -68,8 +68,8 @@ func platformMenu(*application.App) {}
 // which Windows' own, for a program such as this, don't look like.
 func platformPopup(*application.App, application.Window, popup) {}
 
-// platformButtons is "": Windows has the title bar's buttons one way.
-func platformButtons() string { return "" }
+// platformFrame has nothing more: Windows has the title bar's buttons one way.
+func platformFrame(application.Window) map[string]any { return nil }
 
 // mica reports whether Windows has it for the asking (Windows 11, from
 // 22H2). Before that, Wails would blur what's behind the window instead.

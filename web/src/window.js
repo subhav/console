@@ -58,6 +58,7 @@ import {menuText} from "./platform.js";
  * @typedef {object} FrameState
  * @property {boolean} [maximized]
  * @property {boolean} [fullscreen]
+ * @property {boolean} [active] whether it's the one in use, if the page can't tell by its focus
  * @property {string} [buttons] the title bar's, as the user has them (see
  *     Platform's)
  */

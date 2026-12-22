@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -186,17 +187,11 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	}
 	window := n.app.Window.NewWithOptions(opts)
 	platformShow(window)
-	// For the title bar, which the page draws.
-	tellFrame := func(*application.WindowEvent) {
-		tell(window, "frame", map[string]any{
-			"maximized": window.IsMaximised(), "fullscreen": window.IsFullscreen(), "buttons": platformButtons(),
-		})
-	}
 	for _, event := range []events.WindowEventType{
 		events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
 		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
 	} {
-		window.OnWindowEvent(event, tellFrame)
+		window.OnWindowEvent(event, func(*application.WindowEvent) { tellFrame(window) })
 	}
 	// A hook, which runs before the window goes, not a listener, which may
 	// run after: listeners run concurrently with Wails' own, which
@@ -251,6 +246,19 @@ func (w raised) Raise(session string) {
 // ours reports whether a URL, or an origin, is of a window's page.
 func ours(url string) bool {
 	return slices.ContainsFunc(nativeOrigins, func(o string) bool { return strings.HasPrefix(url+"/", o+"/") })
+}
+
+// framing has each tellFrame say what is, not what was as another did.
+var framing sync.Mutex
+
+// tellFrame tells a window's page the state of the window, for the title bar,
+// which the page draws: FrameState, in web/src/window.js.
+func tellFrame(window application.Window) {
+	framing.Lock()
+	defer framing.Unlock()
+	state := map[string]any{"maximized": window.IsMaximised(), "fullscreen": window.IsFullscreen()}
+	maps.Copy(state, platformFrame(window))
+	tell(window, "frame", state)
 }
 
 // tell sends a window's page an event (web/src/window.js).

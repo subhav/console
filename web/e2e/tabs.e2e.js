@@ -752,6 +752,24 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual(w.errors, []);
     });
 
+    await t.test("a window the app says is in use looks so, though its page is without the keyboard", async () => {
+        const w = await openWindow(url, "gnome", true);
+        const {page} = w;
+        const unfocused = () => page.evaluate(() => document.documentElement.classList.contains("unfocused"));
+        const frame = (/** @type {object} */ detail) => page.evaluate((detail) => dispatchEvent(new CustomEvent("frame", {detail})), detail);
+        await page.evaluate(() => {
+            document.hasFocus = () => false;
+            dispatchEvent(new Event("blur"));
+        });
+        assert.equal(await unfocused(), true);
+        await frame({active: true});
+        await page.evaluate(() => dispatchEvent(new Event("blur")));
+        assert.equal(await unfocused(), false);
+        await frame({active: false});
+        assert.equal(await unfocused(), true);
+        assert.deepEqual(w.errors, []);
+    });
+
     await t.test("in WebKit, the menus are the system's", async () => {
         const w = await openWindow(url, "gnome", true);
         const {page} = w;

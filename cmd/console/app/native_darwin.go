@@ -28,8 +28,8 @@ func platformWindow(opts *application.WebviewWindowOptions) {
 
 func platformShow(application.Window) {}
 
-// platformButtons is "": the system draws them.
-func platformButtons() string { return "" }
+// platformFrame has nothing more: the system draws the title bar's buttons.
+func platformFrame(application.Window) map[string]any { return nil }
 
 // menuBar is what the menu bar has of the console's, made of the page's
 // actions (web/src/actions.js) by npm run keymap.

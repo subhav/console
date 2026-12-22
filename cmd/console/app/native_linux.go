@@ -19,6 +19,7 @@ var gtk struct {
 	boxNew            func(orientation, spacing int32) uintptr
 	setVisible        func(widget uintptr, visible bool)
 	setOverflow       func(widget uintptr, overflow int32)
+	getStateFlags     func(widget uintptr) uint32
 	setTitlebar       func(window, titlebar uintptr)
 	settingsDefault   func() uintptr
 	objectGetProperty func(object uintptr, name string, value *gvalue)
@@ -26,6 +27,11 @@ var gtk struct {
 	valueGetString    func(value *gvalue) string
 	valueUnset        func(value *gvalue)
 	adwInit           func() // nil without libadwaita
+
+	displayGetDefault     func() uintptr
+	cssProviderNew        func() uintptr
+	cssProviderLoad       func(provider uintptr, css string, length int)
+	addProviderForDisplay func(display, provider uintptr, priority uint32)
 
 	// For menus.
 	windowGetChild       func(window uintptr) uintptr
@@ -66,6 +72,8 @@ const (
 	gtypeString       = 16 << 2 // G_TYPE_STRING
 	gtkAlignStart     = 1
 	gtkOverflowHidden = 1
+	gtkBackdrop       = 1 << 6
+	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme
 )
 
 // noWebView is why there's no WebKitGTK to show a page in, if there's none.
@@ -80,15 +88,21 @@ var noWebView = sync.OnceValue(func() error {
 	}
 	// A library's symbols include those of the ones it needs: GObject's.
 	for name, f := range map[string]any{
-		"gtk_box_new":              &gtk.boxNew,
-		"gtk_widget_set_visible":   &gtk.setVisible,
-		"gtk_widget_set_overflow":  &gtk.setOverflow,
-		"gtk_window_set_titlebar":  &gtk.setTitlebar,
-		"gtk_settings_get_default": &gtk.settingsDefault,
-		"g_object_get_property":    &gtk.objectGetProperty,
-		"g_value_init":             &gtk.valueInit,
-		"g_value_get_string":       &gtk.valueGetString,
-		"g_value_unset":            &gtk.valueUnset,
+		"gtk_box_new":                &gtk.boxNew,
+		"gtk_widget_set_visible":     &gtk.setVisible,
+		"gtk_widget_set_overflow":    &gtk.setOverflow,
+		"gtk_widget_get_state_flags": &gtk.getStateFlags,
+		"gtk_window_set_titlebar":    &gtk.setTitlebar,
+		"gtk_settings_get_default":   &gtk.settingsDefault,
+		"g_object_get_property":      &gtk.objectGetProperty,
+		"g_value_init":               &gtk.valueInit,
+		"g_value_get_string":         &gtk.valueGetString,
+		"g_value_unset":              &gtk.valueUnset,
+
+		"gdk_display_get_default":                    &gtk.displayGetDefault,
+		"gtk_css_provider_new":                       &gtk.cssProviderNew,
+		"gtk_css_provider_load_from_data":            &gtk.cssProviderLoad,
+		"gtk_style_context_add_provider_for_display": &gtk.addProviderForDisplay,
 
 		"gtk_window_get_child":            &gtk.windowGetChild,
 		"g_menu_new":                      &gtk.menuNew,
@@ -153,27 +167,45 @@ func show(window application.Window) {
 		if w == 0 {
 			return // gone already
 		}
-		if gtk.adwInit != nil && !gtk3() {
-			gtk.adwInit()
-		}
+		styleWindows()
 		titlebar := gtk.boxNew(0, 0)
 		gtk.setVisible(titlebar, false)
 		gtk.setTitlebar(w, titlebar)
 		gtk.setOverflow(w, gtkOverflowHidden) // the page's corners, too
+		gtk.signalConnect(w, "state-flags-changed", stateChanged, uintptr(window.ID()), 0, 0)
 	})
 	window.Show()
 }
 
+// styleWindows has libadwaita style GTK's part of the windows, if the desktop's
+// apps have it. Otherwise that's GTK's own, but for the lower corners, which
+// are round as GNOME's own apps had them by then.
+var styleWindows = sync.OnceFunc(func() {
+	if !gtk3() {
+		if gtk.adwInit != nil {
+			gtk.adwInit()
+		}
+		return
+	}
+	css := gtk.cssProviderNew()
+	gtk.cssProviderLoad(css, "window.csd:not(.maximized):not(.fullscreen):not(.tiled) { border-radius: 8px; }", -1)
+	gtk.addProviderForDisplay(gtk.displayGetDefault(), css, gtkPriorityApp)
+	gtk.objectUnref(css)
+})
+
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}
 
-// platformButtons is which of the title bar's buttons the user has, and where, as
-// GTK says it: "icon:minimize,maximize,close", those before the colon at the
-// left.
-func platformButtons() (layout string) {
+// platformFrame is which of the title bar's buttons the user has, and where,
+// as GTK says it: "icon:minimize,maximize,close", those before the colon at
+// the left; and whether the window is the one in use, to GTK: which is how
+// other apps' windows look.
+func platformFrame(window application.Window) map[string]any {
+	var layout string
+	var active bool
 	application.InvokeSync(func() {
-		settings := gtk.settingsDefault()
-		if settings == 0 {
+		settings, w := gtk.settingsDefault(), uintptr(window.NativeWindow())
+		if settings == 0 || w == 0 {
 			return
 		}
 		var v gvalue
@@ -181,8 +213,9 @@ func platformButtons() (layout string) {
 		gtk.objectGetProperty(settings, "gtk-decoration-layout", &v)
 		layout = gtk.valueGetString(&v)
 		gtk.valueUnset(&v)
+		active = gtk.getStateFlags(w)&gtkBackdrop == 0
 	})
-	return layout
+	return map[string]any{"buttons": layout, "active": active}
 }
 
 // platformPopup shows a GtkPopoverMenu, as GNOME's apps do. It's GTK's own
@@ -276,6 +309,14 @@ func gtkKey(key string) string {
 // What GTK calls, on its thread. There can only be so many of these, ever,
 // so they're not made for each menu.
 var (
+	stateChanged = purego.NewCallback(func(widget, before, window uintptr) uintptr {
+		if (uint32(before)^gtk.getStateFlags(widget))&gtkBackdrop != 0 {
+			if w, ok := application.Get().Window.GetByID(uint(window)); ok {
+				go tellFrame(w)
+			}
+		}
+		return 0
+	})
 	popupChosen = purego.NewCallback(func(action, index, window uintptr) uintptr {
 		i, err := strconv.Atoi(gtk.variantGetString(index, 0))
 		if w, ok := application.Get().Window.GetByID(uint(window)); ok && err == nil {

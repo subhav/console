@@ -17,11 +17,12 @@
   --strip-height: 37px;
   --item-padding: 4px 6px;
 
-  --title-bar: linear-gradient(#e1dedb, #dad6d2); --title-bar-line: #bfb8b1; --title-bar-light: rgb(255 255 255 / 80%); /* headerbar */
-  --button: linear-gradient(#f6f5f4, #edebe9 calc(100% - 2px)); --button-hover-face: linear-gradient(#f8f8f7 calc(100% - 1px), #f6f5f4);
-  --button-off: #faf9f8; --button-under: #bfb8b1; --button-light: #fff; /* button, :disabled, its lower border, and its upper edge */
+  --title-top: #e1dedb; --title-bottom: #dad6d2; --title-line: #bfb8b1; --title-light: rgb(255 255 255 / 80%); /* headerbar */
+  --button-top: #f6f5f4; --button-bottom: #edebe9; --button-hover: #f8f8f7; --button-off: #faf9f8; /* button, :hover, :disabled */
+  --button-under: #bfb8b1; --button-light: #fff; /* its lower border, and its upper edge */
   --tabs: #e1dedb; --tab-line: #3584e4;      /* notebook > header; its tab:checked */
-  --behind: #d5d0cc;                         /* borders, in the backdrop */
+  --behind: #d5d0cc; --behind-off: #d4cfca;  /* in the backdrop, borders, and what's disabled */
+  --behind-field: #fcfcfc; --behind-text: #323232; /* entry:backdrop */
 }
 @media (prefers-color-scheme: dark) {
   .gnome.gtk3 {
@@ -29,20 +30,29 @@
     --text: #eeeeec; --text-2: #b8b8b6; --text-off: #919190;
     --field: #2d2d2d; --hover-fill: #424242; --press-fill: #1e1e1e;
     --line: #1b1b1b; --stroke: #1b1b1b;
-    --title-bar: linear-gradient(#2b2b2b, #262626); --title-bar-line: #070707; --title-bar-light: rgb(238 238 236 / 7%);
-    --button: linear-gradient(#353535, #323232 calc(100% - 2px)); --button-hover-face: linear-gradient(#373737 calc(100% - 1px), #323232);
-    --button-off: #323232; --button-under: #070707; --button-light: rgb(255 255 255 / 2%);
+    --title-top: #2b2b2b; --title-bottom: #262626; --title-line: #070707; --title-light: rgb(238 238 236 / 7%);
+    --button-top: #353535; --button-bottom: #323232; --button-hover: #373737; --button-off: #323232;
+    --button-under: #070707; --button-light: rgb(255 255 255 / 2%);
     --tabs: #282828; --tab-line: #15539e;
-    --behind: #202020;
+    --behind: #202020; --behind-off: #5b5b5b; --behind-field: #303030; --behind-text: #d6d6d6;
     --bg: #2d2d2d; --fg: #eee;               /* theme_base_color */
   }
 }
 
+/* What a bar or a button is filled with, from top to bottom. As these are
+   colors to CSS, and not just text, a gradient of them can fade to another. */
+@property --top { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --bottom { syntax: "<color>"; inherits: false; initial-value: transparent; }
+
 .gnome.gtk3 {
+  --fade: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  & :is(rag-nav, rag-nav .tool, .window-buttons button) { transition: --top var(--fade), --bottom var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade); }
+
   & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--tab-line); box-shadow: inset 0 0 0 1px var(--tab-line); }
 
   & rag-nav {
-    border-bottom: 1px solid var(--title-bar-line); background: var(--title-bar); box-shadow: inset 0 1px var(--title-bar-light);
+    border-bottom: 1px solid var(--title-line); box-shadow: inset 0 1px var(--title-light);
+    --top: var(--title-top); --bottom: var(--title-bottom); background: linear-gradient(var(--top), var(--bottom));
     & .tool, & .address { border: 1px solid var(--stroke); }
     /* Back and forward are one, as a file manager's are (.linked). */
     & .back { border-radius: var(--radius) 0 0 var(--radius); }
@@ -51,15 +61,22 @@
     & .address button { height: 26px; }
     & .offered { left: -1px; right: -1px; }
   }
-  & rag-nav .tool, & .window-buttons button:is(:hover, :active) {
-    border: 1px solid var(--stroke); border-bottom-color: var(--button-under); background: var(--button); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
-    &:hover:not(:disabled) { background: var(--button-hover-face); }
-    &:active:not(:disabled), &[aria-expanded=true] { background: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
-    &:disabled { background: var(--button-off); border-bottom-color: var(--stroke); box-shadow: none; }
+  & :is(rag-nav .tool, .window-buttons button) {
+    border: 1px solid var(--stroke); border-bottom-color: var(--button-under); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
+    --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom) calc(100% - 2px)) border-box;
+    &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
+    &:active, &[aria-expanded=true] { --top: var(--press-fill); --bottom: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
+    &:disabled { --top: var(--button-off); --bottom: var(--button-off); border-bottom-color: var(--stroke); box-shadow: none; }
   }
+  /* Circles, there only when pointed at: they come slowly, and go at once. */
   & .window-buttons {
-    gap: 6px; margin: 0;
-    & button { width: 34px; height: 34px; box-sizing: border-box; border-radius: var(--radius); background: none; }
+    gap: 10px; margin: 0 2px;
+    & button {
+      width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%;
+      &:hover { transition-duration: 0.5s; }
+      &:active { transition-duration: 0.2s; }
+      &:not(:hover) { --top: transparent; --bottom: transparent; border-color: transparent; box-shadow: none; transition: color var(--fade); }
+    }
   }
   /* As a GtkNotebook's: a line under the one in front. */
   & rag-tabs {
@@ -76,11 +93,12 @@
   /* The backdrop: flat, and what's on it lighter. */
   &.unfocused {
     & :is(rag-tabs, rag-nav) > * { filter: none; }
-    & rag-nav { border-color: var(--behind); background: var(--window-bg); color: var(--text-off); }
+    & rag-nav { border-color: var(--behind); --top: var(--window-bg); --bottom: var(--window-bg); color: var(--text-off); }
     & rag-tabs { background: color-mix(in srgb, var(--tabs), var(--window-bg) 45%); color: var(--text-off); box-shadow: inset 0 -1px var(--behind); & .tab { box-shadow: none; } & .tab.front { box-shadow: inset 0 -4px var(--behind); } }
     & rag-nav :is(.tool, .address) { border-color: var(--behind); color: var(--text-off); box-shadow: none; }
-    & rag-nav .tool { background: var(--window-bg); }
-    & rag-nav .tool:disabled { opacity: 0.6; }
+    & rag-nav .tool { --top: var(--window-bg); --bottom: var(--window-bg); }
+    & rag-nav .tool:disabled { --top: var(--button-off); --bottom: var(--button-off); color: var(--behind-off); }
+    & rag-nav .address { background: var(--behind-field); color: var(--behind-text); & button { color: var(--text-off); } }
   }
 
   & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }

@@ -65,32 +65,27 @@ export class AppWindow extends Page {
         root.toggle("gtk3", platform === "gnome" && gtk3());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        // A menu of the system's has the keyboard, but the window is still
-        // the user's.
-        let menus = 0;
-        const seen = () => root.toggle("unfocused", !document.hasFocus() && !menus);
+        const {popup, frame} = win;
+        // The page is without the keyboard as a menu of the system's is
+        // open, or the window's being moved, though the window is still the
+        // one in use: which its own state says, where the app tells it.
+        const seen = () => root.toggle("unfocused", !(frame?.state.active ?? document.hasFocus()));
         addEventListener("focus", seen);
         addEventListener("blur", seen);
-        const {popup} = win;
-        MenuElement.system = popup && (async (items, at) => {
-            menus++;
-            await popup(items, at);
-            menus--;
-            seen();
-        });
+        MenuElement.system = popup;
         // A border is a whole number of the screen's pixels, which nothing
         // else in CSS is, or can tell: for what's drawn to meet one.
         const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
         measure();
         addEventListener("resize", measure);
         document.body.append(this.strip, this.nav, this.menu, this.tabMenu);
-        const {frame} = win;
         if (frame) {
             root.add("own");
             if (material()) root.add(material());
             frame.onState(() => {
                 root.toggle("maximized", Boolean(frame.state.maximized));
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));
+                seen();
                 this.strip.requestUpdate();
                 this.nav.requestUpdate();
             });
