@@ -2,26 +2,34 @@ package shell
 
 import (
 	"bufio"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-// driver drives the command server a shell runs for a session, in its own
-// language (server.bash, server.zsh, server.fish): how the shell starts, and
-// how it's asked for what the session needs of it (commands run, history,
-// completions, suggestions) and answers. A headless shell protocol would
-// make that one way, for any shell, and this its Go side. What every shell
-// shares, the terminal and the commands run in it, is the Session's.
+// driver is how a kind of shell serves a session: how it starts, and how it's
+// asked for what the session needs of it (commands run, history,
+// completions, suggestions) and answers. Most of that is in the shell's own
+// language (server.bash, server.zsh, server.fish); the shells of Oils have a
+// protocol for it (oils.go). What every shell shares, the terminal and the
+// commands run in it, is the Session's.
+//
+// baseDriver has what most do alike, and lineDriver more, for bash and zsh.
 type driver interface {
-	// launch is the shell at path, its process to start, serving over ch
-	// with env; its files go in dir.
-	launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error)
+	// launch is the shell's process, to start.
+	launch(l launch) (*exec.Cmd, error)
+	// started: the process has started.
+	started()
 	// ready: the shell's startup files have run, and the terminal's modes
 	// are those each command starts with.
 	ready()
 	// run asks the shell to run command id. s.mu is held.
 	run(id int, command string) error
+	// interrupt sends ^C to the running command, whose terminal has signals
+	// on.
+	interrupt() error
 	// send sends a request that isn't a command: its kind, then its
 	// arguments (see Session.request). s.mu is held.
 	send(fields ...string) error
@@ -36,7 +44,97 @@ type driver interface {
 	// exitCode is what the shell said it exits with, if that's not its
 	// status. s.mu is held.
 	exitCode() (int, bool)
+	// quiet: what the shell writes to the terminal between commands is no
+	// output, and isn't shown.
+	quiet() bool
+	// jobControl: commands run in process groups of their own.
+	jobControl() bool
 }
+
+// launch is what a shell starts with: the program at path, serving over the
+// channel, with env and files in dir.
+type launch struct {
+	channel
+	path  string
+	env   []string
+	dir   string
+	nonce string   // in the markers of a command's output
+	vars  []string // Options.Vars
+}
+
+// channel is the shell's ends of how it serves a session, the same for each
+// shell: the terminal its commands run in, pipes for requests to it and
+// its responses, and one for its commands' stderr.
+type channel struct {
+	tty, requests, responses, stderr *os.File
+}
+
+func (c channel) close() {
+	for _, f := range []*os.File{c.tty, c.requests, c.responses, c.stderr} {
+		f.Close()
+	}
+}
+
+// serverEnv is env, with what a server in the shell's language needs to know.
+func (l launch) serverEnv() []string {
+	return append(l.env, "RAGGEDY_NONCE="+l.nonce, "RAGGEDY_VARS="+strings.Join(l.vars, " "))
+}
+
+// writeFile writes a file for the shell, name, and returns its path.
+func (l launch) writeFile(name, text string) (string, error) {
+	path := filepath.Join(l.dir, name)
+	return path, os.WriteFile(path, []byte(text), 0o600)
+}
+
+// Kind is which shell a path or name (Options.Shell) is, "bash", "zsh",
+// "fish", "osh" or "ysh", or "" for one that isn't known. Its name may go
+// on, as fish-3.7's.
+func Kind(shell string) string {
+	for _, kind := range []string{"bash", "zsh", "fish", "osh", "ysh"} {
+		if strings.HasPrefix(filepath.Base(shell), kind) {
+			return kind
+		}
+	}
+	return ""
+}
+
+// newDriver is the driver for a shell, by its Kind: bash's, for one that
+// isn't known.
+func newDriver(kind string, s *Session) driver {
+	base := baseDriver{s}
+	switch kind {
+	case "zsh":
+		return &zshDriver{newLineDriver(base)}
+	case "fish":
+		return &fishDriver{baseDriver: base}
+	case "osh", "ysh":
+		return &oilsDriver{baseDriver: base, kind: kind}
+	}
+	return &bashDriver{newLineDriver(base)}
+}
+
+// baseDriver is what a driver does, unless its shell differs.
+type baseDriver struct{ s *Session }
+
+func (baseDriver) started() {}
+
+func (d baseDriver) ready() { d.s.saveModes() }
+
+func (d baseDriver) interrupt() error { return interruptForeground(d.s.ptyFd) }
+
+// suggest answers none: only fish suggests.
+func (d baseDriver) suggest(req int, _ string) error {
+	go d.s.emit(Event{Kind: Suggestion, Req: req})
+	return nil
+}
+
+func (baseDriver) control(string, *responses) error { return nil }
+
+func (baseDriver) exitCode() (int, bool) { return 0, false }
+
+func (baseDriver) quiet() bool { return false }
+
+func (baseDriver) jobControl() bool { return true }
 
 // responses reads what the shell answers: NUL-terminated fields.
 type responses struct{ r *bufio.Reader }

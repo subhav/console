@@ -30,7 +30,7 @@ import (
 type Config struct {
 	// Dir is where shells start.
 	Dir string
-	// Shell is the shell to run: bash, zsh or fish, or a path to one; "" for
+	// Shell is the shell to run: bash, zsh, fish, osh or ysh, or a path to one; "" for
 	// the user's, if it's one of those, or else bash.
 	Shell string
 	// Attach is the session to attach to, or "" to start one.

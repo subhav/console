@@ -730,6 +730,14 @@ func TestVars(t *testing.T) {
 			{`export VIRTUAL_ENV=/p/.venv; name="a b"`, "/p/.venv", "a b"},
 			{`unset VIRTUAL_ENV`, "", "a b"},
 		},
+		"osh": {
+			{`export VIRTUAL_ENV=/p/.venv; name="a b"`, "/p/.venv", "a b"},
+			{`unset VIRTUAL_ENV`, "", "a b"},
+		},
+		"ysh": {
+			{`setglobal ENV.VIRTUAL_ENV = "/p/.venv"; setglobal ENV.name = "a b"`, "/p/.venv", "a b"},
+			{`setglobal ENV.VIRTUAL_ENV = ""`, "", "a b"},
+		},
 		"fish": {
 			{`set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, "/p/.venv", "a b"},
 			{`set -e VIRTUAL_ENV`, "", "a b"},
@@ -773,8 +781,8 @@ func TestVars(t *testing.T) {
 					}
 				}
 			}
-			h.run(id, `echo "[$RAGGEDY_VARS]"`)
-			if got := h.out[id]["stdout"]; !strings.Contains(got, "[]") {
+			h.run(id, `env | grep "^RAGGEDY_VARS="`)
+			if got := h.text(id); got != "" {
 				t.Errorf("commands see RAGGEDY_VARS: %q", got)
 			}
 		})

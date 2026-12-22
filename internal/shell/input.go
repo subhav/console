@@ -119,8 +119,17 @@ func (s *Session) halt(id int) {
 				if pgid != target {
 					target, rung = pgid, 0
 				}
-				if pgid == 0 {
+				if pgid == 0 && (rung == 0 || s.driver.jobControl()) {
 					s.interrupt(id)
+					rung = 1
+				} else if pgid == 0 && rung < len(ladder) {
+					// The command shares the shell's group.
+					for _, pid := range sessionPIDs(s.shell.Process.Pid) {
+						if pid != s.shell.Process.Pid {
+							syscall.Kill(pid, ladder[rung])
+						}
+					}
+					rung++
 				} else if rung < len(ladder) {
 					syscall.Kill(-pgid, ladder[rung])
 					rung++

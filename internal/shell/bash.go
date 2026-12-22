@@ -3,69 +3,42 @@ package shell
 import (
 	_ "embed"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
-	"strings"
 )
 
-// Bash reads requests on stdin, one line each, as lines typed at a prompt
-// without line editing: see server.bash.
+// Bash reads requests on stdin, as lines typed at a prompt without line
+// editing: see server.bash.
 
 //go:embed server.bash
 var bashScript string
 
 // bashDriver is bash serving a session.
-type bashDriver struct {
-	s     *Session
-	words map[int]word // completion requests: the word each completes
-}
+type bashDriver struct{ lineDriver }
 
-// launch is bash, to serve over ch: it reads requests on stdin, and gets
-// fds 3 and 4 for responses and commands' stderr. server.bash, a file in
-// dir, is its rcfile, which sources the user's startup files itself (as for a
-// login shell) so it controls their stdin and the prompts. (Not a pipe:
-// bash 3.2, macOS's, can't source one, not even to say it's too old.)
-func (*bashDriver) launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error) {
-	script := filepath.Join(dir, "server.bash")
-	if err := os.WriteFile(script, []byte(bashScript), 0o600); err != nil {
+// launch is bash, to serve: it reads requests on stdin, and gets fds 3 and 4
+// for responses and commands' stderr. server.bash is its rcfile, which
+// sources the user's startup files itself (as for a login shell) so it
+// controls their stdin and the prompts. (Not a pipe: bash 3.2, macOS's, can't
+// source one, not even to say it's too old.)
+func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
+	script, err := l.writeFile("server.bash", bashScript)
+	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, "--noediting", "--rcfile", script, "-i")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.requests, ch.tty, ch.tty
-	cmd.ExtraFiles = []*os.File{ch.responses, ch.stderr}
-	cmd.Env = env
+	cmd := exec.Command(l.path, "--noediting", "--rcfile", script, "-i")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.requests, l.tty, l.tty
+	cmd.ExtraFiles = []*os.File{l.responses, l.stderr}
+	cmd.Env = l.serverEnv()
 	return cmd, nil
 }
 
-// send writes a request that isn't a command as the line bash reads: a call
-// of the function that serves it in server.bash, __rc_ and its kind, with
-// nothing to read and its output discarded. (So completion functions can't
-// read requests.)
+// send has a request read nothing, and discards its output: completion
+// functions can't read requests, then.
 func (sh *bashDriver) send(fields ...string) error {
-	var b strings.Builder
-	b.WriteString("__rc_" + fields[0])
-	for _, f := range fields[1:] {
-		b.WriteString(" " + ansiCQuote(f))
-	}
-	b.WriteString(" </dev/null >/dev/null 2>&1\n")
-	_, err := io.WriteString(sh.s.req, b.String())
-	return err
+	return sh.sendLine(call(fields) + " </dev/null >/dev/null 2>&1")
 }
-
-// ready: bash's startup files have run, and left the modes each command
-// starts with.
-func (sh *bashDriver) ready() { sh.s.saveModes() }
-
-// suggest answers none: only fish suggests.
-func (sh *bashDriver) suggest(req int, _ string) error {
-	go sh.s.emit(Event{Kind: Suggestion, Req: req})
-	return nil
-}
-
-func (*bashDriver) exitCode() (int, bool) { return 0, false }
 
 // control handles bash's answers to history and completion requests.
 func (sh *bashDriver) control(kind string, in *responses) error {
@@ -85,10 +58,7 @@ func (sh *bashDriver) control(kind string, in *responses) error {
 		if err != nil {
 			return err
 		}
-		s.mu.Lock()
-		w := sh.words[id]
-		delete(sh.words, id)
-		s.mu.Unlock()
+		w := sh.takeWord(id)
 		s.emit(Event{Kind: Completions, Req: id, Word: w.raw, Items: completions(w, items, opts)})
 	}
 	return nil
@@ -105,12 +75,10 @@ func (sh *bashDriver) run(id int, command string) error {
 	if !onlyComments(command) {
 		line += `; source <(printf '{ %s\n}' "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err"`
 	}
-	_, err := io.WriteString(sh.s.req, line+"\n")
-	return err
+	return sh.sendLine(line)
 }
 
-func (sh *bashDriver) complete(id int, before string) error {
-	s := sh.s
+func (sh *bashDriver) complete(req int, before string) error {
 	words, cur, line := splitWords(before)
 	// As readline gives them to completion functions: the words as typed,
 	// and the word being completed ($2) as typed but for an open quote. The
@@ -124,52 +92,9 @@ func (sh *bashDriver) complete(id int, before string) error {
 	if len(words) > 0 {
 		name = words[0].value
 	}
-	fields := []string{"complete", strconv.Itoa(id), strconv.Itoa(len(words)), line, name, cur.value, arg}
+	fields := []string{strconv.Itoa(len(words)), line, name, cur.value, arg}
 	for _, w := range words {
 		fields = append(fields, w.raw)
 	}
-	fields = append(fields, cur.raw)
-	s.mu.Lock()
-	sh.words[id] = cur
-	s.mu.Unlock()
-	if err := s.request(fields...); err != nil {
-		s.mu.Lock()
-		delete(sh.words, id)
-		s.mu.Unlock()
-		return err
-	}
-	return nil
-}
-
-// onlyComments reports whether command is blank lines and comments, which
-// bash would parse as nothing to run. A "#" only starts a comment at the
-// start of a word, and the first word of a line is what's checked here.
-func onlyComments(command string) bool {
-	for _, line := range strings.Split(command, "\n") {
-		line = strings.TrimLeft(line, " \t\r")
-		if line != "" && line[0] != '#' {
-			return false
-		}
-	}
-	return true
-}
-
-// ansiCQuote quotes s as a bash $'...' string, which can represent any byte
-// except NUL and keeps the request on one line.
-func ansiCQuote(s string) string {
-	var b strings.Builder
-	b.WriteString("$'")
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '\\' || c == '\'':
-			b.WriteByte('\\')
-			b.WriteByte(c)
-		case c < 0x20 || c == 0x7f:
-			fmt.Fprintf(&b, `\x%02x`, c)
-		default:
-			b.WriteByte(c)
-		}
-	}
-	b.WriteByte('\'')
-	return b.String()
+	return sh.askCompletions(req, cur, append(fields, cur.raw)...)
 }

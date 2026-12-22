@@ -1,0 +1,32 @@
+# Raggedy Console command server for YSH: see server.osh.
+
+trap --add INT {
+  setglobal __rc_int = '130'
+  exec 2>/dev/null
+  error 'interrupted'
+}
+var __rc_int = ''
+var __rc_status = '0'
+
+proc __rc_wait {
+  read --raw-line (&_)
+  return $__rc_status
+}
+
+proc __rc_state (...vars) {
+  setglobal __rc_status = __rc_int or "$?"
+  read --raw-line (&_)
+  setglobal __rc_int = ''
+  printf '%s\0' $__rc_status "$(pwd)" $[get(ENV, 'YSH_HISTFILE', '')] @vars __rc_end
+  return $__rc_status
+}
+
+proc __rc_cd (dir) {
+  try { builtin cd -- $dir }
+  return $__rc_status
+}
+
+proc __rc_complete (line) {
+  try { compexport -c $line }
+  return $__rc_status
+}

@@ -133,11 +133,8 @@ var ErrBusy = errors.New("a command is already running")
 
 // Session is one shell process and its pty.
 type Session struct {
-	shell  *exec.Cmd // the shell's process
-	driver driver
-	// What the shell writes to the terminal between commands isn't shown:
-	// fish's line editor, as it serves from there (see server.fish).
-	quiet   bool
+	shell   *exec.Cmd // the shell's process
+	driver  driver
 	ptmx    *os.File
 	ptyFd   int    // ptmx's descriptor, read once so polling never races Close
 	ttyName string // the terminal's path
@@ -200,8 +197,8 @@ type pending struct {
 }
 
 type Options struct {
-	// Shell is the path to bash, zsh or fish, or its name on $PATH: which it
-	// is goes by its name (see Kind). The default is bash.
+	// Shell is the path to a shell, or its name on $PATH: which it is goes
+	// by its name (see Kind). The default is bash.
 	Shell string
 	Dir   string   // starting directory
 	Env   []string // environment; defaults to os.Environ()
@@ -223,33 +220,6 @@ type Options struct {
 	// them, as a venv's activate does) come as Vars events, when they
 	// change. Names of letters, digits and _.
 	Vars []string
-}
-
-// Kind is which shell a path or name (Options.Shell) is, "bash", "zsh" or
-// "fish", or "" for one that isn't known. Its name may go on, as fish-3.7's.
-func Kind(shell string) string {
-	for _, kind := range []string{"bash", "zsh", "fish"} {
-		if strings.HasPrefix(filepath.Base(shell), kind) {
-			return kind
-		}
-	}
-	return ""
-}
-
-// channel is the shell's ends of how it serves a session, the same for each
-// shell: the terminal its commands run in, pipes for requests to it and
-// its responses, and one for its commands' stderr. A headless shell
-// protocol would be these and what goes over them, so any shell could
-// serve; each has its own requests and responses for now (see bash.go,
-// zsh.go and fish.go).
-type channel struct {
-	tty, requests, responses, stderr *os.File
-}
-
-func (c channel) close() {
-	for _, f := range []*os.File{c.tty, c.requests, c.responses, c.stderr} {
-		f.Close()
-	}
 }
 
 // Start launches the shell. Read events from Events until a Closed event.
@@ -336,16 +306,15 @@ func Start(opts Options) (*Session, error) {
 	}
 	ch := channel{tty: tty, requests: reqR, responses: respW, stderr: errW}
 	s := &Session{}
-	kind := Kind(opts.Shell)
-	switch kind {
-	case "fish":
-		s.driver = &fishDriver{s: s}
-	case "zsh":
-		s.driver = &zshDriver{s: s, words: map[int]word{}}
-	default:
-		s.driver = &bashDriver{s: s, words: map[int]word{}}
-	}
-	cmd, err := s.driver.launch(opts.Shell, ch, env, tmp)
+	d := newDriver(Kind(opts.Shell), s)
+	cmd, err := d.launch(launch{
+		channel: ch,
+		path:    opts.Shell,
+		env:     env,
+		dir:     tmp,
+		nonce:   nonce,
+		vars:    opts.Vars,
+	})
 	if err != nil {
 		ch.close()
 		ptmx.Close()
@@ -358,17 +327,20 @@ func Start(opts Options) (*Session, error) {
 		// TERM=dumb, which turns off colour in most programs.
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
-		"RAGGEDY_NONCE="+nonce,
-		"RAGGEDY_VARS="+strings.Join(opts.Vars, " "),
 		"INPUTRC="+inputrc,
 	)
 	// A new session with the pty (fd 1) as its controlling terminal, so the
 	// shell does job control on it.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
+	}
 
 	err = cmd.Start()
 	// The shell has its ends now.
 	ch.close()
+	if stdin, ok := cmd.Stdin.(*os.File); ok {
+		stdin.Close()
+	}
 	for _, f := range cmd.ExtraFiles {
 		f.Close()
 	}
@@ -379,8 +351,7 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	*s = Session{
-		driver:  s.driver,
-		quiet:   kind == "fish",
+		driver:  d,
 		shell:   cmd,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
@@ -410,6 +381,7 @@ func Start(opts Options) (*Session, error) {
 	go s.poll()
 	go s.wait()
 	go s.watchStart()
+	d.started()
 	return s, nil
 }
 

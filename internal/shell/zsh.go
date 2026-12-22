@@ -3,11 +3,9 @@ package shell
 import (
 	_ "embed"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,36 +17,21 @@ import (
 var zshScript string
 
 // zshDriver is zsh serving a session.
-type zshDriver struct {
-	s     *Session
-	words map[int]word // completion requests: the word each completes
-}
+type zshDriver struct{ lineDriver }
 
-// launch is zsh, to serve over ch, with fds as for fish. It sources
-// server.zsh, a file in dir, once it has run the user's startup files.
-func (*zshDriver) launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error) {
-	script := filepath.Join(dir, "server.zsh")
-	if err := os.WriteFile(script, []byte(zshScript), 0o600); err != nil {
+// launch is zsh, to serve: fds 0 and 1 are the terminal, 2 commands' stderr,
+// 3 for responses and 4 for requests. It sources server.zsh once it has run
+// the user's startup files.
+func (*zshDriver) launch(l launch) (*exec.Cmd, error) {
+	script, err := l.writeFile("server.zsh", zshScript)
+	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, "--login", "--interactive", "-c", "builtin source "+shellWord(script))
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.tty, ch.tty, ch.stderr
-	cmd.ExtraFiles = []*os.File{ch.responses, ch.requests}
-	cmd.Env = env
+	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(script))
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
+	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
+	cmd.Env = l.serverEnv()
 	return cmd, nil
-}
-
-// send writes a request that isn't a command as the line zsh reads: a call
-// of the function that serves it in server.zsh.
-func (z *zshDriver) send(fields ...string) error {
-	var b strings.Builder
-	b.WriteString("__rc_" + fields[0])
-	for _, f := range fields[1:] {
-		b.WriteString(" " + ansiCQuote(f))
-	}
-	b.WriteString("\n")
-	_, err := io.WriteString(z.s.req, b.String())
-	return err
 }
 
 // run asks zsh to run a command. eval parses all of it before running any.
@@ -60,41 +43,12 @@ func (z *zshDriver) run(id int, command string) error {
 	} else {
 		line += ` builtin eval "$__rc_cmd"`
 	}
-	_, err := io.WriteString(z.s.req, line+" } always { __rc_finish }\n")
-	return err
+	return z.sendLine(line + " } always { __rc_finish }")
 }
-
-// ready: zsh's startup files have run, and left the modes each command
-// starts with.
-func (z *zshDriver) ready() { z.s.saveModes() }
-
-// suggest answers none: only fish suggests.
-func (z *zshDriver) suggest(req int, _ string) error {
-	go z.s.emit(Event{Kind: Suggestion, Req: req})
-	return nil
-}
-
-func (*zshDriver) exitCode() (int, bool) { return 0, false }
 
 func (z *zshDriver) complete(req int, before string) error {
 	_, cur, _ := splitWords(before)
-	z.s.mu.Lock()
-	z.words[req] = cur
-	z.s.mu.Unlock()
-	if err := z.s.request("complete", strconv.Itoa(req), before); err != nil {
-		z.word(req)
-		return err
-	}
-	return nil
-}
-
-// word takes the word that completion request req completes.
-func (z *zshDriver) word(req int) word {
-	z.s.mu.Lock()
-	defer z.s.mu.Unlock()
-	w := z.words[req]
-	delete(z.words, req)
-	return w
+	return z.askCompletions(req, cur, before)
 }
 
 // control handles zsh's answers to history and completion requests.
@@ -114,7 +68,7 @@ func (z *zshDriver) control(kind string, in *responses) error {
 		if err != nil {
 			return err
 		}
-		w := z.word(id)
+		w := z.takeWord(id)
 		z.s.emit(Event{Kind: Completions, Req: id, Word: w.raw, Items: zshCompletions(w, fields)})
 	}
 	return nil

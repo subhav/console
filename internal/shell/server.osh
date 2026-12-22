@@ -1,0 +1,35 @@
+# Raggedy Console command server for OSH: what oils.go, which does the rest,
+# needs of the shell itself. See there.
+
+# ^C: osh runs a trap between two commands. Its failing ends all that Go asked
+# for, however deep in functions and loops, and not the shell, as an untrapped
+# SIGINT would.
+trap '__rc_int=130; exec 2>/dev/null; : ${__rc_interrupted?}' INT
+__rc_int=
+__rc_status=0
+
+# Waits for a line on stdin.
+__rc_wait() {
+	read -r _
+	return "$__rc_status"
+}
+
+# After a command: once stdin has a line, what Go wants to know. $? stays as
+# the command left it.
+__rc_state() {
+	__rc_status=${__rc_int:-$?}
+	read -r _
+	__rc_int=
+	printf '%s\0' "$__rc_status" "$PWD" "$HISTFILE" "$@" __rc_end
+	return "$__rc_status"
+}
+
+__rc_cd() {
+	builtin cd -- "$1"
+	return "$__rc_status"
+}
+
+__rc_complete() {
+	compexport -c "$1"
+	return "$__rc_status"
+}

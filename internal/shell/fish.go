@@ -39,20 +39,19 @@ if set -q RAGGEDY_NONCE; and status is-interactive
 end
 `
 
-// launch is fish, to serve over ch: fds 0 and 1 are the terminal, 2
-// commands' stderr, 3 for responses and 4 for requests. server.fish is the
+// launch is fish, to serve, with fds as zsh's. server.fish is the
 // init command, run after the user's config files (read from a descriptor,
 // as bash's is, it was found empty when the server ran in a console session
 // on some systems); its hook, a file in dir, has fish load it again
 // should a config exec fish.
-func (*fishDriver) launch(path string, ch channel, env []string, dir string) (*exec.Cmd, error) {
-	if err := fishFiles(dir, fishScript); err != nil {
+func (*fishDriver) launch(l launch) (*exec.Cmd, error) {
+	if err := fishFiles(l.dir, fishScript); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, "--login", "--init-command", fishScript)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = ch.tty, ch.tty, ch.stderr
-	cmd.ExtraFiles = []*os.File{ch.responses, ch.requests}
-	cmd.Env = fishEnv(env, dir)
+	cmd := exec.Command(l.path, "--login", "--init-command", fishScript)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
+	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
+	cmd.Env = fishEnv(l.serverEnv(), l.dir)
 	return cmd, nil
 }
 
@@ -153,7 +152,7 @@ func fishCompletions(fields []string) []Completion {
 // (completions and suggestions, one at a time) and a command waiting for
 // those to be dropped, and what it says as it runs. Guarded by Session.mu.
 type fishDriver struct {
-	s *Session
+	baseDriver
 	// Completions and suggestions fish is working out, oldest first, and a
 	// command run asked for meanwhile, which waits while fish is
 	// interrupted to drop them (see run).
@@ -313,6 +312,9 @@ func (f *fishDriver) ask(kind EventKind, id int, fields ...string) error {
 // editor, which has changed the modes (see server.fish): they go back to
 // those saved as its server loaded.
 func (f *fishDriver) ready() { f.s.resetModes() }
+
+// quiet: its line editor's drawing, as it serves from there.
+func (*fishDriver) quiet() bool { return true }
 
 // complete asks fish for completions.
 func (f *fishDriver) complete(req int, before string) error {

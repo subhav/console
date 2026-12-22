@@ -1,6 +1,6 @@
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. Bash, zsh or fish runs headless
+A shell with a GUI, not a terminal emulator. Bash, zsh, fish, osh or ysh runs headless
 behind a WebSocket, and each command becomes a cell: its input, its output
 (stdout and stderr apart), its exit status and duration. Output can be
 folded, searched, selected and copied like any other text, links in it open,
@@ -28,7 +28,7 @@ It opens a window of its own: Chrome, Edge, Chromium or Brave in app mode
 (no tabs or address bar), or without one of those, a tab in the default
 browser. It exits a few seconds after its last window closes. (On Windows,
 see below.) `-dir` sets where shells start, and `-shell` which shell runs:
-bash, zsh or fish (by default, your `$SHELL`, if it's one of those).
+bash, zsh, fish, osh or ysh (by default, your `$SHELL`, if it's one of those).
 
 Or serve it, for any browser, with no window:
 
@@ -145,11 +145,12 @@ tab of its own, or a window from the app.
   the client's requests do to it; its protocol (`protocol.go`, mirrored in
   `web/src/protocol.d.ts`), the output it keeps, rendered into lines, and
   opening file links on the desktop, or reading them to show.
-- `internal/shell`: runs bash, zsh or fish on a pty and tells commands,
+- `internal/shell`: runs a shell on a pty and tells commands,
   their output and their exit apart, plus completion. `server.bash`,
   `server.zsh` and `server.fish` are the shells' halves: bash and zsh read
   requests as lines without line editing; fish serves them in a loop in
-  place of its line editor.
+  place of its line editor. Oils' osh and ysh need little of one: they take
+  commands over a socket.
 - `internal/pager`: `$PAGER` (and git's and jj's) for commands run in the
   console, so paged output comes to the client as it's read.
 - `internal/browse`: `$BROWSER` for them, which asks the client to open a

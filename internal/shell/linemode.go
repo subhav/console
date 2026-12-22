@@ -96,7 +96,7 @@ func (s *Session) interrupt(id int) error {
 	defer s.ptyMu.Unlock()
 	tio, err := termios.Get(s.ptyFd)
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
-		return interruptForeground(s.ptyFd)
+		return s.driver.interrupt()
 	}
 	_, err = io.WriteString(s.ptmx, "\x03")
 	return err

@@ -37,7 +37,7 @@ var (
 	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
 	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
-	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh or fish, or a path to one. The default is $SHELL if it's one of those, and bash otherwise")
+	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh or ysh, or a path to one. The default is $SHELL if it's one of those, and bash otherwise")
 	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
