@@ -48,6 +48,7 @@ test("full screen", {skip}, async (t) => {
         const top = () => c.page.locator(".cells").evaluate((el) => el.scrollTop);
         await c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.includes("tick"));
         const before = await top();
+        assert.ok(await c.page.locator(".cells").evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2), "all of it is in view");
         await c.page.mouse.move(400, 250);
         await c.page.mouse.wheel(0, -400);
         await c.page.waitForFunction((before) => document.querySelector(".cells").scrollTop < before - 200, before);

@@ -112,6 +112,18 @@ export class Scroller {
         this.follow();
     }
 
+    /**
+     * Holds a command at the top of the view, till the user scrolls.
+     * @param {Command} c
+     */
+    hold(c) {
+        this.following = false;
+        this.anchor = c;
+        // Now: a scroll of ours before it, not yet told of (see scrolled),
+        // would be taken for the user's.
+        this.follow();
+    }
+
     /** Back to the end, the prompt in its usual place, wherever Ctrl-L put it before. */
     toPrompt() {
         this.cleared = null;

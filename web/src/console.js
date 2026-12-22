@@ -171,10 +171,13 @@ export class ConsoleElement extends LitElement {
         return /** @type {HTMLElement | null} */ (this.querySelector(`.command[data-id="${c.id}"]`));
     }
 
-    /** Focuses where the user types: the password field if there is one, else the prompt. */
-    focusInput() {
+    /**
+     * Focuses where the user types: the password field if there is one, else the prompt.
+     * @param {FocusOptions} [options]
+     */
+    focusInput(options) {
         const field = /** @type {HTMLElement | null} */ (this.querySelector(".secret-input, .raw-input"));
-        if (field) field.focus();
+        if (field) field.focus(options);
         else this.prompt.focus();
     }
 
@@ -500,9 +503,13 @@ export class ConsoleElement extends LitElement {
                 // Clicking it (to select, or for the program's mouse) keeps
                 // keys going to the raw input.
                 screen.el.addEventListener("focusin", () => this.focusInput());
-                this.scroller.anchor = /** @type {Command} */ (session.running);
-                this.scroller.following = false;
-                screen.ready.then(() => this.scroller.sendSize());
+                this.scroller.hold(/** @type {Command} */ (session.running));
+                screen.ready.then(() => {
+                    this.scroller.sendSize();
+                    // It has its height now, and the browser may have
+                    // scrolled to keep what was in view there.
+                    this.scroller.follow();
+                });
             } else {
                 this.scroller.toEnd();
             }
