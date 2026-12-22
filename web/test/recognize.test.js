@@ -62,6 +62,69 @@ test("lines that start with a level", () => {
     assert.deepEqual(shown("npm ERR! code E404"), {level: "error", text: "npm level[ERR!] code E404"});
 });
 
+test("other loggers, with a time then a level", () => {
+    for (const [line, level, text] of [
+        ["2026-12-22 10:00:00,123 - app.db - ERROR - lost", "error", "time[2026-12-22 10:00:00,123] - app.db - level[ERROR] - lost"],
+        ["2026-12-22 10:00:00,123 WARNING app: slow", "warn", "time[2026-12-22 10:00:00,123] level[WARNING] app: slow"],
+        ["[2026-12-22T10:00:00Z INFO  app::db] up", "info", "[time[2026-12-22T10:00:00Z] level[INFO]  app::db] up"],
+        ["2026-12-22T10:00:00.123456Z DEBUG app: x=1", "debug", "time[2026-12-22T10:00:00.123456Z] level[DEBUG] app: x=1"],
+        ["10:00:00.123 [main] ERROR c.e.App - lost", "error", "time[10:00:00.123] [main] level[ERROR] c.e.App - lost"],
+        ["[2026-12-22 10:00:00] [INFO] up", "info", "[time[2026-12-22 10:00:00]] [level[INFO]] up"],
+        ["2026/12/22 10:00:00 [error] 12#12: *1 open() failed", "error", "time[2026/12/22 10:00:00] [level[error]] 12#12: *1 open() failed"],
+    ]) assert.deepEqual(shown(line), {level, text});
+    // Not a level: a word of the message.
+    assert.equal(shown("10:00:00 no error here")?.level ?? null, null);
+    // Nor slow, on what nearly matches.
+    const start = performance.now();
+    recognize(`10:00:00 ${"-".repeat(4000)}`);
+    recognize(`10:00:00 ${"a-".repeat(2000)}`);
+    assert.ok(performance.now() - start < 200);
+});
+
+test("klog, syslog and access logs", () => {
+    assert.deepEqual(shown("E1222 10:00:00.123456      12 main.go:3] lost"),
+        {level: "error", text: "level[E]time[1222 10:00:00.123456]      12 source[main.go:3]] lost"});
+    assert.deepEqual(shown("Dec 22 10:00:00 web1 sshd[123]: Accepted key"),
+        {level: null, text: "time[Dec 22 10:00:00] source[web1 sshd[123]]: Accepted key"});
+    assert.deepEqual(shown('127.0.0.1 - - [22/Dec/2026 10:00:00] "GET / HTTP/1.1" 200 -'),
+        {level: null, text: '127.0.0.1 - - [time[22/Dec/2026 10:00:00]] "GET / HTTP/1.1" 200 -'});
+    assert.deepEqual(shown('::1 - ann [22/Dec/2026:10:00:00 +0000] "GET /x HTTP/1.1" 502 0 "-"'),
+        {level: "error", text: '::1 - ann [time[22/Dec/2026:10:00:00 +0000]] "GET /x HTTP/1.1" level[502] 0 "-"'});
+});
+
+test("other logfmt and JSON logs", () => {
+    assert.equal(shown('time="2026-12-22T10:00:00Z" level=warning msg="slow"')?.level, "warn");
+    assert.equal(shown("ts=2026-12-22T10:00:00Z caller=main.go:3 level=info msg=up")?.level, "info");
+    assert.equal(shown("run with level=info to see more"), null);
+    assert.equal(shown('{"level":50,"time":1766397600000,"msg":"lost"}')?.level, "error");
+    assert.equal(shown('{"level":"warning","message":"slow"}')?.level, "warn");
+});
+
+test("test results", () => {
+    for (const [line, level, text] of [
+        ["--- FAIL: TestX (0.00s)", "error", "--- level[FAIL]: TestX (0.00s)"],
+        ["    --- PASS: TestX/a (0.00s)", null, "    --- pass[PASS]: TestX/a (0.00s)"],
+        ["FAIL\texample.com/x\t0.1s", "error", "level[FAIL]\texample.com/x\t0.1s"],
+        ["ok  \texample.com/x\t0.1s", null, "pass[ok]  \texample.com/x\t0.1s"],
+        ["not ok 2 - adds", "error", "level[not ok] 2 - adds"],
+        ["ok 1 - adds", null, "pass[ok] 1 - adds"],
+        ["test db::opens ... FAILED", "error", "test db::opens ... level[FAILED]"],
+        ["test db::opens ... ok", null, "test db::opens ... pass[ok]"],
+        ["FAILED tests/test_a.py::test_x - assert 1 == 2", "error", "level[FAILED] tests/test_a.py::test_x - assert 1 == 2"],
+    ]) assert.deepEqual(shown(line), {level, text});
+    assert.equal(shown("not ok 3 - later # TODO")?.level ?? null, null);
+    assert.equal(shown("ok then"), null);
+});
+
+test("what a program died of, and more levels", () => {
+    assert.deepEqual(shown("ValueError: bad"), {level: "error", text: "level[ValueError]: bad"});
+    assert.deepEqual(shown("Caused by: java.io.IOException: gone"), {level: "error", text: "Caused by: java.io.level[IOException]: gone"});
+    assert.deepEqual(shown("[ERROR] build failed"), {level: "error", text: "[level[ERROR]] build failed"});
+    assert.deepEqual(shown("WARNING:app.db:slow"), {level: "warn", text: "level[WARNING]:source[app.db]:slow"});
+    assert.deepEqual(shown("ld: error: undefined symbol"), {level: "error", text: "source[ld]: level[error]: undefined symbol"});
+    assert.equal(shown("The Error: is this"), null);
+});
+
 test("not a log record", () => {
     assert.equal(shown("errors: 0"), null);
     assert.equal(shown("the error: was here"), null);
@@ -112,7 +175,6 @@ test("file locations link to the file at the line", () => {
     assert.deepEqual(links("src/a b.js:3:const x"), [["b.js:3", "file:///home/u/proj/b.js#3"]]);
     assert.deepEqual(links("\t/usr/lib/go/src/runtime/panic.go:770 +0x132"), [["/usr/lib/go/src/runtime/panic.go:770", "file:///usr/lib/go/src/runtime/panic.go#770"]]);
     assert.deepEqual(links("    at Object.<anonymous> (../app/index.js:12:5)"), [["../app/index.js:12:5", "file:///home/u/app/index.js#12:5"]]);
-    assert.deepEqual(links("src/a.ts(3,5): error TS2322"), []);
     assert.deepEqual(links("my dir/a.txt:1"), [["dir/a.txt:1", "file:///home/u/proj/dir/a.txt#1"]]);
     // Not files: times, ports, versions, URLs (which are links of their own).
     assert.deepEqual(links("at 10:30:00, localhost:8080 and 127.0.0.1:22, v1.2:3"), []);
@@ -144,4 +206,14 @@ test("the console's own lines of fish's stack traces are quieter", () => {
         "/home/u/console/internal/shell/server.fish",
         "function __rc_run -S",
     ]) assert.ok(!quiet(s), s);
+});
+
+test("locations as tracebacks, tsc and shells write them", () => {
+    const links = (text) => recognize(text, {dir: "/w"}).marks.filter((m) => m.link).map((m) => [text.slice(m.start, m.end), m.link]);
+    assert.deepEqual(links('  File "app/my db.py", line 12, in connect'), [['app/my db.py", line 12', "file:///w/app/my%20db.py#12"]]);
+    assert.deepEqual(links('  File "<stdin>", line 1, in <module>'), []);
+    assert.deepEqual(links("src/a.ts(3,5): error TS2322: Type"), [["src/a.ts(3,5)", "file:///w/src/a.ts#3:5"]]);
+    assert.deepEqual(links("./build.sh: line 3: nope: command not found"), [["./build.sh: line 3", "file:///w/build.sh#3"]]);
+    assert.deepEqual(links("bash: line 1: nope: command not found"), []);
+    assert.deepEqual(links("f(1,2)"), []);
 });

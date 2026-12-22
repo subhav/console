@@ -1,12 +1,21 @@
 Recognizers
 ===========
 
-Status: ideas. Line and range recognizers exist (`web/src/recognize.js`);
-nothing here is started.
+Status: line and range recognizers are in use (`web/src/recognize.js`). The
+ideas below aren't started.
 
 Recognizers find what's in plain output by its shape, so the view can show
-it for what it is: today, log records and diagnostics with their level and
-parts, and URLs and file locations as links.
+it for what it is. Today:
+
+- Log records: Go's log and slog, Python's logging, Rust's tracing and
+  env_logger, log4j's and nginx's (a time, then a level), klog, syslog and
+  journalctl, web servers' access logs, logfmt, and JSON with a level (zap,
+  pino). A level that isn't told, as in syslog, isn't guessed at.
+- Diagnostics: lines that start with a level, or a file or program and a
+  level; and the exception a program died of.
+- Test results: go test, pytest, cargo, TAP.
+- Links: URLs and file locations, as compilers, Python's tracebacks and
+  shells write them.
 
 Where they run
 --------------
@@ -41,9 +50,6 @@ Ideas
 
 One line:
 
-- More log formats: Python's logging, Rust's tracing and env_logger,
-  journald and syslog, logfmt.
-- Test results: `--- FAIL: TestX`, `ok pkg 0.3s`, pytest, TAP's `not ok`.
 - Git: commit hashes, branches, diff `+`/`-` lines.
 - IP addresses, `host:port`, emails, UUIDs, issue references
   (`owner/repo#123`).

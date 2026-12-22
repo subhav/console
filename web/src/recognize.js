@@ -25,7 +25,7 @@
  * @typedef {import("./style.js").Line} Line
  * @typedef {import("./style.js").Span} Span
  * @typedef {"debug" | "info" | "warn" | "error"} Level
- * @typedef {"time" | "source" | "level" | "key"} Part
+ * @typedef {"time" | "source" | "level" | "key" | "pass"} Part
  * @typedef {{start: number, end: number, part?: Part, link?: string}} Mark
  *   a range of a line's text, and what it is: a part of the line's kind,
  *   a link, or both
@@ -42,15 +42,24 @@
 const DIGITS = "0123456789";
 /** The first letters of the level words, either case. */
 const LEVEL_STARTS = "efwhnidEFWHNID";
+/** The first letters of the months. */
+const MONTH_STARTS = "JFMASOND";
 
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 export const LINE_RECOGNIZERS = [
     {guard: {contains: "/server.fish"}, find: ourTrace},
     {guard: {contains: "__rc_"}, find: ourTrace},
+    {guard: {starts: `${DIGITS}[`}, find: timestamped},
     {guard: {starts: DIGITS}, find: goLog},
-    {guard: {starts: "tl"}, find: slogText},
-    {guard: {starts: "{"}, find: slogJSON},
-    {guard: {starts: LEVEL_STARTS}, find: levelled},
+    {guard: {starts: "IWEF"}, find: klog},
+    {guard: {starts: MONTH_STARTS}, find: syslog},
+    {guard: {contains: "level="}, find: logfmt},
+    {guard: {starts: "{"}, find: logJSON},
+    {guard: {contains: '] "'}, find: accessLog},
+    {guard: {starts: " -FEPnot"}, find: testResult},
+    {guard: {starts: `${LEVEL_STARTS}C[`}, find: levelled},
+    {guard: {contains: "Error"}, find: exception},
+    {guard: {contains: "Exception"}, find: exception},
     // A compiler's diagnostic starts with the file it's about.
     {guard: {contains: ": "}, find: located},
 ];
@@ -59,6 +68,7 @@ export const LINE_RECOGNIZERS = [
 export const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
     {guard: {contains: ":"}, find: locations},
+    {guard: {contains: 'File "'}, find: pythonFrame},
 ];
 
 /** See ourTrace. Nothing after the location: a message there is the error's. */
@@ -260,22 +270,22 @@ function keys(text, from, all) {
     });
 }
 
-// slog.TextHandler: time=… level=… msg=… then attributes. The time may be
-// left out (ReplaceAttr does it in tests).
-const SLOG_TEXT = /^(?:time=\S+ )?level=(\S+) /;
+// logfmt: time=… level=… msg=… then attributes, as slog.TextHandler, logrus
+// and Prometheus write it, with at most a few keys before the level.
+const LOGFMT = /^(?:[\w.]+=(?:"[^"]*"|[^\s"]+) ){0,3}level=(\w[\w+-]*)(?: |$)/;
 
 /**
  * @param {string} text
  * @returns {Kind | null}
  */
-function slogText(text) {
-    const m = SLOG_TEXT.exec(text);
-    const lvl = m && level(m[1]);
+function logfmt(text) {
+    const m = LOGFMT.exec(text);
+    const lvl = m && (level(m[1]) ?? WORDS[m[1].toLowerCase()]);
     if (!lvl) return null;
     const marks = keys(text, 0, true);
     for (const k of marks) {
         const name = text.slice(k.start, k.end - 1);
-        if (name === "time") {
+        if (name === "time" || name === "ts") {
             const end = text.indexOf(" ", k.end);
             marks.push({start: k.end, end: end < 0 ? text.length : end, part: "time"});
         } else if (name === "level") {
@@ -290,7 +300,7 @@ function slogText(text) {
  * @param {string} text
  * @returns {Kind | null}
  */
-function slogJSON(text) {
+function logJSON(text) {
     if (!text.includes('"level"')) return null;
     let rec;
     try {
@@ -298,30 +308,43 @@ function slogJSON(text) {
     } catch {
         return null;
     }
-    if (typeof rec !== "object" || rec === null || typeof rec.level !== "string" || !("msg" in rec)) return null;
-    const lvl = level(rec.level);
+    if (typeof rec !== "object" || rec === null || !["msg", "message", "event"].some((k) => k in rec)) return null;
+    // pino's and bunyan's levels are numbers: 10 is trace, 60 fatal.
+    const n = rec.level;
+    const lvl = typeof n === "number" ? (n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug")
+        : typeof n === "string" ? level(n) ?? WORDS[n.toLowerCase()] : undefined;
     return lvl ? {kind: "log", level: lvl, marks: []} : null;
 }
 
 // A level word and a colon, at the start of a line, as git, cargo, gcc and
 // many others write a diagnostic: "error: …", "warning[E0001]: …",
 // "error TS2322: …" (tsc). npm writes "npm WARN …" and "npm ERR! …".
-const LEVEL = "(?<level>error|fatal|warning|warn|hint|note|info|debug)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
+const LEVEL = "(?<level>fatal error|error|fatal|warning|warn|hint|note|info|debug)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
 const LEVELLED = new RegExp(`^${LEVEL}`, "di");
-const NPM = /^npm (?<level>ERR!|WARN|notice) /d;
+const NPM = /^npm (?<level>ERR!|WARN|error|warn|notice) /d;
+// "[ERROR] …", as Maven and many scripts write; and Python's logging, with
+// no more set up than basicConfig(): "WARNING:app.db:…".
+const BRACKETED = /^\[(?<level>error|fatal|warning|warn|info|debug|trace)\]:? /di;
+const PYTHON = /^(?<level>CRITICAL|ERROR|WARNING|INFO|DEBUG):(?<source>[\w.]+):/d;
 // A compiler puts the file it's about first: "main.c:3:5: error: …",
-// "a.ts(3,5): error TS2322: …".
-const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?:|\\(\\d+,\\d+\\):)) ${LEVEL}`, "di");
+// "a.ts(3,5): error TS2322: …"; or a program, itself: "ld: error: …".
+const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?:|\\(\\d+,\\d+\\):|:)) ${LEVEL}`, "di");
 
 /** @type {Record<string, Level>} */
-const WORDS = {error: "error", fatal: "error", "err!": "error", warning: "warn", warn: "warn", hint: "info", note: "info", info: "info", notice: "info", debug: "debug"};
+const WORDS = {
+    critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
+    error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
+    warning: "warn", warn: "warn",
+    hint: "info", note: "info", info: "info", notice: "info",
+    debug: "debug", trace: "debug",
+};
 
 /**
  * @param {string} text
  * @returns {Kind | null}
  */
 function levelled(text) {
-    return diagnostic(LEVELLED.exec(text) ?? NPM.exec(text));
+    return marked(LEVELLED.exec(text) ?? NPM.exec(text) ?? BRACKETED.exec(text) ?? PYTHON.exec(text));
 }
 
 /**
@@ -329,21 +352,134 @@ function levelled(text) {
  * @returns {Kind | null}
  */
 function located(text) {
-    return diagnostic(LOCATED.exec(text));
+    const m = LOCATED.exec(text);
+    const kind = marked(m);
+    // Without the colon after it.
+    if (m && kind) kind.marks[0].end--;
+    return kind;
 }
 
 /**
+ * What a pattern matched of a line, by its groups' names: the level, and
+ * the parts to mark.
  * @param {RegExpExecArray | null} m
  * @returns {Kind | null}
  */
-function diagnostic(m) {
-    const g = m?.indices?.groups;
-    if (!m?.groups || !g) return null;
+function marked(m) {
+    if (!m) return null;
     /** @type {Mark[]} */
     const marks = [];
-    if (g.source) marks.push({start: g.source[0], end: g.source[1] - 1, part: "source"});
-    marks.push({start: g.level[0], end: g.level[1], part: "level"});
-    return {kind: "log", level: WORDS[m.groups.level.toLowerCase()], marks};
+    for (const part of /** @type {Part[]} */ (["time", "source", "level", "pass"])) {
+        const at = m.indices?.groups?.[part];
+        if (at) marks.push({start: at[0], end: at[1], part});
+    }
+    marks.sort((a, b) => a.start - b.start);
+    return {kind: "log", level: WORDS[m.groups?.level?.toLowerCase() ?? ""] ?? null, marks};
+}
+
+// A date and time, or a time, then a level, in capitals or brackets, with at
+// most two words between: the thread, the logger's name. Rust's tracing and
+// env_logger ("[2026-12-22T10:00:00Z INFO  app] …"), log4j and logback,
+// Python's usual formats ("… 10:00:00,123 - app.db - ERROR - …"), nginx's
+// error log ("2026/12/22 10:00:00 [error] …").
+const TIMESTAMPED = new RegExp([
+    /^\[?(?<time>(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z| ?[+-]\d\d:?\d\d)?)\]?/,
+    /(?:[ |:-]{1,5}(?:\[[^\]]{0,60}\]|\w[\w.:/-]{0,60})){0,2}?[ |:-]{1,5}/,
+    /(?:\[(?<bracketed>emerg|alert|crit|critical|fatal|error|warning|warn|notice|info|debug|trace)\]|\[?(?<level>CRITICAL|FATAL|SEVERE|ERROR|WARNING|WARN|INFO|DEBUG|TRACE)\b)/,
+].map((r) => r.source).join(""), "d");
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function timestamped(text) {
+    // slog's default handler writes much the same: goLog knows its keys.
+    if (LOG_HEADER.exec(text)?.groups?.level) return null;
+    const m = TIMESTAMPED.exec(text);
+    const at = m?.indices?.groups;
+    const lvl = at?.level ?? at?.bracketed;
+    if (!at?.time || !lvl) return null;
+    return {
+        kind: "log",
+        level: WORDS[text.slice(...lvl).toLowerCase()],
+        marks: [{start: at.time[0], end: at.time[1], part: "time"}, {start: lvl[0], end: lvl[1], part: "level"}],
+    };
+}
+
+// Kubernetes' and Google's logs: "E1222 10:00:00.123456   12 main.go:3] …".
+const KLOG = /^(?<level>[IWEF])(?<time>\d{4} \d\d:\d\d:\d\d\.\d+) +\d+ (?<source>[^\s\]]+:\d+)\] /d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function klog(text) {
+    const kind = marked(KLOG.exec(text));
+    if (kind) kind.level = text[0] === "W" ? "warn" : text[0] === "I" ? "info" : "error";
+    return kind;
+}
+
+// syslog's and journalctl's: "Dec 22 10:00:00 host sshd[123]: …".
+const SYSLOG = /^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d\d:\d\d:\d\d) (?<source>\S+ [^\s:[]+(?:\[\d+\])?):/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function syslog(text) {
+    return marked(SYSLOG.exec(text));
+}
+
+// A web server's access log, as Apache, nginx and Python's http.server have
+// it: '127.0.0.1 - - [22/Dec/2026 10:00:00] "GET / HTTP/1.1" 200 -'.
+const ACCESS_LOG = /^\S+ \S+ \S+ \[(?<time>\d\d\/\w{3}\/\d{4}[: ][^\]]+)\] "[^"]*" (?<status>[1-5]\d\d)\b/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function accessLog(text) {
+    const m = ACCESS_LOG.exec(text);
+    const kind = marked(m);
+    const status = m?.indices?.groups?.status;
+    if (!kind || !status) return null;
+    // The server's failures are errors, and the client's of note.
+    const of = text[status[0]];
+    kind.level = of === "5" ? "error" : of === "4" ? "warn" : null;
+    if (kind.level) kind.marks.push({start: status[0], end: status[1], part: "level"});
+    return kind;
+}
+
+// A test's result, or a file's: go test's ("--- FAIL: TestX", "ok  \tpkg"),
+// TAP's ("not ok 1 - x"), cargo's ("test x ... FAILED") and pytest's
+// ("FAILED a.py::test_x - …").
+const FAILED = /^(?: *--- (?<level>FAIL): | *(?<tap>not ok) \d+\b(?!.*# (?:TODO|SKIP))|(?<pkg>FAIL)(?:\t|$)|test \S.* \.\.\. (?<cargo>FAILED)$|(?<pytest>FAILED|ERROR) \S+\.py\b)/d;
+const PASSED = /^(?: *--- (?<pass>PASS): | *(?<tap>ok) \d+\b|(?<pkg>ok|PASS)(?: *\t|$)|test \S.* \.\.\. (?<cargo>ok)$)/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function testResult(text) {
+    const failed = FAILED.exec(text);
+    const m = failed ?? PASSED.exec(text);
+    const at = Object.values(m?.indices?.groups ?? {}).find(Boolean);
+    if (!at) return null;
+    return {kind: "log", level: failed ? "error" : null, marks: [{start: at[0], end: at[1], part: failed ? "level" : "pass"}]};
+}
+
+// What a program died of: "ValueError: …" (Python, JavaScript), "Caused by:
+// java.io.IOException: …".
+const EXCEPTION = /^(?:Uncaught |Caused by: |Exception in thread "[^"]*" )?(?:[\w$]+\.)*(?<level>[A-Z]\w*(?:Error|Exception))(?: \[\w+\])?(?:: |$)/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function exception(text) {
+    const kind = marked(EXCEPTION.exec(text));
+    if (kind) kind.level = "error";
+    return kind;
 }
 
 /**
@@ -386,11 +522,12 @@ function trimURL(url) {
 // A file location, as compilers, linters, grep -n, test runners and stack
 // traces write one: path:line or path:line:col. To tell it from a time
 // (10:30:00) or a port (localhost:8080), the path has a slash in it or ends
-// in an extension. It doesn't start in the middle of a word, path or URL.
+// in an extension. tsc and MSVC write path(line,col), and shells
+// "path: line 3: ". It doesn't start in the middle of a word, path or URL.
 //
-// Found from each ":line" back to the path's start, so the cost is one look
-// at each colon followed by a digit, not a regex tried at every position.
-const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)/g;
+// Found from each line number back to the path's start, so the cost is one look
+// at each number written so, not a regex tried at every position.
+const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)|\((\d+),(\d+)\)|: line (\d+)(?=: )/g;
 const PATH_CHAR = /[\w.@+\/-]/;
 const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9})$/;
 
@@ -409,11 +546,41 @@ function locations(text, context) {
         let start = m.index;
         while (start > after && PATH_CHAR.test(text[start - 1])) start--;
         if (start === m.index || text[start - 1] === ":" || !PATH.test(text.slice(start, m.index))) continue;
-        const path = absolute(text.slice(start, m.index), context.dir);
-        if (!path) continue;
-        const uri = `file://${path.split("/").map(encodeURIComponent).join("/")}#${m[1]}${m[2] ? `:${m[2]}` : ""}`;
+        const uri = locationURI(text.slice(start, m.index), m[1] ?? m[3] ?? m[5], m[2] ?? m[4], context);
+        if (!uri) continue;
         after = m.index + m[0].length;
         marks.push({start, end: after, link: uri});
+    }
+    return marks;
+}
+
+/**
+ * @param {string} path
+ * @param {string} line
+ * @param {string | undefined} col
+ * @param {Context} context
+ * @returns {string | null}
+ */
+function locationURI(path, line, col, context) {
+    const full = absolute(path, context.dir);
+    return full && `file://${full.split("/").map(encodeURIComponent).join("/")}#${line}${col ? `:${col}` : ""}`;
+}
+
+// A frame of Python's traceback: '  File "app/db.py", line 12, in connect'.
+// What wasn't in a file is said to be in "<stdin>" or the like.
+const PYTHON_FRAME = /File "([^"<][^"]*)", line (\d+)/g;
+
+/**
+ * @param {string} text
+ * @param {Context} context
+ * @returns {Mark[]}
+ */
+function pythonFrame(text, context) {
+    /** @type {Mark[]} */
+    const marks = [];
+    for (const m of text.matchAll(PYTHON_FRAME)) {
+        const link = locationURI(m[1], m[2], undefined, context);
+        if (link) marks.push({start: m.index + 'File "'.length, end: m.index + m[0].length, link});
     }
     return marks;
 }

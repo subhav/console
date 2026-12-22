@@ -262,7 +262,7 @@ rag-picker:popover-open {
 .cell .log.level-debug { color: var(--muted); }
 .cell .log-level { font-weight: 600; }
 .cell .log.level-warn .log-level { color: var(--warn-fg); }
-.cell .log-time, .cell .log-source, .cell .log-key { color: var(--muted); }
+.cell .log-time, .cell .log-source, .cell .log-key, .cell .log-pass { color: var(--muted); }
 /* Its prompt, such as "Name: ", is the program's output, so not dim. */
 .cell.stdin .lead { color: var(--fg); }
 .cell.stdin .lead.stderr { color: var(--stderr-fg); }
