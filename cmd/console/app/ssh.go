@@ -97,14 +97,16 @@ func copyTo(path string) string {
 	return `sh -c 'mkdir -p "$(dirname "$1")" && cat > "$1.$$" && chmod 755 "$1.$$" && mv "$1.$$" "$1"' sh ` + shellQuote(path)
 }
 
-// binaryFor is a console that runs on goos/goarch: this one (exe), or one
-// built for it beside this one, named console-goos-goarch.
+// binaryFor is a console that runs on goos/goarch: one built for it beside
+// this one (exe), named console-goos-goarch; or else this one, if it does.
+// This one may have a window of its own (nativeWindow), which takes more of
+// a machine than a server needs.
 func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool) {
-	if goos == runtime.GOOS && goarch == runtime.GOARCH {
-		return exe, true
-	}
 	beside := filepath.Join(filepath.Dir(exe), "console-"+goos+"-"+goarch)
-	return beside, exists(beside)
+	if exists(beside) {
+		return beside, true
+	}
+	return exe, goos == runtime.GOOS && goarch == runtime.GOARCH
 }
 
 // sshOutput runs a command on host, and returns its output.

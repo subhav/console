@@ -114,9 +114,21 @@ another distribution. Without it, it runs the `console` on WSL's `PATH`.
 
 `console.exe -ssh user@host` runs the shell on another machine instead,
 with Windows' own ssh and its agent, and copies `console-linux-amd64` there.
-Any console copies a `console-<os>-<arch>` beside it to hosts it can't run
-on itself; without one, it runs the console installed on the host, which
+Any console copies a `console-<os>-<arch>` beside it to hosts, rather than
+itself; without one, to a host it can't run on, it runs the console installed on the host, which
 must be as new as it.
+
+### A window of its own, on Linux and macOS
+
+The window is a browser's there, unless the console is built to have its own,
+as `console.exe` does: GTK 4 and WebKitGTK 6.0's on Linux (where they aren't
+installed, it's the browser's still), and WebKit's on a Mac, which is untried.
+
+```bash
+CGO_ENABLED=0 go build -tags purego ./cmd/console
+```
+
+With `production` too, to keep: `-tags purego,production`.
 
 ## Links in output
 

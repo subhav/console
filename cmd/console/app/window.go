@@ -137,3 +137,10 @@ func (s *shown) raise(session string) bool {
 	}
 	return ok
 }
+
+// overTabs reports whether a place on the screen is over the tabs at the top
+// of a window there, or near enough.
+func (b Bounds) overTabs(x, y int) bool {
+	const height = 90 // with the bar's
+	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+height
+}

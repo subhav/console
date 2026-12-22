@@ -38,10 +38,10 @@ one thing they agree on, and the app keeps a copy of it.
   or copies itself there.
 
 On top of the app, a **window**, unless it's `console web`: a browser's
-app window (`--app`), whose page comes from the app; or on Windows a
-WebView2 of the app's own, through Wails, whose page is the client built
-into `console.exe`. `web/src/window.js` has what differs between a page in
-a tab, in an app window and in the WebView2. An app's window has tabs, each
+app window (`--app`), whose page comes from the app; or one of the app's own,
+through Wails (WebView2's on Windows; WebKit's on Linux and macOS, if built
+for that), whose page is the client built into the console. `web/src/window.js` has what differs between a page in
+a tab, in an app window and in the app's own. An app's window has tabs, each
 with a session of its own: [window.md](window.md).
 
 A client in something else has no app: it runs `console server` itself, and
@@ -152,10 +152,13 @@ means it's from the code or the documentation, untried.
   and Wails doesn't. (Seen: an older page's close left the window open
   until its server exited.) The window's page asks the app instead,
   by message.
-- Wails' Linux and macOS code sets up GTK or AppKit when a program that
-  links it starts. The app, the server and the pager are one binary,
-  which must start on a host with no display, so Wails can't be in a Linux
-  or macOS build: a native window there means a separate binary. (Read, in Wails v3.1.0's `init` functions.)
+- Wails' Linux and macOS code, with cgo, links GTK or AppKit. The app, the
+  server and the pager are one binary, which must start on a host with neither
+  (and be built without a C compiler), so it's used only with its `purego` build
+  tag, which finds them as it runs. Such a build runs as a server with no
+  display, and with GTK and WebKitGTK missing (seen, on Linux); but it needs
+  glibc, and is slower to start by 30 ms, so ssh takes a
+  `console-<os>-<arch>` beside it instead, if there's one.
 - Defender's machine-learning model flags the unsigned `console.exe`
   (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
   positives works per build.
@@ -175,9 +178,6 @@ Later, maybe
   port, token, origin rule or Local Network Access exception. But the
   client needs a second kind of connection, and each output chunk crosses
   the JavaScript bridge as a string: measure that first.
-- Native windows on Linux and macOS: Wails in a separate window binary, or
-  WebKitGTK and WKWebView loaded at run time through purego. Wails v3 has
-  experimental purego backends for both.
 - A single-file `console.exe` with the Linux build embedded: needs the
   Linux build first, so a build program, not `go generate` (which `go
   build` never runs, and a binary that can't be committed would leave a

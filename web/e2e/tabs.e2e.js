@@ -7,9 +7,10 @@ import {startServer, startApp, open, sessions, skip} from "./harness.js";
 /**
  * Opens the app's window, as console.exe's page, which posts messages to it.
  * @param {string} url
+ * @param {"windows" | "gnome" | "mac"} [platform]
  */
-async function openWindow(url) {
-    const c = await open(url, {origin: "http://wails.localhost"});
+async function openWindow(url, platform = "windows") {
+    const c = await open(url, {origin: "http://wails.localhost", platform, mac: platform === "mac"});
     await c.page.addInitScript(() => {
         const w = /** @type {any} */ (window);
         w.asked = [];
@@ -131,8 +132,17 @@ test("tabs", {skip}, async (t) => {
         await page.mouse.move(b.x + 60, b.y + 200, {steps: 5});
         await page.mouse.up();
         await w.labeled(["one", "two"]);
-        const [asked] = await w.asked("new:");
-        assert.equal(new URLSearchParams(asked.slice(4)).get("session"), id);
+        // The window whose tabs are there takes it, or a new one.
+        const [, at, place] = /^drop:(-?\d+,-?\d+):(.*)$/.exec((await w.asked("drop:"))[0]) ?? [];
+        assert.match(at, /^\d+,\d+$/);
+        assert.equal(new URLSearchParams(place).get("session"), id);
+        const n = await w.tabs.count();
+        await page.evaluate((place) => dispatchEvent(new CustomEvent("take", {detail: place})), place);
+        await w.idle();
+        assert.equal(await w.id(), id);
+        assert.equal(await w.tabs.count(), n + 1);
+        await press("Control+w");
+        await w.labeled(["one", "two"]);
     });
 
     await t.test("stay as they were when the page reloads", async () => {
@@ -181,7 +191,7 @@ test("tabs", {skip}, async (t) => {
     await t.test("the title bar's buttons ask the window", async () => {
         await page.getByRole("button", {name: "Minimize"}).click();
         await page.getByRole("button", {name: "Maximize"}).click();
-        await page.evaluate(() => dispatchEvent(new CustomEvent("maximized", {detail: true})));
+        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {maximized: true}})));
         await page.getByRole("button", {name: "Restore"}).waitFor();
         assert.equal((await w.asked("m")).join(), "minimize,maximize");
         assert.deepEqual(w.errors, []);
@@ -196,7 +206,7 @@ test("a browser's app window has tabs once there are two", {skip}, async () => {
     await w.page.keyboard.press("Control+t");
     await w.labeled(["project", "project"]);
     assert.equal(await w.page.locator("rag-tabs").isVisible(), true);
-    assert.equal(await w.page.locator("rag-tabs .caption").count(), 0);
+    assert.equal(await w.page.locator(".window-buttons").count(), 0);
     assert.deepEqual(w.errors, []);
 });
 
@@ -315,16 +325,114 @@ test("the side panel", {skip}, async (t) => {
         assert.equal(await panel.locator(".variable dt", {hasText: /^HOME$/}).count(), 1);
     });
 
-    await t.test("is sized by its edge, which holds", async () => {
-        const width = async () => (await panel.boundingBox())?.width ?? 0;
-        const before = await width();
-        const edge = /** @type {{x: number, y: number}} */ (await panel.locator(".edge").boundingBox());
-        await page.mouse.move(edge.x + 3, edge.y + 50);
+    const box = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await panel.boundingBox());
+    /** Drags from a place to another. @param {number[]} from @param {number[]} to */
+    const drag = async ([x, y], [toX, toY]) => {
+        await page.mouse.move(x, y);
         await page.mouse.down();
-        await page.mouse.move(edge.x + 53, edge.y + 50, {steps: 3});
+        await page.mouse.move(toX, toY, {steps: 4});
         await page.mouse.up();
-        assert.equal(await width(), before - 50);
-        assert.equal(await page.evaluate(() => localStorage.getItem("panel-width")), String(before - 50));
+    };
+
+    await t.test("has files beside the variables, a tab each", async () => {
+        await w.front.locator("a.link.file").first().click();
+        const tabs = panel.getByRole("tab");
+        await tabs.nth(1).waitFor();
+        assert.deepEqual(await tabs.allInnerTexts(), ["Variables", "main.go"]);
+        assert.equal(await panel.locator("rag-variables").isVisible(), false);
+        await tabs.nth(0).click();
+        assert.equal(await panel.locator("rag-variables").isVisible(), true);
+        await w.front.locator("a.link.file").first().click(); // the same again
+        assert.equal(await tabs.count(), 2);
+        await page.getByRole("button", {name: "Close panel"}).click();
+        assert.equal(await panel.locator("h2").innerText(), "Variables");
+    });
+
+    await t.test("is sized by its edge, which holds", async () => {
+        const before = await box();
+        await drag([before.x, 200], [before.x + 50, 200]);
+        assert.equal((await box()).width, before.width - 50);
+        assert.equal(await page.evaluate(() => localStorage.getItem("panel-width")), String(before.width - 50));
+        await page.mouse.dblclick((await box()).x, 200);
+        assert.equal((await box()).width, 380);
+    });
+
+    await t.test("is dragged to another side, or sent there by its menu", async () => {
+        const right = await box();
+        await drag([right.x + 60, right.y + 15], [400, 490]);
+        const bottom = await box();
+        assert.equal(bottom.width, 800);
+        assert.equal(bottom.y + bottom.height, 500);
+        await drag([300, bottom.y], [300, bottom.y - 30]);
+        assert.equal((await box()).height, bottom.height + 30);
+        await page.getByRole("button", {name: "Dock side"}).click();
+        assert.equal(await page.getByRole("menuitemradio", {checked: true}).innerText(), "Dock at the bottom");
+        await page.getByText("Dock left").click();
+        assert.deepEqual([(await box()).x, (await box()).width], [0, 380]);
+    });
+
+    await t.test("is over the console in a narrow window, and shut by its edge", async () => {
+        await page.setViewportSize({width: 420, height: 500});
+        await page.waitForSelector("rag-panel.over");
+        assert.equal((await box()).width, 380);
+        await page.setViewportSize({width: 800, height: 500});
+        await page.waitForSelector("rag-panel:not(.over)");
+        const {width} = await box();
+        await drag([width, 200], [60, 200]);
+        assert.equal(await panel.count(), 0);
+        assert.deepEqual(w.errors, []);
+    });
+});
+
+test("a window looks as its platform's do", {skip}, async (t) => {
+    const {url} = await startApp();
+    /** Where things are, from the top. @param {Awaited<ReturnType<typeof openWindow>>} w @param {string[]} names */
+    const tops = (w, ...names) => w.page.evaluate((names) => names.map((n) => document.querySelector(n)?.getBoundingClientRect().top), names);
+
+    await t.test("Windows: the tabs are the title bar", async () => {
+        const w = await openWindow(url);
+        assert.deepEqual(await tops(w, "rag-tabs", "rag-nav"), [0, 40]);
+        const height = (/** @type {string} */ b) => w.page.locator(`.window-buttons .${b}`).evaluate((e) => e.getBoundingClientRect().height);
+        assert.deepEqual([await height("minimize"), await height("maximize"), await height("close")], [40, 40, 40]);
+        await w.page.getByRole("button", {name: "Menu"}).click();
+        assert.match(await w.page.getByRole("menuitem").first().innerText(), /^New tab\s+Ctrl\+T$/);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("GNOME: the bar is, with the tabs under it once there are two", async () => {
+        const w = await openWindow(url, "gnome");
+        const {page} = w;
+        assert.equal(await page.locator("rag-tabs").isVisible(), false);
+        await page.getByRole("button", {name: "New tab"}).click();
+        await page.locator("rag-tabs .tab").nth(1).waitFor();
+        assert.deepEqual(await tops(w, "rag-nav", "rag-tabs"), [0, 46]);
+        // The user's own arrangement of its buttons.
+        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {buttons: "close:"}})));
+        await page.locator(".window-buttons.left .close").waitFor();
+        assert.equal(await page.locator(".window-buttons button").count(), 1);
+        await page.getByRole("button", {name: "Menu"}).click();
+        assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+Ctrl\+T$/);
+        await page.keyboard.press("Escape");
+        // Dragged, even by a button, it moves the window, and does nothing else.
+        const home = /** @type {{x: number, y: number}} */ (await page.getByRole("button", {name: "New tab"}).boundingBox());
+        await page.mouse.move(home.x + 10, home.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(home.x + 30, home.y + 10, {steps: 3});
+        await page.mouse.up();
+        assert.deepEqual(await w.asked("wails:drag"), ["wails:drag"]);
+        assert.equal(await w.tabs.count(), 2);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
+        const w = await openWindow(url, "mac");
+        const {page} = w;
+        assert.equal(await page.locator(".window-buttons").count(), 0);
+        assert.ok((await page.getByRole("button", {name: "Back"}).boundingBox())?.x ?? 0 >= 80);
+        await page.evaluate(() => dispatchEvent(new CustomEvent("command", {detail: "newTab"})));
+        await page.locator("rag-tabs .tab").nth(1).waitFor();
+        await page.getByRole("button", {name: "Menu"}).click();
+        assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
         assert.deepEqual(w.errors, []);
     });
 });

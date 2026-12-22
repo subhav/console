@@ -32,27 +32,37 @@ export function windowButtons(frame, end) {
 }
 
 /**
- * Has a bar move the window, where the page asks for that: dragged by
- * whatever isn't a control; double-clicked, it maximizes it.
+ * Has a bar move the window, where the page asks for that: dragged, even by
+ * a button, as GTK's title bars are; and double-clicked where there's none,
+ * it maximizes it.
  * @param {HTMLElement} bar
  * @param {Frame | undefined} frame
  */
 export function moveBy(bar, frame) {
     const {drag, maximize} = frame ?? {};
     if (!drag || !maximize) return;
-    const control = (/** @type {Event} */ e) => /** @type {Element} */ (e.target).closest("button, input, [role=tab], [role=listbox]");
+    const on = (/** @type {Event} */ e, /** @type {string} */ what) => /** @type {Element} */ (e.target).closest(what);
     /** @type {{x: number, y: number} | null} */
     let from = null;
+    let dragged = false;
     bar.addEventListener("mousedown", (e) => {
-        if (e.button !== 0 || control(e)) return;
+        dragged = false;
+        if (e.button !== 0 || on(e, "input, [role=listbox]")) return;
         e.preventDefault(); // the focus stays
         from = {x: e.clientX, y: e.clientY};
     });
     addEventListener("mousemove", (e) => {
         if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG) return;
         from = null;
-        if (e.buttons & 1) drag(); // the system has the pointer from here
+        if (!(e.buttons & 1)) return;
+        dragged = true;
+        drag(); // the system has the pointer from here
     });
     addEventListener("mouseup", () => (from = null));
-    bar.addEventListener("dblclick", (e) => control(e) || maximize());
+    // Letting go of the window isn't clicking the button.
+    bar.addEventListener("click", (e) => {
+        if (dragged) e.stopPropagation();
+        if (dragged) e.preventDefault();
+    }, true);
+    bar.addEventListener("dblclick", (e) => on(e, "button, input, [role=listbox]") || maximize());
 }

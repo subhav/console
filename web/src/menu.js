@@ -51,11 +51,11 @@ export class MenuElement extends LitElement {
             const middle = innerWidth - (left + right) / 2; // from the right, as all here
             const place = (/** @type {number} */ top, /** @type {number} */ from) => Object.assign(this.style, {top: `${bottom + top}px`, right: `${from}px`, left: "auto"});
             if (!platform.menuArrow) return place(2, innerWidth - right);
-            place(9, 0);
             await this.updateComplete;
+            await new Promise(requestAnimationFrame); // it's laid out, and not yet seen
             const width = this.offsetWidth;
             const from = Math.max(6, Math.min(innerWidth - width - 6, middle - width / 2));
-            place(9, from);
+            place(12, from);
             this.style.setProperty("--arrow", `${middle - from}px`);
         });
     }

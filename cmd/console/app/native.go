@@ -85,7 +85,7 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 					return
 				}
 				for _, w := range app.Window.GetAll() {
-					if b, ok := boundsOf(w); ok && w.ID() != window.ID() && overTabs(b, x, y) {
+					if b, ok := boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
 						tell(w, "take", place)
 						w.Focus()
 						return
@@ -191,13 +191,6 @@ func (w raised) Raise(session string) {
 // ours reports whether a URL, or an origin, is of a window's page.
 func ours(url string) bool {
 	return slices.ContainsFunc(nativeOrigins, func(o string) bool { return strings.HasPrefix(url+"/", o+"/") })
-}
-
-// overTabs reports whether a place on the screen is over the tabs at the top
-// of a window at b, or near enough.
-func overTabs(b Bounds, x, y int) bool {
-	const height = 90 // with the bar's
-	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+height
 }
 
 // tell sends a window's page an event (web/src/window.js).

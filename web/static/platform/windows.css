@@ -119,5 +119,5 @@
     &.e, &.ne, &.se { right: 0; }
     &.w, &.nw, &.sw { left: 0; }
   }
-  &.maximized .window-edge { display: none; }
+  &:is(.maximized, .fullscreen) .window-edge { display: none; }
 }

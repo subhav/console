@@ -35,7 +35,8 @@ test("the page uses the client, and none of its app", () => {
 });
 
 test("the client knows nothing of VS Code", () => {
-    for (const f of readdirSync(new URL("../../web/src/", import.meta.url))) {
+    for (const f of readdirSync(new URL("../../web/src/", import.meta.url), {recursive: true, encoding: "utf8"})) {
+        if (!f.endsWith(".js")) continue;
         assert.doesNotMatch(read(`../../web/src/${f}`), /acquireVsCodeApi|--vscode-/, f);
     }
 });

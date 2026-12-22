@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
-import {show} from "../src/keys.js";
+import {menuKey, show} from "../src/keys.js";
 import {DOC, replaceTables} from "../scripts/keymap.js";
 
 test("keyboard.md shows the keymap as it is (npm run keymap)", () => {
@@ -48,4 +48,6 @@ test("keys read as people write them", () => {
     assert.equal(show("Alt-Backspace", true), "Option-Backspace");
     assert.equal(show("G", false), "G");
     assert.equal(show("g", false), "g");
+    assert.equal(menuKey("Mod-Shift-p", false), "Ctrl+Shift+P");
+    assert.equal(menuKey("Mod-Shift-p", true), "⇧⌘P");
 });

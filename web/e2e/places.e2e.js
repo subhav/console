@@ -25,7 +25,7 @@ test("sessions and hosts", {skip}, async (t) => {
         await button.click();
         await listed(c.page, "sleep 100");
         await listed(c.page, "devbox");
-        assert.deepEqual(await rows(), ["New window | Ctrl-N", "Detach | Close the window, and leave its session running", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
+        assert.deepEqual(await rows(), ["New window | Ctrl+N", "Detach | Close the window, and leave its session running", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New window/);
         await c.press("ArrowDown");
         await c.press("ArrowDown");

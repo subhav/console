@@ -88,11 +88,27 @@ func TestBinaryFor(t *testing.T) {
 		t.Errorf("same OS and architecture: %q, %v", got, ok)
 	}
 	beside := filepath.Join("/opt", "console-plan9-mips")
+	own := filepath.Join("/opt", "console-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if got, ok := binaryFor(exe, runtime.GOOS, runtime.GOARCH, func(string) bool { return true }); !ok || got != own {
+		t.Errorf("one beside it for the same: %q, %v", got, ok)
+	}
 	if got, ok := binaryFor(exe, "plan9", "mips", func(p string) bool { return p == beside }); !ok || got != beside {
 		t.Errorf("a build beside it: %q, %v", got, ok)
 	}
 	if _, ok := binaryFor(exe, "plan9", "mips", func(string) bool { return false }); ok {
 		t.Error("a build that isn't there")
+	}
+}
+
+func TestOverTabs(t *testing.T) {
+	b := Bounds{X: 100, Y: 100, Width: 900, Height: 600}
+	for _, tt := range []struct {
+		x, y int
+		want bool
+	}{{100, 100, true}, {999, 140, true}, {1000, 140, false}, {500, 99, false}, {500, 400, false}} {
+		if got := b.overTabs(tt.x, tt.y); got != tt.want {
+			t.Errorf("overTabs(%d, %d) = %v", tt.x, tt.y, got)
+		}
 	}
 }
 

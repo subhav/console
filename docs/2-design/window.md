@@ -12,8 +12,8 @@ What's there
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
   its own, on any host. The label is the folder, and what has run there for a
   while; the icon says a command is running, wants an answer, or in a tab
-  behind, has ended or failed. They're dragged to reorder them, and out of the
-  strip into a window. One that's closed can be reopened, shell and all, while
+  behind, has ended or failed. They're dragged to reorder them, onto another
+  window's tabs, or out into a window of their own. One that's closed can be reopened, shell and all, while
   its session waits (a minute).
 - **The bar** (`nav.js`): back, forward and home, and an address: the host,
   the folder, and the shell's state worth showing (the branch). Typing a
@@ -21,11 +21,15 @@ What's there
   that host. What was in the status bar is here, but for notes ("Copied"),
   which show for a moment over the bottom of the window (`toast.js`), and the
   shell's name, on the tab, pointed at.
-- **The panel** (`panel.js`), beside a tab's console and going with it: a file
-  a link names, if the server can't open it on the user's desktop
-  (`file-panel.js`); or the shell's variables, those set since it started and
-  the environment, with what the last command changed marked
-  (`variables.js`).
+- **The panel** (`panel.js`), of a tab's own, for things to look at with its
+  console: files that links name, if the server can't open them on the user's
+  desktop (`file-panel.js`); and the shell's variables, those set since it
+  started and the environment, with what the last command changed marked
+  (`variables.js`). Each has a tab in it, once there are two. It docks right,
+  left or at the bottom, dragged there by its header or sent by its menu. Its
+  edge sizes it; pulled in past half its least size, it closes; double-clicked,
+  it's as it was. In a window with no room for both, it's over the console.
+  Where it is, and its size there, hold for the next.
 
 `app-window.js` joins them. A console itself knows nothing of tabs: those not
 in front are `inert`, and leave the page's keys alone
@@ -36,27 +40,77 @@ Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.
 While a command runs, they wait for the user to ask again.
 
-The title bar
--------------
+Looking native
+--------------
 
-`console.exe`'s window has no frame: the tabs are in its title bar, which the
-page draws, with Windows' buttons. What's native still: its shadow and
-corners, moving it (`app-region: drag`, which WebView2 gives the window),
-double-clicking, and the system menu. The page asks for the rest by message
-(`window.js`): the buttons, and sizing it by strips along its edges, as a
-window with no frame has none. A browser's app window has the browser's title
-bar, so its strip of tabs shows only once there are two.
+Each platform has its own arrangement, not only its own colors:
 
-It looks as Windows 11 does (WinUI's TabView, menus and text boxes), with its
-values for text, fills and lines, from `window.css`. What it doesn't have:
+| | Windows 11 | GNOME | Mac |
+| --- | --- | --- | --- |
+| Title bar | the tabs | the bar | the bar |
+| Tabs | in the title bar | under the bar, once there are two | under the bar, once there are two |
+| Its buttons | the page's, as tall as the bar | the page's, those the user has, at the side they have them | the system's |
+| Behind it | Mica Alt | the window's color | the window's color |
+| Icons | Segoe Fluent Icons, Windows' own font | Adwaita's symbolic icons, in the page | drawn like SF Symbols, which can't be shipped |
+| Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
+| Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
+| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, and AppKit's named colors |
 
-- The layouts Windows 11 offers when the maximize button is pointed at. That
+It's in layers, so a platform can be changed without the others:
+
+- `static/window.css` lays the parts out, for any platform. How they look is
+  variables at its top, whose defaults are the console's own colors.
+- `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
+  have what only that one does, all under a class of the page's root. A value
+  has the name the platform has for it beside it, to look up when it changes.
+- `src/platform.js` has what a style sheet can't say: whether the tabs are on
+  top, how menus are worded, and the icons (`src/platform/*-icons.js`).
+
+The page picks by the system its browser is on; Linux's desktops all get
+GNOME's. `&platform=mac` (or `windows`, `gnome`) at the end of a page's address
+shows another, to work on it.
+
+The windows
+-----------
+
+`nativeWindow` (`cmd/console/app/native.go`) opens windows of the app's own
+through Wails, with a file for what differs: `native_windows.go`,
+`native_linux.go`, `native_darwin.go`. Windows builds always have it. Linux and
+Mac ones do with `-tags purego`, which finds GTK and WebKit, or AppKit, as it
+runs, with no C compiler; without the tag, or without WebKitGTK 6.0 there, the
+window is a browser's.
+
+The page draws the title bar in all three, and asks for the rest by message
+(`window.js`, `title-bar.js`):
+
+- Windows: a window with no frame, but its shadow and corners. The page says
+  what moves it (`app-region: drag`), and has strips along its edges to size it.
+  Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
+  before, it's the color Windows falls back to.
+- Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,
+  so its shadow, corners and edges are GTK's. (Wails' frameless window is a bare
+  rectangle.) WebKit has no `app-region`: the page says when it's dragged.
+- Mac: the system's title bar, transparent, with the page under it. The menu
+  bar has what the window's menu does, and Edit, without which a Mac's app
+  can't copy or paste.
+
+A browser's app window has the browser's title bar, and the strip of tabs once
+there are two.
+
+What they don't have:
+
+- On Windows, the layouts offered when the maximize button is pointed at. That
   takes WebView2's other way of hosting (`WebView2CompositionHosting`),
   which Wails calls experimental. Win-Z shows them.
-- Mica: the title bar is a color like it, not the desktop's showing through.
-- Zooming out past 100% by key: Wails doesn't, in a window with no frame.
-- Tabs dragged from one window into another. The picker (Ctrl-Shift-P) goes to
-  a session another window has.
+- On Windows, zooming out past 100% by key: Wails doesn't, in a window with no
+  frame.
+- On Wayland, tabs dropped onto another window: a program can't know where its
+  windows are. They open a window of their own.
+- Menus that reach outside the window: they're the page's.
+
+How sure this is: GNOME's was compared with a libadwaita app side by side, and
+driven, on X11. Windows' is by WinUI's values, in Chromium. The Mac's has
+only been built, and looked at in Chromium.
 
 Why not a framework
 -------------------
