@@ -723,6 +723,8 @@ export class Session extends EventTarget {
                     c.done = true;
                     c.exitCode = u.code;
                     c.endedAt = u.ended;
+                } else {
+                    c.slow = true; // it was running before the client came
                 }
                 this.commands.push(c);
                 this.nextId = Math.max(this.nextId, u.id + 1);
