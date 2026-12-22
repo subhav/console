@@ -42,6 +42,7 @@
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
 #   resume NUL     after interrupted (see __rc_serve)
+#   wake NUL       after SIGINT: nothing (see interruptAsked in fish.go)
 #   dir NUL prev|next|/<folder> NUL
 #   variables NUL
 #
@@ -198,7 +199,9 @@ function __rc_serve -S
         set -g __rc_id_arg
         set -g __rc_text
         begin
-            read -z -g __rc_kind
+            # The end of requests (Ctrl-D, as at a prompt), or Go has gone:
+            # with the last command's status, as at a prompt.
+            read -z -g __rc_kind; or exit $__rc_status
             switch $__rc_kind
                 case run complete suggest
                     read -z -g __rc_id_arg
@@ -233,10 +236,6 @@ function __rc_serve -S
                 set -g __rc_line (__rc_suggestion $__rc_text 2>/dev/null | string collect)
                 __rc_send suggestion $__rc_id_arg "$__rc_line"
                 set -e __rc_line
-            case ''
-                # The end of requests (Ctrl-D, as at a prompt), or Go has
-                # gone: with the last command's status, as at a prompt.
-                exit $__rc_status
         end
     end
 end

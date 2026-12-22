@@ -198,6 +198,10 @@ func (f *fishDriver) interruptAsked(id int, command string) {
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
 	syscall.Kill(-f.s.shell.Process.Pid, syscall.SIGINT)
+	// If it had just answered, and was about to wait for a request, it sees
+	// the interrupt only once it has read one, which it then drops: this one,
+	// which asks nothing, not the command.
+	f.send("wake")
 	f.cancelTimer = time.AfterFunc(askTimeout, f.askedDropped)
 }
 
