@@ -23,7 +23,7 @@ type bashDriver struct{ lineDriver }
 // startup files itself (as for a login shell) so it controls their stdin and
 // the prompts. (Not a pipe: bash 3.2, macOS's, can't source one, not even to
 // say it's too old.)
-func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
+func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 	script, err := l.writeFile("server.bash", bashScript)
 	if err != nil {
 		return nil, err
@@ -32,7 +32,7 @@ func (*bashDriver) launch(l launch) (*exec.Cmd, error) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.requests, l.tty, l.tty
 	cmd.ExtraFiles = []*os.File{l.responses, l.stderr}
 	cmd.Env = l.serverEnv()
-	return cmd, nil
+	return cmd, sh.sendLine(l.nonce)
 }
 
 // send has a request read nothing, and discards its output: completion
@@ -45,7 +45,7 @@ func (sh *bashDriver) send(fields ...string) error {
 func (sh *bashDriver) run(id int, command string) error {
 	line := fmt.Sprintf("{ __rc_start %d %s; ", id, ansiCQuote(command))
 	if !onlyComments(command) {
-		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty"; }; `
+		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; }; `
 	}
 	return sh.sendLine(line + "} 2>/dev/null")
 }

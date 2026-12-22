@@ -3,7 +3,6 @@ package shell
 import (
 	_ "embed"
 	"fmt"
-	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -17,19 +16,21 @@ var zshScript string
 // it sources (see server.zsh).
 type zshDriver struct{ lineDriver }
 
-// launch is zsh, to serve: fds 0 and 1 are the terminal, 2 commands' stderr,
-// 3 for responses and 4 for requests. It sources server.zsh once it has run
+// launch is zsh, to serve: fds 0 and 1 are the terminal, and 2 commands'
+// stderr; see givePipes for the others. It sources server.zsh once it has run
 // the user's startup files.
-func (*zshDriver) launch(l launch) (*exec.Cmd, error) {
+func (z *zshDriver) launch(l launch) (*exec.Cmd, error) {
 	script, err := l.writeFile("server.zsh", zshScript)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(script))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
-	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
 	cmd.Env = l.serverEnv()
-	return cmd, nil
+	if err := z.givePipes(cmd, l); err != nil {
+		return nil, err
+	}
+	return cmd, z.sendLine(l.nonce)
 }
 
 // run asks zsh to run a command. eval parses all of it before running any.

@@ -14,8 +14,9 @@
 # File descriptors on entry:
 #   0, 1  the pty
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
-#   3     responses to Go: NUL-terminated fields
-#   4     requests from Go
+# and, by the paths in RAGGEDY_REQUESTS and RAGGEDY_RESPONSES (see givePipes
+# in driver.go), pipes for requests from Go, the first of them the nonce of
+# our markers, and responses to it, of NUL-terminated fields.
 #
 # Requests (Go quotes arguments with $'...'):
 #   __rc_start <id> <command>; { eval ... } always { { __rc_finish } ... }
@@ -42,16 +43,21 @@
 [[ -o aliases ]] && __rc_aliases=1
 builtin unsetopt aliases
 
-typeset -g __rc_nonce=$RAGGEDY_NONCE
 typeset -ga __rc_vars=(${=RAGGEDY_VARS})
-unset RAGGEDY_NONCE RAGGEDY_VARS
+unset RAGGEDY_VARS
 
 zmodload zsh/system zsh/parameter
 # Go's pipes are no business of the commands'.
-sysopen -w -o cloexec -u __rc_resp /dev/fd/3
-sysopen -r -o cloexec -u __rc_req /dev/fd/4
+sysopen -w -o cloexec -u __rc_resp $RAGGEDY_RESPONSES
+sysopen -r -o cloexec -u __rc_req $RAGGEDY_REQUESTS
 sysopen -w -o cloexec -u __rc_err /dev/fd/2
 exec 3>&- 4<&-
+unset RAGGEDY_REQUESTS RAGGEDY_RESPONSES
+
+# The first request is the nonce. It's not in the environment, which other
+# programs can read in /proc.
+IFS= read -r -u $__rc_req __rc_nonce
+typeset +x __rc_nonce # which allexport exported
 
 __rc_send() { printf '%s\0' "$@" >&$__rc_resp }
 

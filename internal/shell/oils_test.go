@@ -169,6 +169,7 @@ func TestOilsHistory(t *testing.T) {
 		h := startOils(t, kind, home, "")
 		h.run(1, "echo one")
 		h.run(2, "echo two\necho three")
+		h.run(3, " echo secret")
 		h.s.History()
 		e := h.until(func(e Event) bool { return e.Kind == History })
 		if want := []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {

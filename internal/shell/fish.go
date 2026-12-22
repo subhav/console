@@ -62,7 +62,7 @@ type suggestion struct {
 // fishHook is the hook's file; %s is server.fish's path, quoted.
 const fishHook = `# Raggedy Console: loads its command server in a fish started again without
 # it, as by a config that has bash load ~/.profile and execs fish.
-if set -q RAGGEDY_NONCE; and status is-interactive
+if set -q RAGGEDY_VARS; and status is-interactive
     function __rc_late -S --on-event fish_prompt
         functions -e __rc_late
         functions -q __rc_send; and return
@@ -75,15 +75,18 @@ end
 // launch is fish, to serve, with fds as zsh's. server.fish is the init
 // command, run after the user's config files; its hook, a file in dir, has
 // fish load it again should a config exec fish.
-func (*fishDriver) launch(l launch) (*exec.Cmd, error) {
+func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
 	if err := fishFiles(l.dir, fishScript); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(l.path, "--login", "--init-command", fishScript)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
-	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
 	cmd.Env = fishEnv(l.serverEnv(), l.dir)
-	return cmd, nil
+	if err := f.givePipes(cmd, l); err != nil {
+		return nil, err
+	}
+	_, err := f.s.req.WriteString(l.nonce + "\x00")
+	return cmd, err
 }
 
 // fishFiles writes script, the server, and the hook for it into dir, for

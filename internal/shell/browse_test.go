@@ -46,8 +46,4 @@ func TestBrowser(t *testing.T) {
 			t.Errorf("not from Python: %q", h.out[6])
 		}
 	}
-	h.run(5, `echo "$RAGGEDY_NONCE"`)
-	if got := h.out[5]["stdout"]; got != "\r\n" {
-		t.Errorf("commands have the shell's nonce: %q", got)
-	}
 }

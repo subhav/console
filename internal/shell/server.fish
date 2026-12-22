@@ -32,8 +32,9 @@
 # File descriptors on entry:
 #   0, 1  the pty
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
-#   3     responses to Go: NUL-terminated fields
-#   4     requests from Go: NUL-terminated fields
+# and, by the paths in RAGGEDY_REQUESTS and RAGGEDY_RESPONSES (see givePipes
+# in driver.go), pipes for requests from Go, the first of them the nonce of
+# our markers, and responses to it, both of NUL-terminated fields.
 #
 # Requests:
 #   run NUL <id> NUL <command> NUL
@@ -45,7 +46,7 @@
 #
 # Responses:
 #   ready NUL <pwd> NUL
-#   modes NUL      Go saves the terminal's modes, then answers NUL on fd 4
+#   modes NUL      Go saves the terminal's modes, then answers NUL
 #   latemodes NUL  the same, from the line editor's modes (see the end)
 #   key NUL        Go types the key that serves (see __rc_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
@@ -65,9 +66,18 @@
 #   ESC ] 6973 ; start ; <nonce> ; <id> BEL
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
 
-set -g __rc_nonce $RAGGEDY_NONCE
+# Where Go's pipes are, opened each time they're used: fish's own descriptors
+# go to all it runs.
+set -g __rc_requests $RAGGEDY_REQUESTS
+set -g __rc_responses $RAGGEDY_RESPONSES
+set -e RAGGEDY_REQUESTS
+set -e RAGGEDY_RESPONSES
+# The first request is the nonce. It's not in the environment, which other
+# programs can read in /proc. (For the block, see __rc_answer.)
+begin
+    read -z -g __rc_nonce
+end <$__rc_requests
 set -g __rc_vars (string split -n ' ' -- $RAGGEDY_VARS)
-set -e RAGGEDY_NONCE
 set -e RAGGEDY_VARS
 # Go put its hook first in XDG_DATA_DIRS (see fish.go): commands get it as
 # it was.
@@ -131,7 +141,7 @@ else
 end
 
 function __rc_send
-    printf '%s\0' $argv >&3
+    printf '%s\0' $argv >$__rc_responses
 end
 
 function __rc_send_vars
@@ -154,7 +164,7 @@ function __rc_answer
     begin
         read -z -l answer
         printf '%s' $answer
-    end </dev/fd/4
+    end <$__rc_requests
 end
 
 function __rc_serve -S
@@ -191,7 +201,7 @@ function __rc_serve -S
                 case dir
                     read -z -g __rc_text
             end
-        end </dev/fd/4
+        end <$__rc_requests
         if set -q __rc_skipping
             switch $__rc_kind
                 case complete suggest
@@ -246,8 +256,8 @@ function __rc_run -S
             __rc_history_append $__rc_cmd
         end
     end
-    # Run without Go's pipes, which are no business of the command's. The
-    # last command's statuses come first, as a pipeline of their own on a
+    # Run without Go's pipes, where they're inherited (macOS). The last
+    # command's statuses come first, as a pipeline of their own on a
     # line of its own, which leaves fish's error messages as they'd be.
     # After eval, $pipestatus is eval's own: the command's is kept after it.
     # Cut short (Ctrl-C), it leaves eval's status alone.

@@ -99,9 +99,9 @@ func (o *oilsDriver) launch(l launch) (*exec.Cmd, error) {
 func (c channel) dup() (channel, error) {
 	var errs []error
 	dup := func(f *os.File) *os.File {
-		fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+		f, err := dupFile(f)
 		errs = append(errs, err)
-		return os.NewFile(uintptr(fd), f.Name())
+		return f
 	}
 	d := channel{dup(c.tty), dup(c.requests), dup(c.responses), dup(c.stderr)}
 	return d, errors.Join(errs...)
@@ -225,9 +225,11 @@ func (o *oilsDriver) command(id, command string) error {
 	return o.respond("done", id, o.state.status, o.state.pwd)
 }
 
-// remember adds a command to history, in memory and the shell's file.
+// remember adds a command to history, in memory and the shell's file: not one
+// that starts with a space, which keeps it out, as in fish. (Oils' shells have
+// no setting for that, as bash and zsh do.)
 func (o *oilsDriver) remember(command string) {
-	if strings.TrimSpace(command) == "" {
+	if strings.TrimSpace(command) == "" || command[0] == ' ' {
 		return
 	}
 	o.history = append(o.history, command)

@@ -37,16 +37,17 @@ type Session struct {
 	shell   *exec.Cmd
 	driver  driver
 	ptmx    *os.File
-	ptyFd   int      // ptmx's descriptor, read once so polling never races Close
-	ttyName string   // the terminal's path
-	req     *os.File // requests to the shell
-	respR   *os.File // its responses
-	errR    *os.File // commands' stderr
-	tmp     string   // the folder of the session's files (see environment)
-	pagerOn bool     // whether Options.Pager was given
-	vars    []string // Options.Vars
-	values  []string // their values, as last reported; readControl's
-	openKey string   // the browser's key, in its markers
+	ptyFd   int        // ptmx's descriptor, read once so polling never races Close
+	ttyName string     // the terminal's path
+	req     *os.File   // requests to the shell
+	respR   *os.File   // its responses
+	kept    []*os.File // the shell's ends of them, if kept here (see givePipes)
+	errR    *os.File   // commands' stderr
+	tmp     string     // the folder of the session's files (see environment)
+	pagerOn bool       // whether Options.Pager was given
+	vars    []string   // Options.Vars
+	values  []string   // their values, as last reported; readControl's
+	openKey string     // the browser's key, in its markers
 
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries
@@ -201,6 +202,9 @@ func (s *Session) Close() error {
 // Closed.
 func (s *Session) wait() {
 	err := s.shell.Wait()
+	for _, f := range s.kept {
+		f.Close() // the last writer, so the reader sees the end
+	}
 	code := 0
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
@@ -232,7 +236,7 @@ func (s *Session) wait() {
 
 // closeFiles closes the session's ends of the pty and pipes, those opened.
 func (s *Session) closeFiles() {
-	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
+	for _, f := range append([]*os.File{s.ptmx, s.req, s.errR, s.respR}, s.kept...) {
 		f.Close()
 	}
 }

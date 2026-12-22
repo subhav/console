@@ -16,6 +16,9 @@
 #   3     responses to Go: NUL-terminated fields
 #   4     stderr of commands (a pipe, so it stays separate from stdout)
 #
+# The first line of the requests is the nonce of our markers (see below). It's
+# not in the environment, which other programs can read in /proc.
+#
 # Because the pty is our controlling terminal, bash does ordinary job control
 # on it: Go interrupts a command by writing ^C to the pty, programs can open
 # /dev/tty, and resizing the pty sends SIGWINCH. No LD_PRELOAD hooks needed.
@@ -56,12 +59,16 @@ if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 501)); then
 	exit 1
 fi
 
-__rc_nonce=$RAGGEDY_NONCE
+read -r __rc_nonce
 read -ra __rc_vars <<<"$RAGGEDY_VARS"
-unset RAGGEDY_NONCE RAGGEDY_VARS
+unset RAGGEDY_VARS
 
 # Move our descriptors out of the way of user commands. Theirs for stdin and
 # stdout is the terminal by its own name: tmux won't have /dev/tty.
+#
+# Responses aren't for others to write, such as a program run in a sandbox or
+# as another user. Bash can't have what it runs not inherit a descriptor, so
+# all code of the user's is run with {__rc_resp}>&-, which closes it meanwhile.
 exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}>&1
 
 __rc_send() {
@@ -155,7 +162,7 @@ __rc_syntax_error() {
 # The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
 # top level (so their declarations are global), after commands only.
 __rc_hooks=()
-__rc_run_hooks='{ if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_return "$__rc_status"; eval "$__rc_h" 2>&"$__rc_tty"; done; unset __rc_h; fi; } 2>/dev/null'
+__rc_run_hooks='{ if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_return "$__rc_status"; eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
@@ -260,12 +267,12 @@ __rc_complete() {
 				esac
 			done
 			if ((${#__rc_args[@]})); then
-				mapfile -t __rc_reply < <(builtin compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null)
+				mapfile -t __rc_reply < <(builtin compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null {__rc_resp}>&-)
 			fi
 			[[ -n $__rc_func ]] || break
 			local COMP_WORDS=("${__rc_words[@]}") COMP_CWORD=$__rc_cword COMP_LINE=$__rc_line
 			local COMP_POINT=${#__rc_line} COMP_TYPE=9 COMP_KEY=9 COMPREPLY=()
-			"$__rc_func" "$__rc_name" "$__rc_arg" "${__rc_words[__rc_cword - 1]}"
+			"$__rc_func" "$__rc_name" "$__rc_arg" "${__rc_words[__rc_cword - 1]}" {__rc_resp}>&-
 			(($? == 124)) && continue
 			__rc_reply+=("${COMPREPLY[@]}")
 			break
@@ -354,10 +361,10 @@ __rc_dequote() {
 # Startup files, as for a login shell. They run at the top level so their
 # declarations are global, with stdin on the terminal so nothing they run can
 # read our requests.
-if [[ -r /etc/profile ]]; then . /etc/profile; fi <&"$__rc_tty"
+if [[ -r /etc/profile ]]; then . /etc/profile; fi <&"$__rc_tty" {__rc_resp}>&-
 for __rc_f in ~/.bash_profile ~/.bash_login ~/.profile; do
 	if [[ -r $__rc_f ]]; then . "$__rc_f"; break; fi
-done <&"$__rc_tty"
+done <&"$__rc_tty" {__rc_resp}>&-
 unset __rc_f
 
 # Request lines aren't history; __rc_start adds the commands with `history -s`.
