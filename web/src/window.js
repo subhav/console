@@ -5,9 +5,9 @@
  * WebView2), which the page asks things of by message.
  */
 import {appURL, pageURL, placeOf, placeQuery} from "./app.js";
-import {dispatch} from "./keys.js";
+import {dispatch, nativeKey} from "./keys.js";
 import {bindings} from "./keymap.js";
-import {platform} from "./platform.js";
+import {menuText, platform} from "./platform.js";
 import {showFile} from "./view.js";
 
 /**
@@ -29,6 +29,11 @@ import {showFile} from "./view.js";
  *     in another
  * @property {(run: (action: string) => void) => void} onAction calls run
  *     with what's chosen in a menu that's not the page's: a Mac's menu bar
+ * @property {(items: (import("./menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
+ *     shows a menu of the system's, of the button at a place in the page, or
+ *     where the user right-clicked, if it has no size; and runs what's
+ *     chosen. Until it closes, for the promise to say. A browser has none,
+ *     and Windows' own isn't WinUI's
  * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
@@ -67,8 +72,11 @@ import {showFile} from "./view.js";
  */
 export function consoleWindow() {
     /** @type {{postMessage(message: string): void} | undefined} */
-    const host = /** @type {any} */ (window).chrome?.webview ?? /** @type {any} */ (window).webkit?.messageHandlers?.external;
-    if (host) return ownWindow(host);
+    const webview2 = /** @type {any} */ (window).chrome?.webview;
+    if (webview2) return ownWindow(webview2);
+    /** @type {typeof webview2} WebKit's, on Linux or a Mac */
+    const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
+    if (webkit) return {...ownWindow(webkit), popup: popups(webkit)};
     const params = new URLSearchParams(location.hash.slice(1));
     if (params.has("app")) sessionStorage.setItem("app", "1");
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
@@ -172,5 +180,33 @@ function ownWindow(host) {
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
         showFile: () => false,
         openURL: (url) => host.postMessage(`open:${url}`),
+    };
+}
+
+/**
+ * The system's menus, which the app shows. It says which item was chosen, if
+ * one was, and (null) that it's closed.
+ * @param {{postMessage(message: string): void}} host
+ * @returns {NonNullable<ConsoleWindow["popup"]>}
+ */
+function popups(host) {
+    /** @type {(import("./menu.js").MenuItem | null)[]} the last one's */
+    let shown = [];
+    let closed = () => {};
+    addEventListener("menu", (e) => {
+        const {detail} = /** @type {CustomEvent<number | null>} */ (e);
+        if (detail === null) closed();
+        else shown[detail]?.run();
+    });
+    return (items, {x, y, width, height}) => {
+        closed(); // the one before, as this takes its place
+        shown = items;
+        host.postMessage(`menu:${JSON.stringify({
+            x, y, width, height,
+            items: items.map((item) => item && {
+                text: menuText(item.text), key: item.key && nativeKey(item.key), disabled: item.disabled, checked: item.checked,
+            }),
+        })}`);
+        return new Promise((resolve) => (closed = resolve));
     };
 }

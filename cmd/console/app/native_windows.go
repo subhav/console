@@ -53,6 +53,10 @@ func platformShow(application.Window) {}
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}
 
+// platformPopup isn't asked for: the page draws its menus as WinUI does,
+// which Windows' own, for a program such as this, don't look like.
+func platformPopup(*application.App, application.Window, popup) {}
+
 // platformButtons is "": Windows has the title bar's buttons one way.
 func platformButtons() string { return "" }
 

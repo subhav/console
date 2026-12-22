@@ -3,8 +3,8 @@
 // checks they're current.
 import {readFileSync, writeFileSync} from "node:fs";
 import {ACTIONS, MENU_BAR} from "../src/actions.js";
-import {CONTEXTS, KEYMAP, entryFor, keysFor} from "../src/keymap.js";
-import {parse, show} from "../src/keys.js";
+import {CONTEXTS, KEYMAP, firstKey, keysFor} from "../src/keymap.js";
+import {nativeKey, show} from "../src/keys.js";
 import {titleCase} from "../src/platform.js";
 
 export const DOC = new URL("../../docs/2-design/keyboard.md", import.meta.url);
@@ -41,10 +41,8 @@ export function replaceTables(doc) {
 export function menuBar() {
     /** @param {import("../src/actions.js").ActionName} name */
     const item = (name) => {
-        const entry = entryFor(name);
-        const {parts, named} = parse(entry ? keysFor(entry, true)[0] : "");
-        const mods = parts.map((m) => (m === "Mod" ? "CmdOrCtrl" : m));
-        return {action: name, title: titleCase(ACTIONS[name].title), ...(entry ? {key: [...mods, named.toUpperCase()].join("+")} : {})};
+        const key = firstKey(name, true);
+        return {action: name, title: titleCase(ACTIONS[name].title), ...(key ? {key: nativeKey(key)} : {})};
     };
     const bar = MENU_BAR.map(({title, groups}) => ({title, items: groups.flatMap((names, i) => [...(i ? [null] : []), ...names.map(item)])}));
     return `${JSON.stringify(bar, null, 2)}\n`;

@@ -68,6 +68,15 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.Minimise()
 			case msg == "maximize":
 				window.ToggleMaximise()
+			case strings.HasPrefix(msg, "menu:"):
+				var m popup
+				if err := json.Unmarshal([]byte(strings.TrimPrefix(msg, "menu:")), &m); err != nil {
+					return
+				}
+				// The page's pixels are the window's, but for its zoom.
+				zoom := window.GetZoom()
+				m.X, m.Y, m.Width, m.Height = m.X*zoom, m.Y*zoom, m.Width*zoom, m.Height*zoom
+				platformPopup(app, window, m)
 			case strings.HasPrefix(msg, "sessions:"):
 				shown.set(raised{window}, strings.Split(strings.TrimPrefix(msg, "sessions:"), ","))
 			case strings.HasPrefix(msg, "new:"):
@@ -175,6 +184,22 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 	}
 	log.Print("the last window has gone")
 	return true
+}
+
+// popup is a menu a page asks for (web/src/window.js), of the system's: under
+// the button at a place in the window, or where the user right-clicked, if
+// that has no size. platformPopup shows it, and tells the page which item is
+// chosen: "menu", with its index; and, null, that it's closed.
+type popup struct {
+	X, Y, Width, Height float64
+	Items               []*popupItem // nil: a line
+}
+
+type popupItem struct {
+	Text     string
+	Key      string // that does the same, as Wails has it: to show, not to take
+	Disabled bool
+	Checked  *bool // of a choice between a few, whether it's this
 }
 
 // raised is a window that can be brought to the front.

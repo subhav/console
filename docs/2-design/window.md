@@ -155,6 +155,14 @@ It's ours, not a library's, as it's small: there are no plugins to add to
 it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
-Menus are drawn by the page (`menu.js`), but for the Mac's menu bar. Wails
-has context menus of the system's, but Windows' are the old ones, not
-WinUI's, and a browser's page has none.
+In the app's own windows on Linux and a Mac, menus are the system's: they're
+its look with nothing to copy, and can reach past the window's edge. The
+page sends the app the items and where (`menu:`), and is told which was
+chosen, and when it closes (`platformPopup`). On a Mac it's Wails' NSMenu;
+on Linux, GTK's own GtkPopoverMenu, as Wails' takes the keys it shows from
+the page, from then on, so Ctrl-W would no longer reach vim.
+
+Elsewhere the page draws them (`menu.js`), as the platform has them. A
+browser has none to offer. On Windows, Wails' are Win32's, not WinUI's.
+WebView2 has modern ones that an app can add to, but they open only for a
+right-click, not for a button, and Wails gives no way to them.

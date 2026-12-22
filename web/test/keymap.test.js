@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
-import {menuKey, show} from "../src/keys.js";
+import {menuKey, nativeKey, show} from "../src/keys.js";
 import {ACTIONS, Actions, MENUS} from "../src/actions.js";
 import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
 
@@ -26,7 +26,7 @@ test("menus and the palette are made of the actions there are", () => {
         palette: {run},
     });
     assert.deepEqual(actions.menu([["newTab"], ["detach"]], "lost").map((i) => i && [i.text, i.key, i.disabled]),
-        [["New tab", "Ctrl+T", false], null, ["Detach from session", "", true]]);
+        [["New tab", "Ctrl-t", false], null, ["Detach from session", "", true]]);
     assert.deepEqual(actions.choices("lost").map((c) => c.text), ["New Tab", "Variables of Lost"], "only what can be done");
     assert.match(actions.choices("attached")[1].detail ?? "", /leave the session running/);
     actions.run("detach", "lost");
@@ -75,4 +75,5 @@ test("keys read as people write them", () => {
     assert.equal(show("g", false), "g");
     assert.equal(menuKey("Mod-Shift-p", false), "Ctrl+Shift+P");
     assert.equal(menuKey("Mod-Shift-p", true), "⇧⌘P");
+    assert.equal(nativeKey("Mod-Shift-p"), "CmdOrCtrl+Shift+P");
 });

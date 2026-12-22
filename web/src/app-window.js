@@ -75,9 +75,19 @@ export class AppWindow {
         root.add("app-window", platform.name);
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        const seen = () => root.toggle("unfocused", !document.hasFocus());
+        // A menu of the system's has the keyboard, but the window is still
+        // the user's.
+        let menus = 0;
+        const seen = () => root.toggle("unfocused", !document.hasFocus() && !menus);
         addEventListener("focus", seen);
         addEventListener("blur", seen);
+        const {popup} = win;
+        MenuElement.system = popup && (async (items, at) => {
+            menus++;
+            await popup(items, at);
+            menus--;
+            seen();
+        });
         const bars = platform.tabsOnTop ? [this.strip, this.nav] : [this.nav, this.strip];
         document.body.append(...bars, this.pages, this.toast, this.palette, this.menu, this.tabMenu);
         const {frame} = win;

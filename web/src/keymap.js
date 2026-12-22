@@ -169,18 +169,27 @@ export function bindings(context, actions, mac = MAC) {
  * An action's entry: the first context's, if several have it.
  * @param {string} action
  */
-export function entryFor(action) {
+function entryFor(action) {
     return Object.values(KEYMAP).flat().find((e) => e.action === action);
 }
 
 /**
- * An action's key on this platform, the first if it has several, as its
- * menus have it; "" if it has none.
+ * An action's key on this platform, the first if it has several; "" if it
+ * has none.
+ * @param {string} action
+ * @param {boolean} [mac]
+ */
+export function firstKey(action, mac = MAC) {
+    const entry = entryFor(action);
+    return entry ? keysFor(entry, mac)[0] : "";
+}
+
+/**
+ * The same, as the platform's menus have it.
  * @param {string} action
  */
 export function keyFor(action) {
-    const entry = entryFor(action);
-    return entry ? menuKey(keysFor(entry, MAC)[0]) : "";
+    return menuKey(firstKey(action));
 }
 
 /**

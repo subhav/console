@@ -80,3 +80,37 @@ func platformMenu(app *application.App) {
 	bar.AddRole(application.WindowMenu)
 	app.Menu.SetApplicationMenu(bar)
 }
+
+// platformPopup shows an NSMenu, under its button. A menu there has its keys
+// only while it's open.
+func platformPopup(app *application.App, window application.Window, p popup) {
+	menu, ok := app.ContextMenu.Get("page")
+	if !ok {
+		menu = app.ContextMenu.New()
+		app.ContextMenu.Add("page", menu)
+	}
+	menu.Clear()
+	for i, item := range p.Items {
+		if item == nil {
+			menu.AddSeparator()
+			continue
+		}
+		var it *application.MenuItem
+		if item.Checked != nil {
+			it = menu.AddRadio(item.Text, *item.Checked)
+		} else {
+			it = menu.Add(item.Text)
+		}
+		if item.Key != "" {
+			it.SetAccelerator(item.Key)
+		}
+		it.SetEnabled(!item.Disabled)
+		it.OnClick(func(*application.Context) { tell(window, "menu", i) })
+	}
+	y := p.Y + p.Height
+	if p.Height > 0 {
+		y += 4 // as AppKit's own are, under a toolbar's button
+	}
+	window.OpenContextMenu(&application.ContextMenuData{Id: "page", X: int(p.X), Y: int(y)})
+	tell(window, "menu", nil)
+}

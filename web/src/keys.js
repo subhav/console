@@ -79,6 +79,15 @@ export function menuKey(spec, mac = MAC) {
 }
 
 /**
+ * A key as the app has it for the system's menus: "CmdOrCtrl+Shift+P".
+ * @param {string} spec
+ */
+export function nativeKey(spec) {
+    const {parts, named: key} = parse(spec);
+    return [...parts.map((m) => (m === "Mod" ? "CmdOrCtrl" : m)), key.length === 1 ? key.toUpperCase() : key].join("+");
+}
+
+/**
  * Runs the first binding that matches e and doesn't decline, and stops the
  * browser's own handling of the key. Reports whether one ran.
  * @param {KeyboardEvent} e

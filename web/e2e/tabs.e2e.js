@@ -8,14 +8,18 @@ import {startServer, startApp, open, sessions, skip} from "./harness.js";
  * Opens the app's window, as console.exe's page, which posts messages to it.
  * @param {string} url
  * @param {"windows" | "gnome" | "mac"} [platform]
+ * @param {boolean} [webkit] whether it's in WebKit, whose app shows the
+ *     system's menus, not a browser or WebView2, whose page draws its own
  */
-async function openWindow(url, platform = "windows") {
+async function openWindow(url, platform = "windows", webkit = false) {
     const c = await open(url, {origin: "http://wails.localhost", platform, mac: platform === "mac"});
-    await c.page.addInitScript(() => {
+    await c.page.addInitScript((webkit) => {
         const w = /** @type {any} */ (window);
         w.asked = [];
-        w.chrome = {webview: {postMessage: (/** @type {string} */ m) => w.asked.push(m)}};
-    });
+        const host = {postMessage: (/** @type {string} */ m) => w.asked.push(m)};
+        if (webkit) w.webkit = {messageHandlers: {external: host}};
+        else w.chrome = {webview: host};
+    }, webkit);
     await c.page.reload();
     return windowOf(c);
 }
@@ -482,6 +486,34 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.locator("rag-tabs .tab").nth(1).waitFor();
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("in WebKit, the menus are the system's", async () => {
+        const w = await openWindow(url, "gnome", true);
+        const {page} = w;
+        const last = async () => JSON.parse((await w.asked("menu:")).at(-1)?.slice(5) ?? "null");
+        const tell = (/** @type {number | null} */ detail) => page.evaluate((detail) => dispatchEvent(new CustomEvent("menu", {detail})), detail);
+        const button = page.getByRole("button", {name: "Menu"});
+        await button.click();
+        const menu = await last();
+        assert.deepEqual(menu.items.slice(0, 4), [
+            {text: "New Tab", key: "Ctrl+T", disabled: false}, {text: "New Window", key: "Ctrl+N", disabled: false}, null,
+            {text: "Command Palette…", key: "Ctrl+Shift+P", disabled: false},
+        ]);
+        const {x, y, width, height} = menu;
+        assert.deepEqual({x, y, width, height}, await button.boundingBox());
+        assert.equal(await page.getByRole("menu").count(), 0, "and not the page's");
+        await tell(0);
+        await tell(null);
+        await w.tabs.nth(1).waitFor();
+        // Where the user right-clicks, of the tab there.
+        await w.idle();
+        await w.tabs.first().click({button: "right", position: {x: 30, y: 10}});
+        const tab = await last();
+        assert.deepEqual([tab.width, tab.height], [0, 0]);
+        await tell(tab.items.findIndex((/** @type {{text: string} | null} */ i) => i?.text === "Close Tab"));
+        await w.tabs.nth(1).waitFor({state: "detached"});
         assert.deepEqual(w.errors, []);
     });
 });

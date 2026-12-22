@@ -14,7 +14,7 @@
  * @typedef {import("./menu.js").MenuItem} MenuItem
  * @typedef {import("./picker.js").Choice} Choice
  */
-import {keyFor} from "./keymap.js";
+import {firstKey, keyFor} from "./keymap.js";
 import {menuText} from "./platform.js";
 
 /**
@@ -97,7 +97,7 @@ export class Actions {
     menu(groups, on) {
         return groups.flatMap((names, i) => [...i ? [null] : [], ...names.map((name) => ({
             text: this.title(name, on),
-            key: keyFor(name),
+            key: firstKey(name),
             disabled: !(this.doings[name]?.can?.(on) ?? true),
             run: () => this.run(name, on),
         }))]);
