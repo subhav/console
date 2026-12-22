@@ -1,41 +1,52 @@
 /* The look GTK's apps have on a desktop from before libadwaita's (GNOME 42,
    say), and on those that aren't GNOME: Adwaita as it was, in GTK 3. It's over
    gnome.css, as .gtk3 of the page's root, beside .gnome. The values are those of
-   GTK 3.24's own stylesheet (gtk/theme/Adwaita), by the names it has for them. */
+   GTK 3.24's own stylesheet (gtk/theme/Adwaita), by the names it has for them.
+
+   Its colors are all of these few, lighter or darker by so much, as they are
+   here (_colors.scss there). They're Adwaita's, unless the app says the user's
+   theme has others (FrameState's colors, in src/window.js). */
 .gnome.gtk3 {
-  --window-bg: #f6f5f4;                      /* theme_bg_color */
-  --panel: #fbfafa;                          /* .sidebar */
-  --menu: #f6f5f4;                           /* popover.background */
-  --text: #2e3436; --text-2: #5b6163; --text-off: #929595; /* theme_fg_color; insensitive_fg_color */
-  --field: #fff;                             /* entry */
-  --hover-fill: #fff; --press-fill: #d6d1cd; /* modelbutton.flat:hover; button:active */
-  --line: #cdc7c2; --stroke: #cdc7c2;        /* borders */
+  --theme-bg: #f6f5f4; --theme-fg: #2e3436; --theme-base: #fff; --theme-text: #000; --theme-selected: #3584e4;
+
+  --window-bg: var(--theme-bg);
+  --panel: color-mix(in srgb, var(--theme-bg), var(--theme-base)); /* .sidebar */
+  --menu: var(--theme-bg);                   /* popover.background */
+  --text: var(--theme-fg); --text-2: color-mix(in srgb, var(--theme-fg) 75%, var(--theme-bg));
+  --text-off: color-mix(in srgb, var(--theme-fg), var(--theme-bg)); /* insensitive_fg_color */
+  --field: var(--theme-base);                /* entry */
+  --hover-fill: var(--theme-base);           /* modelbutton.flat:hover */
+  --press-fill: hsl(from var(--theme-bg) h s calc(l - 14)); /* button:active */
+  --line: hsl(from var(--theme-bg) h s calc(l - 18)); --stroke: var(--line); /* borders */
   --radius: 5px; --float-radius: 9px;
   --float-shadow: 0 1px 2px rgb(0 0 0 / 30%);
   --bar-height: 47px; --bar-padding: 0 6px;
   --tool-width: 36px;                        /* button.image-button */
   --strip-height: 37px;
   --item-padding: 4px 6px;
+  --bg: var(--theme-base);
 
-  --title-top: #e1dedb; --title-bottom: #dad6d2; --title-line: #bfb8b1; --title-light: rgb(255 255 255 / 80%); /* headerbar */
-  --button-top: #f6f5f4; --button-bottom: #edebe9; --button-hover: #f8f8f7; --button-off: #faf9f8; /* button, :hover, :disabled */
-  --button-under: #bfb8b1; --button-light: #fff; /* its lower border, and its upper edge */
-  --tabs: #e1dedb; --tab-line: #3584e4;      /* notebook > header; its tab:checked */
-  --behind: #d5d0cc; --behind-off: #d4cfca;  /* in the backdrop, borders, and what's disabled */
-  --behind-field: #fcfcfc; --behind-text: #323232; /* entry:backdrop */
+  --title-top: hsl(from var(--theme-bg) h s calc(l - 9)); --title-bottom: hsl(from var(--theme-bg) h s calc(l - 12)); /* headerbar */
+  --title-line: hsl(from var(--theme-bg) h s calc(l - 24)); --title-light: rgb(255 255 255 / 80%); /* its lower border, and its upper edge */
+  --button-top: var(--theme-bg); --button-bottom: hsl(from var(--theme-bg) h s calc(l - 4)); --button-light: #fff; /* button */
+  --button-hover: hsl(from var(--theme-bg) h s calc(l + 1)); --button-off: color-mix(in srgb, var(--theme-bg) 60%, var(--theme-base)); /* :hover, :disabled */
+  --tabs: var(--title-top);                  /* notebook > header */
+  /* In the backdrop: borders, what's disabled, and an entry. */
+  --behind: color-mix(in srgb, var(--line) 80%, var(--theme-bg)); --behind-off: hsl(from var(--theme-bg) h s calc(l - 15));
+  --behind-field: hsl(from var(--theme-base) h s calc(l - 1)); --behind-text: color-mix(in srgb, var(--theme-text) 80%, var(--theme-base));
 }
 @media (prefers-color-scheme: dark) {
   .gnome.gtk3 {
-    --window-bg: #353535; --panel: #313131; --menu: #353535;
-    --text: #eeeeec; --text-2: #b8b8b6; --text-off: #919190;
-    --field: #2d2d2d; --hover-fill: #424242; --press-fill: #1e1e1e;
-    --line: #1b1b1b; --stroke: #1b1b1b;
-    --title-top: #2b2b2b; --title-bottom: #262626; --title-line: #070707; --title-light: rgb(238 238 236 / 7%);
-    --button-top: #353535; --button-bottom: #323232; --button-hover: #373737; --button-off: #323232;
-    --button-under: #070707; --button-light: rgb(255 255 255 / 2%);
-    --tabs: #282828; --tab-line: #15539e;
-    --behind: #202020; --behind-off: #5b5b5b; --behind-field: #303030; --behind-text: #d6d6d6;
-    --bg: #2d2d2d; --fg: #eee;               /* theme_base_color */
+    --theme-bg: #353535; --theme-fg: #eeeeec; --theme-base: #2d2d2d; --theme-text: #fff; --theme-selected: #15539e;
+
+    --hover-fill: hsl(from var(--theme-bg) h s calc(l + 5)); --press-fill: hsl(from var(--theme-bg) h s calc(l - 9));
+    --line: hsl(from var(--theme-bg) h s calc(l - 10));
+    --title-top: hsl(from var(--theme-bg) h s calc(l - 4)); --title-bottom: hsl(from var(--theme-bg) h s calc(l - 6));
+    --title-line: hsl(from var(--theme-bg) h s calc(l - 18)); --title-light: rgb(238 238 236 / 7%);
+    --button-bottom: hsl(from var(--theme-bg) h s calc(l - 1)); --button-light: rgb(255 255 255 / 2%);
+    --tabs: hsl(from var(--theme-bg) h s calc(l - 5));
+    --behind-off: hsl(from var(--theme-bg) h s calc(l + 15)); --behind-field: hsl(from var(--theme-base) h s calc(l + 1));
+    --fg: #eee;
   }
 }
 
@@ -48,7 +59,7 @@
   --fade: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
   & :is(rag-nav, rag-nav .tool, .window-buttons button) { transition: --top var(--fade), --bottom var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade); }
 
-  & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--tab-line); box-shadow: inset 0 0 0 1px var(--tab-line); }
+  & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); }
 
   & rag-nav {
     border-bottom: 1px solid var(--title-line); box-shadow: inset 0 1px var(--title-light);
@@ -62,7 +73,7 @@
     & .offered { left: -1px; right: -1px; }
   }
   & :is(rag-nav .tool, .window-buttons button) {
-    border: 1px solid var(--stroke); border-bottom-color: var(--button-under); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
+    border: 1px solid var(--stroke); border-bottom-color: var(--title-line); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
     --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom) calc(100% - 2px)) border-box;
     &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
     &:active, &[aria-expanded=true] { --top: var(--press-fill); --bottom: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
@@ -85,7 +96,7 @@
     & .tab {
       margin: 0 4px; padding-bottom: 4px; border-radius: 0; transition: none;
       &:hover { background: none; box-shadow: inset 0 -4px var(--line); }
-      &.front { background: none; &, &:hover { box-shadow: inset 0 -4px var(--tab-line); } }
+      &.front { background: none; &, &:hover { box-shadow: inset 0 -4px var(--theme-selected); } }
       &::before { display: none; }
     }
     & .tab .close { top: 4px; border-radius: var(--radius); }

@@ -65,5 +65,9 @@ func cssColor(v dbus.Variant) string {
 			return ""
 		}
 	}
-	return fmt.Sprintf("#%02x%02x%02x", int(math.Round(c.R*255)), int(math.Round(c.G*255)), int(math.Round(c.B*255)))
+	return cssRGB(c.R, c.G, c.B)
+}
+
+func cssRGB(r, g, b float64) string {
+	return fmt.Sprintf("#%02x%02x%02x", int(math.Round(r*255)), int(math.Round(g*255)), int(math.Round(b*255)))
 }

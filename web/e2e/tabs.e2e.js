@@ -723,6 +723,11 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         // Back and forward share an edge.
         const [back, forward] = await Promise.all(["Back", "Forward"].map((name) => page.getByRole("button", {name}).boundingBox()));
         assert.equal(forward?.x, (back?.x ?? 0) + (back?.width ?? 0) - 1);
+        // The user's theme, as the app tells its colors.
+        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {colors: {bg: "#808080", base: "#102030"}}})));
+        assert.equal(await page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(16, 32, 48)");
+        await page.waitForTimeout(400); // it fades
+        assert.match(await bar(), /^linear-gradient\(hsl\(none 0% 41\.\d+%\)/, "50% as it is, and 9 less");
         assert.deepEqual(w.errors, []);
     });
 

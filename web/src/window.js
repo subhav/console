@@ -59,6 +59,8 @@ import {menuText} from "./platform.js";
  * @property {boolean} [maximized]
  * @property {boolean} [fullscreen]
  * @property {boolean} [active] whether it's the one in use, if the page can't tell by its focus
+ * @property {Record<string, string>} [colors] the user's theme's, in place of
+ *     those of its name in platform/gtk3.css: "bg" for --theme-bg
  * @property {string} [buttons] the title bar's, as the user has them (see
  *     Platform's)
  */

@@ -140,6 +140,10 @@ It's in layers, so a platform can be changed without the others:
   is (`gtk3` in `cmd/console/app/desktop_linux.go`): libadwaita's look is for
   GNOME 43 and later, as its shell tells its version, and GTK 3's for any other
   desktop. GTK's own menus and window follow, as libadwaita isn't started then.
+  Its colors are worked out from five of the theme's, as Adwaita's own are.
+  In a native window they're those of the user's theme, which GTK tells
+  (`platformFrame` in `native_linux.go`), so one with other colors looks
+  right, though its shapes are Adwaita's. A browser's window has Adwaita's.
   To see it anywhere: `&platform=gnome&gtk=3`.
 - `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
   or "New Tab". `text-transform` would capitalize "to" as well, and doesn't

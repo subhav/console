@@ -86,6 +86,7 @@ export class AppWindow extends Page {
                 root.toggle("maximized", Boolean(frame.state.maximized));
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));
                 seen();
+                for (const [name, color] of Object.entries(frame.state.colors ?? {})) document.documentElement.style.setProperty(`--theme-${name}`, color);
                 this.strip.requestUpdate();
                 this.nav.requestUpdate();
             });

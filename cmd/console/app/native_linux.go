@@ -28,6 +28,8 @@ var gtk struct {
 	valueUnset        func(value *gvalue)
 	adwInit           func() // nil without libadwaita
 
+	getStyleContext       func(widget uintptr) uintptr
+	styleLookupColor      func(context uintptr, name string, color *gdkRGBA) bool
 	displayGetDefault     func() uintptr
 	cssProviderNew        func() uintptr
 	cssProviderLoad       func(provider uintptr, css string, length int)
@@ -66,6 +68,8 @@ type gvalue struct {
 	data  [2]uint64
 }
 
+type gdkRGBA struct{ red, green, blue, alpha float32 }
+
 type gdkRectangle struct{ x, y, width, height int32 }
 
 const (
@@ -99,6 +103,8 @@ var noWebView = sync.OnceValue(func() error {
 		"g_value_get_string":         &gtk.valueGetString,
 		"g_value_unset":              &gtk.valueUnset,
 
+		"gtk_widget_get_style_context":               &gtk.getStyleContext,
+		"gtk_style_context_lookup_color":             &gtk.styleLookupColor,
 		"gdk_display_get_default":                    &gtk.displayGetDefault,
 		"gtk_css_provider_new":                       &gtk.cssProviderNew,
 		"gtk_css_provider_load_from_data":            &gtk.cssProviderLoad,
@@ -173,6 +179,9 @@ func show(window application.Window) {
 		gtk.setTitlebar(w, titlebar)
 		gtk.setOverflow(w, gtkOverflowHidden) // the page's corners, too
 		gtk.signalConnect(w, "state-flags-changed", stateChanged, uintptr(window.ID()), 0, 0)
+		for _, setting := range []string{"gtk-theme-name", "gtk-application-prefer-dark-theme"} {
+			gtk.signalConnect(gtk.settingsDefault(), "notify::"+setting, themeChanged, uintptr(window.ID()), 0, 0)
+		}
 	})
 	window.Show()
 }
@@ -199,10 +208,12 @@ func platformMenu(*application.App) {}
 // platformFrame is which of the title bar's buttons the user has, and where,
 // as GTK says it: "icon:minimize,maximize,close", those before the colon at
 // the left; and whether the window is the one in use, to GTK: which is how
-// other apps' windows look.
+// other apps' windows look. With them are the colors of the user's theme, for
+// the look that's a GTK theme's (web/static/platform/gtk3.css).
 func platformFrame(window application.Window) map[string]any {
 	var layout string
 	var active bool
+	colors := map[string]string{}
 	application.InvokeSync(func() {
 		settings, w := gtk.settingsDefault(), uintptr(window.NativeWindow())
 		if settings == 0 || w == 0 {
@@ -214,8 +225,28 @@ func platformFrame(window application.Window) map[string]any {
 		layout = gtk.valueGetString(&v)
 		gtk.valueUnset(&v)
 		active = gtk.getStateFlags(w)&gtkBackdrop == 0
+		if !gtk3() {
+			return
+		}
+		style := gtk.getStyleContext(w)
+		for name, theirs := range themeColors {
+			var c gdkRGBA
+			if gtk.styleLookupColor(style, theirs, &c) {
+				colors[name] = cssRGB(float64(c.red), float64(c.green), float64(c.blue))
+			}
+		}
 	})
-	return map[string]any{"buttons": layout, "active": active}
+	return map[string]any{"buttons": layout, "active": active, "colors": colors}
+}
+
+// themeColors are the colors GTK 3's themes all have names for, which GTK 4's
+// kept, by the page's names for them.
+var themeColors = map[string]string{
+	"bg":       "theme_bg_color",
+	"fg":       "theme_fg_color",
+	"base":     "theme_base_color",
+	"text":     "theme_text_color",
+	"selected": "theme_selected_bg_color",
 }
 
 // platformPopup shows a GtkPopoverMenu, as GNOME's apps do. It's GTK's own
@@ -314,6 +345,12 @@ var (
 			if w, ok := application.Get().Window.GetByID(uint(window)); ok {
 				go tellFrame(w)
 			}
+		}
+		return 0
+	})
+	themeChanged = purego.NewCallback(func(settings, property, window uintptr) uintptr {
+		if w, ok := application.Get().Window.GetByID(uint(window)); ok {
+			go tellFrame(w)
 		}
 		return 0
 	})
