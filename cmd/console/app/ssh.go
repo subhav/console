@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 // sshCommand runs the console on c.SSH: the console there, which it finds
@@ -37,10 +38,12 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 	if named != "" {
 		return named, "", nil
 	}
+	start := time.Now()
 	out, err := sshOutput(host, nil, probe)
 	if err != nil {
 		return "", "", fmt.Errorf("ssh %s: %v", host, err)
 	}
+	log.Printf("%s said what it is in %v", host, time.Since(start).Round(time.Millisecond))
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	fields := strings.Fields(lines[0])
 	if len(fields) < 2 || len(lines) < 2 {
@@ -72,9 +75,11 @@ func remoteConsole(host, named string) (command, advice string, err error) {
 		return "", "", err
 	}
 	defer f.Close()
-	if _, err := sshOutput(host, f, copyTo(path)); err != nil {
+	start = time.Now()
+	if _, err := sshOutput(host, f, copyTo(path), "-C"); err != nil { // compressed: it's big
 		return "", "", fmt.Errorf("copying the console to %s: %v", host, err)
 	}
+	log.Printf("copied it in %v", time.Since(start).Round(time.Millisecond))
 	return path, "", nil
 }
 
@@ -109,9 +114,10 @@ func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool
 	return exe, goos == runtime.GOOS && goarch == runtime.GOARCH
 }
 
-// sshOutput runs a command on host, and returns its output.
-func sshOutput(host string, stdin io.Reader, command string) (string, error) {
-	cmd := exec.Command("ssh", host, command)
+// sshOutput runs a command on host, with these options of ssh's, and returns
+// its output.
+func sshOutput(host string, stdin io.Reader, command string, options ...string) (string, error) {
+	cmd := exec.Command("ssh", append(options, host, command)...)
 	cmd.Stdin = stdin
 	quiet(cmd)
 	out, err := cmd.Output()

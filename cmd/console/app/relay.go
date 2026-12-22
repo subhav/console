@@ -249,6 +249,7 @@ func (r *Relay) start(flags ...string) (*session, error) {
 	// What it says goes to the log, and the last of it explains a failure.
 	var said tail
 	cmd.Stderr = io.MultiWriter(log.Writer(), &said)
+	began := time.Now()
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -269,6 +270,7 @@ func (r *Relay) start(flags ...string) (*session, error) {
 		return nil, fmt.Errorf("the console didn't start%s", said.String())
 	}
 	s.first = first
+	log.Printf("a session's shell was ready in %v", time.Since(began).Round(time.Millisecond))
 	r.mu.Lock()
 	if r.running == nil {
 		r.running = map[*session]bool{}
