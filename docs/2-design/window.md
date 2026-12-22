@@ -119,7 +119,7 @@ Each platform has its own arrangement, not only its own colors:
 | Tabs | in the title bar | under the bar, once there are two | under the bar, once there are two |
 | Its buttons | the page's, as tall as the bar | the page's, those the user has, at the side they have them | the system's |
 | Behind it | Mica Alt | the window's color | the window's color |
-| Icons | Segoe Fluent Icons, Windows' own font | Adwaita's symbolic icons, in the page | drawn like SF Symbols, which can't be shipped |
+| Icons | Segoe Fluent Icons, Windows' own font | the user's icon theme's, or Adwaita's symbolic ones, in the page | drawn like SF Symbols, which can't be shipped |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
 | Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, and AppKit's named colors |

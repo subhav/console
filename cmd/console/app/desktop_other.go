@@ -2,5 +2,10 @@
 
 package app
 
-// gtk3 is for Linux: see desktop_linux.go.
+import "io/fs"
+
+// These are for Linux: see desktop_linux.go and icons_linux.go.
+
 func gtk3() bool { return false }
+
+func desktopIcons(client fs.FS) fs.FS { return client }

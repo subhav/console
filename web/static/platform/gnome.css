@@ -37,7 +37,9 @@
 .gnome {
   /* GNOME's own icons: Adwaita's symbolic ones, from adwaita-icon-theme, as
      they are there, by the names they have there. They're the GNOME Project's,
-     under the LGPL 3 or CC BY-SA 3.0: https://gitlab.gnome.org/GNOME/adwaita-icon-theme */
+     under the LGPL 3 or CC BY-SA 3.0: https://gitlab.gnome.org/GNOME/adwaita-icon-theme
+     The app has the user's own icon theme's in place of them, where it has them
+     (cmd/console/app/icons_linux.go). */
   & .symbol { width: 16px; height: 16px; }
   & .symbol-back { mask-image: url(gnome/back.svg); } /* go-previous */
   & .symbol-forward { mask-image: url(gnome/forward.svg); } /* go-next */

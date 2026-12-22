@@ -72,6 +72,7 @@ func Run(c Config) int {
 	}
 	var native *native
 	if !c.Serve && hasDisplay() {
+		c.Client = desktopIcons(c.Client)
 		native = newNative(c) // or the app running opens the window, and this one exits
 	}
 	sessions := &hosts{config: c}
