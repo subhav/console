@@ -13,7 +13,7 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {menuKey} from "./keys.js";
-import {menuText, platform} from "./platform.js";
+import {menuText} from "./platform.js";
 
 export class MenuElement extends LitElement {
     /**
@@ -52,27 +52,14 @@ export class MenuElement extends LitElement {
     }
 
     /**
-     * The menu of a button: under it, its right edge at the button's; or, if
-     * the platform's have an arrow, with that at the button's middle. The
-     * button opens and closes it, as its popovertarget.
+     * The menu of a button, which opens and closes it, as its popovertarget.
+     * It's under the button, by the style sheet: that's its anchor, as for
+     * any popover.
      * @param {HTMLElement} button
      */
     under(button) {
         this.button = button;
         this.classList.add("under");
-        this.addEventListener("beforetoggle", async (e) => {
-            if (e.defaultPrevented) return;
-            const {bottom, left, right} = button.getBoundingClientRect();
-            const middle = innerWidth - (left + right) / 2; // from the right, as all here
-            const place = (/** @type {number} */ top, /** @type {number} */ from) => Object.assign(this.style, {top: `${bottom + top}px`, right: `${from}px`, left: "auto"});
-            if (!platform.menuArrow) return place(2, innerWidth - right);
-            await this.updateComplete;
-            await new Promise(requestAnimationFrame); // it's laid out, and not yet seen
-            const width = this.offsetWidth;
-            const from = Math.max(6, Math.min(innerWidth - width - 6, middle - width / 2));
-            place(12, from);
-            this.style.setProperty("--arrow", `${middle - from}px`);
-        });
     }
 
     /**

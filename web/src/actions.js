@@ -4,12 +4,12 @@
  * is a shell's.
  *
  * What's listed here is only what they're called, and where. Their keys are
- * in keymap.js, by the same names; what they do is up to the window
- * (app-window.js), or the page in a browser's tab (page.js), which gives a
- * Doing for each it has.
+ * in keymap.js, by the same names; what they do is up to the page: page.js
+ * gives a Doing for each that a browser's tab has too, and app-window.js for
+ * the rest.
  *
  * To add one: name it here, put it in a menu if it belongs in one, and do it
- * in app-window.js. `npm run keymap` writes the Mac's menu bar.
+ * in one of those. `npm run keymap` writes the Mac's menu bar.
  *
  * @typedef {import("./menu.js").MenuItem} MenuItem
  * @typedef {import("./picker.js").Choice} Choice

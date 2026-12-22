@@ -112,6 +112,6 @@ test("a new window starts a shell in the same folder", {skip}, async (t) => {
         const page = await opened;
         await page.waitForSelector(".current .cm-content");
         assert.match(await page.locator("rag-status").innerText(), /project\/sub/);
-        assert.equal(new URL(page.url()).hash, "", "the token left the address");
+        assert.equal(new URL(page.url()).hash, "#~/project/sub", "the folder, in place of the token");
     });
 });

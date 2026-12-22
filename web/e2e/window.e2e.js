@@ -12,7 +12,7 @@ test("a client served elsewhere", {skip}, async (t) => {
         const c = await open(url, {origin: "http://wails.localhost"});
         await c.run("echo hi");
         assert.equal(await c.lastOutput(), "hi");
-        assert.equal(await c.page.evaluate(() => location.hash), "", "the token left the address");
+        assert.equal(await c.page.evaluate(() => location.hash), "#~/project", "the folder, in place of the token");
         assert.deepEqual(c.errors, []);
     });
 

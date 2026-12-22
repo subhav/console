@@ -26,8 +26,31 @@
 }
 @media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
 
+/* The icons of the window's own buttons (icons.js), in the text's color. These
+   are ours, drawn in the manner of SF Symbols, which can't be shipped, for a
+   Mac, and wherever a platform has none of its own below. */
+.symbol {
+  display: inline-block; flex: none; width: 16px; height: 16px;
+  background: currentColor; mask: center / contain no-repeat; forced-color-adjust: none;
+}
+.symbol-close, .symbol-chevron { width: 12px; height: 12px; }
+.symbol-vcs { width: 13px; height: 13px; }
+.symbol-back { mask-image: url(icons/back.svg); }
+.symbol-forward { mask-image: url(icons/forward.svg); }
+.symbol-home { mask-image: url(icons/home.svg); }
+.symbol-more { mask-image: url(icons/more.svg); }
+.symbol-new-tab { mask-image: url(icons/new-tab.svg); }
+.symbol-close { mask-image: url(icons/close.svg); }
+.symbol-chevron { mask-image: url(icons/chevron.svg); }
+.symbol-console { mask-image: url(icons/console.svg); }
+.symbol-host { mask-image: url(icons/host.svg); }
+.symbol-vcs { mask-image: url(icons/vcs.svg); }
+.symbol-dock-left { mask-image: url(icons/dock-left.svg); }
+.symbol-dock-right { mask-image: url(icons/dock-right.svg); }
+.symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
+
 .app-window body { background: var(--bg); overflow: hidden; }
-.app-window body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
+body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 
 /* Buttons in the window's own parts, flat until pointed at. */
 .tool, :where(rag-tabs, rag-nav .address) button {
@@ -39,8 +62,9 @@
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 .tool { width: var(--tool-width); height: var(--tool-height); }
+/* In whichever bar the platform has as the title bar, below. */
 .window-buttons {
-  display: flex; flex: none;
+  display: none; flex: none;
   & button { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
 }
 
@@ -50,7 +74,8 @@ rag-tabs {
   display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
   color: var(--text); font: var(--chrome-font);
   user-select: none;
-  &.hidden { display: none; }
+  /* One needs no strip, but as the title bar. */
+  &.alone { display: none; }
 
   & .strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   & .strip.dragging { overflow: visible; }
@@ -89,7 +114,7 @@ rag-nav {
   & .states {
     display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
     & > span { overflow: hidden; text-overflow: ellipsis; }
-    & .icon { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+    & .symbol { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
     & .vcs { color: var(--vcs); }
     & .problem { color: var(--err-fg); flex: none; }
   }
@@ -116,6 +141,8 @@ rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popov
 rag-menu:popover-open {
   position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
   outline: 0; font: var(--chrome-font); user-select: none;
+  /* Under its button, which is its anchor. */
+  &.under { position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
   & .item {
     display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
     &:focus { background: var(--hover-fill); }

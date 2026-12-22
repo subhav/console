@@ -99,6 +99,12 @@ export class ConsoleElement extends LitElement {
          * @type {(e: KeyboardEvent) => boolean}
          */
         this.leaves = () => false;
+        /**
+         * Goes back (or forward) a directory, from an empty line: by the
+         * shell, unless what the console is in has a history of its own.
+         * @type {(back: boolean) => void}
+         */
+        this.move = (back) => session.move(back);
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -125,7 +131,7 @@ export class ConsoleElement extends LitElement {
             history: () => (session.running ? session.running.history : session.history),
             complete: (before) => session.complete(before),
             suggest: (line) => session.suggest(line),
-            move: (back) => session.move(back),
+            move: (back) => this.move(back),
         });
         this.prompt = view;
         this.disposePrompt = dispose;

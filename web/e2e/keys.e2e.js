@@ -73,7 +73,7 @@ for (const mac of [false, true]) {
 
         await t.test(`${mac ? "Cmd" : "Ctrl-Shift"}-C copies the selected command`, async () => {
             await c.press(mac ? "Meta+c" : "Control+Shift+C");
-            await c.page.waitForSelector("rag-status .notice");
+            await c.page.waitForSelector("rag-toast");
             const text = await c.page.evaluate(() => navigator.clipboard.readText());
             assert.ok(text.startsWith("$ seq 60\n1\n2\n"), text.slice(0, 20));
             await c.press("Escape");

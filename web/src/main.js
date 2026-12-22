@@ -6,7 +6,7 @@
  */
 import {accentColor, keepAccent} from "./app.js";
 import {AppWindow} from "./app-window.js";
-import {showPage} from "./page.js";
+import {BrowserTab} from "./browser-tab.js";
 import {consoleWindow} from "./window.js";
 
 const win = consoleWindow();
@@ -23,5 +23,4 @@ win.onAccent((color) => {
     setAccent(color);
 });
 
-if (win.app) new AppWindow(win).start();
-else showPage(win);
+(win.app ? new AppWindow(win) : new BrowserTab(win)).start();

@@ -1,7 +1,8 @@
 /**
  * <rag-tabs>: the window's tabs, which are dragged to reorder them, and out
  * of the strip into another window, or one of their own. They're in the
- * window's title bar, or under the bar that is (platform.js).
+ * window's title bar, or under the bar that is (nav.js), as the platform's
+ * style sheet has it.
  *
  * @typedef {object} TabLike
  * @property {string} label
@@ -11,8 +12,9 @@
  *     one not in front, a command that has ended since it was
  */
 import {LitElement, html, nothing} from "lit";
+import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {icons, platform, tip} from "./platform.js";
+import {tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
@@ -34,7 +36,7 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T, to: number) => void} on.move to another place in the strip
      * @param {(tab: T, x: number, y: number) => void} on.moveOut to another window: where it was let go, on the screen
      * @param {(tab: T, e: MouseEvent) => void} on.menu
-     * @param {import("./window.js").Frame} [frame] if this is the title bar
+     * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
     constructor(on, frame) {
         super();
@@ -53,7 +55,6 @@ export class TabStripElement extends LitElement {
          *     moving: boolean, lefts: number[], widths: number[]} | null}
          */
         this.drag = null;
-        if (frame) this.classList.add("frame");
     }
 
     // Render into light DOM so app.css applies directly.
@@ -62,10 +63,7 @@ export class TabStripElement extends LitElement {
     }
 
     updated() {
-        const {classList} = this;
-        const alone = this.tabs.length === 1;
-        classList.toggle("alone", alone);
-        classList.toggle("hidden", alone && !this.frame); // one needs no strip
+        this.classList.toggle("alone", this.tabs.length === 1);
         const front = this.querySelector(".tab.front");
         if (front !== this.shown) {
             this.shown = front;
@@ -154,10 +152,10 @@ export class TabStripElement extends LitElement {
                 }}>
             <span class="state ${tab.state}">${tab.state === "busy"
                 ? html`<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>`
-                : icons.console}</span>
+                : symbol("console")}</span>
             <span class="label">${tab.label}</span>
             <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("closeTab"))} aria-label="Close tab"
-                @click=${() => this.on.close(tab)}>${icons.close}</button>
+                @click=${() => this.on.close(tab)}>${symbol("close")}</button>
         </div>`;
     }
 
@@ -170,8 +168,8 @@ export class TabStripElement extends LitElement {
                 @wheel=${(/** @type {WheelEvent} */ e) => (/** @type {HTMLElement} */ (e.currentTarget).scrollLeft += e.deltaY)}>
                 ${this.tabs.map((tab, i) => this.renderTab(tab, i))}
             </div>
-            ${platform.tabsOnTop ? html`<button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.new()}>${icons.newTab}</button>` : nothing}
+            <button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
+                @mousedown=${keepFocus} @click=${() => this.on.new()}>${symbol("new-tab")}</button>
             <div class="rest"></div>
             ${windowButtons(frame, "right")}`;
     }

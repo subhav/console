@@ -23,14 +23,17 @@
  * window serves its own) is told where the app is too: #server=host:port.
  * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
- * system draws behind the page where it's transparent ("mica").
- * @returns {{token: string, server: URL, accent: string, material: string}}
+ * system draws behind the page where it's transparent ("mica"). #app is for
+ * the app's window, in one of a browser's that the app opened ("window"); or
+ * to work on it, in a browser's tab (#app=tab, by console web -app).
+ * @returns {{token: string, server: URL, accent: string, material: string, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         for (const name of ["token", "server", "accent", "material"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
         for (const name of /** @type {const} */ (["host", "to", "dir", "session"])) {
@@ -46,6 +49,7 @@ function launch() {
         server: new URL(server ? `http://${server}/` : location.href),
         accent: sessionStorage.getItem("accent") ?? "",
         material: sessionStorage.getItem("material") ?? "",
+        app: sessionStorage.getItem("app") ?? "",
     };
 }
 
@@ -57,6 +61,11 @@ export function accentColor() {
 /** What's behind the page, if the system draws anything there. */
 export function material() {
     return launch().material;
+}
+
+/** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
+export function inApp() {
+    return launch().app;
 }
 
 /**
@@ -119,9 +128,9 @@ export function placeOf(query) {
  * @param {Place} place
  */
 export function pageURL(place) {
-    const {token, server} = launch();
+    const {token, server, app} = launch();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token, server: server.host})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token, server: server.host, ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 

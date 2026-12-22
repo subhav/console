@@ -1,87 +1,192 @@
 /**
- * A console in a browser's tab: it fills the page, with a status bar under
- * it. The browser has the tabs, and the window's own things. (The app's
- * window has its own: app-window.js.)
+ * A page of consoles, each a Tab: what a browser's tab (browser-tab.js) and
+ * the app's window (app-window.js) have in common. It shows one of them, the
+ * one in front, with a palette, and notes over it.
  */
 import {Actions} from "./actions.js";
 import {beside, raise, savePlaces, savedPlaces} from "./app.js";
-import {Client} from "./client.js";
-import {Connection} from "./connection.js";
-import {openFile} from "./opening.js";
 import {PickerElement} from "./picker.js";
-import {Places} from "./places.js";
-import {StatusElement} from "./status.js";
+import {Tab} from "./tab.js";
+import {ToastElement} from "./toast.js";
 
-/** @param {import("./window.js").ConsoleWindow} win */
-export function showPage(win) {
-    /** Where its session is, or starts: kept, to attach to again if the page reloads. */
-    let [place] = savedPlaces().places;
-    /** @param {string} session */
-    const keep = (session) => {
-        place = {...place, session};
-        savePlaces([place], 0);
-    };
-    const conn = new Connection(() => place);
-    const client = new Client(conn, {
-        showing: keep,
-        close: () => win.close(),
-        title: (parts) => win.setTitle([...parts, "Console"].join(" - ")),
-        note: (text) => status.note(text),
-        openURL: (url) => win.openURL(url),
-        openFile(uri) {
-            const note = openFile(session, uri, (uri, file) => {
-                if (!win.showFile(uri, file)) status.note("Couldn't open a window to show the file");
-            });
-            if (note) status.note(note);
+/** @typedef {import("./app.js").Place} Place */
+
+/** @abstract */
+export class Page {
+    /** @param {import("./window.js").ConsoleWindow} win */
+    constructor(win) {
+        this.win = win;
+        /** @type {Tab[]} */
+        this.tabs = [];
+        /** @type {Tab | undefined} */
+        this.front = undefined;
+        this.redraw = 0;
+        /** The title the window was last told of. */
+        this.title = "";
+        this.pages = document.createElement("main");
+        this.toast = new ToastElement();
+        this.palette = new PickerElement("Action, session or host", (typed) => this.front?.places.choices(typed) ?? []);
+    }
+
+    /** Puts up the tabs it had, if the page has reloaded; or the first. */
+    start() {
+        document.body.append(this.pages, this.toast, this.palette);
+        const {places, front} = savedPlaces();
+        for (const place of places) this.add(place);
+        this.show(this.tabs[front] ?? this.tabs[0]);
+    }
+
+    /**
+     * Opens a console somewhere else, beside this one.
+     * @abstract
+     * @param {Place} place
+     */
+    open(place) {}
+
+    /**
+     * A tab's shell has exited, or its session been left.
+     * @abstract
+     * @param {Tab} tab
+     */
+    ended(tab) {}
+
+    /**
+     * Shows a file a link names, which the server can't open.
+     * @abstract
+     * @param {Tab} tab
+     * @param {string} uri
+     * @param {Promise<import("./view.js").File>} file
+     */
+    showFile(tab, uri, file) {}
+
+    /**
+     * Adds a tab, behind the one in front.
+     * @param {Place} place
+     * @param {number} [at]
+     */
+    add(place, at = this.tabs.length) {
+        const tab = new Tab(place, this);
+        this.tabs.splice(at, 0, tab);
+        this.pages.append(tab.el);
+        tab.conn.connect();
+        return tab;
+    }
+
+    /**
+     * Puts a tab in front.
+     * @param {Tab} tab
+     */
+    show(tab) {
+        if (tab === this.front) return;
+        const last = this.front;
+        this.front = tab;
+        tab.setFront(true); // first, so the focus goes from one to the other
+        last?.setFront(false);
+        this.changed();
+    }
+
+    /** @param {Tab} tab not the only one */
+    remove(tab) {
+        const at = this.tabs.indexOf(tab);
+        if (at < 0) return;
+        this.tabs.splice(at, 1);
+        if (tab === this.front) this.show(this.tabs[Math.min(at, this.tabs.length - 1)]);
+        tab.dispose();
+        this.changed();
+    }
+
+    /**
+     * Opens a place in a tab: in place of the one it's asked in, if there's
+     * nothing there to lose; else beside it.
+     * @param {Tab} tab
+     * @param {Place} place
+     */
+    instead(tab, place) {
+        if (!tab.left && !tab.client.unused) return this.open(place);
+        this.show(this.add(place, this.tabs.indexOf(tab)));
+        this.remove(tab);
+    }
+
+    /** Something shown may have changed, in a tab, or of them. */
+    changed() {
+        this.redraw ||= requestAnimationFrame(() => {
+            this.redraw = 0;
+            if (this.front) this.update(this.front);
+        });
+    }
+
+    /** Shows what's changed. @param {Tab} front */
+    update(front) {
+        if (front.title && front.title !== this.title) {
+            this.title = front.title;
+            this.win.setTitle(front.title);
+        }
+        // For if the page reloads.
+        savePlaces(this.tabs.map((t) => t.place), this.tabs.indexOf(front));
+    }
+
+    /** @param {string} id a session's */
+    showing(id) {
+        return this.tabs.find((t) => t.session.id === id);
+    }
+
+    showPalette() {
+        const {palette, front} = this;
+        if (palette.open) return palette.hidePopover();
+        front?.places.list();
+        front?.view.focusInput(); // where the focus goes back to
+        palette.show();
+    }
+
+    /**
+     * What the palette offers in a tab, and does.
+     * @param {Tab} tab
+     * @returns {ConstructorParameters<typeof import("./places.js").Places>[2]}
+     */
+    choices(tab) {
+        return {
+            first: () => this.actions.choices(tab),
+            open: (place) => this.instead(tab, place),
+            attach: async (place) => {
+                const id = place.session ?? "";
+                const shown = this.showing(id);
+                if (shown && !shown.left) return this.show(shown);
+                if (!await raise(id)) this.instead(tab, place);
+            },
+            shows: (id) => Boolean(this.showing(id)),
+            change: () => {
+                this.changed();
+                this.palette.requestUpdate();
+            },
+        };
+    }
+
+    /** How what can be done to a tab is, wherever it is. */
+    doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
+        // With a shell in the same folder.
+        newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},
+        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.connected},
+        find: {run: (tab) => tab.view.finder.show()},
+        stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
+        variables: {
+            run: (tab) => tab.toggleVariables(),
+            can: (tab) => !tab.session.ended,
+            title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
-    });
-    const {session, view} = client;
-    view.connectingTo = place.to ?? "";
-    const status = new StatusElement(session, () => client.modes);
-    /** @type {Actions<void>} */
-    const actions = new Actions({
-        newWindow: {run: () => win.open(beside(place, {dir: session.dir}))},
-        detach: {run: () => session.detach(), can: () => session.connected},
-        find: {run: () => view.finder.show()},
-        stop: {run: () => session.stop(), can: () => Boolean(session.running)},
+        palette: {run: () => this.showPalette()},
     });
 
-    // Other windows, sessions and hosts, from the status bar's button.
-    const places = new Places(session, () => place, {
-        first: () => actions.choices(),
-        open: (to) => win.open(to),
-        async attach(to) {
-            if (await raise(to.session ?? "")) return;
-            // In this window, if nothing has been done in it: its shell isn't
-            // waited for long, once left. Otherwise, in another.
-            if (!client.unused) return win.open(to);
-            keep(to.session ?? "");
-            location.reload();
-        },
-        change() {
-            status.detached = places.detached;
-            status.requestUpdate();
-            picker.requestUpdate();
-        },
-    });
-    const picker = new PickerElement("Action, session or host", (typed) => places.choices(typed));
-    const showPalette = () => {
-        if (picker.open) return picker.hidePopover();
-        places.list();
-        view.focusInput(); // where the focus goes back to, not to the button
-        picker.show();
-    };
-    status.addEventListener("palette", showPalette);
-    view.addEventListener("palette", showPalette);
-    view.addEventListener("selected", () => status.requestUpdate());
-    view.addEventListener("newwindow", () => actions.run("newWindow", undefined));
+    /**
+     * What can be done to a tab: the one in front, or whose menu it is.
+     * @type {Actions<Tab>}
+     */
+    actions = new Actions(this.doings);
 
-    // A new shell, where others may be waiting: the status bar says so.
-    conn.addEventListener("update", (e) => {
-        const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
-        if (u.type === "hello" && !u.attached) places.listSessions();
-    });
-
-    document.body.append(view, status, picker);
-    conn.connect();
+    /**
+     * Does an action, to the tab in front.
+     * @param {import("./actions.js").ActionName} name
+     */
+    act(name) {
+        if (this.front) this.actions.run(name, this.front);
+    }
 }

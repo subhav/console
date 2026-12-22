@@ -445,7 +445,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("Windows: the tabs are the title bar", async () => {
         const w = await openWindow(url);
         assert.deepEqual(await tops(w, "rag-tabs", "rag-nav"), [0, 40]);
-        const height = (/** @type {string} */ b) => w.page.locator(`.window-buttons .${b}`).evaluate((e) => e.getBoundingClientRect().height);
+        const height = (/** @type {string} */ b) => w.page.locator(`.window-buttons:visible .${b}`).evaluate((e) => e.getBoundingClientRect().height);
         assert.deepEqual([await height("minimize"), await height("maximize"), await height("close")], [40, 40, 40]);
         await w.page.getByRole("button", {name: "Menu"}).click();
         assert.match(await w.page.getByRole("menuitem").first().innerText(), /^New tab\s+Ctrl\+T$/);
@@ -461,11 +461,29 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual(await tops(w, "rag-nav", "rag-tabs"), [0, 46]);
         // The user's own arrangement of its buttons.
         await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {buttons: "close:"}})));
-        await page.locator(".window-buttons.left .close").waitFor();
-        assert.equal(await page.locator(".window-buttons button").count(), 1);
+        await page.locator("rag-nav .window-buttons.left .close").waitFor();
+        assert.equal(await page.locator(".window-buttons button:visible").count(), 1);
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+Ctrl\+T$/);
         await page.keyboard.press("Escape");
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
+        const w = await openWindow(url, "mac");
+        const {page} = w;
+        assert.equal(await page.locator(".window-buttons:visible").count(), 0);
+        assert.ok((await page.getByRole("button", {name: "Back"}).boundingBox())?.x ?? 0 >= 80);
+        await page.evaluate(() => dispatchEvent(new CustomEvent("action", {detail: "newTab"})));
+        await page.locator("rag-tabs .tab").nth(1).waitFor();
+        await page.getByRole("button", {name: "Menu"}).click();
+        assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("in WebKit, which can't say what moves the window, the page does", async () => {
+        const w = await openWindow(url, "gnome", true);
+        const {page} = w;
         // Dragged, even by a button, it moves the window, and does nothing else.
         const home = /** @type {{x: number, y: number}} */ (await page.getByRole("button", {name: "New tab"}).boundingBox());
         await page.mouse.move(home.x + 10, home.y + 10);
@@ -473,19 +491,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.mouse.move(home.x + 30, home.y + 10, {steps: 3});
         await page.mouse.up();
         assert.deepEqual(await w.asked("wails:drag"), ["wails:drag"]);
-        assert.equal(await w.tabs.count(), 2);
-        assert.deepEqual(w.errors, []);
-    });
-
-    await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
-        const w = await openWindow(url, "mac");
-        const {page} = w;
-        assert.equal(await page.locator(".window-buttons").count(), 0);
-        assert.ok((await page.getByRole("button", {name: "Back"}).boundingBox())?.x ?? 0 >= 80);
-        await page.evaluate(() => dispatchEvent(new CustomEvent("action", {detail: "newTab"})));
-        await page.locator("rag-tabs .tab").nth(1).waitFor();
-        await page.getByRole("button", {name: "Menu"}).click();
-        assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
+        assert.equal(await w.tabs.count(), 1);
         assert.deepEqual(w.errors, []);
     });
 

@@ -40,9 +40,9 @@ test("output", {skip}, async (t) => {
     await t.test("file links open through the server; programs don't", async () => {
         await c.run("touch 'a b.txt' && cp /bin/true prog && ls --hyperlink=always");
         await c.page.click("a.link.file >> text=a b.txt");
-        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.startsWith("Opening"));
+        await c.page.waitForFunction(() => document.querySelector("rag-toast")?.textContent.startsWith("Opening"));
         await c.page.click("a.link.file >> text=prog");
-        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.includes("program"));
+        await c.page.waitForFunction(() => document.querySelector("rag-toast")?.textContent.includes("program"));
         for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "a b.txt")}\n`);
     });
@@ -53,7 +53,7 @@ test("output", {skip}, async (t) => {
         const link = c.page.locator(".command").last().locator("a.link.file");
         assert.equal(await link.innerText(), "notes.txt:3:1");
         await link.click();
-        await c.page.waitForFunction(() => document.querySelector("rag-status .notice")?.textContent.startsWith("Opening notes.txt:3:1"));
+        await c.page.waitForFunction(() => document.querySelector("rag-toast")?.textContent.startsWith("Opening notes.txt:3:1"));
         // No editor here, so it opens as any file does.
         for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "notes.txt")}\n`);

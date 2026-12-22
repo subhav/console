@@ -1,33 +1,22 @@
 /**
- * <rag-status>: the status bar. On the left, a button for other places to
- * be, which names the machine if it's another, and says how many sessions
- * there have no window; and the folder commands run in, or in its place,
- * briefly, a note like "Copied", or what's wrong (disconnected, the shell
- * didn't start). On the right, the modes that change what keys do, the
- * shell's state worth showing (its venv, say), and the shell.
+ * <rag-status>: the status bar of a browser's tab. On the left, a button for
+ * other places to be, which names the machine if it's another, and says how
+ * many sessions there have no window; and the folder commands run in, or
+ * what's wrong (disconnected, the shell didn't start). On the right, the
+ * modes that change what keys do, the shell's state worth showing (its venv,
+ * say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
 import {hostIcon, vcsIcon} from "./icons.js";
 import {keyFor} from "./keymap.js";
 
-/** How long a note shows. */
-const NOTICE_MS = 2000;
-
 export class StatusElement extends LitElement {
-    /**
-     * @param {import("./session.js").Session<any>} session
-     * @param {() => string[]} modes the modes in effect, such as "Reads keys"
-     */
-    constructor(session, modes) {
+    /** @param {() => void} palette shows it */
+    constructor(palette) {
         super();
-        this.session = session;
-        this.modes = modes;
-        /** A note, like "Copied", until noticeTimer. */
-        this.notice = "";
-        this.noticeTimer = 0;
-        /** How many sessions on this host have no window. */
-        this.detached = 0;
-        session.on("change", () => this.requestUpdate());
+        this.palette = palette;
+        /** @type {import("./tab.js").Tab | undefined} whose it is */
+        this.tab = undefined;
     }
 
     // Render into light DOM so app.css applies directly.
@@ -35,38 +24,22 @@ export class StatusElement extends LitElement {
         return this;
     }
 
-    /**
-     * Says something briefly: feedback for an action with nothing else to
-     * show for it.
-     * @param {string} text
-     */
-    note(text) {
-        this.notice = text;
-        clearTimeout(this.noticeTimer);
-        this.noticeTimer = setTimeout(() => {
-            this.notice = "";
-            this.requestUpdate();
-        }, NOTICE_MS);
-        this.requestUpdate();
-    }
-
     render() {
-        const s = this.session;
-        const problem = s.problem || (s.shellName && !s.connected ? "Disconnected" : "");
-        const left = this.notice
-            ? html`<span class="notice">${this.notice}</span>`
-            : problem
-              ? html`<span class="problem" title=${problem}>${problem}</span>`
-              : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
+        if (!this.tab) return nothing;
+        const {session: s, client, places: {detached}} = this.tab;
+        const problem = s.problem || (s.shellName && !s.connected && !s.ended ? "Disconnected" : "");
+        const left = problem
+            ? html`<span class="problem" title=${problem}>${problem}</span>`
+            : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
         const right = [
-            ...this.modes().map((m) => html`${m}`),
+            ...client.modes.map((m) => html`${m}`),
             ...s.status.map((st) => html`<span title=${st.name}>${st.icon === "vcs" ? vcsIcon : nothing}${st.text}</span>`),
         ];
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
-        const host = [s.host, this.detached ? `${this.detached} detached` : ""].filter(Boolean).join(" · ");
+        const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             <button type="button" title=${`Sessions and hosts (${keyFor("palette")})`} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
-                @click=${() => this.dispatchEvent(new Event("palette"))}>${hostIcon}${host}</button>
+                @click=${this.palette}>${hostIcon}${host}</button>
             <span role="status">${left}</span>
             <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }

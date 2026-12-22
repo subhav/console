@@ -2,9 +2,8 @@ The app's window
 ================
 
 Status: new. The window of `console` and `console.exe`: tabs, a bar about the
-one in front, and a side panel. A browser's tab (`console web`) keeps the
-plain page, with a status bar: the browser has tabs and an address bar of its
-own.
+one in front, and a side panel. A browser's tab (`console web`) has less of
+the same: see [In a browser's tab](#in-a-browsers-tab).
 
 What's there
 ------------
@@ -34,7 +33,8 @@ What's there
   it's as it was. In a window with no room for both, it's over the console.
   Where it is, and its size there, hold for the next.
 
-`app-window.js` joins them. A console itself knows nothing of tabs: those not
+`app-window.js` joins them, on what it has in common with a browser's tab
+(`page.js`). A console itself knows nothing of tabs: those not
 in front are `inert`, and leave the page's keys alone
 (`ConsoleElement.behind`). They keep their size, so their programs go on
 drawing as they were.
@@ -42,6 +42,31 @@ drawing as they were.
 Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.
 While a command runs, they wait for the user to ask again.
+
+In a browser's tab
+------------------
+
+One console, with a status bar under it (`browser-tab.js`, `status.js`): the
+host, the folder, the modes and the shell's state. The palette, notes and the
+panel, for the shell's variables, are the window's. The rest is the browser's:
+
+- Its tabs are the tabs. What would open a tab or a window opens one of
+  those, and so does a file that a link names.
+- Its address is the folder, after the `#`: `#~/src/console`. Each folder the
+  shell goes to is an entry in the browser's history, so back and forward go
+  through them, as does Alt-Left on an empty line, and one can be typed there. As
+  from the window's address, none of these are commands. If the shell can't go,
+  as a command is running, or there's no such folder, the browser is sent back
+  to where it was. The folder is all it says: which session it is, and the token,
+  are the tab's own (`sessionStorage`), so a bookmark opens nothing by itself.
+- It can't always close itself: a browser lets a page close its tab only if
+  nothing was in it before, not even another folder. So once its shell has
+  exited, or it's detached, it offers what may be next: to attach again,
+  another shell, or other sessions and hosts (`left.js`).
+
+`console web -app` shows the app's window in a browser's tab, to work on it;
+so does `&app=tab` at the end of the link `console web` prints. With
+`&platform=mac`, say, it looks as it does there.
 
 Looking native
 --------------
@@ -66,22 +91,31 @@ It's in layers, so a platform can be changed without the others:
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
   have what only that one does, all under a class of the page's root. A value
   has the name the platform has for it beside it, to look up when it changes.
-- `src/platform.js` has what a style sheet can't say: whether the tabs are on
-  top, how menus are worded, and the icons (`src/platform/*-icons.js`).
+  That's also which bar is on top and has the window's buttons, where a
+  button's menu goes, and the icons: SVG files, used as masks so that they're in
+  the text's color, or Windows' font. The page has the same parts everywhere,
+  with some hidden.
+- `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
+  or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
+  reach tooltips, or menus of the system's.
+
+What's the web view's, not the platform's, is in `src/window.js`: how the window
+is moved and sized, where its buttons are if the user has moved them, and
+whether the system's menus can be shown.
 
 The page picks by the system its browser is on; Linux's desktops all get
-GNOME's. `&platform=mac` (or `windows`, `gnome`) at the end of a page's address
-shows another, to work on it.
+GNOME's. `&platform=mac` (or `windows`, `gnome`) at the end of the link it's
+opened by shows another, to work on it.
 
 The windows
 -----------
 
 `nativeWindow` (`cmd/console/app/native.go`) opens windows of the app's own
 through Wails, with a file for what differs: `native_windows.go`,
-`native_linux.go`, `native_darwin.go`. Windows builds always have it. Linux and
+`native_linux.go`, `native_darwin.go`. Windows builds have it. Linux and
 Mac ones do with `-tags purego`, which finds GTK and WebKit, or AppKit, as it
-runs, with no C compiler; without the tag, or without WebKitGTK 6.0 there, the
-window is a browser's.
+runs, with no C compiler. The tag `nowails` leaves Wails out of any.
+Without Wails, or WebKitGTK 6.0 on Linux, the window is a browser's.
 
 The page draws the title bar in all three, and asks for the rest by message
 (`window.js`, `title-bar.js`):
@@ -107,9 +141,15 @@ What they don't have:
   which Wails calls experimental. Win-Z shows them.
 - On Windows, zooming out past 100% by key: Wails doesn't, in a window with no
   frame.
+- On Linux, the colors of a GTK theme. The font, the title bar's buttons, and
+  light or dark are the user's, and the menus, being GTK's, are all as the theme
+  has them. The bars are Adwaita's. That's as libadwaita's apps are for one
+  that's only chosen in the settings, which they ignore; but colors in
+  `~/.config/gtk-4.0/gtk.css`, or a theme forced with `GTK_THEME`, change the menus
+  and not the bars.
 - On Wayland, tabs dropped onto another window: a program can't know where its
   windows are. They open a window of their own.
-- Menus that reach outside the window: they're the page's.
+- On Windows, menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
 driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
@@ -140,8 +180,8 @@ Actions
 What the UI can be told to do is an action (a command is a shell's), all of
 them in one table, `web/src/actions.js`: what each is called, and which
 menus have it. Its key is in `keymap.js`, by the same name. How it's done is
-the window's: `app-window.js`, or `page.js`, in a browser's tab, gives each
-it has a function, and says if it can be done now. An action is done to a
+the page's: `page.js` gives each that a browser's tab has too a function, and
+`app-window.js` the rest, and says if it can be done now. An action is done to a
 tab: the one in front, or the one whose menu it's chosen from.
 
 The window's menu, a tab's, and the command palette (Ctrl-Shift-P) are made

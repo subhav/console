@@ -28,6 +28,9 @@ import (
 type Config struct {
 	// Serve is for no window (console web): serve the client until stopped, for a browser.
 	Serve bool
+	// AppWindow, with Serve, has the page in a browser's tab be as in a
+	// window of the app's, to work on that.
+	AppWindow bool
 	// Addr is where to listen, host:port.
 	Addr string
 	// Client is the web client's files.
@@ -79,6 +82,9 @@ func Run(c Config) int {
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
 	if c.Serve || !hasDisplay() {
+		if c.AppWindow {
+			launch.Set("app", "tab") // see launch in web/src/app.js
+		}
 		log.Printf("Open %s", link(launch))
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1

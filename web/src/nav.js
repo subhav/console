@@ -1,7 +1,8 @@
 /**
  * <rag-nav>: the bar about the tab in front, under the tabs, or in the
- * window's title bar with them under it (platform.js): back, forward
- * and home, through its folders; its address; and the window's menu.
+ * window's title bar with them under it, as the platform's style sheet has
+ * it: back, forward and home, through its folders; its address; and the
+ * window's menu.
  *
  * The address is the machine, if it's another, and the folder commands run
  * in, which is a box to type another in: going there runs no command. It
@@ -13,9 +14,10 @@
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
+import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {matching} from "./picker.js";
-import {icons, platform, tip} from "./platform.js";
+import {tip} from "./platform.js";
 import {moveBy, windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
@@ -33,14 +35,13 @@ export class NavElement extends LitElement {
      *     another machine: "devbox:~/src"
      * @param {() => void} on.newTab
      * @param {(text: string) => void} on.note
-     * @param {import("./window.js").Frame} [frame] if this is the title bar
+     * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
     constructor(menu, on, frame) {
         super();
         this.menu = menu;
         this.on = on;
         this.frame = frame;
-        if (frame) this.classList.add("frame");
         moveBy(this, frame);
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
@@ -242,10 +243,10 @@ export class NavElement extends LitElement {
         else go();
     }
 
-    /** @param {string} name @param {import("lit").TemplateResult} icon @param {boolean} on @param {() => void} run @param {string} [key] */
+    /** @param {string} name @param {Parameters<typeof symbol>[0]} icon @param {boolean} on @param {() => void} run @param {string} [key] */
     tool(name, icon, on, run, key) {
         return html`<button type="button" class="tool" title=${tip(name, key)} aria-label=${name} ?disabled=${!on}
-            @mousedown=${keepFocus} @click=${run}>${icon}</button>`;
+            @mousedown=${keepFocus} @click=${run}>${symbol(icon)}</button>`;
     }
 
     render() {
@@ -259,14 +260,14 @@ export class NavElement extends LitElement {
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             ${windowButtons(this.frame, "left")}
-            ${this.tool("Back", icons.back, idle && s.back, () => s.move(true), keyFor("previousDir"))}
-            ${this.tool("Forward", icons.forward, idle && s.forward, () => s.move(false), keyFor("nextDir"))}
-            ${this.tool("Home", icons.home, idle && s.dir !== s.home, () => s.goTo("~"))}
-            ${platform.tabsOnTop ? nothing : html`<button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${icons.newTab}</button>`}
+            ${this.tool("Back", "back", idle && s.back, () => s.move(true), keyFor("previousDir"))}
+            ${this.tool("Forward", "forward", idle && s.forward, () => s.move(false), keyFor("nextDir"))}
+            ${this.tool("Home", "home", idle && s.dir !== s.home, () => s.goTo("~"))}
+            <button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
+                @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${symbol("new-tab")}</button>
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`}
-                    aria-haspopup=${noShell ? "dialog" : "listbox"} @mousedown=${noShell ? keepFocus : this.toggle} @click=${() => noShell && this.on.palette()}>${icons.host}${host}</button>
+                    aria-haspopup=${noShell ? "dialog" : "listbox"} @mousedown=${noShell ? keepFocus : this.toggle} @click=${() => noShell && this.on.palette()}>${symbol("host")}${host}</button>
                 <input type="text" role="combobox" aria-label="Folder" aria-expanded=${String(Boolean(this.folders))} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${this.editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${noShell}
@@ -276,10 +277,10 @@ export class NavElement extends LitElement {
                 <span class="states" @mousedown=${keepFocus}>
                     ${problem ? html`<span class="problem">${problem}</span>` : nothing}
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
-                    ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${st.icon === "vcs" ? icons.vcs : nothing}${st.text}</span>`)}
+                    ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${st.icon === "vcs" ? symbol("vcs") : nothing}${st.text}</span>`)}
                 </span>
                 <button type="button" class="chevron" tabindex="-1" aria-label="Places to go" title=${tip("Places to go")} ?disabled=${noShell}
-                    @mousedown=${this.toggle}>${icons.chevron}</button>
+                    @mousedown=${this.toggle}>${symbol("chevron")}</button>
                 ${this.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go" @mousedown=${keepFocus}>
                     ${this.shown.map((c, i) => html`
                         ${c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
@@ -288,7 +289,7 @@ export class NavElement extends LitElement {
                 </div>` : nothing}
             </div>
             <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}
-                @mousedown=${keepFocus}>${icons.more}</button>
+                @mousedown=${keepFocus}>${symbol("more")}</button>
             ${windowButtons(this.frame, "right")}`;
     }
 }

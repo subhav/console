@@ -32,25 +32,24 @@
 
 .mac {
   & rag-nav {
-    border-bottom: 1px solid var(--line);
-    /* After the window's own buttons, which full screen hides. */
-    &.frame { padding-left: 88px; }
+    order: -1; border-bottom: 1px solid var(--line);
     & .address { max-width: 760px; margin: 0 auto; }
     & :is(.new, .more) { order: 1; } /* what makes a new one is at the end */
     & .states { font-size: 11px; }
-    & .host .icon { width: 14px; height: 14px; }
+    & .host .symbol { width: 14px; height: 14px; }
   }
-  &.fullscreen rag-nav.frame { padding-left: 10px; }
+  /* After the window's own buttons, which full screen hides. */
+  &.own:not(.fullscreen) rag-nav { padding-left: 88px; }
   & rag-tabs {
     background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font-size: 11px;
     & .strip { flex: 1; }
-    & .rest { display: none; }
+    & :is(.rest, .new) { display: none; }
     & .tab { flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2); &:hover:not(.front) { background: var(--hover-fill); } &.front { background: var(--window-bg); color: var(--text); } & + & { border-left: 1px solid var(--line); } }
     /* An icon only to say something. */
-    & .state { margin-right: 5px; &:not(.busy, .asking, .done, .failed) { display: none; } & .icon { width: 13px; height: 13px; } &.done { color: var(--accent); } &.failed { color: #ff3b30; } &.asking { color: #ff9500; } }
+    & .state { margin-right: 5px; &:not(.busy, .asking, .done, .failed) { display: none; } & .symbol { width: 13px; height: 13px; } &.done { color: var(--accent); } &.failed { color: #ff3b30; } &.asking { color: #ff9500; } }
     & .ring { width: 13px; height: 13px; stroke: currentColor; }
     /* Closed from its left, once pointed at. */
-    & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .icon { width: 9px; height: 9px; } }
+    & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .symbol { width: 9px; height: 9px; } }
     & .tab:not(:hover) .close { visibility: hidden; }
   }
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }

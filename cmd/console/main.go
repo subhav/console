@@ -43,6 +43,7 @@ var (
 	attach   = flag.String("attach", "", "With server: the session to attach to")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
+	asApp    = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
 	wsl      wslFlag
 )
 
@@ -143,7 +144,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, Addr: where, Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

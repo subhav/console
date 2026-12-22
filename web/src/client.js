@@ -1,8 +1,8 @@
 /**
  * A console: a session, what draws it, and its connection to the server,
- * joined. Where it is (a browser's tab, page.js; a tab of the app's window,
- * tabs.js; an editor's, the VS Code extension's webview) gives it the connection, and does for it what
- * only that place can: see Place.
+ * joined. Where it is (a tab of the page, tab.js; or an editor's, the VS Code
+ * extension's webview) gives it the connection, and does for it what only that
+ * place can: see Place.
  */
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";

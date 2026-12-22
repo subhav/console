@@ -8,6 +8,14 @@
  */
 import {html, svg} from "lit";
 
+/**
+ * An icon of the window's own, for its buttons: which one is the style
+ * sheets' to say, as each platform has its own (static/window.css).
+ * @param {"back" | "forward" | "home" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "vcs"
+ *     | "minimize" | "maximize" | "restore" | "close-window" | "dock-left" | "dock-right" | "dock-bottom"} name
+ */
+export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;
+
 /** @param {import("lit").TemplateResult<2>} shape */
 const icon = (shape) => html`<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="1.5">${shape}</svg>`;
@@ -21,7 +29,7 @@ export const terminalIcon = icon(svg`<path fill="currentColor" stroke="none" fil
 /** Paused: more output waits to be read. */
 export const pausedIcon = icon(svg`<path d="M3 2v6M7 2v6" stroke-width="2"/>`);
 
-const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
+const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="1.3">${shape}</svg>`;
 /** The status bar's, in a browser's tab. Version control's: a branch, forking. */
 export const vcsIcon = smallIcon(svg`<circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 6.6c0 3-7 2.5-7 4.3"/>`);

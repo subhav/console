@@ -4,11 +4,10 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {appURL, pageURL, placeOf, placeQuery} from "./app.js";
+import {appURL, inApp, pageURL, placeOf, placeQuery} from "./app.js";
 import {dispatch, nativeKey} from "./keys.js";
 import {bindings} from "./keymap.js";
-import {menuText, platform} from "./platform.js";
-import {showFile} from "./view.js";
+import {menuText} from "./platform.js";
 
 /**
  * @typedef {object} ConsoleWindow
@@ -22,7 +21,7 @@ import {showFile} from "./view.js";
  * @property {(take: (place: import("./app.js").Place) => void) => void} onTake
  *     calls take with a tab another window has let go of here
  * @property {boolean} app whether it's the app's: a browser's app window, or
- *     its own; not a browser's tab
+ *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
  * @property {(show: (id: string) => void) => void} onShow calls show with a
  *     session the window has, for it to be in front: the user asked for it
@@ -40,9 +39,6 @@ import {showFile} from "./view.js";
  * @property {(changed: (color: string) => void) => void} onAccent calls
  *     changed with the user's accent color as they choose another, if the
  *     app can tell
- * @property {(uri: string, file: Promise<import("./view.js").File>) => boolean} showFile
- *     shows a file in a tab of its own, if it can open one: the app's
- *     windows show them beside their consoles instead
  */
 
 /**
@@ -73,23 +69,21 @@ import {showFile} from "./view.js";
 export function consoleWindow() {
     /** @type {{postMessage(message: string): void} | undefined} */
     const webview2 = /** @type {any} */ (window).chrome?.webview;
-    if (webview2) return ownWindow(webview2);
-    /** @type {typeof webview2} WebKit's, on Linux or a Mac */
+    if (webview2) return ownWindow(webview2, {resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`)});
+    /** @type {{postMessage(message: string): void} | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
-    if (webkit) return {...ownWindow(webkit), popup: popups(webkit)};
-    const params = new URLSearchParams(location.hash.slice(1));
-    if (params.has("app")) sessionStorage.setItem("app", "1");
+    if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit)};
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
     // window to come back. A beacon is what browsers reliably send as a
     // page goes.
-    const app = Boolean(sessionStorage.getItem("app"));
-    if (app) addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
+    const opened = inApp() === "window"; // by the app
+    if (opened) addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
     return {
         setTitle: (title) => (document.title = title),
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
-        app,
+        app: Boolean(inApp()),
         showing() {},
         onShow() {},
         onTake() {},
@@ -100,19 +94,14 @@ export function consoleWindow() {
         onAccent() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
-            if (app) fetch(appURL("/new"), {method: "POST", body: placeQuery(place)});
+            if (opened) fetch(appURL("/new"), {method: "POST", body: placeQuery(place)});
             else window.open(pageURL(place), "_blank", "noopener");
         },
         // The app opens it in the default browser: a page can open one only
         // as the user clicks. A tab tries, and the link is there to click.
         openURL(url) {
-            if (app) fetch(appURL("/open"), {method: "POST", body: url});
+            if (opened) fetch(appURL("/open"), {method: "POST", body: url});
             else window.open(url, "_blank", "noopener");
-        },
-        showFile(uri, file) {
-            const win = window.open("", "_blank");
-            if (win) showFile(win, uri, file);
-            return Boolean(win);
         },
     };
 }
@@ -121,9 +110,10 @@ export function consoleWindow() {
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
  * @param {{postMessage(message: string): void}} host
+ * @param {Pick<Frame, "resize" | "drag">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
-function ownWindow(host) {
+function ownWindow(host, grip) {
     // Wails runs no script in a page, such as to say the accent color has
     // changed (see onAccent), until its own there says this.
     host.postMessage("wails:runtime:ready");
@@ -155,8 +145,7 @@ function ownWindow(host) {
         minimize: () => host.postMessage("minimize"),
         maximize: () => host.postMessage("maximize"),
         close: () => host.postMessage("close"),
-        // Wails' own.
-        ...platform.name === "windows" ? {resize: (edge) => host.postMessage(`wails:resize:${edge}-resize`)} : {drag: () => host.postMessage("wails:drag")},
+        ...grip,
         state: {},
         onState: (changed) => addEventListener("frame", (e) => {
             Object.assign(frame.state, /** @type {CustomEvent<FrameState>} */ (e).detail);
@@ -178,7 +167,6 @@ function ownWindow(host) {
         onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
-        showFile: () => false,
         openURL: (url) => host.postMessage(`open:${url}`),
     };
 }

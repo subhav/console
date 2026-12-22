@@ -118,18 +118,24 @@ rag-status {
   padding: 2px 10px 2px 4px; border-top: 1px solid var(--border);
   background: var(--bar); font-size: 12px;
   user-select: none; /* chrome, like the chips and the find bar */
-  & .notice { font-weight: 600; }
   & .shell { color: var(--muted); }
-  & .icon { vertical-align: -2px; margin-right: 3px; }
+  & svg { vertical-align: -2px; margin-right: 3px; }
   /* A segment that's a button looks like the others, until pointed at. */
   & button {
     display: flex; align-items: center; gap: 4px;
     border: 0; padding: 0 6px; background: none; color: inherit; font: inherit; white-space: nowrap;
-    & .icon { margin: 0; }
+    & svg { margin: 0; }
     &:hover { background: var(--button-hover); }
   }
   & [role=status] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .problem { color: var(--err-fg); }
+}
+
+/* What to do next in a browser's tab that's done (left.js). */
+.tab-page:has(rag-left) { flex-direction: column; }
+rag-left {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 8px 22px; border-top: 1px solid var(--border); background: var(--bar);
+  & button { font: inherit; }
 }
 
 /* The user's own accent color (main.js), as dark, or in the dark as light,

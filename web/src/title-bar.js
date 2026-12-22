@@ -1,16 +1,20 @@
 /**
  * What makes the bar at the window's top its title bar, where the page draws
- * that: its buttons, and moving the window by it. On Windows, WebView2 moves
+ * that: its buttons, and moving the window by it. Which bar that is, is the
+ * platform's style sheet's to say, so both have the buttons. On Windows, WebView2 moves
  * it (app-region: drag, in windows.css).
  */
 import {html, nothing} from "lit";
-import {icons, platform} from "./platform.js";
+import {symbol} from "./icons.js";
 import {keepFocus} from "./toast.js";
 
 /** @typedef {import("./window.js").Frame} Frame */
 
 /** How far the pointer moves, in px, before it moves the window. */
 const DRAG = 4;
+
+/** The buttons, as GNOME's setting has them, but for those the user has moved: at the right of the colon, the right. */
+const BUTTONS = ":minimize,maximize,close";
 
 /**
  * The buttons at an end of the title bar.
@@ -21,14 +25,14 @@ export function windowButtons(frame, end) {
     if (!frame) return nothing;
     const {maximized} = frame.state;
     const all = {
-        minimize: {name: "Minimize", icon: icons.minimize, run: frame.minimize},
-        maximize: {name: maximized ? "Restore" : "Maximize", icon: maximized ? icons.restore : icons.maximize, run: frame.maximize},
-        close: {name: "Close", icon: icons.closeWindow, run: frame.close},
+        minimize: {name: "Minimize", icon: symbol("minimize"), run: frame.minimize},
+        maximize: {name: maximized ? "Restore" : "Maximize", icon: symbol(maximized ? "restore" : "maximize"), run: frame.maximize},
+        close: {name: "Close", icon: symbol("close-window"), run: frame.close},
     };
-    const shown = ((frame.state.buttons || platform.buttons).split(":")[end === "left" ? 0 : 1] ?? "").split(",")
+    const shown = ((frame.state.buttons || BUTTONS).split(":")[end === "left" ? 0 : 1] ?? "").split(",")
         .filter((b) => b in all).map((b) => /** @type {keyof typeof all} */ (b));
     return shown.length ? html`<div class="window-buttons ${end}" @mousedown=${keepFocus}>${shown.map((b) => html`<button type="button" tabindex="-1"
-        class=${b} title=${platform.name === "windows" ? nothing : all[b].name} aria-label=${all[b].name} @click=${() => all[b].run()}>${all[b].icon}</button>`)}</div>` : nothing;
+        class=${b} title=${all[b].name} aria-label=${all[b].name} @click=${() => all[b].run()}>${all[b].icon}</button>`)}</div>` : nothing;
 }
 
 /**

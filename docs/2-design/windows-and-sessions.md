@@ -49,8 +49,8 @@ passes the messages on. [The VS Code extension](vscode.md) is one. In the
 page, `web/src/client.js` joins what any console needs, its session, view and
 connection, and the page has its own for what differs: `main.js`, `app.js`,
 `connection.js`, `window.js` and `places.js` are the app's, with what puts
-them together (`page.js` in a browser's tab, `app-window.js` and what's in it
-in the app's window), and the rest of `web/src` knows nothing of them.
+them together (`browser-tab.js`, or in the app's window, `app-window.js`, both
+on `page.js`), and the rest of `web/src` knows nothing of them.
 
 How a window reaches its shell
 ------------------------------
@@ -69,8 +69,8 @@ if it's gone. The page asks the app (`POST /new`, or `new:` by message from
 a WebView2), which already knows how to run the console on the host, so
 doesn't ask it again. In a browser's tab the browser keeps the key.
 
-The button at the left of the status bar, or of the address, opens a list
-(`web/src/places.js`): the host's other sessions, from `console sessions
+The button at the left of the status bar, which opens the palette, or of the
+address, which opens its list, offers more (`web/src/places.js`): the host's other sessions, from `console sessions
 -json` run there (`GET /sessions`), and other hosts, those in
 `~/.ssh/config` or one typed (`GET /hosts`). A host opens a tab, and so
 does a session, in place of this one if its shell hasn't been used; unless a

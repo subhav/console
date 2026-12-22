@@ -7,7 +7,8 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {MenuElement} from "./menu.js";
-import {icons, menuText, tip} from "./platform.js";
+import {symbol} from "./icons.js";
+import {menuText, tip} from "./platform.js";
 import {keepFocus} from "./toast.js";
 
 /** @typedef {"left" | "right" | "bottom"} Side */
@@ -215,7 +216,6 @@ export class PanelElement extends LitElement {
         const {contents, front, side} = this;
         if (!front) return nothing;
         this.ariaLabel = front.heading;
-        const dockIcon = {left: icons.dockLeft, right: icons.dockRight, bottom: icons.dockBottom}[side];
         return html`
             <div class="edge" role="separator" aria-orientation=${side === "bottom" ? "horizontal" : "vertical"} aria-label="Panel's edge"
                 aria-valuenow=${this.shown ?? 0} tabindex="0"
@@ -224,8 +224,8 @@ export class PanelElement extends LitElement {
                 ${contents.length === 1 ? html`<h2 title=${front.description ?? ""}>${front.heading}</h2>`
                     : html`<div class="shown" role="tablist" aria-label="In the panel">${contents.map((c) => html`<button type="button" role="tab" aria-selected=${String(c === front)}
                         title=${c.description ?? c.heading} @click=${() => this.show(c)} @auxclick=${(/** @type {MouseEvent} */ e) => e.button === 1 && this.take(c)}>${c.heading}</button>`)}</div>`}
-                <button type="button" class="tool side" title=${tip("Dock side")} aria-label="Dock side" aria-haspopup="menu" .popoverTargetElement=${this.menu}>${dockIcon}</button>
-                <button type="button" class="tool" title=${`${menuText("Close")} (Esc)`} aria-label="Close panel" @click=${() => this.take(front)}>${icons.close}</button>
+                <button type="button" class="tool side" title=${tip("Dock side")} aria-label="Dock side" aria-haspopup="menu" .popoverTargetElement=${this.menu}>${symbol(`dock-${side}`)}</button>
+                <button type="button" class="tool" title=${`${menuText("Close")} (Esc)`} aria-label="Close panel" @click=${() => this.take(front)}>${symbol("close")}</button>
                 ${this.menu}
             </header>
             ${this.body}`;

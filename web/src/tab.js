@@ -1,11 +1,10 @@
 /**
- * A tab of the app's window: a console, connected to a session of its own,
- * and beside it a panel, if one's open. Tabs not in front stay as they are,
+ * A tab: a console, connected to a session of its own, and beside it a
+ * panel, if one's open. Tabs not in front stay as they are,
  * unseen: the size their programs draw at, and where they're scrolled to.
  */
 import {Client} from "./client.js";
 import {Connection} from "./connection.js";
-import {FileElement} from "./file-panel.js";
 import {openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {Places} from "./places.js";
@@ -16,7 +15,7 @@ import {VariablesElement} from "./variables.js";
 export class Tab {
     /**
      * @param {Place} place where its session is, or starts
-     * @param {import("./app-window.js").AppWindow} owner
+     * @param {import("./page.js").Page} owner
      */
     constructor(place, owner) {
         this.place = place;
@@ -25,6 +24,8 @@ export class Tab {
         this.title = "";
         /** @type {"" | "done" | "failed"} how a command ended that did since it was in front */
         this.unseen = "";
+        /** Whether its shell has exited, or its session been left, and it's only here to say so. */
+        this.left = false;
         /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
         this.ran = undefined;
         /** @type {PanelElement | null} */
@@ -45,7 +46,7 @@ export class Tab {
             note: (text) => owner.toast.show(text),
             openURL: (url) => owner.win.openURL(url),
             openFile: (uri) => {
-                const note = openFile(this.session, uri, (uri, file) => this.openPanel(new FileElement(uri, file), false));
+                const note = openFile(this.session, uri, (uri, file) => owner.showFile(this, uri, file));
                 if (note) owner.toast.show(note);
             },
         });
@@ -64,7 +65,7 @@ export class Tab {
         this.session.on("change", () => this.sessionChanged());
         this.view.addEventListener("selected", () => owner.changed());
         this.view.addEventListener("palette", () => owner.showPalette());
-        this.view.addEventListener("newwindow", () => owner.actions.run("newWindow", this));
+        this.view.addEventListener("newwindow", () => owner.act("newWindow"));
         // A new shell, where others may be waiting: the address says so.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
