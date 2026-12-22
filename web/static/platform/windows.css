@@ -13,7 +13,7 @@
   --text: rgb(0 0 0 / 89.4%); --text-2: rgb(0 0 0 / 62%); --text-off: rgb(0 0 0 / 36%); /* TextFillColor… */
   --hover-fill: rgb(0 0 0 / 3.5%); --press-fill: rgb(0 0 0 / 2.4%); /* SubtleFillColorSecondary, Tertiary */
   --tab-hover: rgb(0 0 0 / 3.9%);            /* LayerOnMicaBaseAltFillColorSecondary */
-  --foot: #ddd; --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
+  --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
   --stroke: rgb(0 0 0 / 5.9%);               /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
   --stroke-strong: rgb(0 0 0 / 44.7%);       /* ControlStrongStrokeColorDefault */
   --float-shadow: 0 8px 16px rgb(0 0 0 / 14%);
@@ -29,7 +29,7 @@
     --field: rgb(255 255 255 / 5.9%); --field-hover: rgb(255 255 255 / 8.2%); --field-focus: rgb(30 30 30 / 70%);
     --text: #fff; --text-2: rgb(255 255 255 / 77.3%); --text-off: rgb(255 255 255 / 36.5%);
     --hover-fill: rgb(255 255 255 / 5.9%); --press-fill: rgb(255 255 255 / 3.9%); --tab-hover: rgb(255 255 255 / 5.9%);
-    --foot: #232323; --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
+    --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
     --float-shadow: 0 8px 16px rgb(0 0 0 / 26%);
     --vcs: #6ccb5f;
   }
@@ -49,6 +49,7 @@
     &:is(.symbol-new-tab, .symbol-close, .symbol-chevron, .symbol-vcs) { font-size: 12px; }
     &:is(.symbol-minimize, .symbol-maximize, .symbol-restore, .symbol-close-window) { font-size: 10px; }
   }
+  & rag-nav .symbol { font-size: 14px; &.symbol-chevron, &.symbol-vcs { font-size: 12px; } }
   & .symbol-back::before { content: "\E72B"; } /* Back */
   & .symbol-forward::before { content: "\E72A"; } /* Forward */
   & .symbol-home::before { content: "\E80F"; } /* Home */
@@ -67,7 +68,7 @@
   & .symbol-restore::before { content: "\E923"; } /* ChromeRestore */
   & .symbol-close-window::before { content: "\E8BB"; } /* ChromeClose */
   & rag-tabs {
-    align-items: flex-end; padding-left: 8px; background: var(--title-bar); box-shadow: inset 0 -1px var(--line); font-size: 12px; line-height: 16px;
+    align-items: flex-end; padding-left: 8px; background: var(--title-bar); box-shadow: inset 0 calc(-1 * var(--hairline)) var(--line); font-size: 12px; line-height: 16px;
     /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
     & .strip { margin: 0 -4px; padding: 0 4px; }
     & .tab { flex: 0 1 240px; width: 240px; height: 32px; padding: 0 5px 0 9px; border-radius: 8px 8px 0 0; color: var(--text-2); }
@@ -82,12 +83,21 @@
       padding: 0 3px 1px 7px; border: 1px solid var(--line); border-bottom: 0;
       background: var(--chrome) padding-box; color: var(--text); font-weight: 600;
     }
-    /* Its feet, curving out to the line under the others. */
+    /* Its feet, curving out from its sides to the line under the others.
+       Each is drawn over the ends of those two, which are seen through it
+       till the curve leaves them: the lines are translucent, so they'd be
+       darker where they're drawn twice. */
     & .tab.front::after {
-      content: ""; position: absolute; left: -5px; right: -5px; bottom: 0; height: 4px; pointer-events: none;
+      --foot: calc(4px + var(--hairline));
+      --curve: transparent 4px, var(--line) 4px var(--foot), transparent var(--foot);
+      --under: transparent var(--foot), var(--chrome) var(--foot);
+      content: ""; position: absolute; left: calc(-1 * var(--foot)); right: calc(-1 * var(--foot)); bottom: 0; height: var(--foot); pointer-events: none;
       background:
-        radial-gradient(circle at 0 0, transparent 3px, var(--foot) 3px 4px, var(--chrome) 4px) left / 5px 4px no-repeat,
-        radial-gradient(circle at 100% 0, transparent 3px, var(--foot) 3px 4px, var(--chrome) 4px) right / 5px 4px no-repeat;
+        radial-gradient(circle at 0 0, var(--curve)) 0 0 / 4px 4px,
+        radial-gradient(circle at 100% 0, var(--curve)) 100% 0 / 4px 4px,
+        radial-gradient(circle at 0 0, var(--under)) 0 0 / var(--foot) 100%,
+        radial-gradient(circle at 100% 0, var(--under)) 100% 0 / var(--foot) 100%;
+      background-repeat: no-repeat;
     }
     /* A dot on its icon: a command has ended there, or asks for something. */
     & .state:is(.asking, .done, .failed)::after {
@@ -100,18 +110,18 @@
     & .window-buttons { display: flex; align-self: stretch; }
     & .window-buttons button {
       width: 46px; border-radius: 0;
-      &:hover { background: var(--hover-fill); }
-      &:active { background: var(--press-fill); color: var(--text-2); }
+      &:is(:hover, .hover) { background: var(--hover-fill); }
+      &:is(:active, .pressed) { background: var(--press-fill); color: var(--text-2); }
       &.close:hover { background: #c42b1c; color: #fff; }
       &.close:active { background: rgb(196 43 28 / 90%); color: rgb(255 255 255 / 70%); }
     }
   }
   /* As the title bar, it's there with one tab too. What's empty in it moves
-     the window; and with one tab, it. */
+     the window; and with one tab, it (tab-strip.js): here, that would have
+     the window's menu, not its own. */
   &.own rag-tabs {
     display: flex; app-region: drag;
     & :is(.tab, button) { app-region: no-drag; }
-    &.alone .tab { app-region: drag; }
   }
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
@@ -128,7 +138,6 @@
       /* The focus is a line under it. */
       &.editing { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
     }
-    & .host .symbol { font-size: 14px; }
     & .states { font-size: 12px; }
     /* It hangs from the box, as an AutoSuggestBox's does. */
     & .offered { top: 100%; left: -1px; right: -1px; border-top: 0; border-radius: 0 0 8px 8px; }

@@ -9,7 +9,7 @@ What's there
 ------------
 
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
-  its own, on any host. The label is the folder, and what has run there for
+  its own, on any host. The label is the folder, and the shell, or what has run there for
   a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own. One that's closed can be
@@ -122,6 +122,11 @@ The page draws the title bar in all three, and asks for the rest by message
 
 - Windows: a window with no frame, but its shadow and corners. The page says
   what moves it (`app-region: drag`), and has strips along its edges to size it.
+  But WebView2 has the mouse, so Windows can't tell what's pointed at: two
+  unseen windows of ours are over the page, where the title bar is empty and on
+  the maximize button, and say what they are (`titlebar_windows.go`). So
+  dragging is Windows' own, and the button shows the snap layouts. The page
+  says where they go, and takes them away while a menu is open.
   Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
   before, it's the color Windows falls back to.
 - Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,

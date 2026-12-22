@@ -8,8 +8,8 @@
  * "Copied", goes out as a "note" event; and what's its window's to do, as
  * "palette", "newwindow" and "openfile" events (client.js, page.js, tabs.js).
  *
- * A window may have several, of which one is in front: the others, in
- * something inert, leave the page's keys alone.
+ * A window may have several, of which one is in front: the others, in an
+ * element of the class "behind", leave the page's keys alone.
  */
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
@@ -174,7 +174,7 @@ export class ConsoleElement extends LitElement {
 
     /** Whether another console is in front of it. */
     get behind() {
-        return this.closest("[inert]") !== null;
+        return this.closest(".behind") !== null;
     }
 
     /**

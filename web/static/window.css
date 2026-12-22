@@ -14,6 +14,7 @@
   --text: var(--fg); --text-2: var(--dim-fg); --text-off: var(--muted);
   --hover-fill: var(--button-hover); --press-fill: var(--border);
   --line: var(--border);            /* between parts of the window */
+  --hairline: 1px;                  /* as wide as a border of 1px is on this screen (app-window.js) */
   --stroke: var(--border);          /* around fields, and what floats */
   --radius: 4px;                    /* a button's, and a field's */
   --float-radius: 8px;              /* a menu's */
@@ -91,7 +92,7 @@ rag-tabs {
     transform-origin: 50% 50%; animation: ring 1.2s linear infinite;
   }
   & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
-  & .rest { flex: 1; min-width: 32px; }
+  & .rest { flex: 1; min-width: 32px; align-self: stretch; }
 }
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { rag-tabs { & .ring { animation-duration: 4s; } & .dragging .tab { transition: none !important; } } }
@@ -176,7 +177,10 @@ rag-toast {
   position: absolute; inset: 0; display: flex;
   &.dock-left { flex-direction: row-reverse; }
   &.dock-bottom { flex-direction: column; }
-  &[inert] { visibility: hidden; }
+  /* Not in front, all it has stays laid out as it was. Were it inert, or not
+     visible, each element would change with it, both ways: slow, with much
+     in it. As it is, too, nothing there takes the focus, or is read out. */
+  &.behind { content-visibility: hidden; }
   & > rag-console { min-width: 0; }
 }
 rag-panel {

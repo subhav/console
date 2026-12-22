@@ -57,9 +57,8 @@ export class Tab {
         this.places = new Places(this.session, () => this.place, owner.choices(this));
 
         this.el = document.createElement("div");
-        this.el.className = "tab-page";
+        this.el.className = "tab-page behind";
         this.el.role = "tabpanel";
-        this.el.inert = true;
         this.el.append(this.view);
 
         this.session.on("change", () => this.sessionChanged());
@@ -86,10 +85,11 @@ export class Tab {
         return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
     }
 
-    /** The folder, and what has run there for a while. */
+    /** The folder, and what's there: the shell, or what has run in it for a while. */
     get label() {
-        const c = this.session.running;
-        return c?.slow && this.session.foreground !== this.session.shellName ? `${this.folder} - ${this.session.foreground}` : this.folder;
+        const {session} = this;
+        const program = session.running?.slow ? session.foreground : session.shellName;
+        return [this.folder, program].filter(Boolean).join(" - ");
     }
 
     get description() {
@@ -125,7 +125,7 @@ export class Tab {
 
     /** Puts it in front, or behind the one that is. */
     setFront(/** @type {boolean} */ front) {
-        this.el.inert = !front;
+        this.el.classList.toggle("behind", !front);
         if (!front) return;
         this.unseen = "";
         this.view.finder.highlight();

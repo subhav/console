@@ -78,6 +78,11 @@ export class AppWindow extends Page {
             menus--;
             seen();
         });
+        // A border is a whole number of the screen's pixels, which nothing
+        // else in CSS is, or can tell: for what's drawn to meet one.
+        const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+        measure();
+        addEventListener("resize", measure);
         document.body.append(this.strip, this.nav, this.menu, this.tabMenu);
         const {frame} = win;
         if (frame) {

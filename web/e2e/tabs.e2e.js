@@ -28,8 +28,8 @@ async function openWindow(url, platform = "windows", webkit = false) {
 async function windowOf(c) {
     const {page} = c;
     page.setDefaultTimeout(8000);
-    await page.waitForSelector(".tab-page:not([inert]) .current .cm-content");
-    const front = page.locator(".tab-page:not([inert]) rag-console");
+    await page.waitForSelector(".tab-page:not(.behind) .current .cm-content");
+    const front = page.locator(".tab-page:not(.behind) rag-console");
     const prompt = front.locator(".current .cm-content");
     const w = {
         page, front, prompt, errors: c.errors,
@@ -37,7 +37,7 @@ async function windowOf(c) {
         address: page.locator("rag-nav input"),
         offered: page.locator("rag-nav .offered [role=option]"),
         idle: () => page.waitForFunction(() => {
-            const s = /** @type {any} */ (document.querySelector(".tab-page:not([inert]) rag-console")).session;
+            const s = /** @type {any} */ (document.querySelector(".tab-page:not(.behind) rag-console")).session;
             return s.connected && s.dir && !s.running;
         }),
         /** @param {string} command */
@@ -59,7 +59,7 @@ async function windowOf(c) {
         id: () => front.evaluate((/** @type {any} */ el) => el.session.id),
         /** @param {string} m */
         asked: (m) => page.evaluate((m) => /** @type {any} */ (window).asked.filter((/** @type {string} */ a) => a.startsWith(m)), m),
-        focused: () => page.evaluate(() => document.activeElement?.closest(".tab-page:not([inert]) .cell.current") !== null),
+        focused: () => page.evaluate(() => document.activeElement?.closest(".tab-page:not(.behind) .cell.current") !== null),
         /** The address, as it's shown. @param {string} want */
         async at(want) {
             await page.waitForFunction((want) => /** @type {any} */ (document.querySelector("rag-nav input")).value === want, want, {timeout: 5000})
@@ -77,14 +77,14 @@ test("tabs", {skip}, async (t) => {
 
     await t.test("a new one is in the same folder, and in front", async () => {
         await w.run("mkdir one two; cd one");
-        await w.labeled(["one"]);
+        await w.labeled(["one - bash"]);
         await press("Control+t");
-        await w.labeled(["one", "one"]);
+        await w.labeled(["one - bash", "one - bash"]);
         await w.idle();
         assert.ok(await w.focused());
         await w.run("cd ../two; echo hi");
         assert.equal(await w.output(), "hi");
-        await w.labeled(["one", "two"]);
+        await w.labeled(["one - bash", "two - bash"]);
         await press("Control+1");
         await w.shows(1);
         assert.ok(await w.focused());
@@ -109,7 +109,7 @@ test("tabs", {skip}, async (t) => {
 
     await t.test("a program reading keys keeps a terminal's, but not Ctrl-Tab", async () => {
         await w.run("read -rsn1 k; printf %q \"$k\"", false);
-        await page.waitForSelector(".tab-page:not([inert]) .raw-input");
+        await page.waitForSelector(".tab-page:not(.behind) .raw-input");
         await press("Control+Tab");
         await w.shows(1);
         await press("Control+Shift+Tab");
@@ -126,7 +126,7 @@ test("tabs", {skip}, async (t) => {
         await page.mouse.down();
         await page.mouse.move(b.x - b.width + 20, b.y + 15, {steps: 5});
         await page.mouse.up();
-        await w.labeled(["two", "one"]);
+        await w.labeled(["two - bash", "one - bash"]);
         const id = await w.id();
         await press("Control+t");
         await w.idle();
@@ -135,7 +135,7 @@ test("tabs", {skip}, async (t) => {
         await page.mouse.down();
         await page.mouse.move(b.x + 60, b.y + 200, {steps: 5});
         await page.mouse.up();
-        await w.labeled(["one", "two"]);
+        await w.labeled(["one - bash", "two - bash"]);
         // The window whose tabs are there takes it, or a new one.
         const [, at, place] = /^drop:(-?\d+,-?\d+):(.*)$/.exec((await w.asked("drop:"))[0]) ?? [];
         assert.match(at, /^\d+,\d+$/);
@@ -146,14 +146,14 @@ test("tabs", {skip}, async (t) => {
         assert.equal(await w.id(), id);
         assert.equal(await w.tabs.count(), n + 1);
         await press("Control+w");
-        await w.labeled(["one", "two"]);
+        await w.labeled(["one - bash", "two - bash"]);
     });
 
     await t.test("stay as they were when the page reloads", async () => {
         await w.run("echo kept");
         const id = await w.id();
         await page.reload();
-        await w.labeled(["one", "two"]);
+        await w.labeled(["one - bash", "two - bash"]);
         await w.idle();
         assert.equal(await w.id(), id);
         assert.equal(await w.output(), "kept");
@@ -165,15 +165,15 @@ test("tabs", {skip}, async (t) => {
         await w.run("echo used");
         const id = await w.id();
         await press("Control+w");
-        await w.labeled(["one"]);
+        await w.labeled(["one - bash"]);
         assert.ok(await w.focused());
         assert.match(sessions(env).find((s) => s.startsWith(id)) ?? "", /closing/);
         await page.getByRole("button", {name: "Reopen"}).click();
-        await w.labeled(["one", "two"]);
+        await w.labeled(["one - bash", "two - bash"]);
         await w.idle();
         assert.equal(await w.id(), id);
         await w.run("exit"); // and one whose shell exits goes
-        await w.labeled(["one"]);
+        await w.labeled(["one - bash"]);
         assert.deepEqual(await w.asked("close"), []);
         await press("Control+w");
         assert.deepEqual(await w.asked("close"), ["close"]);
@@ -187,7 +187,7 @@ test("tabs", {skip}, async (t) => {
         const row = page.locator("rag-picker .choice", {hasText: "open in this window"});
         await row.click();
         await w.shows(1);
-        const id = await page.locator(".tab-page[inert] rag-console").evaluate((/** @type {any} */ el) => el.session.id);
+        const id = await page.locator(".tab-page.behind rag-console").evaluate((/** @type {any} */ el) => el.session.id);
         await page.evaluate((id) => dispatchEvent(new CustomEvent("show", {detail: id})), id);
         await w.shows(2);
     });
@@ -208,7 +208,7 @@ test("a browser's app window has tabs once there are two", {skip}, async () => {
     assert.equal(await w.page.locator("rag-tabs").isVisible(), false);
     assert.equal(await w.page.locator("rag-status").count(), 0);
     await w.page.keyboard.press("Control+t");
-    await w.labeled(["project", "project"]);
+    await w.labeled(["project - bash", "project - bash"]);
     assert.equal(await w.page.locator("rag-tabs").isVisible(), true);
     assert.equal(await w.page.locator(".window-buttons").count(), 0);
     assert.deepEqual(w.errors, []);
@@ -284,18 +284,18 @@ test("the bar", {skip}, async (t) => {
         await w.at("~/project/other");
         assert.ok(await w.focused());
         await w.run("exit", false);
-        await w.labeled(["~"]);
+        await w.labeled(["~ - bash"]);
     });
 
     await t.test("a host in front opens a tab there", async () => {
         await page.keyboard.press("Alt+d");
         await page.keyboard.type("me@elsewhere.invalid:~/x");
         await page.keyboard.press("Enter");
-        await w.labeled(["~", "me@elsewhere.invalid"]);
+        await w.labeled(["~ - bash", "me@elsewhere.invalid"]);
         const {places} = await page.evaluate(() => ({places: JSON.parse(sessionStorage.getItem("places") ?? "")}));
         assert.deepEqual(places[1], {host: "me@elsewhere.invalid", to: "me@elsewhere.invalid", dir: "~/x"});
         await page.keyboard.press("Control+w");
-        await w.labeled(["~"]);
+        await w.labeled(["~ - bash"]);
     });
 
     await t.test("the menu", async () => {
@@ -321,7 +321,7 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-tabs .tab", {hasText: "left"}).click({button: "right"});
         await page.getByRole("menuitem", {name: "Detach from session"}).click();
         await page.getByText("Detached from left: its session is still running").waitFor();
-        await w.labeled(["~"]);
+        await w.labeled(["~ - bash"]);
         assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)), "it waits");
     });
 
@@ -437,6 +437,41 @@ test("the side panel", {skip}, async (t) => {
     });
 });
 
+test("a tab behind another stays where it's scrolled to", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url);
+    const {page} = w;
+    /** How far the view is from its top, and from its end. */
+    const at = () => w.front.locator(".cells").evaluate((e) => [e.scrollTop, e.scrollHeight - e.scrollTop - e.clientHeight].map(Math.round));
+    await page.keyboard.press("Control+t");
+    await w.shows(2);
+    await w.idle();
+    // At the end, which moves on while it's behind.
+    await w.run("sleep 0.5; seq 100; seq 100", false);
+    await page.keyboard.press("Control+1");
+    await w.shows(1);
+    await page.waitForFunction(() => /** @type {any} */ ([...document.querySelectorAll("rag-console")].at(-1)).session.commandList.at(-1)?.done);
+    await page.keyboard.press("Control+2");
+    await w.shows(2);
+    await page.waitForFunction(() => {
+        const e = /** @type {Element} */ (document.querySelector(".tab-page:not(.behind) .cells"));
+        return e.scrollTop > 0 && e.scrollHeight - e.scrollTop - e.clientHeight < 4;
+    });
+    // Scrolled up, where it stays.
+    await page.mouse.move(400, 300);
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(300);
+    const [top, below] = await at();
+    assert.ok(below > 100);
+    await page.keyboard.press("Control+1");
+    await w.shows(1);
+    await page.keyboard.press("Control+2");
+    await w.shows(2);
+    await page.waitForTimeout(100);
+    assert.deepEqual(await at(), [top, below]);
+    assert.deepEqual(w.errors, []);
+});
+
 test("a window looks as its platform's do", {skip}, async (t) => {
     const {url} = await startApp();
     /** Where things are, from the top. @param {Awaited<ReturnType<typeof openWindow>>} w @param {string[]} names */
@@ -449,6 +484,47 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual([await height("minimize"), await height("maximize"), await height("close")], [40, 40, 40]);
         await w.page.getByRole("button", {name: "Menu"}).click();
         assert.match(await w.page.getByRole("menuitem").first().innerText(), /^New tab\s+Ctrl\+T$/);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("Windows is told where the title bar's parts are, and says how its button looks", async () => {
+        const w = await openWindow(url);
+        const {page} = w;
+        const told = async () => JSON.parse((await w.asked("title-bar:")).at(-1)?.slice("title-bar:".length) ?? "null");
+        /** @param {string} part */
+        const box = async (part) => {
+            const {x, y, width, height} = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator(`rag-tabs ${part}`).boundingBox());
+            return [x, y, width, height].map(Math.round);
+        };
+        // But for its top edge, which sizes the window.
+        const [x, , width] = await box(".rest");
+        assert.deepEqual(await told(), {caption: [x, 4, width, 36], maximize: [page.viewportSize().width - 92, 4, 46, 36]});
+        const button = page.locator("rag-tabs .maximize");
+        const frame = (/** @type {object} */ detail) => page.evaluate((detail) => dispatchEvent(new CustomEvent("frame", {detail})), detail);
+        await frame({maximizeButton: "hover"});
+        await page.locator("rag-tabs .maximize.hover").waitFor();
+        await frame({maximizeButton: "", maximized: true});
+        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1).includes(",0,46,32]"));
+        assert.equal(await button.getAttribute("title"), "Restore");
+        // A menu is over them.
+        await page.getByRole("button", {name: "Menu"}).click();
+        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1) === 'title-bar:{"caption":[0,0,0,0],"maximize":[0,0,0,0]}');
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1).includes(",0,46,32]"));
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("Windows: the only tab moves the window, and has its own menu", async () => {
+        const w = await openWindow(url);
+        const {page} = w;
+        await page.mouse.move(60, 25);
+        await page.mouse.down();
+        await page.mouse.move(80, 25, {steps: 4});
+        await page.mouse.up();
+        assert.deepEqual(await w.asked("drag"), ["drag"]);
+        assert.equal(await w.tabs.evaluate((e) => getComputedStyle(e).getPropertyValue("app-region")), "no-drag");
+        await w.tabs.click({button: "right", position: {x: 30, y: 10}});
+        await page.getByRole("menuitem", {name: "Close tab"}).waitFor();
         assert.deepEqual(w.errors, []);
     });
 
