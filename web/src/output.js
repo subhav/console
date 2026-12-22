@@ -427,6 +427,8 @@ export class OutputView {
      * lets those of the others go.
      */
     check() {
+        // What came since it was drawn may show a cell that had nothing to.
+        if (this.dirty.size) this.flush();
         const top = -NEAR, bottom = innerHeight + NEAR;
         const r = this.el.getBoundingClientRect();
         const shown = this.el.isConnected && r.bottom >= top && r.top <= bottom;

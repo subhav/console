@@ -174,4 +174,19 @@ test("commands", {skip}, async (t) => {
     });
 
     assert.deepEqual(c.errors, []);
+
+    await t.test("shows lines that come after their cell was drawn with nothing in it", async () => {
+        await c.run("echo first");
+        const shown = await c.eval(async (el) => {
+            const frame = () => new Promise(requestAnimationFrame);
+            const {output} = el.session.commandList.at(-1);
+            output.apply({type: "cell", cell: 99, stream: "stdout"});
+            output.flush(); // drawn while it's empty, it's hidden
+            output.apply({type: "lines", cell: 99, from: 0, content: [[{text: "late"}]]});
+            await frame();
+            await frame();
+            return output.el.lastElementChild.querySelector(".body").textContent;
+        });
+        assert.equal(shown, "late");
+    });
 });
