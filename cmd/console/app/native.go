@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -181,9 +182,12 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 		}
 	})
 
+	stop := make(chan struct{})
+	go watchThread(application.InvokeAsync, 5*time.Second, 4*time.Second, stop)
 	if err := app.Run(); err != nil {
 		log.Println("window:", err)
 	}
+	close(stop)
 	log.Print("the last window has gone")
 	return true
 }
