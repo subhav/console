@@ -24,9 +24,9 @@ supported yet.
 go run ./cmd/console
 ```
 
-It opens a window of its own: Chrome, Edge, Chromium or Brave in app mode
-(no tabs or address bar), or without one of those, a tab in the default
-browser. It exits a few seconds after its last window closes. (On Windows,
+It opens a window of its own, with tabs (Ctrl-T) and an address bar that says
+and changes the folder: Chrome, Edge, Chromium or Brave in app mode, or
+without one of those, a tab in the default browser. It exits a few seconds after its last window closes. (On Windows,
 see below.) `-dir` sets where shells start, and `-shell` which shell runs:
 bash, zsh, fish, osh or ysh (by default, your `$SHELL`, if it's one of those).
 
@@ -40,10 +40,10 @@ Open the URL it prints: it carries a per-launch token. `-addr` sets where it
 listens (default `127.0.0.1:14501`). With no display to open a window on, as
 over ssh, `console` serves this way too.
 
-Each window's shell runs in a session of its own, which outlives the
+Each tab's shell runs in a session of its own, which outlives the
 window's connection: a reload, or a connection lost as the computer sleeps
 or ssh drops, attaches to it again, commands still running. A session ends
-with its shell, a minute after its window closes, or a day after its
+with its shell, a minute after its tab or window closes, or a day after its
 connection was lost, if it doesn't come back. `console sessions` lists the
 sessions running (with `-ssh host`, on that host); `console sessions -kill
 id` ends one.
@@ -129,8 +129,8 @@ and its forks, Sublime Text, Zed, gedit, Kate), or else in VS Code if
 the desktop's default application.
 
 Where the shell's machine isn't the one you're at, as over ssh without a
-forwarded display, a file link shows the file instead, at its line: in a
-tab of its own, or a window from the app.
+forwarded display, a file link shows the file instead, at its line: beside
+the console in the app's window, or in a browser, in a tab of its own.
 
 ## Layout
 

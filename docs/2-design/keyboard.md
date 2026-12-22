@@ -35,7 +35,7 @@ Rules
    clicking a command (which selects it) and then typing still types.
 5. **No key changes meaning with state the user can't see.** A key with
    nothing visible to show for it gets feedback: copying a command says
-   so in the status bar.
+   so, in a note over the window or in the status bar.
 6. **A key does what a visible control does.** No key for an action the
    UI doesn't show. (`q` to close a pager went: the pager is invisible
    here, and ending it is stopping the command, which Ctrl-C and the stop
@@ -48,7 +48,8 @@ Rules
    python's basic REPL: the server drives readline, so that gets lines
    from the prompt, with Tab completing through readline, as any program
    reading lines does.) The app keeps only what rule 3 gives it, Cmd on a
-   Mac and Ctrl-Shift, as terminal emulators do; and Ctrl-\, which stops
+   Mac and Ctrl-Shift, as terminal emulators do; Ctrl-Tab, which terminals
+   have no code for; and Ctrl-\, which stops
    the program even if it has the terminal's signals off, as programs
    reading keys often do. Every other Ctrl key is the program's, as a
    terminal sends it: Ctrl-C is ^C (which interrupts, as in a terminal),
@@ -104,7 +105,7 @@ Keys
 | Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
-| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
+| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
 | On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo | `Ctrl-Z` | same |
 | Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |

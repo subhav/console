@@ -41,14 +41,16 @@ On top of the app, a **window**, unless it's `console web`: a browser's
 app window (`--app`), whose page comes from the app; or on Windows a
 WebView2 of the app's own, through Wails, whose page is the client built
 into `console.exe`. `web/src/window.js` has what differs between a page in
-a tab, in an app window and in the WebView2.
+a tab, in an app window and in the WebView2. An app's window has tabs, each
+with a session of its own: [window.md](window.md).
 
 A client in something else has no app: it runs `console server` itself, and
 passes the messages on. [The VS Code extension](vscode.md) is one. In the
 page, `web/src/client.js` joins what any console needs, its session, view and
 connection, and the page has its own for what differs: `main.js`, `app.js`,
-`connection.js`, `window.js` and `places.js` are the app's, and the rest of
-`web/src` knows nothing of them.
+`connection.js`, `window.js` and `places.js` are the app's, with what puts
+them together (`page.js` in a browser's tab, `app-window.js` and what's in it
+in the app's window), and the rest of `web/src` knows nothing of them.
 
 How a window reaches its shell
 ------------------------------
@@ -67,12 +69,12 @@ if it's gone. The page asks the app (`POST /new`, or `new:` by message from
 a WebView2), which already knows how to run the console on the host, so
 doesn't ask it again. In a browser's tab the browser keeps the key.
 
-The button at the left of the status bar opens a picker
+The button at the left of the status bar, or of the address, opens a picker
 (`web/src/places.js`): the host's other sessions, from `console sessions
 -json` run there (`GET /sessions`), and other hosts, those in
-`~/.ssh/config` or one typed (`GET /hosts`). A host opens a window, and so
-does a session, unless this window's shell hasn't been used: then it's
-here; or a window of the app's own shows it already: then that comes to the
+`~/.ssh/config` or one typed (`GET /hosts`). A host opens a tab, and so
+does a session, in place of this one if its shell hasn't been used; unless a
+tab, or a window of the app's own, shows it already: then that comes to the
 front (`POST /raise`; no page can raise another's window in a browser). The app has a relay for each host its pages name (`?host=`,
 `hosts.go`). A new window asks for the sessions too, so the button can say
 how many have no window. ssh still can't ask for a password or about a host
@@ -103,7 +105,7 @@ outlives an ssh connection too), which listens on a socket,
 a home folder other machines share. It relays one connection, the client,
 at a time; another that attaches takes the session from it (`gone`).
 
-The page keeps the session's ID (`hello`) for the window, in
+The page keeps the session's ID (`hello`), or its tabs', for the window, in
 `sessionStorage`: a reload, or a connection lost and found again,
 attaches to it (`/ws?session=`, `console server -attach`), and the session
 sends it all it needs to show the session as it is: `hello` (`attached`),
@@ -115,7 +117,7 @@ window starts another.
 How long a session waits with no client: until it's ended, after one
 detaches (`detach`, in the picker); a minute after one goes on purpose (the
 page closed or reloaded, as its WebSocket says, or the app closed: the app
-says `bye`), listed as closing till then; a day after one is lost (the
+says `bye`; or a tab closed: the page does), listed as closing till then; a day after one is lost (the
 computer slept, or ssh dropped), for it to come back. A window of the
 app's own is never lost, only gone: its page is on the app's
 machine, and may go without a word. It ends at once with its shell.
