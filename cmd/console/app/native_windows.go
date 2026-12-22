@@ -1,3 +1,5 @@
+//go:build !nowails
+
 package app
 
 import (

@@ -28,6 +28,14 @@ func TestIsolation(t *testing.T) {
 			}
 		}
 	}
+	// nowails leaves out Wails, even with purego.
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		for _, dep := range deps(t, goos, ".", "-tags=purego,nowails") {
+			if strings.HasPrefix(dep, "github.com/wailsapp/") || dep == "github.com/ebitengine/purego" {
+				t.Errorf("GOOS=%s, with nowails: the console imports %s", goos, dep)
+			}
+		}
+	}
 	for _, goos := range []string{"linux", "darwin"} {
 		for _, dep := range deps(t, goos, "./server") {
 			switch {

@@ -1,4 +1,4 @@
-//go:build !windows && !(purego && (linux || darwin))
+//go:build nowails || !(windows || (purego && (linux || darwin)))
 
 package app
 

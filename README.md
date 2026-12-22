@@ -130,6 +130,15 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 With `production` too, to keep: `-tags purego,production`.
 
+### Without a window of its own
+
+`-tags nowails` leaves out Wails, and all that has to do with it, on any
+platform: the window is a browser's. It makes `console.exe` two fifths smaller.
+
+```bash
+GOOS=windows go build -tags nowails -ldflags=-H=windowsgui -o console.exe ./cmd/console
+```
+
 ## Links in output
 
 URLs in output are links, as a program's own (OSC 8) are. So are file

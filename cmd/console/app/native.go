@@ -1,4 +1,4 @@
-//go:build windows || (purego && (linux || darwin))
+//go:build !nowails && (windows || (purego && (linux || darwin)))
 
 package app
 
@@ -31,7 +31,7 @@ import (
 // What's the platform's own is in native_windows.go, native_linux.go and
 // native_darwin.go. On Linux and macOS, Wails has this only with the build
 // tag purego: it finds the system's libraries as it runs, with no C compiler
-// to build it.
+// to build it. The tag nowails leaves it out, on any platform.
 func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string, shown *shown) bool {
 	if err := noWebView(); err != nil {
 		log.Printf("%v: opening a browser window", err)
