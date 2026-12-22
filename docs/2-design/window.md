@@ -206,6 +206,7 @@ on Linux, GTK's own GtkPopoverMenu, as Wails' takes the keys it shows from
 the page, from then on, so Ctrl-W would no longer reach vim.
 
 Elsewhere the page draws them (`menu.js`), as the platform has them. A
-browser has none to offer. On Windows, Wails' are Win32's, not WinUI's.
+browser has none to offer. On Windows, Wails' are Win32's, not WinUI's,
+and look it, with a manifest or without.
 WebView2 has modern ones that an app can add to, but they open only for a
 right-click, not for a button, and Wails gives no way to them.
