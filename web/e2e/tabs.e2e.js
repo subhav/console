@@ -487,33 +487,6 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual(w.errors, []);
     });
 
-    await t.test("Windows is told where the title bar's parts are, and says how its button looks", async () => {
-        const w = await openWindow(url);
-        const {page} = w;
-        const told = async () => JSON.parse((await w.asked("title-bar:")).at(-1)?.slice("title-bar:".length) ?? "null");
-        /** @param {string} part */
-        const box = async (part) => {
-            const {x, y, width, height} = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator(`rag-tabs ${part}`).boundingBox());
-            return [x, y, width, height].map(Math.round);
-        };
-        // But for its top edge, which sizes the window.
-        const [x, , width] = await box(".rest");
-        assert.deepEqual(await told(), {caption: [x, 4, width, 36], maximize: [page.viewportSize().width - 92, 4, 46, 36]});
-        const button = page.locator("rag-tabs .maximize");
-        const frame = (/** @type {object} */ detail) => page.evaluate((detail) => dispatchEvent(new CustomEvent("frame", {detail})), detail);
-        await frame({maximizeButton: "hover"});
-        await page.locator("rag-tabs .maximize.hover").waitFor();
-        await frame({maximizeButton: "", maximized: true});
-        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1).includes(",0,46,32]"));
-        assert.equal(await button.getAttribute("title"), "Restore");
-        // A menu is over them.
-        await page.getByRole("button", {name: "Menu"}).click();
-        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1) === 'title-bar:{"caption":[0,0,0,0],"maximize":[0,0,0,0]}');
-        await page.keyboard.press("Escape");
-        await page.waitForFunction(() => /** @type {any} */ (window).asked.at(-1).includes(",0,46,32]"));
-        assert.deepEqual(w.errors, []);
-    });
-
     await t.test("Windows: the only tab moves the window, and has its own menu", async () => {
         const w = await openWindow(url);
         const {page} = w;

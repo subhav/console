@@ -15,7 +15,7 @@ import {LitElement, html, nothing} from "lit";
 import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
-import {tellPlaces, windowButtons} from "./title-bar.js";
+import {windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
 /** How far a pressed pointer moves, in px, before it drags. */
@@ -60,10 +60,6 @@ export class TabStripElement extends LitElement {
     // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
-    }
-
-    firstUpdated() {
-        if (this.frame) tellPlaces(this, this.frame);
     }
 
     updated() {

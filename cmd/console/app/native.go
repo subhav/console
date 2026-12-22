@@ -70,8 +70,6 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				window.ToggleMaximise()
 			case msg == "drag":
 				platformDrag(window)
-			case strings.HasPrefix(msg, "title-bar:"):
-				platformTitleBar(window, strings.TrimPrefix(msg, "title-bar:"))
 			case strings.HasPrefix(msg, "menu:"):
 				var m popup
 				if err := json.Unmarshal([]byte(strings.TrimPrefix(msg, "menu:")), &m); err != nil {

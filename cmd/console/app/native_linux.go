@@ -295,5 +295,4 @@ var (
 )
 
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
-func platformDrag(application.Window)             {}
-func platformTitleBar(application.Window, string) {}
+func platformDrag(application.Window) {}

@@ -53,8 +53,6 @@ import {menuText} from "./platform.js";
  *     its page can't say what does (app-region)
  * @property {() => void} [dragByTab] the same, by the window's only tab,
  *     where the page does say, as that would give the tab the window's menu
- * @property {(parts: TitleBar) => void} [titleBar] says where the title
- *     bar's parts are, for Windows to know them
  * @property {FrameState} state
  * @property {(changed: () => void) => void} onState
  *
@@ -63,12 +61,6 @@ import {menuText} from "./platform.js";
  * @property {boolean} [fullscreen]
  * @property {string} [buttons] the title bar's, as the user has them (see
  *     Platform's)
- * @property {"hover" | "pressed" | ""} [maximizeButton] how it looks, where
- *     the app has the mouse there, not the page (see titleBar)
- *
- * Where it's empty, and the maximize button: each left, top, width and
- * height, in the screen's pixels. No size: there's none.
- * @typedef {{caption: number[], maximize: number[]}} TitleBar
  */
 
 /**
@@ -82,7 +74,6 @@ export function consoleWindow() {
     if (webview2) return ownWindow(webview2, {
         resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`),
         dragByTab: () => webview2.postMessage("drag"),
-        titleBar: (parts) => webview2.postMessage(`title-bar:${JSON.stringify(parts)}`),
     });
     /** @type {{postMessage(message: string): void} | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
@@ -124,7 +115,7 @@ export function consoleWindow() {
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
  * @param {{postMessage(message: string): void}} host
- * @param {Pick<Frame, "resize" | "drag" | "dragByTab" | "titleBar">} grip what it takes to move and size it here, as Wails has it
+ * @param {Pick<Frame, "resize" | "drag" | "dragByTab">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
 function ownWindow(host, grip) {

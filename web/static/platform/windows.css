@@ -110,8 +110,8 @@
     & .window-buttons { display: flex; align-self: stretch; }
     & .window-buttons button {
       width: 46px; border-radius: 0;
-      &:is(:hover, .hover) { background: var(--hover-fill); }
-      &:is(:active, .pressed) { background: var(--press-fill); color: var(--text-2); }
+      &:hover { background: var(--hover-fill); }
+      &:active { background: var(--press-fill); color: var(--text-2); }
       &.close:hover { background: #c42b1c; color: #fff; }
       &.close:active { background: rgb(196 43 28 / 90%); color: rgb(255 255 255 / 70%); }
     }

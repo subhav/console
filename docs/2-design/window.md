@@ -122,11 +122,9 @@ The page draws the title bar in all three, and asks for the rest by message
 
 - Windows: a window with no frame, but its shadow and corners. The page says
   what moves it (`app-region: drag`), and has strips along its edges to size it.
-  But WebView2 has the mouse, so Windows can't tell what's pointed at: two
-  unseen windows of ours are over the page, where the title bar is empty and on
-  the maximize button, and say what they are (`titlebar_windows.go`). So
-  dragging is Windows' own, and the button shows the snap layouts. The page
-  says where they go, and takes them away while a menu is open.
+  The maximize button doesn't show the snap layouts: WebView2 has the mouse, so
+  Windows can't tell what's pointed at. That's for Wails to solve; it does with
+  `WebView2CompositionHosting`, which it calls experimental.
   Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
   before, it's the color Windows falls back to.
 - Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,

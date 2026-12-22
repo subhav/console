@@ -92,7 +92,7 @@ rag-tabs {
     transform-origin: 50% 50%; animation: ring 1.2s linear infinite;
   }
   & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
-  & .rest { flex: 1; min-width: 32px; align-self: stretch; }
+  & .rest { flex: 1; min-width: 32px; }
 }
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { rag-tabs { & .ring { animation-duration: 4s; } & .dragging .tab { transition: none !important; } } }
