@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/raggedy/console/cmd/console/app"
+	"github.com/raggedy/console/cmd/console/server"
 	"github.com/raggedy/console/cmd/console/session"
 )
 
@@ -51,6 +52,9 @@ func TestIsolation(t *testing.T) {
 	// The app's copy of the protocol's version, which it checks in hello.
 	if app.Version != session.Version {
 		t.Errorf("the app speaks protocol version %d, and the session %d", app.Version, session.Version)
+	}
+	if app.HostVersion != server.HostVersion {
+		t.Errorf("the app speaks the host's protocol version %d, and the host %d", app.HostVersion, server.HostVersion)
 	}
 }
 

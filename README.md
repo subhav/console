@@ -48,9 +48,10 @@ connection was lost, if it doesn't come back. `console sessions` lists the
 sessions running (with `-ssh host`, on that host); `console sessions -kill
 id` ends one.
 
-The app reaches a session through `console server`, which starts one, or
-attaches to one, and relays it over its stdin and stdout. So a session can
-run anywhere a command can. (See
+The app reaches sessions through `console host`, which starts them, or
+attaches to them, and relays them over its stdin and stdout. So a session can
+run anywhere a command can, and a host needs one connection, however many tabs
+are on it. (See
 [docs/2-design/windows-and-sessions.md](docs/2-design/windows-and-sessions.md).)
 
 ### In VS Code

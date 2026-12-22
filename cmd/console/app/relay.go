@@ -11,12 +11,12 @@ import (
 	"log"
 	"net/http"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/hashicorp/yamux"
 )
 
 // Version is the version of the session protocol (session.Version) that
@@ -31,7 +31,7 @@ type Command func(args ...string) *exec.Cmd
 type Relay struct {
 	// Command is the command that runs the console where sessions run.
 	Command Command
-	// Args are a new session's flags, after console server.
+	// Args are new sessions' flags, for console host.
 	Args []string
 	// Advice is what to do if the console it runs is too old.
 	Advice string
@@ -45,10 +45,12 @@ type Relay struct {
 	// is what admits a page.
 	Origins []string
 
-	preparing sync.Mutex // held while preparing, and to read Command and Advice
-	mu        sync.Mutex
-	next      *ahead // started ahead, for the next connection
-	running   map[*session]bool
+	preparing  sync.Mutex // held while preparing, and to read Command and Advice
+	connecting sync.Mutex // held while connecting, and to read host
+	host       *host      // nil at first
+	mu         sync.Mutex
+	next       *ahead // started ahead, for the next page
+	running    map[*session]bool
 }
 
 // A session starting ahead of a connection, or that couldn't.
@@ -68,7 +70,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.startNew()
+		a.s, a.err = r.open(map[string]string{"type": "start"})
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -95,9 +97,9 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	var s *session
 	switch q := req.URL.Query(); {
 	case q.Get("session") != "":
-		s, err = r.start("-attach", q.Get("session"))
+		s, err = r.open(map[string]string{"type": "attach", "session": q.Get("session")})
 	case q.Get("dir") != "":
-		s, err = r.startNew("-dir=" + q.Get("dir")) // the last -dir counts
+		s, err = r.open(map[string]string{"type": "start", "dir": q.Get("dir")})
 	default:
 		s, err = r.take()
 	}
@@ -118,12 +120,11 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				break
 			}
 			var err error
-			if msg, err = s.message(); err != nil {
+			if msg, err = readMessage(s.out); err != nil {
 				break
 			}
 		}
-		s.in.Close()
-		<-s.exited
+		s.end()
 	}()
 	// The page's requests, to the session, a line each.
 	for {
@@ -144,11 +145,11 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			continue
 		}
 		line.WriteByte('\n')
-		if _, err := s.in.Write(line.Bytes()); err != nil {
+		if _, err := s.stream.Write(line.Bytes()); err != nil {
 			break
 		}
 	}
-	s.in.Close() // and the session exits
+	s.stream.Close()
 }
 
 // take is a session for a new connection: the one started ahead, once it
@@ -159,7 +160,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.startNew()
+		return r.open(map[string]string{"type": "start"})
 	}
 	<-a.done
 	return a.s, a.err
@@ -180,23 +181,31 @@ func (r *Relay) command() (Command, string, error) {
 	return r.Command, r.Advice, nil
 }
 
-// A session is a child, console server, that relays a session to one page.
+// A session is one on the host, on a stream of its connection, which relays
+// it to one page.
 type session struct {
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	out    *bufio.Reader
-	first  []byte        // its first message, read by start
-	exited chan struct{} // closed once it has
+	stream *yamux.Stream
+	out    *bufio.Reader // the stream's
+	first  []byte        // its first message, read by open
+	ended  chan struct{} // closed once the host is done with it
 }
 
 // bye tells the session the page went on purpose, and ends the relay.
 func (s *session) bye() {
-	io.WriteString(s.in, `{"type":"bye"}`+"\n")
-	s.in.Close()
+	io.WriteString(s.stream, `{"type":"bye"}`+"\n")
+	s.stream.Close()
 }
 
-// Close says goodbye to every session relayed, as the app exits, and
-// waits a little for them to hear it.
+// end ends the relay, and waits for the host to have done so. Whoever reads
+// the session's messages calls it, once.
+func (s *session) end() {
+	s.stream.Close()
+	io.Copy(io.Discard, s.out)
+	close(s.ended)
+}
+
+// Close says goodbye to every session relayed, as the app exits, waits a
+// little for them to hear it, and closes the connection.
 func (r *Relay) Close() {
 	r.mu.Lock()
 	var all []*session
@@ -208,6 +217,7 @@ func (r *Relay) Close() {
 		go func() {
 			if <-a.done; a.s != nil {
 				a.s.bye()
+				a.s.end()
 			}
 		}()
 	}
@@ -216,7 +226,7 @@ func (r *Relay) Close() {
 	for _, s := range all {
 		wg.Go(func() {
 			s.bye()
-			<-s.exited
+			<-s.ended
 		})
 	}
 	done := make(chan struct{})
@@ -228,49 +238,42 @@ func (r *Relay) Close() {
 	case <-done:
 	case <-time.After(2 * time.Second):
 	}
-}
-
-// startNew starts a new session, with Args and these flags.
-func (r *Relay) startNew(flags ...string) (*session, error) {
-	return r.start(slices.Concat(r.Args, flags)...)
-}
-
-// start runs a server with flags, which starts a session or attaches to
-// one, and reads its first message: or, if it ends before it says anything,
-// what went wrong.
-func (r *Relay) start(flags ...string) (*session, error) {
-	command, advice, err := r.command()
-	if err != nil {
-		return nil, err
-	}
-	cmd := command(append([]string{"server"}, flags...)...)
-	in, _ := cmd.StdinPipe()
-	out, _ := cmd.StdoutPipe()
-	// What it says goes to the log, and the last of it explains a failure.
-	var said tail
-	cmd.Stderr = io.MultiWriter(log.Writer(), &said)
-	began := time.Now()
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	s := &session{cmd: cmd, in: in, out: bufio.NewReader(out), exited: make(chan struct{})}
-	first, err := s.message()
-	if err == nil {
-		err = checkVersion(first)
-	}
-	if err != nil {
-		in.Close()
-		cmd.Wait()
-		if advice != "" && strings.Contains(said.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console server). %s", advice)
+	// Unless it's still connecting: that ends with the app.
+	if r.connecting.TryLock() {
+		defer r.connecting.Unlock()
+		if r.host != nil {
+			r.host.mux.Close()
 		}
-		if err != io.EOF {
+	}
+}
+
+// open opens a session on the host's connection, as ask says: a new one, or one
+// to attach to. It connects first, if it must, and again if that turns out to
+// have been lost.
+func (r *Relay) open(ask map[string]string) (*session, error) {
+	began := time.Now()
+	h, fresh, err := r.connection()
+	if err != nil {
+		return nil, err
+	}
+	s, err := h.open(ask)
+	if err != nil && !fresh {
+		if h, _, err = r.connection(); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("the console didn't start%s", said.String())
+		s, err = h.open(ask)
 	}
-	s.first = first
-	log.Printf("a session's shell was ready in %v", time.Since(began).Round(time.Millisecond))
+	if err == nil {
+		err = checkVersion(s.first)
+	}
+	if err != nil {
+		if s != nil {
+			s.bye()
+			go s.end()
+		}
+		return nil, err
+	}
+	log.Printf("a session was ready in %v", time.Since(began).Round(time.Millisecond))
 	r.mu.Lock()
 	if r.running == nil {
 		r.running = map[*session]bool{}
@@ -278,21 +281,35 @@ func (r *Relay) start(flags ...string) (*session, error) {
 	r.running[s] = true
 	r.mu.Unlock()
 	go func() {
-		cmd.Wait()
-		close(s.exited)
+		<-s.ended
 		r.mu.Lock()
 		delete(r.running, s)
 		r.mu.Unlock()
+		h.release()
 	}()
 	return s, nil
 }
 
-// message is the session's next message. Other lines are logged and
-// skipped: over ssh, a host's startup files may say things before the
-// console starts.
-func (s *session) message() ([]byte, error) {
+// connection is the connection to the host, and whether it's new.
+func (r *Relay) connection() (h *host, fresh bool, err error) {
+	r.connecting.Lock()
+	defer r.connecting.Unlock()
+	if r.host != nil && !r.host.mux.IsClosed() {
+		return r.host, false, nil
+	}
+	command, advice, err := r.command()
+	if err != nil {
+		return nil, false, err
+	}
+	r.host, err = connect(command, advice, r.Args)
+	return r.host, true, err
+}
+
+// readMessage reads the next message. Other lines are logged and skipped:
+// over ssh, a host's startup files may say things before the console starts.
+func readMessage(from *bufio.Reader) ([]byte, error) {
 	for {
-		line, err := s.out.ReadBytes('\n')
+		line, err := from.ReadBytes('\n')
 		if line = bytes.TrimSpace(line); len(line) > 0 {
 			if line[0] == '{' {
 				return line, nil

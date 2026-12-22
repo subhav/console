@@ -100,8 +100,11 @@ func main() {
 	case "web":
 		os.Exit(app.Run(appConfig(true)))
 	case "server":
-		// Run by the app, here or on another machine.
+		// One session: run by a client that has no app, as an editor.
 		runServer()
+	case "host":
+		// All the app's sessions, here or on another machine.
+		runHost()
 	case "sessions":
 		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
 			// Where sessions run.

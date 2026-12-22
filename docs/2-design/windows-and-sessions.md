@@ -15,13 +15,14 @@ Two, joined by a pipe:
 
 They're one binary, but share no code: the app imports nothing of the
 server's, and the server nothing that serves or shows the client
-(`cmd/console/isolation_test.go` checks). The protocol's version is the
-one thing they agree on, and the app keeps a copy of it.
+(`cmd/console/isolation_test.go` checks). The protocols' versions are the
+one thing they agree on, and the app keeps a copy of them.
 
-- The **server** (`console server`, `cmd/console/server`) runs where
-  the shells are: here, on an ssh host, or in WSL. It starts a
-  **session** (`cmd/console/session`), or with `-attach id`, attaches to
-  one, and relays it over its stdin and stdout, a JSON message per line.
+- The **server** (`console host`, `cmd/console/server`) runs where
+  the shells are: here, on an ssh host, or in WSL. It starts
+  **sessions** (`cmd/console/session`), or attaches to them, and relays them all
+  over its stdin and stdout ([host-connection.md](host-connection.md)), each a
+  JSON message per line. `console server` does so for one session, by itself.
   A session is a shell in a pty, which speaks the session protocol
   (`session/protocol.go`, `web/src/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
@@ -30,9 +31,9 @@ one thing they agree on, and the app keeps a copy of it.
   `cmd/console/app`) serves the web client on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read
   the token off the browser's command line, with `ps`), and relays each
-  WebSocket a page opens to a server it
-  runs as a child: `console server`, `ssh host console server`, or
-  `wsl.exe ... console server`. It checks that the server speaks the
+  WebSocket a page opens to a session, through a server it
+  runs as a child, one for each host: `console host`, `ssh host console host`, or
+  `wsl.exe ... console host`. It checks that the session speaks the
   client's version, and starts the first server before any page loads,
   so a failure is reported at once. On an ssh host it finds the console,
   or copies itself there.
@@ -59,9 +60,9 @@ How a window reaches its shell
 |---|---|---|---|
 | `console web` | any browser | the app | a child, here |
 | `console` | browser `--app` | the app | a child, here |
-| `console -ssh host` | browser `--app` | the app | `ssh host console server` |
-| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server` |
-| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server` |
+| `console -ssh host` | browser `--app` | the app | `ssh host console host` |
+| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console host` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console host` |
 
 Ctrl-N opens another window of the same app: a new shell on this machine, in
 the folder the first is in (`/ws?dir=`), if that's here too, or the nearest
@@ -88,7 +89,7 @@ own blue. A WebView2's
 follows it as it changes; a browser's has it as of when it opened.
 
 `web` takes `-ssh` too. Every page connects to the app's port, and each
-connection is a server of its own. A browser's app window says goodbye
+connection is a session of its own. A browser's app window says goodbye
 as it goes (`POST /bye`), so the app can tell a closed window from a
 reload or a lost connection; it exits once none is open. A WebView2
 window keeps its place as it closes, and the app exits with the last. With no
@@ -123,7 +124,7 @@ A browser's windows are as before: each launch has its own.
 Sessions
 --------
 
-A session outlives its connection. `console server` starts it in a
+A session outlives its connection. The server starts it in a
 process of its own (in a session of its own, with no terminal, so it
 outlives an ssh connection too), which listens on a socket,
 `<id>.sock`, beside its log, in `$XDG_RUNTIME_DIR/raggedy-console`, or
@@ -133,7 +134,7 @@ at a time; another that attaches takes the session from it (`gone`).
 
 The page keeps the session's ID (`hello`), or its tabs', for the window, in
 `sessionStorage`: a reload, or a connection lost and found again,
-attaches to it (`/ws?session=`, `console server -attach`), and the session
+attaches to it (`/ws?session=`), and the session
 sends it all it needs to show the session as it is: `hello` (`attached`),
 the commands it remembers (`command`), each with its cells' last lines, and
 its state. A program on the full screen draws it again, made to by a
@@ -199,8 +200,6 @@ Later, maybe
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.
-- One connection to a host, for all its tabs: proposed, in
-  [host-connection.md](host-connection.md).
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.
 - WebView2's message channel in place of the app's loopback port: no

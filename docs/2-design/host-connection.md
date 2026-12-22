@@ -1,119 +1,64 @@
 One connection to a host
 ========================
 
-Status: proposed, not built. What the app and a host would say to each other
-over one lasting connection, in place of one for each tab.
+Status: in use for the app's sessions. The live list of them is next.
 
-Why
----
-
-Each tab is an ssh login of its own, and so is each look at the list of
-sessions. So a new tab waits for a login, the list is as old as the last look,
-and a network that drops is found out, and got over, by each tab apart. Now
-that a window is on one host, and one app has all the windows, there's one
-place to keep one connection.
+All an app's sessions on a host, whichever tabs and windows they're in, are
+over one connection to it: one ssh login, or one `wsl.exe`, or one child here.
+So a new tab doesn't wait for a login, and a network that drops is found out,
+and got over, once.
 
 ssh can share a connection itself (`ControlMaster`), but Windows' can't.
 
-What stays as it is
--------------------
+What it is
+----------
 
-- The session protocol (`session/protocol.go`, version 3), between a client
-  and its session. The host's connection carries its messages without reading
-  them.
-- A page has a WebSocket for each tab, and knows of no other connection.
-- A session is a process of its own, with a socket, and outlives connections.
-- `console server`, for one session on stdin and stdout: what VS Code runs, and
-  what this is made of.
+The app runs `console host` (`cmd/console/server/host.go`) where the sessions
+are to run, the same way everywhere. That says `{"type":"ready","version":1}`
+on a line, past whatever the host's startup files say. From then on its stdin
+and stdout are a connection of [yamux](https://github.com/hashicorp/yamux)'s,
+which carries streams, each with its own flow control: one that isn't read
+holds up only itself. The version is of what's here, not of the session
+protocol, which is unchanged, and which the host relays without reading.
 
-The connection
---------------
-
-The app runs `console host` where sessions run: over ssh, in WSL, or here, the
-same way everywhere. It lasts as long as a window is on that host. Each line, both ways,
-is a channel's number, a space, and a message:
-
-    0 {"type":"hello","version":1,"host":"devbox","home":"/home/me"}
-    1 {"type":"hello","version":3,"session":"a1b2c3",…}
-    1 {"type":"run","command":"ls"}
-
-Channel 0 is about the host. Any other is a session's, as `console server` has
-it now. The number is outside the message so that neither end reads a message to pass it on.
-
-On channel 0, the app says:
+The app opens a stream for each session. Its first line says which:
 
 | | |
 | --- | --- |
-| `hello` `{as}` | first: what to call this app to others, the machine's name |
-| `open` `{channel, session?, dir?, shell?}` | attach to a session, or start one, on a channel of the app's choosing |
-| `close` `{channel}` | the client went on purpose (`bye`, now) |
-| `took` `{channel, bytes}` | what a page has taken: see Pace |
-| `end` `{session}` | end a session, attached or not |
+| `{"type":"start","dir":…}` | a new one, in that folder, or else in `console host`'s `-dir`; its shell is the host's `-shell` |
+| `{"type":"attach","session":…}` | one that's running |
 
-and the host:
+and the rest of the stream is as `console server`'s stdin and stdout are. That's
+still there, for a client with one session, as VS Code's.
 
-| | |
-| --- | --- |
-| `hello` `{version, host, home}` | first |
-| `sessions` `{sessions}` | all of them, at first and whenever one changes |
-| `closed` `{channel, message?}` | the channel is done, and why, if it couldn't open |
+How long it lasts
+-----------------
 
-A session in the list is what `console sessions -json` says of one, and `by`:
-which app has it, by the name in its `hello`, and nothing if it's detached. The
-whole list is sent each time, at most a few times a second: it's short, and
-there's then no telling what was missed.
+Until a minute after its last session's tab goes, or the app does. Losing it is
+losing every client on it, with no goodbye, so sessions wait a day, as ever; the
+pages connect again by themselves, and the first to do so connects for all.
 
-Losing it is losing every channel, with no `close`: sessions wait for a day, as
-they do now. The app connects again once, for all of them, and opens each
-session again.
+It's lost if ssh exits; or if it doesn't answer, which the app asks every 30
+seconds, and gives 30 more. That's long to wait for a tab, after a computer
+slept, so opening a session asks too, and gives it 10 seconds before
+connecting again.
 
-Taking over
------------
+Measured
+--------
 
-`open` of a session another app has takes it, as now: the app says so first, as
-it knows `by`. The one it's taken from hears `gone`, which would say by whom.
+Over ssh to the same machine: a new tab in 40 ms, from 250. With a flood
+(`seq 1 100000000`) in one tab, a key's echo in another took 3 to 4 ms, over a
+link held to 200 KB/s or 1 MB/s, and at worst 112 ms: a flood's session sends no
+more than what's to be shown, 85 KB/s.
 
-Pace
+Next
 ----
 
-Now, each session has a pipe. If a page is slow, its pipe fills, the session
-waits, and sends the latest when it can, not all there was. One pipe for all
-would lose that: a slow tab would hold up the rest, or the app would keep all
-that it hasn't taken.
-
-So each channel has an allowance, 256 KB, say. The host stops reading a
-session's socket once that much is on its way, till `took` says it has arrived.
-Nothing changes for the session, which waits as it does for a full pipe. The
-host sends the channels that have something by turns, so a flood in one tab is
-at most a turn's wait for a key's echo in another.
-
-What could go wrong
--------------------
-
-- One slow network carries every tab, so a lost packet holds up all of them. Over ssh to
-  one host they mostly share that fate already.
-- A bug in `console host` takes down every tab's connection there, though no
-  session.
-- An older console on a host has no `host` command. It says `unknown command`,
-  and the app says to update it, as now.
-
-To decide
----------
-
-- **Take over, or share?** Two clients of one session is multiplayer, for
-  later. `open` could then take `{share: true}`; nothing here is in its way.
-- **How the host knows what changed.** Each session is a process. Either the
-  host keeps a connection to each session's socket, which tells it of changes
-  (a new first message, `watch`), and watches the folder for new sockets; or
-  it asks each every second or so. The first is right, and more to build.
-- **VS Code**: a `console server` for each terminal, as now, or `console host`.
-  It can stay until it matters.
-
-In what order
--------------
-
-1. `console host` with channels and the pace, and the app's relay on it. New
-   tabs are then fast, and the rest is as it was.
-2. `sessions` as they change, and `by`: the address's list is then live, and
-   says who has a session.
-3. The state of the connection on the host's button: connecting, lost, back.
+- `{"type":"sessions"}`: a stream that has the list of sessions, again whenever
+  it changes. Each session tells the host of its own changes, over its socket.
+  Till then, the list is a login of its own, as it was.
+- Who has a session: the app says what it's called as it attaches, for the list,
+  and for the client that it's taken from. Sharing one is for later, with
+  multiplayer.
+- `{"type":"kill","session":…}`.
+- The state of the connection on the host's button.

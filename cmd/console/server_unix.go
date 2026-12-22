@@ -25,6 +25,10 @@ func runServer() {
 	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach})
 }
 
+func runHost() {
+	server.Host(server.Config{Dir: *startDir, Shell: *shellCmd})
+}
+
 func listSessions() int {
 	return server.Sessions(*kill, *asJSON, os.Stdout)
 }

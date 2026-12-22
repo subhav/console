@@ -1,9 +1,9 @@
 // Package server is the console's server (console server): it runs
 // sessions (see package session), here or on another machine, each in a
-// process of its own, which outlives the connections to it. The app (see
-// package app) runs a server for each of a page's connections, which
-// starts a session, or attaches to one already running, and relays it over
-// stdin and stdout, a JSON message per line.
+// process of its own, which outlives the connections to it. Run starts one,
+// or attaches to one already running, and relays it over stdin and stdout, a
+// JSON message per line: for a client with one session. The app (see package
+// app) has many, over one connection to Host.
 //
 // The server and the app share one binary but no code: the server never
 // serves HTTP or loads the client, and the app never runs a shell. The
@@ -51,17 +51,17 @@ func Run(c Config) {
 		var err error
 		if id, err = startSession(c); err != nil {
 			log.Print(err)
-			say(session.Error{Message: err.Error()})
+			say(os.Stdout, session.Error{Message: err.Error()})
 			os.Exit(1)
 		}
 	}
-	os.Exit(relay(id))
+	os.Exit(relay(id, os.Stdin, os.Stdout))
 }
 
-// say writes an update to stdout, for the app.
-func say(u session.Update) {
+// say writes an update to out, for the app.
+func say(out io.Writer, u session.Update) {
 	data, _ := session.Encode(u)
-	os.Stdout.Write(append(data, '\n'))
+	out.Write(append(data, '\n'))
 }
 
 // The server's own messages are of the session protocol's form, each a
@@ -81,26 +81,26 @@ func messageType(line []byte) string {
 	return head.Type
 }
 
-// relay attaches to session id, and copies between it and stdin and
-// stdout, until either ends. It returns the exit status.
-func relay(id string) int {
+// relay attaches to session id, and copies between it and in and out, until
+// either ends. It returns an exit status.
+func relay(id string, in io.Reader, out io.Writer) int {
 	conn, err := dial(id)
 	if err != nil {
 		log.Printf("session %s: %v", id, err)
-		say(session.Gone{Message: "The session has ended."})
+		say(out, session.Gone{Message: "The session has ended."})
 		return 1
 	}
 	defer conn.Close()
 	if _, err := io.WriteString(conn, message("attach")); err != nil {
-		say(session.Gone{Message: "The session has ended."})
+		say(out, session.Gone{Message: "The session has ended."})
 		return 1
 	}
 	go func() {
 		// The app's requests; the end of them, its going.
-		io.Copy(conn, os.Stdin)
+		io.Copy(conn, in)
 		conn.(*net.UnixConn).CloseWrite()
 	}()
-	io.Copy(os.Stdout, conn)
+	io.Copy(out, conn)
 	return 0
 }
 
