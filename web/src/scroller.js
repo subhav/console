@@ -48,6 +48,8 @@ export class Scroller {
         this.promptStuck = false;
         /** When the user last did something that scrolls (see scrolled). */
         this.userAt = -Infinity;
+        /** When the wheel last went up, if it hasn't gone down since. */
+        this.upAt = -Infinity;
         /** @type {number | null} where within is gliding the view to */
         this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
@@ -73,6 +75,12 @@ export class Scroller {
                 user();
             };
             for (const type of ["wheel", "touchmove"]) this.cells.addEventListener(type, other, {capture: true, passive: true});
+            // The wheel up stops following at once: a touchpad's steps are
+            // small, and output would take the view back after each.
+            this.cells.addEventListener("wheel", (e) => {
+                this.upAt = e.deltaY < 0 && !e.ctrlKey ? performance.now() : -Infinity;
+                if (e.deltaY < 0 && !e.ctrlKey && /** @type {HTMLElement} */ (this.cells).scrollTop > 0) this.following = false;
+            }, {passive: true});
             addEventListener("keydown", (e) => {
                 const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
                 if (SCROLL_KEYS.has(e.key) && !editing) user();
@@ -81,10 +89,14 @@ export class Scroller {
                 this.pressed = true;
                 this.goal = null;
             });
-            addEventListener("pointerup", () => {
-                this.pressed = false;
+            const released = () => {
                 user();
-            });
+                if (!this.pressed) return;
+                this.pressed = false;
+                this.follow();
+            };
+            addEventListener("pointerup", released);
+            addEventListener("pointercancel", released); // a touch that scrolls
             this.resizeObserver.observe(this.cells);
         }
         // The prompt grows and shrinks with no update of ours: a line, a
@@ -163,7 +175,7 @@ export class Scroller {
         if (this.anchor) {
             const el = this.host.commandEl(this.anchor);
             if (el) this.scrollTo(el.offsetTop); // or as far as there is
-        } else if (this.following) {
+        } else if (this.following && !this.pressed) { // or the scrollbar couldn't be dragged
             this.scrollTo(cells.scrollHeight);
         }
         this.markStuck();
@@ -315,7 +327,7 @@ export class Scroller {
         // Back at the end, it follows again. Paged output isn't followed: it
         // would read on without end. Nor is anything while a command is
         // selected: the user is reading.
-        if (this.atEnd()) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
+        if (this.atEnd() && performance.now() - this.upAt > 500) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
         else this.noticeScroll();
         this.markStuck();
         this.readAhead();

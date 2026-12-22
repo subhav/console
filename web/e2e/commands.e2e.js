@@ -190,3 +190,47 @@ test("commands", {skip}, async (t) => {
         assert.equal(shown, "late");
     });
 });
+
+test("a command still running, attached to again", {skip}, async (t) => {
+    const {url} = await startServer();
+    const c = await open(url);
+    const {page} = c;
+    const fromEnd = () => page.locator(".cells").evaluate((e) => Math.round(e.scrollHeight - e.scrollTop - e.clientHeight));
+    await c.prompt.click();
+    // A line that keeps changing.
+    await page.keyboard.insertText("seq 500; while :; do printf '\\r%s' $RANDOM; sleep 0.005; done");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".command.running");
+    await page.reload();
+
+    await t.test("shows as running, with its input, not the shell's prompt, below", async () => {
+        await page.waitForSelector(".command.running .markers");
+        assert.equal(await page.locator(".command.running .markers").evaluate((e) => getComputedStyle(e).visibility), "visible");
+        const prompts = await page.evaluate(async () => {
+            let n = 0;
+            for (let i = 0; i < 40; i++) {
+                n += document.querySelectorAll(".cell.current.idle").length;
+                await new Promise((r) => setTimeout(r, 25));
+            }
+            return n;
+        });
+        assert.equal(prompts, 0);
+    });
+
+    await t.test("scrolls up by small steps, as a touchpad does, and back to the end", async () => {
+        const atEnd = () => page.waitForFunction(() => {
+            const e = /** @type {Element} */ (document.querySelector(".cells"));
+            return e.scrollTop > 0 && e.scrollHeight - e.scrollTop - e.clientHeight < 4;
+        }, null, {timeout: 5000});
+        await atEnd();
+        await page.mouse.move(300, 200);
+        for (let i = 0; i < 70; i++) {
+            await page.mouse.wheel(0, -1);
+            await page.waitForTimeout(12);
+        }
+        assert.ok(await fromEnd() > 60, `${await fromEnd()} px from the end`);
+        await page.mouse.wheel(0, 1000);
+        await atEnd();
+    });
+    assert.deepEqual(c.errors, []);
+});
