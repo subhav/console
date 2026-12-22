@@ -10,10 +10,12 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -213,26 +215,49 @@ func hasDisplay() bool {
 type remote struct {
 	run    Command
 	advice string // what to do if it's too old
-	// install, if it's set, puts it there, for one that said it's absent. If
-	// another is to be run instead, it returns that.
-	install func(absent) (*remote, error)
+	// send, if it's set, sends the console to one that says, when run, that
+	// it's absent; or has it run another, and returns the advice for that.
+	send func(a absent, to io.Writer) (advice string, err error)
 }
 
-// installed installs the console, for one that said, when run, that it's
-// absent, and returns the one to run.
-func (r *remote) installed(said []byte) (*remote, error) {
+// supply answers one that said it's absent.
+func (r *remote) supply(said []byte, to io.Writer) error {
 	var a absent
-	if json.Unmarshal(said, &a); a.Type != "absent" || r.install == nil {
-		return nil, fmt.Errorf("the console didn't start: it said %s", said)
+	json.Unmarshal(said, &a)
+	if r.send == nil {
+		return fmt.Errorf("the console didn't start: it said %s", said)
 	}
-	instead, err := r.install(a)
-	if err != nil {
-		return nil, err
+	advice, err := r.send(a, to)
+	r.advice = advice
+	return err
+}
+
+// output runs the console with args, and gives each line it writes to line.
+func (r *remote) output(args []string, stderr io.Writer, line func([]byte)) error {
+	cmd := r.run(args...)
+	quiet(cmd)
+	cmd.Stderr = stderr
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		return err
 	}
-	if instead == nil {
-		instead = &remote{run: r.run}
+	for from := bufio.NewReader(out); ; {
+		l, err := from.ReadBytes('\n')
+		if isAbsent(l) {
+			if err := r.supply(l, in); err != nil {
+				log.Print(err)
+				in.Close()
+			}
+		} else if len(l) > 0 {
+			line(l)
+		}
+		if err != nil {
+			break
+		}
 	}
-	return instead, nil
+	in.Close()
+	return cmd.Wait()
 }
 
 // isAbsent reports whether a line is an absent.
@@ -261,26 +286,20 @@ func remoteConsole(c Config) (*remote, error) {
 // or in WSL, and writes what it does. It returns the exit status.
 func Sessions(c Config, args []string) int {
 	r, err := remoteConsole(c)
-	for err == nil {
-		cmd := r.run(append([]string{"sessions"}, args...)...)
-		quiet(cmd)
-		cmd.Stderr = os.Stderr
-		var out []byte
-		out, err = cmd.Output()
-		if i := bytes.LastIndex(bytes.TrimSpace(out), []byte("\n")) + 1; isAbsent(out[i:]) {
-			r, err = r.installed(bytes.TrimSpace(out[i:]))
-			continue
-		}
-		os.Stdout.Write(out)
-		if exit, ok := err.(*exec.ExitError); ok {
-			return exit.ExitCode()
-		}
-		if err == nil {
-			return 0
-		}
+	if err != nil {
+		log.Print(err)
+		return 1
 	}
-	log.Print(err)
-	return 1
+	cmd := append([]string{"sessions"}, args...)
+	err = r.output(cmd, os.Stderr, func(line []byte) { os.Stdout.Write(line) })
+	if exit, ok := err.(*exec.ExitError); ok {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	return 0
 }
 
 // failed reports an error, and returns the exit status. With no terminal

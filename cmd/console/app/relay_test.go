@@ -146,32 +146,33 @@ func TestConnect(t *testing.T) {
 }
 
 // The first page takes the session started ahead, once it has, rather than
-// starting another. A console that's absent is installed, which is tried again
-// until it works, and then not again.
-func TestInstall(t *testing.T) {
-	tries, there := 0, false
+// starting another. A console that's absent is sent what it needs, over the same
+// connection; and what fails is tried again.
+func TestSend(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	tries := 0
 	r := &Relay{Console: func() (*remote, error) {
 		return &remote{
 			run: func(...string) *exec.Cmd {
-				if there {
-					return fakeHost("")()
-				}
-				return exec.Command("sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'`)
+				cmd := fakeHost(started)()
+				cmd.Args = append([]string{"sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'; read -r said; test "$said" = sent || { echo no room >&2; exit 1; }; exec "$0"`}, cmd.Path)
+				cmd.Path = "/bin/sh"
+				return cmd
 			},
-			install: func(a absent) (*remote, error) {
-				if tries++; tries == 1 {
-					return nil, errors.New("ssh host: exit status 255")
-				}
+			send: func(a absent, to io.Writer) (string, error) {
 				if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
 					t.Errorf("absent: %+v", a)
 				}
-				there = true
-				return nil, nil
+				if tries++; tries == 1 {
+					return "", errors.New("the console can't be read")
+				}
+				_, err := io.WriteString(to, "sent\n")
+				return "", err
 			},
 		}, nil
 	}}
 	r.Start()
-	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "255") {
+	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Fatalf("took %v, want the error", err)
 	}
 	for range 2 {
@@ -182,7 +183,7 @@ func TestInstall(t *testing.T) {
 		s.end()
 	}
 	r.Close()
-	if tries != 2 {
-		t.Errorf("installed %d times, want 2", tries)
+	if n := len(lines(t, started)); tries != 2 || n != 1 {
+		t.Errorf("sent %d times, want 2, for %d hosts, want 1", tries, n)
 	}
 }

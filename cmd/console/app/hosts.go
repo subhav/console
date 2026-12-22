@@ -2,8 +2,8 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -73,21 +73,19 @@ func (r *Relay) Sessions() ([]byte, error) {
 	}
 	var said tail
 	r.connecting.Lock()
-	cmd := r.console.run("sessions", "-json")
+	console := *r.console
 	r.connecting.Unlock()
-	quiet(cmd)
-	cmd.Stderr = &said
-	out, err := cmd.Output()
-	if err != nil {
+	var list []byte
+	err := console.output([]string{"sessions", "-json"}, &said, func(line []byte) {
+		// Over ssh, a host's startup files may say things first.
+		if line = bytes.TrimSpace(line); bytes.HasPrefix(line, []byte("[")) && json.Valid(line) {
+			list = line
+		}
+	})
+	if err != nil || list == nil {
 		return nil, fmt.Errorf("the sessions there can't be listed%s", said.String())
 	}
-	// Over ssh, a host's startup files may say things first.
-	for line := range strings.Lines(string(out)) {
-		if strings.HasPrefix(line, "[") && json.Valid([]byte(line)) {
-			return []byte(line), nil
-		}
-	}
-	return nil, errors.New("the sessions there can't be listed")
+	return list, nil
 }
 
 // sshHosts are the hosts an ssh config names, not its patterns.

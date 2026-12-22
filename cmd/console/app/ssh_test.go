@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -21,7 +22,7 @@ func asLoginShell(t *testing.T, shell, command string, env []string, stdin strin
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
-	if err != nil {
+	if err != nil && !isAbsent(out) { // which has no answer
 		t.Fatalf("%s: %v: %s", shell, err, out)
 	}
 	return string(out)
@@ -73,17 +74,48 @@ func TestRunCopy(t *testing.T) {
 	}
 }
 
-func TestCopyTo(t *testing.T) {
+// One that's absent is copied, whole or not at all, and run, with what follows
+// it as its input.
+func TestSendConsole(t *testing.T) {
 	for _, shell := range []string{"bash", "fish"} {
 		t.Run(shell, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "it's here", "abc", "console")
-			asLoginShell(t, shell, copyTo(path), nil, "#!/bin/sh\n")
-			fi, err := os.Stat(path)
-			if err != nil || fi.Mode()&0o100 == 0 {
-				t.Fatalf("%v %v", fi, err)
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "built")
+			os.WriteFile(bin, []byte("#!/bin/sh\necho ran \"$@\"; cat\n"), 0o755)
+			var sent bytes.Buffer
+			if err := sendConsole(bin, "", &sent); err != nil {
+				t.Fatal(err)
 			}
-			if b, _ := os.ReadFile(path); string(b) != "#!/bin/sh\n" {
-				t.Errorf("copied %q", b)
+			key, _ := fileKey(bin)
+			cache := filepath.Join(dir, "it is here")
+			there := filepath.Join(cache, "raggedy-console", key, "console")
+			run := func(stdin string) (string, error) {
+				cmd := exec.Command(shell, "-c", runCopy(nil)+" host")
+				cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir, "XDG_CACHE_HOME=" + cache}
+				cmd.Stdin = strings.NewReader(stdin)
+				out, err := cmd.Output()
+				_, after, _ := strings.Cut(string(out), "}\n")
+				return after, err
+			}
+			if _, err := exec.LookPath(shell); err != nil {
+				t.Skip("no " + shell)
+			}
+			if _, err := run(sent.String()[:sent.Len()-20]); err == nil {
+				t.Error("ran with half of it")
+			}
+			if left, _ := filepath.Glob(filepath.Dir(there) + "/*"); len(left) != 0 {
+				t.Errorf("half of it left %q", left)
+			}
+			if out, err := run(sent.String() + "and more"); err != nil || out != "ran host\nand more" {
+				t.Errorf("%q %v", out, err)
+			}
+			if fi, err := os.Stat(there); err != nil || fi.Mode()&0o100 == 0 {
+				t.Errorf("%v %v", fi, err)
+			}
+			// Or the one on its PATH.
+			os.WriteFile(filepath.Join(dir, "console"), []byte("#!/bin/sh\necho installed \"$@\"\n"), 0o755)
+			if out, err := run("0 -\n"); err != nil || out != "installed host\n" {
+				t.Errorf("%q %v", out, err)
 			}
 		})
 	}

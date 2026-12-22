@@ -283,22 +283,11 @@ func (r *Relay) connection() (h *host, fresh bool, err error) {
 			return nil, false, err
 		}
 	}
-	h, said, err := connect(r.console, r.Args)
-	if err == nil && h == nil {
-		console, err := r.console.installed(said)
-		if err != nil {
-			return nil, false, err
-		}
-		r.console = console
-		if h, said, err = connect(console, r.Args); err == nil && h == nil {
-			err = fmt.Errorf("the console was copied there, but isn't there: %s", said)
-		}
-		if err != nil {
-			return nil, false, err
-		}
+	if h, err = connect(r.console, r.Args); err != nil {
+		return nil, false, err
 	}
 	r.host = h
-	return h, true, err
+	return h, true, nil
 }
 
 // readMessage reads the next message. Other lines are logged and skipped:

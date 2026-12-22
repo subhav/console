@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -13,14 +15,13 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 )
 
 // sshCommand runs the console on c.SSH: a copy of this very binary, if the
 // host can run it (the same OS and architecture), so the two are always the
 // same version; or of a build for the host beside it, as console-linux-amd64
 // is beside a console.exe. If it's not there yet it says so (see absent), and
-// is to be installed.
+// is to be sent.
 func sshCommand(c Config) *remote {
 	over := func(line string) Command {
 		return func(args ...string) *exec.Cmd {
@@ -30,19 +31,16 @@ func sshCommand(c Config) *remote {
 	if c.SSHConsole != "" {
 		return &remote{run: over(shellQuote(c.SSHConsole))}
 	}
-	return &remote{
-		run: over(runCopy(copies())),
-		install: func(a absent) (*remote, error) {
-			bin, ok := a.binary()
-			if !ok {
-				// The console on its PATH.
-				name := "console-" + a.os() + "-" + a.arch()
-				log.Printf("%s is %s, and there's no %s beside this console to copy there: running the console installed there", c.SSH, a.System, name)
-				return &remote{run: over("console"), advice: fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", c.SSH, a.os(), a.arch(), name)}, nil
-			}
-			return nil, copyConsole(c.SSH, bin, a.Cache)
-		},
-	}
+	return &remote{run: over(runCopy(copies())), send: func(a absent, to io.Writer) (advice string, err error) {
+		bin, ok := a.binary()
+		if !ok {
+			name := "console-" + a.os() + "-" + a.arch()
+			log.Printf("%s is %s, and there's no %s beside this console to copy there: running the console installed there", c.SSH, a.System, name)
+			_, err := io.WriteString(to, "0 -\n")
+			return fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", c.SSH, a.os(), a.arch(), name), err
+		}
+		return "", sendConsole(bin, c.SSH+":"+a.Cache, to)
+	}}
 }
 
 // absent is what a host says that doesn't have the console: what it is, as
@@ -66,25 +64,25 @@ func (a absent) binary() (string, bool) {
 	return binaryFor(exe, a.os(), a.arch(), fileExists)
 }
 
-// copyConsole copies a console to host, in the folder for copies there.
-func copyConsole(host, bin, cache string) error {
+// sendConsole sends a console, for runCopy to put in where's folder for it and
+// run: a line with its compressed size, and its key, and then that much.
+func sendConsole(bin, where string, to io.Writer) error {
 	key, err := fileKey(bin)
 	if err != nil {
 		return err
 	}
-	path := cache + "/" + key + "/console"
-	log.Printf("copying the console to %s:%s", host, path)
-	f, err := os.Open(bin)
+	data, err := os.ReadFile(bin)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	start := time.Now()
-	if _, err := sshOutput(host, f, copyTo(path), "-C"); err != nil { // compressed: it's big
-		return fmt.Errorf("copying the console to %s: %v", host, err)
-	}
-	log.Printf("copied it in %v", time.Since(start).Round(time.Millisecond))
-	return nil
+	var packed bytes.Buffer
+	z, _ := gzip.NewWriterLevel(&packed, gzip.BestSpeed)
+	z.Write(data)
+	z.Close()
+	log.Printf("copying the console to %s/%s/console: %.1f MB", where, key, float64(packed.Len())/1e6)
+	fmt.Fprintf(to, "%d %s\n", packed.Len(), key)
+	_, err = packed.WriteTo(to)
+	return err
 }
 
 // copies names the copy of the console for each kind of host there's one for:
@@ -111,12 +109,15 @@ func copies() map[string]string {
 }
 
 // runCopy is the command that runs the copy of the console on a host, with
-// the arguments after it; or if there's none for what the host is, says so,
-// as an absent. Copies are in raggedy-console in the host's cache folder
-// ($XDG_CACHE_HOME, or ~/.cache), one folder per build, named for its
-// contents: keys has them, by os/arch. It's all one command, as each is a
-// login, which can take a while. It's sh's, whatever the user's shell, which
-// ssh runs it with: fish reads sh's ill, so there's no single quote in it.
+// the arguments after it. If there's none for what the host is, it says so, as
+// an absent, and reads one from its input (see sendConsole), all put in place
+// at once; or 0 for its size, to run the console on its PATH. Copies are in
+// raggedy-console in the host's cache folder ($XDG_CACHE_HOME, or ~/.cache),
+// one folder per build, named for its contents: keys has them, by os/arch.
+//
+// It's all one command, as each is a login, which can take seconds. It's sh's,
+// whatever the user's shell, which ssh runs it with: fish reads sh's ill, so
+// there's no single quote in it.
 //
 // ssh runs a command in a shell that's not a login shell, which doesn't
 // read ~/.profile, where XDG_CACHE_HOME is likely set; the console's own
@@ -135,13 +136,10 @@ func runCopy(keys map[string]string) string {
 		`d=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); ` +
 		`case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; ` +
 		`if test -n "$k" && test -x "$d/$k/console"; then exec "$d/$k/console" "$@"; fi; ` +
-		`echo "{\"type\":\"absent\",\"system\":\"$s\",\"cache\":\"$d\"}"' sh`
-}
-
-// copyTo is the command that copies its input to path on a host, as an
-// executable, all at once.
-func copyTo(path string) string {
-	return `sh -c 'mkdir -p "$(dirname "$1")" && cat > "$1.$$" && chmod 755 "$1.$$" && mv "$1.$$" "$1"' sh ` + shellQuote(path)
+		`echo "{\"type\":\"absent\",\"system\":\"$s\",\"cache\":\"$d\"}"; ` +
+		`read -r n k || exit 1; if test "$n" = 0; then exec console "$@"; fi; ` +
+		`c=$d/$k/console; mkdir -p "$d/$k" && head -c "$n" | gzip -dc > "$c.$$" && chmod 755 "$c.$$" && mv "$c.$$" "$c" && exec "$c" "$@"; ` +
+		`rm -f "$c.$$"; echo "the console could not be copied to $c" >&2; exit 1' sh`
 }
 
 // binaryFor is a console that runs on goos/goarch: one built for it beside
@@ -154,24 +152,6 @@ func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool
 		return beside, true
 	}
 	return exe, goos == runtime.GOOS && goarch == runtime.GOARCH
-}
-
-// sshOutput runs a command on host, with these options of ssh's, and returns
-// its output.
-func sshOutput(host string, stdin io.Reader, command string, options ...string) (string, error) {
-	cmd := exec.Command("ssh", append(options, host, command)...)
-	cmd.Stdin = stdin
-	quiet(cmd)
-	out, err := cmd.Output()
-	if exit, ok := err.(*exec.ExitError); ok {
-		if said := strings.TrimSpace(string(exit.Stderr)); said != "" {
-			return "", fmt.Errorf("%v:\n\n%s", err, said)
-		}
-	}
-	if err != nil {
-		return "", err
-	}
-	return string(out), nil
 }
 
 // fileKey names a file's contents: a version for a binary, built or not.
