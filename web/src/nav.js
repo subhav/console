@@ -49,6 +49,8 @@ export class NavElement extends LitElement {
         this.places = null;
         /** Whether the address is being typed. */
         this.editing = false;
+        /** Whether the press on the box is what began that: its click selects all. */
+        this.clicked = false;
         /** @type {string[] | null} the folders offered, or null if the list's closed */
         this.folders = null;
         /** What they were offered for. */

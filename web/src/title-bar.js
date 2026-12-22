@@ -65,8 +65,9 @@ export function moveBy(bar, frame) {
     addEventListener("mouseup", () => (from = null));
     // Letting go of the window isn't clicking the button.
     bar.addEventListener("click", (e) => {
-        if (dragged) e.stopPropagation();
-        if (dragged) e.preventDefault();
+        if (!dragged) return;
+        e.stopPropagation();
+        e.preventDefault();
     }, true);
     bar.addEventListener("dblclick", (e) => on(e, "button, input, [role=listbox]") || maximize());
 }

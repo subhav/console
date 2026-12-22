@@ -57,43 +57,43 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 			if from == nil || !ours(from.TopOrigin) && !ours(from.Origin) {
 				return
 			}
-			switch {
-			case msg == "close":
+			ask, rest, _ := strings.Cut(msg, ":")
+			switch ask {
+			case "close":
 				log.Print("the page asks to close its window")
 				window.Close()
-			case msg == "fullscreen":
+			case "fullscreen":
 				window.ToggleFullscreen()
-			case strings.HasPrefix(msg, "zoom:"):
-				window.SetZoom(zoomed(window.GetZoom(), strings.TrimPrefix(msg, "zoom:")))
-			case msg == "minimize":
+			case "zoom":
+				window.SetZoom(zoomed(window.GetZoom(), rest))
+			case "minimize":
 				window.Minimise()
-			case msg == "maximize":
+			case "maximize":
 				window.ToggleMaximise()
-			case msg == "drag":
+			case "drag":
 				platformDrag(window)
-			case strings.HasPrefix(msg, "menu:"):
+			case "menu":
 				var m popup
-				if err := json.Unmarshal([]byte(strings.TrimPrefix(msg, "menu:")), &m); err != nil {
+				if err := json.Unmarshal([]byte(rest), &m); err != nil {
 					return
 				}
 				// The page's pixels are the window's, but for its zoom.
 				zoom := window.GetZoom()
 				m.X, m.Y, m.Width, m.Height = m.X*zoom, m.Y*zoom, m.Width*zoom, m.Height*zoom
 				platformPopup(app, window, m)
-			case strings.HasPrefix(msg, "sessions:"):
-				shown.set(raised{window}, strings.Split(strings.TrimPrefix(msg, "sessions:"), ","))
-			case strings.HasPrefix(msg, "new:"):
+			case "sessions":
+				shown.set(raised{window}, strings.Split(rest, ","))
+			case "new":
 				// Beside the one that asks, a little down and to the right.
 				at, placed := boundsOf(window)
 				at.X, at.Y = at.X+30, at.Y+30
-				newWindow(pageFor(launch, strings.TrimPrefix(msg, "new:")), at, placed)
-			case strings.HasPrefix(msg, "drop:"):
+				newWindow(pageFor(launch, rest), at, placed)
+			case "drop":
 				// A tab, let go of there: for the window whose tabs are
 				// there, or a new one, under the pointer.
 				var x, y int
-				place, ok := strings.CutPrefix(msg, "drop:")
-				at, place, _ := strings.Cut(place, ":")
-				if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); !ok || err != nil {
+				at, place, _ := strings.Cut(rest, ":")
+				if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
 					return
 				}
 				for _, w := range app.Window.GetAll() {
@@ -106,11 +106,11 @@ func nativeWindow(client fs.FS, server string, launch url.Values, windowFile str
 				b, placed := boundsOf(window)
 				b.X, b.Y = x-100, y-20
 				newWindow(pageFor(launch, place), b, placed)
-			case strings.HasPrefix(msg, "title:"):
-				window.SetTitle(strings.TrimPrefix(msg, "title:"))
-			case strings.HasPrefix(msg, "open:"):
+			case "title":
+				window.SetTitle(rest)
+			case "open":
 				// A web link: in the user's browser, not a window of ours.
-				if u, err := url.Parse(strings.TrimPrefix(msg, "open:")); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+				if u, err := url.Parse(rest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
 					app.Browser.OpenURL(u.String())
 				}
 			}
