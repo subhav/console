@@ -71,6 +71,8 @@ func platformDrag(window application.Window) {
 
 const titlePartClass = "ConsoleTitlePart"
 
+var setLayeredWindowAttributes = syscall.NewLazyDLL("user32.dll").NewProc("SetLayeredWindowAttributes")
+
 var registerTitlePart = sync.OnceFunc(func() {
 	class := w32.WNDCLASSEX{
 		Style:     w32.CS_DBLCLKS,
@@ -94,11 +96,14 @@ func placeTitlePart(parent w32.HWND, hit uintptr, at [4]int, changed func(string
 	}
 	if hwnd == 0 {
 		registerTitlePart()
-		hwnd = w32.CreateWindowEx(0, w32.MustStringToUTF16Ptr(titlePartClass), nil, w32.WS_CHILD|w32.WS_CLIPSIBLINGS,
+		// Layered, or it would hide the page under it, and show the window's
+		// backdrop there.
+		hwnd = w32.CreateWindowEx(w32.WS_EX_LAYERED|w32.WS_EX_NOREDIRECTIONBITMAP, w32.MustStringToUTF16Ptr(titlePartClass), nil, w32.WS_CHILD|w32.WS_CLIPSIBLINGS,
 			0, 0, 0, 0, parent, 0, w32.GetModuleHandle(""), nil)
 		if hwnd == 0 {
 			return
 		}
+		setLayeredWindowAttributes.Call(hwnd, 0, 255, w32.LWA_ALPHA) // till when, it isn't shown, or pointed at
 		titleParts[hwnd] = &titlePart{parent: parent, hit: hit, changed: changed, clicked: clicked}
 	}
 	flags := uint(w32.SWP_NOACTIVATE | w32.SWP_SHOWWINDOW)

@@ -24,6 +24,7 @@ func noWebView() error {
 func platformApp(opts *application.Options, launch url.Values) {
 	opts.Windows = application.WindowsOptions{
 		WebviewUserDataPath: webviewDataDir(),
+		WndProcInterceptor:  dragging,
 		// The page, from its own origin, connects to the app on
 		// 127.0.0.1, which Chromium's Local Network Access checks
 		// block as a public page reaching a private address. Edge

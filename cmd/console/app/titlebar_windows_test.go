@@ -7,6 +7,7 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/w32"
@@ -75,6 +76,10 @@ func TestTitleParts(t *testing.T) {
 	if want := []string{"hover", "pressed", "hover", ""}; !slices.Equal(looks, want) || clicks != 1 {
 		t.Errorf("the button looked %q, and was clicked %d times", looks, clicks)
 	}
+	const seeThrough = w32.WS_EX_LAYERED | w32.WS_EX_NOREDIRECTIONBITMAP
+	if style := w32.GetWindowLong(maximize, w32.GWL_EXSTYLE); style&seeThrough != seeThrough {
+		t.Errorf("the page isn't seen through it: style %#x", style)
+	}
 	place([4]int{}, [4]int{})
 	if w32.IsWindowVisible(caption) || w32.IsWindowVisible(maximize) {
 		t.Error("they're there, with no size")
@@ -82,5 +87,23 @@ func TestTitleParts(t *testing.T) {
 	w32.DestroyWindow(parent)
 	if len(titleParts) != 0 {
 		t.Errorf("%d parts are left", len(titleParts))
+	}
+}
+
+// Wails isn't told a drag begins; the rest it is.
+func TestDragging(t *testing.T) {
+	for msg, want := range map[uint32]bool{
+		w32.WM_ENTERSIZEMOVE: true, w32.WM_EXITSIZEMOVE: false, w32.WM_MOVE: false, w32.WM_NCHITTEST: false,
+	} {
+		if _, done := dragging(0, msg, 0, 0); done != want {
+			t.Errorf("message %#x: done %v", msg, done)
+		}
+	}
+	d := drag{pressed: time.Now(), at: w32.RECT{Left: 100, Top: 100}}
+	d.x, d.y, _ = w32.GetCursorPos()
+	d.move(&w32.RECT{Left: 90, Top: 100})
+	d.move(&w32.RECT{Left: 100, Top: 100})
+	if d.moves != 2 || d.most != 10 || d.first != 0 {
+		t.Errorf("%+v", d)
 	}
 }
