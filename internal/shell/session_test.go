@@ -865,7 +865,9 @@ func testSuspend(t *testing.T, h *harness) {
 	if err := h.s.Input(2, "hello\n"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout" })
+	h.until(func(e Event) bool {
+		return e.Kind == Output && e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout"
+	})
 	if err := h.s.Input(2, "\x04"); err != nil {
 		t.Fatal(err)
 	}

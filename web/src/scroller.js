@@ -109,6 +109,7 @@ export class Scroller {
     /** Back to following the end of the output. */
     toEnd() {
         this.following = true;
+        if (this.cells) this.scrolledTo = this.cells.scrollTop; // however it was scrolled before
         this.anchor = null;
         this.follow();
     }
@@ -141,6 +142,7 @@ export class Scroller {
         const promptHeight = this.prompt?.offsetHeight ?? 0;
         const promptTop = spacer.offsetTop - promptHeight;
         let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
+        this.noticeScroll();
         const clearedAt = this.clearedAt();
         if (clearedAt !== null && !this.host.screen) {
             const rest = clearedAt + cells.clientHeight - promptTop;
@@ -302,15 +304,23 @@ export class Scroller {
         // Back at the end, it follows again. Paged output isn't followed: it
         // would read on without end. Nor is anything while a command is
         // selected: the user is reading.
-        const atEnd = this.atEnd();
-        // Only the user scrolling up stops it: a scroll of the script's own,
-        // or the browser's to keep the view in place, can arrive after more
-        // output made the end move on.
-        const user = this.pressed || performance.now() - this.userAt < 500;
-        if (atEnd) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
-        else if (user && cells.scrollTop < this.scrolledTo - 1) this.following = false;
+        if (this.atEnd()) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
+        else this.noticeScroll();
         this.markStuck();
         this.readAhead();
+    }
+
+    /**
+     * Stops following once the user scrolls up. Only the user: a scroll of the
+     * script's own, or the browser's to keep the view in place, can arrive
+     * after more output made the end move on. Looked at before following, too:
+     * the scroll event comes later than the scroll, and output in between
+     * would take the view back. (Still at the end, it's the output that got
+     * shorter.)
+     */
+    noticeScroll() {
+        const user = this.pressed || performance.now() - this.userAt < 500;
+        if (user && this.cells && this.cells.scrollTop < this.scrolledTo - 1 && !this.atEnd()) this.following = false;
     }
 
     /**

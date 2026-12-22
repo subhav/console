@@ -70,6 +70,22 @@ test("output", {skip}, async (t) => {
         assert.equal(await c.page.locator(".expand:visible").count(), 0);
     });
 
+    await t.test("output just as the user scrolls up doesn't take the view back", async () => {
+        await c.run("seq 100");
+        const [was, now] = await c.eval((el) => {
+            const cells = /** @type {HTMLElement} */ (el.scroller.cells);
+            const was = cells.scrollTop;
+            cells.dispatchEvent(new WheelEvent("wheel"));
+            cells.scrollTop -= 300;
+            el.scroller.follow(); // before the scroll event
+            return [was, cells.scrollTop];
+        });
+        assert.equal(now, was - 300);
+        await c.press("Control+l");
+        await c.press("Control+l");
+        assert.equal(await c.eval((el) => el.scroller.following), true);
+    });
+
     await t.test("Ctrl-L in stages: to the prompt, to the end, then clear", async () => {
         for (let i = 0; i < 3; i++) await c.run("seq 30");
         const promptTop = () => c.page.evaluate(() => {
