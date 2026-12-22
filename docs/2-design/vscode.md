@@ -1,0 +1,78 @@
+The VS Code extension
+=====================
+
+Status: in use (`vscode/`).
+
+```
+ page (webview)  ──postMessage──▶  extension  ──stdio──▶  console server
+```
+
+It's the client in `web/`, as it is, with a page of its own
+(`vscode/webview`) in place of the app's, and an extension
+(`vscode/*.js`) in place of the app. Neither side of the repo depends on it:
+`go run ./cmd/console` builds and runs with no trace of it, and
+`vscode/test/server.test.js` checks that the page imports none of the app's
+modules, and that the client has nothing of VS Code's. There's no build step,
+as in `web/`: from the repo it uses `../web`, and `npm run package` copies
+that in, with a server.
+
+What VS Code does
+-----------------
+
+What the platform has, the extension uses, and the page leaves out:
+
+| In the app | In VS Code |
+|---|---|
+| Windows | The panel, and editor tabs, which split and move to other windows |
+| The status bar | An item in VS Code's, for the console last used |
+| The session picker | A quick pick |
+| Light and dark, the accent, the fonts | The theme's colors and the editor's font (`webview/theme.css`); syntax, whose colors a page isn't given, has the console's own, light or dark |
+| Opening files: the server, or a window to show one | An editor, at the line |
+| `$BROWSER` | VS Code's own way, which asks first |
+
+Keys
+----
+
+VS Code is sent every key pressed in a page, even one the page has acted on.
+So the page stops those the console took, and VS Code gets the rest. The
+console leaves it some it has a use for in the app (`VSCODE_KEYS` in
+`webview/main.js`): keys for windows, files and the workbench are VS Code's,
+and those for the shell and text in front of the user are the console's. A
+program reading keys gets plain Ctrl keys, as in VS Code's terminal, and VS
+Code those with Shift.
+
+Copy, cut, paste and undo go the other way: in the desktop app, VS Code stops
+the browser's own and sends the page a command to do it. The console's own
+undo (CodeMirror's) comes first, so it's done once. Ctrl-Shift-V isn't one of
+VS Code's, so the extension binds it.
+
+Focus
+-----
+
+- As the palette closes, VS Code gives the focus to its editor area, even if
+  it was in the panel. No page can tell or help it: any extension's view in
+  the panel has this. Ctrl-Alt-backquote goes back. And so a command is for the
+  console last typed or clicked in, not the last to get the focus.
+- VS Code's keybindings can't tell that a view in the panel has the focus, so
+  the page says (`raggedyConsole.focus`, `raggedyConsole.panelFocus`).
+- A console restored as the window reloads doesn't take the focus.
+
+Sessions
+--------
+
+The page keeps its session's ID and folder in VS Code's state for it. A page
+that loads again (the window reloaded, its tab moved to another window, VS
+Code started again) attaches to its session, if that hasn't ended, or else
+starts a shell in the folder. The extension says goodbye (`bye`) as VS Code
+closes, so a session waits a minute for it, as the app's do; if the extension
+is killed, a day.
+
+Not done
+--------
+
+- Dropping a file on the console to type its path: VS Code lets a page have
+  what's dropped only with Shift held.
+- Shells on Windows itself, as in the app. A folder there has to be opened in
+  WSL.
+- VS Code's shell settings (`terminal.integrated.*`), such as its
+  environment, don't apply.

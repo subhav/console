@@ -53,6 +53,11 @@ attaches to one, and relays it over its stdin and stdout. So a session can
 run anywhere a command can. (See
 [docs/2-design/windows-and-sessions.md](docs/2-design/windows-and-sessions.md).)
 
+### In VS Code
+
+[vscode/](vscode/README.md) is an extension, with the console in VS Code's
+panel and editor tabs.
+
 ### On another machine, over ssh
 
 ```bash
