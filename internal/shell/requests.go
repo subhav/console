@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
-	"golang.org/x/sys/unix"
+	"github.com/raggedy/console/internal/termios"
 )
 
 // History asks for the shell's history, answered by a History event. The
@@ -93,7 +93,7 @@ var ErrNoPrompt = errors.New("the running program isn't waiting for a line in re
 // through the terminal (see package readline), without showing the exchange.
 func (s *Session) completeInProgram(id int, before string) error {
 	pgid, ok := s.foreground()
-	tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
+	tio, err := termios.Get(s.ptyFd)
 	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
 		return ErrNoPrompt
 	}

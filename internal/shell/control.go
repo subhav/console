@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"golang.org/x/sys/unix"
+	"github.com/raggedy/console/internal/termios"
 )
 
 func (s *Session) readControl(r io.Reader) {
@@ -79,7 +79,7 @@ func (s *Session) typeKey(key string) {
 
 // saveModes records the terminal's modes for resetModes.
 func (s *Session) saveModes() {
-	if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+	if tio, err := termios.Get(s.ptyFd); err == nil {
 		s.mu.Lock()
 		s.modes = tio
 		s.mu.Unlock()
@@ -93,7 +93,7 @@ func (s *Session) resetModes() {
 	tio := s.modes
 	s.mu.Unlock()
 	if tio != nil {
-		unix.IoctlSetTermios(s.ptyFd, unix.TCSETS, tio)
+		termios.Set(s.ptyFd, tio)
 	}
 }
 

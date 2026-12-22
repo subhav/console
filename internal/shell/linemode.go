@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,12 +28,12 @@ import (
 // takeLineDiscipline puts the pty, by its master, in EXTPROC mode.
 func takeLineDiscipline(ptmx *os.File) error {
 	fd := int(ptmx.Fd())
-	tio, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	tio, err := termios.Get(fd)
 	if err != nil {
 		return err
 	}
 	tio.Lflag |= unix.EXTPROC
-	return unix.IoctlSetTermios(fd, unix.TCSETS, tio)
+	return termios.Set(fd, tio)
 }
 
 // echoOf is how the terminal, with modes tio, would show data typed to it:
@@ -99,7 +100,7 @@ func (s *Session) interrupt(id int) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS)
+	tio, err := termios.Get(s.ptyFd)
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
 		return unix.IoctlSetInt(s.ptyFd, unix.TIOCSIG, int(unix.SIGINT))
 	}

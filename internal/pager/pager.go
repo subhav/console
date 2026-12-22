@@ -23,8 +23,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/raggedy/console/internal/termios"
 	"github.com/raggedy/console/internal/vt"
 )
 
@@ -51,7 +50,7 @@ func Marker(kind string, pid int) string {
 // quit. (A terminal other than the console ignores the markers.) Into a file,
 // it just copies, like cat.
 func Main() int {
-	if _, err := unix.IoctlGetTermios(1, unix.TCGETS); err != nil {
+	if _, err := termios.Get(1); err != nil {
 		if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
 			return 1
 		}

@@ -1,12 +1,10 @@
 package shell
 
 import (
-	"os"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
 
@@ -58,7 +56,7 @@ func (s *Session) poll() {
 		pgid, ok := s.foreground()
 		// Only a command's modes: between commands, fish's line editor
 		// has the terminal in raw mode.
-		if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil {
+		if tio, err := termios.Get(s.ptyFd); err == nil {
 			if id != last.ID {
 				// What a command's terminal starts with.
 				last = Event{Kind: Mode, ID: id, Echo: true, Canonical: true}
@@ -106,14 +104,4 @@ func (s *Session) poll() {
 		}
 		s.emit(lastJob)
 	}
-}
-
-// processName returns a process's command name, or "" where /proc isn't
-// available.
-func processName(pid int) string {
-	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
 }

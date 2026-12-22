@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
 
@@ -37,7 +38,7 @@ func (s *Session) Input(id int, data string) error {
 	defer s.ptyMu.Unlock()
 	if now, ok := s.toLineEditor(id, data); ok {
 		data = now
-	} else if tio, err := unix.IoctlGetTermios(s.ptyFd, unix.TCGETS); err == nil && tio.Lflag&unix.EXTPROC != 0 {
+	} else if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
