@@ -1,0 +1,89 @@
+{
+  "name": "raggedy-console",
+  "displayName": "Raggedy Console",
+  "description": "A shell with notebook-like command cells, in a panel or an editor tab.",
+  "version": "0.1.0",
+  "publisher": "raggedy",
+  "license": "GPL-3.0",
+  "repository": {"type": "git", "url": "https://github.com/subhav/console"},
+  "type": "module",
+  "main": "./extension.js",
+  "icon": "icon.png",
+  "engines": {"vscode": "^1.100.0"},
+  "categories": ["Other"],
+  "keywords": ["shell", "terminal", "console", "bash", "fish", "zsh"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": {"supported": false, "description": "A console runs a shell in the workspace."},
+    "virtualWorkspaces": {"supported": false, "description": "A console runs a shell in the workspace's folder."}
+  },
+  "activationEvents": ["onWebviewPanel:raggedyConsole.editor"],
+  "contributes": {
+    "viewsContainers": {
+      "panel": [{"id": "raggedyConsole", "title": "Console", "icon": "$(terminal)"}]
+    },
+    "views": {
+      "raggedyConsole": [{"type": "webview", "id": "raggedyConsole.panel", "name": "Console", "icon": "$(terminal)"}]
+    },
+    "commands": [
+      {"command": "raggedyConsole.new", "category": "Console", "title": "New Console in Editor Area", "icon": "$(add)"},
+      {"command": "raggedyConsole.newToSide", "category": "Console", "title": "New Console to the Side"},
+      {"command": "raggedyConsole.openHere", "category": "Console", "title": "Open in Console"},
+      {"command": "raggedyConsole.find", "category": "Console", "title": "Find"},
+      {"command": "raggedyConsole.sessions", "category": "Console", "title": "Attach to Session..."},
+      {"command": "raggedyConsole.restart", "category": "Console", "title": "Start a New Shell"},
+      {"command": "raggedyConsole.panel.restart", "category": "Console", "title": "Start a New Shell"},
+      {"command": "raggedyConsole.showLog", "category": "Console", "title": "Show Log"}
+    ],
+    "menus": {
+      "view/title": [
+        {"command": "raggedyConsole.new", "when": "view == raggedyConsole.panel", "group": "navigation@1"},
+        {"command": "raggedyConsole.sessions", "when": "view == raggedyConsole.panel", "group": "1_console@2"},
+        {"command": "raggedyConsole.panel.restart", "when": "view == raggedyConsole.panel", "group": "1_console@3"}
+      ],
+      "explorer/context": [
+        {"command": "raggedyConsole.openHere", "when": "resourceScheme == file || resourceScheme == vscode-remote", "group": "navigation@30"}
+      ],
+      "commandPalette": [
+        {"command": "raggedyConsole.openHere", "when": "false"},
+        {"command": "raggedyConsole.panel.restart", "when": "false"},
+        {"command": "raggedyConsole.find", "when": "raggedyConsole.open"},
+        {"command": "raggedyConsole.restart", "when": "raggedyConsole.open"}
+      ]
+    },
+    "keybindings": [
+      {"command": "raggedyConsole.panel.focus", "key": "ctrl+alt+`", "when": "!raggedyConsole.panelFocus"},
+      {"command": "workbench.action.closePanel", "key": "ctrl+alt+`", "when": "raggedyConsole.panelFocus"},
+      {"command": "editor.action.clipboardPasteAction", "key": "ctrl+shift+v", "mac": "", "when": "raggedyConsole.focus && !isWeb"}
+    ],
+    "configuration": {
+      "title": "Raggedy Console",
+      "properties": {
+        "raggedyConsole.shell": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The shell to run: `bash`, `zsh`, `fish`, `osh` or `ysh`, or a path to one. If empty, yours, if it's one of those, or else bash."
+        },
+        "raggedyConsole.server": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `console` program to run shells with. If empty, the one that comes with the extension."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "server": "go build -C .. -o vscode/bin/console ./cmd/console",
+    "check": "tsc && tsc -p webview",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "package": "node scripts/package.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.100.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.0.2"
+  }
+}

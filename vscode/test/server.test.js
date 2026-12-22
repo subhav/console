@@ -1,0 +1,41 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync, readdirSync} from "node:fs";
+import {VERSION, shellEnv} from "../server.js";
+
+const read = (/** @type {string} */ path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("speaks the server's version of the protocol", () => {
+    assert.match(read("../../cmd/console/session/protocol.go"), new RegExp(`^const Version = ${VERSION}$`, "m"));
+});
+
+test("shells don't get VS Code's own environment", () => {
+    assert.deepEqual(
+        shellEnv({PATH: "/bin", ELECTRON_RUN_AS_NODE: "1", VSCODE_PID: "1", VSCODE_IPC_HOOK_CLI: "/s", EDITOR: "vi"}),
+        {PATH: "/bin", VSCODE_IPC_HOOK_CLI: "/s", EDITOR: "vi"},
+    );
+});
+
+test("the page uses the client, and none of its app", () => {
+    // What each module imports, from the page's on.
+    const seen = new Set();
+    const visit = (/** @type {string} */ path) => {
+        if (seen.has(path)) return;
+        seen.add(path);
+        for (const [, to] of read(path).matchAll(/^(?:import|export) [^;]*?from "([^"]+)";/gm)) {
+            if (to.startsWith("@console/")) visit(`../../web/src/${to.slice(9)}`);
+            else if (to.startsWith("./")) visit(path.replace(/[^/]*$/, to.slice(2)));
+        }
+    };
+    visit("../webview/main.js");
+    assert.ok(seen.has("../../web/src/session.js"));
+    for (const app of ["app.js", "connection.js", "window.js", "main.js", "places.js"]) {
+        assert.ok(!seen.has(`../../web/src/${app}`), app);
+    }
+});
+
+test("the client knows nothing of VS Code", () => {
+    for (const f of readdirSync(new URL("../../web/src/", import.meta.url))) {
+        assert.doesNotMatch(read(`../../web/src/${f}`), /acquireVsCodeApi|--vscode-/, f);
+    }
+});

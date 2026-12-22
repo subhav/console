@@ -137,12 +137,14 @@ export class ConsoleElement extends LitElement {
         window.addEventListener("keydown", this.globalKey, true);
         // After everything else has had the key.
         window.addEventListener("keydown", this.browserKey);
+        window.addEventListener("focus", this.pageFocused);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener("keydown", this.globalKey, true);
         window.removeEventListener("keydown", this.browserKey);
+        window.removeEventListener("focus", this.pageFocused);
     }
 
     /**
@@ -175,6 +177,11 @@ export class ConsoleElement extends LitElement {
         if (field) field.focus();
         else this.prompt.focus();
     }
+
+    /** The page has the focus: it goes to where the user types, unless it was somewhere in it. */
+    pageFocused = () => {
+        if (document.activeElement === document.body) this.focusInput();
+    };
 
     /**
      * Types text where the user types, as if typed there.
@@ -458,10 +465,11 @@ export class ConsoleElement extends LitElement {
 
     updated() {
         const session = this.session;
-        // The prompt takes the focus once it's drawn.
+        // The prompt takes the focus once it's drawn: but not from outside
+        // the page, if that's in something else, such as an editor.
         if (!this.drawn && !this.starting) {
             this.drawn = true;
-            this.prompt.focus();
+            if (document.hasFocus()) this.prompt.focus();
         }
         // Tick the running command's duration.
         if (session.running && !this.ticker) {

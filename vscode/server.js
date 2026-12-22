@@ -1,0 +1,91 @@
+/**
+ * Runs the console's server (console server), which runs shells, and speaks
+ * the session protocol (web/src/protocol.d.ts) on its stdin and stdout, a
+ * JSON message a line.
+ */
+import {execFile, spawn} from "node:child_process";
+import {createInterface} from "node:readline";
+
+/** The session protocol's version, which the page speaks (session/protocol.go). */
+export const VERSION = 3;
+
+/**
+ * @typedef {import("../web/src/protocol.d.ts").Request} Request
+ * @typedef {import("../web/src/protocol.d.ts").Update} Update
+ */
+
+/**
+ * The environment for shells: this process's, without what VS Code put in
+ * it for itself, which would have, say, an Electron app run as Node. As in
+ * VS Code's terminal, the code command is left what it needs to open files
+ * in this window.
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function shellEnv(env) {
+    const keep = ["VSCODE_IPC_HOOK_CLI"];
+    const own = /^(VSCODE_|ELECTRON_|APPLICATION_INSIGHTS_)|^(CHROME_DESKTOP|GDK_PIXBUF_MODULE_FILE|GDK_PIXBUF_MODULEDIR)$/;
+    return Object.fromEntries(Object.entries(env).filter(([name]) => keep.includes(name) || !own.test(name)));
+}
+
+/** A server: a connection to one session. */
+export class Server {
+    /**
+     * @param {string} program the console
+     * @param {{session?: string, dir?: string, shell?: string}} what the
+     *     session to attach to; or for a new one, where, and which shell
+     * @param {object} on
+     * @param {(u: Update) => void} on.update
+     * @param {() => void} on.end it ended, for whatever reason
+     * @param {(line: string) => void} on.log
+     */
+    constructor(program, {session, dir, shell}, on) {
+        const args = ["server"];
+        if (session) args.push(`-attach=${session}`);
+        if (dir) args.push(`-dir=${dir}`);
+        if (shell) args.push(`-shell=${shell}`);
+        this.child = spawn(program, args, {env: shellEnv(process.env), stdio: "pipe"});
+        this.child.stdin.on("error", () => {}); // it ended first
+        this.child.on("error", (e) => {
+            on.update({type: "error", message: `Couldn't run ${program}: ${e.message}`});
+            on.end();
+        });
+        createInterface({input: this.child.stderr}).on("line", on.log);
+        const lines = createInterface({input: this.child.stdout});
+        lines.on("line", (line) => {
+            if (!line.startsWith("{")) return on.log(line);
+            /** @type {Update} */
+            const u = JSON.parse(line);
+            if (u.type === "hello" && u.version !== VERSION) {
+                on.update({type: "error", message: `${program} speaks version ${u.version} of the console's protocol, and this extension ${VERSION}: update the older.`});
+                return this.child.kill();
+            }
+            on.update(u);
+        });
+        // After all it said.
+        lines.on("close", () => on.end());
+    }
+
+    /** @param {Request} r */
+    send(r) {
+        this.child.stdin.write(`${JSON.stringify(r)}\n`);
+    }
+
+    /**
+     * Leaves the session, on purpose: it waits a minute for another to
+     * attach, as this page does if it's only loading again, and ends.
+     */
+    leave() {
+        this.child.stdin.end(`{"type":"bye"}\n`);
+    }
+}
+
+/**
+ * The sessions running, as console sessions lists them.
+ * @param {string} program the console
+ * @returns {Promise<{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}[]>}
+ */
+export function sessions(program) {
+    return new Promise((resolve, reject) => {
+        execFile(program, ["sessions", "-json"], (e, out) => (e ? reject(e) : resolve(JSON.parse(out))));
+    });
+}

@@ -1,0 +1,51 @@
+/* The console in VS Code's theme: over app.css, whose colors these all
+   replace, light and dark. VS Code gives a page its theme's colors, but not
+   those of syntax: the console's own are used, for a light theme or a dark
+   one. */
+:root {
+  --mono: var(--vscode-editor-font-family), monospace;
+  --mono-size: var(--vscode-editor-font-size);
+  --ui: var(--vscode-font-family);
+}
+:root, :root.user-accent {
+  color-scheme: light;
+  --fg: var(--vscode-terminal-foreground, var(--vscode-foreground));
+  --bg: var(--vscode-editor-background);
+  --surface: var(--vscode-editorWidget-background);
+  --bar: var(--vscode-editorWidget-background);
+  --border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder)));
+  --accent: var(--vscode-textLink-foreground);
+  --muted: var(--vscode-descriptionForeground);
+  --dim-fg: color-mix(in srgb, var(--fg) 80%, var(--bg));
+  --err-fg: var(--vscode-errorForeground);
+  --warn-fg: var(--vscode-editorWarning-foreground);
+  --stderr-fg: color-mix(in srgb, var(--vscode-errorForeground) 85%, var(--fg));
+  --ok: var(--vscode-terminal-ansiGreen);
+  --hover: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  --button-hover: var(--vscode-toolbar-hoverBackground); --button-hover-fg: var(--fg);
+  --selected: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --fold: color-mix(in srgb, var(--accent) 40%, var(--bg));
+  --chip-hover: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --prompting: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, var(--bg));
+  --prompting-fg: var(--vscode-editorWarning-foreground);
+  --shadow: var(--vscode-widget-shadow, transparent); --popup-shadow: var(--shadow);
+  --find: var(--vscode-editor-findMatchHighlightBackground);
+  --find-current: var(--vscode-editor-findMatchBackground);
+  --find-current-fg: var(--vscode-editor-findMatchForeground, inherit);
+
+  --ansi-0: var(--vscode-terminal-ansiBlack); --ansi-1: var(--vscode-terminal-ansiRed);
+  --ansi-2: var(--vscode-terminal-ansiGreen); --ansi-3: var(--vscode-terminal-ansiYellow);
+  --ansi-4: var(--vscode-terminal-ansiBlue); --ansi-5: var(--vscode-terminal-ansiMagenta);
+  --ansi-6: var(--vscode-terminal-ansiCyan); --ansi-7: var(--vscode-terminal-ansiWhite);
+  --ansi-8: var(--vscode-terminal-ansiBrightBlack); --ansi-9: var(--vscode-terminal-ansiBrightRed);
+  --ansi-10: var(--vscode-terminal-ansiBrightGreen); --ansi-11: var(--vscode-terminal-ansiBrightYellow);
+  --ansi-12: var(--vscode-terminal-ansiBrightBlue); --ansi-13: var(--vscode-terminal-ansiBrightMagenta);
+  --ansi-14: var(--vscode-terminal-ansiBrightCyan); --ansi-15: var(--vscode-terminal-ansiBrightWhite);
+}
+:root:has(> body.vscode-dark, > body.vscode-high-contrast:not(.vscode-high-contrast-light)) { color-scheme: dark; }
+
+/* In the panel, as the terminal is. */
+:root.panel { --bg: var(--vscode-terminal-background, var(--vscode-panel-background)); }
+
+/* VS Code gives the page's body room at the sides. */
+body { padding: 0; }
