@@ -66,6 +66,7 @@ func Run(c Config) int {
 	if err != nil {
 		return failed(err)
 	}
+	ln = sameUser(ln)
 	go exitOnSignal(sessions)
 
 	// What the page is launched with: see launch in web/src/app.js.

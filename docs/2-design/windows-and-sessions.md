@@ -28,7 +28,9 @@ one thing they agree on, and the app keeps a copy of it.
   and the session's ID.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client on a loopback port, behind a
-  per-launch token, and relays each WebSocket a page opens to a server it
+  per-launch token (and on Linux, only to the same user: others can read
+  the token off the browser's command line, with `ps`), and relays each
+  WebSocket a page opens to a server it
   runs as a child: `console server`, `ssh host console server`, or
   `wsl.exe ... console server`. It checks that the server speaks the
   client's version, and starts the first server before any page loads,
