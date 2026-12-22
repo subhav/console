@@ -15,6 +15,7 @@ test("connecting", {skip}, async () => {
     writeFileSync(fail, "");
     writeFileSync(join(bin, "ssh"), `#!/bin/sh
 if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
+[ "$1" = -C ] && shift
 cd && exec sh -c "$2"
 `, {mode: 0o755});
     const {url} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-ssh", "devbox"]});
