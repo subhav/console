@@ -59,7 +59,12 @@ export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:
         proc.kill();
         const socks = join(runtime, "raggedy-console");
         for (const name of existsSync(socks) ? readdirSync(socks) : []) {
-            if (name.endsWith(".sock")) execFileSync(build(), ["sessions", "-kill", name.slice(0, -5)], {env});
+            if (!name.endsWith(".sock")) continue;
+            try {
+                execFileSync(build(), ["sessions", "-kill", name.slice(0, -5)], {env, stdio: "ignore"});
+            } catch {
+                // It ended by itself first.
+            }
         }
     });
     const url = await new Promise((resolve, reject) => {

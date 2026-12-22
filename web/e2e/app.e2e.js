@@ -40,13 +40,17 @@ test("app mode", {skip}, async (t) => {
         // the window attaches to the session again, its command still
         // running.
         await c.run("sleep 100", {wait: false});
-        await c.page.evaluate(() => window.sockets.at(-1).close());
-        await c.page.waitForFunction(() => window.sockets.length === 2 && window.sockets[1].readyState === WebSocket.OPEN);
+        await c.page.evaluate(() => {
+            window.before = document.querySelector("rag-console").session.running;
+            window.sockets.at(-1).close();
+        });
+        // What it was, until the session's told anew.
         await c.page.waitForFunction(() => {
             const s = document.querySelector("rag-console").session;
-            return s.connected && s.running?.input === "sleep 100";
+            return window.sockets.length === 2 && s.connected && s.running?.input === "sleep 100" && s.running !== window.before;
         });
         await c.page.keyboard.press("Control+c");
+        await c.idle();
         await c.run("echo back");
         await c.page.getByText("back", {exact: true}).waitFor();
         assert.equal(sessions(env).length, 1);
