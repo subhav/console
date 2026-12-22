@@ -233,13 +233,16 @@ func TestFishSuggest(t *testing.T) {
 	os.Remove(home + "/somewhere")
 
 	for line, want := range map[string]string{
-		"echo f":  "echo first one",  // from history, newest first
-		"echo":    "echo second one", // the newest
-		"nosuch":  "",                // a command that doesn't run here
-		"cd some": "",                // a directory that's gone, and none to complete
-		"ls not":  "ls notes.txt",    // completed, from no history
-		"echo 'f": "",                // not after an open quote
-		"":        "",
+		"echo f":         "echo first one",  // from history, newest first
+		"echo":           "echo second one", // the newest
+		"nosuch":         "",                // a command that doesn't run here
+		"cd some":        "",                // a directory that's gone, and none to complete
+		"ls not":         "ls notes.txt",    // completed, from no history
+		"echo; ls not":   "echo; ls notes.txt",
+		"echo $FISH_VER": "echo $FISH_VERSION",
+		"fish_add_p":     "fish_add_path",
+		"echo 'f":        "", // not after an open quote
+		"":               "",
 	} {
 		if got := suggest(10, line); got != want {
 			t.Errorf("%q: suggested %q, want %q", line, got, want)
@@ -248,6 +251,25 @@ func TestFishSuggest(t *testing.T) {
 	// Suggesting leaves the command line empty: the next command runs as is.
 	if h.run(20, "echo ok"); h.text(20) != "ok\r\n" {
 		t.Errorf("after suggesting: %q", h.out[20])
+	}
+}
+
+// Typing runs nothing, though completing with Tab may: git's completions run
+// git, which runs what the repo's config says to.
+func TestFishSuggestRunsNothing(t *testing.T) {
+	home := t.TempDir()
+	h := startFishIn(t, home)
+	h.run(1, `complete -c probe -f -a '(touch ran; echo word)'`)
+	h.run(2, `complete -c probe -n 'touch ran' -a other`)
+	h.run(3, `git init -q; echo '#!/bin/sh'\n'touch ran' >hook; chmod +x hook; git config core.fsmonitor ./hook`)
+	for i, line := range []string{"probe ", "probe w", "echo; probe ", "echo (probe ", "git add ", "git checkout ", "ls (touch ran)/"} {
+		if err := h.s.Suggest(10+i, line); err != nil {
+			t.Fatal(err)
+		}
+		h.until(func(e Event) bool { return e.Kind == Suggestion && e.Req == 10+i })
+		if os.Remove(home+"/ran") == nil {
+			t.Errorf("typing %q ran something", line)
+		}
 	}
 }
 

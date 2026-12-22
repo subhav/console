@@ -330,8 +330,8 @@ end
 # __rc_suggestion <line>: what fish's autosuggestion would make of line,
 # typed with the cursor at the end, or nothing: the newest command in history
 # that starts with it and would run here, or else the line with its last word
-# completed. Fish also leaves out commands with paths that are gone, and
-# falls back to history matched without case.
+# completed (see __rc_plain_completions). Fish also leaves out commands with
+# paths that are gone, and falls back to history matched without case.
 function __rc_suggestion
     set -l line $argv[1]
     string length -q -- $line; or return
@@ -344,7 +344,7 @@ function __rc_suggestion
     # Not after an open quote, as fish doesn't.
     string match -q -r -- '[\'"]$' $line; and return
     set -l word (__rc_input $line -ct)
-    for c in (complete --do-complete=$line)
+    for c in (__rc_plain_completions $line "$word")
         set -l insert (__rc_quote "$word" (string split -m 1 -f 1 \t -- $c))
         set -l n (string length -- "$word")
         # Only one that goes on from the word as typed.
@@ -352,6 +352,22 @@ function __rc_suggestion
             printf '%s%s' $line (string sub -s (math $n + 1) -- $insert)
         end
         return
+    end
+end
+
+# __rc_plain_completions <line> <last word>: the commands, files and variables
+# the last word could be; for cd, only directories. Not what the command's own
+# completions say, which may run anything: git's run git, which in a repo from
+# elsewhere runs what its config says to. That's for Tab, not for typing;
+# fish's own suggestions run nothing either.
+function __rc_plain_completions
+    set -l words (__rc_input $argv[1] -opc)
+    if not set -q words[1]
+        complete --do-complete=$argv[2]
+    else if test "$words[1]" = cd
+        complete --do-complete="'' $argv[2]" | string match -r '.*/$'
+    else
+        complete --do-complete="'' $argv[2]"
     end
 end
 
@@ -368,17 +384,20 @@ function __rc_runs_here
 end
 
 # __rc_quote <word> <candidate>...: each candidate quoted as it would be put
-# in place of word, a line each: in the word's open quote, if it has one;
-# unquoted for a variable; and otherwise escaped, but for a leading ~.
+# in place of word, a line each: in the word's open quote, if it has one, or
+# else escaped; but for a leading ~, or a leading variable typed as one. The
+# rest is a file's name, which may be anything: (rm -r ~), say.
 function __rc_quote
     set -l word $argv[1]
     set -l c $argv[2..-1]
     set -q c[1]; or return
     switch $word
         case '$*'
-            printf '%s\n' $c
+            string escape --no-quoted -- $c | string replace -r '^\\\\\$(?=\w)' '\$'
         case "'*"
-            string replace -a -- "'" "\\'" $c | string replace -r '^' "'"
+            string replace -a -r -- "(['\\\\])" '\\\\$1' $c | string replace -r '^' "'"
+        case '"$*'
+            string replace -a -r -- '(["$\\\\])' '\\\\$1' $c | string replace -r '^(\\\\(?=\$\w))?' '"'
         case '"*'
             string replace -a -r -- '(["$\\\\])' '\\\\$1' $c | string replace -r '^' '"'
         case '*'
