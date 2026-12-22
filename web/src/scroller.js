@@ -20,6 +20,9 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 /** Keys that scroll, outside what's edited. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
+/** How long after the user does something that scrolls the view may still be moving for it, in ms. */
+const SCROLLING = 500;
+
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
 
@@ -29,27 +32,26 @@ export class Scroller {
         this.host = host;
         /** @type {HTMLElement | null} the scrolled list, once rendered */
         this.cells = null;
-        /** Whether to keep the view scrolled to the bottom as output arrives. */
-        this.following = true;
+        /**
+         * @type {"end" | Command | null} what the view is kept at as output
+         *     arrives, until the user scrolls away: the end, or the top of a
+         *     command that's paged or fills the screen
+         */
+        this.kept = "end";
         /**
          * @type {{above: Command | undefined, gap: number} | null} after
          *     Ctrl-L, where the view's top was put: below the end of a
          *     command, so that folding output above moves it too
          */
         this.cleared = null;
-        /**
-         * @type {Command | null} a paged command kept at the top of the view
-         *     while its output grows, until the user scrolls
-         */
-        this.anchor = null;
-        /** Where the view was last scrolled by script, to tell the user's scrolling apart. */
+        /** Where the view was last put, to tell the user's scrolling by. */
         this.scrolledTo = -1;
+        /** How far it could be scrolled then. */
+        this.range = 0;
         /** Whether the shell's prompt is held at the bottom, scrolled up past. */
         this.promptStuck = false;
-        /** When the user last did something that scrolls (see scrolled). */
+        /** When the user last did something that scrolls. */
         this.userAt = -Infinity;
-        /** When the wheel last went up, if it hasn't gone down since. */
-        this.upAt = -Infinity;
         /** @type {number | null} where within is gliding the view to */
         this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
@@ -69,37 +71,29 @@ export class Scroller {
         if (!this.cells) {
             this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
             this.cells.addEventListener("scroll", () => this.scrolled());
-            const user = () => {
-                if (!this.host.behind) this.userAt = performance.now();
-            };
-            // The wheel or a touch stops a glide of within's.
-            const other = () => {
-                this.goal = null;
-                user();
-            };
-            for (const type of ["wheel", "touchmove"]) this.cells.addEventListener(type, other, {capture: true, passive: true});
-            // The wheel up stops following at once: a touchpad's steps are
-            // small, and output would take the view back after each.
-            this.cells.addEventListener("wheel", (e) => {
-                this.upAt = e.deltaY < 0 && !e.ctrlKey ? performance.now() : -Infinity;
-                if (e.deltaY < 0 && !e.ctrlKey && /** @type {HTMLElement} */ (this.cells).scrollTop > 0) this.following = false;
-            }, {passive: true});
+            for (const type of ["wheel", "touchmove"]) {
+                this.cells.addEventListener(type, () => {
+                    this.userAt = performance.now();
+                    this.goal = null;
+                }, {capture: true, passive: true});
+            }
             addEventListener("keydown", (e) => {
                 const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
-                if (SCROLL_KEYS.has(e.key) && !editing) user();
+                if (SCROLL_KEYS.has(e.key) && !editing && !this.host.behind) this.userAt = performance.now();
             }, {capture: true, passive: true, signal: this.gone.signal});
+            // Pressed, perhaps to drag the scrollbar or select text, the view
+            // stays under the pointer.
             this.cells.addEventListener("pointerdown", () => {
                 this.pressed = true;
                 this.goal = null;
             });
             const released = () => {
-                user();
                 if (!this.pressed) return;
+                this.noticeScroll(); // it may have been: a click by itself isn't a scroll
                 this.pressed = false;
-                this.follow();
+                this.place();
             };
-            addEventListener("pointerup", released, {signal: this.gone.signal});
-            addEventListener("pointercancel", released, {signal: this.gone.signal}); // a touch that scrolls
+            for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
             this.resizeObserver.observe(this.cells);
         }
         // The prompt grows and shrinks with no update of ours: a line, a
@@ -120,18 +114,36 @@ export class Scroller {
         this.promptObserver.disconnect();
     }
 
-    /** Stops following the output: the user is reading. */
+    /**
+     * What the view is kept at from now on, wherever it's been scrolled.
+     * @param {"end" | Command | null} what
+     */
+    keep(what) {
+        this.kept = what;
+        this.mark();
+    }
+
+    /** Notes where the view is put, for noticeScroll. */
+    mark() {
+        if (!this.cells) return;
+        this.scrolledTo = this.cells.scrollTop;
+        this.range = this.cells.scrollHeight - this.cells.clientHeight;
+    }
+
+    /** Whether the end of the output is kept in view. */
+    get following() {
+        return this.kept === "end";
+    }
+
+    /** Leaves the view where it is: the user is reading. */
     release() {
-        this.following = false;
-        this.anchor = null;
+        this.keep(null);
     }
 
     /** Back to following the end of the output. */
     toEnd() {
-        this.following = true;
-        if (this.cells) this.scrolledTo = this.cells.scrollTop; // however it was scrolled before
-        this.anchor = null;
-        this.follow();
+        this.keep("end");
+        this.place();
     }
 
     /**
@@ -139,11 +151,8 @@ export class Scroller {
      * @param {Command} c
      */
     hold(c) {
-        this.following = false;
-        this.anchor = c;
-        // Now: a scroll of ours before it, not yet told of (see scrolled),
-        // would be taken for the user's.
-        this.follow();
+        this.keep(c);
+        this.place();
     }
 
     /** Back to the end, the prompt in its usual place, wherever Ctrl-L put it before. */
@@ -155,26 +164,31 @@ export class Scroller {
     /** Whether the view is scrolled to the end. */
     atEnd() {
         const cells = this.cells;
-        return !cells || cells.scrollHeight - cells.scrollTop - cells.clientHeight < 4;
+        return !cells || cells.scrollHeight - cells.scrollTop - cells.clientHeight < 1;
+    }
+
+    /** Keeps the view where it's kept, as what's in it changes; unless the user has scrolled. */
+    follow() {
+        this.noticeScroll();
+        this.place();
     }
 
     /**
-     * Keeps the end of the output in view, terminal-style. Some room is kept
-     * below the prompt's top, at least RESERVE of the view, which the prompt
-     * fills as it grows (a line, a suggestion) before it's pushed up. After
-     * Ctrl-L the room is the rest of the view below where it put the prompt,
-     * so the view stays put while output fills it, and follows once it's
-     * full. None below a program's full screen, which fills the view.
-     * Scrolling up stops following until back at the bottom.
+     * Puts the view where it's kept: at the end of the output,
+     * terminal-style, or a command's top. Some room is kept below the
+     * prompt's top, at least RESERVE of the view, which the prompt fills as
+     * it grows (a line, a suggestion) before it's pushed up. After Ctrl-L the
+     * room is the rest of the view below where it put the prompt, so the
+     * view stays put while output fills it, and follows once it's full. None
+     * below a program's full screen, which fills the view.
      */
-    follow() {
+    place() {
         const cells = this.cells;
         const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
         const promptTop = spacer.offsetTop - promptHeight;
         let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
-        this.noticeScroll();
         const clearedAt = this.clearedAt();
         if (clearedAt !== null && !this.host.screen) {
             const rest = clearedAt + cells.clientHeight - promptTop;
@@ -182,13 +196,12 @@ export class Scroller {
             else this.cleared = null; // filled: back to following
         }
         spacer.style.height = `${Math.max(0, room - promptHeight)}px`;
-        if (this.anchor) {
-            const el = this.host.commandEl(this.anchor);
-            if (el) this.scrollTo(el.offsetTop); // or as far as there is
-        } else if (this.following && !this.pressed) { // or the scrollbar couldn't be dragged
-            this.scrollTo(cells.scrollHeight);
+        if (this.kept && !this.pressed) {
+            const top = this.kept === "end" ? cells.scrollHeight : this.host.commandEl(this.kept)?.offsetTop;
+            if (top !== undefined) this.scrollTo(top); // or as far as there is
         }
         this.markStuck();
+        this.mark();
     }
 
     /** @param {number} top */
@@ -196,7 +209,6 @@ export class Scroller {
         if (!this.cells) return;
         this.goal = null;
         this.cells.scrollTop = top;
-        this.scrolledTo = this.cells.scrollTop;
     }
 
     /**
@@ -328,32 +340,34 @@ export class Scroller {
 
     /** The view scrolled, by the user or by script. */
     scrolled() {
-        const cells = /** @type {HTMLElement} */ (this.cells);
-        // The user scrolled: let go of a paged command.
-        if (this.anchor && Math.abs(cells.scrollTop - this.scrolledTo) > 1) {
-            this.anchor = null;
-            this.host.requestUpdate();
-        }
+        this.noticeScroll();
         // Back at the end, it follows again. Paged output isn't followed: it
         // would read on without end. Nor is anything while a command is
         // selected: the user is reading.
-        if (this.atEnd() && performance.now() - this.upAt > 500) this.following = !this.host.session.commands.some(paging) && !this.host.selection.selected;
-        else this.noticeScroll();
+        const {session, selection} = this.host;
+        if (!this.kept && this.atEnd() && !session.commands.some(paging) && !selection.selected) this.keep("end");
         this.markStuck();
         this.readAhead();
     }
 
     /**
-     * Stops following once the user scrolls up. Only the user: a scroll of the
-     * script's own, or the browser's to keep the view in place, can arrive
-     * after more output made the end move on. Looked at before following, too:
-     * the scroll event comes later than the scroll, and output in between
-     * would take the view back. (Still at the end, it's the output that got
-     * shorter.)
+     * Lets go of the view if the user has scrolled it: it's not where it was
+     * put. Looked at before it's put anywhere again, too, as the scroll event
+     * comes later than the scroll. The browser moves it too, but only as what's
+     * in it changes size: then it takes the user having done something that
+     * scrolls, and being at the end doesn't count, if it's kept there or it
+     * got shorter.
      */
     noticeScroll() {
-        const user = this.pressed || performance.now() - this.userAt < 500;
-        if (user && this.cells && this.cells.scrollTop < this.scrolledTo - 1 && !this.atEnd()) this.following = false;
+        const {cells, kept} = this;
+        if (!cells || !kept) return;
+        const same = cells.scrollHeight - cells.clientHeight === this.range;
+        const user = this.pressed || performance.now() - this.userAt < SCROLLING;
+        if (!same && !user) return this.mark();
+        const by = cells.scrollTop - this.scrolledTo;
+        if (Math.abs(by) < 0.5 || (by < 0 ? this.atEnd() : this.following)) return;
+        this.release();
+        this.host.requestUpdate();
     }
 
     /**

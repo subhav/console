@@ -60,9 +60,7 @@ export class Selection {
         el.focus({preventScroll: true});
         this.selected = c;
         // A paged command keeps its place at the top as its output comes in.
-        const anchor = host.scroller.anchor;
-        host.scroller.release();
-        if (anchor === c) host.scroller.anchor = c;
+        if (host.scroller.kept !== c) host.scroller.release();
         host.requestUpdate();
         if (scroll !== "none") host.scroller.toCommand(el, scroll);
     }
