@@ -1,9 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,21 +27,24 @@ func asLoginShell(t *testing.T, shell, command string, env []string, stdin strin
 	return string(out)
 }
 
-func TestProbe(t *testing.T) {
+// It runs the copy, or says what the host is and where copies go.
+func TestRunCopy(t *testing.T) {
 	for _, shell := range []string{"bash", "fish"} {
 		t.Run(shell, func(t *testing.T) {
 			home := t.TempDir()
-			copy := filepath.Join(home, ".cache/raggedy-console/abc/console")
-			os.MkdirAll(filepath.Dir(copy), 0o755)
-			os.WriteFile(copy, nil, 0o755)
+			there := filepath.Join(home, ".cache/raggedy-console/abc/console")
+			os.MkdirAll(filepath.Dir(there), 0o755)
+			os.WriteFile(there, []byte("#!/bin/sh\necho ran \"$@\"\n"), 0o755)
+			command := runCopy(map[string]string{"linux/amd64": "abc", "linux/arm64": "abc", "darwin/arm64": "abc", "darwin/amd64": "abc"})
+			const ran = "ran host -dir=it's here"
 			for xdg, want := range map[string]string{
-				"":                       home + "/.cache/raggedy-console\n" + copy,
-				"relative":               home + "/.cache/raggedy-console\n" + copy, // not a path, so ignored
+				"":                       ran,
+				"relative":               ran, // not a path, so ignored
 				filepath.Join(home, "c"): filepath.Join(home, "c") + "/raggedy-console",
 				// Set in ~/.profile, which says something, and reads stdin.
 				"profile": filepath.Join(home, "p") + "/raggedy-console",
 				// A ~/.profile that fails, which only leaves it unread.
-				"broken": home + "/.cache/raggedy-console\n" + copy,
+				"broken": ran,
 			} {
 				env := []string{"HOME=" + home}
 				os.Remove(filepath.Join(home, ".profile"))
@@ -52,9 +57,16 @@ func TestProbe(t *testing.T) {
 				default:
 					env = append(env, "XDG_CACHE_HOME="+xdg)
 				}
-				lines := strings.SplitN(strings.TrimSpace(asLoginShell(t, shell, probe, env, "")), "\n", 2)
-				if len(strings.Fields(lines[0])) != 2 || lines[1] != want {
-					t.Errorf("XDG_CACHE_HOME=%q: %q, want uname and %q", xdg, lines, want)
+				got := strings.TrimSpace(asLoginShell(t, shell, command+" host "+shellQuote("-dir=it's here"), env, ""))
+				if want != ran {
+					var a absent
+					if err := json.Unmarshal([]byte(got), &a); err != nil || !isAbsent([]byte(got)) || a.os() != runtime.GOOS || a.arch() != runtime.GOARCH {
+						t.Errorf("XDG_CACHE_HOME=%q: %q", xdg, got)
+					}
+					got = a.Cache
+				}
+				if got != want {
+					t.Errorf("XDG_CACHE_HOME=%q: %q, want %q", xdg, got, want)
 				}
 			}
 		})

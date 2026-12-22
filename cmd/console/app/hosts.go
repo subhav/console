@@ -42,7 +42,7 @@ func (h *hosts) relay(host string) (*Relay, error) {
 	r := h.relays[host]
 	if r == nil {
 		r = &Relay{
-			Prepare: func() (Command, string, error) { return sessionCommand(c) },
+			Console: func() (*remote, error) { return remoteConsole(c) },
 			Args:    c.Args,
 			Origins: nativeOrigins,
 		}
@@ -67,12 +67,15 @@ func (h *hosts) close() {
 
 // Sessions lists the sessions running where the relay's do, as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	command, _, err := r.command()
-	if err != nil {
+	// Connected, the console is there.
+	if _, _, err := r.connection(); err != nil {
 		return nil, err
 	}
 	var said tail
-	cmd := command("sessions", "-json")
+	r.connecting.Lock()
+	cmd := r.console.run("sessions", "-json")
+	r.connecting.Unlock()
+	quiet(cmd)
 	cmd.Stderr = &said
 	out, err := cmd.Output()
 	if err != nil {

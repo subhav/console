@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -236,6 +237,11 @@ func TestSessionOutlivesConnection(t *testing.T) {
 	stderr.Close()
 	stdin.Close()
 	cmd.Wait()
+	list := exec.Command(os.Args[0], "sessions")
+	list.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
+	if out, err := list.Output(); err != nil || !regexp.MustCompile(hello.Session+` +connection lost `).Match(out) {
+		t.Errorf("listed %v:\n%s", err, out)
+	}
 
 	cmd, stdin, updates, _, _ = start("-attach", hello.Session)
 	if again := next(updates, "hello"); !again.Attached {

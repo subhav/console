@@ -52,9 +52,16 @@ func TestHosts(t *testing.T) {
 }
 
 func TestSessions(t *testing.T) {
-	r := &Relay{Command: func(...string) *exec.Cmd {
-		return exec.Command("sh", "-c", `echo Welcome; echo '[{"id":"a"}]'`)
+	host := fakeHost("")
+	r := &Relay{Console: func() (*remote, error) {
+		return &remote{run: func(args ...string) *exec.Cmd {
+			if args[0] == "host" {
+				return host()
+			}
+			return exec.Command("sh", "-c", `echo Welcome; echo '[{"id":"a"}]'`)
+		}}, nil
 	}}
+	defer r.Close()
 	if got, err := r.Sessions(); err != nil || strings.TrimSpace(string(got)) != `[{"id":"a"}]` {
 		t.Errorf("sessions %s, %v", got, err)
 	}

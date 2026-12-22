@@ -21,6 +21,11 @@ which carries streams, each with its own flow control: one that isn't read
 holds up only itself. The version is of what's here, not of the session
 protocol, which is unchanged, and which the host relays without reading.
 
+Over ssh, what it runs is a line of sh that runs the copy of the console there,
+or if there's none, says so, with what the host is: `{"type":"absent",…}`
+(`runCopy`, `cmd/console/app/ssh.go`). Then it's copied, and run again. So a
+first connection is one login, or with a new build, three.
+
 The app opens a stream for each session. Its first line says which:
 
 | | |
@@ -46,7 +51,8 @@ connecting again.
 Measured
 --------
 
-Over ssh to the same machine: a new tab in 40 ms, from 250. With a flood
+Over ssh to the same machine: a first tab in 250 ms, from 430, and a new one in
+40, from 250. With a flood
 (`seq 1 100000000`) in one tab, a key's echo in another took 3 to 4 ms, over a
 link held to 200 KB/s or 1 MB/s, and at worst 112 ms: a flood's session sends no
 more than what's to be shown, 85 KB/s.

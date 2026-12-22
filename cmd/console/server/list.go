@@ -46,7 +46,11 @@ func Sessions(kill string, asJSON bool, w io.Writer) int {
 		if i.Closing {
 			state = "closing"
 		} else if !i.Attached {
-			state = "detached " + ago(time.Since(time.UnixMilli(i.Since)))
+			state = "detached "
+			if i.Lost {
+				state = "connection lost "
+			}
+			state += ago(time.Since(time.UnixMilli(i.Since)))
 		}
 		folder := i.Dir
 		if home != "" && (folder == home || strings.HasPrefix(folder, home+"/")) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,86 +16,127 @@ import (
 	"time"
 )
 
-// sshCommand runs the console on c.SSH: the console there, which it finds
-// or copies there once. It returns what to do if the console there turns
-// out to be too old.
-func sshCommand(c Config) (command Command, advice string, err error) {
-	remote, advice, err := remoteConsole(c.SSH, c.SSHConsole)
-	if err != nil {
-		return nil, "", err
+// sshCommand runs the console on c.SSH: a copy of this very binary, if the
+// host can run it (the same OS and architecture), so the two are always the
+// same version; or of a build for the host beside it, as console-linux-amd64
+// is beside a console.exe. If it's not there yet it says so (see absent), and
+// is to be installed.
+func sshCommand(c Config) *remote {
+	over := func(line string) Command {
+		return func(args ...string) *exec.Cmd {
+			return exec.Command("ssh", c.SSH, line+" "+strings.Join(quoteAll(args), " "))
+		}
 	}
-	return func(args ...string) *exec.Cmd {
-		line := shellQuote(remote) + " " + strings.Join(quoteAll(args), " ")
-		return exec.Command("ssh", c.SSH, line)
-	}, advice, nil
+	if c.SSHConsole != "" {
+		return &remote{run: over(shellQuote(c.SSHConsole))}
+	}
+	return &remote{
+		run: over(runCopy(copies())),
+		install: func(a absent) (*remote, error) {
+			bin, ok := a.binary()
+			if !ok {
+				// The console on its PATH.
+				name := "console-" + a.os() + "-" + a.arch()
+				log.Printf("%s is %s, and there's no %s beside this console to copy there: running the console installed there", c.SSH, a.System, name)
+				return &remote{run: over("console"), advice: fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", c.SSH, a.os(), a.arch(), name)}, nil
+			}
+			return nil, copyConsole(c.SSH, bin, a.Cache)
+		},
+	}
 }
 
-// remoteConsole is the console command to run on host: this very binary,
-// copied there once, if host can run it (the same OS and architecture), so
-// the two are always the same version; or a build for host beside it, as
-// console-linux-amd64 is beside a console.exe; or else the console on its
-// PATH, for which it returns what to do if that's too old.
-func remoteConsole(host, named string) (command, advice string, err error) {
-	if named != "" {
-		return named, "", nil
-	}
-	start := time.Now()
-	out, err := sshOutput(host, nil, probe)
-	if err != nil {
-		return "", "", fmt.Errorf("ssh %s: %v", host, err)
-	}
-	log.Printf("%s said what it is in %v", host, time.Since(start).Round(time.Millisecond))
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	fields := strings.Fields(lines[0])
-	if len(fields) < 2 || len(lines) < 2 {
-		return "", "", fmt.Errorf("ssh %s: said %q", host, out)
-	}
-	cache, copies := lines[1], lines[2:]
-	hostOS, hostArch := goos(fields[0]), goarch(fields[1])
+// absent is what a host says that doesn't have the console: what it is, as
+// uname -sm says, and the folder for copies.
+type absent struct {
+	Type   string // "absent"
+	System string
+	Cache  string
+}
+
+func (a absent) os() string { return goos(strings.Fields(a.System + " ? ?")[0]) }
+
+func (a absent) arch() string { return goarch(strings.Fields(a.System + " ? ?")[1]) }
+
+// binary is the console to copy there, if there's one that runs there.
+func (a absent) binary() (string, bool) {
 	exe, err := os.Executable()
 	if err != nil {
-		return "console", "", nil
+		return "", false
 	}
-	bin, ok := binaryFor(exe, hostOS, hostArch, fileExists)
-	if !ok {
-		name := "console-" + hostOS + "-" + hostArch
-		log.Printf("%s is %s/%s, and there's no %s beside this console to copy there: running the console installed there", host, hostOS, hostArch, name)
-		return "console", fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", host, hostOS, hostArch, name), nil
-	}
+	return binaryFor(exe, a.os(), a.arch(), fileExists)
+}
+
+// copyConsole copies a console to host, in the folder for copies there.
+func copyConsole(host, bin, cache string) error {
 	key, err := fileKey(bin)
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	path := cache + "/" + key + "/console"
-	if slices.Contains(copies, path) {
-		return path, "", nil
-	}
 	log.Printf("copying the console to %s:%s", host, path)
 	f, err := os.Open(bin)
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	defer f.Close()
-	start = time.Now()
+	start := time.Now()
 	if _, err := sshOutput(host, f, copyTo(path), "-C"); err != nil { // compressed: it's big
-		return "", "", fmt.Errorf("copying the console to %s: %v", host, err)
+		return fmt.Errorf("copying the console to %s: %v", host, err)
 	}
 	log.Printf("copied it in %v", time.Since(start).Round(time.Millisecond))
-	return path, "", nil
+	return nil
 }
 
-// probe is the first command run on a host. It says the host's OS and
-// architecture; where copies of the console go there, one folder per
-// build, named for its contents: raggedy-console in its cache folder
-// ($XDG_CACHE_HOME, or ~/.cache); and the copies there. It's sh's, whatever
-// the user's shell, which ssh runs it with: fish reads sh's ill.
+// copies names the copy of the console for each kind of host there's one for:
+// its key, by os/arch.
+func copies() map[string]string {
+	keys := map[string]string{}
+	exe, err := os.Executable()
+	if err != nil {
+		return keys
+	}
+	add := func(system, path string) {
+		if key, err := fileKey(path); err == nil {
+			keys[system] = key
+		}
+	}
+	add(runtime.GOOS+"/"+runtime.GOARCH, exe)
+	beside, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), "console-*-*"))
+	for _, path := range beside {
+		if parts := strings.Split(filepath.Base(path), "-"); len(parts) == 3 {
+			add(parts[1]+"/"+parts[2], path)
+		}
+	}
+	return keys
+}
+
+// runCopy is the command that runs the copy of the console on a host, with
+// the arguments after it; or if there's none for what the host is, says so,
+// as an absent. Copies are in raggedy-console in the host's cache folder
+// ($XDG_CACHE_HOME, or ~/.cache), one folder per build, named for its
+// contents: keys has them, by os/arch. It's all one command, as each is a
+// login, which can take a while. It's sh's, whatever the user's shell, which
+// ssh runs it with: fish reads sh's ill, so there's no single quote in it.
 //
 // ssh runs a command in a shell that's not a login shell, which doesn't
 // read ~/.profile, where XDG_CACHE_HOME is likely set; the console's own
-// shells, login shells, do. So the probe reads it (and /etc/profile) in a
+// shells, login shells, do. So this reads it (and /etc/profile) in a
 // subshell, which says only XDG_CACHE_HOME: what they write, or an error
-// in them, doesn't reach the probe's output.
-const probe = `sh -c 'uname -sm; d=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; echo "$d"; for c in "$d"/*/console; do if test -x "$c"; then echo "$c"; fi; done'`
+// in them, doesn't reach the output.
+func runCopy(keys map[string]string) string {
+	var is strings.Builder
+	for _, system := range slices.Sorted(maps.Keys(keys)) {
+		goos, arch, _ := strings.Cut(system, "/")
+		for _, m := range machines(arch) {
+			fmt.Fprintf(&is, "%s/%s) k=%s;; ", goos, m, keys[system])
+		}
+	}
+	return `sh -c 's=$(uname -sm); k=; case $(echo "$s" | tr "A-Z " "a-z/") in ` + is.String() + `esac; ` +
+		`d=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); ` +
+		`case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; ` +
+		`if test -n "$k" && test -x "$d/$k/console"; then exec "$d/$k/console" "$@"; fi; ` +
+		`echo "{\"type\":\"absent\",\"system\":\"$s\",\"cache\":\"$d\"}"' sh`
+}
 
 // copyTo is the command that copies its input to path on a host, as an
 // executable, all at once.
@@ -150,15 +192,25 @@ func fileKey(path string) (string, error) {
 func goos(uname string) string { return strings.ToLower(uname) }
 
 func goarch(uname string) string {
-	switch uname {
-	case "x86_64", "amd64":
-		return "amd64"
-	case "aarch64", "arm64":
-		return "arm64"
-	case "i386", "i686":
-		return "386"
+	for _, arch := range []string{"amd64", "arm64", "386"} {
+		if slices.Contains(machines(arch), uname) {
+			return arch
+		}
 	}
 	return uname
+}
+
+// machines are what uname -m says of one of Go's architectures.
+func machines(goarch string) []string {
+	switch goarch {
+	case "amd64":
+		return []string{"x86_64", "amd64"}
+	case "arm64":
+		return []string{"aarch64", "arm64"}
+	case "386":
+		return []string{"i386", "i686"}
+	}
+	return []string{goarch}
 }
 
 // shellQuote quotes s for a POSIX shell, or fish: ssh runs a command line

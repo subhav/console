@@ -12,7 +12,7 @@
  * @property {string} [dir] the directory to start in
  * @property {string} [session] the session to attach to, instead
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, since?: number}} Listed
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, lost?: boolean, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
  */
 

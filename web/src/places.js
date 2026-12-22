@@ -90,7 +90,7 @@ export class Places {
             const [state, action] = on.shows(s.id) ? ["in this window", "Switch to"]
                 : this.shown.includes(s.id) ? ["in another window", "Switch to"]
                 : s.attached ? ["open elsewhere", "Take over"]
-                : [`detached ${ago(Date.now() - (s.since ?? Date.now()))}`, "Attach"];
+                : [`${s.lost ? "connection lost" : "detached"} ${ago(Date.now() - (s.since ?? Date.now()))}`, "Attach"];
             return {
                 group, id: s.id, text: session.short(s.dir ?? ""), detail: `${s.command || s.shell} · ${state}`, action,
                 run: () => on.attach(beside(this.place(), {session: s.id})),

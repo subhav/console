@@ -38,36 +38,44 @@ type host struct {
 // errLost is a host's that went before it answered.
 var errLost = errors.New("the connection was lost")
 
-// connect runs a host, and waits for it to say it's ready: or, if it ends
-// before that, it returns what went wrong.
-func connect(command Command, advice string, args []string) (*host, error) {
-	cmd := command(append([]string{"host"}, args...)...)
+// connect runs a host, and waits for it to say it's ready. If it ends before
+// that, it returns what went wrong; or if there's no console there to run,
+// what's said of that, and no host.
+func connect(console *remote, args []string) (h *host, said []byte, err error) {
+	cmd := console.run(append([]string{"host"}, args...)...)
+	quiet(cmd)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.
-	var said tail
-	cmd.Stderr = io.MultiWriter(log.Writer(), &said)
+	var stderr tail
+	cmd.Stderr = io.MultiWriter(log.Writer(), &stderr)
 	cmd.WaitDelay = time.Second // for a child of its own that has its stderr
 	began := time.Now()
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p := &pipes{Reader: bufio.NewReader(out), Writer: in, cmd: cmd, out: out}
 	ready, err := readMessage(p.Reader)
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		if advice != "" && strings.Contains(said.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console host). %s", advice)
+		if console.advice != "" && strings.Contains(stderr.String(), "unknown command") {
+			return nil, nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console host). %s", console.advice)
 		}
-		return nil, fmt.Errorf("the console didn't start%s", said.String())
+		return nil, nil, fmt.Errorf("the console didn't start%s", stderr.String())
+	}
+	if isAbsent(ready) {
+		in.Close()
+		cmd.Wait()
+		log.Printf("the console isn't there yet: known in %v", time.Since(began).Round(time.Millisecond))
+		return nil, ready, nil
 	}
 	var is struct{ Version int }
 	json.Unmarshal(ready, &is)
 	if is.Version != HostVersion {
 		p.Close()
 		cmd.Wait()
-		return nil, fmt.Errorf("The console there speaks version %d of the host's protocol, and this one %d: update the older", is.Version, HostVersion)
+		return nil, nil, fmt.Errorf("The console there speaks version %d of the host's protocol, and this one %d: update the older", is.Version, HostVersion)
 	}
 	config := yamux.DefaultConfig()
 	config.LogOutput = log.Writer()
@@ -77,14 +85,14 @@ func connect(command Command, advice string, args []string) (*host, error) {
 	config.ConnectionWriteTimeout = 30 * time.Second
 	mux, err := yamux.Client(p, config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	log.Printf("connected in %v", time.Since(began).Round(time.Millisecond))
 	go func() {
 		<-mux.CloseChan()
 		cmd.Wait()
 	}()
-	return &host{mux}, nil
+	return &host{mux}, nil, nil
 }
 
 // pipes are a child's stdin and stdout, as a connection.

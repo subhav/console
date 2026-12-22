@@ -29,24 +29,17 @@ type Command func(args ...string) *exec.Cmd
 // A Relay relays a session to each page's WebSocket: a new one, or the one
 // the page names, which it had before (reloaded, or reconnecting).
 type Relay struct {
-	// Command is the command that runs the console where sessions run.
-	Command Command
+	// Console finds the console where sessions run, before the first.
+	Console func() (*remote, error)
 	// Args are new sessions' flags, for console host.
 	Args []string
-	// Advice is what to do if the console it runs is too old.
-	Advice string
-	// Prepare, if Command isn't set, finds Command and Advice, before the
-	// first session, and again until it works. Over ssh it asks the host
-	// what it is, and may copy the console there, which can take a while:
-	// so it's done with the window open, which says it's connecting.
-	Prepare func() (command Command, advice string, err error)
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token
 	// is what admits a page.
 	Origins []string
 
-	preparing  sync.Mutex // held while preparing, and to read Command and Advice
-	connecting sync.Mutex // held while connecting, and to read host
+	connecting sync.Mutex // held while connecting, and to read these
+	console    *remote    // nil at first
 	host       *host      // nil at first
 	mu         sync.Mutex
 	next       *ahead // started ahead, for the next page
@@ -166,21 +159,6 @@ func (r *Relay) take() (*session, error) {
 	return a.s, a.err
 }
 
-// command is the command that runs a session, and what to do if the
-// console it runs is too old: prepared, the first time it works.
-func (r *Relay) command() (Command, string, error) {
-	r.preparing.Lock()
-	defer r.preparing.Unlock()
-	if r.Command == nil {
-		command, advice, err := r.Prepare()
-		if err != nil {
-			return nil, "", err
-		}
-		r.Command, r.Advice = command, advice
-	}
-	return r.Command, r.Advice, nil
-}
-
 // A session is one on the host, on a stream of its connection, which relays
 // it to one page.
 type session struct {
@@ -290,19 +268,37 @@ func (r *Relay) open(ask map[string]string) (*session, error) {
 	return s, nil
 }
 
-// connection is the connection to the host, and whether it's new.
+// connection is the connection to the host, and whether it's new. The first may
+// have to copy the console there, which can take a while: it's made with the
+// window open, which says it's connecting. What fails is tried again for the
+// next page.
 func (r *Relay) connection() (h *host, fresh bool, err error) {
 	r.connecting.Lock()
 	defer r.connecting.Unlock()
 	if r.host != nil && !r.host.mux.IsClosed() {
 		return r.host, false, nil
 	}
-	command, advice, err := r.command()
-	if err != nil {
-		return nil, false, err
+	if r.console == nil {
+		if r.console, err = r.Console(); err != nil {
+			return nil, false, err
+		}
 	}
-	r.host, err = connect(command, advice, r.Args)
-	return r.host, true, err
+	h, said, err := connect(r.console, r.Args)
+	if err == nil && h == nil {
+		console, err := r.console.installed(said)
+		if err != nil {
+			return nil, false, err
+		}
+		r.console = console
+		if h, said, err = connect(console, r.Args); err == nil && h == nil {
+			err = fmt.Errorf("the console was copied there, but isn't there: %s", said)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	r.host = h
+	return h, true, err
 }
 
 // readMessage reads the next message. Other lines are logged and skipped:

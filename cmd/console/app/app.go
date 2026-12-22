@@ -10,7 +10,9 @@
 package app
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
@@ -207,50 +209,78 @@ func hasDisplay() bool {
 	return false
 }
 
-// sessionCommand is the command that runs the console where sessions run,
-// and what to do if it turns out to be too old.
-func sessionCommand(c Config) (command Command, advice string, err error) {
+// A remote is the console where sessions run.
+type remote struct {
+	run    Command
+	advice string // what to do if it's too old
+	// install, if it's set, puts it there, for one that said it's absent. If
+	// another is to be run instead, it returns that.
+	install func(absent) (*remote, error)
+}
+
+// installed installs the console, for one that said, when run, that it's
+// absent, and returns the one to run.
+func (r *remote) installed(said []byte) (*remote, error) {
+	var a absent
+	if json.Unmarshal(said, &a); a.Type != "absent" || r.install == nil {
+		return nil, fmt.Errorf("the console didn't start: it said %s", said)
+	}
+	instead, err := r.install(a)
+	if err != nil {
+		return nil, err
+	}
+	if instead == nil {
+		instead = &remote{run: r.run}
+	}
+	return instead, nil
+}
+
+// isAbsent reports whether a line is an absent.
+func isAbsent(line []byte) bool { return bytes.HasPrefix(line, []byte(`{"type":"absent"`)) }
+
+// remoteConsole is the console where sessions run.
+func remoteConsole(c Config) (*remote, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
+	var r *remote
 	switch {
 	case c.SSH != "":
-		command, advice, err = sshCommand(c)
+		r = sshCommand(c)
 	case c.WSL || runtime.GOOS == "windows":
-		command, advice = wslCommand(c.Distro, exe)
+		command, advice := wslCommand(c.Distro, exe)
+		r = &remote{run: command, advice: advice}
 	default:
-		command = func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }
+		r = &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}
 	}
-	if err != nil {
-		return nil, "", err
-	}
-	run := command
-	return func(args ...string) *exec.Cmd {
-		cmd := run(args...)
-		quiet(cmd)
-		return cmd
-	}, advice, nil
+	return r, nil
 }
 
 // Sessions runs console sessions with args where sessions run, over ssh
-// or in WSL, with this process's stdio. It returns the exit status.
+// or in WSL, and writes what it does. It returns the exit status.
 func Sessions(c Config, args []string) int {
-	command, _, err := sessionCommand(c)
-	if err != nil {
-		log.Print(err)
-		return 1
-	}
-	cmd := command(append([]string{"sessions"}, args...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	r, err := remoteConsole(c)
+	for err == nil {
+		cmd := r.run(append([]string{"sessions"}, args...)...)
+		quiet(cmd)
+		cmd.Stderr = os.Stderr
+		var out []byte
+		out, err = cmd.Output()
+		if i := bytes.LastIndex(bytes.TrimSpace(out), []byte("\n")) + 1; isAbsent(out[i:]) {
+			r, err = r.installed(bytes.TrimSpace(out[i:]))
+			continue
+		}
+		os.Stdout.Write(out)
 		if exit, ok := err.(*exec.ExitError); ok {
 			return exit.ExitCode()
 		}
-		log.Print(err)
-		return 1
+		if err == nil {
+			return 0
+		}
 	}
-	return 0
+	log.Print(err)
+	return 1
 }
 
 // failed reports an error, and returns the exit status. With no terminal

@@ -83,7 +83,7 @@ func lines(t *testing.T, name string) []string {
 // is made again; and each session's messages are its own.
 func TestOpen(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
-	r := &Relay{Command: fakeHost(started)}
+	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
 	open := func(id string) *session {
 		t.Helper()
 		s, err := r.open(map[string]string{"type": "attach", "session": id})
@@ -136,7 +136,9 @@ func TestConnect(t *testing.T) {
 		`echo it broke >&2; exit 1`:                   "didn't start:\n\nit broke",
 		`echo "unknown command \"host\"" >&2; exit 2`: "older than this one",
 	} {
-		r := &Relay{Command: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, Advice: "Update it."}
+		r := &Relay{Console: func() (*remote, error) {
+			return &remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."}, nil
+		}}
 		if _, err := r.open(map[string]string{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
@@ -144,23 +146,34 @@ func TestConnect(t *testing.T) {
 }
 
 // The first page takes the session started ahead, once it has, rather than
-// starting another; and preparing is tried again until it works, and then
-// not again.
-func TestPrepare(t *testing.T) {
-	prepared := 0
-	fail := true
-	r := &Relay{Prepare: func() (Command, string, error) {
-		prepared++
-		if fail {
-			return nil, "", errors.New("ssh host: exit status 255")
-		}
-		return fakeHost(""), "", nil
+// starting another. A console that's absent is installed, which is tried again
+// until it works, and then not again.
+func TestInstall(t *testing.T) {
+	tries, there := 0, false
+	r := &Relay{Console: func() (*remote, error) {
+		return &remote{
+			run: func(...string) *exec.Cmd {
+				if there {
+					return fakeHost("")()
+				}
+				return exec.Command("sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'`)
+			},
+			install: func(a absent) (*remote, error) {
+				if tries++; tries == 1 {
+					return nil, errors.New("ssh host: exit status 255")
+				}
+				if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
+					t.Errorf("absent: %+v", a)
+				}
+				there = true
+				return nil, nil
+			},
+		}, nil
 	}}
 	r.Start()
 	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "255") {
 		t.Fatalf("took %v, want the error", err)
 	}
-	fail = false
 	for range 2 {
 		s, err := r.take()
 		if err != nil {
@@ -169,7 +182,7 @@ func TestPrepare(t *testing.T) {
 		s.end()
 	}
 	r.Close()
-	if prepared != 2 {
-		t.Errorf("prepared %d times, want 2", prepared)
+	if tries != 2 {
+		t.Errorf("installed %d times, want 2", tries)
 	}
 }
