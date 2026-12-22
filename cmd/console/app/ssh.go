@@ -123,23 +123,24 @@ func copies() map[string]string {
 // read ~/.profile, where XDG_CACHE_HOME is likely set; the console's own
 // shells, login shells, do. So this reads it (and /etc/profile) in a
 // subshell, which says only XDG_CACHE_HOME: what they write, or an error
-// in them, doesn't reach the output.
+// in them, doesn't reach the output. Its own variables are named rc_*: one
+// of the environment's would be changed for the console, and its sessions.
 func runCopy(keys map[string]string) string {
 	var is strings.Builder
 	for _, system := range slices.Sorted(maps.Keys(keys)) {
 		goos, arch, _ := strings.Cut(system, "/")
 		for _, m := range machines(arch) {
-			fmt.Fprintf(&is, "%s/%s) k=%s;; ", goos, m, keys[system])
+			fmt.Fprintf(&is, "%s/%s) rc_key=%s;; ", goos, m, keys[system])
 		}
 	}
-	return `sh -c 's=$(uname -sm); k=; case $(echo "$s" | tr "A-Z " "a-z/") in ` + is.String() + `esac; ` +
-		`d=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); ` +
-		`case $d in /*) ;; *) d=$HOME/.cache;; esac; d=$d/raggedy-console; ` +
-		`if test -n "$k" && test -x "$d/$k/console"; then exec "$d/$k/console" "$@"; fi; ` +
-		`echo "{\"type\":\"absent\",\"system\":\"$s\",\"cache\":\"$d\"}"; ` +
-		`read -r n k || exit 1; if test "$n" = 0; then exec console "$@"; fi; ` +
-		`c=$d/$k/console; mkdir -p "$d/$k" && head -c "$n" | gzip -dc > "$c.$$" && chmod 755 "$c.$$" && mv "$c.$$" "$c" && exec "$c" "$@"; ` +
-		`rm -f "$c.$$"; echo "the console could not be copied to $c" >&2; exit 1' sh`
+	return `sh -c 'rc_system=$(uname -sm); rc_key=; case $(echo "$rc_system" | tr "A-Z " "a-z/") in ` + is.String() + `esac; ` +
+		`rc_dir=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); ` +
+		`case $rc_dir in /*) ;; *) rc_dir=$HOME/.cache;; esac; rc_dir=$rc_dir/raggedy-console; ` +
+		`if test -n "$rc_key" && test -x "$rc_dir/$rc_key/console"; then exec "$rc_dir/$rc_key/console" "$@"; fi; ` +
+		`echo "{\"type\":\"absent\",\"system\":\"$rc_system\",\"cache\":\"$rc_dir\"}"; ` +
+		`read -r rc_size rc_key || exit 1; if test "$rc_size" = 0; then exec console "$@"; fi; ` +
+		`rc_copy=$rc_dir/$rc_key/console; mkdir -p "$rc_dir/$rc_key" && head -c "$rc_size" | gzip -dc > "$rc_copy.$$" && chmod 755 "$rc_copy.$$" && mv "$rc_copy.$$" "$rc_copy" && exec "$rc_copy" "$@"; ` +
+		`rm -f "$rc_copy.$$"; echo "the console could not be copied to $rc_copy" >&2; exit 1' sh`
 }
 
 // binaryFor is a console that runs on goos/goarch: one built for it beside

@@ -81,7 +81,7 @@ func TestSendConsole(t *testing.T) {
 		t.Run(shell, func(t *testing.T) {
 			dir := t.TempDir()
 			bin := filepath.Join(dir, "built")
-			os.WriteFile(bin, []byte("#!/bin/sh\necho ran \"$@\"; cat\n"), 0o755)
+			os.WriteFile(bin, []byte("#!/bin/sh\necho ran \"$@\" $s$k$d$n$c; cat\n"), 0o755)
 			var sent bytes.Buffer
 			if err := sendConsole(bin, "", &sent); err != nil {
 				t.Fatal(err)
@@ -91,7 +91,7 @@ func TestSendConsole(t *testing.T) {
 			there := filepath.Join(cache, "raggedy-console", key, "console")
 			run := func(stdin string) (string, error) {
 				cmd := exec.Command(shell, "-c", runCopy(nil)+" host")
-				cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir, "XDG_CACHE_HOME=" + cache}
+				cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir, "XDG_CACHE_HOME=" + cache, "s=1", "k=2", "d=3", "n=4", "c=5"}
 				cmd.Stdin = strings.NewReader(stdin)
 				out, err := cmd.Output()
 				_, after, _ := strings.Cut(string(out), "}\n")
@@ -106,7 +106,7 @@ func TestSendConsole(t *testing.T) {
 			if left, _ := filepath.Glob(filepath.Dir(there) + "/*"); len(left) != 0 {
 				t.Errorf("half of it left %q", left)
 			}
-			if out, err := run(sent.String() + "and more"); err != nil || out != "ran host\nand more" {
+			if out, err := run(sent.String() + "and more"); err != nil || out != "ran host 12345\nand more" {
 				t.Errorf("%q %v", out, err)
 			}
 			if fi, err := os.Stat(there); err != nil || fi.Mode()&0o100 == 0 {

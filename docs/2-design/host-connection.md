@@ -69,3 +69,13 @@ Next
   multiplayer.
 - `{"type":"kill","session":…}`.
 - The state of the connection on the host's button.
+- What sessions have of a login's environment. They, and so their shells, have
+  that of the connection they started on. Most of it holds for good (`PATH`),
+  but some only as long as a connection does: `SSH_AUTH_SOCK`, with an agent
+  forwarded, `SSH_CONNECTION`, `DISPLAY`. A session that's attached to over
+  another connection has the old. tmux has the same trouble, and gives the new
+  to new shells only, as it can't reach into those running. We can: the host
+  could say the new ones as it attaches, for the shell to set before its next
+  command, unless the user has set them since. A program that's running still
+  has the old; for the agent, a path that stays the same, and links to the
+  latest, would do for that too.
