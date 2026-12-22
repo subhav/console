@@ -17,7 +17,7 @@ import (
 )
 
 // Name is the name it's run by: that of a link to the program that runs
-// Main (see shell.Options.Helper).
+// Main (see shell.Options.Browser).
 const Name = "console-browser"
 
 // KeyVar is the environment variable with the session's key for markers.

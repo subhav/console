@@ -44,7 +44,6 @@ func text(lines []Line) string {
 	return strings.Join(s, "\n")
 }
 
-// The fixtures are shared with the client's tests (web/test/ansi.test.js).
 func TestFixtures(t *testing.T) {
 	data, err := os.ReadFile("testdata/render.json")
 	if err != nil {
