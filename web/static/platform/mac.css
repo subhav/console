@@ -32,6 +32,8 @@
 
 .mac {
   & rag-nav {
+    /* The title bar: even its buttons move the window. */
+    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; border-bottom: 1px solid var(--line);
     & .address { max-width: 760px; margin: 0 auto; }
     & :is(.new, .more) { order: 1; } /* what makes a new one is at the end */

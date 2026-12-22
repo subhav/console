@@ -20,6 +20,21 @@ func platformDrag(window application.Window) {
 	})
 }
 
+// platformWindowMenu shows the window's menu at the pointer, as a right click
+// on its title bar does.
+func platformWindowMenu(window application.Window) {
+	// What the taskbar sends for it. Windows' headers don't name it; but it
+	// has Windows enable what applies (Restore, or Maximize) and do what's
+	// chosen, which there's otherwise a function for each part of.
+	const popupSystemMenu = 0x313
+	application.InvokeSync(func() {
+		x, y, ok := w32.GetCursorPos()
+		if parent := w32.HWND(window.NativeWindow()); ok && parent != 0 {
+			w32.PostMessage(parent, popupSystemMenu, 0, uintptr(uint16(x))|uintptr(uint16(y))<<16)
+		}
+	})
+}
+
 // dragging sees each message to a window of the app's before Wails does, and
 // says whether it's done with.
 //

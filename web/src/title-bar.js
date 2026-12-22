@@ -1,8 +1,7 @@
 /**
  * What makes the bar at the window's top its title bar, where the page draws
  * that: its buttons, and moving the window by it. Which bar that is, is the
- * platform's style sheet's to say, so both have the buttons. On Windows, WebView2 moves
- * it (app-region: drag, in windows.css).
+ * platform's style sheet's to say, so both have the buttons.
  */
 import {html, nothing} from "lit";
 import {symbol} from "./icons.js";
@@ -36,22 +35,21 @@ export function windowButtons(frame, end) {
 }
 
 /**
- * Has a bar move the window, where the page asks for that: dragged, even by
- * a button, as GTK's title bars are; and double-clicked where there's none,
- * it maximizes it.
- * @param {HTMLElement} bar
- * @param {Frame | undefined} frame
+ * Has the page move the window by its title bar: dragged, and double-clicked
+ * where there's nothing else, which maximizes it. What does is the style
+ * sheets' to say, with --grip: move, as app-region: drag would. WebKit hasn't
+ * that; and for WebView2's, see window.md.
+ * @param {Frame} frame
  */
-export function moveBy(bar, frame) {
-    const {drag, maximize} = frame ?? {};
-    if (!drag || !maximize) return;
-    const on = (/** @type {Event} */ e, /** @type {string} */ what) => /** @type {Element} */ (e.target).closest(what);
+export function moveByTitleBar({drag, maximize, menu}) {
+    const grips = (/** @type {Event} */ e) => getComputedStyle(/** @type {Element} */ (e.target)).getPropertyValue("--grip") === "move";
+    const bare = (/** @type {Event} */ e) => grips(e) && !/** @type {Element} */ (e.target).closest("button, .tab");
     /** @type {{x: number, y: number} | null} */
     let from = null;
     let dragged = false;
-    bar.addEventListener("mousedown", (e) => {
+    addEventListener("mousedown", (e) => {
         dragged = false;
-        if (e.button !== 0 || on(e, "input, [role=listbox]")) return;
+        if (e.button !== 0 || !grips(e)) return;
         e.preventDefault(); // the focus stays
         from = {x: e.clientX, y: e.clientY};
     });
@@ -64,10 +62,16 @@ export function moveBy(bar, frame) {
     });
     addEventListener("mouseup", () => (from = null));
     // Letting go of the window isn't clicking the button.
-    bar.addEventListener("click", (e) => {
+    addEventListener("click", (e) => {
         if (!dragged) return;
+        dragged = false;
         e.stopPropagation();
         e.preventDefault();
     }, true);
-    bar.addEventListener("dblclick", (e) => on(e, "button, input, [role=listbox]") || maximize());
+    addEventListener("dblclick", (e) => bare(e) && maximize());
+    if (menu) addEventListener("contextmenu", (e) => {
+        if (!bare(e)) return;
+        e.preventDefault();
+        menu();
+    });
 }

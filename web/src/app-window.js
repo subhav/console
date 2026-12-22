@@ -15,6 +15,7 @@ import {NavElement} from "./nav.js";
 import {Page} from "./page.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
+import {moveByTitleBar} from "./title-bar.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
@@ -92,6 +93,7 @@ export class AppWindow extends Page {
                 this.strip.requestUpdate();
                 this.nav.requestUpdate();
             });
+            moveByTitleBar(frame);
             const {resize} = frame;
             if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
         }

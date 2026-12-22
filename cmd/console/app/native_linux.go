@@ -299,3 +299,6 @@ var (
 
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
+
+// Title bars have none here, or the system shows it.
+func platformWindowMenu(application.Window) {}

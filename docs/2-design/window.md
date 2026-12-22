@@ -158,10 +158,17 @@ runs, with no C compiler. The tag `nowails` leaves Wails out of any.
 Without Wails, or WebKitGTK 6.0 on Linux, the window is a browser's.
 
 The page draws the title bar in all three, and asks for the rest by message
-(`window.js`, `title-bar.js`):
+(`window.js`, `title-bar.js`). What moves the window is for the style sheets to
+say (`--grip: move`), and the page sees it dragged. That's what
+`app-region: drag` is for, but WebKit hasn't it; and with it, WebView2 (Edge 159)
+hung the window for up to 50 seconds at a time, as a command ran for minutes
+beside another tab: its code in our process called SetWindowPos without end,
+which slowed all of Windows. Our window's size wasn't changing, so it's thought to be
+for a window it has over those parts of the page. It isn't known what set it
+off: the parts didn't move.
 
-- Windows: a window with no frame, but its shadow and corners. The page says
-  what moves it (`app-region: drag`), and has strips along its edges to size it.
+- Windows: a window with no frame, but its shadow and corners. It
+  has strips along its edges to size it.
   The maximize button doesn't show the snap layouts: WebView2 has the mouse, so
   Windows can't tell what's pointed at. That's for Wails to solve; it does with
   `WebView2CompositionHosting`, which it calls experimental.
@@ -169,7 +176,7 @@ The page draws the title bar in all three, and asks for the rest by message
   before, it's the color Windows falls back to.
 - Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,
   so its shadow, corners and edges are GTK's. (Wails' frameless window is a bare
-  rectangle.) WebKit has no `app-region`: the page says when it's dragged.
+  rectangle.)
 - Mac: the system's title bar, transparent, with the page under it. The menu
   bar has what the window's menu does, and Edit, without which a Mac's app
   can't copy or paste.

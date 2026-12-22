@@ -75,7 +75,7 @@ export class TabStripElement extends LitElement {
     press(e, tab) {
         if (e.button !== 0 || /** @type {Element} */ (e.target).closest("button")) return;
         this.on.show(tab);
-        if (this.tabs.length < 2 && !this.frame?.dragByTab) return;
+        if (this.tabs.length < 2) return; // it moves the window (title-bar.js)
         const el = /** @type {HTMLElement} */ (e.currentTarget);
         el.setPointerCapture(e.pointerId);
         const all = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".tab")]);
@@ -92,11 +92,6 @@ export class TabStripElement extends LitElement {
         if (!d) return;
         const by = e.clientX - d.x;
         if (!d.moving && Math.hypot(by, e.clientY - d.y) < DRAG) return;
-        if (this.tabs.length < 2) {
-            this.drag = null;
-            d.el.releasePointerCapture(e.pointerId);
-            return this.frame?.dragByTab?.(); // the system has the pointer from here
-        }
         d.moving = true;
         const strip = this.getBoundingClientRect();
         d.out = e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;

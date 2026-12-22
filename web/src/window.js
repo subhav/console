@@ -49,10 +49,9 @@ import {menuText} from "./platform.js";
  * @property {() => void} close
  * @property {(edge: string) => void} [resize] by an edge or corner ("n",
  *     "ne"), until the button is let go, if it isn't by itself
- * @property {() => void} [drag] moves it, until the button is let go, if
- *     its page can't say what does (app-region)
- * @property {() => void} [dragByTab] the same, by the window's only tab,
- *     where the page does say, as that would give the tab the window's menu
+ * @property {() => void} drag moves it, until the button is let go
+ * @property {() => void} [menu] shows the system's menu of it, at the pointer,
+ *     if title bars have one the system doesn't show by itself
  * @property {FrameState} state
  * @property {(changed: () => void) => void} onState
  *
@@ -73,7 +72,8 @@ export function consoleWindow() {
     const webview2 = /** @type {any} */ (window).chrome?.webview;
     if (webview2) return ownWindow(webview2, {
         resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`),
-        dragByTab: () => webview2.postMessage("drag"),
+        drag: () => webview2.postMessage("drag"),
+        menu: () => webview2.postMessage("window-menu"),
     });
     /** @type {{postMessage(message: string): void} | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
@@ -115,7 +115,7 @@ export function consoleWindow() {
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
  * @param {{postMessage(message: string): void}} host
- * @param {Pick<Frame, "resize" | "drag" | "dragByTab">} grip what it takes to move and size it here, as Wails has it
+ * @param {Pick<Frame, "resize" | "drag" | "menu">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
 function ownWindow(host, grip) {

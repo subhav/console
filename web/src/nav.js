@@ -20,7 +20,7 @@ import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
 import {tip} from "./platform.js";
-import {moveBy, windowButtons} from "./title-bar.js";
+import {windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
 /** How many of the folders the shell has been in are offered. */
@@ -41,7 +41,6 @@ export class NavElement extends LitElement {
         this.menu = menu;
         this.on = on;
         this.frame = frame;
-        moveBy(this, frame);
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
         /** @type {import("./places.js").Places | null} where one can go from it */

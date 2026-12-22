@@ -114,6 +114,8 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		window.ToggleMaximise()
 	case "drag":
 		platformDrag(window)
+	case "window-menu":
+		platformWindowMenu(window)
 	case "menu":
 		var m popup
 		if err := json.Unmarshal([]byte(rest), &m); err != nil {

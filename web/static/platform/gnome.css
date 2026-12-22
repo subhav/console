@@ -56,6 +56,8 @@
   & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
 
   & rag-nav {
+    /* The title bar: even its buttons move the window. */
+    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; gap: 6px;
     & .window-buttons { display: flex; }
     & .address { max-width: 860px; margin: 0 auto; }

@@ -117,11 +117,10 @@
     }
   }
   /* As the title bar, it's there with one tab too. What's empty in it moves
-     the window; and with one tab, it (tab-strip.js): here, that would have
-     the window's menu, not its own. */
+     the window; and with one tab, it. */
   &.own rag-tabs {
-    display: flex; app-region: drag;
-    & :is(.tab, button) { app-region: no-drag; }
+    display: flex; --grip: move;
+    & button, &:not(.alone) .tab { --grip: none; }
   }
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
@@ -157,7 +156,7 @@
 
   /* A window with no frame is sized by strips along its edges. */
   & .window-edge {
-    position: fixed; z-index: 100; app-region: no-drag;
+    position: fixed; z-index: 100;
     &.n, &.s { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
     &.e, &.w { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
     &.ne, &.sw { cursor: nesw-resize; }

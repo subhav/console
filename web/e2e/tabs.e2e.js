@@ -651,9 +651,31 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.mouse.move(80, 25, {steps: 4});
         await page.mouse.up();
         assert.deepEqual(await w.asked("drag"), ["drag"]);
-        assert.equal(await w.tabs.evaluate((e) => getComputedStyle(e).getPropertyValue("app-region")), "no-drag");
+        // What's empty beside it does too, and has the window's menu.
+        await page.mouse.click(450, 18, {button: "right"});
+        assert.deepEqual(await w.asked("window-menu"), ["window-menu"]);
+        await page.mouse.dblclick(450, 18);
+        assert.deepEqual(await w.asked("maximize"), ["maximize"]);
+        const drag = async (/** @type {number} */ x, /** @type {number} */ y) => {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + 20, y, {steps: 4});
+            await page.mouse.up();
+            return (await w.asked("drag")).length;
+        };
+        assert.equal(await drag(450, 18), 2);
+        // The bar under it doesn't; nor its buttons.
+        assert.equal(await drag(300, 60), 2);
+        const button = /** @type {{x: number, y: number}} */ (await page.getByRole("button", {name: "Minimize"}).boundingBox());
+        assert.equal(await drag(button.x + 5, button.y + 10), 2);
         await w.tabs.click({button: "right", position: {x: 30, y: 10}});
         await page.getByRole("menuitem", {name: "Close tab"}).waitFor();
+        assert.equal((await w.asked("window-menu")).length, 1);
+        await page.keyboard.press("Escape");
+        // One of two is dragged by itself.
+        await page.getByRole("button", {name: "New tab"}).click();
+        await w.tabs.nth(1).waitFor();
+        assert.equal(await drag(60, 25), 2);
         assert.deepEqual(w.errors, []);
     });
 

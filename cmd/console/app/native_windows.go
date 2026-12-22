@@ -40,12 +40,12 @@ func platformApp(opts *application.Options, page url.Values) {
 
 // platformWindow has the page draw the title bar, with its tabs in it
 // (web/src/tab-strip.js). Windows still gives the window its shadow and
-// corners; and the parts of the page that say so (app-region: drag) move
-// it, as a title bar does. Behind the tabs is Mica Alt, the material Windows
+// corners, and the page asks to move it (platformDrag). WebView2 can do that by
+// itself (NonClientRegionSupport), but hung the window: see
+// docs/2-design/window.md. Behind the tabs is Mica Alt, the material Windows
 // has for a title bar with tabs, wherever the page is transparent.
 func platformWindow(opts *application.WebviewWindowOptions) {
 	opts.Frameless = true
-	opts.Windows.NonClientRegionSupport = true
 	if mica() {
 		opts.BackgroundType = application.BackgroundTypeTranslucent
 		opts.Windows.BackdropType = application.Tabbed
