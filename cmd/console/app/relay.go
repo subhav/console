@@ -10,9 +10,12 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -38,9 +41,10 @@ type Relay struct {
 	// is what admits a page.
 	Origins []string
 
-	connecting sync.Mutex // held while connecting, and to read these
-	console    *remote    // nil at first
-	host       *host      // nil at first
+	connecting sync.Mutex                 // held while connecting, and to read these
+	console    *remote                    // nil at first
+	host       *host                      // nil at first
+	child      atomic.Pointer[os.Process] // the last run to connect
 	mu         sync.Mutex
 	next       *ahead // started ahead, for the next page
 	running    map[*session]bool
@@ -216,11 +220,16 @@ func (r *Relay) Close() {
 	case <-done:
 	case <-time.After(2 * time.Second):
 	}
-	// Unless it's still connecting: that ends with the app.
 	if r.connecting.TryLock() {
 		defer r.connecting.Unlock()
 		if r.host != nil {
 			r.host.mux.Close()
+		}
+	} else if p := r.child.Load(); p != nil {
+		// Still connecting: asked to end, as ssh may be asking for a
+		// password, and is to leave the terminal as it was.
+		if p.Signal(syscall.SIGTERM) != nil {
+			p.Kill() // on Windows
 		}
 	}
 }
@@ -288,7 +297,7 @@ func (r *Relay) connection() (h *host, fresh bool, err error) {
 			return nil, false, err
 		}
 	}
-	if h, err = connect(r.console, r.Args); err != nil {
+	if h, err = connect(r.console, r.Args, r.child.Store); err != nil {
 		return nil, false, err
 	}
 	r.host = h

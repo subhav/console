@@ -30,9 +30,9 @@ const MuxVersion = 1
 // are. Or it asks for "sessions", and is told those running.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
-	// ^C in the app's terminal is for the app, which says goodbye to its
-	// sessions through this.
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT)
+	// ^C in the app's terminal, or its closing, is for the app, which says
+	// goodbye to its sessions through this.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGHUP)
 
 	ready, _ := json.Marshal(map[string]any{"type": "ready", "version": MuxVersion})
 	os.Stdout.Write(append(ready, '\n'))

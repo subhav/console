@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -152,6 +154,42 @@ func testApp(t *testing.T, dir string, c app.Config) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the app didn't exit with its window")
+	}
+}
+
+// ^C in the app's terminal, or its closing, goes to all that run there, and so to
+// ssh: the app still says goodbye to its sessions, which then don't wait a day.
+func TestInterrupted(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGHUP} {
+		dir := t.TempDir()
+		// The host's processes aren't on the terminal; what ssh relays is lost with it.
+		os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/bash\ncat | setsid sh -c \"$2\" | cat\n"), 0o755)
+		runtime := filepath.Join(dir, "run")
+		os.Mkdir(runtime, 0o700)
+		env := append(os.Environ(), "CONSOLE_TEST_MAIN=1", "PATH="+dir+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+runtime)
+		cmd := exec.Command(os.Args[0], "web", "-addr=127.0.0.1:0", "-ssh=host", "-ssh_console="+os.Args[0])
+		cmd.Env = env
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		stderr, _ := cmd.StderrPipe()
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		for said := bufio.NewScanner(stderr); said.Scan() && !strings.Contains(said.Text(), "a session was ready"); {
+		}
+		go io.Copy(io.Discard, stderr)
+		syscall.Kill(-cmd.Process.Pid, sig)
+		cmd.Wait()
+		list := exec.Command(os.Args[0], "sessions")
+		list.Env = env
+		out, err := list.Output()
+		if err != nil || !regexp.MustCompile(` +closing `).Match(out) {
+			t.Errorf("after %v: %v\n%s", sig, err, out)
+		}
+		for _, id := range regexp.MustCompile(`(?m)^[0-9a-f]{12}`).FindAllString(string(out), -1) {
+			kill := exec.Command(os.Args[0], "sessions", "-kill", id)
+			kill.Env = env
+			kill.Run()
+		}
 	}
 }
 

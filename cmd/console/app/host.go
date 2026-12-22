@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -40,9 +41,11 @@ var errLost = errors.New("the connection was lost")
 
 // connect runs a host, and waits for it to say it's ready, sending the console
 // first if it's not there; or if it ends before that, returns what went wrong.
-func connect(console *remote, args []string) (*host, error) {
+// It gives the child to started.
+func connect(console *remote, args []string, started func(*os.Process)) (*host, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	quiet(cmd)
+	uninterrupted(cmd)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.
@@ -53,6 +56,7 @@ func connect(console *remote, args []string) (*host, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	started(cmd.Process)
 	p := &pipes{Reader: bufio.NewReader(out), Writer: in, cmd: cmd, out: out}
 	ready, err := readMessage(p.Reader)
 	if err == nil && isAbsent(ready) {

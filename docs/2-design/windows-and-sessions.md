@@ -147,7 +147,9 @@ page closed or reloaded, as its WebSocket says, or the app closed: the app
 says `bye`; or a tab closed: the page does), listed as closing till then; a day after one is lost (the
 computer slept, or ssh dropped), for it to come back. A window of the
 app's own is never lost, only gone: its page is on the app's
-machine, and may go without a word. It ends at once with its shell.
+machine, and may go without a word. ^C in the app's terminal, or closing it, is
+going on purpose too: ssh, which has the same terminal, is started ignoring them
+(`uninterrupted`), so that the goodbye gets there. It ends at once with its shell.
 `console sessions` lists them, there (with `-ssh`, on that host), and
 `-kill id` ends one.
 

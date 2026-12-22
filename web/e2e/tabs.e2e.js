@@ -279,7 +279,7 @@ test("the bar", {skip}, async (t) => {
         await host.click();
         const typed = async (/** @type {string} */ text, /** @type {string[]} */ want) => {
             await address.fill(text);
-            await page.waitForFunction((n) => document.querySelectorAll("rag-nav .choice").length === n, want.length);
+            for (let i = 0; i < 50 && String(await rows()) !== String(want); i++) await page.waitForTimeout(50);
             assert.deepEqual(await rows(), want);
             assert.equal(await chosen.locator(".text").innerText(), want[0].split(" | ")[0]);
         };
