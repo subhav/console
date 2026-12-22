@@ -69,8 +69,11 @@ It's edited as one, `[user@]host:folder`, from either part:
 
 Once something's typed, the list is of what it may be: folders it may go on
 to, under "Go to folder", then hosts, under "Connect to". A folder that's there
-comes first; one that's only begun like it, next. `staging:` can only be a host,
-and what has a slash, or starts with `~` or `.`, only a folder. The first row is
+comes first; one that's only begun like it, next. After the host's own name
+(`devbox:stag`) it's a folder there, and so is what's typed from the folder, on
+a machine with no name. `staging:` can only be a host, and what has a slash, or
+starts with `~` or `.`, only a folder. The host's own name, by itself, opens
+another window there. The first row is
 selected, and is what Enter does, which waits for the shell to say what
 folders there are: how fast one types changes nothing. Until something's
 typed, no row is selected, and Enter goes nowhere. Sessions aren't found by
@@ -147,7 +150,7 @@ opened by shows another, to work on it.
 The windows
 -----------
 
-`nativeWindow` (`cmd/console/app/native.go`) opens windows of the app's own
+`native` (`cmd/console/app/native.go`) opens windows of the app's own
 through Wails, with a file for what differs: `native_windows.go`,
 `native_linux.go`, `native_darwin.go`. Windows builds have it. Linux and
 Mac ones do with `-tags purego`, which finds GTK and WebKit, or AppKit, as it

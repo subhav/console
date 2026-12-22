@@ -129,6 +129,9 @@ var noWebView = sync.OnceValue(func() error {
 
 func platformApp(*application.Options, url.Values) {}
 
+// platformHandOff has nothing to do: see native_windows.go.
+func platformHandOff() {}
+
 // platformWindow leaves the window hidden, till its page is there.
 func platformWindow(opts *application.WebviewWindowOptions) {
 	opts.Hidden = true

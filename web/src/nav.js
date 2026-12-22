@@ -57,7 +57,7 @@ export class NavElement extends LitElement {
         /**
          * What's typed, once the shell has said which folders it may go on
          * to; null until something is.
-         * @type {{host: string, path: string, folders: string[]} | null}
+         * @type {{host: string, path: string, here: boolean, folders: string[]} | null}
          */
         this.typed = null;
         /** @type {Promise<void>} when typed is what's in the box */
@@ -197,15 +197,15 @@ export class NavElement extends LitElement {
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed) return this.from === "host" ? [...places.sessionChoices(), ...places.hostChoices()] : this.recent().map(folder("Recent folders"));
-        const {host, path, folders} = typed;
+        const {host, path, here, folders} = typed;
         if (host) return [places.connect(host, path)];
         // A folder that's there, or as good as said to be: "src/", "..".
         const there = folders.includes(path) || /(^|\/)\.{0,2}$/.test(path);
         const paths = [...there ? [path] : [], ...folders.filter((f) => f !== path)];
-        const hosts = matching(places.hostChoices(path), path);
+        const hosts = here ? [] : matching(places.hostChoices(path), path);
         // With nothing it could be, the shell says there's no such folder.
         if (!paths.length && !hosts.length) paths.push(path);
-        return [...paths.map(folder("Go to folder")), ...hosts];
+        return [...paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`)), ...hosts];
     }
 
     /** The folders the shell has been in, the last first. */
@@ -217,13 +217,16 @@ export class NavElement extends LitElement {
 
     /**
      * The host and path typed: a host, if it's another, is before a colon.
+     * Without one, it may be either, unless it's here: a path after this
+     * host's own name, or if that has none, where one was.
      * @param {string} text
      */
     parse(text) {
         text = text.trim();
-        if (this.prefix && text.startsWith(this.prefix)) return {host: "", path: text.slice(this.prefix.length)};
+        const {prefix} = this;
+        if (prefix && text.startsWith(prefix)) return {host: "", path: text.slice(prefix.length), here: true};
         const [, host = "", path = text] = /^([^\s/:~-][^\s/:]*):(.*)$/.exec(text) ?? [];
-        return {host, path};
+        return {host, path, here: !prefix && this.from === "path"};
     }
 
     /** Offers what the text typed so far may be. */
@@ -231,10 +234,10 @@ export class NavElement extends LitElement {
         const text = this.input.value;
         this.moved = false;
         this.known = (async () => {
-            const {host, path} = this.parse(text);
+            const {host, path, here} = this.parse(text);
             const folders = path && !host ? await this.session.folders(path) : [];
             if (!this.editing || this.input.value !== text) return; // more has been typed since
-            this.typed = host || path ? {host, path, folders} : null;
+            this.typed = host || path ? {host, path, here, folders} : null;
             this.offer();
         })();
     }

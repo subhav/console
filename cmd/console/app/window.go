@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// Bounds is where a window of the app's own (nativeWindow) was on screen,
+// Bounds is where a window of the app's own (native.go) was on screen,
 // and whether it was maximized: then the bounds are those it had before;
 // and how far its page was zoomed (1: not), if it was. It keeps them as it
 // closes, for the next.

@@ -153,7 +153,7 @@ export class Page {
      */
     going() {
         return {
-            open: (place) => this.open(place),
+            open: (place) => this.win.open(place),
             opens: this.win.app ? "new window" : "",
             attach: async (place) => {
                 const id = place.session ?? "";

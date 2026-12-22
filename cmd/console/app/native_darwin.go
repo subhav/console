@@ -13,9 +13,12 @@ import (
 // noWebView is nil: a Mac has WKWebView.
 func noWebView() error { return nil }
 
-func platformApp(opts *application.Options, launch url.Values) {
+func platformApp(opts *application.Options, page url.Values) {
 	opts.Mac.ApplicationShouldTerminateAfterLastWindowClosed = true
 }
+
+// platformHandOff has nothing to do: see native_windows.go.
+func platformHandOff() {}
 
 // platformWindow has the page draw its bar in the title bar's place, around
 // the system's own buttons, which stay.

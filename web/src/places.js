@@ -15,7 +15,7 @@ export class Places {
      * @param {import("./session.js").Session<any>} session the console's
      * @param {() => Place} place where it is
      * @param {object} on
-     * @param {(place: Place) => void} on.open opens a console there
+     * @param {(place: Place) => void} on.open opens a console on a host: a window, or in a browser, a tab
      * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
      * @param {(place: Place) => void} on.attach goes to a session: here, or in another console
      * @param {(id: string) => boolean} on.shows whether this window shows a session
@@ -99,13 +99,14 @@ export class Places {
     }
 
     /**
-     * The other hosts; and one typed, if that could be one.
+     * The other hosts; and one typed, if that could be one: even its own,
+     * for another window there.
      * @param {string} [typed]
      * @returns {Choice[]}
      */
     hostChoices(typed = "") {
         const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.place().to ?? ""));
-        if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && typed !== this.host && !names.includes(typed)) names.push(typed);
+        if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
         return names.map((name) => this.connect(name));
     }
 

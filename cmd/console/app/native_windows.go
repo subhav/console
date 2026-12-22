@@ -10,6 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/w32"
+	win "golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -21,7 +22,7 @@ func noWebView() error {
 	return nil
 }
 
-func platformApp(opts *application.Options, launch url.Values) {
+func platformApp(opts *application.Options, page url.Values) {
 	opts.Windows = application.WindowsOptions{
 		WebviewUserDataPath: webviewDataDir(),
 		WndProcInterceptor:  dragging,
@@ -33,7 +34,7 @@ func platformApp(opts *application.Options, launch url.Values) {
 		DisabledFeatures: []string{"LocalNetworkAccessChecks"},
 	}
 	if mica() {
-		launch.Set("material", "mica")
+		page.Set("material", "mica")
 	}
 }
 
@@ -52,6 +53,13 @@ func platformWindow(opts *application.WebviewWindowOptions) {
 }
 
 func platformShow(application.Window) {}
+
+// platformHandOff lets the app running bring the window it opens for this one
+// to the front: Windows lets only the program the user has just started.
+func platformHandOff() {
+	const anyProcess = 0xffffffff // ASFW_ANY
+	win.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(anyProcess)
+}
 
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}

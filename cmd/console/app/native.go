@@ -5,191 +5,218 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// nativeWindow shows the console in windows of the app's own, each the
+// native shows the console in windows of the app's own, each the
 // platform's web view (WebView2, WebKitGTK, WKWebView): one with no browser
 // around it, so its keys are all the console's. Its page is the client
-// (client: the one built into this program), which Wails serves in-process
-// (from one of nativeOrigins), and which connects to the app at server (host:port)
-// with what launch says (its token). It opens one window, and others as
-// their pages ask, and returns once all have closed. It keeps a window's
-// place as it closes, for the next first one. False: there's no web view
-// here, so no window was opened.
+// (Config.Client: the one built into this program), which Wails serves
+// in-process (from one of nativeOrigins), and which connects to the app.
+//
+// One app has all the windows: another that's launched has the one running
+// open its window (single.go).
 //
 // What's the platform's own is in native_windows.go, native_linux.go and
 // native_darwin.go. On Linux and macOS, Wails has this only with the build
 // tag purego: it finds the system's libraries as it runs, with no C compiler
 // to build it. The tag nowails leaves it out, on any platform.
-func nativeWindow(client fs.FS, server string, launch url.Values, windowFile string, shown *shown) bool {
+type native struct {
+	config Config
+	app    *application.App
+	page   url.Values // what each page is launched with, besides its place
+	shown  *shown
+	ready  chan struct{} // closed once the first window is there
+	ended  atomic.Bool   // the last has gone
+}
+
+// newNative readies the app's windows, on the thread that is to run them.
+// Nil: there's no web view here. If an app is running that can open the
+// window, it's asked to, and this process exits.
+func newNative(c Config) *native {
 	if err := noWebView(); err != nil {
 		log.Printf("%v: opening a browser window", err)
-		return false
+		return nil
 	}
-	launch.Set("server", server)
-
 	// Windows belong to the thread that made them, or the main one.
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	var app *application.App
-	var newWindow func(page url.Values, at Bounds, placed bool)
+	n := &native{config: c, page: url.Values{}, ready: make(chan struct{})}
 	options := application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
 		LogLevel:                    slog.LevelWarn,
-		Assets:                      application.AssetOptions{Handler: http.FileServerFS(client)},
-		// What the page asks of its window (web/src/window.js), as a
-		// browser's page does with window.close() and document.title.
-		RawMessageHandler: func(window application.Window, msg string, from *application.OriginInfo) {
-			if from == nil || !ours(from.TopOrigin) && !ours(from.Origin) {
-				return
-			}
-			ask, rest, _ := strings.Cut(msg, ":")
-			switch ask {
-			case "close":
-				log.Print("the page asks to close its window")
-				window.Close()
-			case "fullscreen":
-				window.ToggleFullscreen()
-			case "zoom":
-				window.SetZoom(zoomed(window.GetZoom(), rest))
-			case "minimize":
-				window.Minimise()
-			case "maximize":
-				window.ToggleMaximise()
-			case "drag":
-				platformDrag(window)
-			case "menu":
-				var m popup
-				if err := json.Unmarshal([]byte(rest), &m); err != nil {
-					return
-				}
-				// The page's pixels are the window's, but for its zoom.
-				zoom := window.GetZoom()
-				m.X, m.Y, m.Width, m.Height = m.X*zoom, m.Y*zoom, m.Width*zoom, m.Height*zoom
-				platformPopup(app, window, m)
-			case "sessions":
-				shown.set(raised{window}, strings.Split(rest, ","))
-			case "new":
-				// Beside the one that asks, a little down and to the right.
-				at, placed := boundsOf(window)
-				at.X, at.Y = at.X+30, at.Y+30
-				newWindow(pageFor(launch, rest), at, placed)
-			case "drop":
-				// A tab, let go of there: for the window whose tabs are
-				// there, or a new one, under the pointer.
-				var x, y int
-				at, place, _ := strings.Cut(rest, ":")
-				if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
-					return
-				}
-				for _, w := range app.Window.GetAll() {
-					if b, ok := boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
-						tell(w, "take", place)
-						w.Focus()
-						return
-					}
-				}
-				b, placed := boundsOf(window)
-				b.X, b.Y = x-100, y-20
-				newWindow(pageFor(launch, place), b, placed)
-			case "title":
-				window.SetTitle(rest)
-			case "open":
-				// A web link: in the user's browser, not a window of ours.
-				if u, err := url.Parse(rest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-					app.Browser.OpenURL(u.String())
-				}
-			}
-		},
+		Assets:                      application.AssetOptions{Handler: http.FileServerFS(c.Client)},
+		RawMessageHandler:           n.asked,
 	}
-	platformApp(&options, launch)
-	app = application.New(options)
-	platformMenu(app)
-	// newWindow opens a window with a page launched so, at a place, if it's
-	// placed there.
-	newWindow = func(page url.Values, at Bounds, placed bool) {
-		// Zoom, as in a browser: for the window, kept with its place. This
-		// is Ctrl-wheel, which Wails has off; the page asks for the keys'.
-		opts := application.WebviewWindowOptions{
-			Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240, ZoomControlEnabled: true,
-		}
-		platformWindow(&opts)
-		if at.Zoom > 0 {
-			opts.Zoom = at.Zoom
-		}
-		if placed {
-			opts.InitialPosition = application.WindowXY
-			opts.X, opts.Y, opts.Width, opts.Height = at.X, at.Y, at.Width, at.Height
-			if at.Maximized {
-				opts.StartState = application.WindowStateMaximised
-			}
-		}
-		window := app.Window.NewWithOptions(opts)
-		platformShow(window)
-		// For the title bar, which the page draws.
-		tellFrame := func(*application.WindowEvent) {
-			tell(window, "frame", map[string]any{
-				"maximized": window.IsMaximised(), "fullscreen": window.IsFullscreen(), "buttons": platformButtons(),
-			})
-		}
-		for _, event := range []events.WindowEventType{
-			events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
-			events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
-		} {
-			window.OnWindowEvent(event, tellFrame)
-		}
-		// A hook, which runs before the window goes, not a listener, which may
-		// run after: listeners run concurrently with Wails' own, which
-		// destroys the window.
-		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
-			log.Print("the window is closing")
-			shown.set(raised{window}, nil)
-			b, ok := boundsOf(window)
-			if !ok {
-				// Its place as it was, to go back to.
-				zoom := b.Zoom
-				b = at
-				b.Zoom = zoom
-				if window.IsMaximised() {
-					b.Maximized = placed
-				}
-			}
-			if err := saveWindow(windowFile, b); err != nil {
-				log.Println("keeping the window's place:", err)
-			}
-		})
-	}
-	last, placed := loadWindow(windowFile)
-	newWindow(launch, last, placed)
+	platformApp(&options, n.page)
+	n.app = n.join(options)
+	platformMenu(n.app)
+	return n
+}
+
+// run opens a window, on a page launched with what launch says, for the app
+// at server (host:port), and others as their pages ask, and returns once all
+// have closed.
+func (n *native) run(server string, launch url.Values, shown *shown) {
+	maps.Copy(n.page, launch)
+	n.page.Set("server", server)
+	n.shown = shown
+	last, placed := loadWindow(n.config.WindowFile)
+	n.open(n.page, last, placed)
+	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
-		for _, window := range app.Window.GetAll() {
+		for _, window := range n.app.Window.GetAll() {
 			tell(window, "accent", color)
 		}
 	})
 
 	stop := make(chan struct{})
 	go watchThread(application.InvokeAsync, 5*time.Second, 4*time.Second, stop)
-	if err := app.Run(); err != nil {
+	if err := n.app.Run(); err != nil {
 		log.Println("window:", err)
 	}
+	n.ended.Store(true)
 	close(stop)
 	log.Print("the last window has gone")
-	return true
+}
+
+// asked does what a page asks of its window (web/src/window.js), as a
+// browser's page does with window.close() and document.title.
+func (n *native) asked(window application.Window, msg string, from *application.OriginInfo) {
+	if from == nil || !ours(from.TopOrigin) && !ours(from.Origin) {
+		return
+	}
+	ask, rest, _ := strings.Cut(msg, ":")
+	switch ask {
+	case "close":
+		log.Print("the page asks to close its window")
+		window.Close()
+	case "fullscreen":
+		window.ToggleFullscreen()
+	case "zoom":
+		window.SetZoom(zoomed(window.GetZoom(), rest))
+	case "minimize":
+		window.Minimise()
+	case "maximize":
+		window.ToggleMaximise()
+	case "drag":
+		platformDrag(window)
+	case "menu":
+		var m popup
+		if err := json.Unmarshal([]byte(rest), &m); err != nil {
+			return
+		}
+		// The page's pixels are the window's, but for its zoom.
+		zoom := window.GetZoom()
+		m.X, m.Y, m.Width, m.Height = m.X*zoom, m.Y*zoom, m.Width*zoom, m.Height*zoom
+		platformPopup(n.app, window, m)
+	case "sessions":
+		n.shown.set(raised{window}, strings.Split(rest, ","))
+	case "new":
+		n.openBeside(window, rest)
+	case "drop":
+		// A tab, let go of there: for the window whose tabs are
+		// there, or a new one, under the pointer.
+		var x, y int
+		at, place, _ := strings.Cut(rest, ":")
+		if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
+			return
+		}
+		for _, w := range n.app.Window.GetAll() {
+			if b, ok := boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
+				tell(w, "take", place)
+				w.Focus()
+				return
+			}
+		}
+		b, placed := boundsOf(window)
+		b.X, b.Y = x-100, y-20
+		n.open(pageFor(n.page, place), b, placed)
+	case "title":
+		window.SetTitle(rest)
+	case "open":
+		// A web link: in the user's browser, not a window of ours.
+		if u, err := url.Parse(rest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			n.app.Browser.OpenURL(u.String())
+		}
+	}
+}
+
+// openBeside opens a window at a place (see pageFor), a little down from
+// another, and to the right.
+func (n *native) openBeside(window application.Window, place string) application.Window {
+	at, placed := boundsOf(window)
+	at.X, at.Y = at.X+30, at.Y+30
+	return n.open(pageFor(n.page, place), at, placed)
+}
+
+// open opens a window with a page launched so, on the screen where at says,
+// if it's placed. It keeps where that is as it closes, for the next first one.
+func (n *native) open(page url.Values, at Bounds, placed bool) application.Window {
+	// Zoom, as in a browser: for the window, kept with its place. This
+	// is Ctrl-wheel, which Wails has off; the page asks for the keys'.
+	opts := application.WebviewWindowOptions{
+		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240, ZoomControlEnabled: true,
+	}
+	platformWindow(&opts)
+	if at.Zoom > 0 {
+		opts.Zoom = at.Zoom
+	}
+	if placed {
+		opts.InitialPosition = application.WindowXY
+		opts.X, opts.Y, opts.Width, opts.Height = at.X, at.Y, at.Width, at.Height
+		if at.Maximized {
+			opts.StartState = application.WindowStateMaximised
+		}
+	}
+	window := n.app.Window.NewWithOptions(opts)
+	platformShow(window)
+	// For the title bar, which the page draws.
+	tellFrame := func(*application.WindowEvent) {
+		tell(window, "frame", map[string]any{
+			"maximized": window.IsMaximised(), "fullscreen": window.IsFullscreen(), "buttons": platformButtons(),
+		})
+	}
+	for _, event := range []events.WindowEventType{
+		events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
+		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
+	} {
+		window.OnWindowEvent(event, tellFrame)
+	}
+	// A hook, which runs before the window goes, not a listener, which may
+	// run after: listeners run concurrently with Wails' own, which
+	// destroys the window.
+	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		log.Print("the window is closing")
+		n.shown.set(raised{window}, nil)
+		b, ok := boundsOf(window)
+		if !ok {
+			// Its place as it was, to go back to.
+			zoom := b.Zoom
+			b = at
+			b.Zoom = zoom
+			if window.IsMaximised() {
+				b.Maximized = placed
+			}
+		}
+		if err := saveWindow(n.config.WindowFile, b); err != nil {
+			log.Println("keeping the window's place:", err)
+		}
+	})
+	return window
 }
 
 // popup is a menu a page asks for (web/src/window.js), of the system's: under

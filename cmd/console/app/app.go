@@ -20,7 +20,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 )
 
@@ -37,6 +39,10 @@ type Config struct {
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
+	// Alone is for an app of its own, though one is running: what else it's
+	// told holds for every window it opens. Otherwise that one opens this
+	// one's window (see native.go).
+	Alone bool
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
@@ -59,6 +65,10 @@ func Run(c Config) int {
 	logTo()
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
+	}
+	var native *native
+	if !c.Serve && hasDisplay() {
+		native = newNative(c) // or the app running opens the window, and this one exits
 	}
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
@@ -99,7 +109,8 @@ func Run(c Config) int {
 		launch.Set("accent", color)
 	}
 	go http.Serve(ln, srv.handler())
-	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &srv.shown) {
+	if native != nil {
+		native.run(ln.Addr().String(), launch, &srv.shown)
 		log.Print("the window has closed")
 		sessions.close()
 		return 0
@@ -143,6 +154,24 @@ func pageFor(launch url.Values, asked string) url.Values {
 		page.Set("accent", accentColor())
 	}
 	return page
+}
+
+// place is where c's first shell starts, for the app running to open a window
+// there: as pageFor has it.
+func (c Config) place() url.Values {
+	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
+	if c.SSH != "" {
+		place.Set("host", c.SSH)
+	}
+	for _, arg := range c.Args {
+		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
+			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
+				dir, _ = filepath.Abs(dir) // from here, not from where the other was launched
+			}
+			place.Set("dir", dir)
+		}
+	}
+	return place
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""

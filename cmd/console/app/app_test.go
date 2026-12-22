@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -155,6 +156,24 @@ func TestZoomed(t *testing.T) {
 	} {
 		if got := zoomed(c.zoom, c.key); got != c.want {
 			t.Errorf("%v %s: %v, want %v", c.zoom, c.key, got, c.want)
+		}
+	}
+}
+
+// What a launch tells the app running, to open its window.
+func TestPlace(t *testing.T) {
+	cwd, _ := os.Getwd()
+	for want, c := range map[string]Config{
+		"dir=~&host=.&to=":    {},
+		"dir=/srv&host=.&to=": {Args: []string{"-dir=/srv"}},
+		"dir=" + filepath.Join(cwd, "sub") + "&host=.&to=": {Args: []string{"-dir=sub"}},
+		"dir=sub&host=me@devbox&to=me@devbox":              {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+	} {
+		if runtime.GOOS != "linux" {
+			t.Skip("named by where sessions run")
+		}
+		if got, _ := url.QueryUnescape(c.place().Encode()); got != want {
+			t.Errorf("%v: %s, want %s", c, got, want)
 		}
 	}
 }

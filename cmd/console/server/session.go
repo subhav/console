@@ -69,9 +69,9 @@ func runSession(id string, c Config) {
 // existing is dir, or if it's gone, as a new window's may be (the one it
 // came from was in it), the nearest folder above it that isn't.
 func existing(dir string) string {
-	if rest, ok := strings.CutPrefix(dir, "~/"); ok { // as typed
+	if dir == "~" || strings.HasPrefix(dir, "~/") { // as typed
 		if home, err := os.UserHomeDir(); err == nil {
-			dir = filepath.Join(home, rest)
+			dir = filepath.Join(home, dir[1:])
 		}
 	}
 	for dir != "" {

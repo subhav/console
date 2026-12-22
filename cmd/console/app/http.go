@@ -169,7 +169,7 @@ func guard(token string, next http.Handler) http.Handler {
 	})
 }
 
-// nativeOrigins are where a window of the app's own (nativeWindow) has its
+// nativeOrigins are where a window of the app's own (native.go) has its
 // page from, in-process: Wails', on Windows and elsewhere. They may connect,
 // as well as the app's own, with the token.
 var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}

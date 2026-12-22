@@ -94,6 +94,32 @@ reload or a lost connection; it exits once none is open. A WebView2
 window keeps its place as it closes, and the app exits with the last. With no
 display, as over ssh, `console` serves instead.
 
+One app for every window
+------------------------
+
+With windows of the app's own, one process has them all. A second launch has
+the one running open its window, in front, beside the last used, and exits
+(`cmd/console/app/single.go`). So a session's window can always be brought to
+the front. It's Wails' doing (`SingleInstance`: a mutex and a message on
+Windows, D-Bus on Linux); what's sent is where the window is to start, which is
+all that `-ssh` and `-dir` say.
+
+It's the first launch's process, so on Linux its shells here have that one's
+environment, as GNOME Terminal's do.
+
+A launch has a process of its own if
+
+- another flag is given, as those hold for a whole app; `-alone` is for that by
+  itself;
+- it's another build, or another copy: a new `console.exe` isn't opened by an
+  old one that's running;
+- the one running doesn't answer in 5 seconds, or is on its way out. Wails
+  would leave the user with no window: it waits for a stuck app for good, and
+  exits if it can't reach one;
+- on Linux, there's no session bus, without which Wails wouldn't start.
+
+A browser's windows are as before: each launch has its own.
+
 Sessions
 --------
 
@@ -159,6 +185,10 @@ means it's from the code or the documentation, untried.
   display, and with GTK and WebKitGTK missing (seen, on Linux); but it needs
   glibc, and is slower to start by 30 ms, so ssh takes a
   `console-<os>-<arch>` beside it instead, if there's one.
+- From WSL, Ctrl-C doesn't end `console.exe web`, built with
+  `-H=windowsgui`. WSL ends a Windows program when its Linux side goes, unless
+  it's a windowed one, by the subsystem in its header; that it leaves running.
+  Read, in WSL's `interop.cpp`. One built without the flag is ended.
 - Defender's machine-learning model flags the unsigned `console.exe`
   (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
   positives works per build.
@@ -169,9 +199,8 @@ Later, maybe
 - A binary of the server's own, if loading the app's code in each server
   comes to matter (about 4 MB more memory per server, measured, and a
   millisecond more to start): the packages are already apart.
-- One app for every window: a second `console` asks the running one to
-  open another, as Ctrl-N does. Over ssh, connections to a host could share one
-  (`ControlMaster`).
+- One connection to a host, for all its tabs: proposed, in
+  [host-connection.md](host-connection.md).
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.
 - WebView2's message channel in place of the app's loopback port: no

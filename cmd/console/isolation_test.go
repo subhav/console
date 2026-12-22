@@ -21,7 +21,7 @@ const module = "github.com/raggedy/console/"
 // serves the client or shows it.
 func TestIsolation(t *testing.T) {
 	for _, goos := range []string{"linux", "darwin", "windows"} {
-		// With windows of its own: see nativeWindow.
+		// With windows of its own: see app/native.go.
 		for _, dep := range deps(t, goos, "./app", "-tags=purego") {
 			if strings.HasPrefix(dep, module) && dep != module+"cmd/console/app" {
 				t.Errorf("GOOS=%s: the app imports %s: the server's, or another part of the console's", goos, dep)

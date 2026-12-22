@@ -40,6 +40,7 @@ var (
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh or ysh, or a path to one. The default is $SHELL if it's one of those, and bash otherwise")
 	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
+	alone    = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh and -dir")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
@@ -135,6 +136,14 @@ func serverArgs() []string {
 	return args
 }
 
+// standsAlone reports whether a flag is given that holds for a whole app,
+// not only for where its first window is.
+func standsAlone() bool {
+	alone := false
+	flag.Visit(func(f *flag.Flag) { alone = alone || f.Name != "ssh" && f.Name != "dir" })
+	return alone
+}
+
 func appConfig(serve bool) app.Config {
 	where := *addr
 	switch {
@@ -144,7 +153,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

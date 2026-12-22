@@ -275,7 +275,7 @@ test("the bar", {skip}, async (t) => {
 
     await t.test("says what's typed may be, and Enter does the first", async () => {
         await w.run("mkdir ~/box ~/box/in; cd ~/project");
-        await page.keyboard.press("Alt+d");
+        await host.click();
         const typed = async (/** @type {string} */ text, /** @type {string[]} */ want) => {
             await address.fill(text);
             await page.waitForFunction((n) => document.querySelectorAll("rag-nav .choice").length === n, want.length);
@@ -289,6 +289,11 @@ test("the bar", {skip}, async (t) => {
         await typed("staging:", ["staging | new window"]);
         await typed("me@staging:~/x", ["me@staging:~/x | new window"]);
         await typed("..", [".."]);
+        // From the folder, it's one.
+        await page.keyboard.press("Alt+d");
+        await typed("sr", ["src"]);
+        await typed("staging", ["staging"]);
+        await typed("staging:", ["staging | new window"]);
         // However soon Enter comes.
         await page.keyboard.press("Control+a");
         await page.keyboard.type("~/bo");
@@ -408,7 +413,20 @@ test("a window on another host", {skip}, async () => {
     assert.equal(await address.inputValue(), "devbox:..");
     await page.keyboard.press("Enter");
     await w.at("~");
-    // Its own name is where it is.
+    // After its name, what's typed is a folder there; by itself, that's the
+    // host, for another window.
+    const rows = () => offered.locator(".text").allInnerTexts();
+    await page.keyboard.press("Alt+d");
+    await page.keyboard.type("stag");
+    await page.locator("rag-nav .group", {hasText: "Go to folder on devbox"}).waitFor();
+    assert.deepEqual([await address.inputValue(), await rows()], ["devbox:stag", ["stag"]]);
+    await host.click();
+    await page.keyboard.type("devbox");
+    await page.locator("rag-nav [aria-selected=true]", {hasText: "devbox"}).waitFor();
+    assert.deepEqual(await rows(), ["devbox"]);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => /** @type {any} */ (window).asked.some((/** @type {string} */ a) => a.startsWith("new:")));
+    assert.deepEqual(await asked(), {host: "devbox", to: "devbox"});
     await host.click();
     await page.keyboard.type("devbox:~/src");
     await page.keyboard.press("Enter");

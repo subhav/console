@@ -104,7 +104,7 @@ func copyTo(path string) string {
 
 // binaryFor is a console that runs on goos/goarch: one built for it beside
 // this one (exe), named console-goos-goarch; or else this one, if it does.
-// This one may have a window of its own (nativeWindow), which takes more of
+// This one may have a window of its own (native.go), which takes more of
 // a machine than a server needs.
 func binaryFor(exe, goos, goarch string, exists func(string) bool) (string, bool) {
 	beside := filepath.Join(filepath.Dir(exe), "console-"+goos+"-"+goarch)
