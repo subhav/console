@@ -21,15 +21,16 @@
   --strip-height: 40px;
   --item-padding: 6px 12px;
   --vcs: #1b8553;
-  /* What the console shows in the window goes with it. */
-  --bg: #fff; --fg: #323237;
 }
 .gnome.own { --chrome-font: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
 @media (prefers-color-scheme: dark) {
   .gnome {
     --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
     --line: rgb(0 0 6 / 25%); --stroke: rgb(0 0 0 / 5%);
-    --vcs: #78e9ab; --bg: #1d1d20; --fg: #e3e3e6;
+    --vcs: #78e9ab;
+    /* What the console shows goes with it. In the light, it's as ever: libadwaita's
+       gray is faint at this size, as WebKitGTK draws text. */
+    --bg: #1d1d20; --fg: #e3e3e6;
   }
 }
 
