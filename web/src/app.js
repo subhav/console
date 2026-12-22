@@ -22,14 +22,15 @@
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
- * the user's accent color, in the app's windows.
- * @returns {{token: string, server: URL, accent: string}}
+ * the user's accent color, in the app's windows, and #material= what the
+ * system draws behind the page where it's transparent ("mica").
+ * @returns {{token: string, server: URL, accent: string, material: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
-        for (const name of ["token", "server", "accent"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        for (const name of ["token", "server", "accent", "material"]) sessionStorage.setItem(name, params.get(name) ?? "");
         /** @type {Place} */
         const place = {};
         for (const name of /** @type {const} */ (["host", "to", "dir", "session"])) {
@@ -44,12 +45,18 @@ function launch() {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
         accent: sessionStorage.getItem("accent") ?? "",
+        material: sessionStorage.getItem("material") ?? "",
     };
 }
 
 /** The user's accent color, if the app says it: "" for the console's own. */
 export function accentColor() {
     return launch().accent;
+}
+
+/** What's behind the page, if the system draws anything there. */
+export function material() {
+    return launch().material;
 }
 
 /**
@@ -96,6 +103,15 @@ export function beside({host, to}, at) {
  */
 export function placeQuery({host = "", to = "", dir, session}) {
     return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(session ? {session} : {})}));
+}
+
+/**
+ * The place placeQuery made this of.
+ * @param {string} query
+ * @returns {Place}
+ */
+export function placeOf(query) {
+    return Object.fromEntries(new URLSearchParams(query));
 }
 
 /**

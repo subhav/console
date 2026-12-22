@@ -132,14 +132,17 @@ export class Tab {
     }
 
     /**
-     * @param {import("./panel.js").Content} content in place of what's open
+     * @param {import("./panel.js").Content} content beside what's open, or
+     *     in place of the same, if that is
      * @param {boolean} focus whether it takes the focus
      */
     openPanel(content, focus) {
-        this.panel?.remove();
-        this.panel = new PanelElement(content, () => this.closePanel());
-        this.el.append(this.panel);
-        this.panel.updateComplete.then(() => focus && content.focus());
+        if (!this.panel) {
+            this.panel = new PanelElement(() => this.closePanel());
+            this.el.append(this.panel);
+        }
+        this.panel.add(content);
+        if (focus) this.panel.updateComplete.then(() => content.focus());
         this.owner.changed();
     }
 
@@ -150,12 +153,12 @@ export class Tab {
         this.owner.changed();
     }
 
-    get showsVariables() {
-        return this.panel?.content instanceof VariablesElement;
+    get variables() {
+        return this.panel?.contents.find((c) => c instanceof VariablesElement);
     }
 
     toggleVariables() {
-        if (this.showsVariables) this.closePanel();
+        if (this.panel && this.variables) this.panel.take(this.variables);
         else this.openPanel(new VariablesElement(this.session), true);
     }
 

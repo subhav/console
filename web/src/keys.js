@@ -62,6 +62,22 @@ export function show(spec, mac = MAC) {
     return [...mods, name].join("-");
 }
 
+/** A Mac's signs for its modifiers, in the order it has them. */
+const SIGNS = {Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘"};
+
+/**
+ * A key as the platform's menus have it: "Ctrl+Shift+F", or "⇧⌘F".
+ * @param {string} spec
+ * @param {boolean} [mac]
+ */
+export function menuKey(spec, mac = MAC) {
+    const {parts, named: key} = parse(spec);
+    const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+    if (!mac) return [...parts.map((m) => (m === "Mod" ? "Ctrl" : m)), name].join("+");
+    const mods = parts.map((m) => (m === "Mod" ? "Meta" : m));
+    return Object.entries(SIGNS).filter(([m]) => mods.includes(m)).map(([, sign]) => sign).join("") + name;
+}
+
 /**
  * Runs the first binding that matches e and doesn't decline, and stops the
  * browser's own handling of the key. Reports whether one ran.

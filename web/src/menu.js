@@ -7,9 +7,11 @@
  * @property {string} text
  * @property {string} [key] that does the same, to show beside it
  * @property {boolean} [disabled]
+ * @property {boolean} [checked] of a choice between a few, whether it's this
  * @property {() => void} run
  */
 import {LitElement, html, nothing} from "lit";
+import {menuText, platform} from "./platform.js";
 
 export class MenuElement extends LitElement {
     /** @param {() => (MenuItem | null)[]} items as it opens; null: a line between groups */
@@ -37,14 +39,24 @@ export class MenuElement extends LitElement {
     }
 
     /**
-     * The menu of a button: under it, its right edge at the button's. The
+     * The menu of a button: under it, its right edge at the button's; or, if
+     * the platform's have an arrow, with that at the button's middle. The
      * button opens and closes it, as its popovertarget.
      * @param {HTMLElement} button
      */
     under(button) {
-        this.addEventListener("beforetoggle", () => {
-            const {bottom, right} = button.getBoundingClientRect();
-            Object.assign(this.style, {top: `${bottom + 2}px`, right: `${innerWidth - right}px`, left: "auto"});
+        this.classList.add("under");
+        this.addEventListener("beforetoggle", async () => {
+            const {bottom, left, right} = button.getBoundingClientRect();
+            const middle = innerWidth - (left + right) / 2; // from the right, as all here
+            const place = (/** @type {number} */ top, /** @type {number} */ from) => Object.assign(this.style, {top: `${bottom + top}px`, right: `${from}px`, left: "auto"});
+            if (!platform.menuArrow) return place(2, innerWidth - right);
+            place(9, 0);
+            await this.updateComplete;
+            const width = this.offsetWidth;
+            const from = Math.max(6, Math.min(innerWidth - width - 6, middle - width / 2));
+            place(9, from);
+            this.style.setProperty("--arrow", `${middle - from}px`);
         });
     }
 
@@ -72,7 +84,7 @@ export class MenuElement extends LitElement {
 
     /** @param {KeyboardEvent} e */
     key(e) {
-        const all = /** @type {HTMLElement[]} */ ([...this.querySelectorAll("[role=menuitem]:not([aria-disabled=true])")]);
+        const all = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".item:not([aria-disabled=true])")]);
         const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const n = all.length;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -92,11 +104,12 @@ export class MenuElement extends LitElement {
 
     render() {
         return this.shown.map((item) => item
-            ? html`<div class="item" role="menuitem" tabindex="-1" aria-disabled=${String(Boolean(item.disabled))}
+            ? html`<div class="item" role=${item.checked === undefined ? "menuitem" : "menuitemradio"} tabindex="-1"
+                aria-disabled=${String(Boolean(item.disabled))} aria-checked=${item.checked === undefined ? nothing : String(item.checked)}
                 @click=${() => this.choose(item)}
                 @pointermove=${(/** @type {PointerEvent} */ e) => item.disabled || /** @type {HTMLElement} */ (e.currentTarget).focus()}
                 @pointerleave=${() => this.focus()}
-                ><span>${item.text}</span>${item.key ? html`<span class="key">${item.key}</span>` : nothing}</div>`
+                ><span class="text">${menuText(item.text)}</span>${item.key ? html`<span class="key">${item.key}</span>` : nothing}</div>`
             : html`<div class="line" role="separator"></div>`);
     }
 }

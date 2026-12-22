@@ -104,12 +104,12 @@ after(() => browser?.close());
 /**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
- * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, started?: boolean}} [opts]
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, platform?: "windows" | "gnome" | "mac", started?: boolean}} [opts]
  *     origin: serve the client from there, as console.exe's window does
  *     (from http://wails.localhost), not from the server; started: wait
- *     for the shell to start, as it does unless false
+ *     for the shell to start, as it does unless false; platform: whose window it looks as (platform.js)
  */
-export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, started = true} = {}) {
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, platform, started = true} = {}) {
     if (!playwright) throw new Error(String(skip));
     if (!browser) {
         // As console.exe's window does, whose page, from its own origin,
@@ -118,6 +118,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
     }
     const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
     if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
+    if (platform) await context.addInitScript((name) => sessionStorage.setItem("platform", name), platform);
     if (origin) {
         await context.route(`${origin}/**`, (route) => {
             const path = new URL(route.request().url()).pathname;

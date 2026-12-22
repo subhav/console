@@ -4,9 +4,10 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {appURL, pageURL, placeQuery} from "./app.js";
+import {appURL, pageURL, placeOf, placeQuery} from "./app.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
+import {platform} from "./platform.js";
 import {showFile} from "./view.js";
 
 /**
@@ -15,12 +16,19 @@ import {showFile} from "./view.js";
  * @property {() => void} close as the shell exits
  * @property {(place: import("./app.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
+ * @property {(place: import("./app.js").Place, x: number, y: number) => void} dropAt
+ *     has the window whose tabs are at a place on the screen take one, or a
+ *     new window there, if it can tell
+ * @property {(take: (place: import("./app.js").Place) => void) => void} onTake
+ *     calls take with a tab another window has let go of here
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab
  * @property {(ids: string[]) => void} showing says which sessions it shows
  * @property {(show: (id: string) => void) => void} onShow calls show with a
  *     session the window has, for it to be in front: the user asked for it
  *     in another
+ * @property {(run: (command: string) => void) => void} onCommand calls run
+ *     with what's chosen in a menu that's not the page's: a Mac's menu bar
  * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
@@ -33,11 +41,23 @@ import {showFile} from "./view.js";
  */
 
 /**
+ * What the page asks of the window whose title bar it draws.
  * @typedef {object} Frame
  * @property {() => void} minimize
  * @property {() => void} maximize or back from it
- * @property {(edge: string) => void} resize by an edge or corner ("n", "ne"), until the button is let go
- * @property {(changed: (maximized: boolean) => void) => void} onMaximized
+ * @property {() => void} close
+ * @property {(edge: string) => void} [resize] by an edge or corner ("n",
+ *     "ne"), until the button is let go, if it isn't by itself
+ * @property {() => void} [drag] moves it, until the button is let go, if
+ *     its page can't say what does (app-region)
+ * @property {FrameState} state
+ * @property {(changed: () => void) => void} onState
+ *
+ * @typedef {object} FrameState
+ * @property {boolean} [maximized]
+ * @property {boolean} [fullscreen]
+ * @property {string} [buttons] the title bar's, as the user has them (see
+ *     Platform's)
  */
 
 /**
@@ -47,7 +67,7 @@ import {showFile} from "./view.js";
  */
 export function consoleWindow() {
     /** @type {{postMessage(message: string): void} | undefined} */
-    const host = /** @type {any} */ (window).chrome?.webview;
+    const host = /** @type {any} */ (window).chrome?.webview ?? /** @type {any} */ (window).webkit?.messageHandlers?.external;
     if (host) return ownWindow(host);
     const params = new URLSearchParams(location.hash.slice(1));
     if (params.has("app")) sessionStorage.setItem("app", "1");
@@ -64,6 +84,11 @@ export function consoleWindow() {
         app,
         showing() {},
         onShow() {},
+        onTake() {},
+        onCommand() {},
+        dropAt(place) {
+            this.open(place);
+        },
         onAccent() {},
         // The app opens its windows. A tab opens another beside it.
         open(place) {
@@ -117,6 +142,19 @@ function ownWindow(host) {
             zoomReset: () => host.postMessage("zoom:reset"),
         }));
     });
+    /** @type {Frame} */
+    const frame = {
+        minimize: () => host.postMessage("minimize"),
+        maximize: () => host.postMessage("maximize"),
+        close: () => host.postMessage("close"),
+        // Wails' own.
+        ...platform.name === "windows" ? {resize: (edge) => host.postMessage(`wails:resize:${edge}-resize`)} : {drag: () => host.postMessage("wails:drag")},
+        state: {},
+        onState: (changed) => addEventListener("frame", (e) => {
+            Object.assign(frame.state, /** @type {CustomEvent<FrameState>} */ (e).detail);
+            changed();
+        }),
+    };
     return {
         setTitle(title) {
             document.title = title;
@@ -126,12 +164,10 @@ function ownWindow(host) {
         app: true,
         showing: (ids) => host.postMessage(`sessions:${ids.join(",")}`),
         onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
-        frame: {
-            minimize: () => host.postMessage("minimize"),
-            maximize: () => host.postMessage("maximize"),
-            resize: (edge) => host.postMessage(`wails:resize:${edge}-resize`), // Wails' own
-            onMaximized: (changed) => addEventListener("maximized", (e) => changed(/** @type {CustomEvent<boolean>} */ (e).detail)),
-        },
+        frame,
+        dropAt: (place, x, y) => host.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
+        onCommand: (run) => addEventListener("command", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
+        onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
         showFile: () => false,

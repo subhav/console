@@ -44,7 +44,7 @@ func (h *hosts) relay(host string) (*Relay, error) {
 		r = &Relay{
 			Prepare: func() (Command, string, error) { return sessionCommand(c) },
 			Args:    c.Args,
-			Origins: []string{nativeOrigin},
+			Origins: nativeOrigins,
 		}
 		if h.relays == nil {
 			h.relays = map[string]*Relay{}

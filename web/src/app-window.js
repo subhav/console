@@ -1,16 +1,17 @@
 /**
  * The app's window: tabs of consoles, under a strip of them and a bar about
- * the one in front. In a window of the app's own, the strip is its title
- * bar, which the page draws; in a browser's app window, which has one, the
- * strip shows once there are two.
+ * the one in front. In a window of the app's own, the one of those that's on
+ * top (see platform.js) is its title bar, which the page draws. A browser's
+ * app window has one already.
  */
-import {beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {beside, material, raise, savePlaces, savedPlaces} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {bindings, keyFor} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {PickerElement} from "./picker.js";
+import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
@@ -41,13 +42,12 @@ export class AppWindow {
             close: (tab) => this.close(tab),
             new: () => this.newTab(),
             move: (tab, to) => this.move(tab, to),
-            moveOut: (tab) => this.moveOut(tab),
+            moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
-            closeWindow: () => win.close(),
-        }, win.frame);
+        }, platform.tabsOnTop ? win.frame : undefined);
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.tabItems(this.menuTab) : []);
@@ -55,43 +55,46 @@ export class AppWindow {
         this.nav = new NavElement(this.menu, {
             places: () => this.showPlaces(),
             goToHost: (host, dir) => this.open({host, to: host, dir}),
+            newTab: () => this.newTab(),
             note: (text) => this.toast.show(text),
-        });
+        }, platform.tabsOnTop ? undefined : win.frame);
         this.picker = new PickerElement("Session or host", (typed) => this.front?.places.choices(typed) ?? []);
         win.onShow((id) => {
             const tab = this.showing(id);
             if (tab) this.show(tab);
         });
+        win.onTake((place) => this.open(place));
+        win.onCommand((command) => this.commands[/** @type {keyof typeof this.commands} */ (command)]?.());
     }
 
     /** Puts it up, with the tabs it had, if the page has reloaded. */
     start() {
         const {win} = this;
-        document.documentElement.classList.add("app-window");
+        const root = document.documentElement.classList;
+        root.add("app-window", platform.name);
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        const seen = () => document.documentElement.classList.toggle("unfocused", !document.hasFocus());
+        const seen = () => root.toggle("unfocused", !document.hasFocus());
         addEventListener("focus", seen);
         addEventListener("blur", seen);
-        document.body.append(this.strip, this.nav, this.pages, this.toast, this.picker, this.menu, this.tabMenu);
-        if (win.frame) document.body.append(...EDGES.map((edge) => this.edge(edge)));
+        const bars = platform.tabsOnTop ? [this.strip, this.nav] : [this.nav, this.strip];
+        document.body.append(...bars, this.pages, this.toast, this.picker, this.menu, this.tabMenu);
+        const {frame} = win;
+        if (frame) {
+            root.add("own");
+            if (material()) root.add(material());
+            frame.onState(() => {
+                root.toggle("maximized", Boolean(frame.state.maximized));
+                root.toggle("fullscreen", Boolean(frame.state.fullscreen));
+                this.strip.requestUpdate();
+                this.nav.requestUpdate();
+            });
+            const {resize} = frame;
+            if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
+        }
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
-    }
-
-    /**
-     * A strip along an edge of the window, to size it by.
-     * @param {string} edge
-     */
-    edge(edge) {
-        const el = document.createElement("div");
-        el.className = `window-edge ${edge}`;
-        el.addEventListener("mousedown", (e) => {
-            e.preventDefault();
-            if (e.button === 0) this.win.frame?.resize(edge);
-        });
-        return el;
     }
 
     /**
@@ -226,12 +229,13 @@ export class AppWindow {
     }
 
     /**
-     * A tab, to a window of its own, which attaches to its session.
+     * A tab, to another window, which attaches to its session.
      * @param {Tab} tab
+     * @param {(place: Place) => void} to one of its own
      */
-    moveOut(tab) {
+    moveOut(tab, to = this.win.open) {
         if (this.tabs.length === 1 || !tab.session.id) return;
-        this.win.open(tab.place);
+        to(tab.place);
         this.remove(tab);
     }
 
@@ -282,19 +286,31 @@ export class AppWindow {
         if (unused) this.remove(tab);
     }
 
+    /** What the window's menu does, or a Mac's menu bar (native_darwin.go). */
+    commands = {
+        newTab: () => this.newTab(),
+        newWindow: () => this.front && this.newWindow(this.front),
+        closeTab: () => this.front && this.close(this.front),
+        places: () => this.showPlaces(),
+        detach: () => this.front?.session.detach(),
+        find: () => this.front?.view.finder.show(),
+        variables: () => this.front?.toggleVariables(),
+    };
+
     /** The window's menu. */
     items() {
+        const {commands} = this;
         const tab = /** @type {Tab} */ (this.front);
         const {session} = tab;
         return [
-            {text: "New tab", key: keyFor("window", "newTab"), run: () => this.newTab()},
-            {text: "New window", key: keyFor("everywhere", "newWindow"), run: () => this.newWindow(tab)},
+            {text: "New tab", key: keyFor("window", "newTab"), run: commands.newTab},
+            {text: "New window", key: keyFor("everywhere", "newWindow"), run: commands.newWindow},
             null,
-            {text: "Go to session or host…", key: keyFor("everywhere", "places"), run: () => this.showPlaces()},
-            {text: "Detach from session", disabled: !session.connected, run: () => session.detach()},
+            {text: "Go to session or host…", key: keyFor("everywhere", "places"), run: commands.places},
+            {text: "Detach from session", disabled: !session.connected, run: commands.detach},
             null,
-            {text: "Find…", key: keyFor("everywhere", "find"), run: () => tab.view.finder.show()},
-            {text: tab.showsVariables ? "Hide variables" : "Show variables", disabled: session.ended, run: () => tab.toggleVariables()},
+            {text: "Find…", key: keyFor("everywhere", "find"), run: commands.find},
+            {text: tab.variables ? "Hide variables" : "Show variables", disabled: session.ended, run: commands.variables},
         ];
     }
 
@@ -340,4 +356,19 @@ export class AppWindow {
             address: () => this.nav.edit(),
         }));
     }
+}
+
+/**
+ * A strip along an edge of the window, to size it by.
+ * @param {string} edge
+ * @param {(edge: string) => void} resize
+ */
+function windowEdge(edge, resize) {
+    const el = document.createElement("div");
+    el.className = `window-edge ${edge}`;
+    el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        if (e.button === 0) resize(edge);
+    });
+    return el;
 }

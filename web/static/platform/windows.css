@@ -1,0 +1,123 @@
+/* Windows 11's look, on WinUI's own values: those of its TabView,
+   MenuFlyout and TextBox (generic.xaml of Microsoft.WindowsAppSDK.WinUI
+   2.7), by the names they have there. */
+.windows {
+  --chrome-font: 14px/20px "Segoe UI Variable Text", "Segoe UI", var(--ui);
+  --title-bar: #dadada;                      /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
+  --chrome: #f9f9f9;                         /* TabViewItemHeaderBackgroundSelected */
+  --panel: #f9f9f9;
+  --menu: #f9f9f9;                           /* AcrylicBackgroundFillColorDefault, without the blur */
+  --field: rgb(255 255 255 / 70%);           /* TextControlBackground */
+  --field-hover: rgb(249 249 249 / 50%); --field-focus: #fff;
+  --text: rgb(0 0 0 / 89.4%); --text-2: rgb(0 0 0 / 62%); --text-off: rgb(0 0 0 / 36%); /* TextFillColor… */
+  --hover-fill: rgb(0 0 0 / 3.5%); --press-fill: rgb(0 0 0 / 2.4%); /* SubtleFillColorSecondary, Tertiary */
+  --tab-hover: rgb(0 0 0 / 3.9%);            /* LayerOnMicaBaseAltFillColorSecondary */
+  --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
+  --stroke: rgb(0 0 0 / 5.9%);               /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
+  --stroke-strong: rgb(0 0 0 / 44.7%);       /* ControlStrongStrokeColorDefault */
+  --float-shadow: 0 8px 16px rgb(0 0 0 / 14%);
+  --bar-height: 44px; --bar-padding: 0 8px;
+  --tool-width: 36px; --tool-height: 32px;   /* TextControlThemeMinHeight */
+  --strip-height: 40px;
+  --item-padding: 4px 11px 5px;              /* MenuFlyoutItemThemePaddingNarrow */
+  --vcs: #0f7b0f;                            /* SystemFillColorSuccess */
+}
+@media (prefers-color-scheme: dark) {
+  .windows {
+    --title-bar: #0a0a0a; --chrome: #282828; --panel: #282828; --menu: #2c2c2c;
+    --field: rgb(255 255 255 / 5.9%); --field-hover: rgb(255 255 255 / 8.2%); --field-focus: rgb(30 30 30 / 70%);
+    --text: #fff; --text-2: rgb(255 255 255 / 77.3%); --text-off: rgb(255 255 255 / 36.5%);
+    --hover-fill: rgb(255 255 255 / 5.9%); --press-fill: rgb(255 255 255 / 3.9%); --tab-hover: rgb(255 255 255 / 5.9%);
+    --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
+    --float-shadow: 0 8px 16px rgb(0 0 0 / 26%);
+    --vcs: #6ccb5f;
+  }
+}
+/* Mica Alt, which Windows draws behind the page (native_windows.go). */
+.windows.mica { --title-bar: transparent; }
+.windows.mica body { background: none; }
+
+.windows {
+  & .glyph {
+    font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; -webkit-font-smoothing: antialiased;
+    &.small { font-size: 12px; }
+    &.caption { font-size: 10px; }
+  }
+  & rag-tabs {
+    align-items: flex-end; padding-left: 8px; background: var(--title-bar); font-size: 12px; line-height: 16px;
+    /* What's empty in the title bar moves the window; and with one tab, it. */
+    &.frame { app-region: drag; & :is(.tab, button) { app-region: no-drag; } &.alone .tab { app-region: drag; } }
+    /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
+    & .strip { margin: 0 -4px; padding: 0 4px; }
+    & .tab { flex: 0 1 240px; width: 240px; height: 32px; padding: 0 4px 0 9px; border-radius: 8px 8px 0 0; color: var(--text-2); }
+    & .state { margin-right: 10px; }
+    & .label { flex: 1; }
+    & .tab .close { width: 32px; margin-left: 4px; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; }
+    /* A line between two that aren't in front, or pointed at. */
+    & .tab::before { content: ""; position: absolute; right: 0; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
+    & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { visibility: hidden; }
+    & .tab:hover:not(.front) { background: var(--tab-hover); }
+    & .tab.front { background: var(--chrome); color: var(--text); }
+    /* Its feet, curving out to the bar under it. */
+    & .tab.front::after {
+      content: ""; position: absolute; left: -4px; right: -4px; bottom: 0; height: 4px; pointer-events: none;
+      background:
+        radial-gradient(circle at 0 0, transparent 3.5px, var(--chrome) 4px) left / 4px 4px no-repeat,
+        radial-gradient(circle at 100% 0, transparent 3.5px, var(--chrome) 4px) right / 4px 4px no-repeat;
+    }
+    /* A dot on its icon: a command has ended there, or asks for something. */
+    & .state:is(.asking, .done, .failed)::after {
+      content: ""; position: absolute; right: -4px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    }
+    & .state.failed::after { background: #c42b1c; }
+    & .state.asking::after { background: #9d5d00; }
+    & .new { width: 32px; height: 24px; margin: 0 4px 4px 7px; }
+    /* As tall as the title bar, as they are over tabs in Windows' own. */
+    & .window-buttons { align-self: stretch; }
+    & .window-buttons button {
+      width: 46px; border-radius: 0;
+      &:hover { background: var(--hover-fill); }
+      &:active { background: var(--press-fill); color: var(--text-2); }
+      &.close:hover { background: #c42b1c; color: #fff; }
+      &.close:active { background: rgb(196 43 28 / 90%); color: rgb(255 255 255 / 70%); }
+    }
+  }
+  @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
+  /* Filling the screen, the tabs reach its top, where they can't be missed. */
+  &.maximized { --strip-height: 32px; }
+  /* Another window is in use. */
+  &.unfocused rag-tabs { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
+
+  & rag-nav {
+    border-bottom: 1px solid var(--line);
+    & .address {
+      margin: 0 4px; border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong);
+      &:hover:not(.editing) { background: var(--field-hover); }
+      /* The focus is a line under it. */
+      &.editing { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+    }
+    & .host .glyph { font-size: 14px; }
+    & .states { font-size: 12px; }
+    & .offered { left: -1px; right: -1px; }
+  }
+  & rag-menu:popover-open { padding: 4px; & .item { margin: 2px 0; } & .line { margin: 3px -4px; } & .key { font-size: 12px; } }
+  & rag-variables > input { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
+  & rag-panel > header { height: 40px; }
+  & rag-panel > header .glyph { font-size: 14px; &.small { font-size: 11px; } }
+
+  /* A window with no frame is sized by strips along its edges. */
+  & .window-edge {
+    position: fixed; z-index: 100; app-region: no-drag;
+    &.n, &.s { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+    &.e, &.w { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+    &.ne, &.sw { cursor: nesw-resize; }
+    &.nw, &.se { cursor: nwse-resize; }
+    &.ne, &.nw, &.se, &.sw { width: 8px; height: 8px; }
+    &.n, &.ne, &.nw { top: 0; }
+    &.s, &.se, &.sw { bottom: 0; }
+    &.e, &.ne, &.se { right: 0; }
+    &.w, &.nw, &.sw { left: 0; }
+  }
+  &.maximized .window-edge { display: none; }
+}

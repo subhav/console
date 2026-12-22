@@ -1,0 +1,93 @@
+/* GNOME's look, on libadwaita's own values: those of its header bar, tab
+   bar, popovers, entries and sidebar (its stylesheet, src/stylesheet, for
+   1.8), by the names they have there. */
+.gnome {
+  --chrome-font: menu;                       /* the font the user chose for their desktop */
+  --window-bg: #fafafb;
+  --title-bar: var(--window-bg); --chrome: var(--window-bg); /* a flat header bar's */
+  --panel: #ebebed;                          /* sidebar-bg-color */
+  --menu: #fff;                              /* popover-bg-color */
+  --text: rgb(0 0 6 / 80%); --text-2: color-mix(in srgb, var(--text) 55%, transparent); --text-off: color-mix(in srgb, var(--text) 50%, transparent);
+  --field: color-mix(in srgb, var(--text) 10%, transparent); /* $button_color */
+  --hover-fill: color-mix(in srgb, var(--text) 7%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
+  --front: color-mix(in srgb, var(--text) 10%, transparent); --front-hover: color-mix(in srgb, var(--text) 13%, transparent); /* $selected_color */
+  --line: rgb(0 0 6 / 7%);                   /* shade-color */
+  --stroke: rgb(0 0 0 / 5%);
+  --radius: 9px; --float-radius: 15px;       /* $button_radius, $popover_radius */
+  --float-shadow: 0 1px 5px 1px rgb(0 0 0 / 9%), 0 2px 14px 3px rgb(0 0 0 / 5%);
+  --bar-height: 46px; --bar-padding: 0 7px;
+  --tool-width: 34px; --tool-height: 34px;
+  --strip-height: 40px;
+  --item-padding: 6px 12px;
+  --vcs: #1b8553;
+  /* What the console shows in the window goes with it. */
+  --bg: #fff; --fg: #323237;
+}
+@media (prefers-color-scheme: dark) {
+  .gnome {
+    --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
+    --line: rgb(0 0 6 / 25%); --stroke: rgb(0 0 0 / 5%);
+    --vcs: #78e9ab; --bg: #1d1d20; --fg: #e3e3e6;
+  }
+}
+
+.gnome {
+  & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+
+  & rag-nav {
+    gap: 6px;
+    & .address { max-width: 860px; margin: 0 auto; }
+    & .host { margin-left: 3px; }
+    & .address button { border-radius: 6px; }
+    & .states { font-size: smaller; }
+    & .offered { top: calc(100% + 6px); padding: 6px; }
+  }
+  & .window-buttons {
+    gap: 13px; margin: 0 4px;
+    & button {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--field);
+      &:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+      &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
+    }
+  }
+  & rag-tabs {
+    padding: 0 6px 6px; background: var(--chrome);
+    & .strip { flex: 1; gap: 6px; }
+    & .rest { display: none; }
+    & .tab {
+      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
+      &:hover { background: var(--hover-fill); }
+      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
+    }
+    & .state { margin-right: 6px; }
+    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; }
+    & .tab::before { content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s; }
+    & .tab:last-child::before, & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { opacity: 0; }
+    /* One that needs attention has a line under its name. */
+    & .tab:has(.state:is(.asking, .done, .failed))::after {
+      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    & .tab:has(.state.failed)::after { background: #e01b24; }
+    & .tab:has(.state.asking)::after { background: #e5a50a; }
+    & .ring { stroke: currentColor; opacity: 0.7; }
+  }
+  /* Another window is in use: the backdrop. */
+  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
+
+  & rag-menu:popover-open {
+    padding: 6px; min-width: 120px; overflow: visible;
+    & .line { margin: 6px 0; }
+    /* Its arrow, to the button it's of. */
+    &.under::before {
+      content: ""; position: absolute; top: -7px; right: var(--arrow); width: 13px; height: 13px; rotate: 45deg; translate: 50%; border-radius: 3px 0 0;
+      background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+    }
+  }
+  /* A toast is dark, in either appearance. */
+  & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
+  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
+
+  & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
+  & rag-variables > input { height: 34px; border: 0; }
+}

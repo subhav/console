@@ -18,7 +18,7 @@
  *     keys, in keys.js's notation, for Windows and Linux, and for the Mac
  *     too unless mac says otherwise.
  */
-import {MAC, show} from "./keys.js";
+import {MAC, menuKey} from "./keys.js";
 
 /** @type {Record<Context, string>} */
 export const CONTEXTS = {
@@ -166,14 +166,14 @@ export function bindings(context, actions, mac = MAC) {
 }
 
 /**
- * An action's key on this platform, the first if it has several, as people
- * write it: for a menu, or a tooltip.
+ * An action's key on this platform, the first if it has several, as its
+ * menus have it.
  * @param {Context} context
  * @param {string} action
  */
 export function keyFor(context, action) {
     const entry = KEYMAP[context].find((e) => e.action === action);
-    return entry ? show(keysFor(entry, MAC)[0]) : "";
+    return entry ? menuKey(keysFor(entry, MAC)[0]) : "";
 }
 
 /**
