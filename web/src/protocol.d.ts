@@ -48,7 +48,7 @@ export interface CellOf {
 
 /**
  * Run a command, with a new id. Answered by an "error" with that id if the
- * shell can't run it now: bash and fish run one at a time.
+ * shell can't run it now: shells run one at a time.
  */
 export interface Run {type: "run"; id: number; command: string}
 /** Write to command id's terminal, as if typed. */
@@ -302,6 +302,6 @@ export interface Completion {
   insert: string;
   /** Don't add a space after it, e.g. a directory. */
   nospace?: boolean;
-  /** What it is, if the shell says: fish describes options and commands. */
+  /** What it is, if the shell says: fish and zsh describe options and commands. */
   detail?: string;
 }

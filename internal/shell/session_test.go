@@ -726,6 +726,10 @@ func TestVars(t *testing.T) {
 			{`export VIRTUAL_ENV=/p/.venv; name="a b"`, "/p/.venv", "a b"},
 			{`unset VIRTUAL_ENV`, "", "a b"},
 		},
+		"zsh": {
+			{`export VIRTUAL_ENV=/p/.venv; name="a b"`, "/p/.venv", "a b"},
+			{`unset VIRTUAL_ENV`, "", "a b"},
+		},
 		"fish": {
 			{`set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, "/p/.venv", "a b"},
 			{`set -e VIRTUAL_ENV`, "", "a b"},

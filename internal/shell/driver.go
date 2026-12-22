@@ -8,7 +8,7 @@ import (
 )
 
 // driver drives the command server a shell runs for a session, in its own
-// language (server.bash, server.fish): how the shell starts, and how it's
+// language (server.bash, server.zsh, server.fish): how the shell starts, and how it's
 // asked for what the session needs of it (commands run, history,
 // completions, suggestions) and answers. A headless shell protocol would
 // make that one way, for any shell, and this its Go side. What every shell

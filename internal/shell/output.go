@@ -6,10 +6,17 @@ import (
 	"github.com/raggedy/console/internal/vt"
 )
 
+// hidden is the command whose output isn't shown: what a shell's line editor
+// draws as it completes (see server.zsh).
+const hidden = -1
+
 func (s *Session) readStream(r *os.File, stream, nonce string) {
 	defer s.readers.Done()
 	sp := newSplitter(nonce,
 		func(id int, data []byte) {
+			if id == hidden {
+				return
+			}
 			if r == s.ptmx && (s.captured(id, data) || s.paged(id, data)) {
 				return
 			}
@@ -50,6 +57,9 @@ func (s *Session) readStream(r *os.File, stream, nonce string) {
 			s.emit(Event{Kind: Keys, ID: id, KeyModes: k})
 		}
 		sp.query = func(seq *vt.Sequence) {
+			if sp.cur == hidden {
+				return
+			}
 			s.mu.Lock()
 			a := answer(seq, s.rows, s.colors)
 			s.mu.Unlock()

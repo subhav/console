@@ -1,4 +1,4 @@
-// Package shell runs an interactive bash or fish as a headless session:
+// Package shell runs an interactive bash, zsh or fish as a headless session:
 // commands go in over a control channel, and their stdout and stderr come back
 // separately and attributed to the command that produced them.
 package shell
@@ -199,8 +199,8 @@ type pending struct {
 }
 
 type Options struct {
-	// Shell is the path to bash or fish, or its name on $PATH; it's fish if
-	// its name starts with "fish". The default is bash.
+	// Shell is the path to bash, zsh or fish, or its name on $PATH: which it
+	// is goes by its name (see Kind). The default is bash.
 	Shell string
 	Dir   string   // starting directory
 	Env   []string // environment; defaults to os.Environ()
@@ -224,17 +224,23 @@ type Options struct {
 	Vars []string
 }
 
-// IsFish reports whether a shell (Options.Shell) is fish.
-func IsFish(shell string) bool {
-	return strings.HasPrefix(filepath.Base(shell), "fish")
+// Kind is which shell a path or name (Options.Shell) is, "bash", "zsh" or
+// "fish", or "" for one that isn't known. Its name may go on, as fish-3.7's.
+func Kind(shell string) string {
+	for _, kind := range []string{"bash", "zsh", "fish"} {
+		if strings.HasPrefix(filepath.Base(shell), kind) {
+			return kind
+		}
+	}
+	return ""
 }
 
 // channel is the shell's ends of how it serves a session, the same for each
 // shell: the terminal its commands run in, pipes for requests to it and
 // its responses, and one for its commands' stderr. A headless shell
 // protocol would be these and what goes over them, so any shell could
-// serve; each has its own requests and responses for now (see bash.go and
-// fish.go).
+// serve; each has its own requests and responses for now (see bash.go,
+// zsh.go and fish.go).
 type channel struct {
 	tty, requests, responses, stderr *os.File
 }
@@ -327,10 +333,13 @@ func Start(opts Options) (*Session, error) {
 	}
 	ch := channel{tty: tty, requests: reqR, responses: respW, stderr: errW}
 	s := &Session{}
-	fish := IsFish(opts.Shell)
-	if fish {
+	kind := Kind(opts.Shell)
+	switch kind {
+	case "fish":
 		s.driver = &fishDriver{s: s}
-	} else {
+	case "zsh":
+		s.driver = &zshDriver{s: s, words: map[int]word{}}
+	default:
 		s.driver = &bashDriver{s: s, words: map[int]word{}}
 	}
 	cmd, err := s.driver.launch(opts.Shell, ch, env, tmp)
@@ -368,7 +377,7 @@ func Start(opts Options) (*Session, error) {
 
 	*s = Session{
 		driver:  s.driver,
-		quiet:   fish,
+		quiet:   kind == "fish",
 		shell:   cmd,
 		ptmx:    ptmx,
 		ptyFd:   int(ptmx.Fd()),
