@@ -1,0 +1,181 @@
+// What the app serves its pages: the client, the relay, and what they ask of
+// the app.
+
+package app
+
+import (
+	"bufio"
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// A server serves the app's pages.
+type server struct {
+	sessions *hosts
+	client   fs.FS
+	// token is a secret of this launch's, which what a page asks for
+	// requires: any web page can send requests to localhost. (The Origin
+	// check that websocket.Accept does by default is besides.)
+	token string
+	open  windows // a browser's
+	shown shown   // the app's own
+	// openPage opens another browser's window, with what a page asks for.
+	openPage func(asked string)
+}
+
+func (s *server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", serveClient(s.client))
+	for path, handler := range map[string]http.HandlerFunc{
+		"/ws":           s.serveRelay,
+		"GET /sessions": s.sessions.serveSessions,
+		"GET /hosts":    s.sessions.serveHosts,
+		"POST /raise":   s.serveRaise,
+		"POST /new":     s.serveNew,
+		"POST /open":    s.serveOpen,
+		"POST /bye":     s.serveBye,
+	} {
+		mux.Handle(path, guard(s.token, handler))
+	}
+	return mux
+}
+
+func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
+	relay, err := s.sessions.relay(r.URL.Query().Get("host"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.open.add()
+	defer s.open.remove()
+	relay.ServeHTTP(w, r)
+}
+
+// serveRaise brings the window with a session to the front: only one of the
+// app's own, as no page can raise another's in a browser.
+func (s *server) serveRaise(w http.ResponseWriter, r *http.Request) {
+	json.NewEncoder(w).Encode(s.shown.raise(r.URL.Query().Get("session")))
+}
+
+func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
+	s.openPage(body(r))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// serveOpen opens a web page a program asked to open (through $BROWSER), for
+// a browser's window, which can't open one itself without a click.
+func (s *server) serveOpen(w http.ResponseWriter, r *http.Request) {
+	if !openWebPage(body(r)) {
+		http.Error(w, "only web pages open", http.StatusBadRequest)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// serveBye is told by a browser's window that it's going (closed, reloaded).
+func (s *server) serveBye(w http.ResponseWriter, _ *http.Request) {
+	s.open.goodbye()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func body(r *http.Request) string {
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+	return string(b)
+}
+
+// serveSessions serves the sessions running on a host, as console sessions
+// -json lists them.
+func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
+	r, err := h.relay(req.URL.Query().Get("host"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	list, err := r.Sessions()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(list)
+}
+
+// A place is somewhere to run sessions, for a page to offer.
+type place struct {
+	Host string `json:"host"` // as pages name it
+	Name string `json:"name"`
+}
+
+// serveHosts serves the places to run sessions that are known, for a page
+// whose own run on ?host=: this machine (or WSL, on Windows), unless that's
+// where they do, and the hosts ~/.ssh/config names.
+func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
+	places := []place{}
+	at := req.URL.Query().Get("host")
+	if local := h.config; at != thisHost && (at != "" || local.SSH != "") {
+		local.SSH = ""
+		places = append(places, place{Host: thisHost, Name: target(local)})
+	}
+	home, _ := os.UserHomeDir()
+	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
+		defer f.Close()
+		for _, name := range sshHosts(bufio.NewScanner(f)) {
+			places = append(places, place{Host: name, Name: name})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(places)
+}
+
+// guard admits requests that have the token (?token=) and name a loopback
+// host, which defeats DNS rebinding (where Origin and Host both name the
+// attacker). It lets the page of a window of the app's own, which is from
+// another origin, read the answers.
+func guard(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		switch strings.Trim(host, "[]") {
+		case "localhost", "127.0.0.1", "::1":
+		default:
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		got := r.URL.Query().Get("token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		if fromNative(r) {
+			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// nativeOrigin is where a window of the app's own (nativeWindow) has its
+// page from, in-process; which may connect, as well as the app's own.
+const nativeOrigin = "wails.localhost"
+
+// fromNative reports whether a request is from the page of a window of the
+// app's own.
+func fromNative(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+nativeOrigin }
+
+// serveClient serves the client's files, to be checked for changes each time:
+// with -web_dir, they change as they're edited.
+func serveClient(files fs.FS) http.Handler {
+	fileServer := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		fileServer.ServeHTTP(w, r)
+	})
+}

@@ -10,10 +10,8 @@
 package app
 
 import (
-	"encoding/json"
+	"crypto/rand"
 	"fmt"
-	"html"
-	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -22,10 +20,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"syscall"
-	"time"
 )
 
 // Config says where to run sessions, and how.
@@ -70,67 +66,20 @@ func Run(c Config) int {
 	if err != nil {
 		return failed(err)
 	}
-	token := NewToken()
-	var open windows
-	mux := http.NewServeMux()
-	mux.Handle("/", Client(c.Client))
-	mux.Handle("/ws", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		relay, err := sessions.relay(r.URL.Query().Get("host"))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		open.add()
-		defer open.remove()
-		relay.ServeHTTP(w, r)
-	})))
-	mux.Handle("GET /sessions", Guard(token, http.HandlerFunc(sessions.serveSessions)))
-	mux.Handle("GET /hosts", Guard(token, http.HandlerFunc(sessions.serveHosts)))
-	// The window with a session, to the front: only one of the app's own,
-	// as no page can raise another's in a browser.
-	var shown shown
-	mux.Handle("POST /raise", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(shown.raise(r.URL.Query().Get("session")))
-	})))
-	// A browser's window, as it goes (closed, reloaded): see windows.goodbye.
-	mux.Handle("POST /bye", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		open.goodbye()
-		w.WriteHeader(http.StatusNoContent)
-	})))
-	// A web page a program asked to open (through $BROWSER), for a
-	// browser's window, which can't open one itself without a click.
-	mux.Handle("POST /open", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
-		u, err := url.Parse(string(body))
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			http.Error(w, "only web pages open", http.StatusBadRequest)
-			return
-		}
-		openURL(u.String())
-		w.WriteHeader(http.StatusNoContent)
-	})))
-	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		log.Printf("%v: exiting", <-sig)
-		sessions.close()
-		os.Exit(0)
-	}()
-	launch := url.Values{"token": {token}}
+	go exitOnSignal(sessions)
+
+	// What the page is launched with: see launch in web/src/app.js.
+	srv := &server{sessions: sessions, client: c.Client, token: rand.Text()}
+	launch := url.Values{"token": {srv.token}}
 	if to := target(c); to != "" {
-		launch.Set("to", to) // what the page says it's connecting to
+		launch.Set("to", to)
 	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
-	// Another browser's window, as the page asks: see pageFor.
-	mux.Handle("POST /new", Guard(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
-		openWindow(link(pageFor(launch, string(asked))) + "&app")
-		w.WriteHeader(http.StatusNoContent)
-	})))
+	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
 	if c.Serve || !hasDisplay() {
 		log.Printf("Open %s", link(launch))
-		log.Print(http.Serve(ln, mux))
+		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
 	// The app's windows have the user's accent color; a tab, the console's.
@@ -139,15 +88,15 @@ func Run(c Config) int {
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
-	go http.Serve(ln, mux)
-	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &shown) {
+	go http.Serve(ln, srv.handler())
+	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &srv.shown) {
 		log.Print("the window has closed")
 		sessions.close()
 		return 0
 	}
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
-	idle := open.watch(windowFirst, windowAfter, windowLost)
+	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
 	page := link(launch) + "&app"
 	log.Printf("Open %s", page)
 	openWindow(page)
@@ -155,6 +104,35 @@ func Run(c Config) int {
 	log.Print("no window open: exiting")
 	sessions.close()
 	return 0
+}
+
+func exitOnSignal(sessions *hosts) {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	log.Printf("%v: exiting", <-sig)
+	sessions.close()
+	os.Exit(0)
+}
+
+// pageFor is what to launch another window's page with: launch, and what
+// the page that asks for it says (asked, a query): the host, and what to
+// call it (to), and the directory to start in, or the session to attach to.
+// The accent color, if launch has it, is as it is now.
+func pageFor(launch url.Values, asked string) url.Values {
+	page := url.Values{}
+	for name, value := range launch {
+		page[name] = value
+	}
+	q, _ := url.ParseQuery(asked)
+	for _, name := range []string{"host", "to", "dir", "session"} {
+		if q.Has(name) {
+			page.Set(name, q.Get(name))
+		}
+	}
+	if page.Has("accent") {
+		page.Set("accent", accentColor())
+	}
+	return page
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""
@@ -183,14 +161,6 @@ func hasDisplay() bool {
 	log.Print("no display to open a window on: serving, for a browser")
 	return false
 }
-
-// nativeOrigin is where a window of the app's own (nativeWindow) has its
-// page from, in-process; which may connect, as well as the app's own.
-const nativeOrigin = "wails.localhost"
-
-// fromNative reports whether a request is from the page of a window of the
-// app's own.
-func fromNative(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+nativeOrigin }
 
 // sessionCommand is the command that runs the console where sessions run,
 // and what to do if it turns out to be too old.
@@ -246,65 +216,4 @@ func failed(err error) int {
 		showError(err.Error())
 	}
 	return 1
-}
-
-// logTo sets where the app's log, and its sessions', go: stderr, or
-// for console.exe with no terminal, which has no stderr, a file in its cache
-// directory, app.log, with the time of each line. Begun anew once big.
-func logTo() {
-	if runtime.GOOS != "windows" || terminal(os.Stderr) {
-		return
-	}
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		log.SetOutput(io.Discard)
-		return
-	}
-	path := filepath.Join(dir, "raggedy-console", "app.log")
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
-		flags |= os.O_TRUNC
-	}
-	f, err := os.OpenFile(path, flags, 0o644)
-	if err != nil {
-		log.SetOutput(io.Discard)
-		return
-	}
-	log.SetOutput(f)
-	log.SetFlags(log.Ltime | log.Lmicroseconds)
-}
-
-func terminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
-// showError opens a window that says what went wrong, and waits for it to
-// load, for up to a minute.
-func showError(msg string) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return
-	}
-	defer ln.Close()
-	served := make(chan struct{}, 1)
-	page := []byte(`<!DOCTYPE html><meta charset="utf-8"><title>Console</title>` +
-		`<style>body{font:14px/1.5 system-ui,sans-serif;margin:2em;color:#ddd;background:#1e1e1e}pre{white-space:pre-wrap}</style>` +
-		`<h3>The console couldn't open</h3><pre>` + html.EscapeString(msg) + `</pre>`)
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(page)
-		select {
-		case served <- struct{}{}:
-		default:
-		}
-	}))
-	if !openWindow("http://" + ln.Addr().String() + "/") {
-		return
-	}
-	select {
-	case <-served:
-		time.Sleep(time.Second) // for the rest of the page
-	case <-time.After(time.Minute):
-	}
 }

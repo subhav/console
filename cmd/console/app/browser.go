@@ -1,10 +1,15 @@
 package app
 
 import (
+	"html"
 	"log"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+	"time"
 )
 
 var macBrowsers = []string{
@@ -39,12 +44,18 @@ func appCommand(url, goos string, exists func(string) bool, lookPath func(string
 			}
 		}
 	}
-	switch {
-	case found != "":
+	if found != "" {
 		return exec.Command(found, "--app="+url)
-	case goos == "windows":
+	}
+	return browserCommand(url, goos)
+}
+
+// browserCommand is the command that opens url in the default browser.
+func browserCommand(url, goos string) *exec.Cmd {
+	switch goos {
+	case "windows":
 		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case goos == "darwin":
+	case "darwin":
 		return exec.Command("open", url)
 	}
 	return exec.Command("xdg-open", url)
@@ -77,33 +88,64 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// openURL opens a web page in the default browser.
-func openURL(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		log.Printf("couldn't open %s: %v", url, err)
-		return
-	}
-	go cmd.Wait()
-}
-
 // openWindow opens url as an app: see appCommand.
 func openWindow(url string) bool {
-	cmd := appCommand(url, runtime.GOOS, fileExists, exec.LookPath)
-	detach(cmd) // so ^C to the app doesn't reach the browser
-	if err := cmd.Start(); err != nil {
+	if err := start(appCommand(url, runtime.GOOS, fileExists, exec.LookPath)); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)
 		return false
 	}
-	go cmd.Wait() // the browser may hand off and exit at once, or not
 	return true
+}
+
+// openWebPage opens a web page in the default browser, and only that: not
+// ok if link is anything else.
+func openWebPage(link string) (ok bool) {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if err := start(browserCommand(u.String(), runtime.GOOS)); err != nil {
+		log.Printf("couldn't open %s: %v", u, err)
+	}
+	return true
+}
+
+// start starts cmd, away from the app: so ^C to the app doesn't reach it. A
+// browser may hand off to one running and exit at once, or not.
+func start(cmd *exec.Cmd) error {
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+// showError opens a window that says what went wrong, and waits for it to
+// load, for up to a minute.
+func showError(msg string) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return
+	}
+	defer ln.Close()
+	served := make(chan struct{}, 1)
+	page := []byte(`<!DOCTYPE html><meta charset="utf-8"><title>Console</title>` +
+		`<style>body{font:14px/1.5 system-ui,sans-serif;margin:2em;color:#ddd;background:#1e1e1e}pre{white-space:pre-wrap}</style>` +
+		`<h3>The console couldn't open</h3><pre>` + html.EscapeString(msg) + `</pre>`)
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(page)
+		select {
+		case served <- struct{}{}:
+		default:
+		}
+	}))
+	if !openWindow("http://" + ln.Addr().String() + "/") {
+		return
+	}
+	select {
+	case <-served:
+		time.Sleep(time.Second) // for the rest of the page
+	case <-time.After(time.Minute):
+	}
 }

@@ -57,30 +57,12 @@ func runSession(id string, c Config) {
 	}
 	d := newSessionServer(s, ln)
 	d.log = logPath(dir, id)
-	handleSignals(func() { d.end(0) })
+	handleSignals(d.end)
 	fmt.Fprintln(ready, "ready")
 	ready.Close()
 	go d.accept()
 	<-s.Done()
-	d.end(0)
-}
-
-// A sessionServer serves a session's socket.
-type sessionServer struct {
-	s     *session.Session
-	ln    net.Listener
-	pid   int
-	first time.Duration
-	bye   time.Duration
-	lost  time.Duration
-	exit  func(code int) // os.Exit, but in tests
-	log   string         // the session's log, removed at its end
-
-	mu       sync.Mutex
-	attached *client // nil while none is
-	closing  bool    // the last said goodbye
-	since    time.Time
-	timer    *time.Timer
+	d.end()
 }
 
 // existing is dir, or if it's gone, as a new window's may be (the one it
@@ -99,6 +81,23 @@ func existing(dir string) string {
 	return dir
 }
 
+// A sessionServer serves a session's socket.
+type sessionServer struct {
+	s     *session.Session
+	ln    net.Listener
+	first time.Duration
+	bye   time.Duration
+	lost  time.Duration
+	exit  func() // but in tests, os.Exit(0)
+	log   string // the session's log, removed at its end
+
+	mu       sync.Mutex
+	attached *client // nil while none is
+	closing  bool    // the last said goodbye
+	since    time.Time
+	timer    *time.Timer
+}
+
 // A client is a connection attached to the session.
 type client struct {
 	conn net.Conn
@@ -113,7 +112,7 @@ func (c *client) close() {
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, pid: os.Getpid(), first: firstWait, bye: byeWait, lost: lostWait, exit: os.Exit, since: time.Now()}
+	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, lost: lostWait, exit: func() { os.Exit(0) }, since: time.Now()}
 	d.wait(d.first)
 	return d
 }
@@ -153,11 +152,10 @@ type Info struct {
 	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
 
-// serve serves a connection, whose first request says what it's for:
-// "attach", to be the client; "info", to be told what the session is
-// doing; or "kill", to end it.
+// serve serves a connection, whose first message says what it's for (see
+// message).
 func (d *sessionServer) serve(conn net.Conn) {
-	l := newLines(conn, conn)
+	l := newLines(conn)
 	first, err := l.Read()
 	if err != nil {
 		conn.Close()
@@ -168,7 +166,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(&client{conn: conn, l: l})
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: d.pid, Attached: d.attached != nil, Closing: d.attached == nil && d.closing}
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.attached != nil, Closing: d.attached == nil && d.closing}
 		if d.attached == nil {
 			i.Since = d.since.UnixMilli()
 		}
@@ -247,7 +245,7 @@ func (d *sessionServer) attach(c *client) {
 
 // end ends the session, closing its shell, its client and its socket, and
 // exits.
-func (d *sessionServer) end(code int) {
+func (d *sessionServer) end() {
 	d.s.Close()
 	d.mu.Lock()
 	if c := d.attached; c != nil {
@@ -258,7 +256,7 @@ func (d *sessionServer) end(code int) {
 	if d.log != "" {
 		os.Remove(d.log)
 	}
-	d.exit(code)
+	d.exit()
 }
 
 // handleSignals makes SIGINT, SIGTERM and SIGHUP call end, so the shell

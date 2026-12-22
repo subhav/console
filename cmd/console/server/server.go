@@ -189,11 +189,11 @@ type lines struct {
 	once sync.Once
 }
 
-func newLines(r io.Reader, w io.Writer) *lines {
-	l := &lines{in: make(chan []byte), out: w, done: make(chan struct{})}
+func newLines(conn io.ReadWriter) *lines {
+	l := &lines{in: make(chan []byte), out: conn, done: make(chan struct{})}
 	go func() {
 		defer close(l.in)
-		br := bufio.NewReader(r)
+		br := bufio.NewReader(conn)
 		for {
 			line, err := br.ReadBytes('\n')
 			if len(line) > 0 {

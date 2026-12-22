@@ -28,8 +28,8 @@ func TestAttaching(t *testing.T) {
 	}
 	d := newSessionServer(s, ln)
 	d.bye, d.lost = 200*time.Millisecond, time.Hour
-	exited := make(chan int, 1)
-	d.exit = func(code int) { exited <- code }
+	exited := make(chan bool, 1)
+	d.exit = func() { exited <- true }
 	go d.accept()
 
 	type conn struct {
@@ -90,8 +90,6 @@ func TestAttaching(t *testing.T) {
 	if !gone(5 * time.Second) {
 		t.Fatal("still running after its client said goodbye")
 	}
-	go d.end(0)
-	if code := <-exited; code != 0 {
-		t.Errorf("exited %d", code)
-	}
+	go d.end()
+	<-exited
 }

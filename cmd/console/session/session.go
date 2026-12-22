@@ -1,8 +1,7 @@
 // Package session is a session: a shell, run for the console's web client,
 // and what each of the client's requests does to it. The client and the
 // session speak the session protocol (protocol.go, mirrored in
-// web/src/protocol.d.ts) over a Conn, which the server (see package server)
-// provides.
+// web/src/protocol.d.ts); the server (see package server) carries it.
 package session
 
 import (
@@ -282,11 +281,10 @@ func (s *Session) Handle(req Request) {
 }
 
 // reply sends the client an update now.
-func (s *Session) reply(u Update) error {
+func (s *Session) reply(u Update) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.emit(u)
-	return nil
 }
 
 // remoteHost is this machine's name, if the user is at another, here over

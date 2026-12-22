@@ -5,10 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -69,23 +65,6 @@ func (h *hosts) close() {
 	wg.Wait()
 }
 
-// serveSessions serves the sessions running on a host, as console sessions
-// -json lists them.
-func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
-	r, err := h.relay(req.URL.Query().Get("host"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	list, err := r.Sessions()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(list)
-}
-
 // Sessions lists the sessions running where the relay's do, as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
 	command, _, err := r.command()
@@ -106,33 +85,6 @@ func (r *Relay) Sessions() ([]byte, error) {
 		}
 	}
 	return nil, errors.New("the sessions there can't be listed")
-}
-
-// A place is somewhere to run sessions, for a page to offer.
-type place struct {
-	Host string `json:"host"` // as pages name it
-	Name string `json:"name"`
-}
-
-// serveHosts serves the places to run sessions that are known, for a page
-// whose own run on ?host=: this machine (or WSL, on Windows), unless that's
-// where they do, and the hosts ~/.ssh/config names.
-func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
-	places := []place{}
-	at := req.URL.Query().Get("host")
-	if local := h.config; at != thisHost && (at != "" || local.SSH != "") {
-		local.SSH = ""
-		places = append(places, place{Host: thisHost, Name: target(local)})
-	}
-	home, _ := os.UserHomeDir()
-	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
-		defer f.Close()
-		for _, name := range sshHosts(bufio.NewScanner(f)) {
-			places = append(places, place{Host: name, Name: name})
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(places)
 }
 
 // sshHosts are the hosts an ssh config names, not its patterns.
@@ -156,25 +108,4 @@ func sshHosts(config *bufio.Scanner) []string {
 		}
 	}
 	return names
-}
-
-// pageFor is what to launch another window's page with: launch, and what
-// the page that asks for it says (asked, a query): the host, and what to
-// call it (to), and the directory to start in, or the session to attach to.
-// The accent color, if launch has it, is as it is now.
-func pageFor(launch url.Values, asked string) url.Values {
-	page := url.Values{}
-	for name, value := range launch {
-		page[name] = value
-	}
-	q, _ := url.ParseQuery(asked)
-	for _, name := range []string{"host", "to", "dir", "session"} {
-		if q.Has(name) {
-			page.Set(name, q.Get(name))
-		}
-	}
-	if page.Has("accent") {
-		page.Set("accent", accentColor())
-	}
-	return page
 }
