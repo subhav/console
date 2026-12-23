@@ -162,8 +162,9 @@ With no client left, a session stays until it's ended, if the last detached
 dropped). It ends after a minute if the last went on purpose (the page closed or
 reloaded, as its WebSocket says, or the app closed: the app says `bye`; or a tab
 closed: the page does), and is listed as closing till then. A window of the
-app's own is never lost, only gone: its page is on the app's
-machine, and may go without a word. ^C in the app's terminal, or closing it, is
+app's own may go without a word, so the app takes its connection's end for that
+if the window no longer shows the session. If it does, the connection was lost,
+though it's on one machine: Chromium closes them all as the computer sleeps. ^C in the app's terminal, or closing it, is
 going on purpose too: ssh, which has the same terminal, is started ignoring them
 (`uninterrupted`), so that the goodbye gets there. It ends at once with its shell.
 A private one, as VS Code's ([vscode.md](vscode.md#sessions)), never stays: it ends

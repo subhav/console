@@ -26,7 +26,6 @@ type server struct {
 	// check that websocket.Accept does by default is besides.)
 	token string
 	open  windows // a browser's
-	shown shown   // the app's own
 	// openPage opens another browser's window, with what a page asks for.
 	openPage func(asked string)
 }
@@ -64,13 +63,13 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 // serveRaise brings the window with a session to the front: only one of the
 // app's own, as no page can raise another's in a browser.
 func (s *server) serveRaise(w http.ResponseWriter, r *http.Request) {
-	json.NewEncoder(w).Encode(s.shown.raise(r.URL.Query().Get("session")))
+	json.NewEncoder(w).Encode(s.sessions.shown.raise(r.URL.Query().Get("session")))
 }
 
 // serveShown serves the sessions the app's own windows show: raise can bring
 // those to the front.
 func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
-	json.NewEncoder(w).Encode(s.shown.ids())
+	json.NewEncoder(w).Encode(s.sessions.shown.ids())
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {

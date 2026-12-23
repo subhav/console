@@ -7,12 +7,16 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
 
@@ -67,8 +71,11 @@ func runFakeHost() {
 			if ask.Session == "old" {
 				version = 99
 			}
-			fmt.Fprintf(s, `{"type":"hello","version":%d,"asked":%s}`+"\n", version, strings.TrimSpace(line))
-			io.Copy(s, in)
+			fmt.Fprintf(s, `{"type":"hello","version":%d,"session":%q,"asked":%s}`+"\n", version, ask.Session, strings.TrimSpace(line))
+			said, _ := io.ReadAll(io.TeeReader(in, s))
+			if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
+				os.WriteFile(name+"-"+ask.Session, said, 0o600)
+			}
 		}()
 	}
 }
@@ -130,6 +137,42 @@ func TestOpen(t *testing.T) {
 	r.Close()
 	if !r.host.mux.IsClosed() {
 		t.Error("the connection is open after Close")
+	}
+}
+
+// A window of the app's own that's gone has its session told so, though it says
+// nothing; but not one whose connection is lost, as when the computer sleeps.
+func TestLost(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	r := &Relay{
+		Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil },
+		Origins: nativeOrigins,
+		Shown:   func(session string) bool { return session == "shown" },
+	}
+	defer r.Close()
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	for id, want := range map[string]string{"shown": "", "closed": `{"type":"bye"}` + "\n"} {
+		conn, _, err := websocket.Dial(t.Context(), srv.URL+"?session="+id, &websocket.DialOptions{
+			HTTPHeader: http.Header{"Origin": {nativeOrigins[0]}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := conn.Read(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		conn.CloseNow()
+		var said []byte
+		for range 100 {
+			if said, err = os.ReadFile(started + "-" + id); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err != nil || string(said) != want {
+			t.Errorf("%s: the session was told %q (%v), want %q", id, said, err, want)
+		}
 	}
 }
 

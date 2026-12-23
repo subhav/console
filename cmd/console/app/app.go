@@ -118,7 +118,7 @@ func Run(c Config) int {
 	}
 	go http.Serve(ln, srv.handler())
 	if native != nil {
-		native.run(ln.Addr().String(), launch, &srv.shown)
+		native.run(ln.Addr().String(), launch, &sessions.shown)
 		log.Print("the window has closed")
 		sessions.close()
 		return 0

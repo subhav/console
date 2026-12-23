@@ -95,6 +95,14 @@ func (s *shown) set(w raiser, sessions []string) {
 	}
 }
 
+// has reports whether one shows a session.
+func (s *shown) has(session string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.windows[session]
+	return ok
+}
+
 // ids are the sessions they show.
 func (s *shown) ids() []string {
 	s.mu.Lock()

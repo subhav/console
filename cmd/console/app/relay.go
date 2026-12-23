@@ -40,6 +40,8 @@ type Relay struct {
 	// connect. The origin check only keeps other web pages out; the token
 	// is what admits a page.
 	Origins []string
+	// Shown reports whether a window of the app's own shows a session.
+	Shown func(session string) bool
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
@@ -127,12 +129,13 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.Shown(s.id()) {
 				// The page went (closed, reloaded): the session needn't
 				// wait long for it. A window of the app's own may go
-				// without saying so; and its connection, on this
-				// machine, isn't lost any other way. (A browser's may
-				// be: from another machine, or by a tab put to sleep.)
+				// without saying so, but then it no longer shows the
+				// session. If it does, the connection is lost, as when
+				// the computer sleeps: Chromium closes them all, even
+				// those on this machine. The page will be back for it.
 				s.bye()
 			}
 			break
@@ -170,6 +173,13 @@ type session struct {
 	out    *bufio.Reader // the stream's
 	first  []byte        // its first message, read by open
 	ended  chan struct{} // closed once the host is done with it
+}
+
+// id is the session's, which its hello says.
+func (s *session) id() string {
+	var hello struct{ Session string }
+	json.Unmarshal(s.first, &hello)
+	return hello.Session
 }
 
 // bye tells the session the page went on purpose, and ends the relay.

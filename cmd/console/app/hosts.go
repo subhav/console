@@ -15,6 +15,7 @@ const thisHost = "."
 // hosts has a relay for each host pages ask for.
 type hosts struct {
 	config Config
+	shown  shown // by the app's own windows
 
 	mu     sync.Mutex
 	relays map[string]*Relay
@@ -44,6 +45,7 @@ func (h *hosts) relay(host string) (*Relay, error) {
 			Console: func() (*remote, error) { return remoteConsole(c) },
 			Args:    c.Args,
 			Origins: nativeOrigins,
+			Shown:   h.shown.has,
 		}
 		if h.relays == nil {
 			h.relays = map[string]*Relay{}
