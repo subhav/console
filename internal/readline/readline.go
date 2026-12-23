@@ -55,7 +55,11 @@ set completion-query-items -1
 set page-completions off
 set colored-stats off
 set colored-completion-prefix off
+# Only from 8.2, as others say they don't know it. (8.0 and 8.1 answer a
+# version test with its opposite, and those before have none.)
+$if version >= 8.0
 set enable-active-region off
+$endif
 # Nor a bell, which is written to stderr.
 set bell-style none
 `)
