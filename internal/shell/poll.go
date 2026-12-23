@@ -19,7 +19,7 @@ import (
 // Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
 // timer waking the CPU ten times a second for nothing costs battery. As a
-// program takes the full screen, readTerminal looks too, without waiting; and
+// program takes the full screen, readOutput looks too, without waiting; and
 // it's looked at soon after output or input, as a program that prompts then
 // reads, and one that's given a line goes on.
 func (s *Session) poll() {

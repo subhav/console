@@ -89,9 +89,8 @@ func Start(opts Options) (*Session, error) {
 		return nil, err
 	}
 
-	s.readers.Add(3)
-	go s.readTerminal(nonce)
-	go s.readStderr(nonce)
+	s.readers.Add(2)
+	go s.readOutput(nonce)
 	go s.readControl()
 	go s.answerQueries()
 	go s.poll()

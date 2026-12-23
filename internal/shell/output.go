@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"bytes"
 	"os"
 	"time"
 )
@@ -12,19 +13,84 @@ const hidden = -1
 // maxEarly bounds what's kept of a shell's terminal output before it's ready.
 const maxEarly = 4096
 
-// readStderr sends what commands write to stderr, until its end.
-func (s *Session) readStderr(nonce string) {
+// readOutput sends what commands write, to the terminal and to stderr, until
+// all that hold them have closed them.
+func (s *Session) readOutput(nonce string) {
 	defer s.readers.Done()
-	readInto(s.errR, newSplitter(nonce,
-		func(id int, data []byte) { s.output(id, "stderr", data) },
-		func(id int) { s.signal(id, nil) },
-	))
+	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{
+		s.terminalSplitter(nonce),
+		newSplitter(nonce,
+			func(id int, data []byte) { s.output(id, "stderr", data) },
+			func(id int) { s.signal(id, nil) },
+		),
+	})
 }
 
-// readTerminal sends what commands write to the terminal, and what that
-// says of them, until all that hold it have closed it.
-func (s *Session) readTerminal(nonce string) {
-	defer s.readers.Done()
+// chunks reads f to its end, which closes the channel.
+func chunks(f *os.File) <-chan []byte {
+	c := make(chan []byte)
+	go func() {
+		defer close(c)
+		buf := make([]byte, 32*1024)
+		for {
+			n, err := f.Read(buf)
+			if n > 0 {
+				c <- bytes.Clone(buf[:n])
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return c
+}
+
+// promptWait is how long an unfinished line waits for the other stream.
+const promptWait = 2 * time.Millisecond
+
+// inOrder writes what comes in from two streams a program writes to, as it
+// comes. If it writes to both at once, which was first can't be known: but an
+// unfinished line may be a prompt, which is the last thing written before the
+// program reads. So one waits a moment, for the other stream to go before
+// it. More of its own stream means that it's no prompt.
+func inOrder(in [2]<-chan []byte, out [2]*splitter) {
+	var held [2][]byte
+	var release <-chan time.Time
+	for in[0] != nil || in[1] != nil {
+		var i int
+		var data []byte
+		var ok bool
+		select {
+		case data, ok = <-in[0]:
+		case data, ok = <-in[1]:
+			i = 1
+		case <-release:
+			release = nil
+			for i, data := range held {
+				out[i].Write(data)
+				held[i] = nil
+			}
+			continue
+		}
+		out[i].Write(held[i])
+		held[i] = nil
+		switch {
+		case !ok:
+			in[i] = nil
+		case data[len(data)-1] == '\n' || data[len(data)-1] == '\a': // a marker's end
+			out[i].Write(data)
+		default:
+			held[i] = data
+			if release == nil {
+				release = time.After(promptWait)
+			}
+		}
+	}
+}
+
+// terminalSplitter sends what commands write to the terminal, and what that
+// says of them.
+func (s *Session) terminalSplitter(nonce string) *splitter {
 	sp := newSplitter(nonce, s.terminalOutput, func(id int) {
 		s.endPaging() // by a pager that was killed, and never said so
 		s.signal(id, nil)
@@ -63,18 +129,7 @@ func (s *Session) readTerminal(nonce string) {
 			}
 		}
 	}
-	readInto(s.ptmx, sp)
-}
-
-func readInto(r *os.File, sp *splitter) {
-	buf := make([]byte, 32*1024)
-	for {
-		n, err := r.Read(buf)
-		sp.Write(buf[:n])
-		if err != nil {
-			return
-		}
-	}
+	return sp
 }
 
 // output sends what a command wrote, or with id 0, the shell itself.

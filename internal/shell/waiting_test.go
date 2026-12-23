@@ -100,3 +100,31 @@ func TestCompletionShowsNothing(t *testing.T) {
 		})
 	}
 }
+
+// A prompt comes after what the program wrote before it, whichever is on stderr.
+func TestPromptAfterOutput(t *testing.T) {
+	for _, command := range []string{
+		`for i in $(seq 40); do echo "line $i"; read -t .02 -p "prompt $i: " x; done`,
+		`for i in $(seq 40); do echo "line $i" >&2; printf "prompt $i: "; read -t .02 x; done`,
+	} {
+		promptsAfterOutput(t, command)
+	}
+}
+
+func promptsAfterOutput(t *testing.T, command string) {
+	h := start(t)
+	if err := h.s.Run(1, command); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	last := ""
+	for _, e := range h.log {
+		if e.Kind != Output || e.ID != 1 {
+			continue
+		}
+		if n, ok := strings.CutPrefix(e.Data, "prompt "); ok && last != "line "+strings.TrimSuffix(n, ": ") {
+			t.Errorf("%q came after %q", e.Data, last)
+		}
+		last = strings.TrimRight(e.Data, "\r\n")
+	}
+}
