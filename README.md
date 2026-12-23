@@ -3,7 +3,7 @@
 Threads and mockups kept for later. Nothing here is decided, and the
 mockups are only pictures. This branch has none of the console's code and
 isn't meant to be merged; when an idea is built, its design goes in
-`docs/2-design` on `main`.
+`notes` with the code.
 
 | Idea | Where it stands |
 | --- | --- |
