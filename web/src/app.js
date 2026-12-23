@@ -14,6 +14,9 @@
  *
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, lost?: boolean, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
+ *
+ * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
+ *     commit the app was built from, and when that was, if it was built from one
  */
 
 /**
@@ -198,6 +201,14 @@ export function listSessions(host) {
  */
 export function listHosts(host) {
     return get("/hosts", host);
+}
+
+/**
+ * Which build the app is.
+ * @returns {Promise<Build>}
+ */
+export function buildInfo() {
+    return get("/build");
 }
 
 /** @param {string} path @param {string} [host] */

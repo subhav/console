@@ -39,6 +39,7 @@ func (s *server) handler() http.Handler {
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /hosts":    s.sessions.serveHosts,
 		"GET /shown":    s.serveShown,
+		"GET /build":    serveBuild,
 		"POST /raise":   s.serveRaise,
 		"POST /new":     s.serveNew,
 		"POST /open":    s.serveOpen,

@@ -36,6 +36,7 @@ export const ACTIONS = {
     closeTab: {title: "Close tab"},
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
+    about: {title: "About Raggedy Console"},
 };
 
 /** @typedef {keyof typeof ACTIONS} ActionName */
@@ -45,7 +46,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["palette", "detach"], ["find", "variables"]],
+    window: [["newTab", "newWindow"], ["palette", "detach"], ["find", "variables"], ["about"]],
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
 

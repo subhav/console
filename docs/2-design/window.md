@@ -55,6 +55,14 @@ A host is known by what the app calls it, `to` in a page's place
 (`sameHost`, in `app.js`): the name the user goes to it by. By two names, it's
 two hosts.
 
+About it
+--------
+
+About Raggedy Console, last in the menu and the palette, is the one place in the window
+with the logo. It says which build it is: the commit, as Go records it
+(`build.go`), so there's nothing to set when building. A build of something
+other than a clean commit says it's modified.
+
 The address
 -----------
 

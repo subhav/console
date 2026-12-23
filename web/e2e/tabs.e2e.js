@@ -360,6 +360,18 @@ test("the bar", {skip}, async (t) => {
         assert.equal(await menu.count(), 0, "its button closes it");
     });
 
+    await t.test("about it, from the menu, says which build it is", async () => {
+        const about = page.getByRole("dialog", {name: "About Raggedy Console"});
+        await page.getByRole("button", {name: "Menu"}).click();
+        await page.getByRole("menuitem", {name: "About Raggedy Console"}).click();
+        await about.getByText(/^(Build [0-9a-f]{7}|Development build)/).waitFor();
+        await about.getByRole("link", {name: "Source code"}).click();
+        assert.deepEqual(await w.asked("open:"), ["open:https://github.com/subhav/console"], "in the user's browser");
+        await page.keyboard.press("Escape");
+        await about.waitFor({state: "detached"});
+        assert.ok(await w.focused());
+    });
+
     await t.test("a tab's own menu detaches from it, in front or not", async () => {
         await page.keyboard.press("Control+t");
         await w.idle();
