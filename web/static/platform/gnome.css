@@ -50,6 +50,7 @@
   & .symbol-chevron { mask-image: url(gnome/chevron.svg); } /* pan-down */
   & .symbol-console { mask-image: url(gnome/console.svg); } /* utilities-terminal */
   & .symbol-host { mask-image: url(gnome/host.svg); } /* computer */
+  & .symbol-disconnected { mask-image: url(gnome/disconnected.svg); } /* computer-fail */
   & .symbol-minimize { mask-image: url(gnome/minimize.svg); } /* window-minimize */
   & .symbol-maximize { mask-image: url(gnome/maximize.svg); } /* window-maximize */
   & .symbol-restore { mask-image: url(gnome/restore.svg); } /* window-restore */

@@ -56,6 +56,7 @@
   & .symbol-more::before { content: "\E712"; } /* More */
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */
   & .symbol-host::before { content: "\E7F4"; } /* TVMonitor */
+  & .symbol-disconnected::before { content: "\EA14"; } /* DisconnectDisplay */
   & .symbol-dock-left::before { content: "\E90C"; } /* DockLeft */
   & .symbol-dock-right::before { content: "\E90D"; } /* DockRight */
   & .symbol-dock-bottom::before { content: "\E90E"; } /* DockBottom */

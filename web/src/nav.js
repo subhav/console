@@ -353,8 +353,8 @@ export class NavElement extends LitElement {
                     this.on.newMenu(e);
                 }}>${symbol("new-tab")}</button>
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy ? s.connectingWhy : tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`} aria-busy=${String(busy)}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol("host")}${host}</button>
+                <button type="button" class="host" title=${busy ? s.connectingWhy : s.lost ? s.lostWhy : tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`} aria-busy=${String(busy)}
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(s.lost ? "disconnected" : "host")}${host}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"

@@ -11,7 +11,7 @@ import {html, svg} from "lit";
 /**
  * An icon of the window's own, for its buttons: which one is the style
  * sheets' to say, as each platform has its own (static/window.css).
- * @param {"back" | "forward" | "home" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "vcs"
+ * @param {"back" | "forward" | "home" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "disconnected" | "vcs"
  *     | "minimize" | "maximize" | "restore" | "close-window" | "dock-left" | "dock-right" | "dock-bottom"} name
  */
 export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;
@@ -36,5 +36,7 @@ const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html
     fill="none" stroke="currentColor" stroke-width="1.3">${shape}</svg>`;
 /** The status bar's, in a browser's tab. Version control's: a branch, forking. */
 export const vcsIcon = smallIcon(svg`<circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 6.6c0 3-7 2.5-7 4.3"/>`);
-/** A place to be: a machine, connected. */
+/** A machine. */
 export const hostIcon = smallIcon(svg`<rect x="1.7" y="2.7" width="12.6" height="8.1" rx="1"/><path d="M5 13.8h6M8 10.8v3"/>`);
+/** One whose session was lost. */
+export const disconnectedIcon = smallIcon(svg`<path d="M4.8 2.7h8.5a1 1 0 0 1 1 1v6.1a1 1 0 0 1-.9 1M8.6 10.8H2.7a1 1 0 0 1-1-1V4.4M5 13.8h6M8 10.8v3M1.5 1.5l13 13"/>`);

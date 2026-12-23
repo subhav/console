@@ -45,6 +45,7 @@
 .symbol-chevron { mask-image: url(icons/chevron.svg); }
 .symbol-console { mask-image: url(icons/console.svg); }
 .symbol-host { mask-image: url(icons/host.svg); }
+.symbol-disconnected { mask-image: url(icons/disconnected.svg); }
 .symbol-vcs { mask-image: url(icons/vcs.svg); }
 .symbol-dock-left { mask-image: url(icons/dock-left.svg); }
 .symbol-dock-right { mask-image: url(icons/dock-right.svg); }

@@ -22,20 +22,21 @@ func desktopIcons(client fs.FS) fs.FS {
 
 // iconFiles are the client's icons, in static/platform/gnome, by the names icon themes have for them.
 var iconFiles = map[string]string{
-	"back.svg":       "go-previous",
-	"forward.svg":    "go-next",
-	"home.svg":       "user-home",
-	"more.svg":       "open-menu",
-	"new-tab.svg":    "tab-new",
-	"close.svg":      "window-close",
-	"chevron.svg":    "pan-down",
-	"console.svg":    "utilities-terminal",
-	"host.svg":       "computer",
-	"minimize.svg":   "window-minimize",
-	"maximize.svg":   "window-maximize",
-	"restore.svg":    "window-restore",
-	"dock-left.svg":  "sidebar-show",
-	"dock-right.svg": "sidebar-show-right",
+	"back.svg":         "go-previous",
+	"forward.svg":      "go-next",
+	"home.svg":         "user-home",
+	"more.svg":         "open-menu",
+	"new-tab.svg":      "tab-new",
+	"close.svg":        "window-close",
+	"chevron.svg":      "pan-down",
+	"console.svg":      "utilities-terminal",
+	"host.svg":         "computer",
+	"disconnected.svg": "computer-fail",
+	"minimize.svg":     "window-minimize",
+	"maximize.svg":     "window-maximize",
+	"restore.svg":      "window-restore",
+	"dock-left.svg":    "sidebar-show",
+	"dock-right.svg":   "sidebar-show-right",
 }
 
 type themed struct {

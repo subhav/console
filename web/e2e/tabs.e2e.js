@@ -647,6 +647,11 @@ test("a connection that's lost", {skip}, async () => {
     await w.idle();
     assert.equal(await w.id(), id);
     assert.equal(await w.output(), "kept");
+
+    // For good, it says so.
+    await page.evaluate(() => document.querySelector("rag-console").session.apply({type: "gone", message: "The session has ended."}));
+    await host.locator(".symbol-disconnected").waitFor();
+    assert.equal(await host.getAttribute("title"), "The session has ended.");
     assert.deepEqual(w.errors, []);
 });
 
