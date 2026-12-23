@@ -13,7 +13,7 @@
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, lost?: boolean, since?: number}} Listed
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
  *
  * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the

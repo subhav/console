@@ -103,10 +103,10 @@ Each tab has its own session, which keeps running if you reload the page or
 lose the connection. The tab reattaches by itself. A session ends:
 
 - when its shell exits;
-- a minute after you close its tab or window;
-- a day after its connection was lost, if it hasn't come back.
+- a minute after you close its tab or window.
 
-A session you detach from the menu keeps running until its shell exits.
+It keeps running if you detach it from the menu, or if its connection is lost.
+You can open one session in several windows, and use it from any of them.
 
 `console sessions` lists the running sessions, and `console sessions -kill ID`
 ends one. Add `-ssh HOST` for those on another machine.

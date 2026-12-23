@@ -1,5 +1,5 @@
-// Package session is a session: a shell, run for the console's web client,
-// and what each of the client's requests does to it. The client and the
+// Package session is a session: a shell, run for the console's web clients,
+// and what each of their requests does to it. A client and the
 // session speak the session protocol (protocol.go, mirrored in
 // web/src/protocol.d.ts); the server (see package server) carries it.
 package session
@@ -19,8 +19,8 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
-// A Session is a shell, run for a client: it does what the client's
-// requests say, and sends the client updates. How they reach each other is
+// A Session is a shell, run for its clients (see attach.go): it does what
+// their requests say, and sends them updates. How they reach each other is
 // the server's (see package server).
 type Session struct {
 	shell *shell.Session
@@ -31,11 +31,12 @@ type Session struct {
 	// mu guards commands' output (see output.go), and orders the updates
 	// sent from it.
 	mu      sync.Mutex
-	send    func(Update) error // to the client attached (see attach.go)
-	ok      bool               // a client is attached, and no send to it has failed
+	clients map[Client]*view
+	active  Client // one of them, or nil
 	outputs map[int]*output
-	order   []int // of outputs, oldest first
-	rows    int   // the terminal's
+	order   []int  // of outputs, oldest first
+	cols    uint16 // the terminal's
+	rows    uint16
 	timer   *time.Timer
 	delay   time.Duration // until changes are sent
 	flooded bool          // more came than is to be sent at once, or often
@@ -54,11 +55,10 @@ type Session struct {
 	hello   *Hello // once the shell has started, with its folder now
 	records []*record
 	seq     int
-	redraw  bool // a program on the full screen is to draw it again
 }
 
 // Start starts a session's shell; id is the session's, which hello says.
-// Its updates go to a client once one attaches.
+// Its updates go to clients once they join.
 func Start(id string, opts shell.Options) (*Session, error) {
 	opts.Vars = statusVars()
 	sh, err := shell.Start(opts)
@@ -66,7 +66,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
-		outputs: map[int]*output{}, rows: 24, delay: flushDelay}
+		clients: map[Client]*view{}, outputs: map[int]*output{}, cols: 80, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
 }
@@ -162,27 +162,38 @@ func (s *Session) status() {
 	s.emit(u)
 }
 
-// Done is closed once the session's shell has exited, and the client been
+// Done is closed once the session's shell has exited, and its clients been
 // sent closed.
 func (s *Session) Done() <-chan struct{} { return s.done }
 
 // Close ends the session, and its shell.
 func (s *Session) Close() { s.shell.Close() }
 
-// Handle does what a request from the client says. Some requests are
-// answered at once, by an error or an empty answer; others, by the shell's
-// updates later.
-func (s *Session) Handle(req Request) {
-	sess, send := s.shell, s.reply
+// Handle does what a request from client c says. Some are answered at once,
+// from what's kept, or the machine's files, or by an error or an empty
+// answer; others, by the shell's updates later, which all clients are sent.
+// To use the shell makes c the active client.
+func (s *Session) Handle(c Client, req Request) {
+	sess, send := s.shell, func(u Update) { s.reply(c, u) }
+	switch req.(type) {
+	case *Run, *Input, *Interrupt, *Suspend, *Stop, *EOF, *Move, *Complete, *Suggest:
+		s.mu.Lock()
+		if s.active != c {
+			s.activate(c)
+		}
+		s.mu.Unlock()
+	}
 	switch r := req.(type) {
 	case *Run:
-		// The shell's output before it is over.
-		s.mu.Lock()
-		s.closeCell(0, s.output(0), false)
-		s.started(r.ID, r.Command)
-		s.mu.Unlock()
+		if !s.started(c, r.ID, r.Command) {
+			break
+		}
 		if err := sess.Run(r.ID, r.Command); err != nil {
-			send(Error{ID: r.ID, Message: err.Error()})
+			s.mu.Lock()
+			u := Error{ID: r.ID, Message: err.Error()}
+			s.emit(u)
+			s.keep(u)
+			s.mu.Unlock()
 		}
 	case *Input:
 		// Input that arrives just after its command ended is dropped.
@@ -267,47 +278,35 @@ func (s *Session) Handle(req Request) {
 			send(u)
 		}()
 	case *Resize:
-		s.mu.Lock()
-		s.rows = max(1, int(r.Rows))
-		redraw := s.redraw && s.fullScreen()
-		s.redraw = false
-		s.mu.Unlock()
-		if redraw {
-			// The size changes, briefly, for the program on the full
-			// screen to draw it again, for a client that attached.
-			sess.Resize(r.Cols, r.Rows+1)
-		}
-		if err := sess.Resize(r.Cols, r.Rows); err != nil {
-			send(Error{Message: err.Error()})
-		}
+		s.look(c, func(v *view) { v.cols, v.rows = r.Cols, r.Rows })
 	case *AskLines:
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if lines, ok := s.lineRange(r.ID, r.Cell, r.From, r.To); ok {
-			s.emit(Range{Answers: Answers{r.Req}, Content: lines})
+			c.Write(Range{Answers: Answers{r.Req}, Content: lines})
 		} else {
-			s.emit(Range{Answers: Answers{r.Req}, Message: "These lines are no longer kept."})
+			c.Write(Range{Answers: Answers{r.Req}, Message: "These lines are no longer kept."})
 		}
 	case *Find:
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.emit(FoundIn{Answers: Answers{r.Req}, Found: s.find(r.Query)})
+		c.Write(FoundIn{Answers: Answers{r.Req}, Found: s.find(r.Query)})
 	case *Colors:
 		if !shell.ValidColor(r.Fg) || !shell.ValidColor(r.Bg) {
 			send(Error{Message: "colors are #rrggbb"})
 			return
 		}
-		sess.SetColors(shell.Colors{Fg: r.Fg, Bg: r.Bg})
+		s.look(c, func(v *view) { v.colors = &shell.Colors{Fg: r.Fg, Bg: r.Bg} })
 	default:
 		send(Error{Message: fmt.Sprintf("unknown request %T", req)})
 	}
 }
 
-// reply sends the client an update now.
-func (s *Session) reply(u Update) {
+// reply sends a client an update now.
+func (s *Session) reply(c Client, u Update) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.emit(u)
+	c.Write(u)
 }
 
 // remoteHost is this machine's name, if the user is at another, here over

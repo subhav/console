@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/raggedy/console/cmd/console/session"
 	"github.com/raggedy/console/internal/shell"
@@ -67,7 +68,7 @@ func say(out io.Writer, u session.Update) {
 
 // The server's own messages are of the session protocol's form, each a
 // JSON object with its type, and no more. The first on a connection to a
-// session's socket says what it's for: "attach", to be the client; "info",
+// session's socket says what it's for: "attach", to be a client; "info",
 // to be told what the session is doing (an Info); or "kill", to end it.
 // "bye", from the app, says the client is going on purpose; and "detach",
 // from the client, that it is, and to leave the session running.
@@ -189,13 +190,13 @@ var errClosed = errors.New("the connection has closed")
 type lines struct {
 	in   chan []byte // closed at the end of input
 	mu   sync.Mutex
-	out  io.Writer
+	conn net.Conn
 	done chan struct{}
 	once sync.Once
 }
 
-func newLines(conn io.ReadWriter) *lines {
-	l := &lines{in: make(chan []byte), out: conn, done: make(chan struct{})}
+func newLines(conn net.Conn) *lines {
+	l := &lines{in: make(chan []byte), conn: conn, done: make(chan struct{})}
 	go func() {
 		defer close(l.in)
 		br := bufio.NewReader(conn)
@@ -229,7 +230,13 @@ func (l *lines) Read() ([]byte, error) {
 	}
 }
 
-// Write sends the client an update.
+// sendTimeout is how long an update may take to go. The session waits for it,
+// and so may the program whose output it is, so a client that reads nothing
+// (its computer asleep, say) can't have it wait for good. It's sent all it
+// missed if it attaches again.
+var sendTimeout = 10 * time.Second
+
+// Write sends the client an update. If it can't, the connection ends.
 func (l *lines) Write(u session.Update) error {
 	data, err := session.Encode(u)
 	if err != nil {
@@ -237,9 +244,15 @@ func (l *lines) Write(u session.Update) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	_, err = l.out.Write(append(data, '\n'))
+	l.conn.SetWriteDeadline(time.Now().Add(sendTimeout))
+	if _, err = l.conn.Write(append(data, '\n')); err != nil {
+		l.Close()
+	}
 	return err
 }
 
-// Close ends the connection's input.
-func (l *lines) Close() { l.once.Do(func() { close(l.done) }) }
+// Close ends the connection.
+func (l *lines) Close() {
+	l.once.Do(func() { close(l.done) })
+	l.conn.Close()
+}

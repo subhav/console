@@ -9,14 +9,21 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
+// A recorder is a client that keeps what it's sent.
+type recorder struct{ sent *[]Update }
+
+func (r *recorder) Write(u Update) error {
+	*r.sent = append(*r.sent, u)
+	return nil
+}
+
 // testSession is a session without a shell, whose updates are kept in sent.
-func testSession(rows int) (*Session, *[]Update) {
+func testSession(rows uint16) (*Session, *[]Update) {
 	var sent []Update
-	s := &Session{ok: true, outputs: map[int]*output{}, rows: rows, delay: flushDelay}
-	s.send = func(u Update) error {
-		sent = append(sent, u)
-		return nil
-	}
+	s := &Session{shell: &shell.Session{}, clients: map[Client]*view{}, outputs: map[int]*output{}, rows: rows, delay: flushDelay}
+	c := &recorder{&sent}
+	s.Join(c)
+	s.active = c
 	return s, &sent
 }
 

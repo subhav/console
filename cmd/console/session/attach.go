@@ -1,22 +1,36 @@
 package session
 
-import "time"
+import (
+	"time"
 
-// A session outlives its connections: a client attaches, and is sent all it
-// needs to show the session as it is, then updates as they come; it may go,
-// and another attach later. Between them, updates are dropped, and what's
-// kept of the session is what the next is sent.
+	"github.com/raggedy/console/internal/shell"
+)
+
+// A session outlives its clients: one joins, and is sent all it needs to
+// show the session as it is, then updates as they come, until it leaves.
+// There may be any number, or none. All are sent the same, and any may use
+// the shell. The active one is the last that did: the terminal has its size
+// and colors, and it answers for it.
+
+// A Client is a connection to one.
+type Client interface{ Write(Update) error }
+
+// A view is what a client's window looks like.
+type view struct {
+	cols, rows uint16 // 0 until it says
+	colors     *shell.Colors
+}
 
 const (
 	// maxRecords bounds the commands remembered, to be sent to a client
-	// that attaches.
+	// that joins.
 	maxRecords = 1000
 	// tailLines is how many of each cell's last lines a client that
-	// attaches is sent at first. It asks for others it shows.
+	// joins is sent at first. It asks for others it shows.
 	tailLines = 100
 )
 
-// A record is what a client that attaches is told of a command.
+// A record is what a client that joins is told of a command.
 type record struct {
 	id      int
 	command string
@@ -29,7 +43,7 @@ type record struct {
 }
 
 // stateTypes are the updates that say a command's state, of which the last
-// of each is kept, to tell a client that attaches.
+// of each is kept, to tell a client that joins.
 var stateTypes = []string{"screen", "keys", "job", "mode", "pager"}
 
 func now() int64 { return time.Now().UnixMilli() }
@@ -40,8 +54,17 @@ func (s *Session) next() int {
 	return s.seq
 }
 
-// started remembers a command run. Callers hold mu.
-func (s *Session) started(id int, command string) {
+// started remembers a command that client c runs, and tells the others. If
+// another client's has its id, c has yet to hear of that: it's sent the
+// session as it is, and the command isn't to run.
+func (s *Session) started(c Client, id int, command string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.record(id) != nil {
+		s.replay(c)
+		return false
+	}
+	s.closeCell(0, s.output(0), false) // the shell's output before it is over
 	dir := ""
 	if s.hello != nil {
 		dir = s.hello.Dir
@@ -50,6 +73,12 @@ func (s *Session) started(id int, command string) {
 	if len(s.records) > maxRecords {
 		s.records = s.records[len(s.records)-maxRecords:]
 	}
+	for other := range s.clients {
+		if other != c {
+			other.Write(Command{ID: id, Command: command, Dir: dir, Started: now(), New: true})
+		}
+	}
+	return true
 }
 
 func (s *Session) record(id int) *record {
@@ -62,7 +91,7 @@ func (s *Session) record(id int) *record {
 }
 
 // keep keeps what an update sent says of the session, for a client that
-// attaches later. Callers hold mu.
+// joins later. Callers hold mu.
 func (s *Session) keep(u Update) {
 	switch u := u.(type) {
 	case Hello:
@@ -77,6 +106,11 @@ func (s *Session) keep(u Update) {
 		}
 		if s.hello != nil {
 			s.hello.Dir = u.Dir
+		}
+	case Error: // it didn't run
+		if r := s.record(u.ID); r != nil {
+			code := -1
+			r.code, r.ended = &code, now()
 		}
 	case Pager:
 		if u.State != "found" && u.State != "notfound" {
@@ -94,35 +128,83 @@ func (s *Session) keepState(u commandState) {
 	}
 }
 
-// Attach sends updates with send from now on, starting with all a client
-// needs to show the session as it is, if its shell has started (else hello
-// comes once it has): hello, the shell's state, and the commands
-// remembered, with the last lines of their output.
-func (s *Session) Attach(send func(Update) error) {
+// Join adds a client, sent updates from now on, starting with all it needs
+// to show the session as it is, if its shell has started (else hello comes
+// once it has): hello, the shell's state, and the commands remembered, with
+// the last lines of their output.
+func (s *Session) Join(c Client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.flush()
-	s.send, s.ok = send, true
-	s.redraw = true
-	s.replay()
+	s.clients[c] = &view{}
+	s.replay(c)
+	if s.fullScreen() {
+		// The size changes, briefly, for the program to draw it again.
+		s.shell.Resize(s.cols, s.rows+1)
+		s.shell.Resize(s.cols, s.rows)
+	}
 }
 
-// Detach drops updates until the next Attach.
-func (s *Session) Detach() {
+// Leave removes a client: it's sent no more.
+func (s *Session) Leave(c Client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ok = false
+	delete(s.clients, c)
+	if s.active != c {
+		return
+	}
+	s.active = nil
+	for other := range s.clients { // any of them
+		s.activate(other)
+		break
+	}
 }
 
-// replay sends a client that attaches the session as it is. Callers hold
-// mu.
-func (s *Session) replay() {
+// activate makes a client the active one, or gives the terminal its look as
+// that changed. Callers hold mu.
+func (s *Session) activate(c Client) {
+	s.active = c
+	v := s.clients[c]
+	if v.colors != nil {
+		s.shell.SetColors(*v.colors)
+	}
+	if v.cols > 0 && v.rows > 0 {
+		s.cols, s.rows = v.cols, v.rows
+		s.shell.Resize(s.cols, s.rows)
+	}
+	s.emitTerminal()
+}
+
+// look changes a client's look. The first to say its own is active, till
+// another uses the shell.
+func (s *Session) look(c Client, change func(*view)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change(s.clients[c])
+	if s.active == nil || s.active == c {
+		s.activate(c)
+	}
+}
+
+// emitTerminal says the terminal's size, and whose it is. Callers hold mu.
+func (s *Session) emitTerminal() {
+	for c := range s.clients {
+		c.Write(Terminal{Cols: s.cols, Rows: s.rows, Active: c == s.active})
+	}
+}
+
+// replay sends a client the session as it is. Callers hold mu.
+func (s *Session) replay(to Client) {
 	if s.hello == nil {
 		return
 	}
+	all := s.clients
+	s.clients = map[Client]*view{to: nil} // it alone is sent what follows
+	defer func() { s.clients = all }()
 	hello := *s.hello
 	hello.Attached = true
 	s.emit(hello)
+	s.emitTerminal()
 	if s.statusSent != nil {
 		s.emit(*s.statusSent)
 	}
@@ -177,8 +259,7 @@ func (s *Session) replayCell(id, n int, c *cell) {
 }
 
 // fullScreen reports whether a command is running on the full screen,
-// whose program must draw it again for a client that attaches. Callers
-// hold mu.
+// whose program must draw it again for a client that joins. Callers hold mu.
 func (s *Session) fullScreen() bool {
 	for _, o := range s.outputs {
 		if o.alt && !o.done {

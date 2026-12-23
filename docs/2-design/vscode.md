@@ -65,7 +65,7 @@ that loads again (the window reloaded, its tab moved to another window, VS
 Code started again) attaches to its session, if that hasn't ended, or else
 starts a shell in the folder. The extension says goodbye (`bye`) as VS Code
 closes, so a session waits a minute for it, as the app's do; if the extension
-is killed, a day.
+is killed, it stays.
 
 Not done
 --------

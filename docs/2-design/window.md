@@ -80,7 +80,7 @@ It's edited as one, `[user@]host:folder`, from either part:
   type another. Its list has the folders the shell has been in.
 - From the host's button, all of it is, as another host has other folders. Its
   list has the host's other sessions, each with its state (in this window, in
-  another, open elsewhere, or detached, or its connection lost, and since when), and what choosing it
+  another, open elsewhere, or detached, and since when), and what choosing it
   does; and the other hosts.
 
 Once something's typed, the list is of what it may be: folders it may go on

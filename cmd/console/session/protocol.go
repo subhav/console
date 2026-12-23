@@ -8,7 +8,7 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
-// Messages exchanged in a session, between the client and the server, as
+// Messages exchanged in a session, between a client and the server, as
 // JSON objects, each with its type: a line each over the server's stdio,
 // and a message each over the app's WebSocket. Keep in sync with
 // web/src/protocol.d.ts, which says what each means.
@@ -191,7 +191,7 @@ type (
 		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
 		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
 	}
-	// Command is a command run before the client attached.
+	// Command is a command run before the client joined, or by another.
 	Command struct {
 		ID      int    `json:"id"`
 		Command string `json:"command"`
@@ -199,6 +199,7 @@ type (
 		Started int64  `json:"started"`         // ms since the epoch
 		Ended   int64  `json:"ended,omitempty"` // with Code, if it has
 		Code    *int   `json:"code,omitempty"`
+		New     bool   `json:"new,omitempty"` // another client just ran it
 	}
 	// Output is what a program wrote to the full screen.
 	Output struct {
@@ -243,6 +244,13 @@ type (
 		Canonical  bool `json:"canonical"`
 		LineEditor bool `json:"lineEditor"` // it reads lines in a line editor we drive
 		Waiting    bool `json:"waiting"`    // for a line
+	}
+	// Terminal is the terminal's size, and whether the client is the active
+	// one, which last used the shell, and whose size it is.
+	Terminal struct {
+		Cols   uint16 `json:"cols"`
+		Rows   uint16 `json:"rows"`
+		Active bool   `json:"active"`
 	}
 	Screen struct {
 		ID        int  `json:"id"`
@@ -337,6 +345,7 @@ func (Dropped) updateType() string     { return "dropped" }
 func (Exit) updateType() string        { return "exit" }
 func (Clear) updateType() string       { return "clear" }
 func (Mode) updateType() string        { return "mode" }
+func (Terminal) updateType() string    { return "terminal" }
 func (Screen) updateType() string      { return "screen" }
 func (Keys) updateType() string        { return "keys" }
 func (Job) updateType() string         { return "job" }

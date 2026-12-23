@@ -89,8 +89,8 @@ export class Command {
         this.history = [];
         /** What history was last asked for: the job, and how it reads. */
         this.historyFor = "";
-        /** How many of history the server's answer replaces. */
-        this.historyAnswers = 0;
+        /** How many of history the server's answer replaces, or null if it isn't awaited. */
+        this.historyAnswers = /** @type {number | null} */ (null);
         /** Whether it cleared the terminal. */
         this.cleared = false;
         /** @type {string[]} web pages it opened, in the user's browser */
@@ -179,8 +179,8 @@ export class Session extends EventTarget {
         this.problem = "";
         /**
          * Whether the session was lost: with the connection, if it can't be
-         * attached to again; or since, as it ended, or another window
-         * attached to it. It has ended, as if the shell exited.
+         * attached to again; or since, as it ended. It has ended, as if the
+         * shell exited.
          */
         this.lost = false;
         /** Why it was lost. */
@@ -197,12 +197,20 @@ export class Session extends EventTarget {
          * @type {Map<number, {lost: any, resolve: (answer: any) => void}>}
          */
         this.asking = new Map();
-        this.nextRequest = 1;
+        // Clients of one session are sent each other's answers from the shell:
+        // they start apart.
+        this.nextRequest = Math.floor(Math.random() * 1e9);
         /** The size last sent; 0 until then. */
         this.cols = 0;
         this.rows = 0;
         /** @type {{fg: string, bg: string} | null} the colors last set */
         this.colors = null;
+        /** @type {{cols: number, rows: number} | null} the terminal's size, if the server says: another window's, if that's active */
+        this.terminal = null;
+        /** Whether this window is the last to use the shell, of those the session's in. */
+        this.active = true;
+        /** How many of history the server's answer replaces, or null if it isn't awaited. */
+        this.historyAnswers = /** @type {number | null} */ (null);
     }
 
     /** The command that hasn't finished yet, if any. */
@@ -436,19 +444,42 @@ export class Session extends EventTarget {
      */
     run(text) {
         if (this.ended || this.away || this.running || text.trim() === "") return null;
-        const id = this.nextId++;
+        const c = this.begin(this.nextId, text, Date.now(), this.dir);
+        this.send({type: "run", id: c.id, command: text});
+        this.emit("change");
+        return c;
+    }
+
+    /**
+     * A command that begins now, here or in another window.
+     * @param {number} id
+     * @param {string} text
+     * @param {number} startedAt
+     * @param {string} dir
+     */
+    begin(id, text, startedAt, dir) {
         if (this.history.at(-1) !== text) this.history.push(text);
-        const c = new Command(id, text, this.newOutput(id, this.dir), Date.now(), this.dir);
-        this.commands.push(c);
-        // The server closes earlier pagers before running this.
+        const c = this.add(id, text, startedAt, dir);
+        // The server closes earlier pagers before running it.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
         this.slowTimer = setTimeout(() => {
             this.slowTimer = 0;
             c.slow = true;
             this.emit("change");
         }, SLOW_MS);
-        this.send({type: "run", id, command: text});
-        this.emit("change");
+        return c;
+    }
+
+    /**
+     * @param {number} id
+     * @param {string} text
+     * @param {number} startedAt
+     * @param {string} dir
+     */
+    add(id, text, startedAt, dir) {
+        const c = new Command(id, text, this.newOutput(id, dir), startedAt, dir);
+        this.commands.push(c);
+        this.nextId = Math.max(this.nextId, id + 1);
         return c;
     }
 
@@ -663,18 +694,16 @@ export class Session extends EventTarget {
                 this.host = u.host ?? "";
                 this.problem = "";
                 this.dir = u.dir;
+                this.historyAnswers = 0;
                 this.send({type: "history"});
                 break;
             case "history": {
-                if (u.id !== undefined) {
-                    // A program's, with what was typed to it since asking.
-                    const c = this.find(u.id);
-                    if (c && !c.done) c.history = [...(u.entries ?? []), ...c.history.slice(c.historyAnswers)];
-                    return;
-                }
-                // Commands run while it was on its way were run after the
-                // shell answered, so they follow.
-                this.history = [...(u.entries ?? []), ...this.history];
+                // The shell's, or a program's; with what was run, or typed to
+                // it, since asking.
+                const of = u.id === undefined ? this : this.find(u.id);
+                if (!of || of.historyAnswers === null) return;
+                of.history = [...(u.entries ?? []), ...of.history.slice(of.historyAnswers)];
+                of.historyAnswers = null;
                 return;
             }
             case "found":
@@ -713,7 +742,7 @@ export class Session extends EventTarget {
             case "exit":
                 this.finish(u.id, u.code);
                 this.dir = u.dir;
-                if (u.unread) this.emit("unread", u.unread);
+                if (u.unread && this.active) this.emit("unread", u.unread);
                 break;
             case "clear":
                 if (this.running?.id !== u.id) return;
@@ -721,7 +750,11 @@ export class Session extends EventTarget {
                 this.emit("clear", this.running);
                 return;
             case "command": {
-                const c = new Command(u.id, u.command, this.newOutput(u.id, u.dir ?? ""), u.started, u.dir);
+                if (u.new) {
+                    this.begin(u.id, u.command, u.started, u.dir ?? "");
+                    break;
+                }
+                const c = this.add(u.id, u.command, u.started, u.dir ?? "");
                 if (u.code !== undefined) {
                     c.done = true;
                     c.exitCode = u.code;
@@ -729,8 +762,6 @@ export class Session extends EventTarget {
                 } else {
                     c.slow = true; // it was running before the client came
                 }
-                this.commands.push(c);
-                this.nextId = Math.max(this.nextId, u.id + 1);
                 break;
             }
             case "gone":
@@ -764,6 +795,10 @@ export class Session extends EventTarget {
                 this.emit("pager", {command: c, from});
                 break;
             }
+            case "terminal":
+                this.terminal = {cols: u.cols, rows: u.rows};
+                this.active = u.active;
+                break;
             case "screen":
                 this.find(u.id)?.output.setFullScreen(u.alternate);
                 break;

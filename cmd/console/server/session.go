@@ -20,18 +20,17 @@ import (
 )
 
 // How long a session waits, with no client attached, before it ends: for
-// its first; after a client went on purpose (its window closed, or
-// reloaded, to attach again); and after one was lost (as the computer
-// slept, or ssh dropped), to come back.
+// its first; and after a client went on purpose (its window closed, or
+// reloaded, to attach again). After one that detached, or was lost (as the
+// computer slept, or ssh dropped), it stays till it's ended.
 const (
 	firstWait = time.Minute
 	byeWait   = time.Minute
-	lostWait  = 24 * time.Hour
 )
 
 // runSession runs session id, started by startSession: its shell, and a
-// socket that clients attach to, one at a time. It says "ready" on file 3
-// once they can, or why it can't. It exits once the shell does.
+// socket that clients attach to. It says "ready" on file 3 once they can, or
+// why it can't. It exits once the shell does.
 func runSession(id string, c Config) {
 	// Most of its memory is output it keeps, which has no pointers for the
 	// collector to follow: it may as well run often, and have less garbage.
@@ -97,33 +96,18 @@ type sessionServer struct {
 	ln    net.Listener
 	first time.Duration
 	bye   time.Duration
-	lost  time.Duration
 	exit  func() // but in tests, os.Exit(0)
 	log   string // the session's log, removed at its end
 
-	mu       sync.Mutex
-	attached *client // nil while none is
-	closing  bool    // the last said goodbye, or there's been none
-	dropped  bool    // the last was lost
-	since    time.Time
-	timer    *time.Timer
-}
-
-// A client is a connection attached to the session.
-type client struct {
-	conn net.Conn
-	l    *lines
-	bye  bool // it said it's going on purpose
-	left bool // it said to leave the session running
-}
-
-func (c *client) close() {
-	c.l.Close()
-	c.conn.Close()
+	mu      sync.Mutex
+	clients int  // attached
+	closing bool // the last said goodbye, or there's been none
+	since   time.Time
+	timer   *time.Timer
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, lost: lostWait, exit: func() { os.Exit(0) }, closing: true, since: time.Now()}
+	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, since: time.Now()}
 	d.wait(d.first)
 	return d
 }
@@ -137,7 +121,7 @@ func (d *sessionServer) wait(after time.Duration) {
 	d.timer = time.AfterFunc(after, func() {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		if d.attached == nil {
+		if d.clients == 0 {
 			log.Printf("no client for %v: ending the session", after)
 			d.s.Close()
 		}
@@ -160,7 +144,6 @@ type Info struct {
 	PID      int   `json:"pid"`
 	Attached bool  `json:"attached"`
 	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
-	Lost     bool  `json:"lost,omitempty"`    // its connection was, and may come back
 	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
 
@@ -175,12 +158,12 @@ func (d *sessionServer) serve(conn net.Conn) {
 	}
 	switch messageType(first) {
 	case "attach":
-		d.attach(&client{conn: conn, l: l})
+		d.attach(l)
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.attached != nil, Closing: d.attached == nil && d.closing, Lost: d.attached == nil && d.dropped}
-		if d.attached == nil {
-			i.Since = d.since.UnixMilli()
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.clients > 0}
+		if !i.Attached {
+			i.Closing, i.Since = d.closing, d.since.UnixMilli()
 		}
 		d.mu.Unlock()
 		data, _ := json.Marshal(i)
@@ -194,78 +177,58 @@ func (d *sessionServer) serve(conn net.Conn) {
 	}
 }
 
-// attach makes c the client, in place of any other, and relays its
+// attach makes a connection one of the session's clients, and relays its
 // requests to the session until it goes.
-func (d *sessionServer) attach(c *client) {
+func (d *sessionServer) attach(l *lines) {
 	d.mu.Lock()
-	if old := d.attached; old != nil {
-		old.l.Write(session.Gone{Message: "The session was opened in another window."})
-		old.close()
-	}
-	d.attached = c
+	d.clients++
 	d.timer.Stop()
-	d.s.Attach(c.l.Write)
 	d.mu.Unlock()
-	for {
-		line, err := c.l.Read()
+	d.s.Join(l)
+	bye, left := false, false // it said it's going on purpose; or to leave the session running
+	for !left {
+		line, err := l.Read()
 		if err != nil {
 			break
 		}
 		switch messageType(line) {
 		case "bye":
-			c.bye = true
+			bye = true
 			continue
 		case "detach":
-			c.left = true
-		}
-		if c.left {
-			break
+			left = true
+			continue
 		}
 		req, err := session.DecodeRequest(line)
 		var syntaxErr *json.SyntaxError
 		switch {
 		case errors.As(err, &syntaxErr):
-			c.l.Write(session.Error{Message: "malformed request"})
+			l.Write(session.Error{Message: "malformed request"})
 		case err != nil:
-			c.l.Write(session.Error{Message: err.Error()})
+			l.Write(session.Error{Message: err.Error()})
 		default:
-			d.s.Handle(req)
+			d.s.Handle(l, req)
 		}
 	}
+	d.s.Leave(l)
 	d.mu.Lock()
-	if d.attached == c {
-		d.attached = nil
-		d.s.Detach()
+	if d.clients--; d.clients == 0 {
 		d.since = time.Now()
-		d.closing, d.dropped = false, false
-		switch {
-		case c.left:
-			// For as long as it takes.
-		case c.bye:
-			d.closing = true
+		if d.closing = bye && !left; d.closing {
 			d.wait(d.bye)
-		default:
-			log.Print("the client was lost")
-			d.dropped = true
-			d.wait(d.lost)
 		}
 	}
 	d.mu.Unlock()
-	if c.left { // now that it's listed as detached
-		c.l.Write(session.Gone{Message: "Detached: the session is still running."})
+	if left { // now that it's listed as detached
+		l.Write(session.Gone{Message: "Detached: the session is still running."})
 	}
-	c.close()
+	l.Close()
 }
 
-// end ends the session, closing its shell, its client and its socket, and
-// exits.
+// end ends the session, closing its shell and its socket, and exits, which
+// closes its clients' connections.
 func (d *sessionServer) end() {
 	d.s.Close()
-	d.mu.Lock()
-	if c := d.attached; c != nil {
-		c.close()
-	}
-	d.mu.Unlock()
 	d.ln.Close() // and removes the socket
 	if d.log != "" {
 		os.Remove(d.log)

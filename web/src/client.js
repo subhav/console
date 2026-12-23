@@ -72,7 +72,7 @@ export class Client {
         });
         // The command notes the page it opened, with the link.
         session.on("browse", ({command, url}) => {
-            if (!/^https?:/i.test(url)) return;
+            if (!session.active || !/^https?:/i.test(url)) return;
             place.openURL(url);
             if (!command) place.note(`Opened ${url}`);
         });

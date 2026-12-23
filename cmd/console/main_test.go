@@ -158,7 +158,7 @@ func testApp(t *testing.T, dir string, c app.Config) {
 }
 
 // ^C in the app's terminal, or its closing, goes to all that run there, and so to
-// ssh: the app still says goodbye to its sessions, which then don't wait a day.
+// ssh: the app still says goodbye to its sessions, which then don't stay.
 func TestInterrupted(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGHUP} {
 		dir := t.TempDir()
@@ -277,7 +277,7 @@ func TestSessionOutlivesConnection(t *testing.T) {
 	cmd.Wait()
 	list := exec.Command(os.Args[0], "sessions")
 	list.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
-	if out, err := list.Output(); err != nil || !regexp.MustCompile(hello.Session+` +connection lost `).Match(out) {
+	if out, err := list.Output(); err != nil || !regexp.MustCompile(hello.Session+` +detached `).Match(out) {
 		t.Errorf("listed %v:\n%s", err, out)
 	}
 

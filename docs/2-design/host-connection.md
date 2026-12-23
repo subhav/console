@@ -56,7 +56,7 @@ How long it lasts
 -----------------
 
 Until a minute after its last session's tab goes, or the app does. Losing it is
-losing every client on it, with no goodbye, so sessions wait a day, as ever; the
+losing every client on it, with no goodbye, so sessions stay, detached; the
 pages connect again by themselves, and the first to do so connects for all. Till
 its session answers, the host's button says so, with a ring in place of its icon,
 and why it can't.
@@ -78,9 +78,7 @@ more than what's to be shown, 85 KB/s.
 Next
 ----
 
-- Who has a session: the app says what it's called as it attaches, for the list,
-  and for the client that it's taken from. Sharing one is for later, with
-  multiplayer.
+- Who has a session: the app says what it's called as it attaches, for the list.
 - `{"type":"kill","session":…}`.
 - What sessions have of a login's environment. They, and so their shells, have
   that of the connection they started on. Most of it holds for good (`PATH`),

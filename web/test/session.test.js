@@ -141,8 +141,9 @@ test("a program reading a line in readline is given lines", (t) => {
     // Readline completes.
     s.connected = true;
     const done = s.complete("ab");
-    assert.deepEqual(sent.at(-1), {type: "complete", req: 1, command: "ab", id: 1});
-    s.apply({type: "completions", req: 1, word: "ab", items: [{value: "abc"}]});
+    const {req} = sent.at(-1);
+    assert.deepEqual(sent.at(-1), {type: "complete", req, command: "ab", id: 1});
+    s.apply({type: "completions", req, word: "ab", items: [{value: "abc"}]});
     return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
 });
 
@@ -346,13 +347,34 @@ test("lines are asked for, and answered", async (t) => {
     const {s, sent} = setup(t);
     s.setConnected(true);
     const got = s.lines(3, 1, 10, 12);
-    assert.deepEqual(sent.at(-1), {type: "lines", req: 1, id: 3, cell: 1, from: 10, to: 12});
-    s.apply({type: "range", req: 1, content: [[{text: "a"}], []]});
+    const {req} = sent.at(-1);
+    assert.deepEqual(sent.at(-1), {type: "lines", req, id: 3, cell: 1, from: 10, to: 12});
+    s.apply({type: "range", req, content: [[{text: "a"}], []]});
     assert.deepEqual(await got, [[{text: "a"}], []]);
     const gone = s.lines(1, 0, 0, 1);
-    s.apply({type: "range", req: 2, message: "no longer kept"});
+    s.apply({type: "range", req: req + 1, message: "no longer kept"});
     assert.equal(await gone, "no longer kept");
     const lost = s.lines(2, 0, 0, 1);
     s.setConnected(false);
     assert.equal(await lost, "The connection was lost.");
+});
+
+test("another window's command is as one's own", (t) => {
+    const {s, clock} = setup(t);
+    s.apply({type: "command", id: 1, command: "make", dir: "/src", started: 5, new: true});
+    assert.equal(s.running?.input, "make");
+    assert.equal(s.running.slow, false);
+    clock.tick(SLOW_MS);
+    assert.equal(s.running.slow, true);
+    assert.deepEqual(s.history, ["make"]);
+    // The history it asks for says nothing new to this one, which didn't.
+    s.apply({type: "history", entries: ["make"]});
+    assert.deepEqual(s.history, ["make"]);
+    // Lines it left unread go back to whoever typed them.
+    const unread = [];
+    s.on("unread", (text) => unread.push(text));
+    s.apply({type: "terminal", cols: 80, rows: 24, active: false});
+    s.apply({type: "exit", id: 1, code: 0, dir: "/src", unread: "ls\n"});
+    assert.deepEqual(unread, []);
+    assert.equal(s.run("true")?.id, 2);
 });

@@ -537,7 +537,10 @@ export class ConsoleElement extends LitElement {
         if (screen !== this.screen) {
             this.screen = screen;
             if (screen) {
-                screen.onData = (data) => session.input(data);
+                // One window answers the program, but any may use the mouse.
+                screen.onData = (data) => {
+                    if (session.active || /^\x1b\[[<M]/.test(data)) session.input(data);
+                };
                 // Clicking it (to select, or for the program's mouse) keeps
                 // keys going to the raw input.
                 screen.el.addEventListener("focusin", () => this.focusInput());

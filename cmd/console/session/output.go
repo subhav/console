@@ -90,10 +90,10 @@ func (o *output) last() *cell {
 	return o.cells[len(o.cells)-1]
 }
 
-// emit sends an update, unless one failed already. Callers hold mu.
+// emit sends every client an update. Callers hold mu.
 func (s *Session) emit(u Update) {
-	if s.ok {
-		s.ok = s.send(u) == nil
+	for c := range s.clients {
+		c.Write(u)
 	}
 }
 
@@ -181,7 +181,7 @@ func (s *Session) cellFor(id int, o *output, stream string) *cell {
 	// Input follows the prompt it answers, as a terminal shows it: "Name: "
 	// and what was typed after.
 	lead := s.closeCell(id, o, stream == "stdin")
-	rows := s.rows
+	rows := int(s.rows)
 	if stream == "pager" {
 		// Paged output comes through a pipe, not the terminal, so nothing
 		// goes back to change a finished line.

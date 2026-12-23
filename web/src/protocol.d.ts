@@ -22,7 +22,7 @@ export type Request =
 
 /** Server → client */
 export type Update =
-  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Clear | Mode | Screen
+  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
   | Range | FoundIn | File | Folders | Variables | Closed | Gone | Error;
 
@@ -166,9 +166,10 @@ export interface Hello {
 }
 /**
  * A command run before the client attached: what, where, when (ms since
- * the epoch), and if it has ended, when and how.
+ * the epoch), and if it has ended, when and how. Or new, one another client
+ * just ran.
  */
-export interface Command {type: "command"; id: number; command: string; dir?: string; started: number; ended?: number; code?: number}
+export interface Command {type: "command"; id: number; command: string; dir?: string; started: number; ended?: number; code?: number; new?: boolean}
 /**
  * A command's output comes as cells of lines, rendered by the server: a run
  * of output from one stream, a page (after a form feed), or what a
@@ -207,6 +208,13 @@ export interface Clear {type: "clear"; id: number}
  * line, rather than working on something.
  */
 export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean; waiting: boolean}
+/**
+ * The terminal's size, and whether this client is the active one, whose size
+ * it is: of those attached, the last to use the shell, as running a command or
+ * typing to one does. Only that one answers for the terminal, and acts on
+ * what's for one user: a page to open, or lines left unread.
+ */
+export interface Terminal {type: "terminal"; cols: number; rows: number; active: boolean}
 /**
  * The command switched to or from the alternate screen, as full-screen
  * programs (vim, top) do. Its output in between is meant for a terminal.
@@ -277,10 +285,7 @@ export interface FoundIn extends Answers {type: "found"; found?: Found[]}
 export interface File extends Answers {type: "file"; data?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
-/**
- * The session can't be attached to, or no longer is: it has ended, or
- * another window attached to it. Nothing follows.
- */
+/** The session can't be attached to, or no longer is: it has ended, say. Nothing follows. */
 export interface Gone {type: "gone"; message: string}
 /** Something went wrong: with command id, if it's about one. */
 export interface Error {type: "error"; id?: number; message: string}

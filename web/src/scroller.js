@@ -114,6 +114,8 @@ export class Scroller {
             if (prompt) this.promptObserver.observe(prompt);
             this.prompt = prompt;
         }
+        const {terminal, running} = this.host.session;
+        if (terminal) running?.output.screen?.resize(terminal.cols, terminal.rows);
         this.follow();
     }
 
@@ -474,13 +476,15 @@ export class Scroller {
         // ▋ from another font is.
         const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth) - 1);
         let rows = Math.max(5, Math.floor(cells.clientHeight / height));
-        // A program's full screen fills the view below its command's input.
+        // A program's full screen fills the view below its command's input. It
+        // keeps the size it has till it's drawn, and can be measured: a guess
+        // too small would lose what's at its top.
         const running = this.host.session.running;
         const screen = running?.output.screen;
         const input = running && this.host.commandEl(running)?.querySelector(":scope > .cell.input");
-        if (screen && input instanceof HTMLElement) {
+        if (screen?.term && input instanceof HTMLElement) {
             rows = screen.rowsFor(cells.clientHeight - input.offsetHeight - 1);
-            screen.resize(cols, rows);
+            if (!this.host.session.terminal) screen.resize(cols, rows); // an older server
         }
         this.host.session.resize(cols, rows);
     }

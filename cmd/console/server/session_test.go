@@ -12,8 +12,11 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
-// A session waits long for a client lost, and not long for one that said
-// goodbye; a client attaching takes it from another.
+// Not as long as a client that takes nothing may really take.
+func init() { sendTimeout = time.Second }
+
+// A session stays without a client that was lost, and not long without one
+// that said goodbye, unless another is there.
 func TestAttaching(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
@@ -27,7 +30,7 @@ func TestAttaching(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := newSessionServer(s, ln)
-	d.bye, d.lost = 200*time.Millisecond, time.Hour
+	d.bye = 200 * time.Millisecond
 	exited := make(chan bool, 1)
 	d.exit = func() { exited <- true }
 	go d.accept()
@@ -75,8 +78,24 @@ func TestAttaching(t *testing.T) {
 	b := attach()
 	next(b, "hello")
 	c := attach()
-	next(b, "gone")
 	next(c, "hello")
+	io.WriteString(b, message("bye"))
+	b.Conn.(*net.UnixConn).CloseWrite()
+	if gone(time.Second) {
+		t.Fatal("ended with a client still there")
+	}
+	// One that takes nothing, as a program floods it, doesn't keep it.
+	io.WriteString(c, `{"type":"run","id":1,"command":"printf '\\e[?1049h'; yes"}`+"\n")
+	next(c, "output")
+	time.Sleep(500 * time.Millisecond)
+	began := time.Now()
+	c = attach()
+	next(c, "hello")
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("a client that takes nothing kept the session for %v", took)
+	}
+	io.WriteString(c, `{"type":"stop","id":1}`+"\n")
+	next(c, "exit")
 	// Detached from, it stays, whatever else its client says as it goes.
 	io.WriteString(c, message("detach")+message("bye"))
 	next(c, "gone")

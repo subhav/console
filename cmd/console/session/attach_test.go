@@ -8,14 +8,7 @@ import (
 	"github.com/raggedy/console/internal/shell"
 )
 
-func (s *Session) run(id int, command string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closeCell(0, s.output(0), false)
-	s.started(id, command)
-}
-
-// A client that attaches is sent the session as it is: hello, then the
+// A client that joins is sent the session as it is: hello, then the
 // commands remembered, with the shell's own output between them, and the
 // running one's state.
 func TestAttach(t *testing.T) {
@@ -25,25 +18,22 @@ func TestAttach(t *testing.T) {
 		shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "welcome\n"},
 		shell.Event{Kind: shell.Ready, Dir: dir},
 	)
-	s.run(1, "echo a")
+	s.started(s.active, 1, "echo a")
 	s.events(out("stdout", "a\nb\n"), shell.Event{Kind: shell.Exit, ID: 1, Code: 3, Dir: dir + "/x"})
 	s.events(shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "between\n"})
-	s.run(2, "vim")
+	s.started(s.active, 2, "vim")
 	s.events(
 		shell.Event{Kind: shell.Mode, ID: 2},
 		shell.Event{Kind: shell.Screen, ID: 2, Alternate: true},
 	)
 	// The cursor hidden, and the mouse taken, then not.
 	s.events(shell.Event{Kind: shell.Output, ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
-	s.Detach()
+	s.Leave(s.active)
 	*sent = nil
 	var again []Update
-	s.Attach(func(u Update) error {
-		again = append(again, u)
-		return nil
-	})
+	s.Join(&recorder{&again})
 	if len(*sent) != 0 {
-		t.Errorf("sent to the client detached: %v", *sent)
+		t.Errorf("sent to the client that left: %v", *sent)
 	}
 	var b strings.Builder
 	for _, u := range again {
@@ -69,6 +59,7 @@ func TestAttach(t *testing.T) {
 		}
 	}
 	want := `hello true /x
+terminal
 status
 0 cell 0 stdout
 0 lines 0 0: welcome
@@ -85,7 +76,43 @@ mode
 	if got := b.String(); got != want {
 		t.Errorf("sent\n%s\nwant\n%s", got, want)
 	}
-	if !s.redraw || !s.fullScreen() {
-		t.Error("the full screen isn't to be drawn again")
+}
+
+// Clients are sent the same, with the commands others run. The terminal has
+// the size of the last to use the shell.
+func TestTwoClients(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(shell.Event{Kind: shell.Ready, Dir: t.TempDir()})
+	var others []Update
+	a, b := s.active, &recorder{&others}
+	s.Join(b)
+	*sent, others = nil, nil
+
+	s.started(a, 1, "vim")
+	s.events(out("stdout", "a\n"))
+	s.Handle(b, &Resize{Cols: 40, Rows: 10}) // it isn't active yet
+	if s.cols == 40 {
+		t.Error("the terminal has the size of a client that hasn't used it")
+	}
+	s.Handle(b, &Input{ID: 1, Data: "x"})
+	if s.cols != 40 || s.active != b {
+		t.Error("the terminal hasn't the size of the client that types")
+	}
+	s.events(shell.Event{Kind: shell.Exit, ID: 1})
+	s.Handle(b, &AskLines{Asks: Asks{7}, CellOf: CellOf{ID: 1}, To: 1})
+	if s.started(a, 2, "echo a"); s.started(b, 2, "echo b") {
+		t.Error("two commands have one id")
+	}
+	all := "cell 0 stdout\nlive 0: a @[1 0]\nterminal\nlines 0 0: a\nlive 0:  @[0 0]\nexit\n"
+	if got := summary(*sent); got != all {
+		t.Errorf("one was sent\n%s\nwant\n%s", got, all)
+	}
+	want := "command\n" + all + "range\ncommand\nhello\n"
+	if got := summary(others); !strings.HasPrefix(got, want) {
+		t.Errorf("the other was sent\n%s\nwant\n%s", got, want)
+	}
+	s.Leave(b)
+	if s.active != a {
+		t.Error("the one left isn't active")
 	}
 }

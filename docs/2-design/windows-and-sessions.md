@@ -129,8 +129,23 @@ process of its own (in a session of its own, with no terminal, so it
 outlives an ssh connection too), which listens on a socket,
 `<id>.sock`, beside its log, in `$XDG_RUNTIME_DIR/raggedy-console`, or
 `raggedy-console-<uid>` in the temporary folder: a machine's own disk, not
-a home folder other machines share. It relays one connection, the client,
-at a time; another that attaches takes the session from it (`gone`).
+a home folder other machines share.
+
+Any number of clients can be attached to it, and all are sent the same: output,
+commands and state. Any may use the shell, with nothing to ask for first. The
+last that did is the active one (`terminal`): the terminal has its size and
+colors, which the session keeps for each client, so that a command starts with
+those of the window it was run in. Only the active client answers a program that
+asks something of the terminal, opens the pages programs open, and is given
+back lines left unread. If two run a command at once, the second isn't run, and
+its client is sent the session as it is.
+
+What a program draws on the full screen is drawn in each window at the active
+one's size, so it may be cut off in a smaller one, until that's used.
+
+Sending to a client is part of the session's work: one that takes nothing for
+10 s, with what's between full, is dropped, or it would have the running command
+wait too. It's sent all it missed when it attaches again.
 
 The page keeps the session's ID (`hello`), or its tabs', for the window, in
 `sessionStorage`: a reload, or a connection lost and found again,
@@ -141,11 +156,11 @@ its state. A program on the full screen draws it again, made to by a
 change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
 
-How long a session waits with no client: until it's ended, after one
-detaches (`detach`, in the menus and the palette); a minute after one goes on purpose (the
-page closed or reloaded, as its WebSocket says, or the app closed: the app
-says `bye`; or a tab closed: the page does), listed as closing till then; a day after one is lost (the
-computer slept, or ssh dropped), for it to come back. A window of the
+With no client left, a session stays until it's ended, if the last detached
+(`detach`, in the menus and the palette) or was lost (the computer slept, or ssh
+dropped). It ends after a minute if the last went on purpose (the page closed or
+reloaded, as its WebSocket says, or the app closed: the app says `bye`; or a tab
+closed: the page does), and is listed as closing till then. A window of the
 app's own is never lost, only gone: its page is on the app's
 machine, and may go without a word. ^C in the app's terminal, or closing it, is
 going on purpose too: ssh, which has the same terminal, is started ignoring them
