@@ -263,12 +263,14 @@ rag-picker:popover-open {
 
 .cell.shell { color: var(--muted); }
 /* Highlighted only when the command seems to ask for something. */
-.cell.current.prompting { background: var(--prompting); }
+/* Off only after a moment, as another prompt often follows an answer. */
+.cell.current.stdin { transition: background-color 0s .1s; }
+.cell.current.prompting { background: var(--prompting); transition: none; }
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
    (A running command's input stays where it is.) */
 .cell.current.idle, .cell.current.paused { position: sticky; bottom: 0; z-index: 2; background: var(--bg); }
 .cell.current.stuck { box-shadow: 0 -1px 0 var(--border), 0 -2px 6px var(--shadow); }
-.cell.current.stdin > .gutter { color: var(--muted); }
+.cell.current.stdin > .gutter { color: var(--muted); transition: color 0s .1s; }
 /* What was typed to a running command, as it echoed it: input, in among
    the output. */
 .cell.stdin:not(.current) { color: var(--dim-fg); }
@@ -285,7 +287,7 @@ rag-picker:popover-open {
 /* Its prompt, such as "Name: ", is the program's output, so not dim. */
 .cell.stdin .lead { color: var(--fg); }
 .cell.stdin .lead.stderr { color: var(--stderr-fg); }
-.cell.current.prompting > .gutter { color: var(--prompting-fg); }
+.cell.current.prompting > .gutter { color: var(--prompting-fg); transition: none; }
 /* A paged command, waiting for its output to be read. */
 .cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
 /* The idle prompt: the directory's name, then its icon. */

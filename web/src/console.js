@@ -192,6 +192,8 @@ export class ConsoleElement extends LitElement {
             range: (cell, from, to) => this.session.lines(id, cell, from, to),
             dir,
             onFold: () => this.requestUpdate(),
+            // Whether the session's prompting changed with it.
+            onPrompt: () => this.session.emit("change"),
             onRender: () => {
                 this.scroller.follow();
                 this.finder.outputChanged();

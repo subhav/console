@@ -410,16 +410,18 @@ export class OutputView {
      * @param {() => void} [opts.onRender] called after the output changes
      * @param {() => void} [opts.onLoad] called after lines load, as they're scrolled to
      * @param {() => void} [opts.onFold] called when the user folds or unfolds a cell
+     * @param {() => void} [opts.onPrompt] called when there's a line in front of the input, or no longer
      * @param {string} [opts.dir] the directory it ran in, for relative paths in it
      * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} [opts.range]
      *     a cell's final lines, from the server; or why not
      */
-    constructor({isShell = false, onRender = () => {}, onLoad = () => {}, onFold = () => {}, dir = "", range = async () => "No lines are kept."} = {}) {
+    constructor({isShell = false, onRender = () => {}, onLoad = () => {}, onFold = () => {}, onPrompt = () => {}, dir = "", range = async () => "No lines are kept."} = {}) {
         this.onLoad = onLoad;
         this.isShell = isShell;
         this.context = {dir};
         this.onRender = onRender;
         this.onFold = onFold;
+        this.onPrompt = onPrompt;
         this.range = range;
         this.el = document.createElement("div");
         this.el.className = "output";
@@ -727,8 +729,10 @@ export class OutputView {
         for (const cell of this.dirty) cell.draw();
         this.dirty.clear();
         const prompt = this.cells.at(-1)?.prompt;
+        const had = this.promptText();
         this.promptEl.replaceChildren();
         if (prompt) appendLine(prompt, this.promptEl, this.context);
+        if (Boolean(had) !== Boolean(this.promptText())) this.onPrompt();
         this.onRender();
     }
 }
