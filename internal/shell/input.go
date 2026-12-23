@@ -21,9 +21,10 @@ func (s *Session) Input(id int, data string) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	if now, ok := s.toLineEditor(id, data); ok {
-		data = now
-	} else if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
+	if s.toLineEditor(id, data) {
+		return s.typeQueued(id)
+	}
+	if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
 		if sig := signalOf(data, tio); sig != 0 {
 			return s.signalKey(sig)
 		}

@@ -254,3 +254,26 @@ func readlineIn(path string) bool {
 func stripCSI(s string) string {
 	return regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`).ReplaceAllString(s, "")
 }
+
+// Each line for readline is shown before the program's answer to it.
+func TestLineBeforeAnswer(t *testing.T) {
+	const bc = "/usr/bin/bc"
+	if !readlineIn(bc) {
+		t.Skip("no " + bc + " with readline")
+	}
+	h := start(t)
+	h.s.Run(1, bc+" -q")
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	const n = 20
+	h.s.Input(1, strings.Repeat("6*7\n", n)+"quit\n")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	got := ""
+	for _, e := range h.log {
+		if text := strings.TrimSpace(stripCSI(e.Data)); e.Kind == Output && text != "" {
+			got += text + "|"
+		}
+	}
+	if want := strings.Repeat("6*7|42|", n) + "quit|"; got != want {
+		t.Errorf("%q", got)
+	}
+}

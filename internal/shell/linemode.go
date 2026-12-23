@@ -131,7 +131,7 @@ type queuedInput struct {
 	line bool
 }
 
-// toLineEditor turns input for command id into lines for readline, if its
+// toLineEditor queues input for command id as lines for readline, if its
 // program reads lines in it (see Mode.LineEditor): each line pasted into
 // readline's line, as typed text, and accepted. A line is shown as stdin
 // when it's sent, and readline's own echo of it is dropped (dropEcho).
@@ -141,13 +141,13 @@ type queuedInput struct {
 // answered (sendQueued). What follows the last newline (^D, say) waits
 // with them. Not ok if the program doesn't read lines in readline, or
 // there's no line in data.
-func (s *Session) toLineEditor(id int, data string) (now string, ok bool) {
+func (s *Session) toLineEditor(id int, data string) (ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ed := &s.editor
 	end := strings.LastIndexByte(data, '\n')
 	if ed.id != id || end < 0 {
-		return "", false
+		return false
 	}
 	if ed.queueFor != id { // left from a command that's gone
 		ed.queue, ed.queueFor, ed.echoing = nil, id, false
@@ -158,30 +158,34 @@ func (s *Session) toLineEditor(id int, data string) (now string, ok bool) {
 	if rest := data[end+1:]; rest != "" {
 		ed.queue = append(ed.queue, queuedInput{text: rest})
 	}
-	if !ed.echoing {
-		now = s.nextQueued(id)
-	}
-	return now, true
+	return true
 }
 
-// nextQueued takes the next input queued, and returns what to type for it.
-// Called with s.mu held, and the pty written to before ptyMu is released.
-func (s *Session) nextQueued(id int) string {
+// typeQueued types the next input queued for command id, unless the last line's
+// echo is still to come. Called with ptyMu held.
+func (s *Session) typeQueued(id int) error {
+	s.mu.Lock()
 	ed := &s.editor
-	if len(ed.queue) == 0 {
-		return ""
+	if ed.echoing || len(ed.queue) == 0 {
+		s.mu.Unlock()
+		return nil
 	}
 	q := ed.queue[0]
 	ed.queue = ed.queue[1:]
-	if !q.line {
-		return q.text
+	if q.line {
+		ed.echoing, ed.echoUntil = true, time.Now().Add(time.Second)
 	}
-	if pgid, _ := s.foreground(); pgid != 0 {
-		remember(pgid, q.text)
+	s.mu.Unlock()
+	if q.line {
+		if pgid, _ := s.foreground(); pgid != 0 {
+			remember(pgid, q.text)
+		}
+		// Shown before the program has it, and answers.
+		s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
+		q.text = readline.Line(q.text)
 	}
-	go s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
-	ed.echoing, ed.echoUntil = true, time.Now().Add(time.Second)
-	return readline.Line(q.text)
+	_, err := io.WriteString(s.ptmx, q.text)
+	return err
 }
 
 // setLineEditor says whether command id's program reads lines in a line
@@ -207,13 +211,10 @@ func (s *Session) sendQueued(id int) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
 	s.mu.Lock()
-	var now string
-	if ed := &s.editor; !ed.echoing && time.Since(ed.outputAt) >= 50*time.Millisecond {
-		now = s.nextQueued(id)
-	}
+	quiet := time.Since(s.editor.outputAt) >= 50*time.Millisecond
 	s.mu.Unlock()
-	if now != "" {
-		io.WriteString(s.ptmx, now)
+	if quiet {
+		s.typeQueued(id)
 	}
 }
 
