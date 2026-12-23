@@ -60,6 +60,9 @@ export const KEYMAP = {
             does: "The tab at that place",
         },
         {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
+        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "largerText", does: "Larger text, in the consoles"},
+        {keys: ["Ctrl--"], mac: ["Mod--"], action: "smallerText", does: "Smaller text"},
+        {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "usualText", does: "The usual size of text"},
         {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
     ],
     prompt: [
@@ -100,6 +103,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-n"], mac: ["Mod-n"], does: "New window"},
         {keys: ["Ctrl-Shift-t", "Ctrl-Shift-w"], mac: ["Mod-t", "Mod-w"], does: "New tab, or close the tab, in the app's window"},
         {keys: ["Ctrl-Tab", "Ctrl-Shift-Tab"], does: "Next tab, or the previous one, in the app's window"},
+        {keys: ["Ctrl-=", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod--", "Mod-0"], does: "Larger or smaller text, or the usual, in the app's window"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Command palette"},
         {keys: ["Ctrl-Shift-ArrowUp", "Ctrl-Shift-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
         {keys: ["Ctrl-\\"], does: "Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off"},
@@ -134,9 +138,7 @@ export const KEYMAP = {
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
     browser: [
-        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "zoomIn", does: "Zoom in"},
-        {keys: ["Ctrl--"], mac: ["Mod--"], action: "zoomOut", does: "Zoom out"},
-        {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "zoomReset", does: "Back to 100%"},
+        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "In a browser's tab, zoom"},
         {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
         {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
         {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},

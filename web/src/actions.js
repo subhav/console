@@ -30,6 +30,9 @@ export const ACTIONS = {
     find: {title: "Find…"},
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
+    largerText: {title: "Larger text"},
+    smallerText: {title: "Smaller text"},
+    usualText: {title: "Usual text size"},
     nextTab: {title: "Next tab"},
     previousTab: {title: "Previous tab"},
     moveOut: {title: "Move to new window"},
@@ -58,7 +61,7 @@ export const MENUS = {
  */
 export const MENU_BAR = [
     {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address", "detach"], ["closeTab"]]}, // as Terminal has it
-    {title: "View", groups: [["find", "variables"]]},
+    {title: "View", groups: [["find", "variables"], ["largerText", "smallerText", "usualText"]]},
 ];
 
 /**

@@ -46,6 +46,22 @@
       {
         "action": "variables",
         "title": "Show or Hide Variables"
+      },
+      null,
+      {
+        "action": "largerText",
+        "title": "Larger Text",
+        "key": "CmdOrCtrl+="
+      },
+      {
+        "action": "smallerText",
+        "title": "Smaller Text",
+        "key": "CmdOrCtrl+-"
+      },
+      {
+        "action": "usualText",
+        "title": "Usual Text Size",
+        "key": "CmdOrCtrl+0"
       }
     ]
   }

@@ -215,8 +215,6 @@ What they don't have:
 - On Windows, the layouts offered when the maximize button is pointed at. That
   takes WebView2's other way of hosting (`WebView2CompositionHosting`),
   which Wails calls experimental. Win-Z shows them.
-- On Windows, zooming out past 100% by key: Wails doesn't, in a window with no
-  frame.
 - On Linux, the colors of a GTK theme. The font, the title bar's buttons, and
   light or dark are the user's, and the menus, being GTK's, are all as the theme
   has them. The bars are Adwaita's. That's as libadwaita's apps are for one

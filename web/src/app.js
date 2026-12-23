@@ -29,7 +29,8 @@
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
- * system draws behind the page where it's transparent ("mica"). #gtk=3 is for
+ * system draws behind the page where it's transparent ("mica"). #text= is the
+ * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
  * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
@@ -39,7 +40,7 @@ function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
-        for (const name of ["token", "server", "local", "accent", "material", "gtk"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
@@ -88,6 +89,20 @@ export function inApp() {
  */
 export function keepAccent(color) {
     sessionStorage.setItem("accent", color);
+}
+
+/** The size of the text, in px, if the user has changed it, or 0. */
+export function textSize() {
+    launch();
+    return Number(sessionStorage.getItem("text"));
+}
+
+/**
+ * Keeps it for when the page reloads.
+ * @param {number} size
+ */
+export function keepTextSize(size) {
+    sessionStorage.setItem("text", String(size || ""));
 }
 
 /**

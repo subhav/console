@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,6 +42,7 @@ type native struct {
 	shown  *shown
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
+	text   atomic.Int64  // Bounds.Text, as last changed in any
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
@@ -75,7 +77,8 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 	n.page.Set("server", server)
 	n.shown = shown
 	last, placed := loadWindow(n.config.WindowFile)
-	n.open(n.page, last, placed)
+	n.text.Store(int64(last.Text))
+	n.open(pageFor(n.page, ""), last, placed)
 	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
@@ -107,8 +110,9 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		window.Close()
 	case "fullscreen":
 		window.ToggleFullscreen()
-	case "zoom":
-		window.SetZoom(zoomed(window.GetZoom(), rest))
+	case "text":
+		size, _ := strconv.Atoi(rest)
+		n.text.Store(int64(size))
 	case "minimize":
 		window.Minimise()
 	case "maximize":
@@ -122,9 +126,6 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		if err := json.Unmarshal([]byte(rest), &m); err != nil {
 			return
 		}
-		// The page's pixels are the window's, but for its zoom.
-		zoom := window.GetZoom()
-		m.X, m.Y, m.Width, m.Height = m.X*zoom, m.Y*zoom, m.Width*zoom, m.Height*zoom
 		platformPopup(n.app, window, m)
 	case "sessions":
 		n.shown.set(raised{window}, strings.Split(rest, ","))
@@ -139,13 +140,13 @@ func (n *native) asked(window application.Window, msg string, from *application.
 			return
 		}
 		for _, w := range n.app.Window.GetAll() {
-			if b, ok := boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
+			if b, ok := n.boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
 				tell(w, "take", place)
 				w.Focus()
 				return
 			}
 		}
-		b, placed := boundsOf(window)
+		b, placed := n.boundsOf(window)
 		b.X, b.Y = x-100, y-20
 		n.open(pageFor(n.page, place), b, placed)
 	case "title":
@@ -161,7 +162,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 // openBeside opens a window at a place (see pageFor), a little down from
 // another, and to the right.
 func (n *native) openBeside(window application.Window, place string) application.Window {
-	at, placed := boundsOf(window)
+	at, placed := n.boundsOf(window)
 	at.X, at.Y = at.X+30, at.Y+30
 	return n.open(pageFor(n.page, place), at, placed)
 }
@@ -169,15 +170,14 @@ func (n *native) openBeside(window application.Window, place string) application
 // open opens a window with a page launched so, on the screen where at says,
 // if it's placed. It keeps where that is as it closes, for the next first one.
 func (n *native) open(page url.Values, at Bounds, placed bool) application.Window {
-	// Zoom, as in a browser: for the window, kept with its place. The page
-	// asks for it, by its keys, and has Ctrl-wheel (web/src/text-size.js).
+	page.Del("text")
+	if at.Text > 0 {
+		page.Set("text", strconv.Itoa(at.Text))
+	}
 	opts := application.WebviewWindowOptions{
-		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240, ZoomControlEnabled: true,
+		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
 	platformWindow(&opts)
-	if at.Zoom > 0 {
-		opts.Zoom = at.Zoom
-	}
 	if placed {
 		opts.InitialPosition = application.WindowXY
 		opts.X, opts.Y, opts.Width, opts.Height = at.X, at.Y, at.Width, at.Height
@@ -199,12 +199,12 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		log.Print("the window is closing")
 		n.shown.set(raised{window}, nil)
-		b, ok := boundsOf(window)
+		b, ok := n.boundsOf(window)
 		if !ok {
 			// Its place as it was, to go back to.
-			zoom := b.Zoom
+			text := b.Text
 			b = at
-			b.Zoom = zoom
+			b.Text = text
 			if window.IsMaximised() {
 				b.Maximized = placed
 			}
@@ -270,10 +270,10 @@ func tell(window application.Window, event string, detail any) {
 	window.ExecJS(fmt.Sprintf(`dispatchEvent(new CustomEvent(%q, {detail: %s}))`, event, b))
 }
 
-// boundsOf is where a window is, and its zoom. False: it's maximized,
-// minimized or full screen, so only its zoom is known, not its place.
-func boundsOf(window application.Window) (Bounds, bool) {
-	b := Bounds{Zoom: window.GetZoom()}
+// boundsOf is where a window is, and its text's size. False: it's maximized,
+// minimized or full screen, so only the size is known, not its place.
+func (n *native) boundsOf(window application.Window) (Bounds, bool) {
+	b := Bounds{Text: int(n.text.Load())}
 	if window.IsMinimised() || window.IsMaximised() || window.IsFullscreen() {
 		return b, false
 	}

@@ -26,6 +26,8 @@ import {menuText} from "./platform.js";
  * @property {(show: (id: string) => void) => void} onShow calls show with a
  *     session the window has, for it to be in front: the user asked for it
  *     in another
+ * @property {(size: number) => void} keepTextSize keeps the size of the
+ *     consoles' text, in px, for the next window, if the app can; 0: the usual
  * @property {(run: (action: string) => void) => void} onAction calls run
  *     with what's chosen in a menu that's not the page's: a Mac's menu bar
  * @property {(items: (import("./menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
@@ -96,6 +98,7 @@ export function consoleWindow() {
         onShow() {},
         onTake() {},
         onAction() {},
+        keepTextSize() {},
         dropAt(place) {
             this.open(place);
         },
@@ -143,9 +146,6 @@ function ownWindow(host, grip) {
         dispatch(e, bindings("browser", {
             fullScreen: () => host.postMessage("fullscreen"),
             reload: () => location.reload(),
-            zoomIn: () => host.postMessage("zoom:in"),
-            zoomOut: () => host.postMessage("zoom:out"),
-            zoomReset: () => host.postMessage("zoom:reset"),
         }));
     });
     /** @type {Frame} */
@@ -171,6 +171,7 @@ function ownWindow(host, grip) {
         onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
         frame,
         dropAt: (place, x, y) => host.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
+        keepTextSize: (size) => host.postMessage(`text:${size}`),
         onAction: (run) => addEventListener("action", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
         onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),

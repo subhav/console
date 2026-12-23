@@ -15,7 +15,7 @@ import {NavElement} from "./nav.js";
 import {Page} from "./page.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
-import {textSizing} from "./text-size.js";
+import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -23,6 +23,9 @@ import {moveByTitleBar} from "./title-bar.js";
 
 /** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
 const TEXT = "rag-console, rag-file, rag-variables, input";
+
+/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
+const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
@@ -33,6 +36,10 @@ export class AppWindow extends Page {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
+        this.text = new TextSize({
+            steady: (change) => this.front ? this.front.view.scroller.steady(change) : change(),
+            keep: (size) => win.keepTextSize(size),
+        });
 
         /** @type {TabStripElement<Tab>} */
         this.strip = new TabStripElement({
@@ -94,7 +101,7 @@ export class AppWindow extends Page {
         const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
         measure();
         addEventListener("resize", measure);
-        textSizing((change) => this.front ? this.front.view.scroller.steady(change) : change());
+        this.text.start();
         document.body.append(this.strip, this.nav, this.menu, this.tabMenu, this.newMenu);
         if (frame) {
             root.add("own");
@@ -218,6 +225,9 @@ export class AppWindow extends Page {
             },
         },
         address: {run: () => this.nav.edit("path")},
+        largerText: {run: () => this.text.by(1)},
+        smallerText: {run: () => this.text.by(-1)},
+        usualText: {run: () => this.text.reset(), can: () => this.text.changed},
         nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
         previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
         moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},
@@ -243,11 +253,12 @@ export class AppWindow extends Page {
 
     /**
      * The window's keys, wherever the focus is; but a program reading keys
-     * gets those a terminal's would, save the one that goes to another tab.
+     * gets those a terminal's would: so not the one that goes to another tab,
+     * or those that size the text.
      * @param {KeyboardEvent} e
      */
     key(e) {
-        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !matches(e, "Ctrl-Tab")) return;
+        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
         const {tabs} = this;
         dispatch(e, bindings("window", {
             // One, however long it's held.
@@ -261,6 +272,9 @@ export class AppWindow extends Page {
             },
             lastTab: () => this.show(tabs[tabs.length - 1]),
             address: () => this.act("address"),
+            largerText: () => this.act("largerText"),
+            smallerText: () => this.act("smallerText"),
+            usualText: () => this.act("usualText"),
         }));
     }
 }

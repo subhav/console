@@ -511,6 +511,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     await pinch(-4);
     await page.reload();
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--mono-size") === "19px");
+    assert.deepEqual((await w.asked("text:")).at(-1), "text:19");
     await w.prompt.click();
     await page.keyboard.press("Control+0");
     assert.equal((await look()).text, before.text);

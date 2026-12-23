@@ -33,7 +33,7 @@ test("a client served elsewhere", {skip}, async (t) => {
         assert.match(state() ?? "", /closing/);
     });
 
-    await t.test("in console.exe's window, the page asks for the zoom keys, which WebView2 has off", async () => {
+    await t.test("in console.exe's window, the zoom keys size the text, which the app keeps", async () => {
         const c = await open(url, {origin: "http://wails.localhost"});
         await c.page.addInitScript(() => {
             const w = /** @type {any} */ (window);
@@ -44,8 +44,15 @@ test("a client served elsewhere", {skip}, async (t) => {
         await c.page.waitForSelector(".current .cm-content");
         await c.prompt.click();
         for (const k of ["Control+Equal", "Control+Shift+Equal", "Control+NumpadAdd", "Control+Minus", "Control+NumpadSubtract", "Control+0"]) await c.page.keyboard.press(k);
-        const asked = await c.page.evaluate(() => /** @type {any} */ (window).asked.filter((/** @type {string} */ m) => m.startsWith("zoom:")));
-        assert.deepEqual(asked, ["zoom:in", "zoom:in", "zoom:in", "zoom:out", "zoom:out", "zoom:reset"]);
+        const asked = () => c.page.evaluate(() => /** @type {any} */ (window).asked.splice(0).filter((/** @type {string} */ m) => m.startsWith("text:")));
+        assert.deepEqual(await asked(), ["text:14", "text:15", "text:16", "text:15", "text:14", "text:0"]);
+        // A program that reads keys doesn't get them, as in a terminal's window.
+        await c.run("bash -c 'read -rsn1 k; echo got $k'", {wait: false});
+        await c.page.waitForFunction(() => /** @type {any} */ (document.querySelector("rag-console")).session.raw);
+        for (const k of ["Control+Equal", "Control+Minus"]) await c.page.keyboard.press(k);
+        assert.deepEqual(await asked(), ["text:14", "text:0"]);
+        await c.page.keyboard.press("x");
+        await c.page.getByText("got x").waitFor();
     });
 
     await t.test("in console.exe's window, the accent color changes as the user's does", async () => {

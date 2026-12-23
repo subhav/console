@@ -93,6 +93,9 @@ Keys
 | Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
 | The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
 | The last tab | `Ctrl-9` | `Cmd-9` |
+| Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
+| Smaller text | `Ctrl--` | `Cmd--` |
+| The usual size of text | `Ctrl-0` | `Cmd-0` |
 | Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
 
 ### At the prompt, and in a running command's input
@@ -125,6 +128,7 @@ Keys
 | New window | `Ctrl-Shift-N` | `Cmd-N` |
 | New tab, or close the tab, in the app's window | `Ctrl-Shift-T`, `Ctrl-Shift-W` | `Cmd-T`, `Cmd-W` |
 | Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
+| Larger or smaller text, or the usual, in the app's window | `Ctrl-=`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd--`, `Cmd-0` |
 | Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
@@ -171,9 +175,7 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| Zoom in | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
-| Zoom out | `Ctrl--` | `Cmd--` |
-| Back to 100% | `Ctrl-0` | `Cmd-0` |
+| In a browser's tab, zoom | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+`, `Cmd--`, `Cmd-0` |
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
@@ -183,12 +185,13 @@ Keys
 <!-- /keymap -->
 
 In console.exe's window, WebView2 has the browser's keys off: the page does
-zoom and full screen (asking the app) and reload itself. The window keeps
-its zoom with its place.
+full screen (asking the app) and reload itself.
 
-In the app's window, pinching a trackpad, or `Ctrl` and the wheel, changes the size
-of the consoles' text, not of the tabs and bars (`text-size.js`). `Ctrl-0` puts
-back both that and the zoom.
+There's one way to zoom in the app's window: the size of the consoles' text, as in
+Windows Terminal or GNOME's, not of the tabs and bars (`text-size.js`). It's by
+these keys, `Ctrl` and the wheel, or pinching a trackpad. A window of the app's own
+keeps it, with its place, for the next.
+
 The developer tools are there unless it's built with `-tags production`.
 
 Paging

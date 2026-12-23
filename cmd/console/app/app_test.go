@@ -47,7 +47,7 @@ func TestWindowBoundsAreKept(t *testing.T) {
 	if _, ok := loadWindow(path); ok {
 		t.Fatal("bounds before any were saved")
 	}
-	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600, Zoom: 1.25} // on a screen to the left, zoomed
+	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600, Text: 15} // on a screen to the left, with larger text
 	if err := saveWindow(path, want); err != nil {
 		t.Fatal(err)
 	}
@@ -60,10 +60,10 @@ func TestWindowBoundsAreKept(t *testing.T) {
 	if got, _ := loadWindow(path); got != want {
 		t.Errorf("unlikely bounds replaced the last: %v", got)
 	}
-	// An unlikely zoom is none.
-	os.WriteFile(path, []byte(`{"x":0,"y":0,"width":900,"height":600,"zoom":40}`), 0o644)
-	if got, _ := loadWindow(path); got.Zoom != 0 {
-		t.Errorf("zoom %v", got.Zoom)
+	// With no place that's likely, the text's size still holds.
+	os.WriteFile(path, []byte(`{"text":15}`), 0o644)
+	if got, ok := loadWindow(path); ok || got.Text != 15 {
+		t.Errorf("loaded %v, %v", got, ok)
 	}
 }
 
@@ -134,29 +134,6 @@ func TestShown(t *testing.T) {
 	s.set(b, []string{""}) // as a page with no session yet says
 	if s.raise("two") {
 		t.Error("a window that's gone raised")
-	}
-}
-
-func TestZoomed(t *testing.T) {
-	for _, c := range []struct {
-		zoom float64
-		key  string
-		want float64
-	}{
-		{1, "in", 1.1},
-		{1, "out", 0.9},
-		{1.100000023, "in", 1.25},
-		{1.100000023, "out", 1},
-		{1.2, "in", 1.25}, // between levels, as Ctrl-wheel may leave it
-		{1.2, "out", 1.1},
-		{5, "in", 5},
-		{0.25, "out", 0.25},
-		{1.5, "reset", 1},
-		{-1, "in", 1.1}, // not known
-	} {
-		if got := zoomed(c.zoom, c.key); got != c.want {
-			t.Errorf("%v %s: %v, want %v", c.zoom, c.key, got, c.want)
-		}
 	}
 }
 

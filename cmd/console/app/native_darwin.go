@@ -75,10 +75,6 @@ func platformMenu(app *application.App) {
 	}
 	view := menus["View"]
 	view.AddSeparator()
-	view.AddRole(application.ResetZoom)
-	view.AddRole(application.ZoomIn)
-	view.AddRole(application.ZoomOut)
-	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
 	bar.AddRole(application.WindowMenu)
 	app.Menu.SetApplicationMenu(bar)
