@@ -1,0 +1,51 @@
+# Working on the console
+
+A GUI for a shell, with a cell per command. It isn't a terminal emulator.
+`README.md` lists its parts; `notes/` says how they work, and why.
+
+## Design decisions
+
+Settled, and easy to undo by accident:
+
+- A command is sent to the shell whole, even a malformed one. We don't emulate
+  the shell's side of a terminal, or readline's continuation prompts.
+- A command's stderr is a pipe, not a terminal, so it can be told from stdout.
+  Some programs do less for it; see `notes/stderr.md`.
+- Only a command's own output can take over as a full screen, as vim's does. The
+  shell itself is never drawn that way.
+- A session knows only its own shell. What's about the host, or other
+  sessions, is asked of the host's connection.
+- A console has one CodeMirror editor, the prompt. Past commands are plain text.
+- `web/` has no build step: it's JavaScript as served, with types in JSDoc.
+
+## Code
+
+- Idiomatic, readable Go.
+- Simple logic, and a real fix rather than another layer on top.
+- When a command someone runs in the console (`top`, `dialog`, `python`)
+  misbehaves, find what's general about it. Don't detect that command by name,
+  or keep state just for it.
+- Use what the browser, the platform or Wails already has.
+- Model a thing the same way in Go and in TypeScript's types.
+- The common case is a Linux server, over ssh.
+- The Go module's path is known to be wrong. Leave it.
+
+## Interface
+
+- Follow each platform's own conventions, in CSS where possible.
+- What someone can do is an action (`web/src/actions.js`), so that menus, the
+  palette and keys share it.
+- American spelling.
+
+## Checking
+
+- `README.md` has the commands. Run the end-to-end tests with `SHELL=/bin/bash`.
+- Add tests for what could break again, not for every command you tried.
+- Look at a change to the interface, in each platform's style.
+- Say what you couldn't try, such as a Mac, a real window or a trackpad.
+
+## Writing
+
+- Update `notes/` with the change it's about. What isn't built yet goes on the
+  `ideas` branch.
+- `README.md` is for people who use the console. Keep it short.
