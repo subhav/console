@@ -427,6 +427,8 @@ export class OutputView {
         this.el.className = "output";
         /** @type {Cell[]} */
         this.cells = [];
+        /** @type {Cell | null} rows the program keeps at the bottom, after the cells and not one of them */
+        this.footer = null;
         /** @type {Set<Cell>} */
         this.dirty = new Set();
         this.frame = 0;
@@ -616,8 +618,8 @@ export class OutputView {
 
     /**
      * An update of its output from the server: a cell, its lines, its live
-     * lines, or output for the full screen.
-     * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "output"}>} u
+     * lines, its footer, or output for the full screen.
+     * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "footer" | "output"}>} u
      */
     apply(u) {
         if (u.type === "output") {
@@ -640,9 +642,11 @@ export class OutputView {
             }
             return;
         }
-        const cell = this.cells.find((c) => c.n === u.cell);
+        const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cells.find((c) => c.n === u.cell);
         if (!cell) return;
-        if (u.type === "lines") {
+        if (u.type === "footer") {
+            cell.liveLines = u.content ?? [];
+        } else if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
             this.checkSoon();
         } else if (u.type === "dropped") {
@@ -675,8 +679,15 @@ export class OutputView {
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
-        this.el.appendChild(cell.el);
+        this.el.insertBefore(cell.el, this.footer?.el ?? null);
         this.dirty.add(cell);
+        return cell;
+    }
+
+    addFooter() {
+        const cell = new Cell(-1, "stdout", this.isShell, () => this.onFold(), this.context);
+        cell.el.classList.add("footer");
+        this.el.appendChild(cell.el);
         return cell;
     }
 

@@ -11,7 +11,10 @@
 // 0x80 and above are always text.
 package vt
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 // Kind is the kind of a dispatched sequence.
 type Kind uint8
@@ -262,8 +265,39 @@ func (seq *Sequence) AltScreen() (on, ok bool) {
 
 // ErasesScreen reports whether seq erases the whole screen: CSI 2 J.
 func (seq *Sequence) ErasesScreen() bool {
-	return seq.Kind == CSI && seq.Private == 0 && len(seq.Intermediates) == 0 &&
-		seq.Final == 'J' && string(seq.Params) == "2"
+	return seq.IsCSI('J') && string(seq.Params) == "2"
+}
+
+// SavesCursor reports whether seq saves where the cursor is: ESC 7, or CSI s.
+func (seq *Sequence) SavesCursor() bool {
+	return seq.Kind == ESC && len(seq.Intermediates) == 0 && seq.Final == '7' ||
+		seq.IsCSI('s') && len(seq.Params) == 0
+}
+
+// RestoresCursor reports whether seq moves the cursor to where it was saved:
+// ESC 8, or CSI u.
+func (seq *Sequence) RestoresCursor() bool {
+	return seq.Kind == ESC && len(seq.Intermediates) == 0 && seq.Final == '8' ||
+		seq.IsCSI('u') && len(seq.Params) == 0
+}
+
+// IsCSI reports whether seq is CSI <params> <final>, not a private one or one
+// with intermediates.
+func (seq *Sequence) IsCSI(final byte) bool {
+	return seq.Kind == CSI && seq.Private == 0 && len(seq.Intermediates) == 0 && seq.Final == final
+}
+
+// Param is CSI parameter i, from 0, or def if it's missing, 0 or not a number.
+func (seq *Sequence) Param(i, def int) int {
+	params := splitParams(seq.Params)
+	if i >= len(params) {
+		return def
+	}
+	n, err := strconv.Atoi(params[i])
+	if err != nil || n == 0 {
+		return def
+	}
+	return n
 }
 
 // SetsMode reports whether seq sets (on) or resets (off) any of the DEC

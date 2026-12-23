@@ -229,6 +229,9 @@ func (s *Session) replay(to Client) {
 			for i, c := range o.cells {
 				s.replayCell(r.id, i, c)
 			}
+			if o.footer.r != nil {
+				s.emit(Footer{ID: r.id, Content: o.footer.lines()})
+			}
 		}
 		for _, t := range stateTypes {
 			if u, ok := r.state[t]; ok && (r.code == nil || t == "pager") {

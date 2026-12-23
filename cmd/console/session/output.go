@@ -25,7 +25,8 @@ import (
 // every flushDelay. When lines come faster than they could be drawn, only
 // the last of them are sent, less often; the client asks for others it
 // wants to show ("range"). What a program draws on the full screen isn't
-// lines: it's sent as it is ("output"), for a terminal emulator.
+// lines: it's sent as it is ("output"), for a terminal emulator. Rows it
+// keeps at the bottom of the screen are apart from the cells (see footer).
 
 const (
 	// keptLimit bounds the lines kept, for all commands together: about so
@@ -44,6 +45,7 @@ const (
 
 type output struct {
 	cells       []*cell
+	footer      footer
 	alt         bool                   // on the full screen
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
@@ -126,6 +128,11 @@ func (s *Session) write(id int, stream, data string) {
 			// A form feed starts a new page, as on a printer: here, a new
 			// cell. (A terminal, with no pages, moves down a line.)
 			o.page = len(o.cells) > 0
+		} else if stream == "stdout" && id != 0 && found == vt.Seq && sc.Seq.IsCSI('r') {
+			s.setRegion(id, o, sc.Seq.Param(0, 1), sc.Seq.Param(1, int(s.rows)))
+			o.dirty = true
+		} else if stream == "stdout" && o.footer.render(found, p[:n], &sc.Seq) {
+			o.dirty = true
 		} else if found != vt.More {
 			s.cellFor(id, o, stream).r.Render(found, p[:n], &sc.Seq)
 			o.dirty = true
@@ -204,6 +211,10 @@ func (s *Session) emitCell(id, n int, c *cell) {
 func (s *Session) end(id int, o *output) {
 	s.closeCell(id, o, false)
 	clear(o.scanners)
+	if o.footer.r != nil {
+		o.footer = footer{changed: true}
+		o.dirty = true
+	}
 }
 
 // closeCell makes all of command id's last cell final; with lead, but for
@@ -300,6 +311,10 @@ func (s *Session) flush() {
 		}
 		if c := o.last(); c != nil {
 			s.flushCell(id, len(o.cells)-1, c)
+		}
+		if o.footer.changed {
+			s.emit(Footer{ID: id, Content: o.footer.lines()})
+			o.footer.changed = false
 		}
 		o.dirty = false
 	}

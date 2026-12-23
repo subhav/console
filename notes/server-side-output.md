@@ -28,6 +28,13 @@ How it works
   has.
 - A page that attaches is sent the last 1000 commands, with the last 100 lines
   of each cell.
+- Rows a program keeps at the bottom of the screen, as `apt` does for its
+  progress bar, are a footer (`footer.go`): lines after the cells, but not a
+  cell, as only the last cell can change. A program says which rows with a
+  scroll region (`CSI top ; bottom r`) that ends above them. What it draws there
+  goes to the footer, and all else to the cells, which know nothing of it. When
+  it gives the rows back, their lines join the last cell, for it to erase or
+  leave; if it ends without, they go. Finding and copying leave a footer out.
 - A program on the full screen isn't lines. What it writes goes to the page as
   it is, for a terminal emulator there.
 

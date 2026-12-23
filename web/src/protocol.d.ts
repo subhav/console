@@ -22,7 +22,7 @@ export type Request =
 
 /** Server → client */
 export type Update =
-  | Hello | Command | Cell | Lines | Dropped | Live | Output | Exit | Clear | Mode | Terminal | Screen
+  | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
   | Range | FoundIn | File | Folders | Variables | Closed | Gone | Error;
 
@@ -193,6 +193,12 @@ export interface Lines extends CellOf {type: "lines"; from: number; content?: Li
 export interface Dropped extends CellOf {type: "dropped"; from: number}
 /** A cell's live lines now, and where its cursor is among them: row, column (in characters). */
 export interface Live extends CellOf {type: "live"; content?: Line[]; cursor: [number, number]}
+/**
+ * The rows the program keeps at the bottom of the screen, which don't scroll,
+ * as apt does for its progress bar: all of them, or none any more. They go
+ * after the command's cells, and aren't one.
+ */
+export interface Footer {type: "footer"; id: number; content?: Line[]}
 /** Output while the command is on the full screen, for a terminal (see "screen"). */
 export interface Output {type: "output"; id: number; stream: Stream; data: string}
 /** unread: lines typed to it that it ended without reading. */

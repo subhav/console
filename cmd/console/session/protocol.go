@@ -224,6 +224,11 @@ type (
 		Content []lines.Line `json:"content,omitempty"`
 		Cursor  [2]int       `json:"cursor"` // row, column
 	}
+	// Footer is a command's footer, all of it, or that it has none.
+	Footer struct {
+		ID      int          `json:"id"`
+		Content []lines.Line `json:"content,omitempty"`
+	}
 	Dropped struct {
 		CellOf
 		From int `json:"from"` // the first line still kept
@@ -341,6 +346,7 @@ func (Output) updateType() string      { return "output" }
 func (Cell) updateType() string        { return "cell" }
 func (Lines) updateType() string       { return "lines" }
 func (Live) updateType() string        { return "live" }
+func (Footer) updateType() string      { return "footer" }
 func (Dropped) updateType() string     { return "dropped" }
 func (Exit) updateType() string        { return "exit" }
 func (Clear) updateType() string       { return "clear" }

@@ -229,15 +229,21 @@ rag-picker:popover-open {
 /* A running command's input row, below it, is part of it: no line between. */
 .command.feeding { border-bottom: 0; }
 .command .cell { border-bottom: 0; }
-.command:hover, .command:hover > .cell.input { background: var(--hover); }
+.command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
 /* The input stays at the top while its output scrolls past; console.js
    marks it stuck then. */
 .command > .cell.input { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 2px 0; }
 /* Pinned, it floats over the output scrolling under it: a line, and a soft
    shadow cast onto the output. Likewise the prompt below. */
 .command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px var(--shadow); }
+/* What a program keeps at the bottom of the screen stays in view, too, and as
+   wide as the program drew it. */
+.cell.footer {
+  position: sticky; bottom: 0; background: var(--bg);
+  & > .body { white-space: pre; overflow: hidden; }
+}
 /* The command Ctrl-Up and Ctrl-Down moved to. */
-.command.selected, .command.selected > .cell.input { background: var(--selected); }
+.command.selected, .command.selected > .cell.input, .command.selected .cell.footer { background: var(--selected); }
 .command:focus { outline: none; } /* the highlight shows it */
 
 /* Foldable output (output.js): hovering the gutter draws a line along the

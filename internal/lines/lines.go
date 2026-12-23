@@ -205,7 +205,9 @@ func (r *Renderer) csi(params []byte, final byte) {
 			col = max(1, nums[1])
 		}
 		if r.at != n {
-			if r.col > 0 {
+			if n >= r.rows && r.row < len(r.live)-1 {
+				r.row = len(r.live) - 1 // the screen's last
+			} else if r.col > 0 {
 				r.down(1)
 			}
 			r.at = n
@@ -400,6 +402,25 @@ func (r *Renderer) liveCells() []cells {
 func (r *Renderer) AtPrompt() bool {
 	line := r.live[r.row]
 	return r.row == len(r.live)-1 && r.col == len(line.chars) && r.col > 0
+}
+
+// MoveTo moves the cursor to a row of the lines that can change, from 0, and
+// a column.
+func (r *Renderer) MoveTo(row, col int) {
+	r.row = 0
+	r.down(min(row, r.rows-1))
+	r.col = min(maxCol-1, col)
+}
+
+// Append puts the lines of from that can change after its own, leaving the
+// cursor where it is.
+func (r *Renderer) Append(from *Renderer) {
+	r.live = append(r.live, from.liveCells()...)
+	for len(r.live) > r.rows && r.row > 0 {
+		r.final.add(r.live[0])
+		r.live = r.live[1:]
+		r.row--
+	}
 }
 
 // Close makes all its lines final; with lead, but for the line the cursor

@@ -95,5 +95,35 @@ test("full screen", {skip}, async (t) => {
         assert.equal(await screen.count(), 0);
     });
 
+    await t.test("rows kept at the bottom stay under the output, and in view", async () => {
+        // As apt draws its progress bar.
+        await c.run(String.raw`rows=${rows}; printf '\n\e7\e[0;%dr\e8\e[1A' $((rows - 1)); for i in {1..80}; do printf '\e7\e[%d;0fbar %d\e8line %d\n' $rows $i $i; done; read -rsn1; printf '\n\e7\e[0;%dr\e8\e[1A\e[J' $rows`, {wait: false});
+        const footer = c.page.locator(".command .cell.footer");
+        const shows = () => c.page.waitForFunction(() => document.querySelector(".cell.footer .body")?.textContent === "bar 80");
+        await shows();
+        await rawFocused();
+        const cells = await c.page.locator(".command").last().locator(".cell.stdout:not(.footer) .body").allInnerTexts();
+        assert.ok(!cells.join("").includes("bar"));
+        const bottom = () => footer.evaluate((el) => {
+            const view = /** @type {HTMLElement} */ (el.closest(".cells"));
+            return view.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+        });
+        await c.page.mouse.move(400, 250);
+        await c.page.mouse.wheel(0, -500);
+        await c.page.waitForFunction(() => {
+            const el = document.querySelector(".cells");
+            return el.scrollHeight - el.scrollTop - el.clientHeight > 300;
+        });
+        assert.ok(Math.abs(await bottom()) <= 1, "at the bottom of the view");
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/footer.png`});
+        await c.page.reload();
+        await shows();
+        await rawFocused();
+        await c.page.keyboard.type("q");
+        await c.idle();
+        assert.equal(await footer.locator(":visible").count(), 0);
+        assert.match(await c.lastOutput(), /line 79\nline 80\s*$/);
+    });
+
     assert.deepEqual(c.errors, []);
 });
