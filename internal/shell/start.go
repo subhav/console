@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -185,6 +186,11 @@ func (s *Session) environment(opts Options) ([]string, error) {
 		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
 	// Not TERM=dumb, which turns off color in most programs.
 	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor", "INPUTRC="+inputrc)
+	// dialog leaves the alternate screen to draw on the main one, unless told
+	// to keep to it.
+	if !slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "DIALOGOPTS=") }) {
+		env = append(env, "DIALOGOPTS=--keep-tite")
+	}
 
 	pagerCommand := "cat" // others would take over the screen
 	if opts.Pager != "" {
