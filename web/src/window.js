@@ -38,6 +38,9 @@ import {menuText} from "./platform.js";
  * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER)
+ * @property {(text: string) => Promise<void> | void} copy to the clipboard,
+ *     as a menu asked: which a page can do only as the user clicks in it,
+ *     not in a menu of the system's
  * @property {(changed: (color: string) => void) => void} onAccent calls
  *     changed with the user's accent color as they choose another, if the
  *     app can tell
@@ -103,6 +106,7 @@ export function consoleWindow() {
             this.open(place);
         },
         onAccent() {},
+        copy: (text) => navigator.clipboard.writeText(text),
         // The app opens its windows. A tab opens another beside it.
         open(place) {
             if (opened) fetch(appURL("/new"), {method: "POST", body: placeQuery(place)});
@@ -177,6 +181,7 @@ function ownWindow(host, grip) {
         open: (place) => host.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
         openURL: (url) => host.postMessage(`open:${url}`),
+        copy: (text) => host.postMessage(`copy:${text}`),
     };
 }
 

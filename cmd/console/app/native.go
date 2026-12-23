@@ -119,6 +119,8 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		window.ToggleMaximise()
 	case "drag":
 		platformDrag(window)
+	case "copy":
+		n.app.Clipboard.SetText(rest)
 	case "window-menu":
 		platformWindowMenu(window)
 	case "menu":

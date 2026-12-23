@@ -44,10 +44,7 @@ export class Tab {
             },
             note: (text) => owner.toast.show(text),
             openURL: (url) => owner.win.openURL(url),
-            openFile: (uri) => {
-                const note = openFile(this.session, uri, (uri, file) => owner.showFile(this, uri, file));
-                if (note) owner.toast.show(note);
-            },
+            openFile: (uri) => this.openFile(uri),
         });
         this.client = client;
         this.session = client.session;
@@ -114,6 +111,12 @@ export class Tab {
             this.ran = undefined;
         }
         this.owner.changed();
+    }
+
+    /** @param {string} uri a file:// link in its output */
+    openFile(uri) {
+        const note = openFile(this.session, uri, (uri, file) => this.owner.showFile(this, uri, file));
+        if (note) this.owner.toast.show(note);
     }
 
     /** Puts it in front, or behind the one that is. */

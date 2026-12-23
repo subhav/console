@@ -12,6 +12,7 @@ import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
+import {fileAt} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -66,6 +67,9 @@ export class AppWindow extends Page {
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
+        /** The file:// link whose menu it is. */
+        this.link = "";
+        this.linkMenu = new MenuElement(() => this.front ? this.fileItems(this.front, this.link) : []);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, {
             newTab: () => this.act("newTab"),
@@ -88,9 +92,16 @@ export class AppWindow extends Page {
         root.toggle("gtk3", platform === "gnome" && gtk3());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        // Elsewhere there's the window's own menu, or none.
+        // Elsewhere there's the window's own menu, or none; and a file's
+        // link has one, as the browser can't open it.
         addEventListener("contextmenu", (e) => {
-            if (!/** @type {Element} */ (e.target).closest(TEXT)) e.preventDefault();
+            const target = /** @type {Element} */ (e.target);
+            const link = target.closest("a.link.file");
+            if (link instanceof HTMLAnchorElement && !selected(link)) {
+                e.preventDefault();
+                this.link = link.href;
+                this.linkMenu.showAt(e.clientX, e.clientY);
+            } else if (!target.closest(TEXT)) e.preventDefault();
         });
         const {popup, frame} = win;
         // The page is without the keyboard as a menu of the system's is
@@ -106,7 +117,7 @@ export class AppWindow extends Page {
         measure();
         addEventListener("resize", measure);
         this.text.start();
-        document.body.append(this.strip, this.nav, this.sessions, this.menu, this.tabMenu, this.newMenu);
+        document.body.append(this.strip, this.nav, this.sessions, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
             root.add("own");
             if (material()) root.add(material());
@@ -192,6 +203,22 @@ export class AppWindow extends Page {
      */
     showFile(tab, uri, file) {
         tab.openPanel(new FileElement(uri, file), false);
+    }
+
+    /**
+     * What can be done with a file a link in output names. A click opens it,
+     * too: where there's no desktop to open it on, that's in the side panel.
+     * @param {Tab} tab
+     * @param {string} uri
+     * @returns {import("./menu.js").MenuItem[]}
+     */
+    fileItems(tab, uri) {
+        const {session} = tab;
+        return [
+            {text: "Open", run: () => tab.openFile(uri)},
+            ...session.desktop ? [{text: "Open in side panel", run: () => this.showFile(tab, uri, session.read(uri))}] : [],
+            {text: "Copy path", run: () => void this.win.copy(fileAt(uri).path)},
+        ];
     }
 
     /**
@@ -300,6 +327,12 @@ export class AppWindow extends Page {
 /** Whether a tab has a session it can leave. @param {Tab} tab */
 function attached({session}) {
     return session.connected && !session.ended && Boolean(session.id);
+}
+
+/** Whether an element has any of the text selected, to copy. @param {Element} el */
+function selected(el) {
+    const selection = getSelection();
+    return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
 }
 
 /**

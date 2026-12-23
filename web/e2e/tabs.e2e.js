@@ -779,6 +779,41 @@ test("the side panel", {skip}, async (t) => {
         assert.ok(await w.focused());
     });
 
+    await t.test("a file's link has a menu, unless it's selected to copy", async () => {
+        const link = w.front.locator("a.link.file");
+        const items = () => page.locator("rag-menu:popover-open .item .text").allInnerTexts();
+        await link.click({button: "right"});
+        assert.deepEqual(await items(), ["Open", "Copy path"]);
+        await page.getByRole("menuitem", {name: "Open"}).click();
+        await panel.locator(".cm-activeLine", {hasText: "func main() {"}).waitFor();
+        await page.getByRole("button", {name: "Close panel"}).click();
+
+        // As if this server had a desktop to open it on.
+        const setDesktop = (/** @type {boolean} */ on) => page.evaluate((on) => {
+            /** @type {any} */ (document.querySelector(".tab-page:not(.behind) rag-console")).session.desktop = on;
+        }, on);
+        await setDesktop(true);
+        await link.click({button: "right"});
+        assert.deepEqual(await items(), ["Open", "Open in side panel", "Copy path"]);
+        await page.getByRole("menuitem", {name: "Open in side panel"}).click();
+        await panel.locator(".cm-activeLine", {hasText: "func main() {"}).waitFor();
+        await page.getByRole("button", {name: "Close panel"}).click();
+        await setDesktop(false);
+
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        await link.click({button: "right"});
+        await page.getByRole("menuitem", {name: "Copy path"}).click();
+        await page.waitForFunction(async () => /^\/.*\/main\.go$/.test(await navigator.clipboard.readText()), undefined, {timeout: 5000});
+
+        /** Whether the browser's menu would open. */
+        const browsers = () => link.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
+        await link.evaluate((el) => getSelection()?.selectAllChildren(el));
+        assert.equal(await browsers(), true);
+        await page.evaluate(() => getSelection()?.removeAllRanges());
+        assert.equal(await browsers(), false);
+        await page.keyboard.press("Escape");
+    });
+
     await t.test("shows the shell's variables, and what a command changed", async () => {
         await w.run("a=1; b=2");
         await page.getByRole("button", {name: "Menu"}).click();

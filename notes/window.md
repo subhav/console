@@ -276,7 +276,10 @@ it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
 The browser's own context menu is only for text, in a console or a panel, and for
-fields. The window's other parts have a menu of ours, or none.
+fields. The window's other parts have a menu of ours, or none. So does one thing
+in a console, a link to a file, as the browser can't open one: that's the
+window's too (`app-window.js`), and the console doesn't know of it. If the link
+is in what's selected, the menu is the browser's, to copy it.
 
 In the app's own windows on Linux and a Mac, menus are the system's: they're
 its look with nothing to copy, and can reach past the window's edge. The
