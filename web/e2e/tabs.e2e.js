@@ -1,7 +1,8 @@
 // The app's window: its tabs, its bar, and its side panel, as in a window of
 // the app's own (console.exe's), whose title bar the page draws.
 import {execFileSync} from "node:child_process";
-import {rmSync, writeFileSync} from "node:fs";
+import {existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {build, startServer, startApp, open, sessions, fakeSSH, skip} from "./harness.js";
@@ -534,6 +535,22 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     await w.prompt.click();
     await page.keyboard.press("Control+0");
     assert.equal((await look()).text, before.text);
+    assert.deepEqual(w.errors, []);
+});
+
+test("another host's file opens in VS Code here", {skip}, async () => {
+    const {bin} = fakeSSH();
+    const ran = join(bin, "ran");
+    writeFileSync(join(bin, "code"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
+    const {url} = await startApp({bin, args: ["-ssh", "devbox"]});
+    const w = await openWindow(url);
+    await w.idle();
+    await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\it\\e]8;;\\e\\\\\\n' $PWD; pwd");
+    const home = (await w.output()).trim().split("\n").at(-1);
+    await w.front.locator("a.link.file").click({button: "right"});
+    await w.page.getByRole("menuitem", {name: "Open in VS Code"}).click();
+    for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(readFileSync(ran, "utf8").trim().split("\n"), ["--remote", "ssh-remote+devbox", "--goto", `${home}/a&b.go:12:5`]);
     assert.deepEqual(w.errors, []);
 });
 

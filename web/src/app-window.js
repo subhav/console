@@ -5,14 +5,14 @@
  * app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {ALL, beside, gtk3, localPlace, material, sameHost} from "./app.js";
+import {ALL, beside, gtk3, hasVSCode, localPlace, material, openInVSCode, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
-import {fileAt} from "./opening.js";
+import {fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -208,17 +208,25 @@ export class AppWindow extends Page {
     /**
      * What can be done with a file a link in output names. A click opens it,
      * too: where there's no desktop to open it on, that's in the side panel.
+     * VS Code is offered for another host's; here, a click opens it already.
      * @param {Tab} tab
      * @param {string} uri
      * @returns {import("./menu.js").MenuItem[]}
      */
     fileItems(tab, uri) {
-        const {session} = tab;
+        const {session, place} = tab;
         return [
             {text: "Open", run: () => tab.openFile(uri)},
+            ...hasVSCode() && !sameHost(place, localPlace()) ? [{text: "Open in VS Code", run: () => this.openInVSCode(place.host, uri)}] : [],
             ...session.desktop ? [{text: "Open in side panel", run: () => this.showFile(tab, uri, session.read(uri))}] : [],
             {text: "Copy path", run: () => void this.win.copy(fileAt(uri).path)},
         ];
+    }
+
+    /** @param {string | undefined} host @param {string} uri */
+    openInVSCode(host, uri) {
+        this.toast.show("Opening in VS Code…"); // it may have to connect first
+        openInVSCode(host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
     }
 
     /**

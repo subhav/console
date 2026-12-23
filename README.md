@@ -138,7 +138,8 @@ forks, Sublime Text, Zed, gedit or Kate), then VS Code if it's installed, then
 the default app for the file.
 
 Over ssh, the file is shown in a panel beside the console, or in a new browser
-tab. To see a local file there, or copy its path, right-click the link.
+tab. Right-click the link to copy its path, to see a local file in the panel, or
+to open one from an ssh host in VS Code (with its Remote - SSH extension).
 
 ### In VS Code
 

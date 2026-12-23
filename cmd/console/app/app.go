@@ -121,6 +121,9 @@ func Run(c Config) int {
 	if gtk3() {
 		launch.Set("gtk", "3")
 	}
+	if vsCode() != "" {
+		launch.Set("vscode", "")
+	}
 	go http.Serve(ln, srv.handler())
 	if native != nil {
 		native.run(ln.Addr().String(), launch, &sessions.shown)

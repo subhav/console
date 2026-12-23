@@ -281,6 +281,14 @@ in a console, a link to a file, as the browser can't open one: that's the
 window's too (`app-window.js`), and the console doesn't know of it. If the link
 is in what's selected, the menu is the browser's, to copy it.
 
+For a file on an ssh host it offers VS Code, if the user's computer has it: the
+app runs `code --remote ssh-remote+host --goto file` there (`vscode.go`), and VS
+Code connects to the host itself. That can be slow, so a click still shows the
+file in the panel. On Windows it's `Code.exe` that runs, not the `code` on the
+PATH: that's a batch file, and cmd.exe would run what's after a `&` in a file's
+name, which can be any program's output on the host. A page served by
+`console web` isn't offered it, as its browser may be on another computer.
+
 In the app's own windows on Linux and a Mac, menus are the system's: they're
 its look with nothing to copy, and can reach past the window's edge. The
 page sends the app the items and where (`menu:`), and is told which was

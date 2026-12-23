@@ -42,6 +42,7 @@ func (s *server) handler() http.Handler {
 		"POST /raise":   s.serveRaise,
 		"POST /new":     s.serveNew,
 		"POST /open":    s.serveOpen,
+		"POST /vscode":  s.serveVSCode,
 		"POST /bye":     s.serveBye,
 	} {
 		mux.Handle(path, guard(s.token, handler))

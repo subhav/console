@@ -98,10 +98,10 @@ cd && eval "exec $2"
 /**
  * Starts the console with a window (console), whose browser only says how
  * it was asked to open one; closed after the test file.
- * @param {{env?: Record<string, string>, args?: string[]}} [opts]
+ * @param {{env?: Record<string, string>, args?: string[], bin?: string}} [opts]
+ *     bin: a directory with other programs for it to find, such as fakeSSH's
  */
-export async function startApp({env: more = {}, args: flags = []} = {}) {
-    const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
+export async function startApp({env: more = {}, args: flags = [], bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"))} = {}) {
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
     // What the app opens in the default browser, it says in bin/opened.

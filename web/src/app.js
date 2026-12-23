@@ -34,16 +34,18 @@ export const ALL = "all";
  * the user's accent color, in the app's windows, and #material= what the
  * system draws behind the page where it's transparent ("mica"). #text= is the
  * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
- * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #app is for
+ * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #vscode is
+ * for a computer that has VS Code. #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
- * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, app: string}}
+ * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, vscode: boolean, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        sessionStorage.setItem("vscode", params.has("vscode") ? "1" : "");
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
@@ -62,6 +64,7 @@ function launch() {
         accent: sessionStorage.getItem("accent") ?? "",
         material: sessionStorage.getItem("material") ?? "",
         gtk: sessionStorage.getItem("gtk") ?? "",
+        vscode: Boolean(sessionStorage.getItem("vscode")),
         app: sessionStorage.getItem("app") ?? "",
     };
 }
@@ -79,6 +82,11 @@ export function material() {
 /** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
 export function gtk3() {
     return launch().gtk === "3";
+}
+
+/** Whether a file on a host can be opened in VS Code: see openInVSCode. */
+export function hasVSCode() {
+    return launch().vscode;
 }
 
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
@@ -256,4 +264,14 @@ export function shownSessions() {
  */
 export function raise(id) {
     return fetch(appURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+}
+
+/**
+ * Opens a file on another host in VS Code, on the user's computer.
+ * @param {string | undefined} host
+ * @param {string} file as path:line:column
+ */
+export async function openInVSCode(host, file) {
+    const r = await fetch(appURL("/vscode", host), {method: "POST", body: file});
+    if (!r.ok) throw new Error((await r.text()).trim());
 }

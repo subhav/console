@@ -13,7 +13,15 @@ export function openFile(session, uri, show) {
     }
     session.send({type: "open", uri});
     const {path, line, col} = fileAt(uri);
-    return `Opening ${[path.split("/").filter(Boolean).at(-1) ?? path, line, col].filter(Boolean).join(":")}…`;
+    return `Opening ${positioned({path: path.split("/").filter(Boolean).at(-1) ?? path, line, col})}…`;
+}
+
+/**
+ * A place in a file, as editors have it: "main.go:12:5".
+ * @param {{path: string, line?: number, col?: number}} at
+ */
+export function positioned({path, line, col}) {
+    return [path, line, col].filter(Boolean).join(":");
 }
 
 /**
