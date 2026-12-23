@@ -1,15 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- A hot air balloon with a prompt on it: the favicon, drawn on its own 32px grid. -->
-  <rect width="32" height="32" rx="4" fill="#f2f2f2"/>
-  <g fill="#594936">
-    <!-- The envelope, narrowing to its mouth. -->
-    <path d="M16 2a8.6 8.6 0 0 1 8.6 8.6c0 1.6-.6 3-1 4.4L22.5 19.5Q22 21.6 19 21.6H13Q10 21.6 9.5 19.5L8.4 15c-.4-1.4-1-2.8-1-4.4A8.6 8.6 0 0 1 16 2z"/>
-    <!-- The ropes, and the basket's rim. -->
-    <path d="M9.6 20h1.6v3.6h9.6V20h1.6v5H9.6z"/>
-    <!-- The basket. -->
-    <path d="M12 25h8v4a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1zm2 1v2h4v-2z" fill-rule="evenodd"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A patch with a prompt on it: the app's icon, from 32px. Drawn from it:
+       console.ico and vscode/icon.png. Smaller, it's icon-small.svg. -->
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="#594936"/>
+  <!-- The stitches: 26 round, from pathLength. -->
+  <rect x="50" y="50" width="412" height="412" rx="72" pathLength="26" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray=".58 .42"/>
   <!-- The prompt: a chevron and a cursor. -->
-  <path d="M10.1 6.7 13.8 10l-3.7 3.3" fill="none" stroke="#f2f2f2" stroke-width="2" stroke-linecap="square"/>
-  <rect x="16" y="12" width="6" height="2" fill="#f2f2f2"/>
+  <g fill="#fff" transform="translate(16.06 34.12) scale(0.86)">
+    <path d="M168 128Q176 118 187 126L336 236Q356 256 336 276L187 386Q176 394 168 384L138 344Q130 333 141 325L236 256L141 187Q130 179 138 168Z"/>
+    <rect x="300" y="346" width="124" height="52" rx="10"/>
+  </g>
 </svg>

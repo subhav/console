@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 642">
+  <!-- The logo at large sizes: a balloon made as the icon is (web/static/icon.svg). -->
+  <g fill="#594936">
+    <path d="M210 474L222 540M302 474L290 540" stroke="#594936" stroke-width="15"/>
+    <path d="M256 16C378 16 466 104 466 222C466 322 392 384 332 468Q323 480 311 480H201Q189 480 180 468C120 384 46 322 46 222C46 104 134 16 256 16Z"/>
+    <path d="M206 526H306Q322 526 320 542L312 606Q309 626 290 626H222Q203 626 200 606L192 542Q190 526 206 526Z"/>
+  </g>
+  <!-- The stitches: 22 round, the first centered at the top; and the basket's. -->
+  <g fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round">
+    <path d="M256 50C358 50 432 124 432 222C432 304 366 362 311 436Q304 446 294 446H218Q208 446 201 436C146 362 80 304 80 222C80 124 154 50 256 50Z" pathLength="22" stroke-dasharray=".58 .42" stroke-dashoffset=".29"/>
+    <path d="M219 558H241M271 558H293"/>
+  </g>
+  <!-- The prompt: a chevron and a cursor. -->
+  <g fill="#fff" transform="translate(38.38 30.76) scale(0.78)">
+    <path d="M168 128Q176 118 187 126L336 236Q356 256 336 276L187 386Q176 394 168 384L138 344Q130 333 141 325L236 256L141 187Q130 179 138 168Z"/>
+    <rect x="300" y="346" width="124" height="52" rx="10"/>
+  </g>
+</svg>

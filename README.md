@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/balloon-dark.svg">
+  <img src="docs/logo/balloon.svg" alt="" height="160">
+</picture>
+
 # Raggedy Console
 
 A shell with a GUI, not a terminal emulator. Each command is a cell, with its
