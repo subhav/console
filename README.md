@@ -17,7 +17,7 @@ Full-screen programs such as `vim` and `htop` run in a terminal inside their
 cell. This is still basic, and programs that redraw the screen without
 switching to full screen, such as `top`, don't work yet.
 
-## Run
+## Quick start
 
 You need Go. From this folder:
 
@@ -25,30 +25,72 @@ You need Go. From this folder:
 go run ./cmd/console
 ```
 
-This opens a window with tabs and an address bar for the current folder. The
-window is Chrome, Edge, Chromium or Brave in app mode, or a tab in your default
-browser if you have none of them. Windows, Linux and macOS can also have
-[a native window](#native-window).
-
-To use it in a browser tab instead, run this and open the URL it prints:
+This opens a window with tabs and an address bar for the current folder. To use
+a browser tab instead, run this and open the URL it prints:
 
 ```bash
 go run ./cmd/console web
 ```
 
-It also does this when there's no display, as over ssh.
+On Windows, [build it](#for-windows) first.
 
-The rest of this page assumes you've built `console` and put it on your `PATH`:
+## Build
 
 ```bash
 go build ./cmd/console
 ```
+
+This console's window is Chrome, Edge, Chromium or Brave in app mode, or a tab
+in your default browser if you have none of them.
+
+### With a native window
+
+On Linux this uses GTK 4 and WebKitGTK 6.0, and a browser if they aren't
+installed. It builds for macOS too, but hasn't been tested there.
+
+```bash
+CGO_ENABLED=0 go build -tags purego ./cmd/console
+```
+
+### For Windows
+
+Shells run in WSL. Build the Windows app and the Linux console it runs there
+into the same Windows folder:
+
+```bash
+GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
+```
+
+```bash
+GOOS=linux go build -o console-linux-amd64 ./cmd/console
+```
+
+Then open `console.exe`. Its window is native, using WebView2.
+
+### For other hosts
+
+Over ssh, the console copies itself to the host. If the host has a different OS
+or architecture, build a console for it and put it beside yours, named
+`console-<os>-<arch>`:
+
+```bash
+GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
+```
+
+### Build options
+
+- `-trimpath -ldflags="-s -w"` leaves out debug info.
+- `-tags production` turns off the native window's developer tools.
+- `-tags nowails` leaves out native windows.
+
+## Use
 
 | Flag | |
 | --- | --- |
 | `-dir` | Folder to start in. Default: your home folder |
 | `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash |
 | `-ssh` | [Host to run shells on](#over-ssh) |
+| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
 
 ### Sessions
@@ -73,60 +115,14 @@ console -ssh user@host
 
 The shell runs on the host and the window opens here. The host needs only sshd:
 the console copies itself there the first time, into `~/.cache/raggedy-console`.
+If there's [no build for the host](#for-other-hosts), it uses the `console` on
+the host's `PATH`, or the one `-ssh_console` names, which must be as new as
+yours.
 
 Connect with plain `ssh` once first, to accept the host's key. Use an ssh key
 that doesn't need a password typed, as the window can't ask for one.
 
-If the host has a different OS or architecture, build a console for it and put
-it beside yours, named `console-<os>-<arch>`:
-
-```bash
-GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
-```
-
-Without one, the host's own `console` is used, from its `PATH` or from where
-`-ssh_console` says. It must be as new as yours.
-
-### On Windows
-
-Shells run in WSL. Build the Windows app and the Linux console it runs there
-into the same Windows folder:
-
-```bash
-GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
-```
-
-```bash
-GOOS=linux go build -o console-linux-amd64 ./cmd/console
-```
-
-Then open `console.exe`. It uses your default WSL distribution, or the one you
-name with `-wsl=NAME`. `console.exe -ssh user@host` uses Windows' own ssh.
-
-### Native window
-
-| | Uses | |
-| --- | --- | --- |
-| Windows | WebView2 | Built in |
-| Linux | GTK 4 and WebKitGTK 6.0 | Build with `-tags purego` |
-| macOS | WebKit | Build with `-tags purego`. Not tested yet |
-
-```bash
-CGO_ENABLED=0 go build -tags purego ./cmd/console
-```
-
-If the libraries aren't installed, the window is a browser's. To leave native
-windows out and get a smaller binary, build with `-tags nowails`.
-
-For a build to keep, add the `production` tag, which turns off the developer
-tools, and `-trimpath -ldflags="-s -w"`, which leaves out debug info.
-
-### In VS Code
-
-There's an extension that puts the console in VS Code's panel and editor tabs.
-See [vscode/README.md](vscode/README.md).
-
-## File links
+### File links
 
 Clicking a file location in output opens the file at that line. It uses
 `$VISUAL` or `$EDITOR` if that's a supported graphical editor (VS Code and its
@@ -135,6 +131,11 @@ the default app for the file.
 
 Over ssh, the file is shown in a panel beside the console, or in a new browser
 tab.
+
+### In VS Code
+
+There's an extension that puts the console in VS Code's panel and editor tabs.
+See [vscode/README.md](vscode/README.md).
 
 ## Code
 
