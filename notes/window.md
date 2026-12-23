@@ -202,6 +202,8 @@ off: the parts didn't move.
   has strips along its edges to size it.
   Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
   before, it's the color Windows falls back to.
+  Its scrollbars are Windows 11's, which hide till used, by a WebView2 flag
+  (`msEdgeFluentOverlayScrollbar`) that Microsoft doesn't promise to keep.
 - Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,
   so its shadow, corners and edges are GTK's. (Wails' frameless window is a bare
   rectangle.)

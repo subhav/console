@@ -32,6 +32,10 @@ func platformApp(opts *application.Options, page url.Values) {
 		// 159's WebView2 doesn't enforce them for this page (see
 		// tools/webview2-test in commit 45b4841); a later one might.
 		DisabledFeatures: []string{"LocalNetworkAccessChecks"},
+		// Windows 11's scrollbars, over the page and hidden till used.
+		// WebView2 has an option for them (ScrollBarStyle), which Wails
+		// doesn't set; the flag may go, and leave the browser's.
+		EnabledFeatures: []string{"msEdgeFluentOverlayScrollbar"},
 	}
 	if mica() {
 		page.Set("material", "mica")
