@@ -149,6 +149,32 @@ func TestConnect(t *testing.T) {
 	}
 }
 
+// Nor one where the console isn't found: there's none for it, or it's linked to
+// libraries that aren't there.
+func TestConnectNotFound(t *testing.T) {
+	for advice, want := range map[string]string{
+		"Build one for it.": "none here that runs there. Build one for it.",
+		"":                  "CGO_ENABLED=0",
+	} {
+		console := &remote{
+			run: func(...string) *exec.Cmd {
+				return exec.Command("sh", "-c", `echo '{"type":"absent","system":"Linux armv7l","cache":"/c"}'; read -r said; exec /nosuch/console`)
+			},
+			send: func(a absent, to io.Writer) (string, error) {
+				if a.arch() != "arm" {
+					t.Errorf("absent: %+v", a)
+				}
+				_, err := io.WriteString(to, "0 -\n")
+				return advice, err
+			},
+		}
+		r := &Relay{Console: func() (*remote, error) { return console, nil }}
+		if _, err := r.open(map[string]string{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("advice %q: %v, want %q", advice, err, want)
+		}
+	}
+}
+
 // The first page takes the session started ahead, once it has, rather than
 // starting another. A console that's absent is sent what it needs, over the same
 // connection; and what fails is tried again.

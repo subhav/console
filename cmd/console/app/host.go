@@ -70,11 +70,16 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		if console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux") {
+		// 127 is sh's, for one that's not found; or that is, but not the
+		// system's loader for the C library it's linked to.
+		notFound := console.send != nil && cmd.ProcessState.ExitCode() == 127
+		switch {
+		case console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux"):
 			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console server -mux). %s", console.advice)
-		}
-		if needsLibraries(stderr.String()) {
-			return nil, fmt.Errorf("The console copied there needs libraries that it doesn't have, as some small systems don't. Build one that needs none (CGO_ENABLED=0 go build -o console-<os>-<arch> ./cmd/console), and put it beside this console, to be copied there%s", stderr.String())
+		case console.advice != "" && notFound:
+			return nil, fmt.Errorf("There's no console there, and none here that runs there. %s", console.advice)
+		case notFound:
+			return nil, errors.New("The console copied there needs libraries that aren't there, as on some small systems. Build one that needs none (CGO_ENABLED=0 go build ./cmd/console).")
 		}
 		return nil, fmt.Errorf("the console didn't start%s", stderr.String())
 	}
@@ -101,18 +106,6 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 		cmd.Wait()
 	}()
 	return &host{mux}, nil
-}
-
-// needsLibraries reports whether what sh says of a console it was to run is that
-// it's not found, though it's there: it's the system's loader that isn't, for a
-// program linked to its C library.
-func needsLibraries(stderr string) bool {
-	for line := range strings.Lines(stderr) {
-		if strings.Contains(line, "/console: ") && (strings.Contains(line, "not found") || strings.Contains(line, "No such file")) {
-			return true
-		}
-	}
-	return false
 }
 
 // pipes are a child's stdin and stdout, as a connection.

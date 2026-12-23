@@ -37,7 +37,7 @@ func sshCommand(c Config) *remote {
 			name := "console-" + a.os() + "-" + a.arch()
 			log.Printf("%s is %s, and there's no %s beside this console to copy there: running the console installed there", c.SSH, a.System, name)
 			_, err := io.WriteString(to, "0 -\n")
-			return fmt.Sprintf("Update the console on %s, or build one for it (GOOS=%s GOARCH=%s go build -o %s ./cmd/console) and put it beside this console, to be copied there.", c.SSH, a.os(), a.arch(), name), err
+			return fmt.Sprintf("Build one for %s (GOOS=%s GOARCH=%s go build -o %s ./cmd/console), and put it beside this one, to be copied there.", c.SSH, a.os(), a.arch(), name), err
 		}
 		return "", sendConsole(bin, c.SSH+":"+a.Cache, to)
 	}}
@@ -184,7 +184,7 @@ func fileKey(path string) (string, error) {
 func goos(uname string) string { return strings.ToLower(uname) }
 
 func goarch(uname string) string {
-	for _, arch := range []string{"amd64", "arm64", "386"} {
+	for _, arch := range []string{"amd64", "arm64", "386", "arm"} {
 		if slices.Contains(machines(arch), uname) {
 			return arch
 		}
@@ -201,6 +201,8 @@ func machines(goarch string) []string {
 		return []string{"aarch64", "arm64"}
 	case "386":
 		return []string{"i386", "i686"}
+	case "arm":
+		return []string{"armv6l", "armv7l", "armv8l"}
 	}
 	return []string{goarch}
 }
