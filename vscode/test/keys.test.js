@@ -16,6 +16,9 @@ test("in the panel", {skip}, async (t) => {
         await focused();
     };
 
+    /** Open, and with the focus, which it takes a little later: until then, Escape would be the console's. */
+    const palette = () => until("the palette", async () => await c.shows("palette") && !await p.focused());
+
     await t.test("opens with the focus at the prompt", focused);
 
     await t.test("Ctrl-Alt-` closes it, and opens it again", async () => {
@@ -113,9 +116,11 @@ test("in the panel", {skip}, async (t) => {
         await p.press("Control+w"); // and deletes it: VS Code doesn't close anything
         await c.copy("pasted");
         await p.press("Control+Shift+V");
+        // VS Code gives it a little later: what's pressed at once may come first.
+        await until("pasted", () => p.frame.locator(".screen").innerText(), (v) => v.includes("pasted"));
         await p.press("Escape");
         await p.press("Control+Shift+P");
-        await until("the palette", () => c.shows("palette"));
+        await palette();
         await p.press("Escape");
         await until("closed", () => c.shows("palette"), (v) => !v);
         await back();
@@ -127,7 +132,7 @@ test("in the panel", {skip}, async (t) => {
     await t.test("window and file keys are VS Code's", async () => {
         for (const key of ["Control+p", "Control+Shift+P", "F1"]) {
             await p.press(key);
-            await until(key, () => c.shows("palette"));
+            await palette();
             await p.press("Escape");
             await until("closed", () => c.shows("palette"), (v) => !v);
             await back();
