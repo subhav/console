@@ -20,7 +20,7 @@ const (
 	// Closed: the shell exited. Code is set. No events follow.
 	Closed
 	// Screen: the program running as command ID switched to or from the
-	// alternate screen, as full-screen programs do. Alternate is set. It
+	// full screen: the alternate one, or as top does. Alternate is set. It
 	// follows the Output that includes the switch.
 	Screen
 	// Keys: the program running as command ID changed how it wants keys and

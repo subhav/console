@@ -103,6 +103,34 @@ func TestSplitterAltScreen(t *testing.T) {
 	}
 }
 
+// top takes the main screen, till it gives the arrow keys back. What only
+// clears it doesn't, whatever it has set.
+func TestSplitterMainScreen(t *testing.T) {
+	var log []string
+	s := newSplitter("n0nce", func(int, []byte) {}, func(int) {})
+	s.screen = func(id int, on bool) { log = append(log, fmt.Sprint(id, on)) }
+	const top, quit, clear = "\x1b[?1h\x1b=\x1b[?25l\x1b[H\x1b[2J", "\x1b[?1l\x1b>\x1b[25;1H\x1b[?25h", "\x1b[H\x1b[2J"
+	for _, c := range []struct {
+		name, out string
+		want      []string
+	}{
+		{"top", top + "a\x1b[Hb" + quit, []string{"1 true", "1 false"}},
+		{"twice, in a shell", clear + top + quit + "\x1b[?2004h$ " + clear + top + quit, []string{"1 true", "1 false", "1 true", "1 false"}},
+		{"its help, which shows the cursor", top + "\x1b[?25h" + clear + "help\x1b[?25l" + clear + quit, []string{"1 true", "1 false"}},
+		{"killed", top, []string{"1 true"}},
+		{"clear", clear + "\x1b[3J", nil},
+		{"clear, the cursor hidden", "\x1b[?25l" + clear + "\x1b[?25h", nil},
+		{"python's or less -X's", "\x1b[?1h" + clear + "\x1b[?25l\x1b[1;1H>>> \x1b[?25h", nil},
+		{"nano", "\x1b[?1049h" + top + "\x1b[?1049l\x1b[?1l", []string{"1 true", "1 false"}},
+	} {
+		log = nil
+		s.Write([]byte(mark("start", 1) + c.out + mark("done", 1)))
+		if fmt.Sprint(log) != fmt.Sprint(c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, log, c.want)
+		}
+	}
+}
+
 // Key modes are followed across reads, reported where they change, and
 // each command starts without them; the shell's own, between commands,
 // aren't reported.

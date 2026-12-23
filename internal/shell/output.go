@@ -33,13 +33,13 @@ func (s *Session) readTerminal(nonce string) {
 		s.started = id
 		s.mu.Unlock()
 	}
-	sp.screen = func(id int, alternate bool) {
+	sp.screen = func(id int, on bool) {
 		// Programs that take the full screen set the terminal's mode first.
 		// Sent first too, it's known who a key is for once the screen shows.
-		if alternate {
+		if on {
 			s.watcher.look(id)
 		}
-		s.emit(Event{Kind: Screen, ID: id, Alternate: alternate})
+		s.emit(Event{Kind: Screen, ID: id, Alternate: on})
 	}
 	sp.keys = func(id int, k KeyModes) {
 		s.emit(Event{Kind: Keys, ID: id, KeyModes: k})

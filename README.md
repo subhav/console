@@ -13,9 +13,8 @@ select and copy output like any other text.
 - Uses your platform's keyboard shortcuts first, and a terminal's where they
   don't clash. See [keyboard.md](docs/2-design/keyboard.md).
 
-Full-screen programs such as `vim` and `htop` run in a terminal inside their
-cell. This is still basic, and programs that redraw the screen without
-switching to full screen, such as `top`, don't work yet.
+Full-screen programs such as `vim` and `top` run in a terminal inside their
+cell. This is still basic.
 
 ## Quick start
 

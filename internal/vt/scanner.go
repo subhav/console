@@ -258,6 +258,12 @@ func (seq *Sequence) AltScreen() (on, ok bool) {
 	return seq.SetsMode("1049", "47", "1047")
 }
 
+// ErasesScreen reports whether seq erases the whole screen: CSI 2 J.
+func (seq *Sequence) ErasesScreen() bool {
+	return seq.Kind == CSI && seq.Private == 0 && len(seq.Intermediates) == 0 &&
+		seq.Final == 'J' && string(seq.Params) == "2"
+}
+
 // SetsMode reports whether seq sets (on) or resets (off) any of the DEC
 // private modes: CSI ? <mode> ; ... h, or l.
 func (seq *Sequence) SetsMode(modes ...string) (on, ok bool) {
