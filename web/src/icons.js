@@ -16,6 +16,9 @@ import {html, svg} from "lit";
  */
 export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;
 
+/** Busy: a ring that turns, the size of a symbol. */
+export const ring = html`<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>`;
+
 /** @param {import("lit").TemplateResult<2>} shape */
 const icon = (shape) => html`<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="1.5">${shape}</svg>`;

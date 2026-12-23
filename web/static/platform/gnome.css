@@ -102,8 +102,8 @@
     }
     & .tab:has(.state.failed)::after { background: #e01b24; }
     & .tab:has(.state.asking)::after { background: #e5a50a; }
-    & .ring { stroke: currentColor; opacity: 0.7; }
   }
+  & .ring { stroke: currentColor; opacity: 0.7; }
   /* Another window is in use: the backdrop. */
   &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
 

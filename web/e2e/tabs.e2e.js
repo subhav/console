@@ -1,6 +1,7 @@
 // The app's window: its tabs, its bar, and its side panel, as in a window of
 // the app's own (console.exe's), whose title bar the page draws.
 import {execFileSync} from "node:child_process";
+import {rmSync, writeFileSync} from "node:fs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {build, startServer, startApp, open, sessions, fakeSSH, skip} from "./harness.js";
@@ -490,6 +491,35 @@ test("a window on another host", {skip}, async () => {
     // The app's own machine, by name.
     await offered.getByText("This computer").click();
     assert.deepEqual(await asked(), {host: ".", to: ""});
+    assert.deepEqual(w.errors, []);
+});
+
+test("a connection that's lost", {skip}, async () => {
+    const {bin, fail} = fakeSSH();
+    const {url, proc} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-ssh", "devbox"]});
+    const w = await openWindow(url, "gnome");
+    const {page} = w;
+    const host = page.locator("rag-nav .host");
+    assert.equal(await host.innerText(), "devbox");
+    assert.equal(await host.locator(".ring").count(), 0);
+    await w.run("echo kept");
+    const id = await w.id();
+
+    writeFileSync(fail, "");
+    execFileSync("pkill", ["-P", String(proc.pid)]);
+    await host.locator(".ring").waitFor();
+    assert.equal(await host.innerText(), "devbox", "the ring says it");
+    await page.waitForFunction(() => /Reconnecting[^]*Connection reset/.test(document.querySelector("rag-nav .host")?.getAttribute("title") ?? ""));
+    await w.front.locator(".info", {hasText: "Connection reset"}).waitFor();
+    assert.equal(await page.locator("rag-toast.shown").count(), 0, "nor a note at each try");
+    assert.ok(await page.getByRole("button", {name: "Home"}).isDisabled());
+    if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/lost.png`});
+
+    rmSync(fail);
+    await host.locator(".ring").waitFor({state: "detached", timeout: 20_000});
+    await w.idle();
+    assert.equal(await w.id(), id);
+    assert.equal(await w.output(), "kept");
     assert.deepEqual(w.errors, []);
 });
 

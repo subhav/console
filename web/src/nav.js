@@ -16,7 +16,7 @@
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {symbol} from "./icons.js";
+import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
 import {tip} from "./platform.js";
@@ -314,7 +314,7 @@ export class NavElement extends LitElement {
     /** Goes to a folder, as typed. @param {string} path */
     go(path) {
         if (path === this.path) return;
-        if (!this.session.connected) return this.on.note("There's no shell here to go to a folder");
+        if (!this.session.connected || this.session.connecting) return this.on.note("There's no shell here to go to a folder");
         this.move(() => this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path));
     }
 
@@ -334,12 +334,13 @@ export class NavElement extends LitElement {
         const {client} = this;
         if (!client) return nothing;
         const s = client.session;
-        const idle = s.connected && !s.running && !s.ended;
-        const problem = s.shellName && !s.connected && !s.ended ? "Disconnected" : "";
+        const idle = !s.connecting && !s.running && !s.ended;
         const {editing, open, from, places} = this;
         const {detached} = places;
         // Edited, it's in the box.
         const host = [!editing && places.remote ? places.host : "", detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
+        // Here, a shell starts at once.
+        const busy = s.away || s.connecting && places.remote;
         return html`
             ${windowButtons(this.frame, "left")}
             ${this.tool("Back", "back", idle && s.back, () => s.move(true), keyFor("previousDir"))}
@@ -348,8 +349,8 @@ export class NavElement extends LitElement {
             <button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
                 @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${symbol("new-tab")}</button>
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${symbol("host")}${host}</button>
+                <button type="button" class="host" title=${busy ? s.connectingWhy : tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`} aria-busy=${String(busy)}
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol("host")}${host}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -357,7 +358,6 @@ export class NavElement extends LitElement {
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
                     @mousedown=${() => (this.clicked = !this.editing)}>
                 <span class="states" @mousedown=${keepFocus}>
-                    ${problem ? html`<span class="problem">${problem}</span>` : nothing}
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
                     ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${st.icon === "vcs" ? symbol("vcs") : nothing}${st.text}</span>`)}
                 </span>

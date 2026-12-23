@@ -7,7 +7,7 @@
  * say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
-import {hostIcon, vcsIcon} from "./icons.js";
+import {hostIcon, ring, vcsIcon} from "./icons.js";
 import {keyFor} from "./keymap.js";
 
 export class StatusElement extends LitElement {
@@ -32,7 +32,7 @@ export class StatusElement extends LitElement {
         if (!this.tab) return nothing;
         const {session: s, client} = this.tab;
         const {detached} = this.places;
-        const problem = s.problem || (s.shellName && !s.connected && !s.ended ? "Disconnected" : "");
+        const problem = s.away ? "" : s.problem;
         const left = problem
             ? html`<span class="problem" title=${problem}>${problem}</span>`
             : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
@@ -43,8 +43,8 @@ export class StatusElement extends LitElement {
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
-            <button type="button" title=${`Sessions and hosts (${keyFor("palette")})`} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
-                @click=${this.palette}>${hostIcon}${host}</button>
+            <button type="button" title=${s.away ? s.connectingWhy : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(s.away)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
+                @click=${this.palette}>${s.away ? ring : hostIcon}${host}</button>
             <span role="status">${left}</span>
             <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }

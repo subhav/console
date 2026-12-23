@@ -122,6 +122,7 @@ rag-status {
   -webkit-user-select: none; /* chrome, like the chips and the find bar */
   & .shell { color: var(--muted); }
   & svg { vertical-align: -2px; margin-right: 3px; }
+  & .ring { width: 13px; height: 13px; }
   /* A segment that's a button looks like the others, until pointed at. */
   & button {
     display: flex; align-items: center; gap: 4px;
@@ -200,7 +201,7 @@ rag-picker:popover-open {
   /* Red text marks the stream, with no background: plenty of stderr isn't an
      error (progress, warnings, logs), and the exit status says if it failed. */
   &.stderr { color: var(--stderr-fg); }
-  &.info { color: var(--muted); font-style: italic; }
+  &.info { color: var(--muted); font-style: italic; & .why { white-space: pre-wrap; } }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
   &.current > .gutter { color: var(--accent); }

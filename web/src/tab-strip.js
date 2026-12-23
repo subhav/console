@@ -12,7 +12,7 @@
  *     one not in front, a command that has ended since it was
  */
 import {LitElement, html, nothing} from "lit";
-import {symbol} from "./icons.js";
+import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
@@ -151,7 +151,7 @@ export class TabStripElement extends LitElement {
                     this.on.menu(tab, e);
                 }}>
             <span class="state ${tab.state}">${tab.state === "busy"
-                ? html`<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>`
+                ? ring
                 : symbol("console")}</span>
             <span class="label">${tab.label}</span>
             <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("closeTab"))} aria-label="Close tab"

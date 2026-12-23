@@ -49,7 +49,9 @@ How long it lasts
 
 Until a minute after its last session's tab goes, or the app does. Losing it is
 losing every client on it, with no goodbye, so sessions wait a day, as ever; the
-pages connect again by themselves, and the first to do so connects for all.
+pages connect again by themselves, and the first to do so connects for all. Till
+its session answers, the host's button says so, with a ring in place of its icon,
+and why it can't.
 
 It's lost if ssh exits; or if it doesn't answer, which the app asks every 30
 seconds, and gives 30 more. That's long to wait for a tab, after a computer
@@ -72,7 +74,6 @@ Next
   and for the client that it's taken from. Sharing one is for later, with
   multiplayer.
 - `{"type":"kill","session":…}`.
-- The state of the connection on the host's button.
 - What sessions have of a login's environment. They, and so their shells, have
   that of the connection they started on. Most of it holds for good (`PATH`),
   but some only as long as a connection does: `SSH_AUTH_SOCK`, with an agent

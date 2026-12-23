@@ -50,6 +50,14 @@
 .symbol-dock-right { mask-image: url(icons/dock-right.svg); }
 .symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
 
+/* What's busy (icons.js): a tab, or the connection to its host. */
+.ring {
+  flex: none; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 14 27;
+  transform-origin: 50% 50%; animation: ring 1.2s linear infinite;
+}
+@keyframes ring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
+
 .app-window body { background: var(--bg); overflow: hidden; }
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 
@@ -87,15 +95,10 @@ rag-tabs {
   & .tab.out { opacity: 0.5; }
   & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .state { position: relative; display: flex; flex: none; }
-  & .ring {
-    fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 14 27;
-    transform-origin: 50% 50%; animation: ring 1.2s linear infinite;
-  }
   & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
   & .rest { flex: 1; min-width: 32px; }
 }
-@keyframes ring { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { rag-tabs { & .ring { animation-duration: 4s; } & .dragging .tab { transition: none !important; } } }
+@media (prefers-reduced-motion: reduce) { rag-tabs .dragging .tab { transition: none !important; } }
 
 /* ---- The bar ---- */
 
@@ -117,7 +120,6 @@ rag-nav {
     & > span { overflow: hidden; text-overflow: ellipsis; }
     & .symbol { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
     & .vcs { color: var(--vcs); }
-    & .problem { color: var(--err-fg); flex: none; }
   }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
   & .offered {

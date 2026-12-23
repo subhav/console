@@ -90,7 +90,7 @@ export function fakeSSH() {
     writeFileSync(join(bin, "ssh"), `#!/bin/sh
 if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
 [ "$1" = -C ] && shift
-cd && exec sh -c "$2"
+cd && eval "exec $2"
 `, {mode: 0o755});
     return {bin, fail};
 }

@@ -325,6 +325,19 @@ export class Session extends EventTarget {
     }
 
     /**
+     * Whether there's no shell yet, or not again, but may be: not till it
+     * says hello, as the app may have yet to reach its host.
+     */
+    get connecting() {
+        return !this.ended && (this.away || !this.shellName);
+    }
+
+    /** What's to be said of that. */
+    get connectingWhy() {
+        return [this.away ? "The connection was lost. Reconnecting…" : "Connecting…", this.problem].filter(Boolean).join("\n");
+    }
+
+    /**
      * The connection opened or closed. Closed without the shell exiting,
      * the session waits to be attached to again, if it can be; else its
      * shell is lost, and it has ended.
@@ -795,8 +808,8 @@ export class Session extends EventTarget {
                 if (u.id !== undefined) {
                     this.find(u.id)?.output.note(`console: ${u.message}`);
                     this.finish(u.id, -1);
-                } else if (!this.shellName) {
-                    // Before hello, it's why there's no shell yet.
+                } else if (this.connecting) {
+                    // It's why there's no shell yet, or not again.
                     this.problem = u.message;
                     this.emit("change");
                 } else {

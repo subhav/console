@@ -679,7 +679,7 @@ export class ConsoleElement extends LitElement {
             return infoRow(why);
         }
         if (session.away) {
-            return infoRow("The connection was lost. Reconnecting…");
+            return infoRow(html`<span class="why">${session.connectingWhy}</span>`);
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;
