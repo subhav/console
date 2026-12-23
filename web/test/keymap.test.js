@@ -26,7 +26,7 @@ test("menus and the palette are made of the actions there are", () => {
         palette: {run},
     });
     assert.deepEqual(actions.menu([["newTab"], ["detach"]], "lost").map((i) => i && [i.text, i.key, i.disabled]),
-        [["New tab", "Ctrl-t", false], null, ["Detach from session", "", true]]);
+        [["New tab", "Ctrl-t", false], null, ["Detach session", "", true]]);
     assert.deepEqual(actions.choices("lost").map((c) => c.text), ["New Tab", "Variables of Lost"], "only what can be done");
     assert.match(actions.choices("attached")[1].detail ?? "", /leave the session running/);
     actions.run("detach", "lost");

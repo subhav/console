@@ -403,7 +403,7 @@ test("the bar", {skip}, async (t) => {
         const left = await w.id();
         await page.keyboard.press("Control+1");
         await page.locator("rag-tabs .tab", {hasText: "left"}).click({button: "right"});
-        await page.getByRole("menuitem", {name: "Detach from session"}).click();
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
         await page.getByText("Detached from left: its session is still running").waitFor();
         await w.labeled(["~ - bash"]);
         assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)), "it waits");
@@ -414,7 +414,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+Shift+P");
         await rows.first().waitFor();
         const all = await rows.allInnerTexts();
-        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach from session", "Detach window", "Attach all detached sessions"]);
+        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach session", "Detach window", "Attach all detached sessions"]);
         assert.ok(!all.includes("Next tab") && !all.includes("Stop the running command"), "there's one tab, and nothing runs");
         await page.keyboard.type("show var");
         await page.keyboard.press("Enter");
@@ -594,7 +594,7 @@ test("a window on another host", {skip}, async () => {
     await w.run("cd ..; echo kept");
     const left = await w.id();
     await page.getByRole("button", {name: "Menu"}).click();
-    await page.getByRole("menuitem", {name: "Detach from session"}).click();
+    await page.getByRole("menuitem", {name: "Detach session"}).click();
     await w.labeled(["src - bash"]);
     assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)));
     // The button says so at once; and when another's gone, as the user's back.
@@ -602,7 +602,7 @@ test("a window on another host", {skip}, async () => {
     await count("1 detached");
     const other = await open(url);
     await other.press("Control+Shift+P");
-    await other.page.locator("rag-picker .choice", {hasText: "Detach from"}).click();
+    await other.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
     await other.page.getByText("Detached: the session is still running.").waitFor();
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await count("2 detached");

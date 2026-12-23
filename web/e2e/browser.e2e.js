@@ -109,7 +109,7 @@ test("a browser's address is the folder", {skip}, async (t) => {
         const id = await c.eval((el) => el.session.id);
         const detach = async () => {
             await c.press("Control+Shift+P");
-            await page.locator("rag-picker .choice", {hasText: "Detach"}).click();
+            await page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
             await page.getByText("Detached: the session is still running.").waitFor();
         };
         await detach();

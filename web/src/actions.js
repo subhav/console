@@ -25,7 +25,7 @@ import {menuText} from "./platform.js";
 export const ACTIONS = {
     newTab: {title: "New tab"},
     newWindow: {title: "New window"},
-    detach: {title: "Detach from session", about: "Close it here, and leave the session running"},
+    detach: {title: "Detach session", about: "Close it here, and leave the session running"},
     detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
     attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
     address: {title: "Go to folder…"},

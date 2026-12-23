@@ -28,7 +28,7 @@ test("sessions and hosts", {skip}, async (t) => {
         // And the shells there are, whichever this computer has.
         const all = await rows();
         const shells = all.filter((r) => r.startsWith("New Tab with "));
-        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach from Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
+        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New Window/);
         for (let i = 0; i < 5 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
@@ -58,7 +58,7 @@ test("sessions and hosts", {skip}, async (t) => {
 
     await t.test("says how many have no window, and goes to one in another", async () => {
         await other.press("Control+Shift+P");
-        await other.page.locator("rag-picker .choice", {hasText: "Detach"}).click();
+        await other.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
         await other.page.getByText("Detached: the session is still running.").waitFor();
         // One whose window closed ends soon, so isn't listed.
         const closed = await open(url);
