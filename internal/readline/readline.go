@@ -7,7 +7,12 @@
 // line, the server types those keys into the terminal and reads the listing
 // back, without showing either to the user:
 //
-//	kill-whole-line, paste <line>, possible-completions, paste <marker>, kill-whole-line
+//	kill-whole-line, paste <line>, possible-completions, spaces,
+//	kill-whole-line, paste <marker>, kill-whole-line
+//
+// The spaces are for gdb, which lists a screen at a time whatever inputrc
+// says, and goes on at a space. Those it doesn't take go in the line, which
+// is emptied so that the marker isn't wrapped after a long one.
 //
 // Readline handles keys in order, so the echo of the marker ends the
 // listing, and the final kill-whole-line leaves its line empty again.
@@ -51,6 +56,8 @@ set page-completions off
 set colored-stats off
 set colored-completion-prefix off
 set enable-active-region off
+# Nor a bell, which is written to stderr.
+set bell-style none
 `)
 	// Bind in every keymap. Readline keeps using the keymap set last
 	// (python doesn't reset it from editing-mode), so end with the one the
@@ -92,7 +99,8 @@ func escape(key string) string { return strings.ReplaceAll(key, "\x1b", `\e`) }
 // InUse reports whether process pid reads lines with GNU readline.
 // Combined with the terminal in raw mode, it means the program is waiting
 // in readline(). It needs /proc (Linux), and misses programs that link
-// readline statically.
+// readline statically: bash does, but draws on stderr, so what it answers
+// couldn't be told from errors anyway.
 //
 // Python 3.13's REPL loads readline but edits lines itself (pyrepl), with
 // the help of its curses module: a program with that loaded isn't taken
@@ -140,7 +148,7 @@ func NewCompletion(marker string) *Completion {
 
 // Request is what to type into the terminal to complete the end of line.
 func (c *Completion) Request(line string) string {
-	return keyKillLine + paste(line) + keyComplete + paste(c.marker) + keyKillLine
+	return keyKillLine + paste(line) + keyComplete + strings.Repeat(" ", 50) + keyKillLine + paste(c.marker) + keyKillLine
 }
 
 func paste(s string) string {
@@ -202,7 +210,7 @@ var columns = regexp.MustCompile(`\s{2,}`)
 // of their own, then the prompt and line redrawn. Programs that draw the
 // listing themselves (gdb) may use columns instead.
 func parseListing(out []byte) []string {
-	lines := strings.Split(plain(out), "\r\n")
+	lines := strings.Split(strings.ReplaceAll(plain(out), "--More--\r", ""), "\r\n")
 	if len(lines) < 3 {
 		return nil // no listing: no matches
 	}
