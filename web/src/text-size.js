@@ -2,7 +2,9 @@
  * The size of the consoles' text in the app's window: the one way to zoom
  * there, by keys, Ctrl and the wheel, or a trackpad's pinch. As a terminal's,
  * it's the text that's larger, not the tabs and bars. (A browser says a pinch
- * as Ctrl and the wheel, and if it's not taken, magnifies the whole page.)
+ * as Ctrl and the wheel, and if it's not taken, magnifies the whole page: it
+ * can't, only a part.) Text takes a while to lay out, so as it's pinched the
+ * console is magnified as it is, and laid out once the fingers rest.
  */
 import {appearanceChanged, fontSize} from "./appearance.js";
 import {keepTextSize, textSize} from "./app.js";
@@ -11,11 +13,14 @@ const MIN = 6;
 const MAX = 48;
 /** The most one event changes it by, in percent: a wheel's notch says 100 or more, a pinch a few. */
 const STEP = 10;
+/** With no more of a pinch for this long, in ms, the fingers rest. */
+const REST = 150;
 
 export class TextSize {
     /**
      * @param {object} on
-     * @param {(change: () => void) => void} on.steady makes the change, with what's in view left there
+     * @param {(change: () => void, y?: number) => void} on.steady makes the change, with what's in view left there: at y, if it's given
+     * @param {(by: number, y: number) => void} on.magnify draws the console so much larger than it's laid out, about y
      * @param {(size: number) => void} on.keep for the next window; 0: the usual
      */
     constructor(on) {
@@ -23,6 +28,8 @@ export class TextSize {
         this.usual = fontSize();
         /** As pinched: the text's is this, to a whole px. */
         this.size = this.usual;
+        /** @type {{y: number, rest: number} | null} the pinch under way: where it began, and the timer for its end */
+        this.pinch = null;
     }
 
     /** As it was, in a window before, or till the page reloaded; and from now on, by the wheel. */
@@ -32,8 +39,18 @@ export class TextSize {
             if (!e.ctrlKey) return;
             e.preventDefault();
             e.stopPropagation();
-            this.set(this.size * Math.exp(-Math.max(-STEP, Math.min(STEP, e.deltaY)) / 100));
+            const size = this.size * Math.exp(-Math.max(-STEP, Math.min(STEP, e.deltaY)) / 100);
+            if (Math.abs(e.deltaY) > STEP && !this.pinch) this.set(size); // a notch
+            else this.pinchTo(size, e.clientY);
         }, {capture: true, passive: false});
+    }
+
+    /** @param {number} to @param {number} y where the pointer is */
+    pinchTo(to, y) {
+        this.size = limited(to);
+        if (this.pinch) clearTimeout(this.pinch.rest);
+        this.pinch = {y: this.pinch?.y ?? y, rest: window.setTimeout(() => this.set(this.size), REST)};
+        this.on.magnify(this.size / fontSize(), this.pinch.y);
     }
 
     get changed() {
@@ -51,13 +68,22 @@ export class TextSize {
 
     /** @param {number} to */
     set(to) {
-        this.size = Math.max(MIN, Math.min(MAX, to));
+        const {pinch} = this;
+        this.size = limited(to);
+        this.pinch = null;
+        if (pinch) clearTimeout(pinch.rest);
         const size = Math.round(this.size);
-        if (size === fontSize()) return;
-        this.on.steady(() => document.documentElement.style.setProperty("--mono-size", `${size}px`));
+        if (size === fontSize()) return pinch ? this.on.magnify(1, pinch.y) : undefined;
+        this.on.steady(() => {
+            if (pinch) this.on.magnify(1, pinch.y);
+            document.documentElement.style.setProperty("--mono-size", `${size}px`);
+        }, pinch?.y);
         appearanceChanged();
         const kept = this.changed ? size : 0;
         keepTextSize(kept);
         this.on.keep(kept);
     }
 }
+
+/** @param {number} size */
+const limited = (size) => Math.max(MIN, Math.min(MAX, size));

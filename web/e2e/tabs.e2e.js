@@ -489,7 +489,8 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     const before = await look();
     // As a browser says a pinch: many small ones, with Ctrl.
     const pinch = (/** @type {number} */ deltaY) => page.evaluate((deltaY) => {
-        const e = new WheelEvent("wheel", {deltaY, ctrlKey: true, bubbles: true, cancelable: true});
+        const clientY = innerHeight / 2;
+        const e = new WheelEvent("wheel", {deltaY, clientY, ctrlKey: true, bubbles: true, cancelable: true});
         for (let i = 0; i < 10; i++) document.querySelector(".cells")?.dispatchEvent(i ? new WheelEvent("wheel", e) : e);
         return e.defaultPrevented;
     }, deltaY);
@@ -499,8 +500,13 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     };
     const wide = await cols();
     assert.ok(await pinch(-4), "the browser doesn't magnify the page");
+    // It's magnified till it's laid out.
+    const scale = () => page.locator("rag-console .cells").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    assert.ok(Math.abs(await scale() - 1.49) < 0.01, String(await scale()));
+    assert.equal((await look()).text, before.text);
     await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "19px");
     await page.waitForTimeout(200);
+    assert.equal(await scale(), 1);
     const after = await look();
     assert.deepEqual([after.tabs, after.scale], [before.tabs, before.scale]);
     assert.ok(Math.abs(after.end - before.end) < 2, `the end stays in view: ${after.end}, from ${before.end}`);
@@ -517,9 +523,10 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     const line = await middle();
     assert.ok(line > 1 && line < 2900, String(line));
     await pinch(4);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(500);
     assert.ok(Math.abs(await middle() - line) <= 1, `line ${await middle()} is where ${line} was`);
     await pinch(-4);
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--mono-size") === "19px");
     assert.deepEqual((await w.asked("text:")).at(-1), "text:19");

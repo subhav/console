@@ -38,7 +38,8 @@ export class AppWindow extends Page {
         /** The sessions the window was last told of. */
         this.ids = "";
         this.text = new TextSize({
-            steady: (change) => this.front ? this.front.view.scroller.steady(change) : change(),
+            steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
+            magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
             keep: (size) => win.keepTextSize(size),
         });
 

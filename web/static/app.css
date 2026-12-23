@@ -367,6 +367,8 @@ rag-picker:popover-open {
   font: var(--mono-size)/1.45 var(--mono);
 }
 rag-console .cells { position: relative; }
+/* Being pinched (text-size.js): drawn once, and scaled by the compositor. */
+rag-console.magnified { overflow: clip; & .cells { will-change: transform; } }
 
 /* Command output (output.js) */
 /* A line with nothing in it is still a line high. */

@@ -217,20 +217,42 @@ export class Scroller {
     }
 
     /**
-     * Makes a change to how it's all laid out, with what's in the middle of
-     * the view left there, if it isn't kept at anything. (Not every browser
-     * sees to that itself.)
+     * Makes a change to how it's all laid out, with what's at a height in the
+     * window left there, or what's in the middle of the view, if it isn't kept
+     * at anything. (Not every browser sees to that itself.)
      * @param {() => void} change
+     * @param {number} [y]
      */
-    steady(change) {
+    steady(change, y) {
         const {cells} = this;
-        const box = cells?.getBoundingClientRect();
-        const middle = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        if (!cells || this.kept || !middle || middle === cells || !cells.contains(middle)) return change();
-        const {top} = middle.getBoundingClientRect();
+        if (!cells || this.kept) return change();
+        const box = cells.getBoundingClientRect();
+        y ??= box.top + box.height / 2;
+        const el = document.elementFromPoint(box.left + box.width / 2, y);
+        if (!el || el === cells || !cells.contains(el)) return change();
+        const was = el.getBoundingClientRect();
         change();
-        cells.scrollTop += middle.getBoundingClientRect().top - top;
+        const is = el.getBoundingClientRect();
+        cells.scrollTop += is.top + is.height * (y - was.top) / was.height - y;
         this.mark();
+    }
+
+    /**
+     * Draws it larger or smaller than it's laid out, as a pinch goes: about a
+     * height in the window, or what it's kept at, as that's what stays put
+     * once it's laid out so.
+     * @param {number} by
+     * @param {number} y
+     */
+    magnify(by, y) {
+        const {cells, host} = this;
+        if (!cells) return;
+        if (!host.classList.contains("magnified")) {
+            const at = this.kept === "end" ? "100%" : this.kept ? "0" : `${y - cells.getBoundingClientRect().top}px`;
+            cells.style.transformOrigin = `0 ${at}`;
+        }
+        host.classList.toggle("magnified", by !== 1);
+        cells.style.transform = by === 1 ? "" : `scale(${by})`;
     }
 
     /** @param {number} top */
