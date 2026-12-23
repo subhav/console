@@ -225,11 +225,17 @@ func (o *oilsDriver) command(id, command string) error {
 	if err := o.ask(command); err != nil {
 		return err
 	}
-	if o.state.pwd != from {
-		o.prev, o.next = append(o.prev, from), nil
-	}
+	o.movedFrom(from)
 	mark("done")
 	return o.respond("done", id, o.state.status, o.state.pwd)
+}
+
+// movedFrom notes that the shell left dir, if it did, which clears the ones
+// ahead.
+func (o *oilsDriver) movedFrom(dir string) {
+	if o.state.pwd != dir {
+		o.prev, o.next = append(o.prev, dir), nil
+	}
 }
 
 // remember adds a command to history, in memory and the shell's file: not one
@@ -283,9 +289,7 @@ func (o *oilsDriver) goTo(dir string) error {
 	if err := o.ask(""); err != nil {
 		return err
 	}
-	if o.state.pwd != from {
-		o.prev, o.next = append(o.prev, from), nil
-	}
+	o.movedFrom(from)
 	return o.respond("dir", o.state.pwd)
 }
 

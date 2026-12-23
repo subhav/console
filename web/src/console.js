@@ -6,7 +6,7 @@
  * controllers: the Scroller (scroller.js), the Selection (selection.js)
  * and the find bar (find-bar.js). Feedback with nowhere else to show, like
  * "Copied", goes out as a "note" event; and what's its window's to do, as
- * "palette", "newwindow" and "openfile" events (client.js, page.js, tabs.js).
+ * "palette", "newwindow" and "openfile" events (client.js, page.js, app-window.js).
  *
  * A window may have several, of which one is in front: the others, in an
  * element of the class "behind", leave the page's keys alone.

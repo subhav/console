@@ -95,9 +95,6 @@ func New(rows int) *Renderer {
 	return &Renderer{rows: max(1, rows), live: []cells{{}}}
 }
 
-// Rows is how many lines at the end can change.
-func (r *Renderer) Rows() int { return r.rows }
-
 // Render renders a piece of output as vt.Scanner.Next found it: p is the
 // bytes Next took, and seq the scanner's Seq.
 func (r *Renderer) Render(found vt.Found, p []byte, seq *vt.Sequence) {

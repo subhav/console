@@ -59,8 +59,8 @@ How a window reaches its shell
 | Command | Window | Page from | Server through |
 |---|---|---|---|
 | `console web` | any browser | the app | a child, here |
-| `console` | browser `--app` | the app | a child, here |
-| `console -ssh host` | browser `--app` | the app | `ssh host console server -mux` |
+| `console` | browser `--app`, or WebKit's | the app | a child, here |
+| `console -ssh host` | the same | the app | `ssh host console server -mux` |
 | `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server -mux` |
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server -mux` |
 
@@ -153,10 +153,9 @@ going on purpose too: ssh, which has the same terminal, is started ignoring them
 `console sessions` lists them, there (with `-ssh`, on that host), and
 `-kill id` ends one.
 
-Copying the console: the app runs a `console-<os>-<arch>` beside it (or
-itself) on a host it can't otherwise trust to be the same version,
-copying it over ssh into `~/.cache/raggedy-console/<hash>/` (under
-`$XDG_CACHE_HOME`, if set there).
+Copying the console: over ssh, the app runs a copy of itself, or of the
+`console-<os>-<arch>` beside it, so it's always the same version. Where the copy
+goes, and how it gets there, is in [host-connection.md](host-connection.md).
 
 Constraints found on the way
 ----------------------------
@@ -233,7 +232,6 @@ What's left
     is new enough.
   - Programs reading lines with readline aren't recognized, as that takes
     `/proc`: they get keys as typed, without the prompt's completion.
-- **An older console on a host.** One from before `console session` (the
-  server's old name) takes `server` for its own flags' end and serves
-  instead, which the app waits on. Since then, a console says `unknown
-  command` for one it doesn't know, and the app says to update it.
+- **An older console on a host**, if it's one installed there (`-ssh_console`,
+  or in WSL). One that hasn't `console server -mux` says so, and the app says
+  what to do.

@@ -1,13 +1,35 @@
 Server-side output
 ==================
 
-Status: built, differently in places. The server renders all output into
-lines (`internal/lines`, parsing with `internal/vt`), live region and all,
-and keeps them in memory, not spooled to disk: compactly (`lines.Store`), to
-64 MiB for all commands, dropping the oldest lines first and saying so. The
-client loads lines by range near the view, and find asks the server. Not
-yet: saving whole output, regex search, and paged output kept as the rest
-is. The proposal, as written, is after what's measured.
+Status: in use. The session, not the page, keeps what commands write. It
+renders it into lines (`internal/lines`, parsing with `internal/vt`), and the
+page is a view of them: it has only those near what's shown, and asks for the
+rest. So output of any length can be scrolled, searched and copied, and is there
+again after a reload or a lost connection.
+
+How it works
+------------
+
+- A command's output is a list of cells, each a run of output from one stream
+  (`cmd/console/session/output.go`). Escapes, `\r`, backspaces and cursor
+  movement are interpreted once, as it comes, so both sides agree on the text
+  and on places in it.
+- A line is final once the program can't change it. Till then it's one of the
+  few live lines at the end, as on a terminal's screen: a progress bar, or the
+  line with the cursor.
+- The page is sent each cell, its final lines as they come and its live ones as
+  they change, at most 60 times a second. Of what comes faster than it can be
+  drawn it's sent the last, and asks for others, by range, if they're scrolled
+  to, jumped to or copied.
+- All the lines kept are in memory, compactly (`lines.Store`), up to 64 MiB for
+  a session. Past that the oldest go, and the page says so.
+- Finding is a request to the session, which has every line. It answers with the
+  lines that match and how often, up to 10,000 matches. The page marks those it
+  has.
+- A page that attaches is sent the last 1000 commands, with the last 100 lines
+  of each cell.
+- A program on the full screen isn't lines. What it writes goes to the page as
+  it is, for a terminal emulator there.
 
 Measured
 --------
@@ -38,67 +60,12 @@ What keeps it so:
   view, which it finds by halves; and a finished command's input is only text,
   not an editor.
 
-The proposal
-------------
+Not done
+--------
 
-Today the server passes each command's output through to the client and
-keeps none of it. The client renders what arrives and, for long output,
-keeps only the head and tail: the middle becomes "… N lines not shown …"
-and is gone. The pager is the only output the server can still reach, and
-only the part not read yet.
-
-The idea: the server keeps every command's output, and the client shows a
-window onto it.
-
-What the server keeps
----------------------
-
-- A spool per command (and stream), on disk, indexed by line, so any line
-  range can be read back cheaply.
-- Final lines, not raw bytes. Escapes, `\r` overwrites, backspace
-  overstrike and cursor movement are interpreted once, on the server (it
-  already has `internal/vt`), so the server and client agree on the text
-  and on positions in it. Styles go along with the lines.
-- A live region for the lines a program can still change (progress bars,
-  the line with the cursor), which become final as it moves on.
-- Paged output is the same spool: the pager's unread input is just the
-  part not read yet.
-- Limits on spool size per command and per session, after which output is
-  dropped (and said to be) like today's omitted lines.
-
-What the client does
---------------------
-
-- Treats what it has rendered as a cache of the server's lines.
-- Asks for line ranges as they're needed: expanding omitted output,
-  scrolling into it, jumping to a match.
-- Renders only lines near the view for very long output (virtualization),
-  instead of all of the head and tail.
-
-Search
-------
-
-- A server query: command range, query (plain smart-case, later regex),
-  returning matches as positions (command, stream, line, column) and a
-  total, up to a limit.
-- The client highlights matches in lines it has, and fetches the lines
-  around a match before jumping to it. Typing can highlight what's on
-  screen at once and let the server's answer fill in the rest.
-- Replaces today's two paths: the DOM walk in `web/src/find.js` and the
-  pager search past the last match.
-
-Also enables
-------------
-
-- Reloading or reconnecting without losing output.
-- Copying or saving a command's whole output, including the omitted part.
-- Commands that produce a firehose of output being paused like paged ones.
-
-Open questions
---------------
-
-- Column units: code points or UTF-16, and wide characters.
-- Ordering stdout and stderr against each other in the spool.
-- Where spools live, and when they're deleted (session end, size, age).
-- How much of the vt rendering moves from client to server, and whether
-  the live region is rendered by the server too.
+- Saving a command's whole output to a file.
+- Finding by regular expression, or what's across the parts of a line longer
+  than 4096 columns.
+- Lines on disk, for more than fit in memory. 64 MiB has been enough.
+- Paged output that hasn't been read yet isn't kept, or found in: the pager has
+  it, and the program writing it waits, as it would for `less`.

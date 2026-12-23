@@ -1,7 +1,7 @@
 The app's window
 ================
 
-Status: new. The window of `console` and `console.exe`: tabs, a bar about the
+Status: in use. The window of `console` and `console.exe`: tabs, a bar about the
 one in front, and a side panel. A browser's tab (`console web`) has less of
 the same: see [In a browser's tab](#in-a-browsers-tab).
 
@@ -9,8 +9,8 @@ What's there
 ------------
 
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
-  its own, all on the window's host (see One host for a window). The label is the folder, and the shell, or what has run there for
-  a while; the icon says a command is running, wants an answer, or in a tab
+  its own, all on the window's host (see One host for a window). The label is the
+  folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
@@ -195,9 +195,6 @@ off: the parts didn't move.
 
 - Windows: a window with no frame, but its shadow and corners. It
   has strips along its edges to size it.
-  The maximize button doesn't show the snap layouts: WebView2 has the mouse, so
-  Windows can't tell what's pointed at. That's for Wails to solve; it does with
-  `WebView2CompositionHosting`, which it calls experimental.
   Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
   before, it's the color Windows falls back to.
 - Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,
@@ -212,10 +209,11 @@ there are two.
 
 What they don't have:
 
-- On Windows, the layouts offered when the maximize button is pointed at. That
-  takes WebView2's other way of hosting (`WebView2CompositionHosting`),
-  which Wails calls experimental. Win-Z shows them.
-- On Linux, the colors of a GTK theme. The font, the title bar's buttons, and
+- On Windows, the layouts offered when the maximize button is pointed at:
+  WebView2 has the mouse, so Windows can't tell what is. That's for Wails to
+  solve; it does with WebView2's other way of hosting
+  (`WebView2CompositionHosting`), which it calls experimental. Win-Z shows them.
+- With libadwaita's look, the colors of a GTK theme. The font, the title bar's buttons, and
   light or dark are the user's, and the menus, being GTK's, are all as the theme
   has them. The bars are Adwaita's. That's as libadwaita's apps are for one
   that's only chosen in the settings, which they ignore; but colors in

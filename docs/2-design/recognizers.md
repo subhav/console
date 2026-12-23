@@ -90,9 +90,8 @@ A link from output is a web URL or a file, with a line and column for a
 location (`file:///a/b.go#12:5`). The page can't open files, so today it asks
 the server, which opens them with the desktop's application, or an editor
 at the line. Where the server's desktop isn't the user's (over ssh, with no
-display), the server reads the file instead, and the page shows it in a
-window of its own: a stopgap, until files show in panels of
-the console's own.
+display), the server reads the file instead, and the page shows it: in the side panel, or
+from a browser's tab, in another.
 
 So a link says what it points to, a file and a position or a URL, and where
 the console is decides how to open it (`client.js`'s `Place`): the app, by
