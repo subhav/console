@@ -8,14 +8,16 @@ Recognizers find what's in plain output by its shape, so the view can show
 it for what it is. Today:
 
 - Log records: Go's log and slog, Python's logging, Rust's tracing and
-  env_logger, log4j's and nginx's (a time, then a level), klog, syslog and
-  journalctl, web servers' access logs, logfmt, and JSON with a level (zap,
+  env_logger, log4j's, nginx's and PostgreSQL's (a time, then a level), klog,
+  syslog and journalctl, the kernel's (dmesg), web servers' access logs, logfmt, and JSON with a level (zap,
   pino). A level that isn't told, as in syslog, isn't guessed at.
 - Diagnostics: lines that start with a level, or a file or program and a
-  level; and the exception a program died of.
+  level; the exception or panic a program died of; and make's, CMake's and
+  PHP's failures.
 - Test results: go test, pytest, cargo, TAP.
-- Links: URLs and file locations, as compilers, Python's tracebacks and
-  shells write them.
+- Links: URLs and file locations, as compilers, Python's tracebacks, shells,
+  Perl and PHP write them. Not Java's stack frames, which name a file but
+  not its directory.
 
 Where they run
 --------------

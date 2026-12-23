@@ -125,6 +125,23 @@ test("what a program died of, and more levels", () => {
     assert.equal(shown("The Error: is this"), null);
 });
 
+test("what certain tools say", () => {
+    for (const [line, level, text] of [
+        ["src/a.ts:3:5 - error TS2322: Type", "error", "source[src/a.ts:3:5] - level[error] TS2322: Type"],
+        ["2026-12-23 01:35:13.939 UTC [188] ann@db ERROR:  syntax error", "error", "time[2026-12-23 01:35:13.939 UTC] [188] ann@db level[ERROR]:  syntax error"],
+        ["2026-12-23 01:27:40.919 CET [71] LOG:  checkpoint starting", "info", "time[2026-12-23 01:27:40.919 CET] [71] level[LOG]:  checkpoint starting"],
+        ["[    0.564759] EXT4-fs (vda): mounted", null, "[    time[0.564759]] EXT4-fs (vda): mounted"],
+        ["E       AssertionError: assert 1 == 2", "error", "E       level[AssertionError]: assert 1 == 2"],
+        ["panic: assignment to entry in nil map", "error", "level[panic]: assignment to entry in nil map"],
+        ["thread 'main' (12) panicked at src/main.rs:2:17:", "error", "thread 'main' (12) level[panicked] at src/main.rs:2:17:"],
+        ["make[1]: *** [Makefile:3: x] Error 1", "error", "make[1]: level[***] [Makefile:3: x] Error 1"],
+        ["CMake Warning at CMakeLists.txt:3 (message):", "warn", "CMake level[Warning] at CMakeLists.txt:3 (message):"],
+        ["PHP Fatal error:  Uncaught Exception: x", "error", "PHP level[Fatal error]:  Uncaught Exception: x"],
+    ]) assert.deepEqual(shown(line), {level, text});
+    assert.equal(shown("make: Nothing to be done for 'all'."), null);
+    assert.equal(shown("make love, not war"), null);
+});
+
 test("not a log record", () => {
     assert.equal(shown("errors: 0"), null);
     assert.equal(shown("the error: was here"), null);
@@ -216,4 +233,15 @@ test("locations as tracebacks, tsc and shells write them", () => {
     assert.deepEqual(links("./build.sh: line 3: nope: command not found"), [["./build.sh: line 3", "file:///w/build.sh#3"]]);
     assert.deepEqual(links("bash: line 1: nope: command not found"), []);
     assert.deepEqual(links("f(1,2)"), []);
+    // Perl, PHP, make and BuildKit.
+    assert.deepEqual(links("Died at lib/a.pl line 7."), [["lib/a.pl line 7", "file:///w/lib/a.pl#7"]]);
+    assert.deepEqual(links("  thrown in /srv/e.php on line 12"), [["/srv/e.php on line 12", "file:///srv/e.php#12"]]);
+    assert.deepEqual(links("make: *** [Makefile:3: x] Error 1"), [["Makefile:3", "file:///w/Makefile#3"]]);
+    assert.deepEqual(links("Dockerfile:12"), [["Dockerfile:12", "file:///w/Dockerfile#12"]]);
+    assert.deepEqual(links("on line 3, the last line 4"), []);
+    // A host and its port; but a name that could be a file's is one.
+    assert.deepEqual(links("* Host registry.npmjs.org:443 was resolved, not example.com:80"), []);
+    assert.deepEqual(links("notes.org:12"), [["notes.org:12", "file:///w/notes.org#12"]]);
+    // Java doesn't say which directory.
+    assert.deepEqual(links("\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)"), []);
 });

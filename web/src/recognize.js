@@ -41,7 +41,7 @@
 
 const DIGITS = "0123456789";
 /** The first letters of the level words, either case. */
-const LEVEL_STARTS = "efwhnidEFWHNID";
+const LEVEL_STARTS = "efwhnidpEFWHNIDP";
 /** The first letters of the months. */
 const MONTH_STARTS = "JFMASOND";
 
@@ -50,6 +50,7 @@ export const LINE_RECOGNIZERS = [
     {guard: {contains: "/server.fish"}, find: ourTrace},
     {guard: {contains: "__rc_"}, find: ourTrace},
     {guard: {starts: `${DIGITS}[`}, find: timestamped},
+    {guard: {starts: "["}, find: kernel},
     {guard: {starts: DIGITS}, find: goLog},
     {guard: {starts: "IWEF"}, find: klog},
     {guard: {starts: MONTH_STARTS}, find: syslog},
@@ -60,6 +61,7 @@ export const LINE_RECOGNIZERS = [
     {guard: {starts: `${LEVEL_STARTS}C[`}, find: levelled},
     {guard: {contains: "Error"}, find: exception},
     {guard: {contains: "Exception"}, find: exception},
+    {guard: {starts: "mgCPt"}, find: tool},
     // A compiler's diagnostic starts with the file it's about.
     {guard: {contains: ": "}, find: located},
 ];
@@ -68,6 +70,7 @@ export const LINE_RECOGNIZERS = [
 export const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
     {guard: {contains: ":"}, find: locations},
+    {guard: {contains: " line "}, find: locations},
     {guard: {contains: 'File "'}, find: pythonFrame},
 ];
 
@@ -319,7 +322,7 @@ function logJSON(text) {
 // A level word and a colon, at the start of a line, as git, cargo, gcc and
 // many others write a diagnostic: "error: …", "warning[E0001]: …",
 // "error TS2322: …" (tsc). npm writes "npm WARN …" and "npm ERR! …".
-const LEVEL = "(?<level>fatal error|error|fatal|warning|warn|hint|note|info|debug)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
+const LEVEL = "(?<level>fatal error|error|fatal|warning|warn|hint|note|info|debug|panic)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
 const LEVELLED = new RegExp(`^${LEVEL}`, "di");
 const NPM = /^npm (?<level>ERR!|WARN|error|warn|notice) /d;
 // "[ERROR] …", as Maven and many scripts write; and Python's logging, with
@@ -327,12 +330,13 @@ const NPM = /^npm (?<level>ERR!|WARN|error|warn|notice) /d;
 const BRACKETED = /^\[(?<level>error|fatal|warning|warn|info|debug|trace)\]:? /di;
 const PYTHON = /^(?<level>CRITICAL|ERROR|WARNING|INFO|DEBUG):(?<source>[\w.]+):/d;
 // A compiler puts the file it's about first: "main.c:3:5: error: …",
-// "a.ts(3,5): error TS2322: …"; or a program, itself: "ld: error: …".
-const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?:|\\(\\d+,\\d+\\):|:)) ${LEVEL}`, "di");
+// "a.ts(3,5): error TS2322: …", "a.ts:3:5 - error TS2322: …"; or a program,
+// itself: "ld: error: …".
+const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?|\\(\\d+,\\d+\\))?)(?::| -) ${LEVEL}`, "di");
 
 /** @type {Record<string, Level>} */
 const WORDS = {
-    critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
+    log: "info", critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
     error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
     warning: "warn", warn: "warn",
     hint: "info", note: "info", info: "info", notice: "info",
@@ -352,11 +356,7 @@ function levelled(text) {
  * @returns {Kind | null}
  */
 function located(text) {
-    const m = LOCATED.exec(text);
-    const kind = marked(m);
-    // Without the colon after it.
-    if (m && kind) kind.marks[0].end--;
-    return kind;
+    return marked(LOCATED.exec(text));
 }
 
 /**
@@ -383,9 +383,9 @@ function marked(m) {
 // Python's usual formats ("… 10:00:00,123 - app.db - ERROR - …"), nginx's
 // error log ("2026/12/22 10:00:00 [error] …").
 const TIMESTAMPED = new RegExp([
-    /^\[?(?<time>(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z| ?[+-]\d\d:?\d\d)?)\]?/,
-    /(?:[ |:-]{1,5}(?:\[[^\]]{0,60}\]|\w[\w.:/-]{0,60})){0,2}?[ |:-]{1,5}/,
-    /(?:\[(?<bracketed>emerg|alert|crit|critical|fatal|error|warning|warn|notice|info|debug|trace)\]|\[?(?<level>CRITICAL|FATAL|SEVERE|ERROR|WARNING|WARN|INFO|DEBUG|TRACE)\b)/,
+    /^\[?(?<time>(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z| ?[+-]\d\d:?\d\d| UTC| [A-Z]{2,4}T(?= ))?)\]?/,
+    /(?:[ |:-]{1,5}(?:\[[^\]]{0,60}\]|\w[\w.:/@-]{0,60})){0,2}?[ |:-]{1,5}/,
+    /(?:\[(?<bracketed>emerg|alert|crit|critical|fatal|error|warning|warn|notice|info|debug|trace)\]|\[?(?<level>CRITICAL|FATAL|SEVERE|ERROR|WARNING|WARN|INFO|DEBUG|TRACE|PANIC|LOG(?=:))\b)/,
 ].map((r) => r.source).join(""), "d");
 
 /**
@@ -421,6 +421,17 @@ function klog(text) {
 
 // syslog's and journalctl's: "Dec 22 10:00:00 host sshd[123]: …".
 const SYSLOG = /^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d\d:\d\d:\d\d) (?<source>\S+ [^\s:[]+(?:\[\d+\])?):/d;
+
+// The kernel's, from dmesg: seconds since it started.
+const KERNEL = /^\[ *(?<time>\d+\.\d{6})\] /d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function kernel(text) {
+    return marked(KERNEL.exec(text));
+}
 
 /**
  * @param {string} text
@@ -468,9 +479,23 @@ function testResult(text) {
     return {kind: "log", level: failed ? "error" : null, marks: [{start: at[0], end: at[1], part: failed ? "level" : "pass"}]};
 }
 
+// Failures as certain tools say them: "make: *** [Makefile:3: x] Error 1",
+// "CMake Error at …", "PHP Fatal error: …", Rust's "thread 'main' panicked at".
+const TOOL = /^(?:g?make(?:\[\d+\])?: (?<level>\*\*\*) |CMake (?<cmake>Error|Warning)\b|PHP (?<php>(?:Fatal|Parse) error|Warning): |thread '[^']*'(?: \(\d+\))? (?<rust>panicked) at )/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function tool(text) {
+    const at = Object.values(TOOL.exec(text)?.indices?.groups ?? {}).find(Boolean);
+    if (!at) return null;
+    return {kind: "log", level: text.slice(...at) === "Warning" ? "warn" : "error", marks: [{start: at[0], end: at[1], part: "level"}]};
+}
+
 // What a program died of: "ValueError: …" (Python, JavaScript), "Caused by:
-// java.io.IOException: …".
-const EXCEPTION = /^(?:Uncaught |Caused by: |Exception in thread "[^"]*" )?(?:[\w$]+\.)*(?<level>[A-Z]\w*(?:Error|Exception))(?: \[\w+\])?(?:: |$)/d;
+// java.io.IOException: …"; or pytest's "E   ValueError: …".
+const EXCEPTION = /^(?:E +|Uncaught |Caused by: |Exception in thread "[^"]*" )?(?:[\w$]+\.)*(?<level>[A-Z]\w*(?:Error|Exception))(?: \[\w+\])?(?:: |$)/d;
 
 /**
  * @param {string} text
@@ -522,14 +547,20 @@ function trimURL(url) {
 // A file location, as compilers, linters, grep -n, test runners and stack
 // traces write one: path:line or path:line:col. To tell it from a time
 // (10:30:00) or a port (localhost:8080), the path has a slash in it or ends
-// in an extension. tsc and MSVC write path(line,col), and shells
-// "path: line 3: ". It doesn't start in the middle of a word, path or URL.
+// in an extension, though not one that ends a host's name, or is a Makefile
+// or the like. tsc and MSVC write path(line,col), shells "path: line 3: ",
+// and Perl and PHP "path line 3", "path on line 3". It doesn't start in the middle of a word, path or URL.
 //
 // Found from each line number back to the path's start, so the cost is one look
 // at each number written so, not a regex tried at every position.
-const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)|\((\d+),(\d+)\)|: line (\d+)(?=: )/g;
+const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)|\((\d+),(\d+)\)|: line (\d+)(?=: )|(?: on)? line (\d+)\b/g;
 const PATH_CHAR = /[\w.@+\/-]/;
-const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9})$/;
+const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9}|(?:GNUm|[Mm])akefile|Dockerfile)$/;
+// With .org and .dev, which files end in too, only as a longer name.
+const HOST = /^[\w.-]+\.(?:com|net|edu|gov|io|local|internal)$|^[\w-]+\.[\w.-]+\.(?:org|dev)$/;
+// Java's stack frames have the file's name, but not where it is:
+// "\tat com.app.Main.run(Main.java:12)".
+const JAVA_FRAME = /^\s+at [\w.$\/<>@-]+\([\w$]+\.\w+:\d+\)/;
 
 /**
  * File locations in a line's text, as links to the file at that line: a
@@ -541,12 +572,14 @@ const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9})$/
 function locations(text, context) {
     /** @type {Mark[]} */
     const marks = [];
+    if (JAVA_FRAME.test(text)) return marks;
     let after = 0; // the end of the last one found
     for (const m of text.matchAll(LINE_NUMBER)) {
         let start = m.index;
         while (start > after && PATH_CHAR.test(text[start - 1])) start--;
-        if (start === m.index || text[start - 1] === ":" || !PATH.test(text.slice(start, m.index))) continue;
-        const uri = locationURI(text.slice(start, m.index), m[1] ?? m[3] ?? m[5], m[2] ?? m[4], context);
+        const path = text.slice(start, m.index);
+        if (!path || text[start - 1] === ":" || !PATH.test(path) || HOST.test(path)) continue;
+        const uri = locationURI(path, m[1] ?? m[3] ?? m[5] ?? m[6], m[2] ?? m[4], context);
         if (!uri) continue;
         after = m.index + m[0].length;
         marks.push({start, end: after, link: uri});
