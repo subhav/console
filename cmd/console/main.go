@@ -40,8 +40,8 @@ var (
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash, or sh without it")
 	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
-	alone    = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh and -dir")
-	attach   = flag.String("attach", "", "With server: the session to attach to")
+	attach   = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
+	alone    = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh, -dir and -attach")
 	private  = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
 	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
@@ -141,7 +141,7 @@ func serverArgs() []string {
 // not only for where its first window is.
 func standsAlone() bool {
 	alone := false
-	flag.Visit(func(f *flag.Flag) { alone = alone || f.Name != "ssh" && f.Name != "dir" })
+	flag.Visit(func(f *flag.Flag) { alone = alone || f.Name != "ssh" && f.Name != "dir" && f.Name != "attach" })
 	return alone
 }
 
@@ -154,7 +154,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

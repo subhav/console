@@ -145,6 +145,7 @@ func TestPlace(t *testing.T) {
 		"dir=/srv&host=.&to=": {Args: []string{"-dir=/srv"}},
 		"dir=" + filepath.Join(cwd, "sub") + "&host=.&to=": {Args: []string{"-dir=sub"}},
 		"dir=sub&host=me@devbox&to=me@devbox":              {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+		"dir=~&host=me@devbox&session=all&to=me@devbox":    {SSH: "me@devbox", Attach: "all"},
 	} {
 		if runtime.GOOS != "linux" {
 			t.Skip("named by where sessions run")

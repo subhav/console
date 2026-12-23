@@ -94,6 +94,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-dir` | Folder to start in. Default: your home folder |
 | `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash, or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
+| `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
 | `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
 
@@ -106,6 +107,8 @@ lose the connection. The tab reattaches by itself. A session ends:
 - a minute after you close its tab or window.
 
 It keeps running if you detach it from the menu, or if its connection is lost.
+**Detach window** does that for every tab, and `console -attach all` brings them
+back (with `-ssh HOST`, those on another machine).
 You can open one session in several windows, and use it from any of them.
 
 `console sessions` lists the running sessions, and `console sessions -kill ID`

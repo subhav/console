@@ -78,7 +78,7 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 	n.shown = shown
 	last, placed := loadWindow(n.config.WindowFile)
 	n.text.Store(int64(last.Text))
-	n.open(pageFor(n.page, ""), last, placed)
+	n.open(pageFor(n.page, n.config.attaching()), last, placed)
 	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {

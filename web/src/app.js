@@ -11,14 +11,17 @@
  *     for one host (see sameHost)
  * @property {string} [dir] the directory to start in
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
- * @property {string} [session] the session to attach to, instead
+ * @property {string} [session] the session to attach to, instead; or ALL
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, since?: number}} Listed
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
  *
  * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
  *     commit the app was built from, and when that was, if it was built from one
  */
+
+/** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
+export const ALL = "all";
 
 /**
  * Reads the per-launch token, and where the app is if not here. The

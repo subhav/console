@@ -104,7 +104,7 @@ the one running open its window, in front, beside the last used, and exits
 (`cmd/console/app/single.go`). So a session's window can always be brought to
 the front. It's Wails' doing (`SingleInstance`: a mutex and a message on
 Windows, D-Bus on Linux); what's sent is where the window is to start, which is
-all that `-ssh` and `-dir` say.
+all that `-ssh`, `-dir` and `-attach` say.
 
 It's the first launch's process, so on Linux its shells here have that one's
 environment, as GNOME Terminal's do.
@@ -156,6 +156,15 @@ the commands it remembers (`command`), each with its cells' last lines, and
 its state. A program on the full screen draws it again, made to by a
 change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
+
+A window can be left whole ("Detach window"), and its sessions attached to
+again, each in a tab ("Attach all detached sessions"), the oldest first, which
+is mostly the order the tabs were in. Those open somewhere, or about to end,
+aren't among them. Closing a window still ends its sessions: only detaching
+keeps them. `-attach all` opens a window so, with `-ssh` on that host, and with
+a new shell if there's none to attach to; `-attach id` opens one on that
+session. The page does the attaching (`Page.attachAll`): its place names the
+session `all` till it knows which there are.
 
 With no client left, a session stays until it's ended, if the last detached
 (`detach`, in the menus and the palette) or was lost (the computer slept, or ssh

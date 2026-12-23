@@ -414,7 +414,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+Shift+P");
         await rows.first().waitFor();
         const all = await rows.allInnerTexts();
-        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach from session", "Go to folder…", "Previous folder"]);
+        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach from session", "Detach window", "Attach all detached sessions"]);
         assert.ok(!all.includes("Next tab") && !all.includes("Stop the running command"), "there's one tab, and nothing runs");
         await page.keyboard.type("show var");
         await page.keyboard.press("Enter");
@@ -641,6 +641,69 @@ test("a window on another host", {skip}, async () => {
     await offered.getByText("This computer").click();
     assert.deepEqual(await asked(), {host: ".", to: ""});
     assert.deepEqual(w.errors, []);
+});
+
+test("a window left with its sessions running, and all of them attached to again", {skip}, async () => {
+    const {url, env} = await startApp();
+    const w = await openWindow(url);
+    const {page} = w;
+    const item = async (/** @type {string} */ name) => {
+        await page.getByRole("button", {name: "Menu"}).click();
+        return page.getByRole("menuitem", {name});
+    };
+    const states = () => sessions(env).map((l) => l.split(/ +/)[1]).sort().join();
+    await w.idle();
+    assert.equal(await (await item("Attach all detached sessions")).getAttribute("aria-disabled"), "true", "there's none");
+    await page.keyboard.press("Escape");
+    for (const dir of ["one", "two", "three"]) {
+        if (dir !== "one") await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.run(`mkdir -p ~/${dir}; cd ~/${dir}; echo in ${dir}`);
+    }
+    await page.keyboard.press("Control+2"); // whichever's in front
+    await (await item("Detach window")).click();
+    await page.waitForFunction(() => /** @type {any} */ (window).asked.includes("close"));
+    assert.equal(states(), "detached,detached,detached");
+    await page.close();
+
+    // Another window, which has a shell of its own.
+    const again = await openWindow(url);
+    await again.idle();
+    await again.page.getByRole("button", {name: "Menu"}).click();
+    await again.page.getByRole("menuitem", {name: "Attach all detached sessions"}).click();
+    await again.labeled(["project - bash", "one - bash", "two - bash", "three - bash"]);
+    await again.shows(2);
+    await again.idle();
+    assert.equal(await again.output(), "in one");
+    // One that's open isn't among them.
+    await again.page.keyboard.press("Control+1");
+    await again.page.getByRole("button", {name: "Menu"}).click();
+    await again.page.getByRole("menuitem", {name: "Detach window"}).click();
+    await again.page.waitForFunction(() => /** @type {any} */ (window).asked.includes("close"));
+    await again.page.close();
+    const {HOME, XDG_RUNTIME_DIR} = env;
+    const kept = await open(url);
+
+    // The app, told to as it's launched.
+    const all = await startApp({env: {HOME, XDG_RUNTIME_DIR}, args: ["-attach", "all"]});
+    const c = await windowOf(await open(all.url));
+    await c.labeled(["one - bash", "two - bash", "three - bash", "project - bash"]);
+    assert.equal(states(), "attached,attached,attached,attached,attached", "with no shell besides");
+    // Reloaded, it has the same.
+    await c.page.reload();
+    await c.labeled(["one - bash", "two - bash", "three - bash", "project - bash"]);
+    await c.idle();
+    assert.deepEqual([...w.errors, ...again.errors, ...c.errors, ...kept.errors], []);
+
+    // With none detached, it's a shell; and it may be told of one.
+    const none = await startApp({env: {HOME, XDG_RUNTIME_DIR}, args: ["-attach", "all"]});
+    const shell = await windowOf(await open(none.url));
+    await shell.idle();
+    await shell.labeled(["project - bash"]);
+    const one = await startApp({env: {HOME, XDG_RUNTIME_DIR}, args: ["-attach", await shell.id()]});
+    const same = await windowOf(await open(one.url));
+    await same.idle();
+    assert.equal(await same.id(), await shell.id());
 });
 
 test("a connection that's lost", {skip}, async () => {

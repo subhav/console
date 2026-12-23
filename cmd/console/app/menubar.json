@@ -23,9 +23,18 @@
         "title": "Go to Folder…",
         "key": "CmdOrCtrl+L"
       },
+      null,
       {
         "action": "detach",
         "title": "Detach from Session"
+      },
+      {
+        "action": "detachWindow",
+        "title": "Detach Window"
+      },
+      {
+        "action": "attachAll",
+        "title": "Attach All Detached Sessions"
       },
       null,
       {

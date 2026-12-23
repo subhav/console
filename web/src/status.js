@@ -31,7 +31,7 @@ export class StatusElement extends LitElement {
     render() {
         if (!this.tab) return nothing;
         const {session: s, client} = this.tab;
-        const {detached} = this.places;
+        const detached = this.places.detached.length;
         const problem = s.away ? "" : s.problem;
         const left = problem
             ? html`<span class="problem" title=${problem}>${problem}</span>`

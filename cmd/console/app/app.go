@@ -43,6 +43,9 @@ type Config struct {
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
+	// Attach is the session the first window attaches to, "all" for each
+	// that's detached, or "" for a new one.
+	Attach string
 	// Alone is for an app of its own, though one is running: what else it's
 	// told holds for every window it opens. Otherwise that one opens this
 	// one's window (see native.go).
@@ -79,7 +82,9 @@ func Run(c Config) int {
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
 	first, _ := sessions.relay("")
-	first.Start()
+	if c.Serve || c.Attach == "" {
+		first.Start()
+	}
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
@@ -126,7 +131,7 @@ func Run(c Config) int {
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
-	page := link(launch) + "&app"
+	page := link(pageFor(launch, c.attaching())) + "&app"
 	log.Printf("Open %s", page)
 	openWindow(page)
 	<-idle
@@ -165,8 +170,17 @@ func pageFor(launch url.Values, asked string) url.Values {
 	return page
 }
 
-// place is where c's first shell starts, for the app running to open a window
-// there: as pageFor has it.
+// attaching is what c's first window attaches to, as pageFor has it: only
+// that one, not those opened from it.
+func (c Config) attaching() string {
+	if c.Attach == "" {
+		return ""
+	}
+	return url.Values{"session": {c.Attach}}.Encode()
+}
+
+// place is where c's first shell starts, or the session it attaches to, for
+// the app running to open a window there: as pageFor has it.
 func (c Config) place() url.Values {
 	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
 	if c.SSH != "" {
@@ -179,6 +193,9 @@ func (c Config) place() url.Values {
 			}
 			place.Set("dir", dir)
 		}
+	}
+	if c.Attach != "" {
+		place.Set("session", c.Attach)
 	}
 	return place
 }

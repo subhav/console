@@ -26,6 +26,8 @@ export const ACTIONS = {
     newTab: {title: "New tab"},
     newWindow: {title: "New window"},
     detach: {title: "Detach from session", about: "Close it here, and leave the session running"},
+    detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
+    attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
     address: {title: "Go to folder…"},
     previousDir: {title: "Previous folder"},
     nextDir: {title: "Next folder"},
@@ -51,7 +53,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette", "detach"], ["find", "variables"], ["about"]],
+    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["about"]],
     new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
@@ -62,7 +64,7 @@ export const MENUS = {
  * @type {{title: string, groups: ActionName[][]}[]}
  */
 export const MENU_BAR = [
-    {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address", "detach"], ["closeTab"]]}, // as Terminal has it
+    {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
     {title: "View", groups: [["find", "variables"], ["largerText", "smallerText", "usualText"]]},
 ];
 

@@ -98,16 +98,17 @@ cd && eval "exec $2"
 /**
  * Starts the console with a window (console), whose browser only says how
  * it was asked to open one; closed after the test file.
+ * @param {{env?: Record<string, string>, args?: string[]}} [opts]
  */
-export async function startApp() {
+export async function startApp({env: more = {}, args: flags = []} = {}) {
     const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
     // What the app opens in the default browser, it says in bin/opened.
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${join(bin, "opened")}\n`, {mode: 0o755});
     const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
-    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0"};
-    const server = await startServer({env, args: []});
+    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0", ...more};
+    const server = await startServer({env, args: flags});
     for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
     const args = readFileSync(asked, "utf8").trim().split("\n");
     return {args, url: args[0].replace(/^--app=/, ""), proc: server.proc, env: server.env, bin};

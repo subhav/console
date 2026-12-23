@@ -54,9 +54,9 @@ export class Places {
         return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
     }
 
-    /** How many sessions have no window. */
+    /** The sessions that have no window. */
     get detached() {
-        return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)).length ?? 0;
+        return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)) ?? [];
     }
 
     /** Finds out what there is to list. */

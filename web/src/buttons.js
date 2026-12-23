@@ -26,7 +26,7 @@ export const newTabButton = (open, menu) => html`
  * @param {import("./picker.js").PickerElement} list
  */
 export function sessionsButton(places, list) {
-    const {detached} = places;
+    const detached = places.detached.length;
     const name = `Sessions${detached ? `, ${detached} detached` : ""}`;
     return html`
         <button type="button" class="tool sessions" title=${tip(name)} aria-label=${name} aria-haspopup="listbox" .popoverTargetElement=${list}

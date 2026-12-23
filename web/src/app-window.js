@@ -5,7 +5,7 @@
  * app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {beside, gtk3, localPlace, material, sameHost} from "./app.js";
+import {ALL, beside, gtk3, localPlace, material, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -229,6 +229,17 @@ export class AppWindow extends Page {
                 this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.session.dir}) : local);
             },
         },
+        // Those with no session to leave, or that have lost theirs, only close.
+        detachWindow: {
+            run: () => {
+                for (const tab of [...this.tabs]) {
+                    if (attached(tab)) tab.session.detach();
+                    else this.remove(tab);
+                }
+            },
+            can: () => this.tabs.some(attached),
+        },
+        attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
         previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
         nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
         address: {run: () => this.nav.edit("path")},
@@ -284,6 +295,11 @@ export class AppWindow extends Page {
             usualText: () => this.act("usualText"),
         }));
     }
+}
+
+/** Whether a tab has a session it can leave. @param {Tab} tab */
+function attached({session}) {
+    return session.connected && !session.ended && Boolean(session.id);
 }
 
 /**

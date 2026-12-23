@@ -100,6 +100,7 @@ type sessionServer struct {
 	bye     time.Duration
 	exit    func() // but in tests, os.Exit(0)
 	log     string // the session's log, removed at its end
+	started time.Time
 
 	mu      sync.Mutex
 	clients int  // attached
@@ -109,7 +110,8 @@ type sessionServer struct {
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, since: time.Now()}
+	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
+	d.since = d.started
 	d.wait(d.first)
 	return d
 }
@@ -144,6 +146,7 @@ func (d *sessionServer) accept() {
 type Info struct {
 	session.Info
 	PID      int   `json:"pid"`
+	Started  int64 `json:"started"` // in ms since the epoch
 	Attached bool  `json:"attached"`
 	Private  bool  `json:"private,omitempty"` // it's not for others to attach to
 	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
@@ -164,7 +167,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(l)
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.clients > 0, Private: d.private}
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0, Private: d.private}
 		if !i.Attached {
 			i.Closing, i.Since = d.closing, d.since.UnixMilli()
 		}

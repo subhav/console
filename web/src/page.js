@@ -5,7 +5,7 @@
  */
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
-import {beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
@@ -80,8 +80,25 @@ export class Page {
         const tab = new Tab(place, this);
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
-        tab.conn.connect();
+        if (place.session === ALL) this.attachAll(tab);
+        else tab.conn.connect();
         return tab;
+    }
+
+    /**
+     * Attaches a tab that's yet to connect to the oldest session that's
+     * detached, and others after it to the rest; or if there's none, it
+     * starts one.
+     * @param {Tab} tab
+     */
+    async attachAll(tab) {
+        await this.places.listSessions();
+        const at = this.tabs.indexOf(tab);
+        if (at < 0) return; // closed since
+        const ids = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0)).map((s) => s.id);
+        tab.place = {...tab.place, session: ids.shift()};
+        tab.conn.connect();
+        ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i));
     }
 
     /**
