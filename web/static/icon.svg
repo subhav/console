@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- A patch with a prompt on it: the app's icon, from 32px. Drawn from it:
+  <!-- A patch with a prompt on it: the app's icon, from 48px. Drawn from it:
        console.ico and vscode/icon.png. Smaller, it's icon-small.svg. -->
   <rect x="16" y="16" width="480" height="480" rx="104" fill="#594936"/>
   <!-- The stitches: 26 round, from pathLength. -->

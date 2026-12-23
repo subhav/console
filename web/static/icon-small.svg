@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- icon.svg without its stitches, which blur when it's small: console.ico
-       below 32px, and favicon@2x.png. -->
-  <rect x="16" y="16" width="480" height="480" rx="104" fill="#594936"/>
-  <!-- The prompt: a chevron and a cursor. -->
-  <g fill="#fff" transform="translate(-36.95 -14.9) scale(1.05)">
-    <path d="M168 128Q176 118 187 126L336 236Q356 256 336 276L187 386Q176 394 168 384L138 344Q130 333 141 325L236 256L141 187Q130 179 138 168Z"/>
-    <rect x="300" y="346" width="124" height="52" rx="10"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- icon.svg for up to 32px (console.ico's, and favicon@2x.png), on a 16px
+       grid: fewer, thicker stitches, on whole pixels so they don't blur, and
+       not quite white, so the prompt stands out. -->
+  <rect width="16" height="16" rx="3" fill="#594936"/>
+  <path d="M3 1.5H13M3 14.5H13M1.5 3V13M14.5 3V13" fill="none" stroke="#d8c3a2" stroke-dasharray="2"/>
+  <path d="M4.4 4.4 8 7.5 4.4 10.6" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"/>
+  <rect x="8" y="10" width="4" height="2" fill="#fff"/>
 </svg>
