@@ -32,6 +32,9 @@ func (s *Session) readTerminal(nonce string) {
 		s.mu.Lock()
 		s.started = id
 		s.mu.Unlock()
+		if id != hidden {
+			s.driver.started()
+		}
 	}
 	sp.screen = func(id int, on bool) {
 		// Programs that take the full screen set the terminal's mode first.

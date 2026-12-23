@@ -7,9 +7,10 @@ import (
 	"strings"
 )
 
-// lineDriver is what bash and zsh have in common: each request is a line of
+// lineDriver is what bash, zsh and sh have in common: each request is a line of
 // the shell's language, a call of the function that serves it in server.bash
-// or server.zsh, __rc_ and its kind, with $'...' to quote its arguments.
+// or its like, __rc_ and its kind, with $'...' to quote its arguments (sh has
+// only '...').
 type lineDriver struct {
 	baseDriver
 	words map[int]word // completion requests: the word each completes

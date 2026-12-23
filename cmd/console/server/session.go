@@ -42,7 +42,7 @@ func runSession(id string, c Config) {
 	ready := os.NewFile(3, "ready")
 	fail := func(msg string, err error) {
 		log.Printf("%s: %v", msg, err)
-		fmt.Fprintln(ready, msg)
+		fmt.Fprintf(ready, "%s: %v\n", msg, err)
 		os.Exit(1)
 	}
 	dir, err := socketDir()

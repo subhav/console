@@ -16,12 +16,12 @@ import (
 // driver is how a kind of shell serves a session: how it starts, and how it's
 // asked for what the session needs of it (commands run, history,
 // completions, suggestions) and answers. Most of that is in the shell's own
-// language (server.bash, server.zsh, server.fish); the shells of Oils have a
+// language (server.bash, server.zsh, server.fish, server.sh); the shells of Oils have a
 // protocol for it (oils.go). What every shell shares, the terminal and the
 // commands run in it, is the Session's, as are the responses all give
 // (readControl).
 //
-// baseDriver has what most do alike, and lineDriver more, for bash and zsh.
+// baseDriver has what most do alike, and lineDriver more, for bash, zsh and sh.
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
@@ -30,6 +30,8 @@ type driver interface {
 	ready()
 	// run asks the shell to run command id. s.mu is held.
 	run(id int, command string) error
+	// started: the shell has started the command.
+	started()
 	// interrupt sends ^C to the running command, whose terminal has signals
 	// on.
 	interrupt() error
@@ -129,13 +131,17 @@ func (l launch) writeFile(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
-// Kinds are the shells there's a driver for.
+// Kinds are the shells there's a driver for, but for sh, which every system has
+// and is only for those with none of these.
 var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh"}
 
-// Kind is which of Kinds a shell's path or name (Options.Shell) is, or ""
-// for one that isn't known. Its name may go
-// on, as fish-3.7's.
+// Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
+// "" for one that isn't known. Its name may go on, as fish-3.7's.
 func Kind(shell string) string {
+	switch filepath.Base(shell) {
+	case "sh", "ash", "dash":
+		return "sh"
+	}
 	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
 			return kind
@@ -155,6 +161,8 @@ func newDriver(kind string, s *Session) driver {
 		return &fishDriver{baseDriver: base}
 	case "osh", "ysh":
 		return &oilsDriver{baseDriver: base, kind: kind}
+	case "sh":
+		return &shDriver{lineDriver: newLineDriver(base)}
 	}
 	return &bashDriver{newLineDriver(base)}
 }
@@ -163,6 +171,8 @@ func newDriver(kind string, s *Session) driver {
 type baseDriver struct{ s *Session }
 
 func (d baseDriver) ready() { d.s.saveModes() }
+
+func (baseDriver) started() {}
 
 func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
 

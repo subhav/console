@@ -1,4 +1,4 @@
-// Package shell runs bash, zsh, fish, osh or ysh as a headless session:
+// Package shell runs bash, zsh, fish, osh, ysh or a plain sh as a headless session:
 // commands go in over a control channel, and their stdout and stderr come back
 // separately and attributed to the command that produced them.
 package shell

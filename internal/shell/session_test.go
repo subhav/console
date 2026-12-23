@@ -657,8 +657,8 @@ func testModesReset(t *testing.T, h *harness) {
 			t.Errorf("after %q: %q, want %q", cmd, got, want)
 		}
 	}
-	// ^C works: isig is back on.
-	if err := h.s.Run(30, "sleep 5"); err != nil {
+	// ^C works: isig is back on. (By its path, as BusyBox's sh has its own.)
+	if err := h.s.Run(30, "/bin/sleep 5"); err != nil {
 		t.Fatal(err)
 	}
 	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 30 && e.Name == "sleep" })

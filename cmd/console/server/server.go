@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 
@@ -30,8 +31,8 @@ import (
 type Config struct {
 	// Dir is where shells start.
 	Dir string
-	// Shell is the shell to run: bash, zsh, fish, osh or ysh, or a path to one; "" for
-	// the user's, if it's one of those, or else bash.
+	// Shell is the shell to run: bash, zsh, fish, osh, ysh or sh, or a path to
+	// one; "" for defaultShell.
 	Shell string
 	// Attach is the session to attach to, or "" to start one.
 	Attach string
@@ -157,10 +158,14 @@ func startSession(c Config) (string, error) {
 const sessionEnv = "RAGGEDY_CONSOLE_SESSION"
 
 // defaultShell is the user's shell if sessions can run it, and bash
-// otherwise.
+// otherwise, or on a system without it, sh. Not sh if that's the user's shell
+// and there's bash: it does more.
 func defaultShell() string {
-	if sh := os.Getenv("SHELL"); shell.Kind(sh) != "" {
+	if sh := os.Getenv("SHELL"); slices.Contains(shell.Kinds, shell.Kind(sh)) {
 		return sh
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		return "sh"
 	}
 	return "bash"
 }

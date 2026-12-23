@@ -3,7 +3,7 @@ Headless shells
 
 The console runs commands in a shell that has no prompt or line editor of its
 own. How each shell serves it is that shell's driver (`internal/shell`): a
-command server in the shell's own language for bash, zsh and fish, and for
+command server in the shell's own language for bash, zsh, fish and sh, and for
 Oils' osh and ysh, the headless mode they come with, over FANOS (netstrings
 on a Unix socket, each with three file descriptors: the stdin, stdout and
 stderr to evaluate it with).
@@ -64,3 +64,18 @@ What it should have
   marker after it, on the terminal and stderr both.
 - Startup files run with the terminal, after the connection is up, so that
   one that hangs, or asks something, can be seen to.
+
+A plain sh
+----------
+
+BusyBox's ash and dash are for hosts with nothing else, such as routers and
+small containers, so they aren't among the other shells a tab can have; `-shell
+sh` asks for one. They have no hook to run after each command, and an error or
+^C abandons all of the line it's in. But then they read the next one. So a
+command is two requests: one that runs it, and one, sent once it has started,
+that says how it ended.
+
+What's different from bash: `return` at the top ends the shell, as it does at
+their prompts; completion knows commands, files and folders, not options; and
+history has a line for each line of a command, as BusyBox's file does. dash
+keeps none between sessions.

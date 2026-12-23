@@ -9,7 +9,7 @@ A shell with a GUI, not a terminal emulator. Each command is a cell, with its
 input, its output, its exit status and how long it took. You can fold, search,
 select and copy output like any other text.
 
-- Runs bash, zsh, fish, osh and ysh.
+- Runs bash, zsh, fish, osh and ysh, or a plain sh where there's nothing else.
 - Keeps stdout and stderr apart.
 - Opens links in output, including file locations such as `main.go:12`.
 - Shows paged output (`git log`, `man`) in place, loading more as you scroll.
@@ -92,7 +92,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | Flag | |
 | --- | --- |
 | `-dir` | Folder to start in. Default: your home folder |
-| `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash. To open one tab with another, right-click the new tab button |
+| `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash, or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
 | `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
@@ -117,8 +117,9 @@ ends one. Add `-ssh HOST` for those on another machine.
 console -ssh user@host
 ```
 
-The shell runs on the host and the window opens here. The host needs only sshd:
-the console copies itself there the first time, into `~/.cache/raggedy-console`.
+The shell runs on the host and the window opens here. The host needs only sshd
+and a shell, such as BusyBox's. The console copies itself there the first time,
+into `~/.cache/raggedy-console`, or the temporary folder if it can't.
 If there's [no build for the host](#for-other-hosts), it uses the `console` on
 the host's `PATH`, or the one `-ssh_console` names, which must be as new as
 yours.
