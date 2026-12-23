@@ -20,6 +20,8 @@ import {Screen} from "./screen.js";
 import {lineHeight} from "./appearance.js";
 
 const BLOCK_LINES = 200;
+/** How many blocks are together in a group, so that as more come, the browser lays out only the last one again. */
+const GROUP_BLOCKS = 100;
 /**
  * How tall a cell's blocks that aren't loaded can make it, in px: past
  * that, they're shorter than their lines would be. (Chromium can't lay out
@@ -149,8 +151,10 @@ class Cell {
         this.final.append(this.noteEl);
         /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
         this.scale = 1;
-        /** @type {HTMLElement[]} */
+        /** @type {HTMLElement[]} from first on */
         this.blocks = [];
+        /** The last group of blocks. */
+        this.group = document.createElement("div");
         /** @type {Set<number>} the blocks holding their lines */
         this.loaded = new Set();
         /** @type {Line[]} */
@@ -241,7 +245,10 @@ class Cell {
         this.dropped = from;
         const first = Math.floor(from / BLOCK_LINES);
         for (let b = this.first; b < Math.min(first, this.blocks.length); b++) {
+            const group = this.blocks[b].parentElement;
             this.blocks[b].remove();
+            if (!group?.children.length) group?.remove();
+            delete this.blocks[b];
             this.loaded.delete(b);
         }
         this.first = first;
@@ -282,11 +289,16 @@ class Cell {
         // A block with lines skipped no longer holds all it can.
         if (from > this.total) this.unload(first);
         while (this.blocks.length * BLOCK_LINES < end) {
+            if (this.blocks.length % GROUP_BLOCKS === 0 || !this.group.parentNode) {
+                this.group = document.createElement("div");
+                this.group.className = "group";
+                this.final.append(this.group);
+            }
             const block = document.createElement("div");
             block.className = "block";
             if (this.blocks.length * BLOCK_LINES >= from) this.loaded.add(this.blocks.length);
             this.blocks.push(block);
-            this.final.appendChild(block);
+            this.group.append(block);
         }
         for (let i = Math.max(from, this.total); i < end; i++) {
             const b = Math.floor(i / BLOCK_LINES);
@@ -294,7 +306,7 @@ class Cell {
         }
         this.total = end;
         // A long cell's blocks shrink, all of them, as it grows.
-        const scale = Math.min(1, MAX_CELL_HEIGHT / (end * lineHeight()));
+        const scale = Math.min(1, MAX_CELL_HEIGHT / ((end - this.dropped) * lineHeight()));
         const all = scale < this.scale * 0.9;
         if (all) this.scale = scale;
         for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);

@@ -32,6 +32,12 @@ export class PickerElement extends LitElement {
         /** Which of them is selected, or -1. */
         this.at = -1;
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
+        /** Whether it's to list them: closed, it holds on to none, as each may hold a tab that has gone. */
+        this.listing = false;
+        this.addEventListener("toggle", (e) => {
+            this.listing = /** @type {ToggleEvent} */ (e).newState === "open";
+            this.requestUpdate();
+        });
     }
 
     // Render into light DOM so app.css applies directly.
@@ -50,6 +56,7 @@ export class PickerElement extends LitElement {
     async show() {
         this.typed = "";
         this.at = -1;
+        this.listing = true;
         this.requestUpdate();
         await this.updateComplete;
         this.input.value = "";
@@ -93,7 +100,7 @@ export class PickerElement extends LitElement {
     /** Lists those that match what's typed: each word of it, anywhere. */
     willUpdate() {
         const was = this.shown[this.at];
-        this.shown = matching(this.choices(this.typed), this.typed);
+        this.shown = this.listing ? matching(this.choices(this.typed), this.typed) : [];
         // The one selected stays so as others come; else the first is.
         const same = this.shown.findIndex((c) => c.run && was && sameChoice(c, was));
         this.at = same < 0 ? this.shown.findIndex((c) => c.run) : same;

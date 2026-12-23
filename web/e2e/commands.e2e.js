@@ -52,7 +52,7 @@ test("commands", {skip}, async (t) => {
         const height = await cmd.locator(".cell.stdout").evaluate((el) => el.getBoundingClientRect().height);
         // A million, by up to a tenth more before it's scaled again, and what's loaded.
         assert.ok(height < 1_200_000, `${height}px`);
-        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "300000");
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .group:last-child .block:last-child .line:last-child")?.textContent === "300000");
 
         // Copying copies all of it.
         await c.run("seq 12000");
@@ -110,6 +110,8 @@ test("commands", {skip}, async (t) => {
         await c.run("seq 1000");
         const next = c.page.locator(".command").last().locator(".cell.stdout");
         await c.eval((el) => (el.session.commands.at(-1).output.range = async () => "The connection was lost."));
+        await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "1000");
+        await c.page.waitForTimeout(50); // till it's followed to there
         await next.evaluate((el) => el.scrollIntoView());
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .line.gone:not([hidden])"));
         assert.equal(await next.locator(".line.gone").innerText(), "The connection was lost.");
