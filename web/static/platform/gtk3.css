@@ -57,7 +57,7 @@
 
 .gnome.gtk3 {
   --fade: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  & :is(rag-nav, rag-nav .tool, .window-buttons button) { transition: --top var(--fade), --bottom var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade); }
+  & :is(rag-nav, rag-nav .tool, .window-buttons button, .tab .close) { transition: --top var(--fade), --bottom var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade), opacity 0.15s, visibility 0.15s; }
 
   & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); }
 
@@ -72,23 +72,20 @@
     & .address button { height: 26px; }
     & .offered { left: -1px; right: -1px; }
   }
-  & :is(rag-nav .tool, .window-buttons button) {
+  & :is(rag-nav .tool, .window-buttons button, .tab .close) {
     border: 1px solid var(--stroke); border-bottom-color: var(--title-line); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
     --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom) calc(100% - 2px)) border-box;
     &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
     &:active, &[aria-expanded=true] { --top: var(--press-fill); --bottom: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
     &:disabled { --top: var(--button-off); --bottom: var(--button-off); border-bottom-color: var(--stroke); box-shadow: none; }
   }
-  /* Circles, there only when pointed at: they come slowly, and go at once. */
-  & .window-buttons {
-    gap: 10px; margin: 0 2px;
-    & button {
-      width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%;
-      &:hover { transition-duration: 0.5s; }
-      &:active { transition-duration: 0.2s; }
-      &:not(:hover) { --top: transparent; --bottom: transparent; border-color: transparent; box-shadow: none; transition: color var(--fade); }
-    }
+  /* Those there only when pointed at (.flat): they come slowly, and go at once. */
+  & :is(.window-buttons button, .tab .close) {
+    &:hover { transition-duration: 0.5s; }
+    &:active { transition-duration: 0.2s; }
+    &:not(:hover) { --top: transparent; --bottom: transparent; border-color: transparent; box-shadow: none; transition: color var(--fade), opacity 0.15s, visibility 0.15s; }
   }
+  & .window-buttons { gap: 10px; margin: 0 2px; & button { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; } }
   /* As a GtkNotebook's: a line under the one in front. */
   & rag-tabs {
     padding: 0; background: var(--tabs); box-shadow: inset 0 -1px var(--line);
@@ -100,6 +97,7 @@
       &::before { display: none; }
     }
     & .tab .close { top: 4px; border-radius: var(--radius); }
+    & .tab .close:not(:hover) { color: color-mix(in srgb, currentColor 30%, transparent); }
   }
   /* The backdrop: flat, and what's on it lighter. */
   &.unfocused {

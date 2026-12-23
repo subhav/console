@@ -187,8 +187,8 @@ func show(window application.Window) {
 }
 
 // styleWindows has libadwaita style GTK's part of the windows, if the desktop's
-// apps have it. Otherwise that's GTK's own, but for the lower corners, which
-// are round as GNOME's own apps had them by then.
+// apps have it. Otherwise that's GTK 4's own, but for what the desktop's apps,
+// of GTK 3, have otherwise (gtk3CSS).
 var styleWindows = sync.OnceFunc(func() {
 	if !gtk3() {
 		if gtk.adwInit != nil {
@@ -197,10 +197,19 @@ var styleWindows = sync.OnceFunc(func() {
 		return
 	}
 	css := gtk.cssProviderNew()
-	gtk.cssProviderLoad(css, "window.csd:not(.maximized):not(.fullscreen):not(.tiled) { border-radius: 8px; }", -1)
+	gtk.cssProviderLoad(css, gtk3CSS, -1)
 	gtk.addProviderForDisplay(gtk.displayGetDefault(), css, gtkPriorityApp)
 	gtk.objectUnref(css)
 })
+
+// gtk3CSS has the lower corners round, as GNOME's own apps had them by then;
+// and menus of the window's color, not the white of a field, which is for the
+// item pointed at (in the dark, a lighter gray).
+const gtk3CSS = `
+window.csd:not(.maximized):not(.fullscreen):not(.tiled) { border-radius: 8px; }
+popover.menu > contents, popover.menu > arrow { background-color: @theme_bg_color; }
+popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-color: shade(@theme_bg_color, 1.25); }
+`
 
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}

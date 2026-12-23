@@ -32,7 +32,7 @@ main.message { padding: 12px; font-family: system-ui, sans-serif; }
 .line::before {
   counter-increment: line; content: counter(line);
   flex: none; width: 5ch; margin-right: 2ch; text-align: right;
-  color: var(--muted); user-select: none;
+  color: var(--muted); -webkit-user-select: none;
 }
 .line.at { background: var(--at); }
 .col { outline: 1px solid currentColor; }

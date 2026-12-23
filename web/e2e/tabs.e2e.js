@@ -351,8 +351,11 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Enter");
         assert.deepEqual(Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice(4))).dir, await w.front.evaluate((/** @type {any} */ el) => el.session.dir));
         assert.ok(await w.focused());
-        await page.getByRole("button", {name: "Menu"}).click();
-        await page.getByRole("button", {name: "Menu"}).click();
+        const button = page.getByRole("button", {name: "Menu"});
+        await button.click();
+        await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
+        await button.click();
+        await page.locator("rag-nav .more[aria-expanded=false]").waitFor();
         assert.equal(await menu.count(), 0, "its button closes it");
     });
 
@@ -790,8 +793,10 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const {x, y, width, height} = menu;
         assert.deepEqual({x, y, width, height}, await button.boundingBox());
         assert.equal(await page.getByRole("menu").count(), 0, "and not the page's");
+        assert.equal(await button.getAttribute("aria-expanded"), "true", "pressed while it's open");
         await tell(0);
         await tell(null);
+        assert.equal(await button.getAttribute("aria-expanded"), "false");
         await w.tabs.nth(1).waitFor();
         // Where the user right-clicks, of the tab there.
         await w.idle();

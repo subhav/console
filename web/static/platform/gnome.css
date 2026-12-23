@@ -58,8 +58,8 @@
   & .symbol-dock-bottom { mask-image: url(gnome/dock-bottom.svg); } /* the theme has none: sidebar-show, on its side */
   & .symbol-vcs { mask-image: url(gnome/vcs.svg); } /* nor of a branch */
 
-  & :is(.tool, .address button, .window-buttons button) { transition: background 0.2s ease-out, color 0.2s ease-out; } /* $button_transition */
-  @media (prefers-reduced-motion: reduce) { & :is(rag-nav, .tool, .address button, .window-buttons button) { transition: none !important; } }
+  & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
+  @media (prefers-reduced-motion: reduce) { & :is(rag-nav, .tool, .address button, .window-buttons button, .tab .close) { transition: none !important; } }
 
   & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
 
@@ -93,7 +93,7 @@
     }
     & .state { margin-right: 6px; }
     & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
-    & .tab:not(.front, :hover) .close { visibility: hidden; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
     & .tab::before { content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s; }
     & .tab:last-child::before, & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { opacity: 0; }
     /* One that needs attention has a line under its name. */

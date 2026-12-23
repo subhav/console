@@ -31,14 +31,19 @@ export class MenuElement extends LitElement {
         /** @type {HTMLElement | undefined} whose menu it is */
         this.button = undefined;
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
-        this.addEventListener("beforetoggle", (e) => {
+        // The button stays pressed as long as it's open, by the style sheet.
+        const opened = (/** @type {boolean} */ open) => this.button?.setAttribute("aria-expanded", String(open));
+        this.addEventListener("beforetoggle", async (e) => {
             if (/** @type {ToggleEvent} */ (e).newState !== "open") return;
             this.shown = this.items();
             if (MenuElement.system && this.button) {
                 e.preventDefault();
-                MenuElement.system(this.shown, this.button.getBoundingClientRect());
+                opened(true);
+                await MenuElement.system(this.shown, this.button.getBoundingClientRect());
+                opened(false);
             } else this.requestUpdate();
         });
+        this.addEventListener("toggle", (e) => opened(/** @type {ToggleEvent} */ (e).newState === "open"));
         this.addEventListener("keydown", (e) => this.key(e));
         this.addEventListener("contextmenu", (e) => e.preventDefault());
         this.tabIndex = -1;

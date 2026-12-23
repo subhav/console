@@ -74,7 +74,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 rag-tabs {
   display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
   color: var(--text); font: var(--chrome-font);
-  user-select: none;
+  -webkit-user-select: none;
   /* One needs no strip, but as the title bar. */
   &.alone { display: none; }
 
@@ -102,7 +102,7 @@ rag-tabs {
 rag-nav {
   display: flex; align-items: center; gap: 4px; flex: none; height: var(--bar-height); box-sizing: border-box; padding: var(--bar-padding);
   background: var(--chrome); color: var(--text); font: var(--chrome-font);
-  user-select: none;
+  -webkit-user-select: none;
   & .address {
     position: relative; flex: 1; min-width: 0; height: var(--tool-height); box-sizing: border-box;
     display: flex; align-items: center; border-radius: var(--radius); background: var(--field);
@@ -110,7 +110,7 @@ rag-nav {
   & .host { gap: 6px; height: calc(100% - 6px); padding: 0 6px; color: var(--text-2); white-space: nowrap; }
   & input {
     flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
-    background: none; color: inherit; font: inherit; text-overflow: ellipsis; user-select: text;
+    background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
   }
   & .states {
     display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
@@ -142,7 +142,7 @@ rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popov
 }
 rag-menu:popover-open {
   position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
-  outline: 0; font: var(--chrome-font); user-select: none;
+  outline: 0; font: var(--chrome-font); -webkit-user-select: none;
   /* Under its button, which is its anchor. */
   &.under { position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
   & .item {
@@ -162,7 +162,7 @@ rag-menu:popover-open {
 rag-toast {
   position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 7px 14px;
-  user-select: none; overflow-wrap: anywhere;
+  -webkit-user-select: none; overflow-wrap: anywhere;
   visibility: hidden; opacity: 0; transition: opacity 0.12s, translate 0.12s, visibility 0s 0.12s;
   &.shown { visibility: visible; opacity: 1; translate: -50% 0; transition: opacity 0.12s, translate 0.12s; }
   & button {
@@ -208,7 +208,7 @@ rag-panel {
     &:focus-visible::after, &:active::after { opacity: 1; }
   }
   & > header {
-    display: flex; align-items: center; gap: 2px; flex: none; padding: 0 4px 0 12px; height: 32px; user-select: none; touch-action: none;
+    display: flex; align-items: center; gap: 2px; flex: none; padding: 0 4px 0 12px; height: 32px; -webkit-user-select: none; touch-action: none;
     & h2 { flex: 1; min-width: 0; margin: 0; font: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     & .shown { display: flex; flex: 1; min-width: 0; margin-left: -8px; gap: 2px; }
     & .shown button {
@@ -246,7 +246,7 @@ rag-variables {
     &::placeholder { color: var(--text-2); }
   }
   & > .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 8px; outline: 0; }
-  & h3 { margin: 6px 12px 2px; color: var(--text-2); font: inherit; font-weight: 600; user-select: none; }
+  & h3 { margin: 6px 12px 2px; color: var(--text-2); font: inherit; font-weight: 600; -webkit-user-select: none; }
   & p { margin: 6px 12px; color: var(--text-2); }
   & dl { margin: 0; }
   & .variable {
