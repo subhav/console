@@ -118,6 +118,35 @@ test("commands", {skip}, async (t) => {
         assert.deepEqual(c.errors, []);
     });
 
+    await t.test("a line too long to be one looks and copies as one", async () => {
+        await c.run("printf 'ab%.0s' {1..5000}; echo; echo next");
+        const got = await c.eval(async (el) => {
+            const {output} = el.session.commands.at(-1);
+            const [a, b] = output.el.querySelectorAll(".block .line");
+            const end = document.createRange(), start = document.createRange();
+            end.selectNodeContents(a); start.selectNodeContents(b);
+            const last = [...end.getClientRects()].at(-1), first = start.getClientRects()[0];
+            getSelection().selectAllChildren(output.el);
+            const selected = getSelection().toString();
+            getSelection().removeAllRanges();
+            return {lines: output.el.querySelectorAll(".block .line").length, all: (await output.allText()).text, selected, seam: [first.left - last.right, first.top - last.top]};
+        });
+        const want = `${"ab".repeat(5000)}\nnext\n`;
+        assert.ok(got.lines > 2, `${got.lines} lines`);
+        assert.ok(got.all === want, "copied whole");
+        assert.ok(got.selected.trimEnd() === want.trimEnd(), "copied, selected");
+        assert.ok(got.seam.every((d) => Math.abs(d) < 1), `apart by ${got.seam}`);
+    });
+
+    await t.test("a command's text is highlighted as it was typed, its lines too", async () => {
+        await c.eval((el) => el.submit("echo 'two\nlines' # <b>"));
+        await c.idle();
+        const input = c.page.locator(".command").last().locator(".input-text");
+        assert.equal(await input.textContent(), "echo 'two\nlines' # <b>");
+        assert.equal(await input.locator(".tok-string").first().textContent(), "'two");
+        assert.equal(await input.locator(".tok-comment").textContent(), "# <b>");
+    });
+
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
         const cells = c.page.locator(".command").last().locator(".cell.stdout");

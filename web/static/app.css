@@ -135,7 +135,7 @@ rag-status {
 }
 
 /* What to do next in a browser's tab that's done (left.js). */
-.tab-page:has(rag-left) { flex-direction: column; }
+.tab-page:has(> rag-left) { flex-direction: column; }
 rag-left {
   display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 8px 22px; border-top: 1px solid var(--border); background: var(--bar);
   & button { font: inherit; }
@@ -317,9 +317,9 @@ rag-picker:popover-open {
   display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom;
   border-left: 2px solid var(--muted); margin-right: -2px;
 }
-:root:has(.raw-input:focus) .cell .caret { border-color: var(--fg); animation: caret-blink 1.06s steps(1) infinite; }
+.commands:has(+ .raw .raw-input:focus) .caret { border-color: var(--fg); animation: caret-blink 1.06s steps(1) infinite; }
 @keyframes caret-blink { 50% { border-color: transparent; } }
-@media (prefers-reduced-motion: reduce) { :root:has(.raw-input:focus) .cell .caret { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .commands:has(+ .raw .raw-input:focus) .caret { animation: none; } }
 /* A suggestion after the cursor (editor.js), as fish shows one. */
 .cm-suggestion { color: var(--muted); white-space: pre-wrap; }
 /* Selections CodeMirror draws, while there are several cursors (editor.js):
@@ -369,6 +369,8 @@ rag-console .cells { position: relative; }
 /* Command output (output.js) */
 /* A line with nothing in it is still a line high. */
 .cell .line { min-height: 1lh; }
+/* One too long to be one: together, they look and copy as if they were. */
+.cell .line.continues, .cell .line.continues + .line { display: inline; }
 /* A block whose lines couldn't load says why, in their place. */
 .cell .line.gone { color: var(--muted); font-style: italic; }
 
@@ -422,7 +424,7 @@ rag-console .cells { position: relative; }
    output before it. Lined up with output, after the gutter. */
 .output.full-screen > :not(.screen) { display: none; }
 .output > .screen { padding-left: 22px; }
-.command:has(> .output > .screen):hover { background: var(--bg); }
+.output.full-screen { background: var(--bg); } /* pointed at, too */
 
 /* Till the first shell starts (console.js). Shown only if it takes a
    moment, so a local shell, which starts at once, doesn't flash it. */

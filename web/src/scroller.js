@@ -48,6 +48,10 @@ export class Scroller {
         this.scrolledTo = -1;
         /** How far it could be scrolled then. */
         this.range = 0;
+        /** @type {HTMLElement | null} the room below the prompt */
+        this.spacer = null;
+        /** @type {HTMLElement | null} the command's input held at the top, scrolled down past */
+        this.stuck = null;
         /** Whether the shell's prompt is held at the bottom, scrolled up past. */
         this.promptStuck = false;
         /** When the user last did something that scrolls. */
@@ -100,7 +104,11 @@ export class Scroller {
         }
         // The prompt grows and shrinks with no update of ours: a line, a
         // suggestion. The room below it follows.
-        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current"));
+        // (They're the list's own, and found so: a selector would look through
+        // all of the output before them.)
+        const child = (/** @type {string} */ name) => /** @type {HTMLElement | null} */ ([...this.cells?.children ?? []].find((el) => el.classList.contains(name)) ?? null);
+        this.spacer = child("spacer");
+        const prompt = child("current");
         if (prompt !== this.prompt) {
             if (this.prompt) this.promptObserver.unobserve(this.prompt);
             if (prompt) this.promptObserver.observe(prompt);
@@ -186,7 +194,7 @@ export class Scroller {
      */
     place() {
         const cells = this.cells;
-        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        const {spacer} = this;
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
         const promptTop = spacer.offsetTop - promptHeight;
@@ -249,8 +257,8 @@ export class Scroller {
 
     /** The height of the view the shell's prompt, held at the bottom, leaves. */
     viewHeight() {
-        const prompt = /** @type {HTMLElement | null} */ (this.host.querySelector(".cell.current.idle, .cell.current.paused"));
-        return (this.cells?.clientHeight ?? 0) - (prompt?.offsetHeight ?? 0);
+        const held = this.prompt?.matches(".idle, .paused") ? this.prompt.offsetHeight : 0;
+        return (this.cells?.clientHeight ?? 0) - held;
     }
 
     /**
@@ -271,7 +279,7 @@ export class Scroller {
      * sticky, held at the bottom of the view when scrolled up past.
      */
     promptTop() {
-        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        const {spacer} = this;
         return spacer ? spacer.offsetTop - (this.prompt?.offsetHeight ?? 0) : undefined;
     }
 
@@ -405,26 +413,43 @@ export class Scroller {
         if (below <= 2 * cells.clientHeight) session.pagerMore(c, 3 * (session.rows || 24));
     }
 
+    /**
+     * The command at a height in the list: the last that starts at it or
+     * above.
+     * @param {number} top
+     */
+    commandAt(top) {
+        const all = /** @type {HTMLCollectionOf<HTMLElement>} */ (this.host.getElementsByClassName("command"));
+        let lo = 0, hi = all.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (all[mid].offsetTop <= top) lo = mid + 1;
+            else hi = mid;
+        }
+        return /** @type {HTMLElement | undefined} */ (all[lo - 1]);
+    }
+
     /** Marks the input of the command scrolled partly out of view as stuck. */
     markStuck() {
         const cells = this.cells;
         if (!cells) return;
         const top = cells.scrollTop;
-        for (const el of this.host.querySelectorAll(".command")) {
-            const command = /** @type {HTMLElement} */ (el);
-            const input = command.querySelector(":scope > .cell.input");
-            if (!(input instanceof HTMLElement)) continue;
-            // Its top is past the view's, by more than a pixel (zoomed,
-            // scrollTop is snapped to device pixels, a fraction off the whole
-            // pixels of offsetTop), and the input is still all in view, not
-            // going with the end of the command.
-            const stuck = command.offsetTop < top - 1
-                && command.offsetTop + command.offsetHeight >= top + input.offsetHeight;
-            input.classList.toggle("stuck", stuck);
+        // Its top is past the view's, by more than a pixel (zoomed,
+        // scrollTop is snapped to device pixels, a fraction off the whole
+        // pixels of offsetTop), and the input is still all in view, not
+        // going with the end of the command.
+        const command = this.commandAt(top);
+        const input = command?.querySelector(":scope > .cell.input");
+        const stuck = command && input instanceof HTMLElement && command.offsetTop < top - 1
+            && command.offsetTop + command.offsetHeight >= top + input.offsetHeight ? input : null;
+        if (stuck !== this.stuck) {
+            this.stuck?.classList.remove("stuck");
+            stuck?.classList.add("stuck");
+            this.stuck = stuck;
         }
         // The prompt is sticky, so where it would be is where the spacer
         // after it starts.
-        const spacer = /** @type {HTMLElement | null} */ (this.host.querySelector(".spacer"));
+        const {spacer} = this;
         const promptStuck = Boolean(spacer) && /** @type {HTMLElement} */ (spacer).offsetTop > top + cells.clientHeight + 1;
         if (promptStuck !== this.promptStuck) {
             this.promptStuck = promptStuck;

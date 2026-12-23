@@ -42,6 +42,10 @@ function stem(dir) {
     return dir && (dir.split("/").at(-1) || "/");
 }
 
+/** When a command ran, briefly and in full. (Making one takes a while, and every command has both.) */
+const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
+const DATE_TIME = new Intl.DateTimeFormat([], {dateStyle: "short", timeStyle: "medium"});
+
 /** The keys left to the browser (see browserKey). */
 const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));
 
@@ -196,9 +200,12 @@ export class ConsoleElement extends LitElement {
         });
     }
 
-    /** @param {Command} c */
+    /**
+     * A command's element, once it's drawn: what its output is in.
+     * @param {Command} c
+     */
     commandEl(c) {
-        return /** @type {HTMLElement | null} */ (this.querySelector(`.command[data-id="${c.id}"]`));
+        return /** @type {HTMLElement | null} */ (c.output.el.closest(".command"));
     }
 
     /**
@@ -637,8 +644,7 @@ export class ConsoleElement extends LitElement {
     renderMarkers(c) {
         const started = new Date(c.startedAt);
         const time = html`<span class="dir" title=${c.dir}>${stem(c.dir)}</span>
-            <span class="time" title=${started.toLocaleString()}>${
-            started.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>`;
+            <span class="time" title=${DATE_TIME.format(started)}>${TIME.format(started)}</span>`;
         if (!c.done) {
             return html`<span class="markers">
                 <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>

@@ -5,7 +5,7 @@ export {EditorState, Prec, Annotation, Compartment, StateField, StateEffect} fro
 export {EditorView, keymap, placeholder, drawSelection, lineNumbers, highlightActiveLine, highlightActiveLineGutter, Decoration, WidgetType} from "@codemirror/view";
 export {defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown, isolateHistory, cursorGroupLeft, cursorGroupRight} from "@codemirror/commands";
 export {StreamLanguage, syntaxHighlighting} from "@codemirror/language";
-export {classHighlighter} from "@lezer/highlight";
+export {classHighlighter, highlightCode} from "@lezer/highlight";
 export {shell} from "@codemirror/legacy-modes/mode/shell";
 export {autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion} from "@codemirror/autocomplete";
 export {selectNextOccurrence} from "@codemirror/search";

@@ -14,7 +14,7 @@
  */
 import {nothing, render} from "lit";
 import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
-import {lineText} from "./style.js";
+import {continues, lineText} from "./style.js";
 import {appendLine} from "./line.js";
 import {Screen} from "./screen.js";
 import {lineHeight} from "./appearance.js";
@@ -29,19 +29,53 @@ const MAX_CELL_HEIGHT = 1_000_000;
 /** How near the view blocks are loaded, in px. */
 const NEAR = 1500;
 
-/**
- * Views whose blocks load as they come near the view, checked as it
- * scrolls. (An IntersectionObserver would cost every frame, for every
- * block.)
- * @type {Set<OutputView>}
- */
-const views = new Set();
+/** The page's consoles' lists of commands, each with its output, and what's between them. */
+const lists = /** @type {HTMLCollectionOf<HTMLElement>} */ (document.getElementsByClassName("commands"));
+/** @type {WeakMap<Element, OutputView>} by their elements */
+const views = new WeakMap();
+/** @type {Set<OutputView>} those near the view when last checked */
+let viewsNear = new Set();
 let checking = 0;
+/**
+ * Checks the outputs near the view, or that were, whose blocks load as they
+ * come near it. (An IntersectionObserver would cost every frame, for every
+ * block.)
+ */
 function checkAll() {
     checking ||= requestAnimationFrame(() => {
         checking = 0;
-        for (const v of views) v.check();
+        const before = viewsNear;
+        viewsNear = new Set();
+        for (const {children} of lists) {
+            for (const i of nearView(children)) {
+                const view = views.get(children[i]) ?? views.get(children[i].getElementsByClassName("output")[0]);
+                if (view) viewsNear.add(view);
+            }
+        }
+        for (const v of new Set([...before, ...viewsNear])) v.check();
     });
+}
+/**
+ * Which of elements, one below another, are near the view.
+ * @param {ArrayLike<Element>} els
+ * @param {number} [from] the first to look at
+ */
+function nearView(els, from = 0) {
+    const top = -NEAR, bottom = innerHeight + NEAR;
+    // The first that ends below the top, then those that start above the bottom.
+    let lo = from, hi = els.length - 1;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (els[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
+        else hi = mid;
+    }
+    const near = [];
+    for (let i = lo; i < els.length; i++) {
+        const box = els[i].getBoundingClientRect();
+        if (box.top > bottom) break;
+        if (box.bottom >= top) near.push(i);
+    }
+    return near;
 }
 addEventListener("scroll", checkAll, {capture: true, passive: true});
 addEventListener("resize", checkAll);
@@ -192,29 +226,9 @@ class Cell {
         return Math.min(this.total, (b + 1) * BLOCK_LINES);
     }
 
-    /**
-     * Its blocks between top and bottom, in px from the top of the view.
-     * @param {number} top
-     * @param {number} bottom
-     * @returns {number[]}
-     */
-    near(top, bottom) {
-        const blocks = this.blocks;
-        if (this.el.hidden || this.el.classList.contains("collapsed")) return [];
-        // The first block that ends below the top, then those that start above the bottom.
-        let lo = this.first, hi = blocks.length - 1;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (blocks[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
-            else hi = mid;
-        }
-        const near = [];
-        for (let b = lo; b < blocks.length; b++) {
-            const box = blocks[b].getBoundingClientRect();
-            if (box.top > bottom) break;
-            if (box.bottom >= top) near.push(b);
-        }
-        return near;
+    /** Its blocks near the view. */
+    near() {
+        return this.el.hidden || this.el.classList.contains("collapsed") ? [] : nearView(this.blocks, this.first);
     }
 
     /**
@@ -337,7 +351,7 @@ class Cell {
      */
     lineEl(line, i, caret) {
         const el = document.createElement("div");
-        el.className = "line";
+        el.className = continues(line) ? "line continues" : "line";
         appendLine(line, el, this.context, caret);
         // The prompt its input follows goes before its first line.
         if (this.lead && (i === 0 || i < 0 && this.total === 0)) el.prepend(this.lead);
@@ -370,6 +384,12 @@ class Cell {
         }
     }
 }
+
+/**
+ * The text of a line's element, with its newline.
+ * @param {Element} el
+ */
+const elText = (el) => el.textContent + (el.classList.contains("continues") ? "" : "\n");
 
 export class OutputView {
     /**
@@ -411,7 +431,7 @@ export class OutputView {
         this.near = [];
         this.loading = false;
         this.checkFrame = 0;
-        views.add(this);
+        views.set(this.el, this);
     }
 
     /** Checks which blocks are near the view, soon. */
@@ -429,12 +449,10 @@ export class OutputView {
     check() {
         // What came since it was drawn may show a cell that had nothing to.
         if (this.dirty.size) this.flush();
-        const top = -NEAR, bottom = innerHeight + NEAR;
-        const r = this.el.getBoundingClientRect();
-        const shown = this.el.isConnected && r.bottom >= top && r.top <= bottom;
+        const shown = this.el.isConnected && nearView([this.el]).length > 0;
         this.near = [];
         for (const cell of this.cells) {
-            const near = shown ? cell.near(top, bottom) : [];
+            const near = shown ? cell.near() : [];
             for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
             for (const b of near) this.near.push([cell, b]);
         }
@@ -495,14 +513,14 @@ export class OutputView {
                 if (cell.dropped) why ||= cell.noteEl.textContent ?? "";
                 if (got === null || typeof got === "string") {
                     why ||= got ?? "";
-                    lines = [...cell.final.querySelectorAll(".block .line")].map((l) => l.textContent ?? "");
+                    lines = [...cell.final.querySelectorAll(".block .line")].map(elText);
                 } else {
-                    lines = got.map(lineText);
+                    lines = got.map((l) => lineText(l) + (continues(l) ? "" : "\n"));
                     if (cell.lead && lines.length && !cell.dropped) lines[0] = (cell.lead.textContent ?? "") + lines[0];
                 }
             }
-            lines.push(...[...cell.live.children].map((l) => l.textContent ?? ""));
-            text += lines.map((l) => `${l}\n`).join("");
+            lines.push(...[...cell.live.children].map(elText));
+            text += lines.join("");
         }
         return {text, why};
     }
@@ -549,7 +567,7 @@ export class OutputView {
 
     /** Its console has gone: nothing more is loaded for it. */
     dispose() {
-        views.delete(this);
+        viewsNear.delete(this);
         this.screen?.dispose();
     }
 

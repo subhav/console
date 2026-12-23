@@ -6,9 +6,40 @@ lines (`internal/lines`, parsing with `internal/vt`), live region and all,
 and keeps them in memory, not spooled to disk: compactly (`lines.Store`), to
 64 MiB for all commands, dropping the oldest lines first and saying so. The
 client loads lines by range near the view, and find asks the server. Not
-yet: reconnecting to a session, saving whole output, regex search, and
-paged output kept as the rest is. The note below is the proposal, as
-written.
+yet: saving whole output, regex search, and paged output kept as the rest
+is. The proposal, as written, is after what's measured.
+
+Measured
+--------
+
+In Chromium, on a computer with 4 cores, at first and after a pass over all of
+it:
+
+| | Before | After |
+|---|---|---|
+| `seq 1 10000000`: a session's memory | 238 MB | 65 MB |
+| A line of 10 MB: time to show it | 40 s | 0.5 s |
+| A line of 3 MB, over 3 s: sent to the page | 47 MB | 5 MB |
+| After 300 commands: each new one takes | 136 ms | 27 ms |
+| Reattaching to those 300 | 8 s | 1.3 s |
+
+What keeps it so:
+
+- Lines are kept in chunks (`lines.Store`), so they're neither copied as they
+  grow nor as the first go; and a session collects its garbage often, as
+  there's little for the collector to look through.
+- A line has at most 4096 columns (`maxCol`). A longer one goes on in the next,
+  and is marked so (`Style.Continues`), for the client to show and copy them
+  as one. Else what's done for a line (it's sent whole each time it changes)
+  is done for megabytes.
+- What's sent at once is bounded in bytes as well as lines, and after a lot, the
+  next waits longer.
+- The client does nothing for each command there is, but only for those near the
+  view, which it finds by halves; and a finished command's input is only text,
+  not an editor.
+
+The proposal
+------------
 
 Today the server passes each command's output through to the client and
 keeps none of it. The client renders what arrives and, for long output,

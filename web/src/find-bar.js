@@ -172,7 +172,7 @@ export class Finder {
      * @param {Command} c
      */
     inputEl(c) {
-        return this.host.commandEl(c)?.querySelector(".cell.input .cm-content") ?? null;
+        return this.host.commandEl(c)?.querySelector(".cell.input .input-text") ?? null;
     }
 
     /**

@@ -12,13 +12,15 @@ import {
     StateField, StateEffect, Decoration, WidgetType,
     defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     cursorGroupLeft, cursorGroupRight,
-    StreamLanguage, syntaxHighlighting, classHighlighter, shell,
+    StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
     drawSelection, selectNextOccurrence,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
 import {MAC} from "./keys.js";
 import {dark, offAppearance, onAppearance} from "./appearance.js";
+
+const language = StreamLanguage.define(shell);
 
 /**
  * @param {object} opts
@@ -98,7 +100,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
                     return {effects: drawn.reconfigure(many ? drawSelection() : [])};
                 }),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
-                StreamLanguage.define(shell),
+                language,
                 syntaxHighlighting(classHighlighter),
                 EditorView.lineWrapping,
                 // No placeholder: the prompt says what it's for, and while a
@@ -439,23 +441,21 @@ function commonPrefix(strings) {
 }
 
 /**
- * Highlights a finished command for display in an input cell, using the same
- * language as the prompt.
+ * A finished command's text, highlighted as the prompt has it. It's only
+ * text: an editor, though it can't be typed in, has observers and listeners of
+ * its own, too much for each of a thousand commands.
  * @param {string} text
  * @returns {HTMLElement}
  */
 export function highlighted(text) {
-    const view = new EditorView({
-        state: EditorState.create({
-            doc: text,
-            extensions: [
-                EditorState.readOnly.of(true),
-                EditorView.editable.of(false),
-                StreamLanguage.define(shell),
-                syntaxHighlighting(classHighlighter),
-                EditorView.lineWrapping,
-            ],
-        }),
-    });
-    return view.dom;
+    const el = document.createElement("div");
+    el.className = "input-text";
+    highlightCode(text, language.parser.parse(text), classHighlighter, (part, classes) => {
+        if (!classes) return el.append(part);
+        const span = document.createElement("span");
+        span.className = classes;
+        span.textContent = part;
+        el.append(span);
+    }, () => el.append("\n"));
+    return el;
 }
