@@ -298,11 +298,13 @@ rag-picker:popover-open {
 }
 /* A deep folder is cut at its start: where the shell is stays in view.
    (Right to left, the start's where text overflows; the path itself, in
-   its bdi, still reads left to right.) */
+   its bdi, still reads left to right.) It's the console's, not the shell's, so
+   it's in the interface's font, on the command's baseline: which a box that
+   hides what overflows, and not only clips it, wouldn't have. */
 .cell.current.idle > .gutter > .dir {
-  display: inline-block; vertical-align: bottom; max-width: 40vw;
-  font-weight: bold;
-  overflow: hidden; text-overflow: ellipsis; direction: rtl;
+  display: inline-block; max-width: 40vw;
+  font-family: var(--ui); font-weight: 600; line-height: 1;
+  overflow-x: clip; text-overflow: ellipsis; direction: rtl;
 }
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
 /* A long prompt wraps, and the input goes on below it if there's no room. */
