@@ -1,4 +1,4 @@
-// Writes the key tables in docs/2-design/keyboard.md from src/keymap.js, and
+// Writes the key tables in notes/keyboard.md from src/keymap.js, and
 // a Mac's menu bar from src/actions.js: npm run keymap. test/keymap.test.js
 // checks they're current.
 import {readFileSync, writeFileSync} from "node:fs";
@@ -7,7 +7,7 @@ import {CONTEXTS, KEYMAP, firstKey, keysFor} from "../src/keymap.js";
 import {nativeKey, show} from "../src/keys.js";
 import {titleCase} from "../src/platform.js";
 
-export const DOC = new URL("../../docs/2-design/keyboard.md", import.meta.url);
+export const DOC = new URL("../../notes/keyboard.md", import.meta.url);
 export const BAR = new URL("../../cmd/console/app/menubar.json", import.meta.url);
 const BEGIN = "<!-- keymap: written by `npm run keymap` from web/src/keymap.js -->";
 const END = "<!-- /keymap -->";

@@ -16,7 +16,7 @@ select and copy output like any other text.
 - Opens web pages in your own browser when a program asks for one
   (`gh auth login`, Jupyter), even over ssh or from WSL.
 - Uses your platform's keyboard shortcuts first, and a terminal's where they
-  don't clash. See [keyboard.md](docs/2-design/keyboard.md).
+  don't clash. See [keyboard.md](notes/keyboard.md).
 
 Full-screen programs such as `vim` and `top` run in a terminal inside their
 cell. This is still basic.
@@ -162,7 +162,7 @@ The app and the server are one binary. The app shows the window and runs
 | `web` | The client, with no build step. See [web/README.md](web/README.md) |
 | `vscode` | The VS Code extension |
 
-Design notes are in [docs/2-design](docs/2-design).
+How it's designed, and why, is in [notes](notes), which Claude writes as it works.
 
 ## Test
 

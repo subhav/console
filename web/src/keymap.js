@@ -1,6 +1,6 @@
 /**
  * Every key the console answers, in one table: the code binds from it,
- * and docs/2-design/keyboard.md shows it (npm run keymap writes the doc's
+ * and notes/keyboard.md shows it (npm run keymap writes the doc's
  * tables; a test checks they're current). See that doc for the rules a new
  * key must follow.
  *

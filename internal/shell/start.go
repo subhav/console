@@ -176,7 +176,7 @@ func tempDir() (string, error) {
 }
 
 // openChannel opens the session's pty and pipes, and returns the shell's
-// ends. For why stderr is a pipe, see docs/2-design/stderr.md.
+// ends. For why stderr is a pipe, see notes/stderr.md.
 func (s *Session) openChannel(opts Options) (channel, error) {
 	var ch channel
 	var errs [4]error
