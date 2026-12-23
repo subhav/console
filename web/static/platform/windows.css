@@ -50,9 +50,8 @@
     &:is(.symbol-minimize, .symbol-maximize, .symbol-restore, .symbol-close-window) { font-size: 10px; }
   }
   & rag-nav .symbol { font-size: 14px; &.symbol-chevron, &.symbol-vcs { font-size: 12px; } }
-  & .symbol-back::before { content: "\E72B"; } /* Back */
-  & .symbol-forward::before { content: "\E72A"; } /* Forward */
-  & .symbol-home::before { content: "\E80F"; } /* Home */
+  & .symbol-sessions::before { content: "\E7C4"; } /* TaskView */
+  & .symbol-search::before { content: "\E721"; } /* Search */
   & .symbol-more::before { content: "\E712"; } /* More */
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */
   & .symbol-host::before { content: "\E7F4"; } /* TVMonitor */
@@ -107,6 +106,7 @@
     & .state.failed::after { background: #c42b1c; }
     & .state.asking::after { background: #9d5d00; }
     & .new { width: 32px; height: 24px; margin: 0 4px 4px 7px; }
+    & .sessions { height: 24px; margin: 0 7px 4px 0; & .symbol { font-size: 14px; } }
     /* As tall as the title bar, as they are over tabs in Windows' own. */
     & .window-buttons { display: flex; align-self: stretch; }
     & .window-buttons button {
@@ -144,8 +144,9 @@
   /* Another window is in use. */
   &.unfocused rag-tabs { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
 
+  /* They're by the tabs, if those are there. */
+  &:is(.own, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
   & rag-nav {
-    & .new { display: none; } /* it's by the tabs */
     border-bottom: 1px solid var(--line);
     & .address {
       margin: 0 4px; border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong);

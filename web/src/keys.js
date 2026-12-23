@@ -79,12 +79,13 @@ export function menuKey(spec, mac = MAC) {
 }
 
 /**
- * A key as the app has it for the system's menus: "CmdOrCtrl+Shift+P".
+ * A key as the app has it for the system's menus: "CmdOrCtrl+Shift+P",
+ * or "Alt+Left".
  * @param {string} spec
  */
 export function nativeKey(spec) {
     const {parts, named: key} = parse(spec);
-    return [...parts.map((m) => (m === "Mod" ? "CmdOrCtrl" : m)), key.length === 1 ? key.toUpperCase() : key].join("+");
+    return [...parts.map((m) => (m === "Mod" ? "CmdOrCtrl" : m)), key.length === 1 ? key.toUpperCase() : key.replace("Arrow", "")].join("+");
 }
 
 /**

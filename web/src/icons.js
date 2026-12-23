@@ -11,7 +11,7 @@ import {html, svg} from "lit";
 /**
  * An icon of the window's own, for its buttons: which one is the style
  * sheets' to say, as each platform has its own (static/window.css).
- * @param {"back" | "forward" | "home" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "disconnected" | "vcs"
+ * @param {"sessions" | "search" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "disconnected" | "vcs"
  *     | "minimize" | "maximize" | "restore" | "close-window" | "dock-left" | "dock-right" | "dock-bottom"} name
  */
 export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;

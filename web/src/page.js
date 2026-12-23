@@ -146,7 +146,7 @@ export class Page {
         if (palette.open) return palette.hidePopover();
         this.places.list();
         front?.view.focusInput(); // where the focus goes back to
-        palette.show();
+        palette.showPopover();
     }
 
     /**

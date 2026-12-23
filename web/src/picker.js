@@ -2,7 +2,8 @@
  * <rag-picker>: a palette: a list to choose from, over the top of the
  * window, with a box that narrows it. As in VS Code or Windows Terminal, the
  * focus stays in the box, and the arrow keys move through the list; to a
- * screen reader it's a combobox, open.
+ * screen reader it's a combobox, open. A short list needs no box: it's under
+ * the button that opens it, and has the focus itself.
  *
  * @typedef {object} Choice
  * @property {string} text
@@ -21,11 +22,14 @@ export class PickerElement extends LitElement {
      * @param {string} label what's chosen, and typed
      * @param {(typed: string) => Choice[]} choices all there are, those of a
      *     group together; typed is what's in the box, for a choice made of it
+     * @param {{box?: boolean, none?: string}} [as] whether it has a box; and what it says with nothing to list
      */
-    constructor(label, choices) {
+    constructor(label, choices, {box = true, none = "Nothing matches"} = {}) {
         super();
         this.label = label;
         this.choices = choices;
+        this.box = box;
+        this.none = none;
         this.typed = "";
         /** @type {Choice[]} those in the list, in order */
         this.shown = [];
@@ -34,10 +38,14 @@ export class PickerElement extends LitElement {
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         /** Whether it's to list them: closed, it holds on to none, as each may hold a tab that has gone. */
         this.listing = false;
-        this.addEventListener("toggle", (e) => {
+        this.addEventListener("beforetoggle", (e) => {
             this.listing = /** @type {ToggleEvent} */ (e).newState === "open";
+            this.typed = "";
+            this.at = -1;
+            if (this.input) this.input.value = "";
             this.requestUpdate();
         });
+        this.addEventListener("keydown", (e) => this.key(e));
     }
 
     // Render into light DOM so app.css applies directly.
@@ -46,22 +54,21 @@ export class PickerElement extends LitElement {
     }
 
     get input() {
-        return /** @type {HTMLInputElement} */ (this.querySelector("input"));
+        return this.querySelector("input");
     }
 
     get open() {
         return this.matches(":popover-open");
     }
 
-    async show() {
-        this.typed = "";
-        this.at = -1;
-        this.listing = true;
-        this.requestUpdate();
-        await this.updateComplete;
-        this.input.value = "";
-        this.showPopover();
-        this.input.focus();
+    /**
+     * Has it open under a button, whose popovertarget it is.
+     * @param {HTMLElement} button
+     */
+    under(button) {
+        const {left, bottom} = button.getBoundingClientRect();
+        this.classList.add("under");
+        Object.assign(this.style, {left: `${left}px`, top: `${bottom}px`});
     }
 
     /** @param {KeyboardEvent} e */
@@ -111,22 +118,22 @@ export class PickerElement extends LitElement {
     }
 
     render() {
+        // Whichever is first has the focus, as it opens.
+        const active = this.at < 0 ? nothing : `choice-${this.at}`;
         return html`
-            <input type="text" role="combobox" aria-expanded="true" aria-controls="choices"
-                aria-activedescendant=${this.at < 0 ? nothing : `choice-${this.at}`}
-                aria-label=${this.label} placeholder=${this.label} autocomplete="off" spellcheck="false"
-                @keydown=${this.key}
-                @input=${() => {
-                    this.typed = this.input.value.trim();
+            ${this.box ? html`<input type="text" role="combobox" aria-expanded="true" aria-controls="choices" aria-activedescendant=${active}
+                aria-label=${this.label} placeholder=${this.label} autocomplete="off" spellcheck="false" autofocus
+                @input=${(/** @type {InputEvent} */ e) => {
+                    this.typed = /** @type {HTMLInputElement} */ (e.target).value.trim();
                     this.at = -1;
                     this.requestUpdate();
-                }}>
-            <div id="choices" role="listbox" aria-label=${this.label} @mousedown=${(/** @type {Event} */ e) => e.preventDefault()}>
+                }}>` : nothing}
+            <div id=${this.box ? "choices" : nothing} role="listbox" aria-label=${this.label} tabindex="-1" ?autofocus=${!this.box} aria-activedescendant=${this.box ? nothing : active} @mousedown=${(/** @type {Event} */ e) => e.preventDefault()}>
                 ${this.shown.map((c, i) => html`
                     ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
                     <div class="choice" role="option" id=${`choice-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
                         @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
-                ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">Nothing matches</div>`}
+                ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">${this.none}</div>`}
             </div>`;
     }
 }

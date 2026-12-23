@@ -1,7 +1,7 @@
 /**
  * Where else the user can go from a window's consoles, which are all on one
  * host: the other sessions running there, and other hosts. They're listed by
- * the app, as the list that has them opens: the address's, or the palette.
+ * the app, as a list that has them opens: the bar's, or the palette.
  *
  * @typedef {import("./picker.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
@@ -86,24 +86,29 @@ export class Places {
     }
 
     /**
-     * The other sessions on its host, or why there are none to show.
+     * The other sessions on its host, those left running first, each by its
+     * command, or the folder it's idle in; or why there are none to show.
      * @returns {Choice[]}
      */
     sessionChoices() {
-        const {session, others, on} = this;
-        const group = `Sessions on ${this.host || "this computer"}`;
-        if (this.problem) return [{group, text: this.problem.split("\n")[0]}];
-        if (!others) return [{group, text: "Looking for sessions…"}];
-        return others.map((s) => {
-            const [state, action] = on.shows(s.id) ? ["in this window", "Switch to"]
-                : this.shown.includes(s.id) ? ["in another window", "Switch to"]
-                : s.attached ? ["open elsewhere", "Open"]
-                : [`detached ${ago(Date.now() - (s.since ?? Date.now()))}`, "Attach"];
-            return {
-                group, id: s.id, text: session.short(s.dir ?? ""), detail: `${s.command || s.shell} · ${state}`, action,
+        const {session, others, on, host} = this;
+        if (this.problem) return [{group: "Sessions", text: this.problem.split("\n")[0]}];
+        if (!others) return [{group: "Sessions", text: "Looking for sessions…"}];
+        /** @type {Record<string, Choice[]>} */
+        const groups = {detached: [], window: [], elsewhere: [], here: []};
+        for (const s of others) {
+            const [where, group, action] = on.shows(s.id) ? ["here", "In this window", "Switch to"]
+                : this.shown.includes(s.id) ? ["window", "In another window", "Switch to"]
+                : s.attached ? ["elsewhere", "Open elsewhere", "Open"]
+                : ["detached", `Detached${host && ` on ${host}`}`, "Attach"];
+            const dir = session.short(s.dir ?? "");
+            const since = where === "detached" ? ago(Date.now() - (s.since ?? Date.now())) : "";
+            groups[where].push({
+                group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
                 run: () => on.attach(beside(this.front().place, {session: s.id})),
-            };
-        });
+            });
+        }
+        return Object.values(groups).flat();
     }
 
     /**

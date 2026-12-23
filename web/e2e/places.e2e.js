@@ -28,7 +28,7 @@ test("sessions and hosts", {skip}, async (t) => {
         // And the shells there are, whichever this computer has.
         const all = await rows();
         const shells = all.filter((r) => r.startsWith("New Tab with "));
-        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach from Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "About Raggedy Console", "~/project/left | sleep 100 · open elsewhere", "devbox", "buildbox"]);
+        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach from Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New Window/);
         for (let i = 0; i < 5 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);

@@ -48,7 +48,7 @@ Or it's `{"type":"sessions"}`, answered with the sessions running there, each
 asked over its socket, as `console sessions` does; and the shells it has besides
 the usual, which a new tab can have. A window keeps one list of
 them, for all its tabs, and asks as it's opened; and for the number that are
-detached, which the host's button says, as a shell starts or is left, and as the
+detached, which the sessions button says, as a shell starts or is left, and as the
 window gets the focus. In between it may be out of date: for it not to be, each
 session would have to tell every app of its changes.
 

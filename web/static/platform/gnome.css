@@ -41,9 +41,8 @@
      The app has the user's own icon theme's in place of them, where it has them
      (cmd/console/app/icons_linux.go). */
   & .symbol { width: 16px; height: 16px; }
-  & .symbol-back { mask-image: url(gnome/back.svg); } /* go-previous */
-  & .symbol-forward { mask-image: url(gnome/forward.svg); } /* go-next */
-  & .symbol-home { mask-image: url(gnome/home.svg); } /* user-home */
+  & .symbol-sessions { mask-image: url(gnome/sessions.svg); } /* view-paged */
+  & .symbol-search { mask-image: url(gnome/search.svg); } /* system-search */
   & .symbol-more { mask-image: url(gnome/more.svg); } /* open-menu */
   & .symbol-new-tab { mask-image: url(gnome/new-tab.svg); } /* tab-new */
   & :is(.symbol-close, .symbol-close-window) { mask-image: url(gnome/close.svg); } /* window-close */
@@ -75,6 +74,7 @@
     & .states { font-size: smaller; }
     & .offered { top: calc(100% + 6px); padding: 6px; }
   }
+  & rag-picker.under [role=listbox] { padding: 6px; }
   & .window-buttons {
     gap: 13px; margin: 0 4px;
     & button {
@@ -86,7 +86,7 @@
   & rag-tabs {
     padding: 0 6px 6px; background: var(--chrome);
     & .strip { flex: 1; gap: 6px; }
-    & :is(.rest, .new) { display: none; }
+    & :is(.rest, .new, .sessions) { display: none; }
     & .tab {
       flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
       &:hover { background: var(--hover-fill); }

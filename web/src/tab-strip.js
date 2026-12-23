@@ -12,6 +12,7 @@
  *     one not in front, a command that has ended since it was
  */
 import {LitElement, html, nothing} from "lit";
+import {newTabButton, sessionsButton} from "./buttons.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
@@ -29,6 +30,8 @@ const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Fin
 /** @template {TabLike} T */
 export class TabStripElement extends LitElement {
     /**
+     * @param {import("./places.js").Places} places
+     * @param {import("./picker.js").PickerElement} sessions the list of them
      * @param {object} on
      * @param {(tab: T) => void} on.show
      * @param {(tab: T) => void} on.close
@@ -39,8 +42,10 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T, e: MouseEvent) => void} on.menu
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
-    constructor(on, frame) {
+    constructor(places, sessions, on, frame) {
         super();
+        this.places = places;
+        this.sessions = sessions;
         this.on = on;
         this.frame = frame;
         /** @type {T[]} */
@@ -165,15 +170,12 @@ export class TabStripElement extends LitElement {
         // Pressing any of it leaves the focus where the user types.
         return html`
             ${windowButtons(frame, "left")}
+            ${sessionsButton(this.places, this.sessions)}
             <div class="strip ${this.drag?.moving ? "dragging" : ""}" role="tablist" aria-label="Tabs" @mousedown=${keepFocus}
                 @wheel=${(/** @type {WheelEvent} */ e) => (/** @type {HTMLElement} */ (e.currentTarget).scrollLeft += e.deltaY)}>
                 ${this.tabs.map((tab, i) => this.renderTab(tab, i))}
             </div>
-            <button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.new()} @contextmenu=${(/** @type {MouseEvent} */ e) => {
-                    e.preventDefault();
-                    this.on.newMenu(e);
-                }}>${symbol("new-tab")}</button>
+            ${newTabButton(this.on.new, this.on.newMenu)}
             <div class="rest"></div>
             ${windowButtons(frame, "right")}`;
     }

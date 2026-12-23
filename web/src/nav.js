@@ -1,21 +1,22 @@
 /**
  * <rag-nav>: the bar about the tab in front, under the tabs, or in the
  * window's title bar with them under it, as the platform's style sheet has
- * it: back, forward and home, through its folders; its address; and the
- * window's menu.
+ * it: the host's sessions, and a new tab, if those aren't by the tabs; its
+ * address; what finds text in it; and the window's menu.
  *
  * The address is the host, if it's not the user's machine, and the folder
  * commands run in. It's edited as one, "devbox:~/src": from the folder, that
  * much is selected, to go to another, which runs no command; from the host's
  * button, all of it, to go to another host, in a window of its own. Before
  * anything's typed, the one offers folders the shell has been in, and the
- * other, the host's sessions and other hosts (places.js). What's typed may be
+ * other, the hosts there are (places.js). What's typed may be
  * either, so each row says what it does; the first is what Enter does.
  * At its end is the shell's state worth showing (the repo's branch, say).
  *
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
+import {newTabButton, sessionsButton} from "./buttons.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
@@ -32,15 +33,18 @@ export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
+     * @param {import("./picker.js").PickerElement} sessions the list of them
      * @param {object} on
+     * @param {() => void} on.find
      * @param {() => void} on.newTab
      * @param {(e: MouseEvent) => void} on.newMenu
      * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
-    constructor(menu, places, on, frame) {
+    constructor(menu, places, sessions, on, frame) {
         super();
         this.menu = menu;
+        this.sessions = sessions;
         this.on = on;
         this.frame = frame;
         /** @type {import("./client.js").Client | null} the console in front */
@@ -182,7 +186,6 @@ export class NavElement extends LitElement {
 
     /** Opens the list. */
     offer() {
-        if (this.from === "host") this.places.listSessions();
         this.open = true;
         this.requestUpdate();
     }
@@ -195,7 +198,11 @@ export class NavElement extends LitElement {
         const {typed, places} = this;
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
-        if (!typed) return this.from === "host" ? [...places.sessionChoices(), ...places.hostChoices()] : this.recent().map(folder("Recent folders"));
+        if (!typed && this.from === "host") {
+            const hosts = places.hostChoices();
+            return hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}];
+        }
+        if (!typed) return this.recent().map(folder("Recent folders"));
         const {host, path, here, folders} = typed;
         if (host) return [places.connect(host, path)];
         // A folder that's there, or as good as said to be: "src/", "..".
@@ -325,35 +332,20 @@ export class NavElement extends LitElement {
         else go();
     }
 
-    /** @param {string} name @param {Parameters<typeof symbol>[0]} icon @param {boolean} on @param {() => void} run @param {string} [key] */
-    tool(name, icon, on, run, key) {
-        return html`<button type="button" class="tool ${icon}" title=${tip(name, key)} aria-label=${name} ?disabled=${!on}
-            @mousedown=${keepFocus} @click=${run}>${symbol(icon)}</button>`;
-    }
-
     render() {
         const {client} = this;
         if (!client) return nothing;
         const s = client.session;
-        const idle = !s.connecting && !s.running && !s.ended;
         const {editing, open, from, places} = this;
-        const {detached} = places;
-        // Edited, it's in the box.
-        const host = [!editing && places.remote ? places.host : "", detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
+        const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
         // Here, a shell starts at once.
         const busy = s.away || s.connecting && places.remote;
         return html`
             ${windowButtons(this.frame, "left")}
-            ${this.tool("Back", "back", idle && s.back, () => s.move(true), keyFor("previousDir"))}
-            ${this.tool("Forward", "forward", idle && s.forward, () => s.move(false), keyFor("nextDir"))}
-            ${this.tool("Home", "home", idle && s.dir !== s.home, () => s.goTo("~"))}
-            <button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.newTab()} @contextmenu=${(/** @type {MouseEvent} */ e) => {
-                    e.preventDefault();
-                    this.on.newMenu(e);
-                }}>${symbol("new-tab")}</button>
+            ${sessionsButton(this.places, this.sessions)}
+            ${newTabButton(this.on.newTab, this.on.newMenu)}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy ? s.connectingWhy : s.lost ? s.lostWhy : tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`} aria-busy=${String(busy)}
+                <button type="button" class="host" title=${busy ? s.connectingWhy : s.lost ? s.lostWhy : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(s.lost ? "disconnected" : "host")}${host}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
@@ -374,6 +366,8 @@ export class NavElement extends LitElement {
                             @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
                 </div>` : nothing}
             </div>
+            <button type="button" class="tool search" title=${tip("Find", keyFor("find"))} aria-label="Find"
+                @mousedown=${keepFocus} @click=${this.on.find}>${symbol("search")}</button>
             <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}
                 @mousedown=${keepFocus}>${symbol("more")}</button>
             ${windowButtons(this.frame, "right")}`;

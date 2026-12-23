@@ -69,10 +69,11 @@ the folder the first is in (`/ws?dir=`), if that's here too, or the nearest
 above it if it's gone. The page asks the app (`POST /new`, or `new:` by message
 from a WebView2). In a browser's tab the browser keeps the key.
 
-The host's button in the address, or in a browser's tab, the status bar's,
-which opens the palette, offers more (`web/src/places.js`): the host's other
-sessions, asked for on its connection (`GET /sessions`), and other
-hosts, those in `~/.ssh/config` or one typed (`GET /hosts`). A host opens a
+There's more to go to (`web/src/places.js`): the host's other sessions, from a
+button in the title bar, asked for on its connection (`GET /sessions`); and
+other hosts, those in `~/.ssh/config` or one typed (`GET /hosts`), from the
+host's button in the address. A browser's tab has one button for both, in its
+status bar, which opens the palette. A host opens a
 window, and a session a tab; unless a tab, or a window of the app's own, shows
 it already (`GET /shown`): then that comes to the front (`POST /raise`; no page
 can raise another's window in a browser). An app's window is on one host:

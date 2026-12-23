@@ -21,22 +21,22 @@ func TestDesktopIcons(t *testing.T) {
 		}
 	}
 	write("Thin/index.theme", "[Icon Theme]\nName=Thin\nInherits=Base,Thin\n\n[48x48/actions]\nSize=48\n\n[16x16/actions]\nSize=16\n")
-	write("Thin/48x48/actions/go-previous-symbolic.svg", "big")
-	write("Thin/16x16/actions/go-previous-symbolic.svg", "thin")
+	write("Thin/48x48/actions/view-paged-symbolic.svg", "big")
+	write("Thin/16x16/actions/view-paged-symbolic.svg", "thin")
 	write("Base/index.theme", "[Icon Theme]\nName=Base\n\n[symbolic]\nSize=16\n")
-	write("Base/symbolic/go-previous-symbolic.svg", "base")
-	write("Base/symbolic/go-next-symbolic.svg", "base")
+	write("Base/symbolic/view-paged-symbolic.svg", "base")
+	write("Base/symbolic/system-search-symbolic.svg", "base")
 
 	client := fstest.MapFS{}
-	for _, name := range []string{"platform/gnome/back.svg", "platform/gnome/forward.svg", "platform/gnome/home.svg", "icons/back.svg"} {
+	for _, name := range []string{"platform/gnome/sessions.svg", "platform/gnome/search.svg", "platform/gnome/more.svg", "icons/sessions.svg"} {
 		client["static/"+name] = &fstest.MapFile{Data: []byte("ours")}
 	}
 	files := themed{client, func() map[string]string { return findIcons([]string{filepath.Join(dir, "none"), dir}, "Thin") }}
 	for name, want := range map[string]string{
-		"static/platform/gnome/back.svg":    "thin",
-		"static/platform/gnome/forward.svg": "base",
-		"static/platform/gnome/home.svg":    "ours",
-		"static/icons/back.svg":             "ours",
+		"static/platform/gnome/sessions.svg":    "thin",
+		"static/platform/gnome/search.svg": "base",
+		"static/platform/gnome/more.svg":    "ours",
+		"static/icons/sessions.svg":             "ours",
 	} {
 		if got, err := fs.ReadFile(files, name); err != nil || string(got) != want {
 			t.Errorf("%s: %q, %v, want %q", name, got, err, want)

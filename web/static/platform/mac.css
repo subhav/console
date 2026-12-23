@@ -45,7 +45,7 @@
   & rag-tabs {
     background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font-size: 11px;
     & .strip { flex: 1; }
-    & :is(.rest, .new) { display: none; }
+    & :is(.rest, .new, .sessions) { display: none; }
     & .tab { flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2); &:hover:not(.front) { background: var(--hover-fill); } &.front { background: var(--window-bg); color: var(--text); } & + & { border-left: 1px solid var(--line); } }
     /* An icon only to say something. */
     & .state { margin-right: 5px; &:not(.busy, .asking, .done, .failed) { display: none; } & .symbol { width: 13px; height: 13px; } &.done { color: var(--accent); } &.failed { color: #ff3b30; } &.asking { color: #ff9500; } }

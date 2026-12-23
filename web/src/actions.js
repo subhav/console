@@ -27,6 +27,8 @@ export const ACTIONS = {
     newWindow: {title: "New window"},
     detach: {title: "Detach from session", about: "Close it here, and leave the session running"},
     address: {title: "Go to folder…"},
+    previousDir: {title: "Previous folder"},
+    nextDir: {title: "Next folder"},
     find: {title: "Find…"},
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
@@ -49,7 +51,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["palette", "detach"], ["find", "variables"], ["about"]],
+    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette", "detach"], ["find", "variables"], ["about"]],
     new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };

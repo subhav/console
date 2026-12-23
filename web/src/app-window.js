@@ -13,6 +13,7 @@ import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {Page} from "./page.js";
+import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
@@ -41,8 +42,9 @@ export class AppWindow extends Page {
             keep: (size) => win.keepTextSize(size),
         });
 
+        this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(), {box: false, none: "No other sessions"});
         /** @type {TabStripElement<Tab>} */
-        this.strip = new TabStripElement({
+        this.strip = new TabStripElement(this.places, this.sessions, {
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
             new: () => this.act("newTab"),
@@ -64,9 +66,10 @@ export class AppWindow extends Page {
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
-        this.nav = new NavElement(this.menu, this.places, {
+        this.nav = new NavElement(this.menu, this.places, this.sessions, {
             newTab: () => this.act("newTab"),
             newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
+            find: () => this.act("find"),
             note: (text) => this.toast.show(text),
         }, win.frame);
         win.onShow((id) => {
@@ -102,7 +105,7 @@ export class AppWindow extends Page {
         measure();
         addEventListener("resize", measure);
         this.text.start();
-        document.body.append(this.strip, this.nav, this.menu, this.tabMenu, this.newMenu);
+        document.body.append(this.strip, this.nav, this.sessions, this.menu, this.tabMenu, this.newMenu);
         if (frame) {
             root.add("own");
             if (material()) root.add(material());
@@ -149,6 +152,7 @@ export class AppWindow extends Page {
         strip.front = front;
         strip.requestUpdate();
         nav.requestUpdate();
+        this.sessions.requestUpdate();
         const ids = tabs.map((t) => t.session.id).filter(Boolean).join(",");
         if (ids !== this.ids) this.win.showing(ids.split(","));
         this.ids = ids;
@@ -224,6 +228,8 @@ export class AppWindow extends Page {
                 this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.session.dir}) : local);
             },
         },
+        previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
+        nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
         address: {run: () => this.nav.edit("path")},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},

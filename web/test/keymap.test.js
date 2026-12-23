@@ -76,4 +76,5 @@ test("keys read as people write them", () => {
     assert.equal(menuKey("Mod-Shift-p", false), "Ctrl+Shift+P");
     assert.equal(menuKey("Mod-Shift-p", true), "⇧⌘P");
     assert.equal(nativeKey("Mod-Shift-p"), "CmdOrCtrl+Shift+P");
+    assert.equal(nativeKey("Alt-ArrowLeft"), "Alt+Left");
 });

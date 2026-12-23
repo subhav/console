@@ -14,9 +14,17 @@ What's there
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
-- **The bar** (`nav.js`): back, forward and home, and an address: the host,
-  the folder, and the shell's state worth showing (the branch): see The
-  address. Ctrl-Shift-P has the sessions and hosts too, after the window's
+- **Sessions**: a button first in the title bar, always there, with how many of
+  the host's sessions are detached beside it, if any are. It lists the others
+  there (`places.js`), those left running first, each by its command, or the
+  folder it's idle in: a session that's detached, open elsewhere, or in
+  another tab or window, and what choosing it does.
+- **The bar** (`nav.js`): an address, with the host, the folder, and the
+  shell's state worth showing (the branch): see The address; then a button to
+  find text, and the window's menu. It has no back, forward or home: going to a
+  folder changes where commands run, and not just what's seen, so they're not
+  what those are elsewhere. Back and forward are in the menu, as the previous
+  and next folder. Ctrl-Shift-P has the sessions and hosts too, after the window's
   actions (see Actions). What was in the status bar is here, but for notes
   ("Copied"), which show for a moment over the bottom of the window
   (`toast.js`), and the shell's name, on the tab, pointed at.
@@ -79,9 +87,7 @@ It's edited as one, `[user@]host:folder`, from either part:
 - From the folder (a click, Alt-D, the chevron), the folder is selected, to
   type another. Its list has the folders the shell has been in.
 - From the host's button, all of it is, as another host has other folders. Its
-  list has the host's other sessions, each with its state (in this window, in
-  another, open elsewhere, or detached, and since when), and what choosing it
-  does; and the other hosts.
+  list has the other hosts.
 
 Once something's typed, the list is of what it may be: folders it may go on
 to, under "Go to folder", then hosts, under "Connect to". A folder that's there
@@ -92,8 +98,7 @@ starts with `~` or `.`, only a folder. The host's own name, by itself, opens
 another window there. The first row is
 selected, and is what Enter does, which waits for the shell to say what
 folders there are: how fast one types changes nothing. Until something's
-typed, no row is selected, and Enter goes nowhere. Sessions aren't found by
-typing: they have no address.
+typed, no row is selected, and Enter goes nowhere.
 
 Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.
