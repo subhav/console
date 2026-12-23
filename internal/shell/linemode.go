@@ -73,6 +73,24 @@ func mapInput(data string, tio *unix.Termios) string {
 	return string(b)
 }
 
+// signalOf is the signal a key typed to a terminal with modes tio sends (^C,
+// ^\ or ^Z, unless changed), or 0. Programs that read keys may leave the
+// terminal its signals: readline does, as in a shell run in ours, and irb.
+func signalOf(key string, tio *unix.Termios) unix.Signal {
+	if tio.Lflag&unix.ISIG == 0 || len(key) != 1 || key[0] == 0 { // 0 is for none
+		return 0
+	}
+	switch key[0] {
+	case tio.Cc[unix.VINTR]:
+		return unix.SIGINT
+	case tio.Cc[unix.VQUIT]:
+		return unix.SIGQUIT
+	case tio.Cc[unix.VSUSP]:
+		return unix.SIGTSTP
+	}
+	return 0
+}
+
 // interrupt is ^C to command id: SIGINT to its terminal's foreground job, as
 // the terminal would send, or with signals off (a program reading keys), the
 // key itself. Like Input, only once the command has started.

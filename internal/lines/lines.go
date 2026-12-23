@@ -10,6 +10,7 @@
 //   - carriage return and backspace (progress bars, spinners)
 //   - cursor up/down/left/right/column within the live lines
 //   - erase in line, erase below
+//   - insert, delete and erase characters
 //   - a move to a place on the screen, only as one on a new line
 //   - hyperlinks (OSC 8)
 //
@@ -21,6 +22,7 @@ package lines
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -174,7 +176,7 @@ func (r *Renderer) csi(params []byte, final byte) {
 	n := max(1, first)
 	switch final {
 	case 'm':
-		r.style = r.sgr(nums)
+		r.style = r.sgr(params)
 	case 'A':
 		r.row = max(0, r.row-n)
 		r.at = 0
@@ -219,6 +221,15 @@ func (r *Renderer) csi(params []byte, final byte) {
 		default:
 			line.truncate(0)
 		}
+	case '@': // as line editors type and delete partway along a line
+		r.live[r.row].insert(r.col, n)
+	case 'P':
+		r.live[r.row].remove(r.col, n)
+	case 'X':
+		line := &r.live[r.row]
+		for k := r.col; k-r.col < n && k < len(line.chars); k++ {
+			line.chars[k], line.styles[k] = ' ', nil
+		}
 	case 'J':
 		if first == 0 {
 			r.live[r.row].truncate(r.col)
@@ -229,8 +240,8 @@ func (r *Renderer) csi(params []byte, final byte) {
 	// full-screen programs.
 }
 
-// params are a CSI sequence's numbers, separated by ; or :. Empty or not a
-// number is 0.
+// params are a CSI sequence's numbers, separated by ;, or within one of sgr's,
+// by :. Empty or not a number is 0.
 func (r *Renderer) params(b []byte) []int {
 	nums := r.nums[:0]
 	if len(b) == 0 {
@@ -254,6 +265,25 @@ func (l *cells) truncate(at int) {
 	if len(l.chars) > at {
 		l.chars = l.chars[:at]
 		l.styles = l.styles[:at]
+	}
+}
+
+// insert puts n blanks at column at, moving what's from there on right, but
+// none past maxCol.
+func (l *cells) insert(at, n int) {
+	n = min(n, maxCol-len(l.chars))
+	if at < len(l.chars) && n > 0 {
+		l.chars = slices.Insert(l.chars, at, slices.Repeat([]rune{' '}, n)...)
+		l.styles = slices.Insert(l.styles, at, make([]*Style, n)...)
+	}
+}
+
+// remove takes out n characters at column at, moving what's after them left.
+func (l *cells) remove(at, n int) {
+	if at < len(l.chars) {
+		end := min(at+n, len(l.chars))
+		l.chars = slices.Delete(l.chars, at, end)
+		l.styles = slices.Delete(l.styles, at, end)
 	}
 }
 
@@ -400,11 +430,51 @@ func (r *Renderer) intern(s Style) *Style {
 }
 
 // sgr applies Select Graphic Rendition parameters to the style.
-func (r *Renderer) sgr(params []int) *Style {
+func (r *Renderer) sgr(params []byte) *Style {
 	s := r.styleCopy()
-	if len(params) == 0 {
-		params = []int{0}
+	for {
+		// One with parts of its own, as 4:3 (a curly underline) and
+		// 38:2::255:0:0, is apart from those before and after it.
+		colon := bytes.IndexByte(params, ':')
+		if colon < 0 {
+			break
+		}
+		start := bytes.LastIndexByte(params[:colon], ';') + 1
+		end := len(params)
+		if n := bytes.IndexByte(params[colon:], ';'); n >= 0 {
+			end = colon + n
+		}
+		if start > 0 {
+			s.set(r.params(params[:start-1]))
+		}
+		s.setParts(r.params(params[start:end]))
+		if end == len(params) {
+			return r.intern(s)
+		}
+		params = params[end+1:]
 	}
+	if len(params) == 0 {
+		params = []byte("0")
+	}
+	s.set(r.params(params))
+	return r.intern(s)
+}
+
+// setParts applies one parameter given in parts.
+func (s *Style) setParts(parts []int) {
+	switch parts[0] {
+	case 4:
+		s.Underline = parts[1] != 0
+	case 38, 48:
+		if parts[1] == 2 && len(parts) > 5 {
+			parts = slices.Delete(parts, 2, 3) // the color space
+		}
+		s.set(parts)
+	}
+}
+
+// set applies parameters.
+func (s *Style) set(params []int) {
 	at := func(i int) int {
 		if i < len(params) {
 			return params[i]
@@ -414,14 +484,14 @@ func (r *Renderer) sgr(params []int) *Style {
 	for i := 0; i < len(params); i++ {
 		switch p := params[i]; {
 		case p == 0:
-			s = Style{Link: s.Link} // a link isn't a style
+			*s = Style{Link: s.Link} // a link isn't a style
 		case p == 1:
 			s.Bold = true
 		case p == 2:
 			s.Dim = true
 		case p == 3:
 			s.Italic = true
-		case p == 4:
+		case p == 4 || p == 21: // 21 is double
 			s.Underline = true
 		case p == 7:
 			s.Inverse = true
@@ -449,7 +519,7 @@ func (r *Renderer) sgr(params []int) *Style {
 			s.Bg = strconv.Itoa(p - 100 + 8)
 		case p == 49:
 			s.Bg = ""
-		case p == 38 || p == 48:
+		case p == 38 || p == 48 || p == 58: // 58 is the underline's, which isn't shown
 			color := ""
 			switch at(i + 1) {
 			case 5:
@@ -461,10 +531,9 @@ func (r *Renderer) sgr(params []int) *Style {
 			}
 			if color != "" && p == 38 {
 				s.Fg = color
-			} else if color != "" {
+			} else if color != "" && p == 48 {
 				s.Bg = color
 			}
 		}
 	}
-	return r.intern(s)
 }

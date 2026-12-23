@@ -68,6 +68,7 @@ func TestWord(t *testing.T) {
 	}{
 		{"print(os.pa", []string{"os.pardir", "os.path"}, "os.pa"},
 		{"open('notes/al", []string{"alpha.txt"}, "al"},
+		{"insert into t sel", []string{"SELECT "}, "sel"},
 		{"x = ", []string{"abs", "all"}, ""},
 	} {
 		if got := Word(c.before, c.matches); got != c.want {

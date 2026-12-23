@@ -96,6 +96,21 @@ func TestInterruptReachesRawProgram(t *testing.T) {
 	}
 }
 
+// ^C typed to a program that reads keys but leaves signals on, as readline
+// does in a shell run in ours, is SIGINT.
+func TestInterruptKeyIsSignal(t *testing.T) {
+	h := start(t)
+	if err := h.s.Run(1, `sh -c 'trap "echo caught; stty sane; exit" INT; stty -icanon -echo; while :; do sleep 0.05; done'`); err != nil {
+		t.Fatal(err)
+	}
+	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	h.s.Input(1, "\x03")
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if got := h.text(1); got != "caught\r\n" {
+		t.Errorf("output %q", got)
+	}
+}
+
 // A command that clears EXTPROC (stty sane does) has the kernel echo for the
 // rest of it, but the next command has the terminal as it was.
 func TestLineDisciplineComesBack(t *testing.T) {

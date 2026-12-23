@@ -235,11 +235,12 @@ func plain(b []byte) string {
 
 // Word guesses which end of before the matches replace: the longest that
 // begins one of them. Readline doesn't say where its word starts, and file
-// name matches are listed without their directory.
+// name matches are listed without their directory. Matches may differ from it
+// in case: sqlite3 has SELECT for sel.
 func Word(before string, matches []string) string {
 	for i := range len(before) + 1 {
 		for _, m := range matches {
-			if strings.HasPrefix(m, before[i:]) {
+			if rest := before[i:]; len(rest) <= len(m) && strings.EqualFold(m[:len(rest)], rest) {
 				return before[i:]
 			}
 		}

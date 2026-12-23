@@ -24,6 +24,9 @@ func (s *Session) Input(id int, data string) error {
 	if now, ok := s.toLineEditor(id, data); ok {
 		data = now
 	} else if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
+		if sig := signalOf(data, tio); sig != 0 {
+			return s.signalKey(sig)
+		}
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
 			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
@@ -44,6 +47,18 @@ func (s *Session) Input(id int, data string) error {
 	}
 	_, err := io.WriteString(s.ptmx, data)
 	return err
+}
+
+// signalKey sends the running command's program the signal of a key typed to
+// it, as the terminal would. Called with ptyMu held.
+func (s *Session) signalKey(sig unix.Signal) error {
+	if sig == unix.SIGINT {
+		return s.driver.interrupt()
+	}
+	if pgid, _ := s.foreground(); pgid == 0 {
+		return nil // the shell's own, which would stop or end the session
+	}
+	return signalForeground(s.ptyFd, sig)
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
