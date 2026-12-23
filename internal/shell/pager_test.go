@@ -273,3 +273,16 @@ func TestLinkOrCopy(t *testing.T) {
 		}
 	}
 }
+
+// A command run as another user can run it too.
+func TestPagerOtherUser(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root, to su")
+	}
+	h := startPaged(t)
+	h.s.Run(1, `su nobody -s /bin/sh -c 'id -un; echo paged | $PAGER'`)
+	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	if out, err := h.out[1]["pager"], h.out[1]["stderr"]; !strings.Contains(out, "paged") || err != "" {
+		t.Errorf("paged %q, stderr %q", out, err)
+	}
+}

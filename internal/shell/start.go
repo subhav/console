@@ -103,6 +103,11 @@ func (s *Session) startShell(opts Options, nonce string) error {
 	if s.tmp, err = os.MkdirTemp("", "console-"); err != nil {
 		return err
 	}
+	// For what's run as another user (su) to run the pager by its name. The
+	// other files are only this one's to read.
+	if err := os.Chmod(s.tmp, 0o711); err != nil {
+		return err
+	}
 	env, err := s.environment(opts)
 	if err != nil {
 		return err
@@ -257,7 +262,7 @@ func linkOrCopy(program, path string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
 	if err != nil {
 		return err
 	}
