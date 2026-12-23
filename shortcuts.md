@@ -17,6 +17,19 @@ bookmark.
 5. **A host marked as production.** It's the host that's marked, not the
    shortcut, so it shows however you got there.
 
+The box and the host's color are the strongest parts. The star is fine: it's
+familiar. More that builds on them:
+
+![More about saving them, and a host's box](images/shortcuts-more.png)
+
+6. **The star, on a place not saved.** An outline.
+7. **Starring a recent folder** in the address's list, without going there.
+   The star is where the list says what a choice does, so that would have to
+   move, or show only on the row that's selected.
+8. **Saving a command that was run.** A star beside its copy button fills in
+   the whole box: its folder, and itself as what to run first.
+9. **A host's own box,** like a shortcut's, only for its color.
+
 ## What choosing one does
 
 It follows from what's in it, so it's always the same:
@@ -29,9 +42,6 @@ From the new tab button it's always a new tab.
 
 ## Open questions
 
-- Is the star worth its place in the bar? It could show only when it's
-  pointed at, when the address has the focus, or when the place is saved.
-  Or saving could be only an action, in the menu and the palette.
 - Where are they kept? With the app, so that they're there before a host is
   connected to. A file that can be edited and copied to another machine
   would do for the start.
