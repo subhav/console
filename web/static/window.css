@@ -161,19 +161,20 @@ rag-menu:popover-open {
 }
 .app-window rag-picker:popover-open { top: calc(var(--bar-height) + 6px); }
 
-/* About the app (about.js). */
+/* About the app (about.js). What closes it is a button at its foot, or one
+   as a window has, by the platform. */
 .about {
   width: 360px; box-sizing: border-box; padding: 24px; text-align: center; text-wrap: balance; font: var(--chrome-font);
   border: 1px solid var(--stroke); border-radius: var(--float-radius); background: var(--menu); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
-  -webkit-user-select: text;
+  outline: 0; -webkit-user-select: text;
   &::backdrop { background: rgb(0 0 0 / 25%); }
   & .logo { height: 150px; background: url(balloon.svg) center / contain no-repeat; }
   & h1 { margin: 14px 0 2px; font-size: 1.5em; line-height: 1.3; font-weight: 600; }
   & p { margin: 0 0 12px; }
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
-  & form { margin: 20px 0 0; }
-  & button {
+  & .buttons { margin: 20px 0 0; }
+  & .buttons button {
     min-width: 96px; padding: 5px 16px; border: 1px solid var(--stroke); border-radius: var(--radius);
     background: var(--hover-fill); color: inherit; font: inherit;
     &:hover { background: var(--press-fill); }
@@ -181,6 +182,20 @@ rag-menu:popover-open {
   }
 }
 @media (prefers-color-scheme: dark) { .about .logo { background-image: url(balloon-dark.svg); } }
+
+/* The balloon, let loose (balloon.js): over the console, but not in the way. */
+.balloon {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+  &::before {
+    content: ""; position: absolute; left: 50%; top: 56%; width: 110px; aspect-ratio: 512 / 642; translate: -50% -50%;
+    background: url(balloon.svg) center / contain no-repeat; opacity: 0.16; animation: balloon-in 0.6s;
+  }
+  &.off::before { animation: balloon-off 2.2s ease-in forwards; }
+}
+@media (prefers-color-scheme: dark) { .balloon::before { background-image: url(balloon-dark.svg); opacity: 0.22; filter: contrast(0.5); } }
+@keyframes balloon-in { from { opacity: 0; } }
+@keyframes balloon-off { 35% { transform: translate(6px, -10vh) rotate(2deg); } to { transform: translate(40px, -90vh) rotate(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .balloon.off::before { animation: balloon-in 0.4s reverse forwards; } }
 
 rag-toast {
   position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;

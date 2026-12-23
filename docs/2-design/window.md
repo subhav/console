@@ -63,6 +63,11 @@ with the logo. It says which build it is: the commit, as Go records it
 (`build.go`), so there's nothing to set when building. A build of something
 other than a clean commit says it's modified.
 
+It's a dialog in the window, not a window: WinUI has it so (`ContentDialog`),
+and so has GNOME since libadwaita 1.5 (`AdwAboutDialog`). It's closed as those
+are: by a button at its foot on Windows, and by one as a window has on GNOME. A
+Mac's app menu has the system's own, in a window, besides.
+
 The address
 -----------
 

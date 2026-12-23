@@ -372,6 +372,19 @@ test("the bar", {skip}, async (t) => {
         assert.ok(await w.focused());
     });
 
+    await t.test("the balloon there comes loose, till the next command", async () => {
+        await page.getByRole("button", {name: "Menu"}).click();
+        await page.getByRole("menuitem", {name: "About Raggedy Console"}).click();
+        await page.locator(".about .logo").click();
+        await page.locator(".about").waitFor({state: "detached"});
+        const balloon = page.locator(".balloon");
+        await balloon.waitFor();
+        await page.keyboard.type("true"); // the focus is back at the prompt
+        assert.equal(await page.locator(".balloon.off").count(), 0);
+        await page.keyboard.press("Enter");
+        await balloon.waitFor({state: "detached"});
+    });
+
     await t.test("a tab's own menu detaches from it, in front or not", async () => {
         await page.keyboard.press("Control+t");
         await w.idle();

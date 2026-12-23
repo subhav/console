@@ -120,6 +120,16 @@
       background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
     }
   }
+  /* An AdwAboutDialog: closed as a window is. */
+  & .about {
+    position: fixed; border: 0; border-radius: 15px; background: var(--window-bg);
+    box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
+    &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
+    & h1 { font-size: 1.81em; font-weight: 800; }
+    & .logo { margin-top: 18px; }
+    & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
+    & .buttons { display: none; }
+  }
   /* A toast is dark, in either appearance. */
   & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
   @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
