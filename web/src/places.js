@@ -25,6 +25,8 @@ export class Places {
         this.on = on;
         /** @type {import("./app.js").Listed[] | null} the host's sessions; null until it has said */
         this.sessions = null;
+        /** @type {string[]} the shells the host has, besides the usual */
+        this.shells = [];
         /** @type {string[]} those the app's windows show */
         this.shown = [];
         /** Why they couldn't be listed, if they couldn't. */
@@ -65,7 +67,8 @@ export class Places {
 
     async listSessions() {
         try {
-            [this.sessions, this.shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
+            const [{sessions, shells = []}, shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
+            Object.assign(this, {sessions, shells, shown});
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);

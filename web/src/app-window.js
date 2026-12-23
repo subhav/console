@@ -36,6 +36,7 @@ export class AppWindow extends Page {
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
             new: () => this.act("newTab"),
+            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             move: (tab, to) => this.move(tab, to),
             moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
             menu: (tab, e) => {
@@ -46,9 +47,16 @@ export class AppWindow extends Page {
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
+        /** The new tab button's. */
+        this.newMenu = new MenuElement(() => {
+            if (!this.front) return [];
+            const shells = this.shellItems(this.front);
+            return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
+        });
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, {
             newTab: () => this.act("newTab"),
+            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             note: (text) => this.toast.show(text),
         }, win.frame);
         win.onShow((id) => {
@@ -80,7 +88,7 @@ export class AppWindow extends Page {
         measure();
         addEventListener("resize", measure);
         textSizing((change) => this.front ? this.front.view.scroller.steady(change) : change());
-        document.body.append(this.strip, this.nav, this.menu, this.tabMenu);
+        document.body.append(this.strip, this.nav, this.menu, this.tabMenu, this.newMenu);
         if (frame) {
             root.add("own");
             if (material()) root.add(material());

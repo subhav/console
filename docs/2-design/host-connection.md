@@ -31,14 +31,15 @@ The app opens a stream for each session. Its first line says which:
 
 | | |
 | --- | --- |
-| `{"type":"start","dir":…}` | a new one, in that folder, or else in its `-dir`; its shell is its `-shell` |
+| `{"type":"start","dir":…,"shell":…}` | a new one, in that folder, or else in its `-dir`; with that shell, or else its `-shell`, or the user's |
 | `{"type":"attach","session":…}` | one that's running |
 
 and the rest of the stream is as `console server`'s stdin and stdout are. That's
 still there, for a client with one session, as VS Code's.
 
 Or it's `{"type":"sessions"}`, answered with the sessions running there, each
-asked over its socket, as `console sessions` does. A window keeps one list of
+asked over its socket, as `console sessions` does; and the shells it has besides
+the usual, which a new tab can have. A window keeps one list of
 them, for all its tabs, and asks as it's opened; and for the number that are
 detached, which the host's button says, as a shell starts or is left, and as the
 window gets the focus. In between it may be out of date: for it not to be, each

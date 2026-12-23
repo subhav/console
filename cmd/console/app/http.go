@@ -99,8 +99,8 @@ func body(r *http.Request) string {
 	return string(b)
 }
 
-// serveSessions serves the sessions running on a host, as console sessions
-// -json lists them.
+// serveSessions serves the sessions running on a host, each as console sessions
+// -json lists it, and the shells there.
 func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
 	r, err := h.relay(req.URL.Query().Get("host"))
 	if err != nil {

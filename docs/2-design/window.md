@@ -43,6 +43,9 @@ A window's tabs are all on one host, so the window can say which, and a new
 tab needs no asking:
 
 - A new tab is on the same host, in the same folder.
+  Its shell is the user's there. For another that the host has, there's the new
+  tab button's own menu (right-click), and the palette; and the tab after it has
+  the usual again.
 - A new window (Ctrl-N) is on this machine (on Windows, its WSL), in the same
   folder if the window it's asked in is on it too.
 - Going to another host opens a window, always. A tab dropped on a window of

@@ -64,7 +64,8 @@ func (h *hosts) close() {
 	wg.Wait()
 }
 
-// Sessions lists the sessions running where the relay's do, as JSON.
+// Sessions lists the sessions running where the relay's do, and the shells that
+// others could run, as the host does: as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
 	h, s, err := r.ask(map[string]string{"type": "sessions"})
 	if err != nil {
@@ -80,7 +81,7 @@ func (r *Relay) Sessions() ([]byte, error) {
 	if list.Sessions == nil {
 		return nil, fmt.Errorf("the sessions there can't be listed: %s", list.Message)
 	}
-	return list.Sessions, nil
+	return s.first, nil
 }
 
 // sshHosts are the hosts an ssh config names, not its patterns.

@@ -21,8 +21,8 @@ function current() {
 
 export const platform = current();
 
-/** Words that stay as they are in a title, unless first. */
-const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "this", "to", "with"]);
+/** Words that stay as they are in a title, unless first; and shells' names. */
+const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "this", "to", "with", "bash", "zsh", "fish", "osh", "ysh"]);
 
 /**
  * What a menu's item says, as the platform's do: Windows' "New tab", and

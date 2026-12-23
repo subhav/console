@@ -34,6 +34,7 @@ export class NavElement extends LitElement {
      * @param {import("./places.js").Places} places where one can go from it
      * @param {object} on
      * @param {() => void} on.newTab
+     * @param {(e: MouseEvent) => void} on.newMenu
      * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
@@ -347,7 +348,10 @@ export class NavElement extends LitElement {
             ${this.tool("Forward", "forward", idle && s.forward, () => s.move(false), keyFor("nextDir"))}
             ${this.tool("Home", "home", idle && s.dir !== s.home, () => s.goTo("~"))}
             <button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.newTab()}>${symbol("new-tab")}</button>
+                @mousedown=${keepFocus} @click=${() => this.on.newTab()} @contextmenu=${(/** @type {MouseEvent} */ e) => {
+                    e.preventDefault();
+                    this.on.newMenu(e);
+                }}>${symbol("new-tab")}</button>
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy ? s.connectingWhy : tip("Sessions and hosts")} aria-label=${`Sessions and hosts ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol("host")}${host}</button>

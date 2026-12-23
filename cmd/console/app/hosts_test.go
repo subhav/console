@@ -57,7 +57,7 @@ func TestSessions(t *testing.T) {
 	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
 	defer r.Close()
 	for range 2 {
-		if got, err := r.Sessions(); err != nil || string(got) != `[{"id":"a"}]` {
+		if got, err := r.Sessions(); err != nil || !strings.Contains(string(got), `"sessions":[{"id":"a"}]`) {
 			t.Errorf("sessions %s, %v", got, err)
 		}
 	}

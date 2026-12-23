@@ -9,6 +9,7 @@ import {beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
+import {menuText} from "./platform.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -155,7 +156,19 @@ export class Page {
      * @returns {import("./picker.js").Choice[]}
      */
     offered(tab, typed) {
-        return [...this.actions.choices(tab), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
+        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
+    }
+
+    /**
+     * To open a tab with another shell the host has, in the same folder.
+     * @param {Tab} tab
+     * @returns {import("./menu.js").MenuItem[]}
+     */
+    shellItems(tab) {
+        return this.places.shells.map((shell) => ({
+            text: `New tab with ${shell.split("/").at(-1)}`,
+            run: () => this.open(beside(tab.place, {dir: tab.session.dir, shell})),
+        }));
     }
 
     /**

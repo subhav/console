@@ -76,7 +76,7 @@ func (r *Relay) Start() {
 
 // ServeHTTP relays a session to a page's WebSocket, both ways, for as long
 // as both last: the session it names (?session=), or a new one, in a
-// directory it names (?dir=) or else as Args say.
+// directory and with a shell it names (?dir=, ?shell=) or else as Args say.
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: r.Origins})
 	if err != nil {
@@ -95,8 +95,8 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	switch q := req.URL.Query(); {
 	case q.Get("session") != "":
 		s, err = r.open(map[string]string{"type": "attach", "session": q.Get("session")})
-	case q.Get("dir") != "":
-		s, err = r.open(map[string]string{"type": "start", "dir": q.Get("dir")})
+	case q.Get("dir") != "" || q.Get("shell") != "":
+		s, err = r.open(map[string]string{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
 	default:
 		s, err = r.take()
 	}

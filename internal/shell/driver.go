@@ -129,11 +129,14 @@ func (l launch) writeFile(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
-// Kind is which shell a path or name (Options.Shell) is, "bash", "zsh",
-// "fish", "osh" or "ysh", or "" for one that isn't known. Its name may go
+// Kinds are the shells there's a driver for.
+var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh"}
+
+// Kind is which of Kinds a shell's path or name (Options.Shell) is, or ""
+// for one that isn't known. Its name may go
 // on, as fish-3.7's.
 func Kind(shell string) string {
-	for _, kind := range []string{"bash", "zsh", "fish", "osh", "ysh"} {
+	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
 			return kind
 		}

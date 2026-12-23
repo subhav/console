@@ -33,6 +33,7 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T) => void} on.show
      * @param {(tab: T) => void} on.close
      * @param {() => void} on.new
+     * @param {(e: MouseEvent) => void} on.newMenu
      * @param {(tab: T, to: number) => void} on.move to another place in the strip
      * @param {(tab: T, x: number, y: number) => void} on.moveOut to another window: where it was let go, on the screen
      * @param {(tab: T, e: MouseEvent) => void} on.menu
@@ -169,7 +170,10 @@ export class TabStripElement extends LitElement {
                 ${this.tabs.map((tab, i) => this.renderTab(tab, i))}
             </div>
             <button type="button" class="new" tabindex="-1" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-                @mousedown=${keepFocus} @click=${() => this.on.new()}>${symbol("new-tab")}</button>
+                @mousedown=${keepFocus} @click=${() => this.on.new()} @contextmenu=${(/** @type {MouseEvent} */ e) => {
+                    e.preventDefault();
+                    this.on.newMenu(e);
+                }}>${symbol("new-tab")}</button>
             <div class="rest"></div>
             ${windowButtons(frame, "right")}`;
     }

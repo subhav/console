@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"log"
 	"os"
@@ -25,9 +26,10 @@ const MuxVersion = 1
 // It says it's ready, on a line, past anything that a host's startup files
 // may have said. From then on the connection is yamux's, which carries many
 // streams, each with its own flow control. The app opens one for each session,
-// and its first line says which: "start", a new one, in dir if it's given; or
-// "attach", to session. The rest of the stream is as Run's stdin and stdout
-// are. Or it asks for "sessions", and is told those running.
+// and its first line says which: "start", a new one, in dir and
+// with shell if they're given; or "attach", to session. The rest of the stream
+// is as Run's stdin and stdout are. Or it asks for "sessions", and is told
+// those running, and the shells that others could run, besides the usual.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal, or its closing, is for the app, which says
@@ -67,12 +69,15 @@ func serveStream(s *yamux.Stream, c Config) {
 	if err != nil {
 		return
 	}
-	var ask struct{ Type, Dir, Session string }
+	var ask struct{ Type, Dir, Shell, Session string }
 	json.Unmarshal(line, &ask)
 	switch ask.Type {
 	case "start":
 		if ask.Dir != "" {
 			c.Dir = ask.Dir
+		}
+		if ask.Shell != "" {
+			c.Shell = ask.Shell
 		}
 		id, err := startSession(c)
 		if err != nil {
@@ -89,7 +94,11 @@ func serveStream(s *yamux.Stream, c Config) {
 			say(s, session.Error{Message: err.Error()})
 			return
 		}
-		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": running(dir)})
+		json.NewEncoder(s).Encode(map[string]any{
+			"type":     "sessions",
+			"sessions": running(dir),
+			"shells":   otherShells(cmp.Or(c.Shell, defaultShell()), "/etc/shells"),
+		})
 	default:
 		say(s, session.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}

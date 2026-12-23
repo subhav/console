@@ -10,6 +10,7 @@
  * @property {string} [to] what to call it, if it has a name: the same always,
  *     for one host (see sameHost)
  * @property {string} [dir] the directory to start in
+ * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead
  *
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, lost?: boolean, since?: number}} Listed
@@ -26,7 +27,7 @@
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
- * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
+ * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
  * system draws behind the page where it's transparent ("mica"). #gtk=3 is for
  * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #app is for
@@ -42,7 +43,7 @@ function launch() {
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
-        for (const name of /** @type {const} */ (["host", "to", "dir", "session"])) {
+        for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session"])) {
             const value = params.get(name);
             if (value) place[name] = value;
         }
@@ -112,7 +113,7 @@ export function savePlaces(places, front) {
 /**
  * Another place on the same host as one.
  * @param {Place} place
- * @param {{dir?: string, session?: string}} at
+ * @param {{dir?: string, shell?: string, session?: string}} at
  * @returns {Place}
  */
 export function beside({host, to}, at) {
@@ -136,8 +137,8 @@ export function localPlace() {
  * A place, for the app to open a window there.
  * @param {Place} place
  */
-export function placeQuery({host = "", to = "", dir, session}) {
-    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(session ? {session} : {})}));
+export function placeQuery({host = "", to = "", dir, shell, session}) {
+    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {})}));
 }
 
 /**
@@ -177,18 +178,22 @@ export function appURL(path, host) {
  * The WebSocket for the session at place, or a new one there.
  * @param {Place} place
  */
-export function sessionURL({host, dir, session}) {
+export function sessionURL({host, dir, shell, session}) {
     const url = appURL("/ws", host);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     if (session) url.searchParams.set("session", session);
-    else if (dir) url.searchParams.set("dir", dir);
+    else {
+        if (dir) url.searchParams.set("dir", dir);
+        if (shell) url.searchParams.set("shell", shell);
+    }
     return url;
 }
 
 /**
- * The sessions on a host, over ssh if need be.
+ * The sessions on a host, over ssh if need be; and the shells it has, besides
+ * the usual, if it says.
  * @param {string} [host]
- * @returns {Promise<Listed[]>}
+ * @returns {Promise<{sessions: Listed[], shells?: string[]}>}
  */
 export function listSessions(host) {
     return get("/sessions", host);

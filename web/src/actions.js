@@ -47,6 +47,7 @@ export const ACTIONS = {
  */
 export const MENUS = {
     window: [["newTab", "newWindow"], ["palette", "detach"], ["find", "variables"], ["about"]],
+    new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
 
