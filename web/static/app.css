@@ -106,6 +106,10 @@ body { display: flex; flex-direction: column; }
 body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 
 rag-console {
+  /* The gutter's icon, and the room on each side of it: 10px and 6px at the
+     usual size of text, as the icons are drawn, and larger with it. */
+  --icon: round(var(--mono-size) * 10 / 13, 1px); --beside: round(var(--mono-size) * 6 / 13, 1px);
+  --gutter: calc(var(--icon) + 2 * var(--beside));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -186,14 +190,14 @@ rag-picker:popover-open {
 
 .cell {
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: var(--gutter) 1fr;
   border-bottom: 1px solid var(--border);
   font: var(--mono-size)/1.45 var(--mono);
 
   & > .gutter {
     color: var(--muted); text-align: center; -webkit-user-select: none;
     /* Level with small letters, from the text's baseline, whatever its font. */
-    & svg { vertical-align: -1px; }
+    & svg { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); }
   }
   & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
 
@@ -293,8 +297,8 @@ rag-picker:popover-open {
 /* The idle prompt: the directory's name, then its icon. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter {
-  padding: 0 6px 0 8px; white-space: nowrap;
-  & svg { margin-left: 6px; }
+  padding: 0 var(--beside) 0 8px; white-space: nowrap;
+  & svg { margin-left: var(--beside); }
 }
 /* A deep folder is cut at its start: where the shell is stays in view.
    (Right to left, the start's where text overflows; the path itself, in
@@ -340,7 +344,7 @@ rag-picker:popover-open {
 
 /* Status markers on the right of a command's input: shown on hover, while
    it runs, and while it's selected. */
-.cell.input { grid-template-columns: 22px 1fr auto; }
+.cell.input { grid-template-columns: var(--gutter) 1fr auto; }
 .cell.input .markers {
   display: flex; align-items: center; gap: 8px; padding: 0 8px; align-self: start;
   font: 11px/calc(var(--mono-size) * 1.45) var(--ui); color: var(--muted); white-space: nowrap;
@@ -429,7 +433,7 @@ rag-console.magnified { overflow: clip; & .cells { will-change: transform; } }
 /* A program's full screen (screen.js), drawn by xterm.js, in place of its
    output before it. Lined up with output, after the gutter. */
 .output.full-screen > :not(.screen) { display: none; }
-.output > .screen { padding-left: 22px; }
+.output > .screen { padding-left: var(--gutter); }
 .output.full-screen { background: var(--bg); } /* pointed at, too */
 
 /* Till the first shell starts (console.js). Shown only if it takes a

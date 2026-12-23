@@ -507,6 +507,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "19px");
     await page.waitForTimeout(200);
     assert.equal(await scale(), 1);
+    assert.equal(await page.locator(".cell.input > .gutter svg").first().evaluate((el) => el.getBoundingClientRect().width), 15, "the icons are as much larger");
     const after = await look();
     assert.deepEqual([after.tabs, after.scale], [before.tabs, before.scale]);
     assert.ok(Math.abs(after.end - before.end) < 2, `the end stays in view: ${after.end}, from ${before.end}`);

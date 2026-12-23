@@ -5,6 +5,7 @@
  * the middle of them (between two, both would be solid, and the line heavy),
  * with square ends and sharp points. So they're sharp on a screen at 100%,
  * which is where to check a change to them. The text's baseline is at 9.
+ * With larger text they're as much larger (app.css).
  */
 import {html, svg} from "lit";
 
