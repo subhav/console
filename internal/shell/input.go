@@ -19,6 +19,7 @@ func (s *Session) Input(id int, data string) error {
 	if err := s.checkStarted(id); err != nil {
 		return err
 	}
+	defer s.stir()
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
 	if s.toLineEditor(id, data) {

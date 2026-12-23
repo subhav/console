@@ -19,9 +19,12 @@ import (
 // Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
 // timer waking the CPU ten times a second for nothing costs battery. As a
-// program takes the full screen, readTerminal looks too, without waiting.
+// program takes the full screen, readTerminal looks too, without waiting; and
+// it's looked at soon after output or input, as a program that prompts then
+// reads, and one that's given a line goes on.
 func (s *Session) poll() {
 	const every = 100 * time.Millisecond
+	const soon = 10 * time.Millisecond
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -41,6 +44,8 @@ func (s *Session) poll() {
 		case <-s.stop:
 			return
 		case <-t.C:
+		case <-s.stirred:
+			time.Sleep(soon)
 		}
 		s.mu.Lock()
 		id := s.running
@@ -50,6 +55,14 @@ func (s *Session) poll() {
 		if s.checkStarted(id) == nil {
 			s.watcher.look(id)
 		}
+	}
+}
+
+// stir has poll look at the terminal soon.
+func (s *Session) stir() {
+	select {
+	case s.stirred <- struct{}{}:
+	default: // it's about to
 	}
 }
 
@@ -73,13 +86,16 @@ func (w *watcher) look(id int) {
 	defer w.mu.Unlock()
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
-		w.lookAtMode(Event{
+		e := Event{
 			Kind:       Mode,
 			ID:         id,
 			Echo:       tio.Lflag&unix.ECHO != 0,
 			Canonical:  tio.Lflag&unix.ICANON != 0,
 			LineEditor: readline.Modes(tio) && ok && pgid != 0 && w.usesReadline(pgid),
-		})
+		}
+		// Readline has its modes set only while it reads a line.
+		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
+		w.lookAtMode(e)
 	}
 	if ok && (id != w.job.ID || pgid != w.job.Pgid) {
 		w.job = Event{Kind: Job, ID: id, Pgid: pgid}
@@ -97,7 +113,7 @@ func (w *watcher) lookAtMode(e Event) {
 		last = Event{Echo: true, Canonical: true} // as a command's terminal starts
 	}
 	w.mode = e
-	if e.Echo != last.Echo || e.Canonical != last.Canonical || e.LineEditor != last.LineEditor {
+	if e.Echo != last.Echo || e.Canonical != last.Canonical || e.LineEditor != last.LineEditor || e.Waiting != last.Waiting {
 		w.s.emit(e)
 	}
 }

@@ -2,6 +2,7 @@ package shell
 
 import (
 	"os"
+	"time"
 )
 
 // hidden is the command whose output isn't shown: what a shell's line editor
@@ -31,6 +32,7 @@ func (s *Session) readTerminal(nonce string) {
 	sp.start = func(id int) {
 		s.mu.Lock()
 		s.started = id
+		s.editor.outputAt = time.Now()
 		s.mu.Unlock()
 		if id != hidden {
 			s.driver.started()
@@ -84,6 +86,7 @@ func (s *Session) output(id int, stream string, data []byte) {
 		s.keepEarly(data)
 	}
 	s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
+	s.stir()
 }
 
 // terminalOutput sends what a command wrote to the terminal, but for what's

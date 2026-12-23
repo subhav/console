@@ -15,7 +15,8 @@ const (
 	// Canonical are set. A command's terminal starts with both on.
 	// LineEditor is set when it reads a line in a line editor we drive
 	// (readline), so input to it is lines, as in canonical mode, though
-	// its terminal is raw.
+	// its terminal is raw. Waiting is set while a program waits for a line,
+	// which is why it's quiet, rather than working on something.
 	Mode
 	// Closed: the shell exited. Code is set. No events follow.
 	Closed
@@ -97,6 +98,7 @@ type Event struct {
 	Canonical bool
 	// LineEditor: see Mode.
 	LineEditor bool
+	Waiting    bool
 	Alternate  bool
 	KeyModes   KeyModes
 	Pgid       int

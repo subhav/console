@@ -1,7 +1,7 @@
 // The Session model, fed server updates by hand, with time ticked by hand (mock timers).
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Session, QUIET_MS, SLOW_MS, paging} from "../src/session.js";
+import {Session, SLOW_MS, paging} from "../src/session.js";
 
 /** An output that keeps what it's given. */
 function fakeOutput(isShell) {
@@ -88,47 +88,42 @@ test("a quick command never shows as running", (t) => {
     assert.equal(c.slow, false);
 });
 
-test("waiting for a line: once output and mode are still for QUIET_MS", (t) => {
-    const {s, clock} = setup(t);
+test("waiting for a line: while the server says so", (t) => {
+    const {s} = setup(t);
     const c = s.run("read -p 'Name: ' n");
-    const live = {type: "live", id: c.id, cell: 0, content: [[{text: "Name: "}]], cursor: [0, 6]};
-    s.apply(live);
     c.output.prompt = "Name: ";
-    clock.tick(QUIET_MS - 1);
     assert.equal(s.waiting, false);
-    s.apply(live); // stirs again
-    clock.tick(QUIET_MS - 1);
-    assert.equal(s.waiting, false);
-    clock.tick(1);
+    s.apply({type: "mode", id: c.id, echo: true, canonical: true, lineEditor: false, waiting: true});
     assert.equal(s.waiting, true);
     assert.equal(c.output.inline, true);
     assert.equal(s.prompting, true);
     assert.equal(s.secret, false);
+    // What it writes meanwhile changes nothing.
+    s.apply({type: "live", id: c.id, cell: 0, content: [[{text: "Name: "}]], cursor: [0, 6]});
+    assert.equal(s.prompting, true);
     s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
     assert.equal(s.waiting, false);
     assert.equal(c.output.inline, false);
 });
 
 test("no echo while waiting is a password", (t) => {
-    const {s, clock} = setup(t);
+    const {s} = setup(t);
     s.run("read -s pw");
-    s.apply({type: "mode", id: 1, echo: false, canonical: true});
-    clock.tick(QUIET_MS);
+    s.apply({type: "mode", id: 1, echo: false, canonical: true, lineEditor: false, waiting: true});
     assert.equal(s.secret, true);
     assert.equal(s.prompting, true);
     // The mode is the command's: the next starts with echo on, and a late
     // update for the last is ignored.
     s.apply({type: "exit", id: 1, code: 0, dir: "/"});
     s.run("cat");
-    s.apply({type: "mode", id: 1, echo: false, canonical: true});
-    assert.deepEqual(s.mode, {echo: true, canonical: true, lineEditor: false});
+    s.apply({type: "mode", id: 1, echo: false, canonical: true, lineEditor: false, waiting: true});
+    assert.deepEqual(s.mode, {echo: true, canonical: true, lineEditor: false, waiting: false});
 });
 
 test("a program reading keys is never waiting for a line", async (t) => {
-    const {s, clock} = setup(t);
+    const {s} = setup(t);
     s.run("vi");
-    s.apply({type: "mode", id: 1, echo: false, canonical: false});
-    clock.tick(10 * QUIET_MS);
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: false, waiting: false});
     assert.equal(s.waiting, false);
     assert.equal(s.raw, true);
     // Its keys go to it, Tab too: nothing to complete here.
@@ -137,10 +132,9 @@ test("a program reading keys is never waiting for a line", async (t) => {
 });
 
 test("a program reading a line in readline is given lines", (t) => {
-    const {s, clock, sent} = setup(t);
+    const {s, sent} = setup(t);
     s.run("python3");
-    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
-    clock.tick(QUIET_MS);
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
     assert.equal(s.raw, false);
     assert.equal(s.waiting, true);
     assert.equal(s.secret, false, "no echo, but not a password");
@@ -167,9 +161,9 @@ test("a running program has its own history", (t) => {
     assert.deepEqual(s.history, ["ls", "python3"], "the shell's is apart");
     // Asked again once it's found in readline, not for every mode.
     const n = sent.length;
-    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
-    s.apply({type: "mode", id: 1, echo: true, canonical: true, lineEditor: false});
-    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true});
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
+    s.apply({type: "mode", id: 1, echo: true, canonical: true, lineEditor: false, waiting: false});
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
     assert.equal(sent.length, n + 1);
     s.line("x = 1\nx");
     s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});

@@ -21,7 +21,7 @@ func TestEncode(t *testing.T) {
 		{Lines{CellOf: CellOf{1, 0}, From: 0, Content: []lines.Line{{{Text: "hi"}}}}, `{"type":"lines","id":1,"cell":0,"from":0,"content":[[{"text":"hi"}]]}`},
 		{Live{CellOf: CellOf{1, 2}}, `{"type":"live","id":1,"cell":2,"cursor":[0,0]}`},
 		{Completions{Answers: Answers{3}}, `{"type":"completions","req":3}`},
-		{Mode{ID: 1}, `{"type":"mode","id":1,"echo":false,"canonical":false,"lineEditor":false}`},
+		{Mode{ID: 1}, `{"type":"mode","id":1,"echo":false,"canonical":false,"lineEditor":false,"waiting":false}`},
 		{Status{}, `{"type":"status"}`},
 		{EOFAnswer{}, `{"type":"eofanswer"}`},
 	} {

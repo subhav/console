@@ -1,6 +1,10 @@
 package shell
 
-import "golang.org/x/sys/unix"
+import (
+	"time"
+
+	"golang.org/x/sys/unix"
+)
 
 // processName returns a process's command name, or "" if it's gone.
 func processName(pid int) string {
@@ -36,4 +40,12 @@ func signalForeground(fd int, sig unix.Signal) error {
 		return err
 	}
 	return unix.IoctlSetInt(fd, unix.TIOCSIG, int(sig))
+}
+
+// beingRead guesses whether a program is waiting to read the terminal, in
+// canonical mode, which macOS doesn't say: it is if it's been quiet a while.
+func (s *Session) beingRead() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.editor.outputAt) >= 200*time.Millisecond
 }

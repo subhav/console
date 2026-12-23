@@ -14,13 +14,6 @@
 /** How long a command runs before it shows as running. */
 export const SLOW_MS = 200;
 /**
- * How long a running command's output and terminal mode must stay still
- * before it counts as waiting for input. A progress loop that writes and
- * reads with a timeout (read -t) keeps changing both, and isn't.
- */
-export const QUIET_MS = SLOW_MS;
-
-/**
  * What the session needs of a command's output. The view's OutputView is
  * one; tests use a plain object.
  * @typedef {object} Output
@@ -42,11 +35,11 @@ export const QUIET_MS = SLOW_MS;
 /**
  * A terminal's line discipline, as a command's starts. lineEditor: the
  * program reads a line in a line editor the server drives (readline), so
- * it's given lines, as in canonical mode.
- * @typedef {Readonly<{echo: boolean, canonical: boolean, lineEditor: boolean}>} Mode
+ * it's given lines, as in canonical mode. waiting: it's waiting for one.
+ * @typedef {Readonly<{echo: boolean, canonical: boolean, lineEditor: boolean, waiting: boolean}>} Mode
  * @type {Mode}
  */
-const COOKED = Object.freeze({echo: true, canonical: true, lineEditor: false});
+const COOKED = Object.freeze({echo: true, canonical: true, lineEditor: false, waiting: false});
 
 /**
  * A command and its output. Mutable: output arrives in many small pieces,
@@ -194,11 +187,6 @@ export class Session extends EventTarget {
         this.lostWhy = "";
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
-        /** Whether the running command waits for line input; see settle. */
-        this.waiting = false;
-        /** When the running command last wrote or changed the mode. */
-        this.stirredAt = 0;
-        this.settleTimer = 0;
         /** @type {Command<O> | undefined} the command whose prompt is in front of the input */
         this.inline = undefined;
         /** Until the running command shows as running. */
@@ -230,6 +218,11 @@ export class Session extends EventTarget {
     /** The running command's terminal's line discipline. */
     get mode() {
         return this.running?.mode ?? COOKED;
+    }
+
+    /** Whether the running command waits for a line: its partial line is then a prompt. */
+    get waiting() {
+        return this.mode.waiting;
     }
 
     /**
@@ -376,7 +369,6 @@ export class Session extends EventTarget {
         clearTimeout(this.slowTimer);
         this.slowTimer = 0;
         this.inline = undefined;
-        this.waiting = false;
         this.commands = [];
         this.history = [];
         this.nextId = 1;
@@ -455,7 +447,6 @@ export class Session extends EventTarget {
             c.slow = true;
             this.emit("change");
         }, SLOW_MS);
-        this.stir();
         this.send({type: "run", id, command: text});
         this.emit("change");
         return c;
@@ -717,7 +708,6 @@ export class Session extends EventTarget {
                     (u.type === "cell" ? this.shellOutput() : this.commands.findLast((c) => c.id === 0)?.output)?.apply(u);
                 } else {
                     this.find(u.id)?.output.apply(u);
-                    this.stir();
                 }
                 return;
             case "exit":
@@ -792,16 +782,16 @@ export class Session extends EventTarget {
             case "mode": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
-                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: Boolean(u.lineEditor)};
+                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: Boolean(u.lineEditor), waiting: u.waiting ?? true};
                 this.askHistory(c);
-                this.stir();
+                this.placePrompt();
                 break;
             }
             case "closed":
                 this.answerAll();
                 this.closed = u.code;
                 for (const c of this.commands) c.done = true;
-                this.settle();
+                this.placePrompt();
                 this.emit("exited");
                 break;
             case "error":
@@ -841,7 +831,7 @@ export class Session extends EventTarget {
         c.output.flush();
         clearTimeout(this.slowTimer);
         this.slowTimer = 0;
-        this.settle();
+        this.placePrompt();
         this.emit("change");
         if (c.cleared) this.emit("clear", c);
     }
@@ -860,39 +850,15 @@ export class Session extends EventTarget {
         return last.output;
     }
 
-    /** The running command wrote, or changed the mode: it isn't waiting. */
-    stir() {
-        this.stirredAt = Date.now();
-        this.settle();
-    }
-
     /**
-     * Works out whether the running command waits for line input: in
-     * canonical mode, with output and mode still for QUIET_MS. Only then is
-     * its partial line a prompt, and no echo a password.
+     * While a command waits for a line, its prompt ("Name: ") goes in front
+     * of the input. Programs in raw mode echo typing themselves.
      */
-    settle() {
-        const running = this.running;
-        const quietFor = Date.now() - this.stirredAt;
-        const lines = this.mode.canonical || this.mode.lineEditor;
-        const waiting = Boolean(running) && lines && quietFor >= QUIET_MS;
-        if (!waiting && running && lines && !this.settleTimer) {
-            this.settleTimer = setTimeout(() => {
-                this.settleTimer = 0;
-                this.settle();
-            }, QUIET_MS - quietFor);
-        }
-        // While a command reads lines, its prompt ("Name: ") goes in front
-        // of the input. Programs in raw mode echo typing themselves.
-        const inline = waiting ? running : undefined;
-        if (inline !== this.inline) {
-            this.inline?.output.setInlinePrompt(false);
-            inline?.output.setInlinePrompt(true);
-            this.inline = inline;
-        }
-        if (waiting !== this.waiting) {
-            this.waiting = waiting;
-            this.emit("change");
-        }
+    placePrompt() {
+        const inline = this.waiting ? this.running : undefined;
+        if (inline === this.inline) return;
+        this.inline?.output.setInlinePrompt(false);
+        inline?.output.setInlinePrompt(true);
+        this.inline = inline;
     }
 }

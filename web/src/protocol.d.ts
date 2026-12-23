@@ -203,9 +203,10 @@ export interface Clear {type: "clear"; id: number}
  * both on. echo=false with canonical=true usually means a password prompt;
  * canonical=false means the program reads keys, unless lineEditor: it
  * reads a line in a line editor the server drives (readline), so input
- * to it is lines, as in canonical mode.
+ * to it is lines, as in canonical mode. waiting: a program is waiting for a
+ * line, rather than working on something.
  */
-export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean}
+export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean; waiting: boolean}
 /**
  * The command switched to or from the alternate screen, as full-screen
  * programs (vim, top) do. Its output in between is meant for a terminal.

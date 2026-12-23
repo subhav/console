@@ -242,6 +242,7 @@ type (
 		Echo       bool `json:"echo"`
 		Canonical  bool `json:"canonical"`
 		LineEditor bool `json:"lineEditor"` // it reads lines in a line editor we drive
+		Waiting    bool `json:"waiting"`    // for a line
 	}
 	Screen struct {
 		ID        int  `json:"id"`

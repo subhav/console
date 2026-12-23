@@ -1,0 +1,102 @@
+package shell
+
+import (
+	"os/exec"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// waited runs a command for a while, and reports whether it was ever said to
+// wait for a line, and whether it still was.
+func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
+	h := start(t)
+	if err := h.s.Run(1, command); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(d)
+	for {
+		select {
+		case e := <-h.s.Events():
+			if e.Kind == Mode && e.ID == 1 {
+				last = e.Waiting
+				ever = ever || last
+			}
+			if e.Kind == Exit {
+				return ever, false
+			}
+		case <-timeout:
+			return ever, last
+		}
+	}
+}
+
+// A program that waits for a line is told from one that's only quiet.
+func TestWaiting(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only a guess there")
+	}
+	for command, want := range map[string]bool{
+		`read -p "Name: " x`:                        true,
+		`read -s -p "Password: " x`:                 true,
+		`cat | tr a b`:                              true,
+		`printf "Working... "; sleep .3; read x`:    true,
+		`printf "Working... "; sleep 5`:             false,
+		`stty -echo; sleep 5`:                       false,
+		`printf "Working... "; while :; do :; done`: false,
+		`while :; do printf .; sleep .1; done`:      false,
+		`read -n1 x`:                                false, // for a key
+		`sleep 5 | cat`:                             false,
+		`printf abc > f; tail -f f`:                 false,
+		`for i in 1 2 3; do echo $i; done | while read x; do sleep 1; done`: false,
+	} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			if ever, last := waited(t, command, time.Second); last != want || ever != want {
+				t.Errorf("waiting: ever %v, at last %v; want %v", ever, last, want)
+			}
+		})
+	}
+}
+
+// Tab with nothing to complete, or with more than a screenful, shows nothing
+// and leaves the program's prompt as it was.
+func TestCompletionShowsNothing(t *testing.T) {
+	for command, some := range map[string]bool{"sqlite3": false, "bc -q": false, "gdb -q": true} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			if _, err := exec.LookPath(strings.Fields(command)[0]); err != nil {
+				t.Skip(err)
+			}
+			h := start(t)
+			if err := h.s.Run(1, command); err != nil {
+				t.Fatal(err)
+			}
+			h.until(func(e Event) bool { return e.Kind == Mode && e.LineEditor })
+			time.Sleep(200 * time.Millisecond)
+			before := len(h.log)
+			asked := time.Now()
+			// Longer than the terminal is wide.
+			if err := h.s.Complete(2, 1, strings.Repeat("xyz ", 40)); err != nil {
+				t.Fatal(err)
+			}
+			h.until(func(e Event) bool { return e.Kind == Completions })
+			if err := h.s.Complete(1, 1, ""); err != nil {
+				t.Fatal(err)
+			}
+			got := h.until(func(e Event) bool { return e.Kind == Completions })
+			if (len(got.Items) > 0) != some {
+				t.Errorf("%d completions", len(got.Items))
+			}
+			if d := time.Since(asked); d > time.Second {
+				t.Errorf("answered after %v", d)
+			}
+			for _, e := range h.log[before:] {
+				if e.Kind == Output && e.ID == 1 {
+					t.Errorf("shown: %q", e.Data)
+				}
+			}
+		})
+	}
+}

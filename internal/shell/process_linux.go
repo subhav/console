@@ -46,3 +46,21 @@ func sessionPIDs(sid int) []int {
 func signalForeground(fd int, sig unix.Signal) error {
 	return unix.IoctlSetInt(fd, unix.TIOCSIG, int(sig))
 }
+
+// beingRead reports whether a program is waiting to read the terminal, in
+// canonical mode. A reader waits holding the terminal's read lock, and a read
+// that won't wait, as this one, is refused with EAGAIN if it can't have that;
+// otherwise, for no bytes, it gets none, and takes nothing from anyone.
+//
+// Unlike looking the program up in /proc, it works for anyone's program
+// (sudo's, su's). It misses those that wait in poll or select before they
+// read (read -t, expect), as far as anyone can tell without looking into them.
+func (s *Session) beingRead() bool {
+	fd, err := unix.Open(s.ttyName, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	_, err = unix.Read(fd, nil)
+	return err == unix.EAGAIN
+}

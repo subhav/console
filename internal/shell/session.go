@@ -53,6 +53,7 @@ type Session struct {
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries
 	wake    chan struct{} // a command was sent to run: see poll
+	stirred chan struct{} // there was output or input: see poll
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal

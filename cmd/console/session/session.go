@@ -329,7 +329,7 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	case shell.Exit:
 		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir, Unread: e.Data}
 	case shell.Mode:
-		return Mode{ID: e.ID, Echo: e.Echo, Canonical: e.Canonical, LineEditor: e.LineEditor}
+		return Mode{ID: e.ID, Echo: e.Echo, Canonical: e.Canonical, LineEditor: e.LineEditor, Waiting: e.Waiting}
 	case shell.Screen:
 		return Screen{ID: e.ID, Alternate: e.Alternate}
 	case shell.Keys:
