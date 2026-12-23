@@ -415,6 +415,17 @@ test("the bar", {skip}, async (t) => {
         assert.deepEqual(w.errors, []);
     });
 
+    await t.test("the browser's own menu is for text, not the window's parts", async () => {
+        const offered = (/** @type {string} */ at) => page.evaluate((at) => {
+            const el = [...document.querySelectorAll(at)].find((el) => el.checkVisibility());
+            if (!el) throw new Error(`no ${at}`);
+            return el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
+        }, at);
+        for (const at of ["rag-nav", "rag-nav .back", "rag-nav .host", "rag-nav .more", "rag-tabs", "rag-tabs .label"]) assert.equal(await offered(at), false, at);
+        for (const at of ["rag-nav input", "rag-console .cells", "rag-console .cm-content"]) assert.equal(await offered(at), true, at);
+        await page.keyboard.press("Escape"); // the tab's own
+    });
+
     await t.test("the new tab button's menu, and the palette, have the host's other shells", async () => {
         // Whichever this computer has: found by their names, though bash is its default.
         // They're asked for as a session is, whether or not it's a new one.

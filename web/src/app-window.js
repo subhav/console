@@ -21,6 +21,9 @@ import {moveByTitleBar} from "./title-bar.js";
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
 
+/** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
+const TEXT = "rag-console, rag-file, rag-variables, input";
+
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
@@ -74,6 +77,10 @@ export class AppWindow extends Page {
         root.toggle("gtk3", platform === "gnome" && gtk3());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
+        // Elsewhere there's the window's own menu, or none.
+        addEventListener("contextmenu", (e) => {
+            if (!/** @type {Element} */ (e.target).closest(TEXT)) e.preventDefault();
+        });
         const {popup, frame} = win;
         // The page is without the keyboard as a menu of the system's is
         // open, or the window's being moved, though the window is still the

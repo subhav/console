@@ -271,6 +271,9 @@ It's ours, not a library's, as it's small: there are no plugins to add to
 it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
+The browser's own context menu is only for text, in a console or a panel, and for
+fields. The window's other parts have a menu of ours, or none.
+
 In the app's own windows on Linux and a Mac, menus are the system's: they're
 its look with nothing to copy, and can reach past the window's edge. The
 page sends the app the items and where (`menu:`), and is told which was
