@@ -32,12 +32,17 @@ func platformApp(opts *application.Options, page url.Values) {
 		// 159's WebView2 doesn't enforce them for this page (see
 		// tools/webview2-test in commit 45b4841); a later one might.
 		DisabledFeatures: []string{"LocalNetworkAccessChecks"},
-		// Windows 11's scrollbars, over the page and hidden till used,
+		// Windows 11's scrollbars, thin and over the page till pointed at,
 		// unless Windows is set to always show them.
 		// WebView2 has an option for them (ScrollBarStyle), which Wails
-		// doesn't set; this is Chromium's own, which may go, and leave the
+		// doesn't set; these are Chromium's own, which may go, and leave the
 		// browser's. (Edge's msEdgeFluentOverlayScrollbar does nothing.)
-		EnabledFeatures: []string{"OverlayScrollbar"},
+		EnabledFeatures: []string{
+			"OverlayScrollbar",
+			// Chromium's fade after 750 ms, and then come back only to
+			// scrolling, not the pointer: a million times that is never.
+			"ScaleScrollbarAnimationTiming:fade_delay_scaling_factor/1000000",
+		},
 	}
 	if mica() {
 		page.Set("material", "mica")
