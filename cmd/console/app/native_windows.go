@@ -34,8 +34,9 @@ func platformApp(opts *application.Options, page url.Values) {
 		DisabledFeatures: []string{"LocalNetworkAccessChecks"},
 		// Windows 11's scrollbars, over the page and hidden till used.
 		// WebView2 has an option for them (ScrollBarStyle), which Wails
-		// doesn't set; the flag may go, and leave the browser's.
-		EnabledFeatures: []string{"msEdgeFluentOverlayScrollbar"},
+		// doesn't set; this is Chromium's own, which may go, and leave the
+		// browser's. (Edge's msEdgeFluentOverlayScrollbar does nothing.)
+		EnabledFeatures: []string{"OverlayScrollbar:mode/overlay"},
 	}
 	if mica() {
 		page.Set("material", "mica")
