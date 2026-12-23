@@ -149,7 +149,6 @@ func (s *splitter) Write(p []byte) {
 			case !s.full && s.cur != 0 && s.hidden && s.keyMode.AppCursor && seq.ErasesScreen():
 				s.main = true
 				s.setScreen(seq, true)
-				s.output(s.cur, []byte("\x1b[?25l")) // it's a new terminal's
 			case s.main && !s.keyMode.AppCursor:
 				s.main = false
 				s.setScreen(seq, false)

@@ -144,8 +144,11 @@ func (s *Session) event(e shell.Event) {
 	u := s.toUpdate(e)
 	s.emit(u)
 	s.keep(u)
-	if e.Kind == shell.Ready {
+	switch {
+	case e.Kind == shell.Ready:
 		s.status()
+	case e.Kind == shell.Screen && e.Alternate:
+		s.emitModes(e.ID)
 	}
 }
 

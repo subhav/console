@@ -47,6 +47,9 @@ test("full screen", {skip}, async (t) => {
         await shows("load average");
         assert.equal(await c.page.locator(".xterm-cursor").count(), 0, "its cursor is hidden");
         if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/top.png`});
+        await c.page.reload();
+        await shows("load average");
+        assert.equal(await c.page.locator(".xterm-cursor").count(), 0, "and after a reload, which top doesn't know of");
         await rawFocused();
         await c.page.keyboard.type("h");
         await shows("Help for Interactive Commands");

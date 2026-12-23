@@ -11,6 +11,8 @@
 // 0x80 and above are always text.
 package vt
 
+import "slices"
+
 // Kind is the kind of a dispatched sequence.
 type Kind uint8
 
@@ -265,20 +267,25 @@ func (seq *Sequence) ErasesScreen() bool {
 }
 
 // SetsMode reports whether seq sets (on) or resets (off) any of the DEC
-// private modes: CSI ? <mode> ; ... h, or l.
+// private modes.
 func (seq *Sequence) SetsMode(modes ...string) (on, ok bool) {
-	if seq.Kind != CSI || seq.Private != '?' || len(seq.Intermediates) != 0 ||
-		(seq.Final != 'h' && seq.Final != 'l') {
-		return false, false
-	}
-	for _, p := range splitParams(seq.Params) {
-		for _, m := range modes {
-			if p == m {
-				return seq.Final == 'h', true
-			}
+	set, on := seq.Modes()
+	for _, m := range set {
+		if slices.Contains(modes, m) {
+			return on, true
 		}
 	}
 	return false, false
+}
+
+// Modes are the DEC private modes seq sets (on) or resets, if any:
+// CSI ? <mode> ; ... h, or l.
+func (seq *Sequence) Modes() (modes []string, on bool) {
+	if seq.Kind != CSI || seq.Private != '?' || len(seq.Intermediates) != 0 ||
+		(seq.Final != 'h' && seq.Final != 'l') {
+		return nil, false
+	}
+	return splitParams(seq.Params), seq.Final == 'h'
 }
 
 func splitParams(b []byte) []string {

@@ -151,6 +151,9 @@ func (s *Session) replay() {
 		for _, t := range stateTypes {
 			if u, ok := r.state[t]; ok && (r.code == nil || t == "pager") {
 				s.emit(u)
+				if u, ok := u.(Screen); ok && u.Alternate {
+					s.emitModes(r.id)
+				}
 			}
 		}
 	}

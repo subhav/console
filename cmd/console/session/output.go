@@ -2,6 +2,8 @@ package session
 
 import (
 	"bytes"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +45,7 @@ type output struct {
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
+	modes       map[string]bool        // the terminal's private modes set, or reset
 	paging      bool                   // its paged output is still being read
 	dirty       bool                   // changed since flushed
 	done        bool
@@ -94,7 +97,7 @@ func (s *Session) emit(u Update) {
 func (s *Session) output(id int) *output {
 	o := s.outputs[id]
 	if o == nil {
-		o = &output{scanners: map[string]*vt.Scanner{}}
+		o = &output{scanners: map[string]*vt.Scanner{}, modes: map[string]bool{}}
 		s.outputs[id] = o
 		s.order = append(s.order, id)
 	}
@@ -107,12 +110,16 @@ func (s *Session) write(id int, stream, data string) {
 	if o.alt {
 		s.flush()
 		s.emit(Output{ID: id, Stream: stream, Data: data})
-		return
 	}
 	sc := o.scanner(stream)
 	for p := []byte(data); len(p) > 0; {
 		n, found := sc.Next(p)
-		if found == vt.Control && p[n-1] == '\f' {
+		if found == vt.Seq {
+			o.setModes(&sc.Seq)
+		}
+		if o.alt {
+			// The client's terminal draws it.
+		} else if found == vt.Control && p[n-1] == '\f' {
 			// A form feed starts a new page, as on a printer: here, a new
 			// cell. (A terminal, with no pages, moves down a line.)
 			o.page = len(o.cells) > 0
@@ -127,6 +134,38 @@ func (s *Session) write(id int, stream, data string) {
 	}
 	if o.dirty && s.timer == nil {
 		s.timer = time.AfterFunc(s.delay, s.flushLater)
+	}
+}
+
+// setModes follows seq's changes to the terminal's private modes, but for
+// which screen it shows.
+func (o *output) setModes(seq *vt.Sequence) {
+	if _, ok := seq.AltScreen(); ok {
+		return
+	}
+	modes, on := seq.Modes()
+	for _, m := range modes {
+		if len(m) <= 4 { // there are no longer ones, to fill it with
+			o.modes[m] = on
+		}
+	}
+}
+
+// emitModes gives a new terminal, of the client's, the modes command id has
+// set, which it doesn't set again: a hidden cursor, say, or that it takes
+// the mouse.
+func (s *Session) emitModes(id int) {
+	var b strings.Builder
+	modes := s.output(id).modes
+	for _, m := range slices.Sorted(maps.Keys(modes)) {
+		final := "l"
+		if modes[m] {
+			final = "h"
+		}
+		b.WriteString("\x1b[?" + m + final)
+	}
+	if b.Len() > 0 {
+		s.emit(Output{ID: id, Stream: "stdout", Data: b.String()})
 	}
 }
 
