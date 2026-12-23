@@ -36,6 +36,11 @@ export class Page {
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
+        // A middle click on a tab or a link is for that alone. On Linux, it
+        // would then paste the selection too, wherever the focus is by now.
+        addEventListener("mouseup", (e) => {
+            if (e.button === 1 && /** @type {Element} */ (e.target).closest("[role=tab], a")) e.preventDefault();
+        });
         // Sessions may have been left, or have ended, while the user was elsewhere.
         addEventListener("focus", () => this.front?.session.connected && this.places.listSessions());
     }

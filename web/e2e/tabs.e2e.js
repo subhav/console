@@ -523,6 +523,25 @@ test("a connection that's lost", {skip}, async () => {
     assert.deepEqual(w.errors, []);
 });
 
+test("a middle click closes a tab, and pastes nothing", {skip}, async () => {
+    const {url} = await startServer();
+    const w = await openWindow(url);
+    const {page} = w;
+    const tabs = page.locator("rag-tabs .tab");
+    // Selected, it's what Linux pastes.
+    await w.run("echo selected");
+    await w.front.getByText("selected", {exact: true}).last().dblclick();
+    await page.keyboard.press("Control+t");
+    await tabs.nth(1).waitFor();
+    await w.idle();
+    await page.evaluate(() => addEventListener("paste", () => document.body.dataset.pasted = "", true));
+    await tabs.nth(1).click({button: "middle"});
+    await tabs.nth(1).waitFor({state: "detached"});
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator("body[data-pasted]").count(), 0);
+    assert.deepEqual(w.errors, []);
+});
+
 test("the side panel", {skip}, async (t) => {
     // A server with no desktop, so that files show here.
     const {url} = await startServer({env: {DISPLAY: "", WAYLAND_DISPLAY: "", WSL_DISTRO_NAME: ""}});
