@@ -1,12 +1,14 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -116,6 +118,84 @@ func TestSendConsole(t *testing.T) {
 			os.WriteFile(filepath.Join(dir, "console"), []byte("#!/bin/sh\necho installed \"$@\"\n"), 0o755)
 			if out, err := run("0 -\n"); err != nil || out != "installed host\n" {
 				t.Errorf("%q %v", out, err)
+			}
+		})
+	}
+}
+
+// Where copies can't be in the cache folder, they're in the temporary one, in
+// a folder that's the user's. With BusyBox's tools too.
+func TestSendConsoleElsewhere(t *testing.T) {
+	for _, tools := range []string{"system", "busybox"} {
+		t.Run(tools, func(t *testing.T) {
+			dir := t.TempDir()
+			path := os.Getenv("PATH")
+			if tools == "busybox" {
+				busybox, err := exec.LookPath("busybox")
+				if err != nil {
+					t.Skip("no busybox")
+				}
+				path = filepath.Join(dir, "bin")
+				os.Mkdir(path, 0o755)
+				if err := exec.Command(busybox, "--install", "-s", path).Run(); err != nil {
+					t.Skip(err)
+				}
+			}
+			bin := filepath.Join(dir, "built")
+			os.WriteFile(bin, []byte("#!/bin/sh\n[ \"$1\" = -h ] || { echo ran \"$@\"; cat; }\n"), 0o755)
+			var sent bytes.Buffer
+			if err := sendConsole(bin, "", &sent); err != nil {
+				t.Fatal(err)
+			}
+			key, _ := fileKey(bin)
+			tmp := filepath.Join(dir, "tmp")
+			os.Mkdir(tmp, 0o755)
+			ours := filepath.Join(tmp, "raggedy-console-"+strconv.Itoa(os.Getuid()))
+			// As the app does, it's sent when it's asked for: BusyBox's head
+			// reads ahead.
+			run := func() (asked int, out string, err error) {
+				sh := "/bin/sh"
+				if tools == "busybox" {
+					sh = filepath.Join(path, "sh")
+				}
+				cmd := exec.Command(sh, "-c", runCopy(map[string]string{"linux/amd64": key, "linux/arm64": key, "darwin/arm64": key})+" host")
+				// A file, where the cache folder would be, can't be one.
+				cmd.Env = []string{"PATH=" + path, "HOME=" + dir, "XDG_CACHE_HOME=" + bin, "TMPDIR=" + tmp}
+				in, _ := cmd.StdinPipe()
+				from, _ := cmd.StdoutPipe()
+				if err := cmd.Start(); err != nil {
+					t.Fatal(err)
+				}
+				for r := bufio.NewReader(from); ; {
+					line, err := r.ReadString('\n')
+					if isAbsent([]byte(line)) {
+						asked++
+						in.Write(sent.Bytes())
+						continue
+					}
+					out += line
+					if err != nil {
+						break
+					}
+					in.Write([]byte("more"))
+					in.Close()
+				}
+				return asked, out, cmd.Wait()
+			}
+			// Not in someone else's: a link is as good as that.
+			os.Symlink(dir, ours)
+			if _, out, err := run(); err == nil {
+				t.Errorf("through a link: %q", out)
+			}
+			os.Remove(ours)
+			if asked, out, err := run(); err != nil || asked != 2 || out != "ran host\nmore" {
+				t.Errorf("asked %d, %q %v", asked, out, err)
+			}
+			if fi, err := os.Stat(ours); err != nil || fi.Mode().Perm() != 0o700 {
+				t.Errorf("%v %v", fi, err)
+			}
+			if asked, out, err := run(); err != nil || asked != 0 || out != "ran host\nmore" {
+				t.Errorf("again: asked %d, %q %v", asked, out, err)
 			}
 		})
 	}

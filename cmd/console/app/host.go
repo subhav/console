@@ -59,7 +59,7 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 	started(cmd.Process)
 	p := &pipes{Reader: bufio.NewReader(out), Writer: in, cmd: cmd, out: out}
 	ready, err := readMessage(p.Reader)
-	if err == nil && isAbsent(ready) {
+	for err == nil && isAbsent(ready) {
 		// If it can't be sent, the host says why.
 		if err := console.supply(ready, in); err != nil {
 			log.Print(err)
@@ -72,6 +72,9 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 		cmd.Wait()
 		if console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux") {
 			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console server -mux). %s", console.advice)
+		}
+		if needsLibraries(stderr.String()) {
+			return nil, fmt.Errorf("The console copied there needs libraries that it doesn't have, as some small systems don't. Build one that needs none (CGO_ENABLED=0 go build -o console-<os>-<arch> ./cmd/console), and put it beside this console, to be copied there%s", stderr.String())
 		}
 		return nil, fmt.Errorf("the console didn't start%s", stderr.String())
 	}
@@ -98,6 +101,18 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 		cmd.Wait()
 	}()
 	return &host{mux}, nil
+}
+
+// needsLibraries reports whether what sh says of a console it was to run is that
+// it's not found, though it's there: it's the system's loader that isn't, for a
+// program linked to its C library.
+func needsLibraries(stderr string) bool {
+	for line := range strings.Lines(stderr) {
+		if strings.Contains(line, "/console: ") && (strings.Contains(line, "not found") || strings.Contains(line, "No such file")) {
+			return true
+		}
+	}
+	return false
 }
 
 // pipes are a child's stdin and stdout, as a connection.

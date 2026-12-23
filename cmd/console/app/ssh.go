@@ -115,6 +115,11 @@ func copies() map[string]string {
 // raggedy-console in the host's cache folder ($XDG_CACHE_HOME, or ~/.cache),
 // one folder per build, named for its contents: keys has them, by os/arch.
 //
+// Where that can't be written, or is full, or has no programs run from it, it
+// says it's absent again, for a copy in the user's folder for sessions' sockets
+// (socketDir, in cmd/console/server/dir.go), in the temporary folder. As anyone
+// can make a folder there, it's only used if it's the user's.
+//
 // It's all one command, as each is a login, which can take seconds. It's sh's,
 // whatever the user's shell, which ssh runs it with: fish reads sh's ill, so
 // there's no single quote in it.
@@ -135,12 +140,18 @@ func runCopy(keys map[string]string) string {
 	}
 	return `sh -c 'rc_system=$(uname -sm); rc_key=; case $(echo "$rc_system" | tr "A-Z " "a-z/") in ` + is.String() + `esac; ` +
 		`rc_dir=$({ if test -r /etc/profile; then . /etc/profile; fi; if test -r "$HOME/.profile"; then . "$HOME/.profile"; fi; } </dev/null >/dev/null 2>&1; printf %s "$XDG_CACHE_HOME"); ` +
-		`case $rc_dir in /*) ;; *) rc_dir=$HOME/.cache;; esac; rc_dir=$rc_dir/raggedy-console; ` +
-		`if test -n "$rc_key" && test -x "$rc_dir/$rc_key/console"; then exec "$rc_dir/$rc_key/console" "$@"; fi; ` +
-		`echo "{\"type\":\"absent\",\"system\":\"$rc_system\",\"cache\":\"$rc_dir\"}"; ` +
+		`case $rc_dir in /*) ;; *) rc_dir=$HOME/.cache;; esac; rc_cache=$rc_dir/raggedy-console; rc_tmp=${TMPDIR:-/tmp}/raggedy-console-$(id -u); ` +
+		`rc_ours() { test "$rc_dir" != "$rc_tmp" || { test -O "$rc_dir" && ! test -L "$rc_dir"; }; }; ` +
+		`if test -n "$rc_key"; then for rc_dir in "$rc_cache" "$rc_tmp"; do if test -x "$rc_dir/$rc_key/console" && rc_ours; then exec "$rc_dir/$rc_key/console" "$@"; fi; done; fi; ` +
+		`for rc_dir in "$rc_cache" "$rc_tmp"; do echo "{\"type\":\"absent\",\"system\":\"$rc_system\",\"cache\":\"$rc_dir\"}"; ` +
 		`read -r rc_size rc_key || exit 1; if test "$rc_size" = 0; then exec console "$@"; fi; ` +
-		`rc_copy=$rc_dir/$rc_key/console; mkdir -p "$rc_dir/$rc_key" && head -c "$rc_size" | gzip -dc > "$rc_copy.$$" && chmod 755 "$rc_copy.$$" && mv "$rc_copy.$$" "$rc_copy" && exec "$rc_copy" "$@"; ` +
-		`rm -f "$rc_copy.$$"; echo "the console could not be copied to $rc_copy" >&2; exit 1' sh`
+		`rc_copy=$rc_dir/$rc_key/console; if test "$rc_dir" = "$rc_tmp"; then mkdir -m 700 "$rc_dir"; fi 2>/dev/null; ` +
+		// What's not read of it, once that fails, mustn't be taken for what's
+		// next. Then it's tried, as BusyBox's test -x is true of one on a file
+		// system mounted noexec (126: it can't be run).
+		`head -c "$rc_size" | { rc_ours && mkdir -p "$rc_dir/$rc_key" && gzip -dc > "$rc_copy.$$" && chmod 755 "$rc_copy.$$" && mv "$rc_copy.$$" "$rc_copy"; cat > /dev/null; }; ` +
+		`if test -x "$rc_copy" && rc_ours; then "$rc_copy" -h </dev/null >/dev/null 2>&1; test $? = 126 || exec "$rc_copy" "$@"; fi; rm -f "$rc_copy.$$" "$rc_copy" 2>/dev/null; done; ` +
+		`echo "the console could not be copied to $rc_cache or $rc_tmp, or not run there" >&2; exit 1' sh`
 }
 
 // binaryFor is a console that runs on goos/goarch: one built for it beside

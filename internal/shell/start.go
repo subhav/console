@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
@@ -101,7 +102,7 @@ func Start(opts Options) (*Session, error) {
 // startShell starts the shell's process, on a pty and pipes of its own.
 func (s *Session) startShell(opts Options, nonce string) error {
 	var err error
-	if s.tmp, err = os.MkdirTemp("", "console-"); err != nil {
+	if s.tmp, err = tempDir(); err != nil {
 		return err
 	}
 	// For what's run as another user (su) to run the pager by its name. The
@@ -146,6 +147,32 @@ func (s *Session) startShell(opts Options, nonce string) error {
 	}
 	s.shell = cmd
 	return err
+}
+
+// tempDir makes a folder for a session's files, among them its pager and
+// browser: in the temporary folder, or if programs can't be run from there, as
+// some systems have it (mounted noexec), in the user's cache folder.
+func tempDir() (string, error) {
+	parents := []string{os.TempDir()}
+	if cache, err := os.UserCacheDir(); err == nil {
+		parents = append(parents, filepath.Join(cache, "raggedy-console"))
+	}
+	for _, in := range parents {
+		os.MkdirAll(in, 0o700)
+		dir, err := os.MkdirTemp(in, "console-")
+		if err != nil {
+			continue
+		}
+		probe := filepath.Join(dir, "probe")
+		os.WriteFile(probe, nil, 0o700)
+		runs := unix.Access(probe, unix.X_OK) == nil
+		os.Remove(probe)
+		if runs {
+			return dir, nil
+		}
+		os.Remove(dir)
+	}
+	return os.MkdirTemp("", "console-") // with a pager that can't be run
 }
 
 // openChannel opens the session's pty and pipes, and returns the shell's

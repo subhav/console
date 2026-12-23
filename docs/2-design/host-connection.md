@@ -27,6 +27,13 @@ or if there's none, says so, with what the host is: `{"type":"absent",…}`
 the same connection, which puts it in place and runs it. So a first connection
 is one login, always, which on a real host is most of the wait: 1.6 s of 1.9.
 
+The copy goes in the user's cache folder. Where that can't be written, is full,
+or can't have programs run from it, the host asks once more, for one in the
+temporary folder, in `raggedy-console-<uid>`, if that's the user's own. All it
+takes there is what BusyBox has. A build that's linked to the C library won't
+run where there's another (Alpine), and the app says to build one with
+`CGO_ENABLED=0`.
+
 The app opens a stream for each session. Its first line says which:
 
 | | |
