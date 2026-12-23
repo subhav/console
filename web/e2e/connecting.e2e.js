@@ -1,23 +1,12 @@
 // The window opens while the app connects, and says so, and why it can't.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync, writeFileSync, rmSync} from "node:fs";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
-import {startServer, open, skip} from "./harness.js";
+import {writeFileSync, rmSync} from "node:fs";
+import {startServer, open, fakeSSH, skip} from "./harness.js";
 
 test("connecting", {skip}, async () => {
-    // An ssh that fails, as a network does, while there's a file saying
-    // to; else runs the command here, in the home directory, as ssh would
-    // there.
-    const bin = mkdtempSync(join(tmpdir(), "console-e2e-ssh-"));
-    const fail = join(bin, "fail");
+    const {bin, fail} = fakeSSH();
     writeFileSync(fail, "");
-    writeFileSync(join(bin, "ssh"), `#!/bin/sh
-if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
-[ "$1" = -C ] && shift
-cd && exec sh -c "$2"
-`, {mode: 0o755});
     const {url} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-ssh", "devbox"]});
     const c = await open(url, {started: false});
     const starting = c.page.locator(".starting");

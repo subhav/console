@@ -56,6 +56,7 @@ export class Scroller {
         this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
+        this.gone = new AbortController();
         this.resizeObserver = new ResizeObserver(() => {
             this.sendSize();
             this.follow();
@@ -78,8 +79,8 @@ export class Scroller {
             }
             addEventListener("keydown", (e) => {
                 const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
-                if (SCROLL_KEYS.has(e.key) && !editing) this.userAt = performance.now();
-            }, {capture: true, passive: true});
+                if (SCROLL_KEYS.has(e.key) && !editing && !this.host.behind) this.userAt = performance.now();
+            }, {capture: true, passive: true, signal: this.gone.signal});
             // Pressed, perhaps to drag the scrollbar or select text, the view
             // stays under the pointer.
             this.cells.addEventListener("pointerdown", () => {
@@ -92,7 +93,7 @@ export class Scroller {
                 this.pressed = false;
                 this.place();
             };
-            for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released);
+            for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
             this.resizeObserver.observe(this.cells);
         }
         // The prompt grows and shrinks with no update of ours: a line, a
@@ -104,6 +105,13 @@ export class Scroller {
             this.prompt = prompt;
         }
         this.follow();
+    }
+
+    /** Its console has gone. */
+    dispose() {
+        this.gone.abort();
+        this.resizeObserver.disconnect();
+        this.promptObserver.disconnect();
     }
 
     /**

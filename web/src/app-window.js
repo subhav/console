@@ -1,0 +1,264 @@
+/**
+ * The app's window: tabs of consoles, all on one host, under a strip of them and a bar about
+ * the one in front. In a window of the app's own, the one of those that's on
+ * top, as the platform has it, is its title bar, which the page draws. A browser's
+ * app window has one already.
+ */
+import {Actions, MENUS} from "./actions.js";
+import {beside, gtk3, localPlace, material, sameHost} from "./app.js";
+import {forProgram, isRawInput} from "./console.js";
+import {FileElement} from "./file-panel.js";
+import {bindings} from "./keymap.js";
+import {dispatch, matches} from "./keys.js";
+import {MenuElement} from "./menu.js";
+import {NavElement} from "./nav.js";
+import {Page} from "./page.js";
+import {platform} from "./platform.js";
+import {TabStripElement} from "./tab-strip.js";
+import {moveByTitleBar} from "./title-bar.js";
+
+/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./tab.js").Tab} Tab */
+
+/** The edges a window with no frame of its own is sized by. */
+const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+
+export class AppWindow extends Page {
+    /** @param {import("./window.js").ConsoleWindow} win */
+    constructor(win) {
+        super(win);
+        /** The sessions the window was last told of. */
+        this.ids = "";
+
+        /** @type {TabStripElement<Tab>} */
+        this.strip = new TabStripElement({
+            show: (tab) => this.show(tab),
+            close: (tab) => this.close(tab),
+            new: () => this.act("newTab"),
+            move: (tab, to) => this.move(tab, to),
+            moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
+            menu: (tab, e) => {
+                this.menuTab = tab;
+                this.tabMenu.showAt(e.clientX, e.clientY);
+            },
+        }, win.frame);
+        /** @type {Tab | undefined} whose menu it is */
+        this.menuTab = undefined;
+        this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
+        this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
+        this.nav = new NavElement(this.menu, this.places, {
+            newTab: () => this.act("newTab"),
+            note: (text) => this.toast.show(text),
+        }, win.frame);
+        win.onShow((id) => {
+            const tab = this.showing(id);
+            if (tab) this.show(tab);
+        });
+        win.onTake((place) => this.open(place));
+        win.onAction((name) => this.act(/** @type {import("./actions.js").ActionName} */ (name)));
+    }
+
+    start() {
+        const {win} = this;
+        const root = document.documentElement.classList;
+        root.add("app-window", platform);
+        root.toggle("gtk3", platform === "gnome" && gtk3());
+        // Before the consoles', which take theirs as they're put up.
+        addEventListener("keydown", (e) => this.key(e), true);
+        const {popup, frame} = win;
+        // The page is without the keyboard as a menu of the system's is
+        // open, or the window's being moved, though the window is still the
+        // one in use: which its own state says, where the app tells it.
+        const seen = () => root.toggle("unfocused", !(frame?.state.active ?? document.hasFocus()));
+        addEventListener("focus", seen);
+        addEventListener("blur", seen);
+        MenuElement.system = popup;
+        // A border is a whole number of the screen's pixels, which nothing
+        // else in CSS is, or can tell: for what's drawn to meet one.
+        const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+        measure();
+        addEventListener("resize", measure);
+        document.body.append(this.strip, this.nav, this.menu, this.tabMenu);
+        if (frame) {
+            root.add("own");
+            if (material()) root.add(material());
+            frame.onState(() => {
+                root.toggle("maximized", Boolean(frame.state.maximized));
+                root.toggle("fullscreen", Boolean(frame.state.fullscreen));
+                seen();
+                for (const [name, color] of Object.entries(frame.state.colors ?? {})) document.documentElement.style.setProperty(`--theme-${name}`, color);
+                this.strip.requestUpdate();
+                this.nav.requestUpdate();
+            });
+            moveByTitleBar(frame);
+            const {resize} = frame;
+            if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
+        }
+        super.start();
+    }
+
+    /**
+     * Opens a tab, in front; or on another host, a window.
+     * @param {Place} place
+     * @param {number} [at]
+     */
+    open(place, at) {
+        if (this.front && !sameHost(place, this.front.place)) this.win.open(place);
+        else this.show(this.add(place, at));
+    }
+
+    /**
+     * Puts a tab in front.
+     * @param {Tab} tab
+     */
+    show(tab) {
+        super.show(tab);
+        this.nav.close();
+        this.nav.client = tab.client;
+    }
+
+    /** @param {Tab} front */
+    update(front) {
+        super.update(front);
+        const {tabs, strip, nav} = this;
+        strip.tabs = [...tabs];
+        strip.front = front;
+        strip.requestUpdate();
+        nav.requestUpdate();
+        const ids = tabs.map((t) => t.session.id).filter(Boolean).join(",");
+        if (ids !== this.ids) this.win.showing(ids.split(","));
+        this.ids = ids;
+    }
+
+    /**
+     * Closes a tab, as the user asked: its shell ends soon, unless it's
+     * opened again.
+     * @param {Tab} tab
+     */
+    close(tab) {
+        if (this.tabs.length === 1) return this.win.close();
+        const {session, place, folder} = tab;
+        const at = this.tabs.indexOf(tab);
+        const lost = Boolean(session.id) && !session.ended && !tab.client.unused;
+        this.remove(tab);
+        if (lost) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, Math.min(at, this.tabs.length))});
+    }
+
+    /**
+     * A tab's session has ended, or been left: the tab goes, and with the
+     * last, the window.
+     * @param {Tab} tab
+     */
+    ended(tab) {
+        if (this.tabs.length === 1) return this.win.close();
+        if (tab.session.detaching) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
+        this.remove(tab);
+    }
+
+    /**
+     * Beside its console.
+     * @param {Tab} tab
+     * @param {string} uri
+     * @param {Promise<import("./view.js").File>} file
+     */
+    showFile(tab, uri, file) {
+        tab.openPanel(new FileElement(uri, file), false);
+    }
+
+    /**
+     * @param {Tab} tab
+     * @param {number} to
+     */
+    move(tab, to) {
+        this.tabs.splice(this.tabs.indexOf(tab), 1);
+        this.tabs.splice(to, 0, tab);
+        this.update(this.front ?? tab); // now: the strip has let go of it
+    }
+
+    /**
+     * A tab, to another window, which attaches to its session.
+     * @param {Tab} tab
+     * @param {(place: Place) => void} to one of its own
+     */
+    moveOut(tab, to = this.win.open) {
+        if (this.tabs.length === 1 || !tab.session.id) return;
+        to(tab.place);
+        this.remove(tab);
+    }
+
+    /**
+     * What can be done to a tab: the one in front, or whose menu it is.
+     * @type {Actions<Tab>}
+     */
+    actions = new Actions({
+        ...this.doings,
+        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.session.dir}))},
+        // On this machine; in the same folder, if that's where it is.
+        newWindow: {
+            run: (tab) => {
+                const local = localPlace();
+                this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.session.dir}) : local);
+            },
+        },
+        address: {run: () => this.nav.edit("path")},
+        nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
+        previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
+        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},
+        closeTab: {run: (tab) => this.close(tab)},
+        closeOthers: {
+            run: (tab) => {
+                this.show(tab);
+                for (const other of [...this.tabs]) if (other !== tab) this.remove(other);
+            },
+            can: () => this.tabs.length > 1,
+        },
+    });
+
+    /**
+     * Shows the tab so many after one, around the ends.
+     * @param {Tab} tab
+     * @param {number} by
+     */
+    step(tab, by) {
+        const {tabs} = this;
+        this.show(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]);
+    }
+
+    /**
+     * The window's keys, wherever the focus is; but a program reading keys
+     * gets those a terminal's would, save the one that goes to another tab.
+     * @param {KeyboardEvent} e
+     */
+    key(e) {
+        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !matches(e, "Ctrl-Tab")) return;
+        const {tabs} = this;
+        dispatch(e, bindings("window", {
+            // One, however long it's held.
+            newTab: (e) => void (e.repeat || this.act("newTab")),
+            closeTab: (e) => void (e.repeat || this.act("closeTab")),
+            nextTab: () => this.act("nextTab"),
+            previousTab: () => this.act("previousTab"),
+            goToTab: (e) => {
+                const tab = tabs[Number(e.key) - 1];
+                if (tab) this.show(tab);
+            },
+            lastTab: () => this.show(tabs[tabs.length - 1]),
+            address: () => this.act("address"),
+        }));
+    }
+}
+
+/**
+ * A strip along an edge of the window, to size it by.
+ * @param {string} edge
+ * @param {(edge: string) => void} resize
+ */
+function windowEdge(edge, resize) {
+    const el = document.createElement("div");
+    el.className = `window-edge ${edge}`;
+    el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        if (e.button === 0) resize(edge);
+    });
+    return el;
+}

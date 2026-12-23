@@ -1,29 +1,16 @@
-// Writes the key tables in docs/2-design/keyboard.md from src/keymap.js:
-// npm run keymap. test/keymap.test.js checks the doc is current.
+// Writes the key tables in docs/2-design/keyboard.md from src/keymap.js, and
+// a Mac's menu bar from src/actions.js: npm run keymap. test/keymap.test.js
+// checks they're current.
 import {readFileSync, writeFileSync} from "node:fs";
-import {CONTEXTS, KEYMAP, keysFor} from "../src/keymap.js";
-import {parse} from "../src/keys.js";
+import {ACTIONS, MENU_BAR} from "../src/actions.js";
+import {CONTEXTS, KEYMAP, firstKey, keysFor} from "../src/keymap.js";
+import {nativeKey, show} from "../src/keys.js";
+import {titleCase} from "../src/platform.js";
 
 export const DOC = new URL("../../docs/2-design/keyboard.md", import.meta.url);
+export const BAR = new URL("../../cmd/console/app/menubar.json", import.meta.url);
 const BEGIN = "<!-- keymap: written by `npm run keymap` from web/src/keymap.js -->";
 const END = "<!-- /keymap -->";
-
-const NAMES = /** @type {Record<string, string>} */ ({
-    ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc",
-});
-
-/**
- * A key as people write it: "Ctrl-Shift-F", "Cmd-↑", "Option-Backspace".
- * @param {string} spec
- * @param {boolean} mac
- */
-export function show(spec, mac) {
-    const {parts, named: key} = parse(spec);
-    const mods = parts.map((m) => (m === "Mod" ? (mac ? "Cmd" : "Ctrl") : m === "Alt" && mac ? "Option" : m));
-    const chord = mods.some((m) => m !== "Shift");
-    const name = NAMES[key] ?? (chord && key.length === 1 ? key.toUpperCase() : key);
-    return [...mods, name].join("-");
-}
 
 /** The doc's tables, one for each context. */
 export function render() {
@@ -50,6 +37,18 @@ export function replaceTables(doc) {
     return `${doc.slice(0, start + BEGIN.length)}\n\n${render()}\n\n${doc.slice(end)}`;
 }
 
+/** A Mac's menu bar, for native_darwin.go: keys as Wails has them, and null for a line. */
+export function menuBar() {
+    /** @param {import("../src/actions.js").ActionName} name */
+    const item = (name) => {
+        const key = firstKey(name, true);
+        return {action: name, title: titleCase(ACTIONS[name].title), ...(key ? {key: nativeKey(key)} : {})};
+    };
+    const bar = MENU_BAR.map(({title, groups}) => ({title, items: groups.flatMap((names, i) => [...(i ? [null] : []), ...names.map(item)])}));
+    return `${JSON.stringify(bar, null, 2)}\n`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(DOC, replaceTables(readFileSync(DOC, "utf8")));
+    writeFileSync(BAR, menuBar());
 }

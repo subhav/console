@@ -12,7 +12,7 @@ test("app mode", {skip}, async (t) => {
 
     await t.test("opens a Chromium browser in app mode", async () => {
         assert.equal(args.length, 1);
-        assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#token=\w+&app$/);
+        assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#(gtk=3&)?token=\w+&app$/);
     });
 
     await t.test("keeps its session through a reload and a lost connection, and exits once its window closes", async () => {
@@ -112,6 +112,6 @@ test("a new window starts a shell in the same folder", {skip}, async (t) => {
         const page = await opened;
         await page.waitForSelector(".current .cm-content");
         assert.match(await page.locator("rag-status").innerText(), /project\/sub/);
-        assert.equal(new URL(page.url()).hash, "", "the token left the address");
+        assert.equal(new URL(page.url()).hash, "#~/project/sub", "the folder, in place of the token");
     });
 });

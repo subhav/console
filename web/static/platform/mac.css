@@ -1,0 +1,62 @@
+/* A Mac's look: a window with its toolbar in its title bar, and tabs under
+   it, as Safari, Finder and Terminal have. The system draws the window's
+   buttons. Colors are those AppKit names, and the accent color is the
+   user's: WebKit has both in CSS. */
+.mac {
+  --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
+  --title-bar: var(--window-bg); --window-bg: #f6f6f6; --chrome: var(--window-bg);
+  --panel: #f0f0f0; --menu: #f3f3f3;
+  --text: rgb(0 0 0 / 85%); --text-2: rgb(0 0 0 / 50%); --text-off: rgb(0 0 0 / 25%); /* labelColor, secondary, tertiary */
+  --field: rgb(0 0 0 / 5%);
+  --hover-fill: rgb(0 0 0 / 5%); --press-fill: rgb(0 0 0 / 11%);
+  --line: rgb(0 0 0 / 10%); --stroke: rgb(0 0 0 / 12%); /* separatorColor */
+  --radius: 6px; --float-radius: 8px;
+  --float-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+  --bar-height: 52px; --bar-padding: 0 10px;
+  --tool-width: 32px; --tool-height: 28px;
+  --strip-height: 28px;
+  --item-padding: 3px 10px;
+  --vcs: #248a3d;                            /* systemGreen, for text */
+}
+@media (prefers-color-scheme: dark) {
+  .mac {
+    --window-bg: #323232; --panel: #2a2a2a; --menu: #303030;
+    --text: rgb(255 255 255 / 85%); --text-2: rgb(255 255 255 / 55%); --text-off: rgb(255 255 255 / 25%);
+    --field: rgb(255 255 255 / 8%); --hover-fill: rgb(255 255 255 / 7%); --press-fill: rgb(255 255 255 / 14%);
+    --line: rgb(255 255 255 / 10%); --stroke: rgb(255 255 255 / 14%); --float-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+    --vcs: #30d158;
+  }
+}
+/* The user's accent color, in a window of the app's own. */
+@supports (color: AccentColor) { .mac.own { --accent: oklch(from AccentColor min(l, 0.55) c h); } @media (prefers-color-scheme: dark) { .mac.own { --accent: oklch(from AccentColor max(l, 0.7) c h); } } }
+
+.mac {
+  & rag-nav {
+    /* The title bar: even its buttons move the window. */
+    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
+    order: -1; border-bottom: 1px solid var(--line);
+    & .address { max-width: 760px; margin: 0 auto; }
+    & :is(.new, .more) { order: 1; } /* what makes a new one is at the end */
+    & .states { font-size: 11px; }
+    & .host .symbol { width: 14px; height: 14px; }
+  }
+  /* After the window's own buttons, which full screen hides. */
+  &.own:not(.fullscreen) rag-nav { padding-left: 88px; }
+  & rag-tabs {
+    background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font-size: 11px;
+    & .strip { flex: 1; }
+    & :is(.rest, .new) { display: none; }
+    & .tab { flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2); &:hover:not(.front) { background: var(--hover-fill); } &.front { background: var(--window-bg); color: var(--text); } & + & { border-left: 1px solid var(--line); } }
+    /* An icon only to say something. */
+    & .state { margin-right: 5px; &:not(.busy, .asking, .done, .failed) { display: none; } & .symbol { width: 13px; height: 13px; } &.done { color: var(--accent); } &.failed { color: #ff3b30; } &.asking { color: #ff9500; } }
+    & .ring { width: 13px; height: 13px; stroke: currentColor; }
+    /* Closed from its left, once pointed at. */
+    & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .symbol { width: 9px; height: 9px; } }
+    & .tab:not(:hover) .close { visibility: hidden; }
+  }
+  &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }
+  /* The focus is a ring around it. */
+  & .address:focus-within, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
+  /* What's chosen in a menu is in the accent color. */
+  & rag-menu:popover-open { padding: 5px; & .item:focus { background: var(--accent); color: #fff; & .key { color: inherit; } } & .line { margin: 5px 10px; } }
+}

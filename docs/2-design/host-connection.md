@@ -1,0 +1,86 @@
+One connection to a host
+========================
+
+Status: in use for the app's sessions.
+
+All an app's sessions on a host, whichever tabs and windows they're in, are
+over one connection to it: one ssh login, or one `wsl.exe`, or one child here.
+So a new tab doesn't wait for a login, and a network that drops is found out,
+and got over, once.
+
+ssh can share a connection itself (`ControlMaster`), but Windows' can't.
+
+What it is
+----------
+
+The app runs `console server -mux` (`cmd/console/server/mux.go`) where the sessions
+are to run, the same way everywhere. That says `{"type":"ready","version":1}`
+on a line, past whatever the host's startup files say. From then on its stdin
+and stdout are a connection of [yamux](https://github.com/hashicorp/yamux)'s,
+which carries streams, each with its own flow control: one that isn't read
+holds up only itself. The version is of what's here, not of the session
+protocol, which is unchanged, and which the host relays without reading.
+
+Over ssh, what it runs is a line of sh that runs the copy of the console there,
+or if there's none, says so, with what the host is: `{"type":"absent",…}`
+(`runCopy`, `cmd/console/app/ssh.go`). Then the app sends one, compressed, down
+the same connection, which puts it in place and runs it. So a first connection
+is one login, always, which on a real host is most of the wait: 1.6 s of 1.9.
+
+The app opens a stream for each session. Its first line says which:
+
+| | |
+| --- | --- |
+| `{"type":"start","dir":…}` | a new one, in that folder, or else in its `-dir`; its shell is its `-shell` |
+| `{"type":"attach","session":…}` | one that's running |
+
+and the rest of the stream is as `console server`'s stdin and stdout are. That's
+still there, for a client with one session, as VS Code's.
+
+Or it's `{"type":"sessions"}`, answered with the sessions running there, each
+asked over its socket, as `console sessions` does. A window keeps one list of
+them, for all its tabs, and asks as it's opened; and for the number that are
+detached, which the host's button says, as a shell starts or is left, and as the
+window gets the focus. In between it may be out of date: for it not to be, each
+session would have to tell every app of its changes.
+
+How long it lasts
+-----------------
+
+Until a minute after its last session's tab goes, or the app does. Losing it is
+losing every client on it, with no goodbye, so sessions wait a day, as ever; the
+pages connect again by themselves, and the first to do so connects for all. Till
+its session answers, the host's button says so, with a ring in place of its icon,
+and why it can't.
+
+It's lost if ssh exits; or if it doesn't answer, which the app asks every 30
+seconds, and gives 30 more. That's long to wait for a tab, after a computer
+slept, so opening a session asks too, and gives it 10 seconds before
+connecting again.
+
+Measured
+--------
+
+Over ssh to the same machine: a first tab in 250 ms, from 430, or with a new
+build, 610, from 790; and a new tab in 40, from 250. With a flood
+(`seq 1 100000000`) in one tab, a key's echo in another took 3 to 4 ms, over a
+link held to 200 KB/s or 1 MB/s, and at worst 112 ms: a flood's session sends no
+more than what's to be shown, 85 KB/s.
+
+Next
+----
+
+- Who has a session: the app says what it's called as it attaches, for the list,
+  and for the client that it's taken from. Sharing one is for later, with
+  multiplayer.
+- `{"type":"kill","session":…}`.
+- What sessions have of a login's environment. They, and so their shells, have
+  that of the connection they started on. Most of it holds for good (`PATH`),
+  but some only as long as a connection does: `SSH_AUTH_SOCK`, with an agent
+  forwarded, `SSH_CONNECTION`, `DISPLAY`. A session that's attached to over
+  another connection has the old. tmux has the same trouble, and gives the new
+  to new shells only, as it can't reach into those running. We can: the host
+  could say the new ones as it attaches, for the shell to set before its next
+  command, unless the user has set them since. A program that's running still
+  has the old; for the agent, a path that stays the same, and links to the
+  latest, would do for that too.

@@ -345,7 +345,7 @@ export class Finder {
      * Custom Highlight API).
      */
     highlight() {
-        if (!("highlights" in CSS)) return;
+        if (!("highlights" in CSS) || this.host.behind) return; // the page has one set of them
         CSS.highlights.delete("find");
         CSS.highlights.delete("find-current");
         if (!this.open || !this.matches.length) return;

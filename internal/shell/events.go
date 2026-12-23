@@ -20,7 +20,7 @@ const (
 	// Closed: the shell exited. Code is set. No events follow.
 	Closed
 	// Screen: the program running as command ID switched to or from the
-	// alternate screen, as full-screen programs do. Alternate is set. It
+	// full screen: the alternate one, or as top does. Alternate is set. It
 	// follows the Output that includes the switch.
 	Screen
 	// Keys: the program running as command ID changed how it wants keys and
@@ -55,14 +55,17 @@ const (
 	// stderr. Ready may still follow.
 	Stuck
 	// Dir: the shell went back or forward through the directories it's been
-	// in, answering Move. Dir is set.
+	// in, or to another, answering Move or GoTo. Dir is set.
 	Dir
 	// Browse: a program asked to open a web page, through $BROWSER
 	// (Options.Browser), while command ID ran (0 if none). Data is its URL.
 	Browse
-	// Vars: the shell's values of Options.Vars changed (or it started).
-	// Vars has each, "" if unset.
+	// Vars: the shell's values of Options.Vars changed (or it started), or
+	// whether Move has directories to go to (Back, Forward). Vars has each,
+	// "" if unset.
 	Vars
+	// Variables: the shell's variables, by name, answering Variables().
+	Variables
 )
 
 // Completion is one candidate for the word being completed.
@@ -71,6 +74,13 @@ type Completion struct {
 	Insert  string `json:"insert"` // replaces Word, quoted as needed
 	NoSpace bool   `json:"nospace,omitempty"`
 	Detail  string `json:"detail,omitempty"` // what it is, if the shell says
+}
+
+// Variable is one of the shell's.
+type Variable struct {
+	Name     string `json:"name"`
+	Value    string `json:"value"` // an array's, as the shell would write it
+	Exported bool   `json:"exported,omitempty"`
 }
 
 // Event is something that happened in a session. Its Kind says which other
@@ -97,4 +107,7 @@ type Event struct {
 	State      string
 	Lines      int
 	Vars       map[string]string
+	Back       bool
+	Forward    bool
+	Variables  []Variable
 }

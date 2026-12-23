@@ -57,7 +57,7 @@ test("commands", {skip}, async (t) => {
         await c.run("seq 12000");
         await c.press("Control+k");
         await c.press("Control+Shift+C");
-        await c.page.waitForSelector("rag-status .notice");
+        await c.page.waitForSelector("rag-toast");
         assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${seq(12000)}\n`);
         await c.press("Escape");
         assert.deepEqual(c.errors, []);

@@ -5,8 +5,11 @@
  * nothing; this element draws its commands. What's only the view's is in
  * controllers: the Scroller (scroller.js), the Selection (selection.js)
  * and the find bar (find-bar.js). Feedback with nowhere else to show, like
- * "Copied", goes out as a "note" event, for the status bar; and what's its
- * window's to do, as "places", "newwindow" and "openfile" events (client.js, main.js).
+ * "Copied", goes out as a "note" event; and what's its window's to do, as
+ * "palette", "newwindow" and "openfile" events (client.js, page.js, tabs.js).
+ *
+ * A window may have several, of which one is in front: the others, in an
+ * element of the class "behind", leave the page's keys alone.
  */
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
@@ -62,6 +65,11 @@ function editingKey(e) {
     return /^(Arrow\w+|Home|End|Backspace|Delete|Insert)$/.test(e.key) || ["a", "x", "v", "z", "y"].includes(e.key.toLowerCase());
 }
 
+/** Whether the focus is where a console that starts shouldn't take it from: a palette, an address being typed. */
+function elsewhere() {
+    return document.activeElement !== document.body && !document.activeElement?.closest("rag-console");
+}
+
 /** @param {number} ms */
 function formatDuration(ms) {
     if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
@@ -91,6 +99,12 @@ export class ConsoleElement extends LitElement {
          * @type {(e: KeyboardEvent) => boolean}
          */
         this.leaves = () => false;
+        /**
+         * Goes back (or forward) a directory, from an empty line: by the
+         * shell, unless what the console is in has a history of its own.
+         * @type {(back: boolean) => void}
+         */
+        this.move = (back) => session.move(back);
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -105,7 +119,7 @@ export class ConsoleElement extends LitElement {
         this.screen = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
-        this.prompt = createPrompt({
+        const {view, dispose} = createPrompt({
             onSubmit: (text) => this.submit(text),
             // To the running command, or else ending the shell.
             onEOF: () => session.input("\x04") || session.end(),
@@ -117,8 +131,10 @@ export class ConsoleElement extends LitElement {
             history: () => (session.running ? session.running.history : session.history),
             complete: (before) => session.complete(before),
             suggest: (line) => session.suggest(line),
-            move: (back) => session.move(back),
+            move: (back) => this.move(back),
         });
+        this.prompt = view;
+        this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));
         session.on("clear", (command) => this.cleared(command));
@@ -145,6 +161,20 @@ export class ConsoleElement extends LitElement {
         window.removeEventListener("keydown", this.globalKey, true);
         window.removeEventListener("keydown", this.browserKey);
         window.removeEventListener("focus", this.pageFocused);
+    }
+
+    /** It's gone, for good. */
+    dispose() {
+        this.remove();
+        clearInterval(this.ticker);
+        this.scroller.dispose();
+        this.disposePrompt();
+        for (const c of this.session.commands) c.output.dispose();
+    }
+
+    /** Whether another console is in front of it. */
+    get behind() {
+        return this.closest(".behind") !== null;
     }
 
     /**
@@ -183,7 +213,7 @@ export class ConsoleElement extends LitElement {
 
     /** The page has the focus: it goes to where the user types, unless it was somewhere in it. */
     pageFocused = () => {
-        if (document.activeElement === document.body) this.focusInput();
+        if (!this.behind && document.activeElement === document.body) this.focusInput();
     };
 
     /**
@@ -212,12 +242,12 @@ export class ConsoleElement extends LitElement {
      * @param {KeyboardEvent} e
      */
     globalKey = (e) => {
-        if (e.isComposing) return;
+        if (e.isComposing || this.behind) return;
         if (isRawInput(e.target) && forProgram(e)) return; // see rawKey
         if (this.leaves(e)) return;
         dispatch(e, bindings("everywhere", {
             // One, however long it's held.
-            places: () => void this.dispatchEvent(new Event("places")),
+            palette: () => void this.dispatchEvent(new Event("palette")),
             newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),
             // As in fish, Ctrl-F at the end of the line accepts the suggestion.
             find: () => (this.prompt.hasFocus && promptAction(this.prompt, "acceptSuggestion")) || this.finder.show(),
@@ -240,7 +270,7 @@ export class ConsoleElement extends LitElement {
      * @param {KeyboardEvent} e
      */
     browserKey = (e) => {
-        if (e.defaultPrevented || e.isComposing || ["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key)) return;
+        if (this.behind || e.defaultPrevented || e.isComposing || ["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key)) return;
         // App shortcuts: Cmd on a Mac (where Ctrl and Option keys edit or
         // type), Ctrl or Alt elsewhere; and the function keys.
         const command = MAC ? e.metaKey : (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
@@ -315,7 +345,7 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Says something briefly, in the status bar: feedback for an action
+     * Says something briefly: feedback for an action
      * with nothing else to show for it.
      * @param {string} text
      */
@@ -471,7 +501,7 @@ export class ConsoleElement extends LitElement {
         // the page, if that's in something else, such as an editor.
         if (!this.drawn && !this.starting) {
             this.drawn = true;
-            if (document.hasFocus()) this.prompt.focus();
+            if (document.hasFocus() && !this.behind && !elsewhere()) this.prompt.focus();
         }
         // Tick the running command's duration.
         if (session.running && !this.ticker) {
@@ -524,10 +554,10 @@ export class ConsoleElement extends LitElement {
             }
         }
         if (session.raw) {
-            if (modeChanged && !this.selection.selected && !this.finder.open) this.focusInput();
+            if (modeChanged && !this.selection.selected && !this.finder.open && !elsewhere()) this.focusInput();
         } else if (session.secret) {
-            /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
-        } else if (lost || modeChanged && !this.prompt.hasFocus && !this.selection.selected && !this.finder.open) {
+            if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
+        } else if (lost || modeChanged && !this.prompt.hasFocus && !this.selection.selected && !this.finder.open && !elsewhere()) {
             this.prompt.focus();
         }
     }
@@ -649,7 +679,7 @@ export class ConsoleElement extends LitElement {
             return infoRow(why);
         }
         if (session.away) {
-            return infoRow("The connection was lost. Reconnecting…");
+            return infoRow(html`<span class="why">${session.connectingWhy}</span>`);
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;
@@ -705,7 +735,7 @@ function infoRow(content) {
  * Whether an event's target is the raw input.
  * @param {EventTarget | null} target
  */
-function isRawInput(target) {
+export function isRawInput(target) {
     return target instanceof HTMLElement && target.classList.contains("raw-input");
 }
 
@@ -718,7 +748,7 @@ function isRawInput(target) {
  * characters: Ctrl-\ is what's sure to end it.
  * @param {KeyboardEvent} e
  */
-function forProgram(e) {
+export function forProgram(e) {
     return !(e.metaKey || e.ctrlKey && (e.shiftKey || e.key === "\\") || WINDOW_KEYS.some((k) => matches(e, k)));
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -68,6 +69,11 @@ func runSession(id string, c Config) {
 // existing is dir, or if it's gone, as a new window's may be (the one it
 // came from was in it), the nearest folder above it that isn't.
 func existing(dir string) string {
+	if dir == "~" || strings.HasPrefix(dir, "~/") { // as typed
+		if home, err := os.UserHomeDir(); err == nil {
+			dir = filepath.Join(home, dir[1:])
+		}
+	}
 	for dir != "" {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			break
@@ -93,7 +99,8 @@ type sessionServer struct {
 
 	mu       sync.Mutex
 	attached *client // nil while none is
-	closing  bool    // the last said goodbye
+	closing  bool    // the last said goodbye, or there's been none
+	dropped  bool    // the last was lost
 	since    time.Time
 	timer    *time.Timer
 }
@@ -112,7 +119,7 @@ func (c *client) close() {
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, lost: lostWait, exit: func() { os.Exit(0) }, since: time.Now()}
+	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, lost: lostWait, exit: func() { os.Exit(0) }, closing: true, since: time.Now()}
 	d.wait(d.first)
 	return d
 }
@@ -148,7 +155,8 @@ type Info struct {
 	session.Info
 	PID      int   `json:"pid"`
 	Attached bool  `json:"attached"`
-	Closing  bool  `json:"closing,omitempty"` // its window closed, or is reloading: it ends soon, unless that comes back
+	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
+	Lost     bool  `json:"lost,omitempty"`    // its connection was, and may come back
 	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
 
@@ -166,7 +174,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(&client{conn: conn, l: l})
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.attached != nil, Closing: d.attached == nil && d.closing}
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.attached != nil, Closing: d.attached == nil && d.closing, Lost: d.attached == nil && d.dropped}
 		if d.attached == nil {
 			i.Since = d.since.UnixMilli()
 		}
@@ -176,8 +184,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		conn.Close()
 	case "kill":
 		log.Print("killed")
-		conn.Close()
-		d.s.Close()
+		d.s.Close() // and the process exits, which closes conn: it's gone
 	default:
 		conn.Close()
 	}
@@ -206,7 +213,6 @@ func (d *sessionServer) attach(c *client) {
 			continue
 		case "detach":
 			c.left = true
-			c.l.Write(session.Gone{Message: "Detached: the session is still running."})
 		}
 		if c.left {
 			break
@@ -227,7 +233,7 @@ func (d *sessionServer) attach(c *client) {
 		d.attached = nil
 		d.s.Detach()
 		d.since = time.Now()
-		d.closing = false
+		d.closing, d.dropped = false, false
 		switch {
 		case c.left:
 			// For as long as it takes.
@@ -236,10 +242,14 @@ func (d *sessionServer) attach(c *client) {
 			d.wait(d.bye)
 		default:
 			log.Print("the client was lost")
+			d.dropped = true
 			d.wait(d.lost)
 		}
 	}
 	d.mu.Unlock()
+	if c.left { // now that it's listed as detached
+		c.l.Write(session.Gone{Message: "Detached: the session is still running."})
+	}
 	c.close()
 }
 

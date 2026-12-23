@@ -2,10 +2,10 @@
 // and working directory, and opens the console in headless Chromium.
 // Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
 import {spawn, execFileSync} from "node:child_process";
-import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync} from "node:fs";
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 import {after} from "node:test";
 
 const root = new URL("../..", import.meta.url).pathname;
@@ -23,7 +23,8 @@ export const playwright = (() => {
 export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
 
 let built = "";
-function build() {
+after(() => built && rmSync(dirname(built), {recursive: true}));
+export function build() {
     if (!built) {
         built = join(mkdtempSync(join(tmpdir(), "console-e2e-")), "console");
         execFileSync("go", ["build", "-o", built, "./cmd/console"], {cwd: root, stdio: "inherit"});
@@ -80,6 +81,21 @@ export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:
 }
 
 /**
+ * An ssh, in bin, that runs the command here, in the home directory, as ssh
+ * would there; or fails, as a network does, while there's a file fail.
+ */
+export function fakeSSH() {
+    const bin = mkdtempSync(join(tmpdir(), "console-e2e-ssh-"));
+    const fail = join(bin, "fail");
+    writeFileSync(join(bin, "ssh"), `#!/bin/sh
+if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
+[ "$1" = -C ] && shift
+cd && eval "exec $2"
+`, {mode: 0o755});
+    return {bin, fail};
+}
+
+/**
  * Starts the console with a window (console), whose browser only says how
  * it was asked to open one; closed after the test file.
  */
@@ -104,12 +120,12 @@ after(() => browser?.close());
 /**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
- * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, started?: boolean}} [opts]
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, platform?: "windows" | "gnome" | "mac", started?: boolean}} [opts]
  *     origin: serve the client from there, as console.exe's window does
  *     (from http://wails.localhost), not from the server; started: wait
- *     for the shell to start, as it does unless false
+ *     for the shell to start, as it does unless false; platform: whose window it looks as (platform.js)
  */
-export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, started = true} = {}) {
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, platform, started = true} = {}) {
     if (!playwright) throw new Error(String(skip));
     if (!browser) {
         // As console.exe's window does, whose page, from its own origin,
@@ -118,13 +134,18 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
     }
     const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
     if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
+    if (platform) await context.addInitScript((name) => sessionStorage.setItem("platform", name), platform);
     if (origin) {
         await context.route(`${origin}/**`, (route) => {
             const path = new URL(route.request().url()).pathname;
             route.fulfill({path: join(root, "web", path === "/" ? "index.html" : path)});
         });
         const server = new URL(url);
-        url = `${origin}/#${new URLSearchParams({server: server.host, token: new URLSearchParams(server.hash.slice(1)).get("token") ?? ""})}`;
+        const launch = new URLSearchParams(server.hash.slice(1));
+        launch.set("server", server.host);
+        launch.delete("app"); // which is a browser's
+        launch.delete("gtk"); // which is as this computer's desktop is
+        url = `${origin}/#${launch}`;
     }
     const page = await context.newPage();
     /** @type {string[]} */

@@ -652,3 +652,14 @@ func TestFishSuspend(t *testing.T) {
 		t.Errorf("after: %q", h.out[3])
 	}
 }
+
+func TestFishGoTo(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	testGoTo(t, startFishIn(t, home), home)
+}
+
+func TestFishVariables(t *testing.T) {
+	home := t.TempDir()
+	testVariables(t, startFishIn(t, home), []string{"set x 'a b' c; set -x Y 2"},
+		map[string]string{"x": "a b c", "Y": "x 2", "HOME": "x " + home, "fish_greeting": ""})
+}

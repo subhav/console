@@ -1,0 +1,48 @@
+/**
+ * The platform the app's window looks and acts as one of. All of how it
+ * looks, and where things are, is its style sheet's (static/platform/),
+ * under a class of the page's root of its name. Here is what a style sheet
+ * can't do: words, which are also in tooltips, and in menus of the system's.
+ */
+import {MAC} from "./keys.js";
+
+/**
+ * The one the user is on: Linux's desktops, and any other, get GNOME's. To
+ * see another, add &platform=mac, say, to the page's address as it opens.
+ * @returns {"windows" | "gnome" | "mac"}
+ */
+function current() {
+    if (typeof location === "undefined") return "gnome"; // under test
+    const asked = new URLSearchParams(location.hash.slice(1)).get("platform");
+    if (asked) sessionStorage.setItem("platform", asked);
+    const name = sessionStorage.getItem("platform") ?? (MAC ? "mac" : /Win/.test(navigator.platform) ? "windows" : "gnome");
+    return name === "windows" || name === "mac" ? name : "gnome";
+}
+
+export const platform = current();
+
+/** Words that stay as they are in a title, unless first. */
+const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "this", "to", "with"]);
+
+/**
+ * What a menu's item says, as the platform's do: Windows' "New tab", and
+ * others' "New Tab".
+ * @param {string} text as Windows has it
+ */
+export function menuText(text) {
+    return platform === "windows" ? text : titleCase(text);
+}
+
+/** @param {string} text */
+export function titleCase(text) {
+    return text.replace(/\S+/g, (word, at) => at && SMALL.has(word) ? word : word[0].toUpperCase() + word.slice(1));
+}
+
+/**
+ * What a button's tooltip says: its name, and a key that does the same.
+ * @param {string} name
+ * @param {string} [key] from keyFor
+ */
+export function tip(name, key) {
+    return key ? `${menuText(name)} (${key})` : menuText(name);
+}

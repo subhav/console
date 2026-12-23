@@ -898,3 +898,94 @@ func testSuspend(t *testing.T, h *harness) {
 }
 
 func TestSuspend(t *testing.T) { testSuspend(t, start(t)) }
+
+// testGoTo goes to folders as no command, and back.
+func testGoTo(t *testing.T, h *harness, home string) {
+	t.Helper()
+	os.MkdirAll(home+"/a b/$c", 0o755)
+	back, forward := false, false
+	go_ := func(ask func() error, want string, wantBack, wantForward bool) {
+		t.Helper()
+		if err := ask(); err != nil {
+			t.Fatal(err)
+		}
+		if e := h.until(func(e Event) bool { return e.Kind == Dir }); e.Dir != want {
+			t.Errorf("in %q, want %q", e.Dir, want)
+		}
+		if back != wantBack || forward != wantForward {
+			e := h.until(func(e Event) bool { return e.Kind == Vars })
+			back, forward = e.Back, e.Forward
+		}
+		if back != wantBack || forward != wantForward {
+			t.Errorf("%s: back %v, forward %v", want, back, forward)
+		}
+	}
+	to := func(dir string) func() error { return func() error { return h.s.GoTo(dir) } }
+	move := func(back bool) func() error { return func() error { return h.s.Move(back) } }
+	go_(to(home+"/a b/$c"), home+"/a b/$c", true, false)
+	go_(to(home+"/none"), home+"/a b/$c", true, false)
+	go_(move(true), home, false, true)
+	go_(move(false), home+"/a b/$c", true, false)
+	if e := h.run(3, "pwd"); h.text(3) != home+"/a b/$c\r\n" || e.Code != 0 {
+		t.Errorf("ran in %q, %+v", h.text(3), e)
+	}
+	if err := h.s.GoTo("a"); err == nil {
+		t.Error("went to a relative path")
+	}
+}
+
+func TestGoTo(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	testGoTo(t, startIn(t, home), home)
+}
+
+// testVariables runs commands that set variables, and wants what they list
+// as: a value, with an x first if it's exported; "" if not listed.
+func testVariables(t *testing.T, h *harness, commands []string, want map[string]string) {
+	t.Helper()
+	for i, c := range commands {
+		h.run(i+1, c)
+	}
+	if err := h.s.Variables(); err != nil {
+		t.Fatal(err)
+	}
+	e := h.until(func(e Event) bool { return e.Kind == Variables })
+	got := map[string]string{}
+	for _, v := range e.Variables {
+		x := ""
+		if v.Exported {
+			x = "x "
+		}
+		if _, twice := got[v.Name]; twice {
+			t.Errorf("%s is listed twice", v.Name)
+		}
+		got[v.Name] = x + v.Value
+		if strings.HasPrefix(v.Name, "__rc") {
+			t.Errorf("lists the server's own: %s", v.Name)
+		}
+		if _, ok := want[v.Name]; !ok && !v.Exported {
+			t.Errorf("lists %s=%q", v.Name, v.Value)
+		}
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("%s: %q, want %q", name, got[name], value)
+		}
+	}
+	// It leaves $? alone.
+	h.run(90, "false")
+	h.s.Variables()
+	h.until(func(e Event) bool { return e.Kind == Variables })
+}
+
+func TestVariables(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(home+"/.profile", []byte("mine=1\n"), 0o644)
+	h := startIn(t, home)
+	testVariables(t, h, []string{"x='a\nb'; export Y=2; arr=(1 'two three'); declare unset_"},
+		map[string]string{"x": "a\nb", "Y": "x 2", "arr": `([0]="1" [1]="two three")`, "HOME": "x " + home, "mine": "", "IFS": "", "unset_": ""})
+	h.run(91, "echo $?")
+	if h.text(91) != "1\r\n" {
+		t.Errorf("$? is %q", h.text(91))
+	}
+}

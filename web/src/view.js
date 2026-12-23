@@ -1,12 +1,11 @@
 /**
- * A file a link in output names, shown in a window of its own where the
- * server can't open it on the user's desktop (see window.js): a
- * stopgap, until files show in the console's own panels.
+ * A file a link in output names, shown beside a browser's tab, in one of
+ * its own, where the server can't open it on the user's desktop (see
+ * opening.js). The app's window shows it in its side panel (file-panel.js).
  *
- * The console draws it into a blank window it opened, which loads nothing:
- * the app's own window (WebView2) serves pages only to itself, not to the
- * windows it opens.
+ * The console draws it into a blank page it opened, which loads nothing.
  */
+import {fileAt} from "./opening.js";
 
 /** @typedef {{text: string} | {error: string}} File the text, or why there's none */
 
@@ -33,7 +32,7 @@ main.message { padding: 12px; font-family: system-ui, sans-serif; }
 .line::before {
   counter-increment: line; content: counter(line);
   flex: none; width: 5ch; margin-right: 2ch; text-align: right;
-  color: var(--muted); user-select: none;
+  color: var(--muted); -webkit-user-select: none;
 }
 .line.at { background: var(--at); }
 .col { outline: 1px solid currentColor; }
@@ -48,9 +47,7 @@ main.message { padding: 12px; font-family: system-ui, sans-serif; }
  */
 export async function showFile(win, uri, file) {
     const doc = win.document;
-    const url = new URL(uri);
-    const path = decodeURIComponent(url.pathname);
-    const [line, col] = url.hash.slice(1).split(":").map(Number);
+    const {path, line, col} = fileAt(uri);
     doc.title = `${path.split("/").at(-1)}${line ? `:${line}` : ""}`;
     const style = doc.createElement("style");
     style.textContent = STYLE;
@@ -81,7 +78,7 @@ export async function showFile(win, uri, file) {
         return div;
     }));
     const at = line ? main.children[line - 1] : undefined;
-    if (!at) return;
+    if (!line || !at) return;
     at.classList.add("at");
     const text = lines[line - 1];
     if (col && col <= text.length) {

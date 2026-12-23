@@ -1,0 +1,269 @@
+The app's window
+================
+
+Status: new. The window of `console` and `console.exe`: tabs, a bar about the
+one in front, and a side panel. A browser's tab (`console web`) has less of
+the same: see [In a browser's tab](#in-a-browsers-tab).
+
+What's there
+------------
+
+- **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
+  its own, all on the window's host (see One host for a window). The label is the folder, and the shell, or what has run there for
+  a while; the icon says a command is running, wants an answer, or in a tab
+  behind, has ended or failed. They're dragged to reorder them, onto another
+  window's tabs, or out into a window of their own. One that's closed can be
+  reopened, shell and all, while its session waits (a minute).
+- **The bar** (`nav.js`): back, forward and home, and an address: the host,
+  the folder, and the shell's state worth showing (the branch): see The
+  address. Ctrl-Shift-P has the sessions and hosts too, after the window's
+  actions (see Actions). What was in the status bar is here, but for notes
+  ("Copied"), which show for a moment over the bottom of the window
+  (`toast.js`), and the shell's name, on the tab, pointed at.
+- **The panel** (`panel.js`), of a tab's own, for things to look at with its
+  console: files that links name, if the server can't open them on the user's
+  desktop (`file-panel.js`); and the shell's variables, those set since it
+  started and the environment, with what the last command changed marked
+  (`variables.js`). Each has a tab in it, once there are two. It docks right,
+  left or at the bottom, dragged there by its header or sent by its menu. Its
+  edge sizes it; pulled in past half its least size, it closes; double-clicked,
+  it's as it was. In a window with no room for both, it's over the console.
+  Where it is, and its size there, hold for the next.
+
+`app-window.js` joins them, on what it has in common with a browser's tab
+(`page.js`). A console itself knows nothing of tabs: those not
+in front are `inert`, and leave the page's keys alone
+(`ConsoleElement.behind`). They keep their size, so their programs go on
+drawing as they were.
+
+One host for a window
+---------------------
+
+A window's tabs are all on one host, so the window can say which, and a new
+tab needs no asking:
+
+- A new tab is on the same host, in the same folder.
+- A new window (Ctrl-N) is on this machine (on Windows, its WSL), in the same
+  folder if the window it's asked in is on it too.
+- Going to another host opens a window, always. A tab dropped on a window of
+  another host's opens one too.
+- Attaching to a session opens a tab, or goes to the one that has it. The tab
+  it's asked in stays as it is, used or not. The one time a tab is used again
+  is to go back to its own session: Reattach, in a browser's.
+
+A host is known by what the app calls it, `to` in a page's place
+(`sameHost`, in `app.js`): the name the user goes to it by. By two names, it's
+two hosts.
+
+The address
+-----------
+
+It's edited as one, `[user@]host:folder`, from either part:
+
+- From the folder (a click, Alt-D, the chevron), the folder is selected, to
+  type another. Its list has the folders the shell has been in.
+- From the host's button, all of it is, as another host has other folders. Its
+  list has the host's other sessions, each with its state (in this window, in
+  another, open elsewhere, or detached, or its connection lost, and since when), and what choosing it
+  does; and the other hosts.
+
+Once something's typed, the list is of what it may be: folders it may go on
+to, under "Go to folder", then hosts, under "Connect to". A folder that's there
+comes first; one that's only begun like it, next. After the host's own name
+(`devbox:stag`) it's a folder there, and so is what's typed from the folder, on
+a machine with no name. `staging:` can only be a host, and what has a slash, or
+starts with `~` or `.`, only a folder. The host's own name, by itself, opens
+another window there. The first row is
+selected, and is what Enter does, which waits for the shell to say what
+folders there are: how fast one types changes nothing. Until something's
+typed, no row is selected, and Enter goes nowhere. Sessions aren't found by
+typing: they have no address.
+
+Going to a folder, back and forward are requests to the shell between
+commands (`dir`, in the protocol), not commands: they aren't in its history.
+While a command runs, they wait for the user to ask again.
+
+In a browser's tab
+------------------
+
+One console, with a status bar under it (`browser-tab.js`, `status.js`): the
+host, the folder, the modes and the shell's state. The palette, notes and the
+panel, for the shell's variables, are the window's. The rest is the browser's:
+
+- Its tabs are the tabs. What would open a tab or a window opens one of
+  those, and so does a file that a link names.
+- Its address is the folder, after the `#`: `#~/src/console`. Each folder the
+  shell goes to is an entry in the browser's history, so back and forward go
+  through them, as does Alt-Left on an empty line, and one can be typed there. As
+  from the window's address, none of these are commands. If the shell can't go,
+  as a command is running, or there's no such folder, the browser is sent back
+  to where it was. The folder is all it says: which session it is, and the token,
+  are the tab's own (`sessionStorage`), so a bookmark opens nothing by itself.
+- It can't always close itself: a browser lets a page close its tab only if
+  nothing was in it before, not even another folder. So once its shell has
+  exited, or it's detached, it offers what may be next: to attach again,
+  another shell, or other sessions and hosts (`left.js`).
+
+`console web -app` shows the app's window in a browser's tab, to work on it;
+so does `&app=tab` at the end of the link `console web` prints. With
+`&platform=mac`, say, it looks as it does there.
+
+Looking native
+--------------
+
+Each platform has its own arrangement, not only its own colors:
+
+| | Windows 11 | GNOME | Mac |
+| --- | --- | --- | --- |
+| Title bar | the tabs | the bar | the bar |
+| Tabs | in the title bar | under the bar, once there are two | under the bar, once there are two |
+| Its buttons | the page's, as tall as the bar | the page's, those the user has, at the side they have them | the system's |
+| Behind it | Mica Alt | the window's color | the window's color |
+| Icons | Segoe Fluent Icons, Windows' own font | the user's icon theme's, or Adwaita's symbolic ones, in the page | drawn like SF Symbols, which can't be shipped |
+| Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
+| Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
+| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, and AppKit's named colors |
+
+It's in layers, so a platform can be changed without the others:
+
+- `static/window.css` lays the parts out, for any platform. How they look is
+  variables at its top, whose defaults are the console's own colors.
+- `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
+  have what only that one does, all under a class of the page's root. A value
+  has the name the platform has for it beside it, to look up when it changes.
+  That's also which bar is on top and has the window's buttons, where a
+  button's menu goes, and the icons: SVG files, used as masks so that they're in
+  the text's color, or Windows' font. The page has the same parts everywhere,
+  with some hidden.
+- `gtk3.css` is over `gnome.css`, for a Linux desktop whose apps look as they
+  did before libadwaita: outlined buttons, on a gradient. The app says which it
+  is (`gtk3` in `cmd/console/app/desktop_linux.go`): libadwaita's look is for
+  GNOME 43 and later, as its shell tells its version, and GTK 3's for any other
+  desktop. GTK's own menus and window follow, as libadwaita isn't started then.
+  Its colors are worked out from five of the theme's, as Adwaita's own are.
+  In a native window they're those of the user's theme, which GTK tells
+  (`platformFrame` in `native_linux.go`), so one with other colors looks
+  right, though its shapes are Adwaita's. A browser's window has Adwaita's.
+  To see it anywhere: `&platform=gnome&gtk=3`.
+- `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
+  or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
+  reach tooltips, or menus of the system's.
+
+What's the web view's, not the platform's, is in `src/window.js`: how the window
+is moved and sized, where its buttons are if the user has moved them, and
+whether the system's menus can be shown.
+
+The page picks by the system its browser is on; Linux's desktops all get
+GNOME's. `&platform=mac` (or `windows`, `gnome`) at the end of the link it's
+opened by shows another, to work on it.
+
+The windows
+-----------
+
+`native` (`cmd/console/app/native.go`) opens windows of the app's own
+through Wails, with a file for what differs: `native_windows.go`,
+`native_linux.go`, `native_darwin.go`. Windows builds have it. Linux and
+Mac ones do with `-tags purego`, which finds GTK and WebKit, or AppKit, as it
+runs, with no C compiler. The tag `nowails` leaves Wails out of any.
+Without Wails, or WebKitGTK 6.0 on Linux, the window is a browser's.
+
+The page draws the title bar in all three, and asks for the rest by message
+(`window.js`, `title-bar.js`). What moves the window is for the style sheets to
+say (`--grip: move`), and the page sees it dragged. That's what
+`app-region: drag` is for, but WebKit hasn't it; and with it, WebView2 (Edge 159)
+hung the window for up to 50 seconds at a time, as a command ran for minutes
+beside another tab: its code in our process called SetWindowPos without end,
+which slowed all of Windows. Our window's size wasn't changing, so it's thought to be
+for a window it has over those parts of the page. It isn't known what set it
+off: the parts didn't move.
+
+- Windows: a window with no frame, but its shadow and corners. It
+  has strips along its edges to size it.
+  The maximize button doesn't show the snap layouts: WebView2 has the mouse, so
+  Windows can't tell what's pointed at. That's for Wails to solve; it does with
+  `WebView2CompositionHosting`, which it calls experimental.
+  Behind the tabs the page is transparent, over Mica Alt, from Windows 11 22H2;
+  before, it's the color Windows falls back to.
+- Linux: as an AdwWindow, a window with a title bar GTK has but doesn't show,
+  so its shadow, corners and edges are GTK's. (Wails' frameless window is a bare
+  rectangle.)
+- Mac: the system's title bar, transparent, with the page under it. The menu
+  bar has what the window's menu does, and Edit, without which a Mac's app
+  can't copy or paste.
+
+A browser's app window has the browser's title bar, and the strip of tabs once
+there are two.
+
+What they don't have:
+
+- On Windows, the layouts offered when the maximize button is pointed at. That
+  takes WebView2's other way of hosting (`WebView2CompositionHosting`),
+  which Wails calls experimental. Win-Z shows them.
+- On Windows, zooming out past 100% by key: Wails doesn't, in a window with no
+  frame.
+- On Linux, the colors of a GTK theme. The font, the title bar's buttons, and
+  light or dark are the user's, and the menus, being GTK's, are all as the theme
+  has them. The bars are Adwaita's. That's as libadwaita's apps are for one
+  that's only chosen in the settings, which they ignore; but colors in
+  `~/.config/gtk-4.0/gtk.css`, or a theme forced with `GTK_THEME`, change the menus
+  and not the bars.
+- On Wayland, tabs dropped onto another window: a program can't know where its
+  windows are. They open a window of their own.
+- On Windows, menus that reach outside the window: they're the page's.
+
+How sure this is: GNOME's was compared with a libadwaita app side by side, and
+driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
+pictures in Microsoft's documentation that are at 100%. The Mac's has
+only been built, and looked at in Chromium.
+
+Why not a framework
+-------------------
+
+Lumino, Golden Layout and Dockview give docking: panels split and dragged
+anywhere. This has a strip of tabs and one panel, a few hundred lines, most of
+them about looking and acting as the platform's do, which would be ours to
+write over any of them. If consoles come to be split side by side, look
+again.
+
+Left out, for later
+-------------------
+
+- Consoles side by side, and a command's cell, or a program's full screen, in a
+  tab of its own.
+- A tree of files. The address offers folders as it's typed.
+- Jobs: the console doesn't handle them enough yet to list them.
+- Finding in a file shown in the panel.
+
+Actions
+-------
+
+What the UI can be told to do is an action (a command is a shell's), all of
+them in one table, `web/src/actions.js`: what each is called, and which
+menus have it. Its key is in `keymap.js`, by the same name. How it's done is
+the page's: `page.js` gives each that a browser's tab has too a function, and
+`app-window.js` the rest, and says if it can be done now. An action is done to a
+tab: the one in front, or the one whose menu it's chosen from.
+
+The window's menu, a tab's, and the command palette (Ctrl-Shift-P) are made
+of these, so an action has one name, one key and one test of whether it can
+be done, wherever it's found. A Mac's menu bar is there before any page, so
+it's from a file made of the table (`npm run keymap`). The VS Code
+extension's commands are apart: VS Code wants them in `package.json`, and
+most are its own.
+
+It's ours, not a library's, as it's small: there are no plugins to add to
+it, no arguments, and which key goes to what is the keymap's contexts to
+say. If one of those changes, look again.
+
+In the app's own windows on Linux and a Mac, menus are the system's: they're
+its look with nothing to copy, and can reach past the window's edge. The
+page sends the app the items and where (`menu:`), and is told which was
+chosen, and when it closes (`platformPopup`). On a Mac it's Wails' NSMenu;
+on Linux, GTK's own GtkPopoverMenu, as Wails' takes the keys it shows from
+the page, from then on, so Ctrl-W would no longer reach vim.
+
+Elsewhere the page draws them (`menu.js`), as the platform has them. A
+browser has none to offer. On Windows, Wails' are Win32's, not WinUI's,
+and look it, with a manifest or without.
+WebView2 has modern ones that an app can add to, but they open only for a
+right-click, not for a button, and Wails gives no way to them.

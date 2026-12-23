@@ -11,7 +11,7 @@ test("sessions and hosts", {skip}, async (t) => {
     writeFileSync(join(home, ".ssh", "config"), "Host devbox buildbox\nHost *.internal\n");
     const c = await open(url);
     const button = c.page.locator("rag-status button");
-    const rows = (page = c.page) => page.locator("rag-picker .choice").evaluateAll((els) => els.map((el) => [...el.children].map((s) => s.textContent).filter(Boolean).join(" | ")));
+    const rows = (page = c.page) => page.locator("rag-picker .choice").evaluateAll((els) => els.map((el) => [...el.children].filter((s) => s.className !== "action").map((s) => s.textContent).filter(Boolean).join(" | ")));
     const chosen = () => c.page.locator("rag-picker [aria-selected=true]").innerText();
     const isOpen = () => c.page.locator("rag-picker").evaluate((el) => el.open);
     const listed = (page, text) => page.locator("rag-picker .choice", {hasText: text}).waitFor({state: "attached"});
@@ -25,10 +25,9 @@ test("sessions and hosts", {skip}, async (t) => {
         await button.click();
         await listed(c.page, "sleep 100");
         await listed(c.page, "devbox");
-        assert.deepEqual(await rows(), ["New window | Ctrl-N", "Detach | Close the window, and leave its session running", "~/project/left | sleep 100 · open in another window", "devbox", "buildbox"]);
-        assert.match(await chosen(), /^New window/);
-        await c.press("ArrowDown");
-        await c.press("ArrowDown");
+        assert.deepEqual(await rows(), ["New Window | Ctrl+N", "Detach from Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "~/project/left | sleep 100 · open elsewhere", "devbox", "buildbox"]);
+        assert.match(await chosen(), /^New Window/);
+        for (let i = 0; i < 4; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.page.keyboard.type("dev");
         assert.deepEqual(await rows(), ["devbox", "dev"]);
@@ -40,46 +39,43 @@ test("sessions and hosts", {skip}, async (t) => {
         await c.press("Backspace");
     });
 
-    await t.test("opens a window on another host", async () => {
+    await t.test("opens a window on another host, from one that's been used", async () => {
+        await c.run("true");
         await button.click();
         await c.page.keyboard.type("me@elsewhere");
         const opened = c.page.context().waitForEvent("page");
         await c.press("Enter");
         const page = await opened;
-        await page.waitForFunction(() => sessionStorage.getItem("host") === "me@elsewhere" && sessionStorage.getItem("to") === "me@elsewhere");
+        await page.waitForFunction(() => {
+            const [place] = JSON.parse(sessionStorage.getItem("places") ?? "[{}]");
+            return place.host === "me@elsewhere" && place.to === "me@elsewhere";
+        });
         await page.close();
     });
 
-    await t.test("says how many have no window, and goes to one from a window not used", async () => {
+    await t.test("says how many have no window, and goes to one in another", async () => {
         await other.press("Control+Shift+P");
         await other.page.locator("rag-picker .choice", {hasText: "Detach"}).click();
         await other.page.getByText("Detached: the session is still running.").waitFor();
-        await other.page.close();
         // One whose window closed ends soon, so isn't listed.
         const closed = await open(url);
         await closed.run("mkdir closed && cd closed");
         await closed.page.close();
         const fresh = await open(url);
-        const left = await fresh.eval((el) => el.session.id);
         await fresh.page.waitForFunction(() => document.querySelector("rag-status button").innerText === "1 detached");
         await fresh.page.locator("rag-status button").click();
+        const opened = fresh.page.context().waitForEvent("page");
         await fresh.page.locator("rag-picker .choice", {hasText: "sleep 100"}).click();
-        await fresh.page.waitForFunction(() => document.querySelector("rag-console")?.session.running?.input === "sleep 100");
-        assert.equal(await fresh.page.locator("rag-status [role=status]").innerText(), "~/project/left");
-        assert.match(sessions(env).find((l) => l.startsWith(left)), /closing/, "the one it left");
-        assert.deepEqual(fresh.errors, []);
-    });
-
-    await t.test("in another window, from one that's been used", async () => {
-        await c.run("echo used");
-        await button.click();
-        await listed(c.page, "sleep 100");
-        const opened = c.page.context().waitForEvent("page");
-        await c.page.locator("rag-picker .choice", {hasText: "sleep 100"}).click();
         const page = await opened;
         await page.waitForFunction(() => document.querySelector("rag-console")?.session.running?.input === "sleep 100");
-        assert.equal(await c.lastOutput(), "used");
-        assert.deepEqual(c.errors, []);
+        assert.equal(await page.locator("rag-status [role=status]").innerText(), "~/project/left");
+        assert.ok(await fresh.eval((el) => el.session.connected), "the one it's asked in stays, though it's not been used");
+        assert.deepEqual(fresh.errors, []);
+        // Where it was left, a new shell is another tab's too.
+        const another = other.page.context().waitForEvent("page");
+        await other.page.getByRole("button", {name: "New shell"}).click();
+        await (await another).waitForSelector(".current .cm-content");
+        assert.equal(await other.page.getByRole("button", {name: "New shell"}).count(), 1);
     });
 
     await t.test("in the app's windows, the accent is the user's, as readable text", async () => {

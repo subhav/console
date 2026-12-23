@@ -15,6 +15,7 @@
     // "lit" resolves through node_modules on its own.
     "paths": {
       "@vendor/codemirror": ["./vendor-src/codemirror.js"],
+      "@vendor/modes": ["./vendor-src/modes.js"],
       "@vendor/xterm": ["./vendor-src/xterm.js"]
     }
   },

@@ -35,7 +35,7 @@ Rules
    clicking a command (which selects it) and then typing still types.
 5. **No key changes meaning with state the user can't see.** A key with
    nothing visible to show for it gets feedback: copying a command says
-   so in the status bar.
+   so, in a note over the window or in the status bar.
 6. **A key does what a visible control does.** No key for an action the
    UI doesn't show. (`q` to close a pager went: the pager is invisible
    here, and ending it is stopping the command, which Ctrl-C and the stop
@@ -48,7 +48,8 @@ Rules
    python's basic REPL: the server drives readline, so that gets lines
    from the prompt, with Tab completing through readline, as any program
    reading lines does.) The app keeps only what rule 3 gives it, Cmd on a
-   Mac and Ctrl-Shift, as terminal emulators do; and Ctrl-\, which stops
+   Mac and Ctrl-Shift, as terminal emulators do; Ctrl-Tab, which terminals
+   have no code for; and Ctrl-\, which stops
    the program even if it has the terminal's signals off, as programs
    reading keys often do. Every other Ctrl key is the program's, as a
    terminal sends it: Ctrl-C is ^C (which interrupts, as in a terminal),
@@ -69,8 +70,8 @@ Keys
 
 | Action | Windows, Linux | Mac |
 |---|---|---|
-| New window: a new shell on the same machine, in the same folder. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
-| Go to another session or host, or detach from this one | `Ctrl-Shift-P` | `Cmd-Shift-P` |
+| New window: a new shell on this machine, in the same folder if the window is on it too. (In a browser's tab, the browser keeps these) | `Ctrl-N`, `Ctrl-Shift-N` | `Cmd-N` |
+| Command palette: what the window can do, and the sessions and hosts to go to | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish) | `Ctrl-F`, `Ctrl-Shift-F` | `Cmd-F` |
 | Next match | `Ctrl-G`, `F3` | `Cmd-G`, `F3` |
 | Previous match | `Ctrl-Shift-G`, `Shift-F3` | `Cmd-Shift-G`, `Shift-F3` |
@@ -82,6 +83,18 @@ Keys
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
+### Everywhere in the app's window, which has tabs
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| New tab: a new shell on the same machine, in the same folder | `Ctrl-T`, `Ctrl-Shift-T` | `Cmd-T` |
+| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W` | `Cmd-W` |
+| Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
+| Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
+| The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
+| The last tab | `Ctrl-9` | `Cmd-9` |
+| Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
+
 ### At the prompt, and in a running command's input
 
 | Action | Windows, Linux | Mac |
@@ -92,7 +105,7 @@ Keys
 | Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |
-| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing the window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
+| On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
 | On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo | `Ctrl-Z` | same |
 | Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
@@ -110,7 +123,9 @@ Keys
 | Paste, as if typed | `Ctrl-Shift-V` | `Cmd-V` |
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
 | New window | `Ctrl-Shift-N` | `Cmd-N` |
-| Go to another session or host | `Ctrl-Shift-P` | `Cmd-Shift-P` |
+| New tab, or close the tab, in the app's window | `Ctrl-Shift-T`, `Ctrl-Shift-W` | `Cmd-T`, `Cmd-W` |
+| Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
+| Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |
@@ -162,7 +177,7 @@ Keys
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
-| Window and tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
+| In a browser's tab, the browser's own tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
 <!-- /keymap -->

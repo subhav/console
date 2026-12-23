@@ -10,8 +10,12 @@
 package app
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -20,7 +24,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 )
 
@@ -28,12 +34,19 @@ import (
 type Config struct {
 	// Serve is for no window (console web): serve the client until stopped, for a browser.
 	Serve bool
+	// AppWindow, with Serve, has the page in a browser's tab be as in a
+	// window of the app's, to work on that.
+	AppWindow bool
 	// Addr is where to listen, host:port.
 	Addr string
 	// Client is the web client's files.
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
+	// Alone is for an app of its own, though one is running: what else it's
+	// told holds for every window it opens. Otherwise that one opens this
+	// one's window (see native.go).
+	Alone bool
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
@@ -57,6 +70,11 @@ func Run(c Config) int {
 	if c.WindowFile == "" {
 		c.WindowFile = defaultWindowFile()
 	}
+	var native *native
+	if !c.Serve && hasDisplay() {
+		c.Client = desktopIcons(c.Client)
+		native = newNative(c) // or the app running opens the window, and this one exits
+	}
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
@@ -75,10 +93,16 @@ func Run(c Config) int {
 	if to := target(c); to != "" {
 		launch.Set("to", to)
 	}
+	if local := localName(c); local != "" {
+		launch.Set("local", local)
+	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
 	if c.Serve || !hasDisplay() {
+		if c.AppWindow {
+			launch.Set("app", "tab") // see launch in web/src/app.js
+		}
 		log.Printf("Open %s", link(launch))
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
@@ -89,8 +113,12 @@ func Run(c Config) int {
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
+	if gtk3() {
+		launch.Set("gtk", "3")
+	}
 	go http.Serve(ln, srv.handler())
-	if nativeWindow(c.Client, ln.Addr().String(), launch, c.WindowFile, &srv.shown) {
+	if native != nil {
+		native.run(ln.Addr().String(), launch, &srv.shown)
 		log.Print("the window has closed")
 		sessions.close()
 		return 0
@@ -136,6 +164,24 @@ func pageFor(launch url.Values, asked string) url.Values {
 	return page
 }
 
+// place is where c's first shell starts, for the app running to open a window
+// there: as pageFor has it.
+func (c Config) place() url.Values {
+	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
+	if c.SSH != "" {
+		place.Set("host", c.SSH)
+	}
+	for _, arg := range c.Args {
+		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
+			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
+				dir, _ = filepath.Abs(dir) // from here, not from where the other was launched
+			}
+			place.Set("dir", dir)
+		}
+	}
+	return place
+}
+
 // target is where sessions run, as the page names it: a host, WSL, or ""
 // for here.
 func target(c Config) string {
@@ -148,6 +194,12 @@ func target(c Config) string {
 		return "WSL"
 	}
 	return ""
+}
+
+// localName is target for this machine, wherever sessions run.
+func localName(c Config) string {
+	c.SSH = ""
+	return target(c)
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on
@@ -163,46 +215,91 @@ func hasDisplay() bool {
 	return false
 }
 
-// sessionCommand is the command that runs the console where sessions run,
-// and what to do if it turns out to be too old.
-func sessionCommand(c Config) (command Command, advice string, err error) {
+// A remote is the console where sessions run.
+type remote struct {
+	run    Command
+	advice string // what to do if it's too old
+	// send, if it's set, sends the console to one that says, when run, that
+	// it's absent; or has it run another, and returns the advice for that.
+	send func(a absent, to io.Writer) (advice string, err error)
+}
+
+// supply answers one that said it's absent.
+func (r *remote) supply(said []byte, to io.Writer) error {
+	var a absent
+	json.Unmarshal(said, &a)
+	if r.send == nil {
+		return fmt.Errorf("the console didn't start: it said %s", said)
+	}
+	advice, err := r.send(a, to)
+	r.advice = advice
+	return err
+}
+
+// output runs the console with args, and gives each line it writes to line.
+func (r *remote) output(args []string, stderr io.Writer, line func([]byte)) error {
+	cmd := r.run(args...)
+	quiet(cmd)
+	cmd.Stderr = stderr
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	for from := bufio.NewReader(out); ; {
+		l, err := from.ReadBytes('\n')
+		if isAbsent(l) {
+			if err := r.supply(l, in); err != nil {
+				log.Print(err)
+				in.Close()
+			}
+		} else if len(l) > 0 {
+			line(l)
+		}
+		if err != nil {
+			break
+		}
+	}
+	in.Close()
+	return cmd.Wait()
+}
+
+// isAbsent reports whether a line is an absent.
+func isAbsent(line []byte) bool { return bytes.HasPrefix(line, []byte(`{"type":"absent"`)) }
+
+// remoteConsole is the console where sessions run.
+func remoteConsole(c Config) (*remote, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
+	var r *remote
 	switch {
 	case c.SSH != "":
-		command, advice, err = sshCommand(c)
+		r = sshCommand(c)
 	case c.WSL || runtime.GOOS == "windows":
-		command, advice = wslCommand(c.Distro, exe)
+		command, advice := wslCommand(c.Distro, exe)
+		r = &remote{run: command, advice: advice}
 	default:
-		command = func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }
+		r = &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}
 	}
-	if err != nil {
-		return nil, "", err
-	}
-	run := command
-	return func(args ...string) *exec.Cmd {
-		cmd := run(args...)
-		quiet(cmd)
-		return cmd
-	}, advice, nil
+	return r, nil
 }
 
 // Sessions runs console sessions with args where sessions run, over ssh
-// or in WSL, with this process's stdio. It returns the exit status.
+// or in WSL, and writes what it does. It returns the exit status.
 func Sessions(c Config, args []string) int {
-	command, _, err := sessionCommand(c)
+	r, err := remoteConsole(c)
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
-	cmd := command(append([]string{"sessions"}, args...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
-			return exit.ExitCode()
-		}
+	cmd := append([]string{"sessions"}, args...)
+	err = r.output(cmd, os.Stderr, func(line []byte) { os.Stdout.Write(line) })
+	if exit, ok := err.(*exec.ExitError); ok {
+		return exit.ExitCode()
+	}
+	if err != nil {
 		log.Print(err)
 		return 1
 	}

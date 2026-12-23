@@ -101,6 +101,8 @@ html, body { overscroll-behavior: none; }
 body { display: flex; flex-direction: column; }
 /* Keep the hidden attribute working on elements that set display. */
 [hidden] { display: none !important; }
+/* What isn't to be selected, below, is by -webkit-user-select: WebKit knows it by
+   no other name, and other browsers by that one too. */
 body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 
 rag-console {
@@ -117,19 +119,26 @@ rag-status {
   display: flex; gap: 6px;
   padding: 2px 10px 2px 4px; border-top: 1px solid var(--border);
   background: var(--bar); font-size: 12px;
-  user-select: none; /* chrome, like the chips and the find bar */
-  & .notice { font-weight: 600; }
+  -webkit-user-select: none; /* chrome, like the chips and the find bar */
   & .shell { color: var(--muted); }
-  & .icon { vertical-align: -2px; margin-right: 3px; }
+  & svg { vertical-align: -2px; margin-right: 3px; }
+  & .ring { width: 13px; height: 13px; }
   /* A segment that's a button looks like the others, until pointed at. */
   & button {
     display: flex; align-items: center; gap: 4px;
     border: 0; padding: 0 6px; background: none; color: inherit; font: inherit; white-space: nowrap;
-    & .icon { margin: 0; }
+    & svg { margin: 0; }
     &:hover { background: var(--button-hover); }
   }
   & [role=status] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .problem { color: var(--err-fg); }
+}
+
+/* What to do next in a browser's tab that's done (left.js). */
+.tab-page:has(rag-left) { flex-direction: column; }
+rag-left {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 8px 22px; border-top: 1px solid var(--border); background: var(--bar);
+  & button { font: inherit; }
 }
 
 /* The user's own accent color (main.js), as dark, or in the dark as light,
@@ -141,6 +150,9 @@ rag-status {
 
 /* A palette, as the platform's apps draw them: one surface, floating at the
    top, so the box stays put as the list under it changes. */
+/* What a row does, said of the one selected, or pointed at. */
+.choice:not([aria-selected=true], :hover) > .action { visibility: hidden; }
+
 rag-picker:popover-open {
   position: fixed; inset: 8px auto auto 50%; translate: -50%;
   box-sizing: border-box; width: min(560px, 100vw - 16px); max-height: min(420px, 100vh - 48px);
@@ -149,7 +161,7 @@ rag-picker:popover-open {
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--fg);
   box-shadow: 0 8px 24px var(--popup-shadow), 0 2px 6px var(--popup-shadow);
-  user-select: none;
+  -webkit-user-select: none;
 
   & input {
     flex: none; padding: 10px 14px;
@@ -158,13 +170,14 @@ rag-picker:popover-open {
     &::placeholder { color: var(--muted); }
   }
   & [role=listbox] { overflow-y: auto; padding: 4px; }
+  & .action { font-size: 12px; }
   & .group { padding: 8px 10px 2px; color: var(--muted); font-size: 12px; }
   & .choice {
     display: flex; justify-content: space-between; gap: 16px;
     padding: 5px 10px; border-radius: 4px; line-height: 20px; white-space: nowrap;
     & span { overflow: hidden; text-overflow: ellipsis; }
     & .text { flex: none; max-width: 65%; }
-    & .detail { color: var(--muted); font-size: 12px; }
+    & .detail { flex: 1 1 0; text-align: right; color: var(--muted); font-size: 12px; }
     &:hover { background: color-mix(in srgb, var(--fg) 4%, var(--surface)); }
     &[aria-selected=true] { background: var(--selected); }
     &[aria-disabled=true] { background: none; color: var(--muted); }
@@ -178,7 +191,7 @@ rag-picker:popover-open {
   font: var(--mono-size)/1.45 var(--mono);
 
   & > .gutter {
-    color: var(--muted); text-align: center; user-select: none;
+    color: var(--muted); text-align: center; -webkit-user-select: none;
     /* Level with small letters, from the text's baseline, whatever its font. */
     & svg { vertical-align: -1px; }
   }
@@ -188,7 +201,7 @@ rag-picker:popover-open {
   /* Red text marks the stream, with no background: plenty of stderr isn't an
      error (progress, warnings, logs), and the exit status says if it failed. */
   &.stderr { color: var(--stderr-fg); }
-  &.info { color: var(--muted); font-style: italic; }
+  &.info { color: var(--muted); font-style: italic; & .why { white-space: pre-wrap; } }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
   &.current > .gutter { color: var(--accent); }
@@ -241,7 +254,7 @@ rag-picker:popover-open {
 }
 /* A small button in the output. */
 .chip {
-  user-select: none;
+  -webkit-user-select: none;
   padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
   background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
   &:hover { background: var(--chip-hover); }
@@ -330,7 +343,7 @@ rag-picker:popover-open {
   visibility: hidden;
 }
 .command:hover .markers, .command.running .markers, .command.selected .markers,
-.markers:focus-within { visibility: visible; }
+.markers:focus-within { visibility: inherit; }
 .markers .exit.ok { color: var(--ok); }
 .markers .exit.failed { color: var(--err-fg); font-weight: 600; }
 .markers .duration { font-variant-numeric: tabular-nums; }
@@ -365,7 +378,7 @@ rag-console .cells { position: relative; }
   display: flex; align-items: baseline; gap: 4px; padding: 4px 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
   box-shadow: 0 2px 8px var(--popup-shadow); font: 12px var(--ui);
-  user-select: none; /* but for its input, which is its own */
+  -webkit-user-select: none; /* but for its input, which is its own */
   & input {
     width: 200px; padding: 2px 6px; font: inherit;
     border: 1px solid var(--border); border-radius: 3px; outline: none;

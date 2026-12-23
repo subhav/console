@@ -36,9 +36,14 @@ type splitter struct {
 	start  func(id int) // optional
 	done   func(id int)
 	// screen is called when the running program switches to or from the
-	// alternate screen, after the output up to and including the switch.
+	// full screen, after the output up to and including the switch.
 	// Optional.
-	screen func(id int, alternate bool)
+	//
+	// Nearly all such programs use the alternate screen. top doesn't: it
+	// takes the main one, erasing it with the cursor hidden and the arrow
+	// keys set for itself, till it sets them back. Prompts, which erase it at
+	// Ctrl-L, show the cursor; and clear sets nothing.
+	screen func(id int, on bool)
 	// page is called when paged output starts or ends, with the pid the
 	// marker gave (0 if none). Optional.
 	page func(id, pid int, end bool)
@@ -47,10 +52,12 @@ type splitter struct {
 	open    func(id int, url string)
 	openKey []byte
 	// query is called with each other sequence, which may be a query to
-	// answer, except while the program uses the alternate screen, whose
+	// answer, except while the program uses the full screen, whose
 	// terminal answers (the client's). Optional.
-	query func(id int, seq *vt.Sequence)
-	alt   bool
+	query  func(id int, seq *vt.Sequence)
+	full   bool // on the full screen
+	main   bool // which is the main one, taken
+	hidden bool // the cursor
 	// keys is called when the running program changes how it wants keys
 	// sent, after the output up to and including the change. Each command
 	// starts with the zero KeyModes. Optional.
@@ -85,6 +92,15 @@ func (s *splitter) setKeys(seq *vt.Sequence) bool {
 	return true
 }
 
+// setScreen has the program on the full screen, or off it, from the end of seq.
+func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
+	s.full = on
+	if s.screen != nil {
+		s.emitTo(seq.End)
+		s.screen(s.cur, on)
+	}
+}
+
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
 	return &splitter{nonce: []byte(nonce), output: output, done: done}
 }
@@ -109,26 +125,37 @@ func (s *splitter) Write(p []byte) {
 			switch kind {
 			case "start":
 				s.cur = id
-				s.keyMode = KeyModes{}
+				s.keyMode, s.hidden = KeyModes{}, false
 				if s.start != nil {
 					s.start(id)
 				}
 			case "done":
 				s.cur = 0
-				s.alt = false // a program that ends on it leaves it
-				s.keyMode = KeyModes{}
+				s.full, s.main = false, false // a program that ends on it leaves it
+				s.keyMode, s.hidden = KeyModes{}, false
 				s.done(id)
 			case "page", "page-end":
 				s.page(s.cur, id, kind == "page-end")
 			}
 		} else if on, ok := seq.AltScreen(); ok {
-			s.alt = on
-			if s.screen != nil {
-				s.emitTo(seq.End)
-				s.screen(s.cur, on)
+			s.main = false
+			s.setScreen(seq, on)
+		} else {
+			if on, ok := seq.SetsMode("25"); ok {
+				s.hidden = !on
 			}
-		} else if !s.setKeys(seq) && s.query != nil && !s.alt {
-			s.query(s.cur, seq)
+			keys := s.setKeys(seq)
+			switch {
+			case !s.full && s.cur != 0 && s.hidden && s.keyMode.AppCursor && seq.ErasesScreen():
+				s.main = true
+				s.setScreen(seq, true)
+				s.output(s.cur, []byte("\x1b[?25l")) // it's a new terminal's
+			case s.main && !s.keyMode.AppCursor:
+				s.main = false
+				s.setScreen(seq, false)
+			case !keys && s.query != nil && !s.full:
+				s.query(s.cur, seq)
+			}
 		}
 	}
 

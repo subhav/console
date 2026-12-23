@@ -135,6 +135,7 @@ export function paging(c) {
  *     reading them
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
+ * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
  * @property {undefined} exited the shell exited (see closed)
  */
 
@@ -157,8 +158,8 @@ export class Session extends EventTarget {
         /** Set once the user ended the shell (Ctrl-D), to close the window as it exits. */
         this.ending = false;
         this.dir = "";
-        /** Whether it's been asked to go on without this window. */
-        this.detaching = false;
+        /** The session, if it's been asked to go on without this window; else "". */
+        this.detaching = "";
         /** The shell's name, once it says hello. */
         this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
@@ -178,6 +179,9 @@ export class Session extends EventTarget {
         this.status = [];
         /** The top folder of the repo the shell's in, or "". */
         this.root = "";
+        /** Whether move has a folder to go to. */
+        this.back = false;
+        this.forward = false;
         /** Why the shell hasn't started, if the server says, until it has. */
         this.problem = "";
         /**
@@ -318,6 +322,19 @@ export class Session extends EventTarget {
     /** @param {number} id */
     find(id) {
         return this.commands.find((c) => c.id === id);
+    }
+
+    /**
+     * Whether there's no shell yet, or not again, but may be: not till it
+     * says hello, as the app may have yet to reach its host.
+     */
+    get connecting() {
+        return !this.ended && (this.away || !this.shellName);
+    }
+
+    /** What's to be said of that. */
+    get connectingWhy() {
+        return [this.away ? "The connection was lost. Reconnecting…" : "Connecting…", this.problem].filter(Boolean).join("\n");
     }
 
     /**
@@ -472,7 +489,7 @@ export class Session extends EventTarget {
      */
     detach() {
         if (!this.connected || this.closed !== null) return;
-        this.detaching = true;
+        this.detaching = this.id;
         this.send({type: "detach"});
     }
 
@@ -596,6 +613,29 @@ export class Session extends EventTarget {
     }
 
     /**
+     * To a folder, as cd goes, between commands: a path from the shell's, or
+     * from home (~).
+     * @param {string} dir
+     */
+    goTo(dir) {
+        if (this.connected && !this.running) this.send({type: "dir", action: "to", dir});
+    }
+
+    /**
+     * The folders a path being typed may go on to.
+     * @param {string} path
+     * @returns {Promise<string[]>}
+     */
+    folders(path) {
+        return this.ask({type: "folders", req: this.nextRequest++, path}, []);
+    }
+
+    /** Asks for the shell's variables, between commands: a "variables" event. */
+    askVariables() {
+        if (this.connected && !this.running && !this.ended) this.send({type: "variables"});
+    }
+
+    /**
      * Reads more of a command's paged output.
      * @param {Command<O>} c
      * @param {number} lines
@@ -652,6 +692,12 @@ export class Session extends EventTarget {
             case "file":
                 this.answer(u.req, u.message ? {error: u.message} : {text: u.data ?? ""});
                 return;
+            case "folders":
+                this.answer(u.req, u.folders ?? []);
+                return;
+            case "variables":
+                this.emit("variables", u.variables ?? []);
+                return;
             case "range":
                 this.answer(u.req, u.message ?? u.content ?? []);
                 return;
@@ -707,6 +753,8 @@ export class Session extends EventTarget {
             case "status":
                 this.status = u.status ?? [];
                 this.root = u.root ?? "";
+                this.back = Boolean(u.back);
+                this.forward = Boolean(u.forward);
                 break;
             case "browse": {
                 const c = u.id ? this.find(u.id) ?? null : null;
@@ -760,8 +808,8 @@ export class Session extends EventTarget {
                 if (u.id !== undefined) {
                     this.find(u.id)?.output.note(`console: ${u.message}`);
                     this.finish(u.id, -1);
-                } else if (!this.shellName) {
-                    // Before hello, it's why there's no shell yet.
+                } else if (this.connecting) {
+                    // It's why there's no shell yet, or not again.
                     this.problem = u.message;
                     this.emit("change");
                 } else {

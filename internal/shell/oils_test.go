@@ -209,3 +209,19 @@ func TestOilsComplete(t *testing.T) {
 		}
 	})
 }
+
+func TestOilsGoTo(t *testing.T) {
+	eachOils(t, func(t *testing.T, kind string) {
+		home, _ := filepath.EvalSymlinks(t.TempDir())
+		testGoTo(t, startOils(t, kind, home, ""), home)
+	})
+}
+
+func TestOilsVariables(t *testing.T) {
+	eachOils(t, func(t *testing.T, kind string) {
+		home := t.TempDir()
+		set := map[string]string{"osh": "export Y=2", "ysh": "setglobal ENV.Y = '2'"}[kind]
+		testVariables(t, startOils(t, kind, home, ""), []string{set},
+			map[string]string{"Y": "x 2", "HOME": "x " + home})
+	})
+}

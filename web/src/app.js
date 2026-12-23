@@ -4,14 +4,16 @@
  * in something else, such as an editor, has its own in place of this,
  * connection.js, window.js and main.js; the rest knows nothing of the app.
  *
- * @typedef {object} Place where a window's shell is, or starts
- * @property {string} [host] as the app names it (see hosts.go)
- * @property {string} [to] what to call it: "" for the app's own machine
+ * @typedef {object} Place where a console's shell is, or starts
+ * @property {string} [host] as the app names it (see hosts.go): "" for where
+ *     it runs sessions itself
+ * @property {string} [to] what to call it, if it has a name: the same always,
+ *     for one host (see sameHost)
  * @property {string} [dir] the directory to start in
  * @property {string} [session] the session to attach to, instead
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}} Listed
- *     a session, as console sessions -json lists it
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, lost?: boolean, since?: number}} Listed
+ *     a session, as console sessions -json lists it; since is when its last client went
  */
 
 /**
@@ -20,45 +22,60 @@
  * the token out of the address bar into sessionStorage so it isn't left in
  * history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
- * And #to= names where the app runs sessions, if not on its own machine: a
- * host, or WSL. A window opened from another is also told its place: #host=,
- * and #dir= or #session=. #accent= is the user's accent color, in the app's
- * windows.
- * @returns {{token: string, server: URL, to: string, host: string, dir: string, accent: string}}
+ * #local= is what the app calls its own machine, if it has a name for it ("WSL").
+ * #host=, #to=, #dir= and #session= are the first console's Place. #accent= is
+ * the user's accent color, in the app's windows, and #material= what the
+ * system draws behind the page where it's transparent ("mica"). #gtk=3 is for
+ * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #app is for
+ * the app's window, in one of a browser's that the app opened ("window"); or
+ * to work on it, in a browser's tab (#app=tab, by console web -app).
+ * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
-        sessionStorage.setItem("token", token);
-        for (const name of ["server", "to", "host", "dir", "accent"]) {
+        for (const name of ["token", "server", "local", "accent", "material", "gtk"]) sessionStorage.setItem(name, params.get(name) ?? "");
+        sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
+        /** @type {Place} */
+        const place = {};
+        for (const name of /** @type {const} */ (["host", "to", "dir", "session"])) {
             const value = params.get(name);
-            if (value) sessionStorage.setItem(name, value);
-            else sessionStorage.removeItem(name);
+            if (value) place[name] = value;
         }
-        const session = params.get("session");
-        if (session) sessionStorage.setItem("session", session);
+        savePlaces([place], 0);
         history.replaceState(null, "", location.pathname + location.search);
     }
     const server = sessionStorage.getItem("server");
     return {
         token: sessionStorage.getItem("token") ?? "",
         server: new URL(server ? `http://${server}/` : location.href),
-        to: sessionStorage.getItem("to") ?? "",
-        host: sessionStorage.getItem("host") ?? "",
-        dir: sessionStorage.getItem("dir") ?? "",
+        local: sessionStorage.getItem("local") ?? "",
         accent: sessionStorage.getItem("accent") ?? "",
+        material: sessionStorage.getItem("material") ?? "",
+        gtk: sessionStorage.getItem("gtk") ?? "",
+        app: sessionStorage.getItem("app") ?? "",
     };
-}
-
-/** Where the app runs sessions, if not on its own machine: a host, or WSL. */
-export function sessionsAt() {
-    return launch().to;
 }
 
 /** The user's accent color, if the app says it: "" for the console's own. */
 export function accentColor() {
     return launch().accent;
+}
+
+/** What's behind the page, if the system draws anything there. */
+export function material() {
+    return launch().material;
+}
+
+/** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
+export function gtk3() {
+    return launch().gtk === "3";
+}
+
+/** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
+export function inApp() {
+    return launch().app;
 }
 
 /**
@@ -70,27 +87,63 @@ export function keepAccent(color) {
 }
 
 /**
- * The session the window shows, or "" for a new one: kept for the window,
- * so that a reload attaches to it again.
+ * The consoles the window shows, in order, and which is in front: kept for
+ * the window, so that a reload attaches to their sessions again.
+ * @returns {{places: Place[], front: number}}
  */
-export function savedSession() {
-    return sessionStorage.getItem("session") ?? "";
-}
-
-/** @param {string} id */
-export function saveSession(id) {
-    if (id) sessionStorage.setItem("session", id);
-    else sessionStorage.removeItem("session");
+export function savedPlaces() {
+    launch();
+    const places = JSON.parse(sessionStorage.getItem("places") ?? "[]");
+    return {places: places.length ? places : [{}], front: Number(sessionStorage.getItem("front"))};
 }
 
 /**
- * A place, for the app to open a window there: on this window's host,
- * unless it names another.
+ * @param {Place[]} places
+ * @param {number} front
+ */
+export function savePlaces(places, front) {
+    sessionStorage.setItem("places", JSON.stringify(places));
+    sessionStorage.setItem("front", String(front));
+}
+
+/**
+ * Another place on the same host as one.
+ * @param {Place} place
+ * @param {{dir?: string, session?: string}} at
+ * @returns {Place}
+ */
+export function beside({host, to}, at) {
+    return {host, to, ...at};
+}
+
+/** @param {Place} a @param {Place} b */
+export function sameHost(a, b) {
+    return (a.to ?? "") === (b.to ?? "");
+}
+
+/**
+ * The app's own machine; on Windows, its WSL.
+ * @returns {Place}
+ */
+export function localPlace() {
+    return {host: ".", to: launch().local};
+}
+
+/**
+ * A place, for the app to open a window there.
  * @param {Place} place
  */
-export function placeQuery(place) {
-    const {host, to} = launch();
-    return String(new URLSearchParams({host, to, ...place}));
+export function placeQuery({host = "", to = "", dir, session}) {
+    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(session ? {session} : {})}));
+}
+
+/**
+ * The place placeQuery made this of.
+ * @param {string} query
+ * @returns {Place}
+ */
+export function placeOf(query) {
+    return Object.fromEntries(new URLSearchParams(query));
 }
 
 /**
@@ -98,56 +151,68 @@ export function placeQuery(place) {
  * @param {Place} place
  */
 export function pageURL(place) {
-    const {token, server} = launch();
+    const {token, server, local, app} = launch();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token, server: server.host})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token, server: server.host, local, ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 
 /**
- * The app's URL for path, with the token, and the host sessions run on.
+ * The app's URL for path, with the token, and a host it's about.
  * @param {string} path
+ * @param {string} [host]
  */
-export function appURL(path) {
-    const {token, server, host} = launch();
+export function appURL(path, host) {
+    const {token, server} = launch();
     const url = new URL(path, server); // with any query of its own
     if (host) url.searchParams.set("host", host);
     url.searchParams.set("token", token);
     return url;
 }
 
-/** The WebSocket for the window's session, or a new one. */
-export function sessionURL() {
-    const url = appURL("/ws");
+/**
+ * The WebSocket for the session at place, or a new one there.
+ * @param {Place} place
+ */
+export function sessionURL({host, dir, session}) {
+    const url = appURL("/ws", host);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const {dir} = launch();
-    const session = savedSession();
     if (session) url.searchParams.set("session", session);
     else if (dir) url.searchParams.set("dir", dir);
     return url;
 }
 
 /**
- * The sessions on this window's host, over ssh if need be.
+ * The sessions on a host, over ssh if need be.
+ * @param {string} [host]
  * @returns {Promise<Listed[]>}
  */
-export function listSessions() {
-    return get("/sessions");
+export function listSessions(host) {
+    return get("/sessions", host);
 }
 
 /**
- * The hosts the user can go to.
+ * The hosts the user can go to from one.
+ * @param {string} [host]
  * @returns {Promise<{host: string, name: string}[]>}
  */
-export function listHosts() {
-    return get("/hosts");
+export function listHosts(host) {
+    return get("/hosts", host);
 }
 
-/** @param {string} path */
-async function get(path) {
-    const r = await fetch(appURL(path));
+/** @param {string} path @param {string} [host] */
+async function get(path, host) {
+    const r = await fetch(appURL(path, host));
     if (!r.ok) throw new Error((await r.text()).trim());
     return r.json();
+}
+
+/**
+ * The sessions the app's windows show, that raise can bring to the front.
+ * @returns {Promise<string[]>}
+ */
+export function shownSessions() {
+    return get("/shown");
 }
 
 /**

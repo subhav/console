@@ -3,7 +3,6 @@ package app
 import (
 	"bufio"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -42,9 +41,9 @@ func (h *hosts) relay(host string) (*Relay, error) {
 	r := h.relays[host]
 	if r == nil {
 		r = &Relay{
-			Prepare: func() (Command, string, error) { return sessionCommand(c) },
+			Console: func() (*remote, error) { return remoteConsole(c) },
 			Args:    c.Args,
-			Origins: []string{nativeOrigin},
+			Origins: nativeOrigins,
 		}
 		if h.relays == nil {
 			h.relays = map[string]*Relay{}
@@ -67,24 +66,21 @@ func (h *hosts) close() {
 
 // Sessions lists the sessions running where the relay's do, as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	command, _, err := r.command()
+	h, s, err := r.ask(map[string]string{"type": "sessions"})
 	if err != nil {
 		return nil, err
 	}
-	var said tail
-	cmd := command("sessions", "-json")
-	cmd.Stderr = &said
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("the sessions there can't be listed%s", said.String())
+	s.end()
+	h.release()
+	var list struct {
+		Sessions json.RawMessage
+		Message  string // or why not
 	}
-	// Over ssh, a host's startup files may say things first.
-	for line := range strings.Lines(string(out)) {
-		if strings.HasPrefix(line, "[") && json.Valid([]byte(line)) {
-			return []byte(line), nil
-		}
+	json.Unmarshal(s.first, &list)
+	if list.Sessions == nil {
+		return nil, fmt.Errorf("the sessions there can't be listed: %s", list.Message)
 	}
-	return nil, errors.New("the sessions there can't be listed")
+	return list.Sessions, nil
 }
 
 // sshHosts are the hosts an ssh config names, not its patterns.

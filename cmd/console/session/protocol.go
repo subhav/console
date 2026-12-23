@@ -91,12 +91,19 @@ type (
 		Lines  int    `json:"lines,omitempty"`
 		Query  string `json:"query,omitempty"`
 	}
-	// Move moves the shell back or forward through its folders.
+	// Move moves the shell back or forward through its folders, or to one.
 	Move struct {
-		Action string `json:"action"` // "prev" | "next"
+		Action string `json:"action"`        // "prev" | "next" | "to"
+		Dir    string `json:"dir,omitempty"` // to go to: from the shell's, or ~
 	}
-	EOF  struct{}
-	Open struct {
+	// AskFolders asks for the folders path, being typed, may go on to.
+	AskFolders struct {
+		Asks
+		Path string `json:"path"`
+	}
+	AskVariables struct{}
+	EOF          struct{}
+	Open         struct {
 		URI string `json:"uri"` // a file:// link from output, #line:col for a location
 	}
 	Read struct {
@@ -120,23 +127,25 @@ type (
 	}
 )
 
-func (Run) requestType() string         { return "run" }
-func (Input) requestType() string       { return "input" }
-func (Interrupt) requestType() string   { return "interrupt" }
-func (Suspend) requestType() string     { return "suspend" }
-func (Stop) requestType() string        { return "stop" }
-func (Resize) requestType() string      { return "resize" }
-func (AskHistory) requestType() string  { return "history" }
-func (Complete) requestType() string    { return "complete" }
-func (Suggest) requestType() string     { return "suggest" }
-func (PagerAction) requestType() string { return "pager" }
-func (Move) requestType() string        { return "dir" }
-func (EOF) requestType() string         { return "eof" }
-func (Open) requestType() string        { return "open" }
-func (Read) requestType() string        { return "read" }
-func (Colors) requestType() string      { return "colors" }
-func (AskLines) requestType() string    { return "lines" }
-func (Find) requestType() string        { return "find" }
+func (Run) requestType() string          { return "run" }
+func (Input) requestType() string        { return "input" }
+func (Interrupt) requestType() string    { return "interrupt" }
+func (Suspend) requestType() string      { return "suspend" }
+func (Stop) requestType() string         { return "stop" }
+func (Resize) requestType() string       { return "resize" }
+func (AskHistory) requestType() string   { return "history" }
+func (Complete) requestType() string     { return "complete" }
+func (Suggest) requestType() string      { return "suggest" }
+func (PagerAction) requestType() string  { return "pager" }
+func (Move) requestType() string         { return "dir" }
+func (AskFolders) requestType() string   { return "folders" }
+func (AskVariables) requestType() string { return "variables" }
+func (EOF) requestType() string          { return "eof" }
+func (Open) requestType() string         { return "open" }
+func (Read) requestType() string         { return "read" }
+func (Colors) requestType() string       { return "colors" }
+func (AskLines) requestType() string     { return "lines" }
+func (Find) requestType() string         { return "find" }
 
 // requests makes each request, by its type.
 var requests = byType(
@@ -151,6 +160,8 @@ var requests = byType(
 	func() Request { return &Suggest{} },
 	func() Request { return &PagerAction{} },
 	func() Request { return &Move{} },
+	func() Request { return &AskFolders{} },
+	func() Request { return &AskVariables{} },
 	func() Request { return &EOF{} },
 	func() Request { return &Open{} },
 	func() Request { return &Read{} },
@@ -290,6 +301,17 @@ type (
 	Status struct {
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
+		// Whether Move has a folder to go to.
+		Back    bool `json:"back,omitempty"`
+		Forward bool `json:"forward,omitempty"`
+	}
+	Folders struct {
+		Answers
+		Folders []string `json:"folders,omitempty"` // as path was typed: ~/src, ../src
+	}
+	// Variables are the shell's, by name: those exported, and those set since it started.
+	Variables struct {
+		Variables []shell.Variable `json:"variables,omitempty"`
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -327,6 +349,8 @@ func (Range) updateType() string       { return "range" }
 func (FoundIn) updateType() string     { return "found" }
 func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
+func (Folders) updateType() string     { return "folders" }
+func (Variables) updateType() string   { return "variables" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

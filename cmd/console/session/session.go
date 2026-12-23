@@ -43,6 +43,8 @@ type Session struct {
 	// What's shown of the shell's state: from its variables, and the repo
 	// it's in; and what was last sent of it.
 	vars       map[string]string
+	canBack    bool // it has folders to go back to
+	canForward bool
 	repo       repo
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
@@ -93,7 +95,7 @@ func (s *Session) event(e shell.Event) {
 	}
 	switch e.Kind {
 	case shell.Vars:
-		s.vars = e.Vars
+		s.vars, s.canBack, s.canForward = e.Vars, e.Back, e.Forward
 		s.status()
 		return
 	case shell.Ready, shell.Exit, shell.Dir:
@@ -149,7 +151,7 @@ func (s *Session) event(e shell.Event) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root}
+	u := Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root, Back: s.canBack, Forward: s.canForward}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}
@@ -215,8 +217,24 @@ func (s *Session) Handle(req Request) {
 		}
 	case *Move:
 		// Answered, moved or not, unless a command runs.
-		if err := sess.Move(r.Action == "prev"); err != nil && err != shell.ErrBusy {
-			send(Error{Message: "dir: " + err.Error()})
+		var err error
+		if r.Action == "to" {
+			var dir string
+			if dir, err = s.folder(r.Dir); err == nil {
+				err = sess.GoTo(dir)
+			}
+		} else {
+			err = sess.Move(r.Action == "prev")
+		}
+		if err != nil && err != shell.ErrBusy {
+			send(Error{Message: err.Error()})
+		}
+	case *AskFolders:
+		go func() { send(Folders{Answers: Answers{r.Req}, Folders: folders(s.dir(), r.Path)}) }()
+	case *AskVariables:
+		// The client asks again after a command.
+		if err := sess.Variables(); err != nil && err != shell.ErrBusy {
+			send(Error{Message: "variables: " + err.Error()})
 		}
 	case *PagerAction:
 		switch r.Action {
@@ -325,6 +343,8 @@ func (s *Session) toUpdate(e shell.Event) Update {
 		return Pager{ID: e.ID, State: e.State, Lines: e.Lines}
 	case shell.Dir:
 		return Dir{Dir: e.Dir}
+	case shell.Variables:
+		return Variables{Variables: e.Variables}
 	case shell.Browse:
 		return Browse{ID: e.ID, URL: e.Data}
 	case shell.Closed:

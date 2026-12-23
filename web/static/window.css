@@ -1,0 +1,273 @@
+/* The app's window (app-window.js): its tabs, its bar, its menus and its
+   panels. This is how they're laid out, on any platform. How they look is
+   the variables below; platform/ has a sheet for each platform, which sets
+   them, and has what only that one does. A console in the window looks as it
+   does anywhere (app.css). */
+:root {
+  /* What a platform sets. As they are here, they're the console's own. */
+  --chrome-font: 13px/20px var(--ui);
+  --title-bar: var(--bar);          /* the bar at the window's top */
+  --chrome: var(--bar);             /* the bar of the address, and a tab in front */
+  --panel: var(--bar);
+  --menu: var(--surface);
+  --field: var(--bg);               /* where one types */
+  --text: var(--fg); --text-2: var(--dim-fg); --text-off: var(--muted);
+  --hover-fill: var(--button-hover); --press-fill: var(--border);
+  --line: var(--border);            /* between parts of the window */
+  --hairline: 1px;                  /* as wide as a border of 1px is on this screen (app-window.js) */
+  --stroke: var(--border);          /* around fields, and what floats */
+  --radius: 4px;                    /* a button's, and a field's */
+  --float-radius: 8px;              /* a menu's */
+  --float-shadow: 0 4px 12px var(--popup-shadow);
+  --bar-height: 40px; --bar-padding: 0 8px;
+  --tool-width: 32px; --tool-height: 30px;
+  --strip-height: 34px;
+  --item-padding: 4px 10px;         /* a menu's */
+  --vcs: #107c41;
+}
+@media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
+
+/* The icons of the window's own buttons (icons.js), in the text's color. These
+   are ours, drawn in the manner of SF Symbols, which can't be shipped, for a
+   Mac, and wherever a platform has none of its own below. */
+.symbol {
+  display: inline-block; flex: none; width: 16px; height: 16px;
+  background: currentColor; mask: center / contain no-repeat; forced-color-adjust: none;
+}
+.symbol-close, .symbol-chevron { width: 12px; height: 12px; }
+.symbol-vcs { width: 13px; height: 13px; }
+.symbol-back { mask-image: url(icons/back.svg); }
+.symbol-forward { mask-image: url(icons/forward.svg); }
+.symbol-home { mask-image: url(icons/home.svg); }
+.symbol-more { mask-image: url(icons/more.svg); }
+.symbol-new-tab { mask-image: url(icons/new-tab.svg); }
+.symbol-close { mask-image: url(icons/close.svg); }
+.symbol-chevron { mask-image: url(icons/chevron.svg); }
+.symbol-console { mask-image: url(icons/console.svg); }
+.symbol-host { mask-image: url(icons/host.svg); }
+.symbol-vcs { mask-image: url(icons/vcs.svg); }
+.symbol-dock-left { mask-image: url(icons/dock-left.svg); }
+.symbol-dock-right { mask-image: url(icons/dock-right.svg); }
+.symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
+
+/* What's busy (icons.js): a tab, or the connection to its host. */
+.ring {
+  flex: none; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 14 27;
+  transform-origin: 50% 50%; animation: ring 1.2s linear infinite;
+}
+@keyframes ring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
+
+.app-window body { background: var(--bg); overflow: hidden; }
+body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
+
+/* Buttons in the window's own parts, flat until pointed at. */
+.tool, :where(rag-tabs, rag-nav .address) button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--text); font: inherit;
+  &:hover:not(:disabled) { background: var(--hover-fill); }
+  &:active:not(:disabled), &[aria-expanded=true] { background: var(--press-fill); }
+  &:disabled { color: var(--text-off); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
+.tool { width: var(--tool-width); height: var(--tool-height); }
+/* In whichever bar the platform has as the title bar, below. */
+.window-buttons {
+  display: none; flex: none;
+  & button { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
+}
+
+/* ---- Tabs ---- */
+
+rag-tabs {
+  display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
+  color: var(--text); font: var(--chrome-font);
+  -webkit-user-select: none;
+  /* One needs no strip, but as the title bar. */
+  &.alone { display: none; }
+
+  & .strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  & .strip.dragging { overflow: visible; }
+  & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; }
+  & .tab.front { z-index: 1; }
+  & .dragging .tab:not(.dragged) { transition: transform 0.15s cubic-bezier(0, 0, 0, 1); }
+  & .tab.dragged { z-index: 2; }
+  & .tab.out { opacity: 0.5; }
+  & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .state { position: relative; display: flex; flex: none; }
+  & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
+  & .rest { flex: 1; min-width: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { rag-tabs .dragging .tab { transition: none !important; } }
+
+/* ---- The bar ---- */
+
+rag-nav {
+  display: flex; align-items: center; gap: 4px; flex: none; height: var(--bar-height); box-sizing: border-box; padding: var(--bar-padding);
+  background: var(--chrome); color: var(--text); font: var(--chrome-font);
+  -webkit-user-select: none;
+  & .address {
+    position: relative; flex: 1; min-width: 0; height: var(--tool-height); box-sizing: border-box;
+    display: flex; align-items: center; border-radius: var(--radius); background: var(--field);
+  }
+  & .host { gap: 6px; height: calc(100% - 6px); padding: 0 6px; color: var(--text-2); white-space: nowrap; }
+  & input {
+    flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
+    background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
+  }
+  & .states {
+    display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
+    & > span { overflow: hidden; text-overflow: ellipsis; }
+    & .symbol { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+    & .vcs { color: var(--vcs); }
+  }
+  & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
+  & .offered {
+    position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
+    & .choice {
+      display: flex; gap: 16px; padding: var(--item-padding); border-radius: var(--radius); white-space: nowrap;
+      &:hover:not([aria-disabled=true]), &[aria-selected=true] { background: var(--hover-fill); }
+      &[aria-disabled=true] { color: var(--text-2); }
+    }
+    & .text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+    & .detail { flex: 0 1 auto; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+    & .action { flex: none; min-width: 60px; text-align: right; }
+    & .group { padding: var(--item-padding); color: var(--text-2); font-size: smaller; }
+  }
+}
+
+/* ---- What floats: menus, lists, notes ---- */
+
+rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popover-open {
+  border: 1px solid var(--stroke); border-radius: var(--float-radius);
+  background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
+}
+rag-menu:popover-open {
+  position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
+  outline: 0; font: var(--chrome-font); -webkit-user-select: none;
+  /* Under its button, which is its anchor. */
+  &.under { position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
+  & .item {
+    display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
+    &:focus { background: var(--hover-fill); }
+    &[aria-disabled=true], &[aria-disabled=true] .key { color: var(--text-off); }
+    & .text { flex: 1; }
+  }
+  /* With one that can be checked, room for it before them all. */
+  &:has([aria-checked]) .item::before { content: ""; flex: none; width: 16px; margin-right: -20px; }
+  &:has([aria-checked]) .item[aria-checked=true]::before { content: "\2713"; }
+  & .key { color: var(--text-2); }
+  & .line { height: 1px; margin: 4px 0; background: var(--line); }
+}
+.app-window rag-picker:popover-open { top: calc(var(--bar-height) + 6px); }
+
+rag-toast {
+  position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+  -webkit-user-select: none; overflow-wrap: anywhere;
+  visibility: hidden; opacity: 0; transition: opacity 0.12s, translate 0.12s, visibility 0s 0.12s;
+  &.shown { visibility: visible; opacity: 1; translate: -50% 0; transition: opacity 0.12s, translate 0.12s; }
+  & button {
+    flex: none; margin: -2px -8px -2px 0; padding: 2px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--accent); font: inherit; font-weight: 600;
+    &:hover { background: var(--hover-fill); }
+  }
+}
+
+/* ---- A tab's console, and its panel ---- */
+
+/* Over those of the others: they keep their size, and their place, unseen. */
+.tab-page {
+  position: absolute; inset: 0; display: flex;
+  &.dock-left { flex-direction: row-reverse; }
+  &.dock-bottom { flex-direction: column; }
+  /* Not in front, all it has stays laid out as it was. Were it inert, or not
+     visible, each element would change with it, both ways: slow, with much
+     in it. As it is, too, nothing there takes the focus, or is read out. */
+  &.behind { content-visibility: hidden; }
+  /* Even so, one behind is a box the size of the window, that the pointer
+     would find if it were over the one in front. */
+  &:not(.behind) { z-index: 1; }
+  & > rag-console { min-width: 0; }
+}
+rag-panel {
+  position: relative; flex: none; box-sizing: border-box; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: var(--chrome-font);
+  .dock-right > & { border-left: 1px solid var(--line); }
+  .dock-left > & { border-right: 1px solid var(--line); }
+  .dock-bottom > & { border-top: 1px solid var(--line); }
+  /* No room beside the console: it's over it. */
+  &.over { position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow); .dock-right > & { right: 0; } .dock-left > & { left: 0; } }
+  /* Let go now, it closes. */
+  &.closing { opacity: 0.4; }
+  /* Its edge, to drag. It's wider than it looks. */
+  & > .edge {
+    position: absolute; z-index: 5; touch-action: none; outline: 0;
+    .dock-right & { left: -4px; } .dock-left & { right: -4px; }
+    :is(.dock-right, .dock-left) & { top: 0; bottom: 0; width: 7px; cursor: col-resize; }
+    .dock-bottom & { top: -4px; left: 0; right: 0; height: 7px; cursor: row-resize; }
+    &::after { content: ""; position: absolute; inset: 2px; background: var(--accent); opacity: 0; transition: opacity 0.1s; }
+    &:hover::after { opacity: 0.5; transition-delay: 0.3s; }
+    &:focus-visible::after, &:active::after { opacity: 1; }
+  }
+  & > header {
+    display: flex; align-items: center; gap: 2px; flex: none; padding: 0 4px 0 12px; height: 32px; -webkit-user-select: none; touch-action: none;
+    & h2 { flex: 1; min-width: 0; margin: 0; font: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .shown { display: flex; flex: 1; min-width: 0; margin-left: -8px; gap: 2px; }
+    & .shown button {
+      min-width: 0; padding: 2px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--text-2); font: inherit;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      &:hover { background: var(--hover-fill); }
+      &[aria-selected=true] { color: var(--text); font-weight: 600; background: var(--press-fill); }
+    }
+    & .tool { width: 26px; height: 26px; color: var(--text-2); }
+  }
+  & > .contents { flex: 1; min-height: 0; display: flex; flex-direction: column; & > [hidden] { display: none; } }
+}
+/* Where a panel would go, if let go of. */
+.dock-here {
+  position: absolute; z-index: 7; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 18%, transparent); transition: inset 0.12s;
+  &.right { inset: 4px 4px 4px 60%; } &.left { inset: 4px 60% 4px 4px; } &.bottom { inset: 60% 4px 4px 4px; }
+}
+rag-file {
+  flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  &.message { padding: 12px; color: var(--text-2); }
+  & .cm-editor { height: 100%; font: var(--mono-size)/1.45 var(--mono); outline: none !important; }
+  & .cm-editor .cm-scroller { font: inherit; }
+  & .cm-editor .cm-content { padding: 4px 0; }
+  & .cm-editor .cm-gutters { background: var(--bg); color: var(--muted); border: 0; }
+  & .cm-editor .cm-gutterElement { padding: 0 8px 0 12px; }
+  & .cm-editor .cm-activeLine, & .cm-editor .cm-activeLineGutter { background: var(--selected); }
+  & .cm-editor .cm-activeLineGutter { color: var(--fg); }
+}
+rag-variables {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  & > input {
+    flex: none; margin: 2px 8px 6px; height: 28px; box-sizing: border-box; padding: 0 8px; outline: 0;
+    border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--field); color: inherit; font: inherit;
+    &::placeholder { color: var(--text-2); }
+  }
+  & > .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 8px; outline: 0; }
+  & h3 { margin: 6px 12px 2px; color: var(--text-2); font: inherit; font-weight: 600; -webkit-user-select: none; }
+  & p { margin: 6px 12px; color: var(--text-2); }
+  & dl { margin: 0; }
+  & .variable {
+    display: grid; grid-template-columns: minmax(80px, 2fr) 3fr; gap: 10px; padding: 1px 12px;
+    font: 12px/18px var(--mono);
+    &:hover { background: var(--hover-fill); }
+    & dt, & dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & dd { color: var(--text-2); }
+    &.changed { background: var(--selected); }
+    &.open { display: block; padding-block: 3px; }
+    &.open :is(dt, dd) { white-space: pre-wrap; overflow-wrap: anywhere; }
+    &.open dd { padding-left: 2ch; }
+  }
+}
+
+/* Contrast themes. */
+@media (forced-colors: active) {
+  rag-tabs .tab.front, rag-menu:popover-open .item:focus, rag-nav .offered .choice[aria-selected=true] {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
+  }
+  rag-tabs .tab { border: 1px solid ButtonBorder; }
+}

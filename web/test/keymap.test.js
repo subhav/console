@@ -2,11 +2,37 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
-import {DOC, replaceTables, show} from "../scripts/keymap.js";
+import {menuKey, nativeKey, show} from "../src/keys.js";
+import {ACTIONS, Actions, MENUS} from "../src/actions.js";
+import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
 
 test("keyboard.md shows the keymap as it is (npm run keymap)", () => {
     const doc = readFileSync(DOC, "utf8");
     assert.equal(doc, replaceTables(doc));
+});
+
+test("the Mac's menu bar has the actions as they are (npm run keymap)", () => {
+    assert.equal(readFileSync(BAR, "utf8"), menuBar());
+});
+
+test("menus and the palette are made of the actions there are", () => {
+    /** @type {string[]} */
+    const done = [];
+    const run = (/** @type {string} */ on) => void done.push(on);
+    const actions = new Actions({
+        newTab: {run},
+        detach: {run, can: (on) => on === "attached"},
+        variables: {run, title: (on) => `Variables of ${on}`},
+        palette: {run},
+    });
+    assert.deepEqual(actions.menu([["newTab"], ["detach"]], "lost").map((i) => i && [i.text, i.key, i.disabled]),
+        [["New tab", "Ctrl-t", false], null, ["Detach from session", "", true]]);
+    assert.deepEqual(actions.choices("lost").map((c) => c.text), ["New Tab", "Variables of Lost"], "only what can be done");
+    assert.match(actions.choices("attached")[1].detail ?? "", /leave the session running/);
+    actions.run("detach", "lost");
+    actions.run("detach", "attached");
+    assert.deepEqual(done, ["attached"]);
+    for (const name of Object.values(MENUS).flat(2)) assert.ok(ACTIONS[name], name);
 });
 
 test("no key means two things in one context", () => {
@@ -47,4 +73,7 @@ test("keys read as people write them", () => {
     assert.equal(show("Alt-Backspace", true), "Option-Backspace");
     assert.equal(show("G", false), "G");
     assert.equal(show("g", false), "g");
+    assert.equal(menuKey("Mod-Shift-p", false), "Ctrl+Shift+P");
+    assert.equal(menuKey("Mod-Shift-p", true), "⇧⌘P");
+    assert.equal(nativeKey("Mod-Shift-p"), "CmdOrCtrl+Shift+P");
 });

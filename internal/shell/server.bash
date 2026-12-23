@@ -27,7 +27,8 @@
 #   { __rc_start <id> <command>; ... source <(__rc_text) ...; } 2>/dev/null
 #       (without the source if it's only comments, which leave $? be)
 #   __rc_history <redirections>
-#   __rc_dir prev|next <redirections>
+#   __rc_dir prev|next|/<folder> <redirections>
+#   __rc_variables <redirections>
 #   __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...> <redirections>
 #
 # Responses:
@@ -35,8 +36,11 @@
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
 #   dir NUL <pwd> NUL
-#   vars NUL <value> NUL ...   after ready, done and dir: the variables
+#   vars NUL <back> NUL <forward> NUL <value> NUL ...   after ready, done and
+#       dir: whether __rc_dir has where to go (or ""), then the variables
 #       RAGGEDY_VARS names, in its order, "" if unset
+#   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
+#       x: exported
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # Bash runs PROMPT_COMMAND every time it returns to the top level, whether the
@@ -78,7 +82,7 @@ __rc_send() {
 __rc_send_vars() {
 	local __rc_name __rc_values=()
 	for __rc_name in "${__rc_vars[@]}"; do __rc_values+=("${!__rc_name-}"); done
-	__rc_send vars "${__rc_values[@]}"
+	__rc_send vars "${__rc_dirprev-}" "${__rc_dirnext-}" "${__rc_values[@]}"
 }
 
 __rc_mark() {
@@ -203,12 +207,22 @@ __rc_moved_by() {
 	__rc_pwd=$PWD
 }
 
-# __rc_dir prev|next: back to the directory the last left, or forward again,
-# as fish's prevd and nextd do; gone ones are passed over. The user's prompt
+# __rc_dir prev|next|/<folder>: back to the directory the last left, or
+# forward again, as fish's prevd and nextd do; gone ones are passed over. Or to
+# a folder, as cd goes, if it can. The user's prompt
 # hooks run after it as after a command (direnv's, say): the directory is
 # one a command will run in.
 __rc_dir() {
 	local from=$PWD d to=next
+	if [[ $1 == /* ]]; then
+		if builtin cd -- "$1" 2>/dev/null; then
+			__rc_moved_by "$from"
+			__rc_moved=1
+		fi
+		__rc_send dir "$PWD"
+		__rc_send_vars
+		return "$__rc_status"
+	fi
 	[[ $1 == next ]] && to=prev
 	local -n stack=__rc_dir$1 other=__rc_dir$to
 	while ((${#stack[@]})); do
@@ -223,6 +237,30 @@ __rc_dir() {
 	__rc_pwd=$PWD
 	__rc_send dir "$PWD"
 	__rc_send_vars
+	return "$__rc_status"
+}
+
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+__rc_variables() {
+	local __rc_name __rc_text __rc_names __rc_list=()
+	mapfile -t __rc_names < <(builtin compgen -e)
+	for __rc_name in "${__rc_names[@]}"; do __rc_list+=("$__rc_name" "${!__rc_name-}" x); done
+	mapfile -t __rc_names < <(builtin compgen -v)
+	for __rc_name in "${__rc_names[@]}"; do
+		case $__rc_name in __rc_* | BASH* | COMP* | HIST* | FUNCNAME | MAPFILE | PIPESTATUS | REPLY | _) continue ;; esac
+		[[ $'\n'$__rc_known$'\n' == *$'\n'"$__rc_name"$'\n'* ]] && continue
+		__rc_text=$(declare -p -- "$__rc_name" 2>/dev/null) # declare -ax name=value
+		[[ $__rc_text == *=* ]] || continue # it has none
+		__rc_text=${__rc_text#declare }
+		case ${__rc_text%% "$__rc_name="*} in
+		*x*) continue ;;
+		*[aA]*) __rc_text=${__rc_text#*=} ;; # an array, as it would be written
+		*) __rc_text=${!__rc_name-} ;;
+		esac
+		__rc_list+=("$__rc_name" "$__rc_text" "")
+	done
+	__rc_send variables "${#__rc_list[@]}" "${__rc_list[@]}"
 	return "$__rc_status"
 }
 
@@ -371,6 +409,7 @@ unset __rc_f
 set +o history
 PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
+__rc_known=$(builtin compgen -v)
 
 __rc_send ready "$PWD"
 __rc_send_vars

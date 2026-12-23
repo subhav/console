@@ -1,77 +1,193 @@
 package app
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/yamux"
 )
 
-// A session starts once it says something, past what isn't a message; and
-// one that can't start says why.
-func TestStart(t *testing.T) {
-	sh := func(script string) Command {
-		return func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }
+// The test binary is a host too, when asked: see fakeHost.
+func TestMain(m *testing.M) {
+	if os.Getenv("CONSOLE_TEST_HOST") != "" {
+		runFakeHost()
+		return
 	}
-	r := &Relay{Command: sh(`echo Welcome to the host; echo '{"type":"hello","version":3}'; cat`)}
-	s, err := r.start()
+	os.Exit(m.Run())
+}
+
+// fakeHost is a console server -mux whose sessions say hello, with what they were
+// asked for, and then what they're told; and which adds a line to the file
+// started, if it's given, as it starts.
+func fakeHost(started string) Command {
+	return func(args ...string) *exec.Cmd {
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), "CONSOLE_TEST_HOST=1", "CONSOLE_TEST_STARTED="+started)
+		return cmd
+	}
+}
+
+func runFakeHost() {
+	if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
+		f, _ := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		fmt.Fprintln(f, os.Getpid())
+		f.Close()
+	}
+	fmt.Println("Welcome to the host")
+	fmt.Printf(`{"type":"ready","version":%d}`+"\n", MuxVersion)
+	a, b := net.Pipe()
+	go func() { io.Copy(a, os.Stdin); os.Exit(0) }()
+	go io.Copy(os.Stdout, a)
+	mux, _ := yamux.Server(b, nil)
+	for {
+		s, err := mux.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer s.Close()
+			in := bufio.NewReader(s)
+			line, _ := in.ReadString('\n')
+			var ask struct{ Type, Session string }
+			json.Unmarshal([]byte(line), &ask)
+			if ask.Type == "sessions" {
+				fmt.Fprintln(s, `{"type":"sessions","sessions":[{"id":"a"}]}`)
+				return
+			}
+			version := Version
+			if ask.Session == "old" {
+				version = 99
+			}
+			fmt.Fprintf(s, `{"type":"hello","version":%d,"asked":%s}`+"\n", version, strings.TrimSpace(line))
+			io.Copy(s, in)
+		}()
+	}
+}
+
+// hosts started, by their process ids.
+func lines(t *testing.T, name string) []string {
+	t.Helper()
+	data, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(s.first) != `{"type":"hello","version":3}` {
-		t.Errorf("first %s", s.first)
-	}
-	s.in.Close()
-	<-s.exited
+	return strings.Fields(string(data))
+}
 
+// Sessions share a connection, past what a host says first; one that's lost
+// is made again; and each session's messages are its own.
+func TestOpen(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
+	open := func(id string) *session {
+		t.Helper()
+		s, err := r.open(map[string]string{"type": "attach", "session": id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(s.first), `"session":"`+id+`"`) {
+			t.Errorf("session %s: first %s", id, s.first)
+		}
+		return s
+	}
+	a, b := open("a"), open("b")
+	io.WriteString(b.stream, `{"to":"b"}`+"\n")
+	io.WriteString(a.stream, `{"to":"a"}`+"\n")
+	for s, want := range map[*session]string{a: `{"to":"a"}`, b: `{"to":"b"}`} {
+		if got, err := readMessage(s.out); string(got) != want {
+			t.Errorf("got %s %v, want %s", got, err, want)
+		}
+	}
+	a.end()
+	if n := len(lines(t, started)); n != 1 {
+		t.Errorf("%d connections, want 1", n)
+	}
+
+	if _, err := r.open(map[string]string{"type": "attach", "session": "old"}); err == nil || !strings.Contains(err.Error(), "version 99") {
+		t.Errorf("a session of another version: %v", err)
+	}
+
+	// Lost.
+	exec.Command("kill", lines(t, started)[0]).Run()
+	if _, err := readMessage(b.out); err == nil {
+		t.Error("a message, from a host that's gone")
+	}
+	b.end()
+	c := open("c")
+	if n := len(lines(t, started)); n != 2 {
+		t.Errorf("%d connections, want 2", n)
+	}
+	go c.end()
+	r.Close()
+	if !r.host.mux.IsClosed() {
+		t.Error("the connection is open after Close")
+	}
+}
+
+// A host that can't start says why.
+func TestConnect(t *testing.T) {
 	for script, want := range map[string]string{
-		`echo '{"type":"hello","version":99}'`:                   "version 99",
+		`echo '{"type":"ready","version":99}'; cat`:              "version 99",
 		`echo it broke >&2; exit 1`:                              "didn't start:\n\nit broke",
-		`echo "unknown command \"session\"" >&2; exit 2`:         "older than this one",
-		`echo '{"type":"error","message":"bash is stuck"}'; cat`: "",
+		`echo "flag provided but not defined: -mux" >&2; exit 2`: "older than this one",
 	} {
-		r := &Relay{Command: sh(script), Advice: "Update it."}
-		s, err := r.start()
-		if want == "" {
-			if err != nil {
-				t.Errorf("%s: %v", script, err)
-			} else {
-				s.in.Close()
-				<-s.exited
-			}
-		} else if err == nil || !strings.Contains(err.Error(), want) {
+		r := &Relay{Console: func() (*remote, error) {
+			return &remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."}, nil
+		}}
+		if _, err := r.open(map[string]string{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
 	}
 }
 
-// The first connection takes the session started ahead, once it has,
-// rather than starting another; and preparing is tried again until it
-// works, and then not again.
-func TestPrepare(t *testing.T) {
-	prepared := 0
-	fail := true
-	r := &Relay{Prepare: func() (Command, string, error) {
-		prepared++
-		if fail {
-			return nil, "", errors.New("ssh host: exit status 255")
-		}
-		return func(...string) *exec.Cmd { return exec.Command("sh", "-c", `echo '{"type":"hello","version":3}'; cat`) }, "", nil
+// The first page takes the session started ahead, once it has, rather than
+// starting another. A console that's absent is sent what it needs, over the same
+// connection; and what fails is tried again.
+func TestSend(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	tries := 0
+	r := &Relay{Console: func() (*remote, error) {
+		return &remote{
+			run: func(...string) *exec.Cmd {
+				cmd := fakeHost(started)()
+				cmd.Args = append([]string{"sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'; read -r said; test "$said" = sent || { echo no room >&2; exit 1; }; exec "$0"`}, cmd.Path)
+				cmd.Path = "/bin/sh"
+				return cmd
+			},
+			send: func(a absent, to io.Writer) (string, error) {
+				if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
+					t.Errorf("absent: %+v", a)
+				}
+				if tries++; tries == 1 {
+					return "", errors.New("the console can't be read")
+				}
+				_, err := io.WriteString(to, "sent\n")
+				return "", err
+			},
+		}, nil
 	}}
 	r.Start()
-	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "255") {
+	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Fatalf("took %v, want the error", err)
 	}
-	fail = false
 	for range 2 {
 		s, err := r.take()
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.in.Close()
-		<-s.exited
+		s.end()
 	}
-	if prepared != 2 {
-		t.Errorf("prepared %d times, want 2", prepared)
+	r.Close()
+	if n := len(lines(t, started)); tries != 2 || n != 1 {
+		t.Errorf("sent %d times, want 2, for %d hosts, want 1", tries, n)
 	}
 }

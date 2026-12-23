@@ -8,6 +8,9 @@
  * @property {string} text
  * @property {string} [detail] more about it, beside it
  * @property {string} [group] the heading it's under, with those beside it
+ * @property {string} [id] what tells it from others with the same text
+ * @property {string} [action] what choosing it does, if that's not plain:
+ *     said while it's selected
  * @property {() => void} [run] what choosing it does; without one, it only
  *     says something, such as that more are on the way
  */
@@ -90,13 +93,9 @@ export class PickerElement extends LitElement {
     /** Lists those that match what's typed: each word of it, anywhere. */
     willUpdate() {
         const was = this.shown[this.at];
-        const words = this.typed.toLowerCase().split(/\s+/);
-        this.shown = this.choices(this.typed).filter((c) => {
-            const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
-            return words.every((w) => text.includes(w));
-        });
+        this.shown = matching(this.choices(this.typed), this.typed);
         // The one selected stays so as others come; else the first is.
-        const same = this.shown.findIndex((c) => c.run && was && c.text === was.text && c.detail === was.detail);
+        const same = this.shown.findIndex((c) => c.run && was && sameChoice(c, was));
         this.at = same < 0 ? this.shown.findIndex((c) => c.run) : same;
     }
 
@@ -119,10 +118,37 @@ export class PickerElement extends LitElement {
                 ${this.shown.map((c, i) => html`
                     ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
                     <div class="choice" role="option" id=${`choice-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
-                        @click=${() => this.choose(c)}><span class="text">${c.text}</span><span class="detail">${c.detail}</span></div>`)}
+                        @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
                 ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">Nothing matches</div>`}
             </div>`;
     }
+}
+
+/** Whether two are one, listed again: a session's folder may have changed since. @param {Choice} a @param {Choice} b */
+export function sameChoice(a, b) {
+    return a.group === b.group && a.id === b.id && (Boolean(a.id) || a.text === b.text);
+}
+
+/**
+ * What a list's row has in it.
+ * @param {Choice} c
+ */
+export function choiceParts(c) {
+    return html`<span class="text">${c.text}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
+        c.action ? html`<span class="action">${c.action}</span>` : nothing}`;
+}
+
+/**
+ * Those that have each word typed, anywhere.
+ * @param {Choice[]} choices
+ * @param {string} typed
+ */
+export function matching(choices, typed) {
+    const words = typed.toLowerCase().split(/\s+/);
+    return choices.filter((c) => {
+        const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
+        return words.every((w) => text.includes(w));
+    });
 }
 
 customElements.define("rag-picker", PickerElement);

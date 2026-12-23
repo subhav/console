@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -88,6 +89,10 @@ func TestBinaryFor(t *testing.T) {
 		t.Errorf("same OS and architecture: %q, %v", got, ok)
 	}
 	beside := filepath.Join("/opt", "console-plan9-mips")
+	own := filepath.Join("/opt", "console-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if got, ok := binaryFor(exe, runtime.GOOS, runtime.GOARCH, func(string) bool { return true }); !ok || got != own {
+		t.Errorf("one beside it for the same: %q, %v", got, ok)
+	}
 	if got, ok := binaryFor(exe, "plan9", "mips", func(p string) bool { return p == beside }); !ok || got != beside {
 		t.Errorf("a build beside it: %q, %v", got, ok)
 	}
@@ -96,20 +101,37 @@ func TestBinaryFor(t *testing.T) {
 	}
 }
 
-type fakeWindow struct{ raised int }
+func TestOverTabs(t *testing.T) {
+	b := Bounds{X: 100, Y: 100, Width: 900, Height: 600}
+	for _, tt := range []struct {
+		x, y int
+		want bool
+	}{{100, 100, true}, {999, 140, true}, {1000, 140, false}, {500, 99, false}, {500, 400, false}} {
+		if got := b.overTabs(tt.x, tt.y); got != tt.want {
+			t.Errorf("overTabs(%d, %d) = %v", tt.x, tt.y, got)
+		}
+	}
+}
 
-func (w *fakeWindow) Raise() { w.raised++ }
+type fakeWindow struct{ raised []string }
+
+func (w *fakeWindow) Raise(session string) { w.raised = append(w.raised, session) }
 
 func TestShown(t *testing.T) {
 	var s shown
 	a, b := &fakeWindow{}, &fakeWindow{}
-	s.set(a, "one")
-	s.set(b, "two")
-	s.set(a, "three")
-	if s.raise("one") || !s.raise("three") || a.raised != 1 || b.raised != 0 {
-		t.Errorf("raised a %d, b %d", a.raised, b.raised)
+	s.set(a, []string{"one"})
+	s.set(b, []string{"two"})
+	s.set(a, []string{"three", "four"})
+	if s.raise("one") || !s.raise("three") || !s.raise("four") || !slices.Equal(a.raised, []string{"three", "four"}) || b.raised != nil {
+		t.Errorf("raised a for %q, b for %q", a.raised, b.raised)
 	}
-	s.set(b, "")
+	ids := s.ids()
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"four", "three", "two"}) {
+		t.Errorf("shown: %q", ids)
+	}
+	s.set(b, []string{""}) // as a page with no session yet says
 	if s.raise("two") {
 		t.Error("a window that's gone raised")
 	}
@@ -134,6 +156,24 @@ func TestZoomed(t *testing.T) {
 	} {
 		if got := zoomed(c.zoom, c.key); got != c.want {
 			t.Errorf("%v %s: %v, want %v", c.zoom, c.key, got, c.want)
+		}
+	}
+}
+
+// What a launch tells the app running, to open its window.
+func TestPlace(t *testing.T) {
+	cwd, _ := os.Getwd()
+	for want, c := range map[string]Config{
+		"dir=~&host=.&to=":    {},
+		"dir=/srv&host=.&to=": {Args: []string{"-dir=/srv"}},
+		"dir=" + filepath.Join(cwd, "sub") + "&host=.&to=": {Args: []string{"-dir=sub"}},
+		"dir=sub&host=me@devbox&to=me@devbox":              {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+	} {
+		if runtime.GOOS != "linux" {
+			t.Skip("named by where sessions run")
+		}
+		if got, _ := url.QueryUnescape(c.place().Encode()); got != want {
+			t.Errorf("%v: %s, want %s", c, got, want)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 /**
- * The screen of a program that uses the full screen (the alternate screen,
- * as vim, top and htop do), drawn in its command's output by xterm.js,
+ * The screen of a program that uses the full screen (as vim, top and htop
+ * do), drawn in its command's output by xterm.js,
  * which is loaded the first time one is needed.
  *
  * It draws, and answers for the terminal: its replies to the program's

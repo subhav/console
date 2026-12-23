@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -37,6 +38,7 @@ func (s *server) handler() http.Handler {
 		"/ws":           s.serveRelay,
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /hosts":    s.sessions.serveHosts,
+		"GET /shown":    s.serveShown,
 		"POST /raise":   s.serveRaise,
 		"POST /new":     s.serveNew,
 		"POST /open":    s.serveOpen,
@@ -62,6 +64,12 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 // app's own, as no page can raise another's in a browser.
 func (s *server) serveRaise(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(s.shown.raise(r.URL.Query().Get("session")))
+}
+
+// serveShown serves the sessions the app's own windows show: raise can bring
+// those to the front.
+func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
+	json.NewEncoder(w).Encode(s.shown.ids())
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
@@ -119,9 +127,8 @@ type place struct {
 func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
 	places := []place{}
 	at := req.URL.Query().Get("host")
-	if local := h.config; at != thisHost && (at != "" || local.SSH != "") {
-		local.SSH = ""
-		places = append(places, place{Host: thisHost, Name: target(local)})
+	if at != thisHost && (at != "" || h.config.SSH != "") {
+		places = append(places, place{Host: thisHost, Name: localName(h.config)})
 	}
 	home, _ := os.UserHomeDir()
 	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
@@ -162,13 +169,14 @@ func guard(token string, next http.Handler) http.Handler {
 	})
 }
 
-// nativeOrigin is where a window of the app's own (nativeWindow) has its
-// page from, in-process; which may connect, as well as the app's own.
-const nativeOrigin = "wails.localhost"
+// nativeOrigins are where a window of the app's own (native.go) has its
+// page from, in-process: Wails', on Windows and elsewhere. They may connect,
+// as well as the app's own, with the token.
+var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}
 
 // fromNative reports whether a request is from the page of a window of the
 // app's own.
-func fromNative(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+nativeOrigin }
+func fromNative(r *http.Request) bool { return slices.Contains(nativeOrigins, r.Header.Get("Origin")) }
 
 // serveClient serves the client's files, to be checked for changes each time:
 // with -web_dir, they change as they're edited.

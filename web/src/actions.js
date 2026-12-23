@@ -1,0 +1,123 @@
+/**
+ * What the user can have the UI do, in one table: its menus, its palette and
+ * a Mac's menu bar are made of it. They're called actions, as a command here
+ * is a shell's.
+ *
+ * What's listed here is only what they're called, and where. Their keys are
+ * in keymap.js, by the same names; what they do is up to the page: page.js
+ * gives a Doing for each that a browser's tab has too, and app-window.js for
+ * the rest.
+ *
+ * To add one: name it here, put it in a menu if it belongs in one, and do it
+ * in one of those. `npm run keymap` writes the Mac's menu bar.
+ *
+ * @typedef {import("./menu.js").MenuItem} MenuItem
+ * @typedef {import("./picker.js").Choice} Choice
+ */
+import {firstKey, keyFor} from "./keymap.js";
+import {menuText} from "./platform.js";
+
+/**
+ * Each action's title, as Windows' menus have it (see menuText), and more
+ * about it, if that doesn't say it all; in the palette's order.
+ * @satisfies {Record<string, {title: string, about?: string}>}
+ */
+export const ACTIONS = {
+    newTab: {title: "New tab"},
+    newWindow: {title: "New window"},
+    detach: {title: "Detach from session", about: "Close it here, and leave the session running"},
+    address: {title: "Go to folder…"},
+    find: {title: "Find…"},
+    stop: {title: "Stop the running command"},
+    variables: {title: "Show or hide variables"},
+    nextTab: {title: "Next tab"},
+    previousTab: {title: "Previous tab"},
+    moveOut: {title: "Move to new window"},
+    closeTab: {title: "Close tab"},
+    closeOthers: {title: "Close other tabs"},
+    palette: {title: "Command palette…"},
+};
+
+/** @typedef {keyof typeof ACTIONS} ActionName */
+
+/**
+ * The menus: which actions, in groups.
+ * @satisfies {Record<string, ActionName[][]>}
+ */
+export const MENUS = {
+    window: [["newTab", "newWindow"], ["palette", "detach"], ["find", "variables"]],
+    tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
+};
+
+/**
+ * What a Mac's menu bar has of ours, beside the system's own (see
+ * native_darwin.go).
+ * @type {{title: string, groups: ActionName[][]}[]}
+ */
+export const MENU_BAR = [
+    {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address", "detach"], ["closeTab"]]}, // as Terminal has it
+    {title: "View", groups: [["find", "variables"]]},
+];
+
+/**
+ * How an action is done, to a tab or whatever else it's asked of.
+ * @template T
+ * @typedef {object} Doing
+ * @property {(on: T) => void} run
+ * @property {(on: T) => boolean} [can] whether it can be now; if not given, always
+ * @property {(on: T) => string} [title] what it's called now, if that changes
+ */
+
+/**
+ * The actions a window has.
+ * @template T
+ */
+export class Actions {
+    /** @param {Partial<Record<ActionName, Doing<T>>>} doings */
+    constructor(doings) {
+        this.doings = doings;
+    }
+
+    /**
+     * Does one, if it can be done.
+     * @param {ActionName} name
+     * @param {T} on
+     */
+    run(name, on) {
+        const doing = this.doings[name];
+        if (doing && (doing.can?.(on) ?? true)) doing.run(on);
+    }
+
+    /**
+     * A menu's items.
+     * @param {ActionName[][]} groups
+     * @param {T} on
+     * @returns {(MenuItem | null)[]}
+     */
+    menu(groups, on) {
+        return groups.flatMap((names, i) => [...i ? [null] : [], ...names.map((name) => ({
+            text: this.title(name, on),
+            key: firstKey(name),
+            disabled: !(this.doings[name]?.can?.(on) ?? true),
+            run: () => this.run(name, on),
+        }))]);
+    }
+
+    /**
+     * What the palette offers: all that can be done now, but opening it.
+     * @param {T} on
+     * @returns {Choice[]}
+     */
+    choices(on) {
+        const names = /** @type {ActionName[]} */ (Object.keys(ACTIONS));
+        return names.filter((name) => name !== "palette" && this.doings[name] && (this.doings[name].can?.(on) ?? true)).map((name) => {
+            const {about} = /** @type {{about?: string}} */ (ACTIONS[name]);
+            return {text: menuText(this.title(name, on)), detail: keyFor(name) || about, run: () => this.run(name, on)};
+        });
+    }
+
+    /** @param {ActionName} name @param {T} on */
+    title(name, on) {
+        return this.doings[name]?.title?.(on) ?? ACTIONS[name].title;
+    }
+}

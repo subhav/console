@@ -10,6 +10,7 @@
 //   - carriage return and backspace (progress bars, spinners)
 //   - cursor up/down/left/right/column within the live lines
 //   - erase in line, erase below
+//   - a move to a place on the screen, only as one on a new line
 //   - hyperlinks (OSC 8)
 //
 // Other sequences, including other OSCs (window titles and such), are dropped
@@ -74,6 +75,7 @@ type Renderer struct {
 	rows     int
 	live     []cells // the last lines, which can still change
 	row, col int     // the cursor; row indexes live
+	at       int     // the screen's row it was last moved to, while it's there; or 0
 	style    *Style
 	final    Store  // the lines that became final
 	partial  []byte // a character the last text left unfinished
@@ -175,6 +177,7 @@ func (r *Renderer) csi(params []byte, final byte) {
 		r.style = r.sgr(nums)
 	case 'A':
 		r.row = max(0, r.row-n)
+		r.at = 0
 	case 'B':
 		r.down(n)
 	case 'C':
@@ -189,6 +192,21 @@ func (r *Renderer) csi(params []byte, final byte) {
 	case 'F':
 		r.row = max(0, r.row-n)
 		r.col = 0
+		r.at = 0
+	case 'H', 'f':
+		// To a place on the screen, which there's none of here: the row it
+		// last went to, if it's there still, or else a new line.
+		col := 1
+		if len(nums) > 1 {
+			col = max(1, nums[1])
+		}
+		if r.at != n {
+			if r.col > 0 {
+				r.down(1)
+			}
+			r.at = n
+		}
+		r.col = min(maxCol, col-1)
 	case 'K':
 		line := &r.live[r.row]
 		switch first {
@@ -207,7 +225,7 @@ func (r *Renderer) csi(params []byte, final byte) {
 			r.live = r.live[:r.row+1]
 		}
 	}
-	// Anything else (absolute positioning, scroll regions...) is for
+	// Anything else (other absolute positioning, scroll regions...) is for
 	// full-screen programs.
 }
 
@@ -240,6 +258,7 @@ func (l *cells) truncate(at int) {
 }
 
 func (r *Renderer) down(n int) {
+	r.at = 0
 	for range min(n, maxCol) {
 		switch {
 		case r.row+1 < len(r.live):

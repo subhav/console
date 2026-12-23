@@ -268,3 +268,14 @@ func TestZshTraceAndUnset(t *testing.T) {
 		}
 	}
 }
+
+func TestZshGoTo(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	testGoTo(t, startZshIn(t, home, ""), home)
+}
+
+func TestZshVariables(t *testing.T) {
+	home := t.TempDir()
+	testVariables(t, startZshIn(t, home, "mine=1\n"), []string{"x='a\nb'; export Y=2; arr=(1 'two three'); typeset -A m; m[k]='v w'"},
+		map[string]string{"x": "a\nb", "Y": "x 2", "arr": "(1 'two three')", "m": "(k 'v w')", "HOME": "x " + home, "mine": "", "IFS": ""})
+}

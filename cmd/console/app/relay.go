@@ -10,13 +10,16 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/hashicorp/yamux"
 )
 
 // Version is the version of the session protocol (session.Version) that
@@ -29,26 +32,22 @@ type Command func(args ...string) *exec.Cmd
 // A Relay relays a session to each page's WebSocket: a new one, or the one
 // the page names, which it had before (reloaded, or reconnecting).
 type Relay struct {
-	// Command is the command that runs the console where sessions run.
-	Command Command
-	// Args are a new session's flags, after console server.
+	// Console finds the console where sessions run, before the first.
+	Console func() (*remote, error)
+	// Args are new sessions' flags, for console server.
 	Args []string
-	// Advice is what to do if the console it runs is too old.
-	Advice string
-	// Prepare, if Command isn't set, finds Command and Advice, before the
-	// first session, and again until it works. Over ssh it asks the host
-	// what it is, and may copy the console there, which can take a while:
-	// so it's done with the window open, which says it's connecting.
-	Prepare func() (command Command, advice string, err error)
 	// Origins are the pages, besides those the relay serves, that may
 	// connect. The origin check only keeps other web pages out; the token
 	// is what admits a page.
 	Origins []string
 
-	preparing sync.Mutex // held while preparing, and to read Command and Advice
-	mu        sync.Mutex
-	next      *ahead // started ahead, for the next connection
-	running   map[*session]bool
+	connecting sync.Mutex                 // held while connecting, and to read these
+	console    *remote                    // nil at first
+	host       *host                      // nil at first
+	child      atomic.Pointer[os.Process] // the last run to connect
+	mu         sync.Mutex
+	next       *ahead // started ahead, for the next page
+	running    map[*session]bool
 }
 
 // A session starting ahead of a connection, or that couldn't.
@@ -68,7 +67,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.startNew()
+		a.s, a.err = r.open(map[string]string{"type": "start"})
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -95,9 +94,9 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	var s *session
 	switch q := req.URL.Query(); {
 	case q.Get("session") != "":
-		s, err = r.start("-attach", q.Get("session"))
+		s, err = r.open(map[string]string{"type": "attach", "session": q.Get("session")})
 	case q.Get("dir") != "":
-		s, err = r.startNew("-dir=" + q.Get("dir")) // the last -dir counts
+		s, err = r.open(map[string]string{"type": "start", "dir": q.Get("dir")})
 	default:
 		s, err = r.take()
 	}
@@ -118,12 +117,11 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				break
 			}
 			var err error
-			if msg, err = s.message(); err != nil {
+			if msg, err = readMessage(s.out); err != nil {
 				break
 			}
 		}
-		s.in.Close()
-		<-s.exited
+		s.end()
 	}()
 	// The page's requests, to the session, a line each.
 	for {
@@ -144,11 +142,11 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			continue
 		}
 		line.WriteByte('\n')
-		if _, err := s.in.Write(line.Bytes()); err != nil {
+		if _, err := s.stream.Write(line.Bytes()); err != nil {
 			break
 		}
 	}
-	s.in.Close() // and the session exits
+	s.stream.Close()
 }
 
 // take is a session for a new connection: the one started ahead, once it
@@ -159,44 +157,37 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.startNew()
+		return r.open(map[string]string{"type": "start"})
 	}
 	<-a.done
 	return a.s, a.err
 }
 
-// command is the command that runs a session, and what to do if the
-// console it runs is too old: prepared, the first time it works.
-func (r *Relay) command() (Command, string, error) {
-	r.preparing.Lock()
-	defer r.preparing.Unlock()
-	if r.Command == nil {
-		command, advice, err := r.Prepare()
-		if err != nil {
-			return nil, "", err
-		}
-		r.Command, r.Advice = command, advice
-	}
-	return r.Command, r.Advice, nil
-}
-
-// A session is a child, console server, that relays a session to one page.
+// A session is one on the host, on a stream of its connection, which relays
+// it to one page.
 type session struct {
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	out    *bufio.Reader
-	first  []byte        // its first message, read by start
-	exited chan struct{} // closed once it has
+	stream *yamux.Stream
+	out    *bufio.Reader // the stream's
+	first  []byte        // its first message, read by open
+	ended  chan struct{} // closed once the host is done with it
 }
 
 // bye tells the session the page went on purpose, and ends the relay.
 func (s *session) bye() {
-	io.WriteString(s.in, `{"type":"bye"}`+"\n")
-	s.in.Close()
+	io.WriteString(s.stream, `{"type":"bye"}`+"\n")
+	s.stream.Close()
 }
 
-// Close says goodbye to every session relayed, as the app exits, and
-// waits a little for them to hear it.
+// end ends the relay, and waits for the host to have done so. Whoever reads
+// the session's messages calls it, once.
+func (s *session) end() {
+	s.stream.Close()
+	io.Copy(io.Discard, s.out)
+	close(s.ended)
+}
+
+// Close says goodbye to every session relayed, as the app exits, waits a
+// little for them to hear it, and closes the connection.
 func (r *Relay) Close() {
 	r.mu.Lock()
 	var all []*session
@@ -208,6 +199,7 @@ func (r *Relay) Close() {
 		go func() {
 			if <-a.done; a.s != nil {
 				a.s.bye()
+				a.s.end()
 			}
 		}()
 	}
@@ -216,7 +208,7 @@ func (r *Relay) Close() {
 	for _, s := range all {
 		wg.Go(func() {
 			s.bye()
-			<-s.exited
+			<-s.ended
 		})
 	}
 	done := make(chan struct{})
@@ -228,49 +220,52 @@ func (r *Relay) Close() {
 	case <-done:
 	case <-time.After(2 * time.Second):
 	}
-}
-
-// startNew starts a new session, with Args and these flags.
-func (r *Relay) startNew(flags ...string) (*session, error) {
-	return r.start(slices.Concat(r.Args, flags)...)
-}
-
-// start runs a server with flags, which starts a session or attaches to
-// one, and reads its first message: or, if it ends before it says anything,
-// what went wrong.
-func (r *Relay) start(flags ...string) (*session, error) {
-	command, advice, err := r.command()
-	if err != nil {
-		return nil, err
+	if r.connecting.TryLock() {
+		defer r.connecting.Unlock()
+		if r.host != nil {
+			r.host.mux.Close()
+		}
+	} else if p := r.child.Load(); p != nil {
+		// Still connecting: asked to end, as ssh may be asking for a
+		// password, and is to leave the terminal as it was.
+		if p.Signal(syscall.SIGTERM) != nil {
+			p.Kill() // on Windows
+		}
 	}
-	cmd := command(append([]string{"server"}, flags...)...)
-	in, _ := cmd.StdinPipe()
-	out, _ := cmd.StdoutPipe()
-	// What it says goes to the log, and the last of it explains a failure.
-	var said tail
-	cmd.Stderr = io.MultiWriter(log.Writer(), &said)
+}
+
+// ask opens a stream on the host's connection, for what ask says. It connects
+// first, if it must, and again if that turns out to have been lost.
+func (r *Relay) ask(ask map[string]string) (*host, *session, error) {
+	h, fresh, err := r.connection()
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := h.open(ask)
+	if err != nil && !fresh {
+		if h, _, err = r.connection(); err != nil {
+			return nil, nil, err
+		}
+		s, err = h.open(ask)
+	}
+	return h, s, err
+}
+
+// open opens a session, as ask says: a new one, or one to attach to.
+func (r *Relay) open(ask map[string]string) (*session, error) {
 	began := time.Now()
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	s := &session{cmd: cmd, in: in, out: bufio.NewReader(out), exited: make(chan struct{})}
-	first, err := s.message()
+	h, s, err := r.ask(ask)
 	if err == nil {
-		err = checkVersion(first)
+		err = checkVersion(s.first)
 	}
 	if err != nil {
-		in.Close()
-		cmd.Wait()
-		if advice != "" && strings.Contains(said.String(), "unknown command") {
-			return nil, fmt.Errorf("The console there is older than this one: it can't run a session for it (console server). %s", advice)
+		if s != nil {
+			s.bye()
+			go s.end()
 		}
-		if err != io.EOF {
-			return nil, err
-		}
-		return nil, fmt.Errorf("the console didn't start%s", said.String())
+		return nil, err
 	}
-	s.first = first
-	log.Printf("a session's shell was ready in %v", time.Since(began).Round(time.Millisecond))
+	log.Printf("a session was ready in %v", time.Since(began).Round(time.Millisecond))
 	r.mu.Lock()
 	if r.running == nil {
 		r.running = map[*session]bool{}
@@ -278,21 +273,42 @@ func (r *Relay) start(flags ...string) (*session, error) {
 	r.running[s] = true
 	r.mu.Unlock()
 	go func() {
-		cmd.Wait()
-		close(s.exited)
+		<-s.ended
 		r.mu.Lock()
 		delete(r.running, s)
 		r.mu.Unlock()
+		h.release()
 	}()
 	return s, nil
 }
 
-// message is the session's next message. Other lines are logged and
-// skipped: over ssh, a host's startup files may say things before the
-// console starts.
-func (s *session) message() ([]byte, error) {
+// connection is the connection to the host, and whether it's new. The first may
+// have to copy the console there, which can take a while: it's made with the
+// window open, which says it's connecting. What fails is tried again for the
+// next page.
+func (r *Relay) connection() (h *host, fresh bool, err error) {
+	r.connecting.Lock()
+	defer r.connecting.Unlock()
+	if r.host != nil && !r.host.mux.IsClosed() {
+		return r.host, false, nil
+	}
+	if r.console == nil {
+		if r.console, err = r.Console(); err != nil {
+			return nil, false, err
+		}
+	}
+	if h, err = connect(r.console, r.Args, r.child.Store); err != nil {
+		return nil, false, err
+	}
+	r.host = h
+	return h, true, nil
+}
+
+// readMessage reads the next message. Other lines are logged and skipped:
+// over ssh, a host's startup files may say things before the console starts.
+func readMessage(from *bufio.Reader) ([]byte, error) {
 	for {
-		line, err := s.out.ReadBytes('\n')
+		line, err := from.ReadBytes('\n')
 		if line = bytes.TrimSpace(line); len(line) > 0 {
 			if line[0] == '{' {
 				return line, nil

@@ -1,0 +1,52 @@
+[
+  {
+    "title": "Shell",
+    "items": [
+      {
+        "action": "newWindow",
+        "title": "New Window",
+        "key": "CmdOrCtrl+N"
+      },
+      {
+        "action": "newTab",
+        "title": "New Tab",
+        "key": "CmdOrCtrl+T"
+      },
+      null,
+      {
+        "action": "palette",
+        "title": "Command Palette…",
+        "key": "CmdOrCtrl+Shift+P"
+      },
+      {
+        "action": "address",
+        "title": "Go to Folder…",
+        "key": "CmdOrCtrl+L"
+      },
+      {
+        "action": "detach",
+        "title": "Detach from Session"
+      },
+      null,
+      {
+        "action": "closeTab",
+        "title": "Close Tab",
+        "key": "CmdOrCtrl+W"
+      }
+    ]
+  },
+  {
+    "title": "View",
+    "items": [
+      {
+        "action": "find",
+        "title": "Find…",
+        "key": "CmdOrCtrl+F"
+      },
+      {
+        "action": "variables",
+        "title": "Show or Hide Variables"
+      }
+    ]
+  }
+]

@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,6 +53,21 @@ func (s *Session) Move(back bool) error {
 	}
 	return s.request("dir", step)
 }
+
+// GoTo goes to a folder, an absolute path, as cd does, but as no command, as
+// Move does, which can then go back from it. Answered by a Dir event, with
+// the directory the shell's in, moved or not. Not while a command runs.
+func (s *Session) GoTo(dir string) error {
+	if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
+		return errors.New("not a folder's full path: " + strconv.Quote(dir))
+	}
+	return s.request("dir", dir)
+}
+
+// Variables asks for the shell's variables: those exported, and those set
+// since its startup files ran. Answered by a Variables event. Not while a
+// command runs.
+func (s *Session) Variables() error { return s.request("variables") }
 
 // Complete asks for completions of the last word of before, a line up to
 // the cursor, answered by a Completions event with the same req. With in 0,

@@ -40,7 +40,7 @@ test("files without a desktop", {skip: why}, async (t) => {
         });
         await c.run("echo 'nums.txt:1: here'");
         (await show()).close();
-        assert.deepEqual(await c.page.evaluate(() => /** @type {any} */ (window).opened), ["", "_blank", ""]);
+        assert.deepEqual(await c.page.evaluate(() => /** @type {any} */ (window).opened), ["", "_blank"]);
     });
 
     await t.test("what isn't text isn't shown", async () => {

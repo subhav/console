@@ -1,0 +1,129 @@
+/* GNOME's look, on libadwaita's own values: those of its header bar, tab
+   bar, popovers, entries and sidebar (its stylesheet, src/stylesheet, for
+   1.8), by the names they have there. */
+.gnome {
+  --ui: -webkit-system-font, system-ui, sans-serif; /* the desktop's font: in WebKitGTK the first is, in browsers the second */
+  --chrome-font: 11pt var(--ui);             /* GNOME's own size, as browsers don't say the user's */
+  --window-bg: #fafafb;
+  --title-bar: var(--window-bg); --chrome: var(--window-bg); /* a flat header bar's */
+  --panel: #ebebed;                          /* sidebar-bg-color */
+  --menu: #fff;                              /* popover-bg-color */
+  --text: rgb(0 0 6 / 80%); --text-2: color-mix(in srgb, var(--text) 55%, transparent); --text-off: color-mix(in srgb, var(--text) 25%, transparent);
+  --field: color-mix(in srgb, var(--text) 10%, transparent); /* $button_color */
+  --hover-fill: color-mix(in srgb, var(--text) 7%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
+  --front: color-mix(in srgb, var(--text) 10%, transparent); --front-hover: color-mix(in srgb, var(--text) 13%, transparent); /* $selected_color */
+  --line: rgb(0 0 6 / 7%);                   /* shade-color */
+  --stroke: rgb(0 0 0 / 5%);
+  --radius: 9px; --float-radius: 15px;       /* $button_radius, $popover_radius */
+  --float-shadow: 0 1px 5px 1px rgb(0 0 0 / 9%), 0 2px 14px 3px rgb(0 0 0 / 5%);
+  --bar-height: 46px; --bar-padding: 0 7px 0 6px;
+  --tool-width: 34px; --tool-height: 34px;
+  --strip-height: 40px;
+  --item-padding: 6px 12px;
+  --vcs: #1b8553;
+}
+.gnome.own { --chrome-font: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
+@media (prefers-color-scheme: dark) {
+  .gnome {
+    --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
+    --line: rgb(0 0 6 / 25%); --stroke: rgb(0 0 0 / 5%);
+    --vcs: #78e9ab;
+    /* What the console shows goes with it. In the light, it's as ever: libadwaita's
+       gray is faint at this size, as WebKitGTK draws text. */
+    --bg: #1d1d20; --fg: #e3e3e6;
+  }
+}
+
+.gnome {
+  /* GNOME's own icons: Adwaita's symbolic ones, from adwaita-icon-theme, as
+     they are there, by the names they have there. They're the GNOME Project's,
+     under the LGPL 3 or CC BY-SA 3.0: https://gitlab.gnome.org/GNOME/adwaita-icon-theme
+     The app has the user's own icon theme's in place of them, where it has them
+     (cmd/console/app/icons_linux.go). */
+  & .symbol { width: 16px; height: 16px; }
+  & .symbol-back { mask-image: url(gnome/back.svg); } /* go-previous */
+  & .symbol-forward { mask-image: url(gnome/forward.svg); } /* go-next */
+  & .symbol-home { mask-image: url(gnome/home.svg); } /* user-home */
+  & .symbol-more { mask-image: url(gnome/more.svg); } /* open-menu */
+  & .symbol-new-tab { mask-image: url(gnome/new-tab.svg); } /* tab-new */
+  & :is(.symbol-close, .symbol-close-window) { mask-image: url(gnome/close.svg); } /* window-close */
+  & .symbol-chevron { mask-image: url(gnome/chevron.svg); } /* pan-down */
+  & .symbol-console { mask-image: url(gnome/console.svg); } /* utilities-terminal */
+  & .symbol-host { mask-image: url(gnome/host.svg); } /* computer */
+  & .symbol-minimize { mask-image: url(gnome/minimize.svg); } /* window-minimize */
+  & .symbol-maximize { mask-image: url(gnome/maximize.svg); } /* window-maximize */
+  & .symbol-restore { mask-image: url(gnome/restore.svg); } /* window-restore */
+  & .symbol-dock-left { mask-image: url(gnome/dock-left.svg); } /* sidebar-show */
+  & .symbol-dock-right { mask-image: url(gnome/dock-right.svg); } /* sidebar-show-right */
+  & .symbol-dock-bottom { mask-image: url(gnome/dock-bottom.svg); } /* the theme has none: sidebar-show, on its side */
+  & .symbol-vcs { mask-image: url(gnome/vcs.svg); } /* nor of a branch */
+
+  & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
+  @media (prefers-reduced-motion: reduce) { & :is(rag-nav, .tool, .address button, .window-buttons button, .tab .close) { transition: none !important; } }
+
+  & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+
+  & rag-nav {
+    /* The title bar: even its buttons move the window. */
+    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
+    order: -1; gap: 6px;
+    & .window-buttons { display: flex; }
+    & .address { max-width: 860px; margin: 0 auto; }
+    & .host { margin-left: 3px; }
+    & .address button { border-radius: 6px; }
+    & .states { font-size: smaller; }
+    & .offered { top: calc(100% + 6px); padding: 6px; }
+  }
+  & .window-buttons {
+    gap: 13px; margin: 0 4px;
+    & button {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--field);
+      &:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+      &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
+    }
+  }
+  & rag-tabs {
+    padding: 0 6px 6px; background: var(--chrome);
+    & .strip { flex: 1; gap: 6px; }
+    & :is(.rest, .new) { display: none; }
+    & .tab {
+      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
+      &:hover { background: var(--hover-fill); }
+      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
+    }
+    & .state { margin-right: 6px; }
+    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
+    & .tab::before { content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s; }
+    & .tab:last-child::before, & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { opacity: 0; }
+    /* One that needs attention has a line under its name. */
+    & .tab:has(.state:is(.asking, .done, .failed))::after {
+      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    & .tab:has(.state.failed)::after { background: #e01b24; }
+    & .tab:has(.state.asking)::after { background: #e5a50a; }
+  }
+  & .ring { stroke: currentColor; opacity: 0.7; }
+  /* Another window is in use: the backdrop. */
+  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
+
+  & [aria-haspopup=menu] { anchor-name: --menu-button; }
+  & rag-panel { anchor-scope: --menu-button; }
+  & rag-menu:popover-open {
+    padding: 6px; min-width: 120px; overflow: visible;
+    & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
+    & .line { margin: 6px 0; }
+    /* Its arrow, to the button it's of. */
+    &.under { right: auto; justify-self: anchor-center; margin: 12px 6px 0; }
+    &.under::before {
+      content: ""; position: fixed; position-anchor: --menu-button; top: calc(anchor(bottom) + 5px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
+      background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+    }
+  }
+  /* A toast is dark, in either appearance. */
+  & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
+  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
+
+  & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
+  & rag-variables > input { height: 34px; border: 0; }
+}

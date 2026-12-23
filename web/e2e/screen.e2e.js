@@ -41,6 +41,24 @@ test("full screen", {skip}, async (t) => {
         if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/after.png`});
     });
 
+    await t.test("top too, which takes the main screen", async () => {
+        const shows = (/** @type {string} */ text) => c.page.waitForFunction((text) => document.querySelector(".xterm-rows")?.textContent?.includes(text), text);
+        await c.run("echo before; top; echo after", {wait: false});
+        await shows("load average");
+        assert.equal(await c.page.locator(".xterm-cursor").count(), 0, "its cursor is hidden");
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/top.png`});
+        await rawFocused();
+        await c.page.keyboard.type("h");
+        await shows("Help for Interactive Commands");
+        await c.press("Escape");
+        await shows("load average");
+        await c.page.keyboard.type("q");
+        await c.idle();
+        assert.equal(await screen.count(), 0);
+        assert.deepEqual((await c.lastOutput()).split("\n").filter(Boolean), ["before", "after"]);
+        if (process.env.SHOTS) await c.page.screenshot({path: `${process.env.SHOTS}/topped.png`});
+    });
+
     await t.test("the view scrolls away from it, and it stays live", async () => {
         // A clock, on the full screen, until a key.
         await c.run(String.raw`printf '\e[?1049h'; i=0; until read -rsn1 -t 0.1; do printf '\e[Htick %d' $((i++)); done; printf '\e[?1049l'`, {wait: false});
