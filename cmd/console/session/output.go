@@ -33,10 +33,13 @@ const (
 	keptLimit = 64 << 20
 	// flushDelay is how long changes wait to be sent, with any that follow.
 	flushDelay = 16 * time.Millisecond
-	// maxSend is how many final lines are sent at once. Of more, only the
-	// last are, and the next floodDelay later.
-	maxSend    = 1000
-	floodDelay = 250 * time.Millisecond
+	// maxSend and maxSendBytes are how many final lines are sent at once,
+	// and about how much text. Of more, only the last are. After as much as
+	// floodBytes, what follows waits floodDelay.
+	maxSend      = 1000
+	maxSendBytes = 256 << 10
+	floodBytes   = 16 << 10
+	floodDelay   = 250 * time.Millisecond
 )
 
 type output struct {
@@ -259,18 +262,27 @@ func (s *Session) setInteractive(id int, on bool) {
 // flushCell sends what changed in a cell.
 func (s *Session) flushCell(id, n int, c *cell) {
 	if total := c.final.Len(); total > c.sent {
-		from := c.sent
-		if total-from > maxSend {
-			from = total - maxSend
-			s.flooded = true
+		from := total
+		for size := 0; from > c.sent && total-from < maxSend && size < maxSendBytes; from-- {
+			size += len(c.final.Text(from - 1))
+			s.flooded = s.flooded || size > floodBytes
 		}
+		s.flooded = s.flooded || from > c.sent
 		s.emit(Lines{CellOf: CellOf{id, n}, From: from, Content: c.final.Lines(from, total)})
 		c.sent = total
 	}
 	if c.r != nil && c.live {
+		live := c.r.Live()
 		row, col := c.r.Cursor()
-		s.emit(Live{CellOf: CellOf{id, n}, Content: c.r.Live(), Cursor: [2]int{row, col}})
+		s.emit(Live{CellOf: CellOf{id, n}, Content: live, Cursor: [2]int{row, col}})
 		c.live = false
+		size := 0
+		for _, l := range live {
+			for _, sp := range l {
+				size += len(sp.Text)
+			}
+		}
+		s.flooded = s.flooded || size > floodBytes
 	}
 }
 

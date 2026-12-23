@@ -2,8 +2,10 @@ package lines
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,8 +146,53 @@ func TestClose(t *testing.T) {
 func TestBounded(t *testing.T) {
 	r := New(24)
 	r.write([]byte("\x1b[999999999Cx\x1b[999999999Gy"))
-	if n := len([]rune(r.Live()[0].Text())); n > maxCol+1 {
+	if n := len([]rune(r.Live()[0].Text())); n != maxCol {
 		t.Errorf("a line of %d columns", n)
+	}
+}
+
+// A line too long goes on in the next, and says so.
+func TestContinues(t *testing.T) {
+	r := New(2)
+	r.write([]byte("\x1b[1m" + strings.Repeat("é", 2*maxCol+1) + "\x1b[0m\r\n" + strings.Repeat("x", maxCol) + "\r\nend"))
+	r.Close(false)
+	var got []string
+	for _, l := range r.Final().Lines(0, r.Final().Len()) {
+		last := l[len(l)-1].Style
+		got = append(got, fmt.Sprint(len([]rune(l.Text())), last != nil && last.Continues))
+	}
+	want := []string{fmt.Sprint(maxCol, true), fmt.Sprint(maxCol, true), "1 false", fmt.Sprint(maxCol, false), "3 false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+// Lines are found whichever chunk they're in, and dropped with theirs.
+func TestStoreChunks(t *testing.T) {
+	r := New(1)
+	const n = 50_000
+	for i := range n {
+		r.write([]byte(fmt.Sprintf("line \x1b[1m%d\x1b[0m\r\n", i)))
+	}
+	f := r.Final()
+	if len(f.chunks) < 10 {
+		t.Fatalf("%d chunks", len(f.chunks))
+	}
+	all := f.Size()
+	for _, from := range []int{0, 1, n / 2, n - 1} {
+		f.Drop(from - f.Base())
+		for _, i := range []int{from, (from + n) / 2, n - 1} {
+			if got, want := f.Line(i).Text(), fmt.Sprintf("line %d", i); got != want || string(f.Text(i)) != want {
+				t.Fatalf("line %d is %q", i, got)
+			}
+		}
+		if got, most := f.Size(), all*(n-from)/n+2*chunkSize; got > most {
+			t.Errorf("%d bytes from line %d on, more than %d", got, from, most)
+		}
+	}
+	f.Drop(n)
+	if f.Base() != n || f.Len() != n || f.Size() != 0 {
+		t.Errorf("base %d, len %d, size %d", f.Base(), f.Len(), f.Size())
 	}
 }
 

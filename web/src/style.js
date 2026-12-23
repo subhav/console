@@ -12,6 +12,7 @@
  * @property {boolean} [inverse]
  * @property {boolean} [strike]
  * @property {string} [link] a hyperlink's URI (OSC 8)
+ * @property {boolean} [continues] of a line's end: it goes on in the next, as it's very long
  *
  * @typedef {{text: string, style?: Style}} Span no style: plain
  * @typedef {Span[]} Line
@@ -79,3 +80,9 @@ export function linkTarget(uri) {
  * @param {Line} line
  */
 export const lineText = (line) => line.map((s) => s.text).join("");
+
+/**
+ * Whether a line goes on in the next.
+ * @param {Line} line
+ */
+export const continues = (line) => Boolean(line.at(-1)?.style?.continues);

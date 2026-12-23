@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,6 +33,9 @@ const (
 // socket that clients attach to, one at a time. It says "ready" on file 3
 // once they can, or why it can't. It exits once the shell does.
 func runSession(id string, c Config) {
+	// Most of its memory is output it keeps, which has no pointers for the
+	// collector to follow: it may as well run often, and have less garbage.
+	debug.SetGCPercent(25)
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}

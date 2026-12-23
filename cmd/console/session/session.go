@@ -38,7 +38,7 @@ type Session struct {
 	rows    int   // the terminal's
 	timer   *time.Timer
 	delay   time.Duration // until changes are sent
-	flooded bool          // lines came faster than they were sent
+	flooded bool          // more came than is to be sent at once, or often
 
 	// What's shown of the shell's state: from its variables, and the repo
 	// it's in; and what was last sent of it.

@@ -42,6 +42,9 @@ type Style struct {
 	Inverse   bool   `json:"inverse,omitempty"`
 	Strike    bool   `json:"strike,omitempty"`
 	Link      string `json:"link,omitempty"` // a hyperlink's URI (OSC 8)
+	// Not a style: of a line's last character, that the line is longer than
+	// maxCol, and goes on in the next.
+	Continues bool `json:"continues,omitempty"`
 }
 
 // Span is text in one style; Style is nil for plain text.
@@ -62,9 +65,11 @@ func (l Line) Text() string {
 	return b.String()
 }
 
-// maxCol bounds how far right the cursor can go, so a sequence can't make a
-// line of a billion spaces.
-const maxCol = 1 << 16
+// maxCol is how many columns a line can have. A longer one is broken there,
+// as a terminal breaks it at its own width, so that a program that writes
+// megabytes with no newline has what's done with a line done to little at a
+// time. (And a sequence can't make a line of a billion spaces.)
+const maxCol = 1 << 12
 
 // cells is a line that can still change: a character and a style per column.
 type cells struct {
@@ -183,11 +188,11 @@ func (r *Renderer) csi(params []byte, final byte) {
 	case 'B':
 		r.down(n)
 	case 'C':
-		r.col = min(maxCol, r.col+n)
+		r.col = min(maxCol-1, r.col+n)
 	case 'D':
 		r.col = max(0, r.col-n)
 	case 'G':
-		r.col = min(maxCol, n-1)
+		r.col = min(maxCol-1, n-1)
 	case 'E':
 		r.down(n)
 		r.col = 0
@@ -208,7 +213,7 @@ func (r *Renderer) csi(params []byte, final byte) {
 			}
 			r.at = n
 		}
-		r.col = min(maxCol, col-1)
+		r.col = min(maxCol-1, col-1)
 	case 'K':
 		line := &r.live[r.row]
 		switch first {
@@ -309,6 +314,9 @@ func (r *Renderer) down(n int) {
 }
 
 func (r *Renderer) put(ch rune) {
+	if r.col == maxCol {
+		r.continueLine()
+	}
 	line := &r.live[r.row]
 	for len(line.chars) < r.col {
 		line.chars = append(line.chars, ' ')
@@ -322,6 +330,19 @@ func (r *Renderer) put(ch rune) {
 		line.styles = append(line.styles, r.style)
 	}
 	r.col++
+}
+
+// continueLine goes on to the next line, from the end of a full one.
+func (r *Renderer) continueLine() {
+	last := &r.live[r.row].styles[maxCol-1]
+	s := Style{}
+	if *last != nil {
+		s = **last
+	}
+	s.Continues = true
+	*last = r.intern(s)
+	r.down(1)
+	r.col = 0
 }
 
 func (l cells) spans() Line {
