@@ -414,6 +414,96 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-variables").waitFor({state: "detached"});
         assert.deepEqual(w.errors, []);
     });
+
+    await t.test("the new tab button's menu, and the palette, have the host's other shells", async () => {
+        // Whichever this computer has: found by their names, though bash is its default.
+        // They're asked for as a session is, whether or not it's a new one.
+        await page.reload();
+        await page.waitForFunction(() => /** @type {any} */ (document.querySelector("rag-nav"))?.places.sessions);
+        /** @type {string[]} */
+        const shells = await page.evaluate(() => /** @type {any} */ (document.querySelector("rag-nav")).places.shells);
+        assert.ok(!shells.includes("bash"), "that's a new tab's anyway");
+        const items = page.getByRole("menuitem");
+        await page.locator("rag-tabs .new").click({button: "right"});
+        await items.first().waitFor();
+        assert.deepEqual(await page.locator("rag-menu:popover-open .item .text").allInnerTexts(), ["New tab", "New window", ...shells.map((s) => `New tab with ${s}`)]);
+        await page.keyboard.press("Escape");
+        if (!shells.includes("zsh")) return;
+        const kind = (/** @type {number} */ n, /** @type {string} */ shell) => page.locator(`rag-tabs .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();
+        await page.locator("rag-tabs .new").click({button: "right"});
+        await items.filter({hasText: "zsh"}).click();
+        await w.shows(2);
+        await w.idle();
+        await kind(1, "zsh");
+        await page.keyboard.press("Control+t");
+        await w.shows(3);
+        await w.idle();
+        await kind(2, "bash"); // the usual, beside one with another
+        await page.keyboard.press("Control+w");
+        await page.keyboard.press("Control+Shift+P");
+        await page.keyboard.type("tab with zsh");
+        await page.keyboard.press("Enter");
+        await w.shows(3);
+        await w.idle();
+        await kind(2, "zsh");
+        assert.deepEqual(w.errors, []);
+    });
+});
+
+test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
+    const {url} = await startServer();
+    const w = await openWindow(url);
+    const {page} = w;
+    await w.run("seq 1 500");
+    const look = () => page.evaluate(() => {
+        const cells = /** @type {HTMLElement} */ (document.querySelector("rag-console .cells"));
+        return {
+            text: getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize,
+            tabs: /** @type {Element} */ (document.querySelector("rag-tabs")).getBoundingClientRect().height,
+            scale: visualViewport?.scale,
+            end: cells.scrollHeight - cells.scrollTop - cells.clientHeight,
+        };
+    });
+    const before = await look();
+    // As a browser says a pinch: many small ones, with Ctrl.
+    const pinch = (/** @type {number} */ deltaY) => page.evaluate((deltaY) => {
+        const e = new WheelEvent("wheel", {deltaY, ctrlKey: true, bubbles: true, cancelable: true});
+        for (let i = 0; i < 10; i++) document.querySelector(".cells")?.dispatchEvent(i ? new WheelEvent("wheel", e) : e);
+        return e.defaultPrevented;
+    }, deltaY);
+    const cols = async () => {
+        await w.run("tput cols 2>/dev/tty");
+        return Number(await w.output());
+    };
+    const wide = await cols();
+    assert.ok(await pinch(-4), "the browser doesn't magnify the page");
+    await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "19px");
+    await page.waitForTimeout(200);
+    const after = await look();
+    assert.deepEqual([after.tabs, after.scale], [before.tabs, before.scale]);
+    assert.ok(Math.abs(after.end - before.end) < 2, `the end stays in view: ${after.end}, from ${before.end}`);
+    assert.ok(await cols() < wide * 0.75, "programs are told how much fits");
+    // Scrolled up, what's in the middle stays there.
+    await w.run("seq 1 3000");
+    await page.locator(".cells").hover();
+    await page.mouse.wheel(0, -20000);
+    await page.waitForTimeout(500);
+    const middle = () => page.evaluate(() => {
+        const r = /** @type {Element} */ (document.querySelector(".cells")).getBoundingClientRect();
+        return Number(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.textContent);
+    });
+    const line = await middle();
+    assert.ok(line > 1 && line < 2900, String(line));
+    await pinch(4);
+    await page.waitForTimeout(300);
+    assert.ok(Math.abs(await middle() - line) <= 1, `line ${await middle()} is where ${line} was`);
+    await pinch(-4);
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--mono-size") === "19px");
+    await w.prompt.click();
+    await page.keyboard.press("Control+0");
+    assert.equal((await look()).text, before.text);
+    assert.deepEqual(w.errors, []);
 });
 
 test("a window on another host", {skip}, async () => {

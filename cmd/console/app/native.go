@@ -169,8 +169,8 @@ func (n *native) openBeside(window application.Window, place string) application
 // open opens a window with a page launched so, on the screen where at says,
 // if it's placed. It keeps where that is as it closes, for the next first one.
 func (n *native) open(page url.Values, at Bounds, placed bool) application.Window {
-	// Zoom, as in a browser: for the window, kept with its place. This
-	// is Ctrl-wheel, which Wails has off; the page asks for the keys'.
+	// Zoom, as in a browser: for the window, kept with its place. The page
+	// asks for it, by its keys, and has Ctrl-wheel (web/src/text-size.js).
 	opts := application.WebviewWindowOptions{
 		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240, ZoomControlEnabled: true,
 	}

@@ -15,6 +15,7 @@ import {NavElement} from "./nav.js";
 import {Page} from "./page.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
+import {textSizing} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -78,6 +79,7 @@ export class AppWindow extends Page {
         const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
         measure();
         addEventListener("resize", measure);
+        textSizing((change) => this.front ? this.front.view.scroller.steady(change) : change());
         document.body.append(this.strip, this.nav, this.menu, this.tabMenu);
         if (frame) {
             root.add("own");

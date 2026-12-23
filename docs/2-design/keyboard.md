@@ -185,6 +185,10 @@ Keys
 In console.exe's window, WebView2 has the browser's keys off: the page does
 zoom and full screen (asking the app) and reload itself. The window keeps
 its zoom with its place.
+
+In the app's window, pinching a trackpad, or `Ctrl` and the wheel, changes the size
+of the consoles' text, not of the tabs and bars (`text-size.js`). `Ctrl-0` puts
+back both that and the zoom.
 The developer tools are there unless it's built with `-tags production`.
 
 Paging

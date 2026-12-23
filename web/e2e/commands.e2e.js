@@ -50,7 +50,8 @@ test("commands", {skip}, async (t) => {
         // systems).
         await c.run("seq 300000");
         const height = await cmd.locator(".cell.stdout").evaluate((el) => el.getBoundingClientRect().height);
-        assert.ok(height < 1_100_000, `${height}px`);
+        // A million, by up to a tenth more before it's scaled again, and what's loaded.
+        assert.ok(height < 1_200_000, `${height}px`);
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "300000");
 
         // Copying copies all of it.

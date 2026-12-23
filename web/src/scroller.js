@@ -95,6 +95,8 @@ export class Scroller {
             };
             for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
             this.resizeObserver.observe(this.cells);
+            const text = this.host.querySelector(".measure"); // whose size may change too
+            if (text) this.resizeObserver.observe(text);
         }
         // The prompt grows and shrinks with no update of ours: a line, a
         // suggestion. The room below it follows.
@@ -201,6 +203,23 @@ export class Scroller {
             if (top !== undefined) this.scrollTo(top); // or as far as there is
         }
         this.markStuck();
+        this.mark();
+    }
+
+    /**
+     * Makes a change to how it's all laid out, with what's in the middle of
+     * the view left there, if it isn't kept at anything. (Not every browser
+     * sees to that itself.)
+     * @param {() => void} change
+     */
+    steady(change) {
+        const {cells} = this;
+        const box = cells?.getBoundingClientRect();
+        const middle = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        if (!cells || this.kept || !middle || middle === cells || !cells.contains(middle)) return change();
+        const {top} = middle.getBoundingClientRect();
+        change();
+        cells.scrollTop += middle.getBoundingClientRect().top - top;
         this.mark();
     }
 

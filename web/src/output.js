@@ -309,7 +309,7 @@ class Cell {
         const block = this.blocks[b];
         if (!this.loaded.has(b) || this.lost) return;
         const height = block.getBoundingClientRect().height;
-        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height);
+        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height / lineHeight());
         block.replaceChildren();
         this.loaded.delete(b);
         this.place(b);
@@ -318,15 +318,15 @@ class Cell {
     /**
      * Gives block b, not loaded, the height its lines would have: as it had
      * when full, or as many lines without wrapping; in a long cell, scaled
-     * down.
+     * down. It's in lines, whose size may change (text-size.js).
      * @param {number} b
      */
     place(b) {
         const block = this.blocks[b];
         if (this.loaded.has(b)) return;
         const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
-        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines * lineHeight();
-        block.style.height = `${height * this.scale}px`;
+        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines;
+        block.style.height = `${height * this.scale}lh`;
     }
 
     /**
