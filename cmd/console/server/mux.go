@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -94,9 +95,10 @@ func serveStream(s *yamux.Stream, c Config) {
 			say(s, session.Error{Message: err.Error()})
 			return
 		}
+		all := slices.DeleteFunc(running(dir), func(i Info) bool { return i.Private })
 		json.NewEncoder(s).Encode(map[string]any{
 			"type":     "sessions",
-			"sessions": running(dir),
+			"sessions": all,
 			"shells":   otherShells(cmp.Or(c.Shell, defaultShell()), "/etc/shells"),
 		})
 	default:

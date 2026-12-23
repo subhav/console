@@ -64,8 +64,13 @@ The page keeps its session's ID and folder in VS Code's state for it. A page
 that loads again (the window reloaded, its tab moved to another window, VS
 Code started again) attaches to its session, if that hasn't ended, or else
 starts a shell in the folder. The extension says goodbye (`bye`) as VS Code
-closes, so a session waits a minute for it, as the app's do; if the extension
-is killed, it stays.
+closes, so a session waits a minute for it, as the app's do.
+
+Its sessions are its own (`console server -private`): the app doesn't list them,
+and one ends a minute after its page goes even with no goodbye, as when VS Code
+is killed. That's not when a remote window loses its connection: the extension
+runs on that machine, and VS Code keeps it going there for the window to come
+back to. It can attach to one of the app's.
 
 Not done
 --------

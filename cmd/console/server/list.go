@@ -43,6 +43,9 @@ func Sessions(kill string, asJSON bool, w io.Writer) int {
 	home, _ := os.UserHomeDir()
 	for _, i := range all {
 		state := "attached"
+		if i.Private {
+			state = "private"
+		}
 		if i.Closing {
 			state = "closing"
 		} else if !i.Attached {

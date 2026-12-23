@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
 	"net"
 	"path/filepath"
@@ -111,4 +112,37 @@ func TestAttaching(t *testing.T) {
 	}
 	go d.end()
 	<-exited
+}
+
+// A private one doesn't stay without its client, though that was only lost.
+func TestPrivate(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	d := newSessionServer(s, nil)
+	d.private, d.bye = true, 200*time.Millisecond
+	ask := func(what string) net.Conn {
+		ours, its := net.Pipe()
+		go d.serve(its)
+		io.WriteString(ours, message(what))
+		return ours
+	}
+	c := ask("attach")
+	if line, err := bufio.NewReader(c).ReadBytes('\n'); err != nil || messageType(line) != "hello" {
+		t.Fatalf("%s, %v", line, err)
+	}
+	line, err := bufio.NewReader(ask("info")).ReadBytes('\n')
+	var i Info
+	if json.Unmarshal(line, &i); err != nil || !i.Private {
+		t.Errorf("%s, %v: want it to say it's private", line, err)
+	}
+	c.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("still running after its client was lost")
+	}
 }

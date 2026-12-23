@@ -155,7 +155,7 @@ export function activate(ctx) {
         command("showLog", () => log.show()),
         command("sessions", async () => {
             const pick = await vscode.window.showQuickPick(otherSessions(program(ctx.extensionUri)), {
-                placeHolder: "A session to attach to, started in another window or in the console's own app",
+                placeHolder: "A session to attach to, started in the console's own app",
             });
             if (pick?.id) open({session: pick.id});
         }),
@@ -169,12 +169,12 @@ export function activate(ctx) {
  */
 async function otherSessions(path) {
     const shown = new Set([...consoles].map((c) => c.session));
-    const others = (await sessions(path)).filter((s) => !shown.has(s.id) && !s.closing);
+    const others = (await sessions(path)).filter((s) => !shown.has(s.id) && !s.private && !s.closing);
     if (!others.length) return [{label: "No other sessions"}];
     return others.map((s) => ({
         label: s.dir || s.shell,
         description: s.command || s.shell,
-        detail: s.attached ? "Open in another window: it will leave that one" : undefined,
+        detail: s.attached ? "Open in another window" : undefined,
         id: s.id,
     }));
 }

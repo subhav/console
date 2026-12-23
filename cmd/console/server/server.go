@@ -37,6 +37,10 @@ type Config struct {
 	Shell string
 	// Attach is the session to attach to, or "" to start one.
 	Attach string
+	// Private is for a session that's its client's alone, as an editor's: the
+	// app doesn't list it, and it ends soon after its client goes, however
+	// that was.
+	Private bool
 }
 
 // Run starts a session, or attaches to one, and relays it over stdin and
@@ -131,6 +135,9 @@ func startSession(c Config) (string, error) {
 	args := []string{"server", "-dir=" + c.Dir}
 	if c.Shell != "" {
 		args = append(args, "-shell="+c.Shell)
+	}
+	if c.Private {
+		args = append(args, "-private")
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), sessionEnv+"="+id)

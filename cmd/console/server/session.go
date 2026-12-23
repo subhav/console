@@ -22,7 +22,8 @@ import (
 // How long a session waits, with no client attached, before it ends: for
 // its first; and after a client went on purpose (its window closed, or
 // reloaded, to attach again). After one that detached, or was lost (as the
-// computer slept, or ssh dropped), it stays till it's ended.
+// computer slept, or ssh dropped), it stays till it's ended, unless it's
+// private.
 const (
 	firstWait = time.Minute
 	byeWait   = time.Minute
@@ -60,7 +61,7 @@ func runSession(id string, c Config) {
 		fail("could not start "+c.Shell, err)
 	}
 	d := newSessionServer(s, ln)
-	d.log = logPath(dir, id)
+	d.log, d.private = logPath(dir, id), c.Private
 	handleSignals(d.end)
 	fmt.Fprintln(ready, "ready")
 	ready.Close()
@@ -92,12 +93,13 @@ func existing(dir string) string {
 
 // A sessionServer serves a session's socket.
 type sessionServer struct {
-	s     *session.Session
-	ln    net.Listener
-	first time.Duration
-	bye   time.Duration
-	exit  func() // but in tests, os.Exit(0)
-	log   string // the session's log, removed at its end
+	s       *session.Session
+	ln      net.Listener
+	private bool // see Config
+	first   time.Duration
+	bye     time.Duration
+	exit    func() // but in tests, os.Exit(0)
+	log     string // the session's log, removed at its end
 
 	mu      sync.Mutex
 	clients int  // attached
@@ -143,6 +145,7 @@ type Info struct {
 	session.Info
 	PID      int   `json:"pid"`
 	Attached bool  `json:"attached"`
+	Private  bool  `json:"private,omitempty"` // it's not for others to attach to
 	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
 	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
@@ -161,7 +164,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(l)
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.clients > 0}
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Attached: d.clients > 0, Private: d.private}
 		if !i.Attached {
 			i.Closing, i.Since = d.closing, d.since.UnixMilli()
 		}
@@ -214,7 +217,7 @@ func (d *sessionServer) attach(l *lines) {
 	d.mu.Lock()
 	if d.clients--; d.clients == 0 {
 		d.since = time.Now()
-		if d.closing = bye && !left; d.closing {
+		if d.closing = d.private || bye && !left; d.closing {
 			d.wait(d.bye)
 		}
 	}

@@ -39,7 +39,7 @@ export class Server {
      * @param {(line: string) => void} on.log
      */
     constructor(program, {session, dir, shell}, on) {
-        const args = ["server"];
+        const args = ["server", "-private"];
         if (session) args.push(`-attach=${session}`);
         if (dir) args.push(`-dir=${dir}`);
         if (shell) args.push(`-shell=${shell}`);
@@ -82,7 +82,7 @@ export class Server {
 /**
  * The sessions running, as console sessions lists them.
  * @param {string} program the console
- * @returns {Promise<{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean}[]>}
+ * @returns {Promise<{id: string, shell: string, dir?: string, command?: string, attached: boolean, private?: boolean, closing?: boolean}[]>}
  */
 export function sessions(program) {
     return new Promise((resolve, reject) => {

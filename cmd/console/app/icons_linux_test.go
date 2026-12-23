@@ -33,10 +33,10 @@ func TestDesktopIcons(t *testing.T) {
 	}
 	files := themed{client, func() map[string]string { return findIcons([]string{filepath.Join(dir, "none"), dir}, "Thin") }}
 	for name, want := range map[string]string{
-		"static/platform/gnome/sessions.svg":    "thin",
-		"static/platform/gnome/search.svg": "base",
-		"static/platform/gnome/more.svg":    "ours",
-		"static/icons/sessions.svg":             "ours",
+		"static/platform/gnome/sessions.svg": "thin",
+		"static/platform/gnome/search.svg":   "base",
+		"static/platform/gnome/more.svg":     "ours",
+		"static/icons/sessions.svg":          "ours",
 	} {
 		if got, err := fs.ReadFile(files, name); err != nil || string(got) != want {
 			t.Errorf("%s: %q, %v, want %q", name, got, err, want)

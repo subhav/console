@@ -25,7 +25,7 @@ func runServer() {
 	if *mux {
 		server.Mux(server.Config{Dir: *startDir, Shell: *shellCmd})
 	}
-	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach})
+	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach, Private: *private})
 }
 
 func listSessions() int {
