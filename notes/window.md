@@ -167,12 +167,13 @@ It's in layers, so a platform can be changed without the others:
   they fade from one to another (one time for a part, where a theme has several). There
   are two sets, for screens at 100% and at any other scale, so neither the app
   nor the cache has to know which a window is on. The
-  file is GTK 3's own theme, Adwaita; in a native window the user's is in place
-  of it. `console gtk3-theme` writes that (`cmd/console/app/gtk3`): it has GTK 3 draw
-  each part in each state, with no window, in about 0.2 s. It's a run of its own,
-  as GTK 3 can't be in one with the window's GTK 4. The last one is kept, as
-  `gtk3-theme.css` in the user's cache folder, with a stamp of what it was drawn
-  from (`themeStamp`), so a launch only draws a theme that's new or has changed.
+  file is the usual theme, Adwaita (`TestDrawTheme` writes it); in a native window
+  the user's is in place of it (`cmd/console/app/draw_linux.go`). As it starts, the app has GTK draw
+  each part in each state, from widgets that are never shown, in under 0.1 s.
+  That's GTK 4, which is there for the window: nearly all themes are for both, and
+  look the same. One that's only for GTK 3, as Numix, is Adwaita here, as it is
+  in GTK 4's own apps. (GTK 3 itself can't be in one process with GTK 4: having
+  it draw took a run of its own, and a cache to do without that at each launch.)
   Chromium draws its title bar and window buttons so too, by GTK into pictures
   it stretches (`ui/gtk/window_frame_provider_gtk.cc`). So nothing here is about any one
   theme, and a page can look like one that has gradients, tabs of another shape,

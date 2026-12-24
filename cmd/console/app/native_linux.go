@@ -37,6 +37,40 @@ var gtk struct {
 	cssProviderLoad       func(provider uintptr, css string, length int)
 	addProviderForDisplay func(display, provider uintptr, priority uint32)
 
+	// For drawing the theme, with those of Pango's and Cairo's that takes.
+	setenv           func(name, value string, overwrite int32) int32
+	objectNew        func(gtype uintptr, property, value string, end uintptr) uintptr
+	objectRefSink    func(object uintptr) uintptr
+	resetSetting     func(settings uintptr, name string)
+	boxType          func() uintptr
+	addClass         func(widget uintptr, class string)
+	setStateFlags    func(widget uintptr, flags uint32, clear bool)
+	setSizeRequest   func(widget uintptr, width, height int32)
+	measure          func(widget uintptr, orientation, forSize int32, least, natural *int32, leastBaseline, naturalBaseline uintptr)
+	styleContext     func(widget uintptr) uintptr
+	styleSetScale    func(style uintptr, scale int32)
+	styleColor       func(style uintptr, color *[4]float32)
+	styleBorder      func(style uintptr, border *[4]int16)
+	stylePadding     func(style uintptr, border *[4]int16)
+	styleMargin      func(style uintptr, border *[4]int16)
+	styleLookupColor func(style uintptr, name string, color *[4]float32) bool
+	styleString      func(style uintptr, flags uint32) string
+	renderBackground func(style, cr uintptr, x, y, width, height float64)
+	renderFrame      func(style, cr uintptr, x, y, width, height float64)
+	pangoContext     func(widget uintptr) uintptr
+	pangoDPI         func(context uintptr) float64
+	pangoMetrics     func(context, font, language uintptr) uintptr
+	metricsUnref     func(metrics uintptr)
+	fontAscent       func(metrics uintptr) int32
+	fontDescent      func(metrics uintptr) int32
+	surfaceCreate    func(format, width, height int32) uintptr
+	surfaceSetScale  func(surface uintptr, x, y float64)
+	surfaceFlush     func(surface uintptr)
+	surfaceData      func(surface uintptr) *uint32
+	surfaceDestroy   func(surface uintptr)
+	cairoCreate      func(surface uintptr) uintptr
+	cairoDestroy     func(cr uintptr)
+
 	// For the title bar's clicks.
 	gestureClickNew     func() uintptr
 	gestureSetButton    func(gesture uintptr, button uint32)
@@ -124,6 +158,39 @@ var noWebView = sync.OnceValue(func() error {
 		"gtk_css_provider_load_from_data":            &gtk.cssProviderLoad,
 		"gtk_style_context_add_provider_for_display": &gtk.addProviderForDisplay,
 
+		"setenv":                             &gtk.setenv,
+		"g_object_new":                       &gtk.objectNew,
+		"g_object_ref_sink":                  &gtk.objectRefSink,
+		"gtk_settings_reset_property":        &gtk.resetSetting,
+		"gtk_box_get_type":                   &gtk.boxType,
+		"gtk_widget_add_css_class":           &gtk.addClass,
+		"gtk_widget_set_state_flags":         &gtk.setStateFlags,
+		"gtk_widget_set_size_request":        &gtk.setSizeRequest,
+		"gtk_widget_measure":                 &gtk.measure,
+		"gtk_widget_get_style_context":       &gtk.styleContext,
+		"gtk_style_context_set_scale":        &gtk.styleSetScale,
+		"gtk_style_context_get_color":        &gtk.styleColor,
+		"gtk_style_context_get_border":       &gtk.styleBorder,
+		"gtk_style_context_get_padding":      &gtk.stylePadding,
+		"gtk_style_context_get_margin":       &gtk.styleMargin,
+		"gtk_style_context_lookup_color":     &gtk.styleLookupColor,
+		"gtk_style_context_to_string":        &gtk.styleString,
+		"gtk_render_background":              &gtk.renderBackground,
+		"gtk_render_frame":                   &gtk.renderFrame,
+		"gtk_widget_get_pango_context":       &gtk.pangoContext,
+		"pango_cairo_context_get_resolution": &gtk.pangoDPI,
+		"pango_context_get_metrics":          &gtk.pangoMetrics,
+		"pango_font_metrics_unref":           &gtk.metricsUnref,
+		"pango_font_metrics_get_ascent":      &gtk.fontAscent,
+		"pango_font_metrics_get_descent":     &gtk.fontDescent,
+		"cairo_image_surface_create":         &gtk.surfaceCreate,
+		"cairo_surface_set_device_scale":     &gtk.surfaceSetScale,
+		"cairo_surface_flush":                &gtk.surfaceFlush,
+		"cairo_image_surface_get_data":       &gtk.surfaceData,
+		"cairo_surface_destroy":              &gtk.surfaceDestroy,
+		"cairo_create":                       &gtk.cairoCreate,
+		"cairo_destroy":                      &gtk.cairoDestroy,
+
 		"gtk_gesture_click_new":                      &gtk.gestureClickNew,
 		"gtk_gesture_single_set_button":              &gtk.gestureSetButton,
 		"gtk_event_controller_set_propagation_phase": &gtk.controllerSetPhase,
@@ -176,8 +243,9 @@ var noWebView = sync.OnceValue(func() error {
 
 func platformApp(options *application.Options, _ url.Values) {
 	if gtk3Look() {
-		if gtk.initCheck() { // sooner than Wails does, to know the theme's name
-			theme.load(settingString("gtk-theme-name"), settingString("gtk-font-name"))
+		gtk.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what styleString writes: see fade
+		if gtk.initCheck() {                // sooner than Wails does
+			theme.draw()
 		}
 		options.Assets.Handler = theme.over(options.Assets.Handler)
 	}
@@ -449,9 +517,9 @@ var (
 		return 0
 	})
 	themeChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
-		name, font := settingString("gtk-theme-name"), settingString("gtk-font-name")
+		gtk.resetSetting(gtk.settingsDefault(), "gtk-application-prefer-dark-theme") // from the last one's: see beDark
+		theme.draw()
 		go func() {
-			theme.load(name, font)
 			dark := theme.dark()
 			application.InvokeSync(func() { beDark(dark) })
 			tellFrames()

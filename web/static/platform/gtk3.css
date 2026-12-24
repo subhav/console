@@ -3,8 +3,8 @@
    gnome.css, as .gtk3 of the page's root, beside .gnome.
 
    The theme draws the parts itself: gtk3-theme.css has pictures of them, and is
-   GTK 3's own, Adwaita, unless the app has the user's in place of it
-   (cmd/console/app/gtk3). So here a part only says which picture it is, in
+   GTK's own, Adwaita, unless the app has the user's in place of it
+   (cmd/console/app/draw_linux.go). So here a part only says which picture it is, in
    which state, and how it fades to that; and one of a window that's not in use
    is by another name's being another picture. */
 .gnome.gtk3 {

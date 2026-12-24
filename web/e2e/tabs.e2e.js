@@ -1136,7 +1136,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         // Each state fades as the theme says; and nothing does, if the user wants no animations.
         const fade = () => page.locator("rag-nav .search").evaluate((el) => getComputedStyle(el).transitionDuration.split(", ")[0]);
         const seconds = async () => Number.parseFloat(await fade());
-        assert.equal(await seconds(), 0.2);
+        assert.equal(await seconds(), 0.3);
         await page.locator("rag-nav .search").hover();
         await page.mouse.down();
         assert.equal(await seconds(), 0.05);

@@ -97,18 +97,12 @@ func startAlone(args []string, dir string) {
 // isn't opened by an old one; and on Linux, on this display.
 func appID() string {
 	exe, _ := os.Executable()
-	key := sha256.Sum256(fmt.Append(nil, fileStamp(exe), os.Getenv("WAYLAND_DISPLAY"), os.Getenv("DISPLAY")))
-	return fmt.Sprintf("raggedy.console.b%x", key[:8])
-}
-
-// fileStamp is what changes as a file does, without reading it; or its path
-// alone, if it isn't there.
-func fileStamp(path string) string {
-	info, err := os.Stat(path)
-	if err != nil {
-		return path
+	build := exe
+	if info, err := os.Stat(exe); err == nil {
+		build = fmt.Sprint(exe, info.Size(), info.ModTime().UnixNano())
 	}
-	return fmt.Sprint(path, info.Size(), info.ModTime().UnixNano())
+	key := sha256.Sum256(fmt.Append(nil, build, os.Getenv("WAYLAND_DISPLAY"), os.Getenv("DISPLAY")))
+	return fmt.Sprintf("raggedy.console.b%x", key[:8])
 }
 
 // canJoin reports whether apps can find each other: on Linux, over the
