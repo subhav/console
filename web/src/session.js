@@ -369,11 +369,7 @@ export class Session extends EventTarget {
         this.lostWhy = why;
         this.away = false;
         this.id = "";
-        for (const c of this.commands) {
-            if (c.done) continue;
-            c.output.note("console: the connection was lost");
-            this.finish(c.id, -1);
-        }
+        for (const c of this.commands) if (!c.done) this.finish(c.id, -1);
     }
 
     /** Forgets the commands, and what was typed, for the session as it is now. */

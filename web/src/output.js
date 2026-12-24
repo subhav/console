@@ -689,7 +689,7 @@ export class OutputView {
     }
 
     /**
-     * A note of the client's own, such as that the connection was lost.
+     * A note of the client's own, such as what the server says went wrong.
      * @param {string} text
      */
     note(text) {

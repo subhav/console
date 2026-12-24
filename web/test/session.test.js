@@ -292,7 +292,7 @@ test("a lost connection loses its shell, and ends the session", (t) => {
     s.setConnected(false);
     assert.equal(c.done, true);
     assert.equal(c.exitCode, -1);
-    assert.match(c.output.text, /connection was lost/);
+    assert.match(s.lostWhy, /connection was lost/);
     assert.equal(s.ended, true);
     assert.equal(s.run("echo more"), null, "nothing more runs");
     return asked.then((r) => assert.deepEqual(r, {word: "", items: []}));
@@ -329,8 +329,11 @@ test("a session gone ends", (t) => {
     const {s} = setup(t);
     s.setConnected(true);
     s.apply({type: "hello", shell: "bash", dir: "/", session: "abc"});
+    const c = s.run("sleep 100");
     s.apply({type: "gone", message: "The session was opened in another window."});
     assert.equal(s.ended, true);
+    assert.equal(c.done, true);
+    assert.equal(c.output.text, "", "why is said once, for the session: the command itself goes on");
     assert.equal(s.lostWhy, "The session was opened in another window.");
     assert.equal(s.id, "");
 });
