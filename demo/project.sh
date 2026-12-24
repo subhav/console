@@ -61,9 +61,14 @@ X
 echo "# router" > README.md
 names=("Ada Moreno" "Jun Park" "Priya Nair" "Tomas Lind")
 verbs=(Fix Add Test Simplify Document Rename Speed\ up Remove); things=("the route table" "path parameters" "trailing slashes" "the 404 page" "nested routers" "wildcards" "method checks" "the benchmarks" "error messages")
-git add -A
-for i in $(seq 1 260); do
-  n=${names[$((i*7%4))]}; e="$(echo $n | cut -d' ' -f1 | tr A-Z a-z)@example.com"
-  d="$((1735000000 + i*86000 + i*i*37%50000)) +0000"
-  GIT_AUTHOR_NAME=$n GIT_AUTHOR_EMAIL=$e GIT_COMMITTER_NAME=$n GIT_COMMITTER_EMAIL=$e GIT_AUTHOR_DATE=$d GIT_COMMITTER_DATE=$d git commit -q --allow-empty -m "${verbs[$((i*5%8))]} ${things[$((i*7%9))]}"
-done
+# Long enough for git log to wait to be read.
+now=1766500000; count=12000
+for i in $(seq 1 $count); do
+  n=${names[$((i*7%4))]}; first=${n% *}
+  who="$n <${first,,}@example.com> $((now - (count-i)*9000 - i*i*37%5000)) +0000"
+  m="${verbs[$((i*5%8))]} ${things[$((i*7%9))]}"
+  echo "commit refs/heads/main"; echo "author $who"; echo "committer $who"; echo "data ${#m}"; echo "$m"
+  if [ $i = 1 ]; then for f in Makefile README.md go.mod router.go router_test.go; do echo "M 100644 inline $f"; echo "data $(wc -c < $f)"; cat $f; done; fi
+  echo
+done | git fast-import --quiet
+git reset -q

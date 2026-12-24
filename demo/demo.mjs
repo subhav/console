@@ -67,13 +67,16 @@ test("demo", {timeout: 300_000}, async () => {
             await sleep(12);
         }
     };
-    const click = async (locator, dx = .5) => {
+    const press = async () => { await page.mouse.down(); await sleep(60); await page.mouse.up(); };
+    /** Clicks at part dx of its width, having paused there; then does before, if any. */
+    const click = async (locator, dx = .5, pause = 220, before) => {
         const b = await locator.boundingBox();
-        await move(b.x + b.width * dx, b.y + b.height / 2);
-        await sleep(120); await page.mouse.down(); await sleep(50); await page.mouse.up();
+        await move(b.x + b.width * dx, b.y + b.height / 2, 650);
+        await sleep(pause); await before?.();
+        await press();
     };
-    const type = async (text, ms = 38) => { for (const ch of text) { await page.keyboard.type(ch); await sleep(ms * (.6 + Math.random() * .8)); } };
-    const enter = async (wait = 180) => { await sleep(wait); await page.keyboard.press("Enter"); };
+    const type = async (text, ms = 60) => { for (const ch of text) { await page.keyboard.type(ch); await sleep(ms * (.6 + Math.random() * .8)); } };
+    const enter = async (wait = 260) => { await sleep(wait); await page.keyboard.press("Enter"); };
     const caption = (t) => page.evaluate((t) => caption(t), t);
     const win = (name) => page.frameLocator(`#${name} iframe`);
     const frame = (name) => page.frames().find((f) => f.name() === name);
@@ -118,92 +121,104 @@ test("demo", {timeout: 300_000}, async () => {
     began = Date.now();
 
     await scene("shell");
-    await sleep(300); await page.evaluate(() => show("main")); await caption("Your shell, as a GUI");
-    await sleep(700);
-    await type("ls"); await enter(); await sleep(1000);
+    await sleep(500); await page.evaluate(() => show("main")); await caption("Your shell, as a GUI");
+    await sleep(1300);
+    await type("ls"); await enter(); await sleep(1600);
     await still("shell");
 
     await scene("cells");
     await caption("Every command is a cell");
-    await type("make test"); await enter(); await sleep(300); await idle("main"); await sleep(900);
+    await type("make test"); await enter(); await sleep(300); await idle("main"); await sleep(1600);
     await still("ran");
-    await page.keyboard.press("Control+ArrowUp"); await sleep(700);
-    await still("selected");
-    await page.keyboard.press("h"); await sleep(800);
+    const main = win("main"), test = main.locator(".command").last();
+    await caption("Fold away what you don’t need"); await sleep(500);
+    // Its gutter is as tall as the output, so where it's in view.
+    const gutter = await test.locator(".cell.stdout > .gutter").boundingBox();
+    await move(gutter.x + gutter.width / 2, 330, 800); await sleep(500);
+    await still("gutter");
+    await press(); await sleep(1700);
     await still("folded");
-    await page.keyboard.press("l"); await sleep(500);
-    await page.keyboard.press("/"); await sleep(300);
-    await type("_test.go", 60); await sleep(1100);
+    await click(test.locator(".cell.stdout.collapsed .chip, .cell.stdout.collapsed button").first()); await sleep(1300);
+    await still("unfolded");
+    await caption("Search in just one command"); await sleep(400);
+    await page.keyboard.press("Control+ArrowUp"); await sleep(800);
+    await click(main.getByRole("button", {name: "Find", exact: true})); await sleep(500);
+    await type("_test.go", 90); await sleep(1700);
     await still("found");
 
     await scene("error");
-    await caption("Click straight to the error");
-    await click(win("main").locator("a.link", {hasText: "router_test.go"}).first());
-    await sleep(1700);
+    await caption("Click straight to the error"); await sleep(400);
+    await click(main.locator("a.link", {hasText: "router_test.go"}).first());
+    await sleep(2800);
     await still("file");
-    await click(win("main").getByRole("button", {name: "Close panel"})); await sleep(150);
-    await click(win("main").getByRole("button", {name: "Close find"})); await sleep(200);
-    await page.keyboard.press("Escape"); await sleep(120); await win("main").locator(".current .cm-content").first().focus(); await sleep(250);
+    await click(main.getByRole("button", {name: "Close panel"})); await sleep(250);
+    await click(main.getByRole("button", {name: "Close find"})); await sleep(250);
+    await page.keyboard.press("Escape"); await sleep(120); await main.locator(".current .cm-content").first().focus(); await sleep(400);
 
     await scene("vim");
     await caption("Full-screen programs still work");
-    move(1150, 560, 400); await type("vim +16 router.go"); await enter(); await sleep(900);
+    move(1150, 560, 700); await type("vim +16 router.go"); await enter(); await sleep(1500);
     await still("vim");
-    await type("fp", 90); await type("cwpath.Clean(p)", 55); await sleep(250); await page.keyboard.press("Escape"); await sleep(350);
+    await type("fp", 160); await sleep(200); await type("cwpath.Clean(p)", 85); await sleep(400); await page.keyboard.press("Escape"); await sleep(900);
     await still("fixed");
-    await type(":wq", 70); await enter(); await sleep(400);
+    await type(":wq", 130); await enter(400); await sleep(600);
     await idle("main");
-    await type("make test"); await enter(); await sleep(300); await idle("main"); await caption("Fixed"); await sleep(1100);
+    await type("make test"); await enter(); await sleep(300); await idle("main"); await caption("Fixed"); await sleep(1900);
     await still("passes");
 
     await scene("log");
-    await caption("No pager taking over");
-    await type("git log"); await enter(); await sleep(700);
+    await caption("Long output waits for you to read on");
+    await type("git log"); await enter(); await sleep(2200);
     await still("log");
-    await move(560, 330, 350);
-    for (let i = 0; i < 32; i++) { await page.mouse.wheel(0, 80); await sleep(45); }
-    await sleep(600);
+    await move(660, 330, 700); await sleep(300);
+    for (const n of [22, 26]) { for (let i = 0; i < n; i++) { await page.mouse.wheel(0, 90); await sleep(45); } await sleep(1000); }
     await still("log-scrolled");
-    await page.keyboard.press("Control+c"); await sleep(300);
+    await caption("Stop it once you’ve seen enough"); await sleep(700);
+    await click(main.getByRole("button", {name: "Stop"}), .5, 600); await sleep(1300);
+    // To the end, which says how much was read.
+    await move(660, 330, 500);
+    for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, 220); await sleep(35); }
+    await sleep(1900);
+    await still("log-stopped");
 
     await scene("remote");
-    await caption("Remote shells that stay alive");
-    await click(win("main").locator(".address .host")); await sleep(300);
-    await type("devbox", 65); await sleep(350);
+    await caption("Type a host to open a shell there"); await sleep(400);
+    await click(main.locator(".address .host")); await sleep(500);
+    await type("devbox", 110); await sleep(900);
     await still("host");
     await enter(100);
     await cut(async () => {
         for (let i = 0; i < 40 && !(await page.evaluate(() => said.some(([w, m]) => w === "main" && m.startsWith("new:")))); i++) await sleep(50);
-        console.log(await page.evaluate(() => said.filter(([, m]) => m.startsWith("new:")).map(([, m]) => m)));
         await active("main", false);
         await openWin("dev", {host: "devbox", to: "devbox", dir: join(remote, "model")}, 150, 84, 1000, 500);
     });
-    await sleep(500);
-    await type("./train.sh"); await enter(); await sleep(1500);
+    await sleep(1300);
+    await type("./train.sh"); await enter(300); await sleep(2600);
     await still("training");
-    await click(win("dev").getByRole("button", {name: "Menu", exact: true})); await sleep(350);
-    await still("menu");
-    await click(win("dev").locator("rag-menu:popover-open .item", {hasText: /detach window/i})); await sleep(450);
-    await page.evaluate(() => shut("dev")); await active("main", true); await sleep(900);
+    await caption("Detach, and it keeps running"); await sleep(900);
+    await click(win("dev").getByRole("button", {name: "Menu", exact: true})); await sleep(900);
+    await click(win("dev").locator("rag-menu:popover-open .item", {hasText: /detach window/i}), .3, 1400, () => still("menu")); await sleep(450);
+    await page.evaluate(() => shut("dev")); await active("main", true); await sleep(1900);
     await still("detached");
-    await click(win("main").locator(".address .host")); await sleep(250);
-    await type("devbox", 40); await enter(100);
+    await caption("Come back to it later"); await sleep(400);
+    await click(main.locator(".address .host")); await sleep(400);
+    await type("devbox", 90); await enter(500);
     await cut(async () => {
         await sleep(400); await active("main", false);
         await openWin("dev2", {host: "devbox", to: "devbox"}, 150, 84, 1000, 500);
         await sleep(600);
     });
-    await sleep(300);
+    await sleep(1300);
     await still("again");
-    await click(win("dev2").locator(".tool.sessions:visible")); await sleep(600);
+    await click(win("dev2").locator(".tool.sessions:visible")); await sleep(1100);
     await still("sessions");
-    await click(win("dev2").locator("rag-picker .choice", {hasText: "train.sh"}).first(), .2);
-    await sleep(2100);
+    await click(win("dev2").locator("rag-picker .choice", {hasText: "train.sh"}).first(), .3, 500);
+    await sleep(3200);
     await still("attached");
 
     await scene("end");
     await page.evaluate(() => { document.getElementById("cur").style.opacity = 0; caption(""); for (const d of document.querySelectorAll(".win")) d.classList.add("off"); document.getElementById("end").style.opacity = 1; });
-    await sleep(2600);
+    await sleep(3200);
     await still("end");
     marks.push(["done", now()]);
     writeFileSync(join(OUT, "marks.json"), JSON.stringify({began: began / 1000, marks, cuts, frames}));
