@@ -35,7 +35,7 @@ func TestOpenFile(t *testing.T) {
 		"file://localhost" + dir,
 		"file://" + host + text,
 	} {
-		if err := openFile(uri); err != nil {
+		if err := openFile(uri, false); err != nil {
 			t.Errorf("%s: %v", uri, err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestOpenFile(t *testing.T) {
 		"https://example.com/",
 		"file:relative",
 	} {
-		if err := openFile(uri); err == nil {
+		if err := openFile(uri, false); err == nil {
 			t.Errorf("%s: opened", uri)
 		}
 	}
@@ -61,7 +61,7 @@ func TestOpenFile(t *testing.T) {
 	}
 
 	opener = func(string) *exec.Cmd { return exec.Command("sh", "-c", "echo no handler >&2; exit 3") }
-	if err := openFile("file://" + text); err == nil || !strings.Contains(err.Error(), "no handler") {
+	if err := openFile("file://"+text, false); err == nil || !strings.Contains(err.Error(), "no handler") {
 		t.Errorf("a failing opener: %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestOpenFileWSL(t *testing.T) {
 	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))
 	open := func(name string) string {
 		os.Remove(log)
-		if err := openFile("file://" + dir + "/" + name); err != nil {
+		if err := openFile("file://"+dir+"/"+name, false); err != nil {
 			return "refused"
 		}
 		said, _ := os.ReadFile(log)
@@ -179,7 +179,7 @@ func TestOpenAtLine(t *testing.T) {
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "vim")
 	found = []string{"vim", "code"}
-	if err := openFile("file://" + src + "#12:5"); err != nil {
+	if err := openFile("file://"+src+"#12:5", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := edited(), "--goto "+src+":12:5"; got != want {
@@ -189,7 +189,7 @@ func TestOpenAtLine(t *testing.T) {
 	// A script is a file to an editor, not a program.
 	t.Setenv("VISUAL", "subl -n")
 	found = []string{"subl"}
-	if err := openFile("file://" + script + "#3"); err != nil {
+	if err := openFile("file://"+script+"#3", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := edited(), "-n "+script+":3"; got != want {
@@ -198,20 +198,42 @@ func TestOpenAtLine(t *testing.T) {
 
 	// No editor that goes to a line: opened as a file, but not a program.
 	found = nil
-	if err := openFile("file://" + src + "#bad"); err == nil {
+	if err := openFile("file://"+src+"#bad", false); err == nil {
 		t.Error("an executable opened without an editor")
 	}
 	if err := os.Chmod(src, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := openFile("file://" + src + "#12"); err != nil {
+	if err := openFile("file://"+src+"#12", false); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(opened, []string{src}) || edited() != "" {
 		t.Errorf("opened %q", opened)
 	}
-	if err := openFile("file://" + dir + "/gone.go#1"); err == nil || !strings.Contains(err.Error(), "there's no") {
+	if err := openFile("file://"+dir+"/gone.go#1", false); err == nil || !strings.Contains(err.Error(), "there's no") {
 		t.Errorf("a missing file: %v", err)
+	}
+}
+
+// Anything opens in VS Code, if that's asked for: even a program, to be seen.
+func TestOpenInVSCode(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "code")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s ' \"$@\" > "+dir+"/log\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	for link, want := range map[string]string{
+		script + "#12:5": "--goto " + script + ":12:5 ",
+		script:           "--goto " + script + " ",
+		dir:              dir + " ",
+	} {
+		if err := openFile("file://"+link, true); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(dir + "/log"); string(got) != want {
+			t.Errorf("%s: code got %q, want %q", link, got, want)
+		}
 	}
 }
 

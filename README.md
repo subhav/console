@@ -139,7 +139,7 @@ the default app for the file.
 
 Over ssh, the file is shown in a panel beside the console, or in a new browser
 tab. Right-click the link to copy its path, to see a local file in the panel, or
-to open one from an ssh host in VS Code (with its Remote - SSH extension).
+to open it in VS Code (which needs its Remote - SSH extension over ssh).
 
 ### In VS Code
 

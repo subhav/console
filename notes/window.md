@@ -281,7 +281,8 @@ in a console, a link to a file, as the browser can't open one: that's the
 window's too (`app-window.js`), and the console doesn't know of it. If the link
 is in what's selected, the menu is the browser's, to copy it.
 
-For a file on an ssh host it offers VS Code, if the user's computer has it: the
+It offers VS Code, if the user's computer has it. A local file, or WSL's, the
+session opens there, as it opens others. For one on an ssh host, the
 app runs `code --remote ssh-remote+host --goto file` there (`vscode.go`), and VS
 Code connects to the host itself. That can be slow, so a click still shows the
 file in the panel. On Windows it's `Code.exe` that runs, not the `code` on the

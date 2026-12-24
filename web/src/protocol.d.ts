@@ -134,9 +134,10 @@ export interface Detach {type: "detach"}
  * or, with a line in its fragment ("#12" or "#12:5"), as a file location
  * found in output has, in an editor at that line if there's one that can
  * go to a line. Answered only by an "error" if it can't be. Only if hello
- * said desktop: elsewhere, the file is read to be shown.
+ * said desktop: elsewhere, the file is read to be shown. With vscode, it's
+ * in VS Code, whatever it is.
  */
-export interface Open {type: "open"; uri: string}
+export interface Open {type: "open"; uri: string; vscode?: boolean}
 /** Read a text file a file:// link names, to show it. Answered by "file". */
 export interface Read extends Asks {type: "read"; uri: string}
 

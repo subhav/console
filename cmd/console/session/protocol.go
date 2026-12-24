@@ -104,7 +104,8 @@ type (
 	AskVariables struct{}
 	EOF          struct{}
 	Open         struct {
-		URI string `json:"uri"` // a file:// link from output, #line:col for a location
+		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
+		VSCode bool   `json:"vscode"` // in VS Code, whatever it is
 	}
 	Read struct {
 		Asks

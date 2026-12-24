@@ -208,25 +208,30 @@ export class AppWindow extends Page {
     /**
      * What can be done with a file a link in output names. A click opens it,
      * too: where there's no desktop to open it on, that's in the side panel.
-     * VS Code is offered for another host's; here, a click opens it already.
      * @param {Tab} tab
      * @param {string} uri
      * @returns {import("./menu.js").MenuItem[]}
      */
     fileItems(tab, uri) {
-        const {session, place} = tab;
+        const {session} = tab;
         return [
             {text: "Open", run: () => tab.openFile(uri)},
-            ...hasVSCode() && !sameHost(place, localPlace()) ? [{text: "Open in VS Code", run: () => this.openInVSCode(place.host, uri)}] : [],
+            ...hasVSCode() ? [{text: "Open in VS Code", run: () => this.openInVSCode(tab, uri)}] : [],
             ...session.desktop ? [{text: "Open in side panel", run: () => this.showFile(tab, uri, session.read(uri))}] : [],
             {text: "Copy path", run: () => void this.win.copy(fileAt(uri).path)},
         ];
     }
 
-    /** @param {string | undefined} host @param {string} uri */
-    openInVSCode(host, uri) {
+    /**
+     * The app opens another host's file, as VS Code is on this computer; and
+     * the session its own, as it does others.
+     * @param {Tab} tab
+     * @param {string} uri
+     */
+    openInVSCode({place, session}, uri) {
         this.toast.show("Opening in VS Code…"); // it may have to connect first
-        openInVSCode(host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
+        if (sameHost(place, localPlace())) session.send({type: "open", uri, vscode: true});
+        else openInVSCode(place.host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
     }
 
     /**

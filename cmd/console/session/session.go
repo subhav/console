@@ -264,7 +264,7 @@ func (s *Session) Handle(c Client, req Request) {
 	case *Open:
 		// In the background: the application may take a while to start.
 		go func() {
-			if err := openFile(r.URI); err != nil {
+			if err := openFile(r.URI, r.VSCode); err != nil {
 				send(Error{Message: err.Error()})
 			}
 		}()

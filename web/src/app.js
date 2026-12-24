@@ -84,7 +84,7 @@ export function gtk3() {
     return launch().gtk === "3";
 }
 
-/** Whether a file on a host can be opened in VS Code: see openInVSCode. */
+/** Whether the user's computer has VS Code, to open a file in. */
 export function hasVSCode() {
     return launch().vscode;
 }

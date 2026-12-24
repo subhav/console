@@ -538,20 +538,24 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     assert.deepEqual(w.errors, []);
 });
 
-test("another host's file opens in VS Code here", {skip}, async () => {
-    const {bin} = fakeSSH();
-    const ran = join(bin, "ran");
-    writeFileSync(join(bin, "code"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
-    const {url} = await startApp({bin, args: ["-ssh", "devbox"]});
-    const w = await openWindow(url);
-    await w.idle();
-    await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\it\\e]8;;\\e\\\\\\n' $PWD; pwd");
-    const home = (await w.output()).trim().split("\n").at(-1);
-    await w.front.locator("a.link.file").click({button: "right"});
-    await w.page.getByRole("menuitem", {name: "Open in VS Code"}).click();
-    for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
-    assert.deepEqual(readFileSync(ran, "utf8").trim().split("\n"), ["--remote", "ssh-remote+devbox", "--goto", `${home}/a&b.go:12:5`]);
-    assert.deepEqual(w.errors, []);
+test("a file opens in VS Code: another host's, by the app", {skip}, async (t) => {
+    for (const {name, args, remote} of [
+        {name: "another host's", args: ["-ssh", "devbox"], remote: ["--remote", "ssh-remote+devbox"]},
+        {name: "here", args: [], remote: []},
+    ]) await t.test(name, async () => {
+        const {bin} = fakeSSH();
+        const ran = join(bin, "ran");
+        writeFileSync(join(bin, "code"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
+        const w = await openWindow((await startApp({bin, args})).url);
+        await w.idle();
+        await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\it\\e]8;;\\e\\\\\\n' $PWD; pwd");
+        const home = (await w.output()).trim().split("\n").at(-1);
+        await w.front.locator("a.link.file").click({button: "right"});
+        await w.page.getByRole("menuitem", {name: "Open in VS Code"}).click();
+        for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
+        assert.deepEqual(readFileSync(ran, "utf8").trim().split("\n"), [...remote, "--goto", `${home}/a&b.go:12:5`]);
+        assert.deepEqual(w.errors, []);
+    });
 });
 
 test("a window on another host", {skip}, async () => {

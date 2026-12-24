@@ -95,7 +95,8 @@ func isProgram(path string, info os.FileInfo) bool {
 // machine, never programs: a location in an editor at its line, if there's
 // one that can go to a line, and anything else as a file manager would. On
 // WSL, a script that Windows would run opens as text, in that editor too.
-func openFile(uri string) error {
+// Or it all opens in VS Code, which only shows what it's given.
+func openFile(uri string, inVSCode bool) error {
 	path, info, err := linkedFile(uri)
 	if err != nil {
 		return err
@@ -105,7 +106,12 @@ func openFile(uri string) error {
 	if !ok && isWSL() && isWindowsScript(path, info) {
 		line, ok = 1, true
 	}
-	if ok && info.Mode().IsRegular() {
+	switch {
+	case inVSCode && info.IsDir():
+		cmd = exec.Command("code", path)
+	case inVSCode:
+		cmd = exec.Command("code", "--goto", positioned(path, line, col))
+	case ok && info.Mode().IsRegular():
 		cmd = editorAt(path, line, col)
 	}
 	if cmd == nil {
@@ -227,10 +233,7 @@ func lineOf(uri string) (line, col int, ok bool) {
 // to a line, or else VS Code if it's installed. A terminal's editor, such
 // as vim, would need a terminal of its own. Nil if there's none.
 func editorAt(path string, line, col int) *exec.Cmd {
-	at := fmt.Sprintf("%s:%d", path, line)
-	if col > 0 {
-		at += fmt.Sprintf(":%d", col)
-	}
+	at := positioned(path, line, col)
 	candidates := []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "code"}
 	for _, c := range candidates {
 		args := strings.Fields(c)
@@ -253,6 +256,17 @@ func editorAt(path string, line, col int) *exec.Cmd {
 		}
 	}
 	return nil
+}
+
+// positioned is a place in a file as editors have it: main.go:12:5, without
+// what's 0.
+func positioned(path string, line, col int) string {
+	for _, n := range []int{line, col} {
+		if n > 0 {
+			path += ":" + strconv.Itoa(n)
+		}
+	}
+	return path
 }
 
 // lookPath finds a program, as exec.LookPath does; tests replace it.
