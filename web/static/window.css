@@ -37,6 +37,7 @@
 .symbol-close, .symbol-chevron { width: 12px; height: 12px; }
 .symbol-vcs { width: 13px; height: 13px; }
 .symbol-sessions { mask-image: url(icons/sessions.svg); }
+.symbol-ports { mask-image: url(icons/ports.svg); }
 .symbol-search { mask-image: url(icons/search.svg); }
 .symbol-more { mask-image: url(icons/more.svg); }
 .symbol-new-tab { mask-image: url(icons/new-tab.svg); }
@@ -73,7 +74,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 .tool { width: var(--tool-width); height: var(--tool-height); }
 /* With how many are detached beside its icon, if any are. It stays pressed as long as its list is open. */
 .sessions { gap: 6px; width: auto; min-width: var(--tool-width); padding: 0 8px; }
-:root:has(rag-picker.under:popover-open) .sessions { background: var(--press-fill); }
+:root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }
 /* In whichever bar the platform has as the title bar, below. */
 .window-buttons {
   display: none; flex: none;
@@ -127,7 +128,7 @@ rag-nav {
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
   & .offered { position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px; }
 }
-/* The address's list, and the sessions'. */
+/* The address's list, the sessions', and the ports'. */
 :is(rag-nav .offered, rag-picker.under:popover-open) {
   font: var(--chrome-font);
   & .choice {
@@ -138,6 +139,12 @@ rag-nav {
   & .text { flex: 1 1 auto; max-width: none; overflow: hidden; text-overflow: ellipsis; }
   & .detail { flex: 0 1 auto; color: var(--text-2); font-size: inherit; overflow: hidden; text-overflow: ellipsis; }
   & .action { flex: none; font-size: inherit; }
+  & .close {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 24px; height: 24px; margin: -3px -6px -3px 0; padding: 0;
+    border: 0; border-radius: var(--radius); background: none; color: var(--text-2); font: inherit;
+    &:hover { background: var(--hover-fill); color: var(--text); }
+    &:active { background: var(--press-fill); }
+  }
   & .group { padding: var(--item-padding); color: var(--text-2); font-size: smaller; }
 }
 
@@ -166,6 +173,7 @@ rag-menu:popover-open {
 }
 .app-window rag-picker:popover-open { top: calc(var(--bar-height) + 6px); }
 rag-picker.under:popover-open { translate: none; margin-top: 4px; width: min(430px, 100vw - 16px); }
+#ports:popover-open { width: min(340px, 100vw - 16px); }
 
 /* About the app (about.js). What closes it is a button at its foot, or one
    as a window has, by the platform. */

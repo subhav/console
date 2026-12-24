@@ -14,8 +14,11 @@
  *     said while it's selected
  * @property {() => void} [run] what choosing it does; without one, it only
  *     says something, such as that more are on the way
+ * @property {{name: string, run: () => void}} [close] ends what it's of, by a
+ *     button at its end, as a tab has, or the Delete key; the list stays
  */
 import {LitElement, html, nothing} from "lit";
+import {symbol} from "./icons.js";
 
 export class PickerElement extends LitElement {
     /**
@@ -62,19 +65,23 @@ export class PickerElement extends LitElement {
     }
 
     /**
-     * Has it open under a button, whose popovertarget it is.
+     * Has it open under a button, whose popovertarget it is: from its left,
+     * or in the right half of the window, to its right.
      * @param {HTMLElement} button
      */
     under(button) {
-        const {left, bottom} = button.getBoundingClientRect();
+        const {left, right, bottom} = button.getBoundingClientRect();
+        const {clientWidth} = document.documentElement;
         this.classList.add("under");
-        Object.assign(this.style, {left: `${left}px`, top: `${bottom}px`});
+        Object.assign(this.style, {top: `${bottom}px`}, left < clientWidth / 2
+            ? {left: `${left}px`, right: "auto"} : {left: "auto", right: `${clientWidth - right}px`});
     }
 
     /** @param {KeyboardEvent} e */
     key(e) {
         if (e.isComposing) return;
         if (e.key === "Enter") this.choose(this.shown[this.at]);
+        else if (e.key === "Delete" && !this.box) this.shown[this.at]?.close?.run();
         else if (e.key === "ArrowDown") this.move(1);
         else if (e.key === "ArrowUp") this.move(-1);
         else return;
@@ -149,7 +156,11 @@ export function sameChoice(a, b) {
  */
 export function choiceParts(c) {
     return html`<span class="text">${c.text}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
-        c.action ? html`<span class="action">${c.action}</span>` : nothing}`;
+        c.action ? html`<span class="action">${c.action}</span>` : nothing}${
+        c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {
+            e.stopPropagation();
+            c.close?.run();
+        }}>${symbol("close")}</button>` : nothing}`;
 }
 
 /**

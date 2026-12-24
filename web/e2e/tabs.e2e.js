@@ -1223,12 +1223,19 @@ test("a web page on another host's localhost opens here", {skip}, async () => {
     assert.notEqual(url.port, String(port));
     assert.equal(await (await fetch(url)).text(), "page /a?b");
 
-    // The host's list has it, to stop.
-    await w.page.locator("rag-nav .host").click();
-    const row = w.page.getByRole("option", {name: `Port ${port}`});
-    await row.waitFor();
-    assert.match(await row.innerText(), new RegExp(`${url.port} here`));
+    // While it's forwarded there's a button, whose list has it: to open as it was, or to stop.
+    const button = w.page.getByRole("button", {name: `Forwarding port ${port} from devbox`});
+    await button.click();
+    const row = w.page.locator("#ports .choice");
+    assert.match(await row.innerText(), new RegExp(`^localhost:${url.port}\\s+from port ${port}`));
     await row.click();
+    assert.equal(await w.page.locator("#ports").isVisible(), false);
+    await w.page.waitForTimeout(200);
+    assert.deepEqual(await w.asked("open:"), [`open:${url}`, `open:${url}`]);
+    await button.click();
+    await row.getByRole("button", {name: "Stop forwarding"}).click();
+    await button.waitFor({state: "detached"});
+    assert.equal(await w.page.locator("#ports").isVisible(), false);
     await assert.rejects(async () => {
         for (let i = 0; i < 50; i++) {
             await fetch(url);

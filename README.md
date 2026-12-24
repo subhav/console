@@ -149,7 +149,7 @@ can open in VS Code on your computer, with its Remote - SSH extension.
 Over ssh, a link to a page on the host's `localhost`, such as a development
 server's, opens in your browser: the console forwards its port. So does a page
 a program opens, and one to sign in on that goes back to the program after.
-Click the host in the address bar to see the ports forwarded, and stop one.
+While there are any, a button by the address lists them, to open again or stop.
 
 ### In VS Code
 

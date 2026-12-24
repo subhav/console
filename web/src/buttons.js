@@ -35,3 +35,19 @@ export function sessionsButton(places, list) {
                 list.under(/** @type {HTMLElement} */ (e.currentTarget));
             }}>${symbol("sessions")}${detached || ""}</button>`;
 }
+
+/**
+ * Lists the host's ports that are forwarded.
+ * @param {import("./places.js").Places} places
+ * @param {import("./picker.js").PickerElement} list
+ */
+export function portsButton(places, list) {
+    const ports = new Intl.ListFormat("en").format(places.ports.map((p) => String(p.there)));
+    const name = `Forwarding ${places.ports.length > 1 ? "ports" : "port"} ${ports} from ${places.host}`;
+    return html`
+        <button type="button" class="tool ports" title=${name} aria-label=${name} aria-haspopup="listbox" .popoverTargetElement=${list}
+            @mousedown=${keepFocus} @click=${(/** @type {MouseEvent} */ e) => {
+                places.listPorts();
+                list.under(/** @type {HTMLElement} */ (e.currentTarget));
+            }}>${symbol("ports")}</button>`;
+}

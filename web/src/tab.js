@@ -9,7 +9,7 @@ import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
-import {forward, needsPort} from "./ports.js";
+import {forward, localPort, needsPort} from "./ports.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -81,7 +81,7 @@ export class Tab {
         // address says how many do; and a new tab may have another shell.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
-            if (u.type === "hello" || u.type === "gone") owner.places.listSessions();
+            if (u.type === "hello" || u.type === "gone") owner.places.refresh();
         });
     }
 
@@ -146,12 +146,15 @@ export class Tab {
 
     /** @param {string} url a web page or an email address, in its output or that a program there opens */
     async openURL(url) {
-        const {win, toast} = this.owner;
+        const {win, toast, places} = this.owner;
         if (!this.elsewhere(url)) return win.openURL(url);
         try {
             const {address, note} = await forward(this.place, url);
             win.openURL(address);
             if (note) toast.show(note);
+            const port = localPort(url);
+            if (port) places.pages.set(port, url);
+            places.listPorts();
         } catch (e) {
             toast.show(`Couldn't open ${url}: ${e instanceof Error ? e.message : e}`);
         }

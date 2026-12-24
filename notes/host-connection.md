@@ -86,6 +86,8 @@ for again, or to say as ssh starts, as `ssh -L` would need.
   also keeps a port of this same machine's (ssh to itself) from leading to itself.
 - They last until the host has had no session for a minute, so through a lost
   connection; but a connection to one doesn't have ssh log in again.
+- While there are any, the bar has a button that lists them (`portsButton`). One
+  opens the address last opened on it, as that may have a path, or a key.
 - On Linux, only the user's own programs can connect, as to the app itself.
 - WSL has localhost be Windows' already.
 

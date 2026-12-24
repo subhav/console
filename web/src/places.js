@@ -7,6 +7,7 @@
  * @typedef {import("./app.js").Place} Place
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
+import {tip} from "./platform.js";
 
 const CONNECT = "Connect to";
 
@@ -35,6 +36,8 @@ export class Places {
         this.hosts = [];
         /** @type {import("./app.js").Port[]} the host's that are this computer's too */
         this.ports = [];
+        /** @type {Map<number, string>} the address last opened on each, there: which may have a path, or a key in it */
+        this.pages = new Map();
     }
 
     get session() {
@@ -61,6 +64,12 @@ export class Places {
         return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)) ?? [];
     }
 
+    /** Finds out what the bar tells of, as it may have changed. */
+    refresh() {
+        this.listSessions();
+        this.listPorts();
+    }
+
     /** Finds out what there is to list. */
     list() {
         this.listSessions();
@@ -80,10 +89,18 @@ export class Places {
 
     async listHosts() {
         try {
-            const {host} = this.front().place;
-            [this.hosts, this.ports] = await Promise.all([listHosts(host), listPorts(host)]);
+            this.hosts = await listHosts(this.front().place.host);
         } catch {
             return; // the rest of the list is as good without
+        }
+        this.on.change();
+    }
+
+    async listPorts() {
+        try {
+            this.ports = await listPorts(this.front().place.host);
+        } catch {
+            return; // they're as they were, as far as it's known
         }
         this.on.change();
     }
@@ -127,14 +144,19 @@ export class Places {
     }
 
     /**
-     * The host's ports that are forwarded, to stop.
+     * The host's ports that are forwarded, each to open its page again, or to
+     * stop.
      * @returns {Choice[]}
      */
     portChoices() {
-        const {host} = this.front().place;
+        const tab = this.front();
         return this.ports.map(({there, here}) => ({
-            group: "Stop forwarding", text: `Port ${there}`, detail: here === there ? "" : `${here} here`,
-            run: () => stopForwarding(host, there).catch(console.warn),
+            text: `localhost:${here}`, detail: here === there ? "" : `from port ${there}`, id: String(there),
+            run: () => tab.openURL(this.pages.get(there) ?? `http://localhost:${there}/`),
+            close: {
+                name: tip(`Stop forwarding port ${there}`),
+                run: () => stopForwarding(tab.place.host, there).then(() => this.listPorts(), console.warn),
+            },
         }));
     }
 

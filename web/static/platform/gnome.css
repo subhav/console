@@ -42,6 +42,7 @@
      (cmd/console/app/icons_linux.go). */
   & .symbol { width: 16px; height: 16px; }
   & .symbol-sessions { mask-image: url(gnome/sessions.svg); } /* view-paged */
+  & .symbol-ports { mask-image: url(gnome/ports.svg); } /* network-transmit-receive */
   & .symbol-search { mask-image: url(gnome/search.svg); } /* system-search */
   & .symbol-more { mask-image: url(gnome/more.svg); } /* open-menu */
   & .symbol-new-tab { mask-image: url(gnome/new-tab.svg); } /* tab-new */

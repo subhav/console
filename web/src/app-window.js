@@ -51,6 +51,9 @@ export class AppWindow extends Page {
         });
 
         this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(), {box: false, none: "No other sessions"});
+        this.sessions.id = "sessions";
+        this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
+        this.ports.id = "ports";
         /** @type {TabStripElement<Tab>} */
         this.strip = new TabStripElement(this.places, this.sessions, {
             show: (tab) => this.show(tab),
@@ -78,7 +81,7 @@ export class AppWindow extends Page {
         this.linkMenu = new MenuElement(() => !this.front ? []
             : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
-        this.nav = new NavElement(this.menu, this.places, this.sessions, {
+        this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             newTab: () => this.act("newTab"),
             newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             find: () => this.act("find"),
@@ -130,7 +133,7 @@ export class AppWindow extends Page {
         measure();
         addEventListener("resize", measure);
         this.text.start();
-        document.body.append(this.strip, this.nav, this.sessions, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
+        document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
             root.add("own");
             if (material()) root.add(material());
@@ -197,6 +200,8 @@ export class AppWindow extends Page {
         strip.requestUpdate();
         nav.requestUpdate();
         this.sessions.requestUpdate();
+        this.ports.requestUpdate();
+        if (!this.places.ports.length) this.ports.hidePopover(); // with its button
         const ids = tabs.map((t) => t.session.id).filter(Boolean).join(",");
         if (ids !== this.ids) this.win.showing(ids.split(","));
         this.ids = ids;

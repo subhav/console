@@ -23,6 +23,7 @@ func desktopIcons(client fs.FS) fs.FS {
 // iconFiles are the client's icons, in static/platform/gnome, by the names icon themes have for them.
 var iconFiles = map[string]string{
 	"sessions.svg":     "view-paged",
+	"ports.svg":        "network-transmit-receive",
 	"search.svg":       "system-search",
 	"more.svg":         "open-menu",
 	"new-tab.svg":      "tab-new",

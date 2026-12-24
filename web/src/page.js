@@ -45,7 +45,7 @@ export class Page {
             if (e.button === 1 && /** @type {Element} */ (e.target).closest("[role=tab], a")) e.preventDefault();
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
-        addEventListener("focus", () => this.front?.session.connected && this.places.listSessions());
+        addEventListener("focus", () => this.front?.session.connected && this.places.refresh());
     }
 
     /**

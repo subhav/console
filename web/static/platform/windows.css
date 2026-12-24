@@ -51,6 +51,7 @@
   }
   & rag-nav .symbol { font-size: 14px; &.symbol-chevron, &.symbol-vcs { font-size: 12px; } }
   & .symbol-sessions::before { content: "\E7C4"; } /* TaskView */
+  & .symbol-ports::before { content: "\E8AB"; } /* Switch */
   & .symbol-search::before { content: "\E721"; } /* Search */
   & .symbol-more::before { content: "\E712"; } /* More */
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */

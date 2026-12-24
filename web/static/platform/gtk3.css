@@ -42,7 +42,7 @@
     &:active, &[aria-expanded=true] { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
     &:disabled { --picture: var(--gtk-button-disabled); color: var(--gtk-button-disabled-text); }
   }
-  &:has(rag-picker.under:popover-open) .sessions { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
+  &:has(#sessions:popover-open) .sessions, &:has(#ports:popover-open) .ports { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
   & .address {
     height: var(--gtk-field-height); --picture: var(--gtk-field); --text: var(--gtk-field-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
     &:focus-within { --picture: var(--gtk-field-focus); --text: var(--gtk-field-focus-text); }

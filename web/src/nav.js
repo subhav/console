@@ -2,7 +2,8 @@
  * <rag-nav>: the bar about the tab in front, under the tabs, or in the
  * window's title bar with them under it, as the platform's style sheet has
  * it: the host's sessions, and a new tab, if those aren't by the tabs; its
- * address; what finds text in it; and the window's menu.
+ * address; the ports forwarded from the host, while there are any; what
+ * finds text in it; and the window's menu.
  *
  * The address is the host, if it's not the user's machine, and the folder
  * commands run in. It's edited as one, "devbox:~/src": from the folder, that
@@ -16,7 +17,7 @@
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {newTabButton, sessionsButton} from "./buttons.js";
+import {newTabButton, portsButton, sessionsButton} from "./buttons.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
@@ -34,6 +35,7 @@ export class NavElement extends LitElement {
      * @param {import("./menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
      * @param {import("./picker.js").PickerElement} sessions the list of them
+     * @param {import("./picker.js").PickerElement} ports and of the host's that are forwarded
      * @param {object} on
      * @param {() => void} on.find
      * @param {() => void} on.newTab
@@ -41,10 +43,11 @@ export class NavElement extends LitElement {
      * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
-    constructor(menu, places, sessions, on, frame) {
+    constructor(menu, places, sessions, ports, on, frame) {
         super();
         this.menu = menu;
         this.sessions = sessions;
+        this.ports = ports;
         this.on = on;
         this.frame = frame;
         /** @type {import("./client.js").Client | null} the console in front */
@@ -200,7 +203,7 @@ export class NavElement extends LitElement {
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed && this.from === "host") {
             const hosts = places.hostChoices();
-            return [...hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}], ...places.portChoices()];
+            return hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}];
         }
         if (!typed) return this.recent().map(folder("Recent folders"));
         const {host, path, here, folders} = typed;
@@ -366,6 +369,7 @@ export class NavElement extends LitElement {
                             @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
                 </div>` : nothing}
             </div>
+            ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <button type="button" class="tool search" title=${tip("Find", keyFor("find"))} aria-label="Find"
                 @mousedown=${keepFocus} @click=${this.on.find}>${symbol("search")}</button>
             <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}
