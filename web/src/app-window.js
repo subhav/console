@@ -127,10 +127,16 @@ export class AppWindow extends Page {
         addEventListener("blur", seen);
         MenuElement.system = popup;
         // A border is a whole number of the screen's pixels, which nothing
-        // else in CSS is, or can tell: for what's drawn to meet one.
-        const measure = () => document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+        // else in CSS is, or can tell: for what's drawn to meet one. And
+        // pictures are for how many there are (gtk3-theme.css), which a media
+        // query misses larger text in: WebKitGTK magnifies the page for that.
+        const measure = () => {
+            document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+            root.toggle("low-dpi", devicePixelRatio === 1);
+        };
         measure();
         addEventListener("resize", measure);
+        matchMedia("(resolution: 1dppx)").addEventListener("change", measure); // on another screen, say, at the same size
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {

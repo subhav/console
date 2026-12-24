@@ -61,7 +61,7 @@ func writeTheme(w io.Writer) error {
 		if backdrop {
 			selector += ".unfocused"
 		}
-		if _, err := fmt.Fprintf(w, "%s {\n%s}\n", selector, t.css.String()); err != nil {
+		if _, err := fmt.Fprintf(w, "%s {\n%s}\n%[1]s.low-dpi {\n%[3]s}\n", selector, t.css.String(), t.lowDPI.String()); err != nil {
 			return err
 		}
 	}
@@ -216,7 +216,6 @@ func (n node) child(name string, state uint32) node {
 		gtk.contextSetParent(c.context, n.context)
 	}
 	gtk.contextSetState(c.context, state)
-	gtk.contextSetScale(c.context, pictureScale)
 	return c
 }
 
@@ -308,21 +307,20 @@ func cssRGBA(c [4]float64) string {
 // icon is how big an icon in a part is.
 const icon = 16
 
-// Pictures are for a screen of twice the usual density, and have as much around
-// a part as its shadow may take: which gtk3.css knows.
-const (
-	pictureScale  = 2
-	pictureMargin = 4
-)
+// pictureMargin is how much a picture has around a part, for its shadow: which
+// gtk3.css knows.
+const pictureMargin = 4
 
-// picture is the part drawn at a size, as CSS has it. One that's as wide as the
-// window has the window's corners at its ends, which are cut off.
-func (n node) picture(width, height int, whole bool) string {
+// picture is the part drawn at a size, as CSS has it, with so many pixels to one
+// of CSS's. One that's as wide as the window has the window's corners at its ends,
+// which are cut off.
+func (n node) picture(scale, width, height int, whole bool) string {
 	g := &gtk
-	w, h := (width+2*pictureMargin)*pictureScale, (height+2*pictureMargin)*pictureScale
+	g.contextSetScale(n.context, int32(scale))
+	w, h := (width+2*pictureMargin)*scale, (height+2*pictureMargin)*scale
 	surface := g.surfaceCreate(0, int32(w), int32(h)) // CAIRO_FORMAT_ARGB32
 	defer g.surfaceFree(surface)
-	g.surfaceScale(surface, pictureScale, pictureScale)
+	g.surfaceScale(surface, float64(scale), float64(scale))
 	cr := g.cairoCreate(surface)
 	left, across := float64(pictureMargin), float64(width)
 	if whole {
@@ -347,8 +345,11 @@ func (n node) picture(width, height int, whole bool) string {
 	return "url(data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes()) + ")"
 }
 
-// A sheet is a rule being written.
-type sheet struct{ css strings.Builder }
+// A sheet is a rule being written; and one with its pictures for a screen with a
+// pixel to one of CSS's, which a theme may have images of its own for. The others
+// are for two, and any other number. (There's image-set for this, but WebKitGTK
+// shows nothing as one fades to another.)
+type sheet struct{ css, lowDPI strings.Builder }
 
 func (t *sheet) set(name, value string) { fmt.Fprintf(&t.css, "  --%s: %s;\n", name, value) }
 
@@ -383,7 +384,9 @@ func (t *sheet) parts(backdrop bool) {
 	draw := func(name, path string, width, height int, in ...string) {
 		for _, state := range append([]string{""}, in...) {
 			n := at(path, states[state])
-			t.set("gtk-"+name+state, n.picture(width, height, path == bar || path == header))
+			whole := path == bar || path == header
+			t.set("gtk-"+name+state, n.picture(2, width, height, whole))
+			fmt.Fprintf(&t.lowDPI, "  --gtk-%s: %s;\n", name+state, n.picture(1, width, height, whole))
 			t.set("gtk-"+name+state+"-fade", n.fade())
 			if strings.Contains(path, "button") {
 				inside := "image"

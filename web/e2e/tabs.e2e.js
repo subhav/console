@@ -1120,6 +1120,19 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await ground("rgb(255, 255, 255)");
         await page.waitForTimeout(400); // it fades
         assert.match(await bar(), /^url\("data:image\/png/);
+        // Its corners are of its own pixels, of which there are more for a denser screen.
+        const slice = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSlice);
+        assert.equal(await slice(), "12 fill");
+        const cdp = await page.context().newCDPSession(page);
+        const {width, height} = /** @type {{width: number, height: number}} */ (page.viewportSize());
+        const at100 = await bar();
+        await cdp.send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 2, mobile: false});
+        await page.evaluate(() => dispatchEvent(new Event("resize"))); // or a media query's, neither of which this sends
+        await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector("rag-nav"))).borderImageSlice === "24 fill");
+        await page.waitForTimeout(400);
+        assert.notEqual(await bar(), at100);
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await page.evaluate(() => dispatchEvent(new Event("resize")));
         // Each state fades as the theme says; and nothing does, if the user wants no animations.
         const fade = () => page.locator("rag-nav .search").evaluate((el) => getComputedStyle(el).transitionDuration.split(", ")[0]);
         const seconds = async () => Number.parseFloat(await fade());

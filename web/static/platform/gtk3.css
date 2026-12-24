@@ -21,12 +21,13 @@
   --bar-padding: 0 6px;
   --item-padding: 4px 6px;
   --bg: var(--theme-base); --fg: var(--theme-text);
+  --slice: 24; &.low-dpi { --slice: 12; }     /* a picture's corners, of its own pixels: 2 to 1, or 1 to 1 */
 
   /* What's a picture: its corners as they are, with as much around it as its
      shadow takes, and the rest stretched. */
   & :is(rag-nav, rag-nav .tool, .address, .window-buttons button, rag-tabs, .tab, .tab .close, .alert .buttons button) {
     border: 0 solid transparent; border-radius: 0; outline: 0; box-shadow: none; background: none;
-    border-image: var(--picture) 24 fill / 12px / 4px;
+    border-image: var(--picture) var(--slice) fill / 12px / 4px;
     transition: border-image-source var(--fade), color var(--fade), opacity 0.15s, visibility 0.15s;
   }
 

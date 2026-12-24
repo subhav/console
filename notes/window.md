@@ -164,7 +164,9 @@ It's in layers, so a platform can be changed without the others:
   desktop. GTK's own menus and window follow, as libadwaita isn't started then.
   The theme draws the parts itself. `gtk3-theme.css` has pictures of them, which
   the page stretches (`border-image`), with their sizes, text colors, and how
-  they fade from one to another (one time for a part, where a theme has several). The
+  they fade from one to another (one time for a part, where a theme has several). There
+  are two sets, for screens at 100% and at any other scale, so neither the app
+  nor the cache has to know which a window is on. The
   file is GTK 3's own theme, Adwaita; in a native window the user's is in place
   of it. `console gtk3-theme` writes that (`cmd/console/app/gtk3`): it has GTK 3 draw
   each part in each state, with no window, in about 0.2 s. It's a run of its own,
