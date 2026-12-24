@@ -1,6 +1,9 @@
 package shell
 
 import (
+	"errors"
+	"os"
+	"os/exec"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -48,4 +51,15 @@ func (s *Session) beingRead() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return time.Since(s.editor.outputAt) >= 200*time.Millisecond
+}
+
+// processEnv is a process's environment, which isn't read here.
+func processEnv(int) ([]string, error) { return nil, errors.ErrUnsupported }
+
+// pipePaths are paths by which cmd, a shell, can open its pipes: as fds 3 for
+// responses and 4 for requests. What the shell runs inherits them, but for what
+// it closes them for.
+func (s *Session) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
+	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
+	return "/dev/fd/4", "/dev/fd/3", nil
 }

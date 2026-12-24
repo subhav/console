@@ -7,74 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"unicode/utf8"
 )
-
-// opener is the command that opens a path with the desktop's default
-// application, as double-clicking it in a file manager would.
-var opener = func(path string) *exec.Cmd {
-	switch {
-	case runtime.GOOS == "darwin":
-		return exec.Command("open", "--", path)
-	case isWSL():
-		return windowsOpener(path)
-	}
-	return exec.Command("xdg-open", path)
-}
-
-// windowsOpener opens a path with Windows' default application, from WSL,
-// given its Windows path (\\wsl.localhost\... for a file in Linux).
-// explorer.exe takes the path as it is, where cmd.exe's start would parse it,
-// and exits 1 even when it worked.
-func windowsOpener(path string) *exec.Cmd {
-	return exec.Command("sh", "-c", `explorer.exe "$(wslpath -w "$1")"; exit 0`, "sh", path)
-}
-
-// runnable are extensions of things that opening would run rather than
-// show: app bundles and launchers.
-var runnable = map[string]bool{".app": true, ".command": true, ".desktop": true, ".terminal": true, ".tool": true, ".workflow": true}
-
-// windowsPrograms are extensions of files Windows runs, or that say what to
-// run, when opened; and windowsScripts, of those that are text.
-var (
-	windowsPrograms = strings.Fields(".appref-ms .application .chm .com .cpl .exe .gadget .hlp .jar .lnk .msc .msi .msix .msp .mst .pif .scf .scr .settingcontent-ms .url .xll")
-	windowsScripts  = strings.Fields(".bat .cmd .hta .inf .js .jse .ps1 .psm1 .py .pyw .reg .rb .pl .sct .sh .vb .vbe .vbs .ws .wsc .wsf .wsh")
-)
-
-// windowsExt is a path's extension as Windows sees it, which ignores dots
-// and spaces at the end.
-func windowsExt(path string) string {
-	return strings.ToLower(filepath.Ext(strings.TrimRight(path, ". ")))
-}
-
-// isProgram reports whether opening a file, or an app's folder, could run it.
-func isProgram(path string, info os.FileInfo) bool {
-	if runnable[strings.ToLower(filepath.Ext(path))] {
-		return true
-	}
-	if !info.Mode().IsRegular() {
-		return false
-	}
-	if ext := windowsExt(path); isWSL() && (slices.Contains(windowsPrograms, ext) || slices.Contains(windowsScripts, ext)) {
-		return true
-	}
-	return info.Mode()&0o111 != 0
-}
-
-// scripts are the extensions of text files that opening here could run, for
-// a click to open them as text.
-func scripts() []string {
-	if isWSL() {
-		return windowsScripts
-	}
-	return nil
-}
 
 // A programError is why a file doesn't open: it's a program, and the user
 // hasn't been asked.
@@ -122,19 +59,6 @@ func openFile(o Open) error {
 		return fmt.Errorf("couldn't open %s: %w", filepath.Base(path), err)
 	}
 	return nil
-}
-
-// hasDesktop reports whether a file opened here opens where the user sees
-// it, on this machine's desktop. An ssh session's isn't, unless it forwards
-// a display, which openFile then opens files on.
-func hasDesktop() bool {
-	switch {
-	case isWSL():
-		return true // Windows'
-	case runtime.GOOS == "darwin":
-		return os.Getenv("SSH_CONNECTION") == ""
-	}
-	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
 // maxShown bounds the files readFile reads.
@@ -213,109 +137,4 @@ func lineOf(uri string) (line, col int) {
 		}
 	}
 	return line, col
-}
-
-// An editor opens a file in a window of its own, at a line.
-type editor struct {
-	name    string
-	command []string
-	// at are the arguments for a file at a line and column, 0 for none.
-	at func(path string, line, col int) []string
-}
-
-func (e *editor) open(path string, line, col int) *exec.Cmd {
-	return exec.Command(e.command[0], append(e.command[1:], e.at(path, line, col)...)...)
-}
-
-// editors are those known to go to a line, by their commands.
-var editors = map[string]editor{
-	"code":              {name: "VS Code", at: gotoPosition},
-	"code-insiders":     {name: "VS Code Insiders", at: gotoPosition},
-	"codium":            {name: "VSCodium", at: gotoPosition},
-	"cursor":            {name: "Cursor", at: gotoPosition},
-	"windsurf":          {name: "Windsurf", at: gotoPosition},
-	"subl":              {name: "Sublime Text", at: position},
-	"zed":               {name: "Zed", at: position},
-	"gedit":             {name: "gedit", at: plusLine},
-	"gnome-text-editor": {name: "Text Editor", at: plusLine},
-	"kate":              {name: "Kate", at: lineOption},
-}
-
-func position(path string, line, col int) []string { return []string{positioned(path, line, col)} }
-
-func gotoPosition(path string, line, col int) []string {
-	return []string{"--goto", positioned(path, line, col)}
-}
-
-func plusLine(path string, line, _ int) []string {
-	if line == 0 {
-		return []string{path}
-	}
-	return []string{"+" + strconv.Itoa(line), path}
-}
-
-func lineOption(path string, line, _ int) []string {
-	if line == 0 {
-		return []string{path}
-	}
-	return []string{"--line", strconv.Itoa(line), path}
-}
-
-// findEditor is the user's editor: $VISUAL's or $EDITOR's, if it's one of
-// editors, or else VS Code if it's installed. A terminal's editor, such as
-// vim, would need a terminal of its own. Nil if there's none.
-func findEditor() *editor {
-	for _, command := range []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "code"} {
-		args := strings.Fields(command)
-		if len(args) == 0 {
-			continue
-		}
-		e, ok := editors[strings.TrimSuffix(filepath.Base(args[0]), ".exe")]
-		if !ok {
-			continue
-		}
-		if bin, err := lookPath(args[0]); err == nil {
-			args[0] = bin
-			e.command = args
-			return &e
-		}
-	}
-	return nil
-}
-
-// editorName is what the user's editor is called, or "" if there's none, or
-// it's not on their desktop. It's looked for once, as on WSL the PATH has
-// Windows' folders, which are slow to look in.
-var editorName = sync.OnceValue(func() string {
-	if !hasDesktop() {
-		return ""
-	}
-	if e := findEditor(); e != nil {
-		return e.name
-	}
-	return ""
-})
-
-// positioned is a place in a file as editors have it: main.go:12:5, without
-// what's 0.
-func positioned(path string, line, col int) string {
-	for _, n := range []int{line, col} {
-		if n > 0 {
-			path += ":" + strconv.Itoa(n)
-		}
-	}
-	return path
-}
-
-// lookPath finds a program, as exec.LookPath does; tests replace it.
-var lookPath = exec.LookPath
-
-// isWSL reports whether this is Linux under Windows (WSL), where the
-// desktop, its browsers and its default applications are Windows'.
-func isWSL() bool {
-	if os.Getenv("WSL_DISTRO_NAME") != "" {
-		return true
-	}
-	_, err := os.Stat("/proc/sys/fs/binfmt_misc/WSLInterop")
-	return err == nil
 }

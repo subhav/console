@@ -2,11 +2,9 @@ package shell
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -86,35 +84,11 @@ func (l launch) serverEnv() []string {
 }
 
 // givePipes has cmd, a shell, find its pipes for requests and responses by
-// the paths in its environment. On Linux they're this process's, so what the
-// shell runs, some as another user or in a sandbox, doesn't inherit them.
-// Elsewhere it does, as fds 3 for responses and 4 for requests, but for what
-// the shell closes them for; so that it can, on Linux they're /dev/null.
+// the paths in its environment (see pipePaths).
 func (d baseDriver) givePipes(cmd *exec.Cmd, l launch) error {
-	requests, responses := "/dev/fd/4", "/dev/fd/3"
-	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
-	if runtime.GOOS == "linux" {
-		null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
-		if err != nil {
-			return err
-		}
-		cmd.ExtraFiles = []*os.File{null, null}
-		// Kept open here, as the shell may only have them open while it uses
-		// them.
-		for _, p := range []struct {
-			pipe *os.File
-			path *string
-		}{{l.requests, &requests}, {l.responses, &responses}} {
-			kept, err := dupFile(p.pipe)
-			if err != nil {
-				return err
-			}
-			d.s.kept = append(d.s.kept, kept)
-			*p.path = fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), kept.Fd())
-		}
-	}
+	requests, responses, err := d.s.pipePaths(cmd, l)
 	cmd.Env = append(cmd.Env, "RAGGEDY_REQUESTS="+requests, "RAGGEDY_RESPONSES="+responses)
-	return nil
+	return err
 }
 
 func dupFile(f *os.File) (*os.File, error) {

@@ -27,12 +27,6 @@ func accentColor() string {
 	return cssColor(v)
 }
 
-// highContrast is whether the user needs more contrast.
-func highContrast() bool {
-	v, err := desktopSetting("contrast")
-	return err == nil && v.Value() == uint32(1)
-}
-
 // desktopSetting is one of how the user has things look, if the desktop says.
 func desktopSetting(key string) (v dbus.Variant, err error) {
 	bus, err := dbus.SessionBus()

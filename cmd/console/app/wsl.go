@@ -8,6 +8,10 @@ import (
 	"slices"
 )
 
+// inWSL is whether sessions on this machine run in WSL: Windows has no terminals
+// for them.
+func (c Config) inWSL() bool { return c.WSL || runtime.GOOS == "windows" }
+
 // wslCommand runs sessions in WSL, from Windows: the Linux build beside
 // this one (console-linux-amd64 beside console.exe), where it is, so the two
 // are the same version; or else the console on the PATH of a login shell,

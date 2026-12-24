@@ -119,11 +119,7 @@ func Run(c Config) int {
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
-	if gtk3Look() {
-		launch.Set("gtk", "3") // whose themes have their own contrast
-	} else if highContrast() {
-		launch.Set("contrast", "")
-	}
+	desktopLook(launch)
 	if vsCode() != "" {
 		launch.Set("vscode", "")
 	}
@@ -214,7 +210,7 @@ func target(c Config) string {
 		return c.SSH
 	case c.Distro != "":
 		return c.Distro + " in WSL"
-	case c.WSL || runtime.GOOS == "windows":
+	case c.inWSL():
 		return "WSL"
 	}
 	return ""
@@ -301,7 +297,7 @@ func remoteConsole(c Config) (*remote, error) {
 	switch {
 	case c.SSH != "":
 		r = sshCommand(c)
-	case c.WSL || runtime.GOOS == "windows":
+	case c.inWSL():
 		command, advice := wslCommand(c.Distro, exe)
 		r = &remote{run: command, advice: advice}
 	default:

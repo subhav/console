@@ -1,12 +1,29 @@
 package app
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/godbus/dbus/v5"
 )
+
+// desktopLook says what else the page should know of how the desktop looks, that
+// it can't tell: see launch in web/src/app.js.
+func desktopLook(launch url.Values) {
+	if gtk3Look() {
+		launch.Set("gtk", "3") // whose themes have their own contrast
+	} else if highContrast() {
+		launch.Set("contrast", "")
+	}
+}
+
+// highContrast is whether the user needs more contrast.
+func highContrast() bool {
+	v, err := desktopSetting("contrast")
+	return err == nil && v.Value() == uint32(1)
+}
 
 // gtk3Look is whether the desktop's apps look as GTK 3's do, which was GNOME's
 // look till libadwaita's, and is still what apps have elsewhere: see

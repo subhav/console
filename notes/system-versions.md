@@ -31,7 +31,9 @@ What older or other systems do differently, that the code allows for:
 - readline 6 doesn't know a paste's keys; 8.0 and 8.1 answer an inputrc's
   version test with its opposite, but not Ubuntu's 8.1.
 - openSUSE's `/etc/profile` runs `stty sane`, which clears `EXTPROC`. It, and
-  Alpine's, also set `PAGER=less`, which stays, as if the user had.
+  Alpine's, also set `PAGER=less`, which stays, as if the user had. For the
+  console's, in `~/.bash_profile`:
+  `case $GIT_PAGER in */console-pager*) export PAGER=$GIT_PAGER ;; esac`
 
 Not the console's: zsh 5.9.3's `read -s` leaves echo on, in any terminal.
 

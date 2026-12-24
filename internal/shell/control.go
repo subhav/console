@@ -85,14 +85,6 @@ func (s *Session) reportVars(back, forward bool, values []string) {
 	s.emit(Event{Kind: Vars, Vars: vars, Back: back, Forward: forward})
 }
 
-// typeKey types key at the terminal, for the shell itself: fish's line
-// editor reads one to serve (see fishDriver.control).
-func (s *Session) typeKey(key string) {
-	s.ptyMu.Lock()
-	s.ptmx.WriteString(key)
-	s.ptyMu.Unlock()
-}
-
 // saveModes records the terminal's modes for resetModes: those startup files
 // left it with, but for EXTPROC, which stty sane clears (openSUSE's
 // /etc/profile runs it).

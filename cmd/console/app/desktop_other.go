@@ -2,12 +2,13 @@
 
 package app
 
-import "io/fs"
+import (
+	"io/fs"
+	"net/url"
+)
 
-// These are for Linux: see desktop_linux.go, accent_linux.go and icons_linux.go.
+// These are for Linux: see desktop_linux.go and icons_linux.go.
 
-func gtk3Look() bool { return false }
-
-func highContrast() bool { return false }
+func desktopLook(launch url.Values) {}
 
 func desktopIcons(client fs.FS) fs.FS { return client }

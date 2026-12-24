@@ -110,9 +110,9 @@ func (sh *shDriver) control(kind string, in *responses) {
 		w := sh.takeWord(req)
 		var items []Completion
 		if kind == "command" {
-			items = bashCompletions(w, commandsNamed(w.value, dir, path), "")
+			items = wordCompletions(w, commandsNamed(w.value, dir, path), false, false)
 		} else {
-			items = bashCompletions(w, filesNamed(w, dir, home), "filenames")
+			items = wordCompletions(w, filesNamed(w, dir, home), true, false)
 		}
 		sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: items})
 	}

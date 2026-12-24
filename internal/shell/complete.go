@@ -3,6 +3,7 @@ package shell
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -162,4 +163,29 @@ func quoteItem(item string, w word, finished bool) string {
 		return variable + quoted
 	}
 	return quoted[:1] + variable + quoted[1:]
+}
+
+// wordCompletions makes Completions of w of a shell's candidates, whole words:
+// sorted, without duplicates, quoted to match how the word was typed when
+// they're file names (as readline does with -o filenames), and directories
+// marked with a "/" and no space after them.
+func wordCompletions(w word, items []string, filenames, nospace bool) []Completion {
+	slices.Sort(items)
+	items = slices.Compact(items)
+	items = items[:min(len(items), maxItems)]
+	out := make([]Completion, 0, len(items))
+	for _, item := range items {
+		if item == "" {
+			continue
+		}
+		c := Completion{Label: item, Insert: item, NoSpace: nospace || strings.HasSuffix(item, "/")}
+		if filenames {
+			c.Label = baseName(item)
+		}
+		if filenames || w.quote != 0 {
+			c.Insert = quoteItem(item, w, !c.NoSpace)
+		}
+		out = append(out, c)
+	}
+	return out
 }

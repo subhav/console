@@ -323,6 +323,13 @@ func (f *fishDriver) suggested() {
 	}
 }
 
+// typeKey types key at the terminal, for fish's line editor.
+func (f *fishDriver) typeKey(key string) {
+	f.s.ptyMu.Lock()
+	f.s.ptmx.WriteString(key)
+	f.s.ptyMu.Unlock()
+}
+
 // control handles fish's own responses: as its server loads, after it's
 // interrupted, from its line editor, and its answers.
 func (f *fishDriver) control(kind string, in *responses) {
@@ -347,7 +354,7 @@ func (f *fishDriver) control(kind string, in *responses) {
 		f.askedDropped()
 	case "key": // at its line editor's prompt: to serve
 		if key := in.field(); in.err == nil {
-			s.typeKey(key)
+			f.typeKey(key)
 		}
 	case "exit": // fish 3, exiting
 		code := in.number()

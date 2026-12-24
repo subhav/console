@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -83,36 +82,9 @@ func (sh *bashDriver) control(kind string, in *responses) {
 		req, opts, items := in.number(), in.field(), in.fields()
 		if in.err == nil {
 			w := sh.takeWord(req)
-			sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: bashCompletions(w, items, opts)})
+			sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: wordCompletions(w, items, strings.Contains(opts, "filenames"), strings.Contains(opts, "nospace"))})
 		}
 	}
-}
-
-// bashCompletions turns bash's candidates into ones to show and insert: sorted,
-// without duplicates, quoted to match how the word was typed when they're
-// file names (as readline does with -o filenames), and directories marked
-// with a "/" and no space after them.
-func bashCompletions(w word, items []string, opts string) []Completion {
-	filenames := strings.Contains(opts, "filenames")
-	nospace := strings.Contains(opts, "nospace")
-	slices.Sort(items)
-	items = slices.Compact(items)
-	items = items[:min(len(items), maxItems)]
-	out := make([]Completion, 0, len(items))
-	for _, item := range items {
-		if item == "" {
-			continue
-		}
-		c := Completion{Label: item, Insert: item, NoSpace: nospace || strings.HasSuffix(item, "/")}
-		if filenames {
-			c.Label = baseName(item)
-			c.Insert = quoteItem(item, w, !c.NoSpace)
-		} else if w.quote != 0 {
-			c.Insert = quoteItem(item, w, !c.NoSpace)
-		}
-		out = append(out, c)
-	}
-	return out
 }
 
 // An entry's first line in `history` output: its number, "*" if modified,

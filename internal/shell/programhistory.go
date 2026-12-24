@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -82,9 +81,9 @@ func programHistory(pgid int) []string {
 // env, or file in its home, by its own environment where that's readable.
 func historyPath(pid int, env, file string) string {
 	vars := map[string]string{}
-	if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ"); err == nil {
-		for _, kv := range bytes.Split(b, []byte{0}) {
-			if k, v, ok := strings.Cut(string(kv), "="); ok {
+	if environ, err := processEnv(pid); err == nil {
+		for _, kv := range environ {
+			if k, v, ok := strings.Cut(kv, "="); ok {
 				vars[k] = v
 			}
 		}
