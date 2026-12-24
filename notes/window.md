@@ -186,7 +186,8 @@ It's in layers, so a platform can be changed without the others:
   (`FrameState`): the title bar's buttons and their side, the font for code
   (its family; the size is the console's), high contrast, and a cursor that doesn't
   blink. What a click of the title bar does is up to the app, which has GTK's
-  settings for it. No animations, and larger text, reach the page by
+  settings for it. In a browser's window, high contrast is as the app started
+  (`#contrast`): Chromium doesn't ask the desktop. No animations, and larger text, reach the page by
   themselves, from WebKitGTK, which for the latter magnifies all of it.
 - `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
   or "New Tab". `text-transform` would capitalize "to" as well, and doesn't

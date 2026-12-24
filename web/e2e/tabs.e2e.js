@@ -379,6 +379,7 @@ test("the bar", {skip}, async (t) => {
         await page.getByRole("button", {name: "Menu"}).click();
         await page.getByRole("menuitem", {name: "About Raggedy Console"}).click();
         await about.getByText(/^(Build [0-9a-f]{7}|Development build)/).waitFor();
+        assert.equal(await about.evaluate((el) => getComputedStyle(el).userSelect), "none");
         await about.getByRole("link", {name: "Source code"}).click();
         assert.deepEqual(await w.asked("open:"), ["open:https://github.com/subhav/console"], "in the user's browser");
         await page.keyboard.press("Escape");
@@ -1104,6 +1105,18 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+Ctrl\+T$/);
         await page.keyboard.press("Escape");
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("a browser's window, where only the app says there's to be more contrast", async () => {
+        const w = await open(url, {platform: "gnome"});
+        const contrast = () => w.page.evaluate(() => document.documentElement.matches(".app-window.contrast"));
+        for (const says of ["", "1"]) {
+            await w.page.evaluate((says) => Object.assign(sessionStorage, {app: "window", contrast: says}), says);
+            await w.page.reload();
+            await w.page.locator(".app-window .tab-page:not(.behind) .current .cm-content").waitFor();
+            assert.equal(await contrast(), says === "1");
+        }
         assert.deepEqual(w.errors, []);
     });
 

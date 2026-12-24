@@ -35,18 +35,18 @@ export const ALL = "all";
  * the user's accent color, in the app's windows, and #material= what the
  * system draws behind the page where it's transparent ("mica"). #text= is the
  * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
- * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css). #vscode is
- * for a computer that has VS Code. #app is for
+ * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css), and #contrast
+ * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
- * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, vscode: boolean, app: string}}
+ * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, contrast: boolean, vscode: boolean, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     const token = params.get("token");
     if (token) {
         for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
-        sessionStorage.setItem("vscode", params.has("vscode") ? "1" : "");
+        for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
         sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
         /** @type {Place} */
         const place = {};
@@ -65,6 +65,7 @@ function launch() {
         accent: sessionStorage.getItem("accent") ?? "",
         material: sessionStorage.getItem("material") ?? "",
         gtk: sessionStorage.getItem("gtk") ?? "",
+        contrast: Boolean(sessionStorage.getItem("contrast")),
         vscode: Boolean(sessionStorage.getItem("vscode")),
         app: sessionStorage.getItem("app") ?? "",
     };
@@ -83,6 +84,11 @@ export function material() {
 /** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
 export function gtk3() {
     return launch().gtk === "3";
+}
+
+/** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
+export function highContrast() {
+    return launch().contrast;
 }
 
 /** Whether the user's computer has VS Code, to open a file in. */

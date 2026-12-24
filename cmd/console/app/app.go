@@ -120,7 +120,9 @@ func Run(c Config) int {
 		launch.Set("accent", color)
 	}
 	if gtk3Look() {
-		launch.Set("gtk", "3")
+		launch.Set("gtk", "3") // whose themes have their own contrast
+	} else if highContrast() {
+		launch.Set("contrast", "")
 	}
 	if vsCode() != "" {
 		launch.Set("vscode", "")

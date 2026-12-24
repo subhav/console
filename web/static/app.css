@@ -22,6 +22,7 @@
   --hover: #fafafa;         /* a command under the pointer */
   --button-hover: #eaeaea; --button-hover-fg: #333;
   --selected: color-mix(in srgb, var(--accent) 8.5%, var(--bg)); /* the selected command, or choice */
+  --selection: color-mix(in srgb, var(--accent) 30%, transparent); /* selected text, whose own color stays */
   --fold: color-mix(in srgb, var(--accent) 33%, var(--bg)); /* the fold line, and the folded chip's border */
   --chip-hover: color-mix(in srgb, var(--accent) 8%, var(--bg));
   --prompting: #fffbe6; --prompting-fg: #a68f00;
@@ -103,6 +104,7 @@ body { display: flex; flex-direction: column; }
 [hidden] { display: none !important; }
 /* What isn't to be selected, below, is by -webkit-user-select: WebKit knows it by
    no other name, and other browsers by that one too. */
+::selection { background: var(--selection); }
 body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 
 rag-console {
@@ -337,10 +339,9 @@ rag-picker:popover-open {
 @media (prefers-reduced-motion: reduce) { .commands:has(+ .raw .raw-input:focus) .caret { animation: none; } }
 /* A suggestion after the cursor (editor.js), as fish shows one. */
 .cm-suggestion { color: var(--muted); white-space: pre-wrap; }
-/* Selections CodeMirror draws, while there are several cursors (editor.js):
-   the platform's color, lightened, as the text stays its own color. Over
-   CodeMirror's theme, whose rule is more specific. */
-.cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, Highlight 40%, transparent) !important; }
+/* Selections CodeMirror draws, while there are several cursors (editor.js).
+   Over CodeMirror's theme, whose rule is more specific. */
+.cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
 /* The letters a fuzzy search (Ctrl-R) matched. */

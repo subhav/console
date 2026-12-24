@@ -351,11 +351,11 @@ func (s *sheet) parts(everywhere uint32) {
 	}
 
 	root := at(window, 0)
-	for _, name := range []string{"bg", "fg", "base", "text", "selected"} {
-		theirs := "theme_" + name + "_color"
-		if name == "selected" {
-			theirs = "theme_selected_bg_color"
-		}
+	for _, color := range [][2]string{
+		{"bg", "theme_bg_color"}, {"fg", "theme_fg_color"}, {"base", "theme_base_color"}, {"text", "theme_text_color"},
+		{"selected", "theme_selected_bg_color"}, {"selected-text", "theme_selected_fg_color"},
+	} {
+		name, theirs := color[0], color[1]
 		var c [4]float32
 		if !gtk.styleLookupColor(root.style, theirs, &c) {
 			continue

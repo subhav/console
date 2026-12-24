@@ -24,6 +24,7 @@
   --hover: color-mix(in srgb, var(--fg) 3%, var(--bg));
   --button-hover: var(--vscode-toolbar-hoverBackground); --button-hover-fg: var(--fg);
   --selected: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --selection: var(--vscode-editor-selectionBackground);
   --fold: color-mix(in srgb, var(--accent) 40%, var(--bg));
   --chip-hover: color-mix(in srgb, var(--accent) 12%, var(--bg));
   --prompting: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, var(--bg));

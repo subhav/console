@@ -97,11 +97,23 @@ export class Screen {
     }
 }
 
+/**
+ * A color, as it is over another: xterm.js takes few that can be seen through.
+ * @param {string} color
+ * @param {string} ground
+ */
+function over(color, ground) {
+    const c = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(1, 1).getContext("2d"));
+    for (c.fillStyle of [ground, color]) c.fillRect(0, 0, 1, 1);
+    const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+    return `rgb(${r}, ${g}, ${b})`;
+}
+
 /** The console's colors, for xterm.js. */
 function theme() {
     const v = property;
     /** @type {Record<string, string>} */
-    const t = {foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: v("--selected")};
+    const t = {foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: over(v("--selection"), v("--bg"))};
     ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].forEach((name, i) => {
         t[name] = v(`--ansi-${i}`);
         t[`bright${name[0].toUpperCase()}${name.slice(1)}`] = v(`--ansi-${i + 8}`);

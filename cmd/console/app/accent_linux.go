@@ -20,15 +20,27 @@ const (
 // accentColor is the accent color the user chose in their desktop, as CSS
 // has it; or "", for the console's own.
 func accentColor() string {
-	bus, err := dbus.SessionBus()
+	v, err := desktopSetting(accentKey)
 	if err != nil {
 		return ""
 	}
-	var v dbus.Variant
-	if err := bus.Object(portal, portalPath).Call(portalSetting+".ReadOne", dbus.FlagNoAutoStart, appearance, accentKey).Store(&v); err != nil {
-		return ""
-	}
 	return cssColor(v)
+}
+
+// highContrast is whether the user needs more contrast.
+func highContrast() bool {
+	v, err := desktopSetting("contrast")
+	return err == nil && v.Value() == uint32(1)
+}
+
+// desktopSetting is one of how the user has things look, if the desktop says.
+func desktopSetting(key string) (v dbus.Variant, err error) {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		return v, err
+	}
+	err = bus.Object(portal, portalPath).Call(portalSetting+".ReadOne", dbus.FlagNoAutoStart, appearance, key).Store(&v)
+	return v, err
 }
 
 // watchAccent calls changed with each accent color the user chooses from now

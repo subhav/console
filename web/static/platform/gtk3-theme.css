@@ -68,6 +68,7 @@
   --theme-base: rgb(255 255 255 / 1);
   --theme-text: rgb(0 0 0 / 1);
   --theme-selected: rgb(53 132 228 / 1);
+  --theme-selected-text: rgb(255 255 255 / 1);
   --bar-height: 47px;
   --tool-width: 36px;
   --tool-height: 34px;
@@ -308,6 +309,7 @@
   --theme-base: rgb(45 45 45 / 1);
   --theme-text: rgb(255 255 255 / 1);
   --theme-selected: rgb(21 83 158 / 1);
+  --theme-selected-text: rgb(255 255 255 / 1);
   --bar-height: 47px;
   --tool-width: 36px;
   --tool-height: 34px;

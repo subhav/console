@@ -6,7 +6,7 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
-import {ALL, beside, gtk3, hasVSCode, localPlace, material, openInVSCode, sameHost} from "./app.js";
+import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -154,7 +154,7 @@ export class AppWindow extends Page {
             moveByTitleBar(frame);
             const {resize} = frame;
             if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
-        }
+        } else root.toggle("contrast", highContrast());
         super.start();
     }
 

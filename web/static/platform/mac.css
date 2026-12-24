@@ -3,6 +3,7 @@
    buttons. Colors are those AppKit names, and the accent color is the
    user's: WebKit has both in CSS. */
 .mac {
+  --selection: Highlight;                    /* selectedTextBackgroundColor, which text keeps its color on */
   --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
   --title-bar: var(--window-bg); --window-bg: #f6f6f6; --chrome: var(--window-bg);
   --panel: #f0f0f0; --menu: #f3f3f3;
