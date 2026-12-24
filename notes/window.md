@@ -195,10 +195,10 @@ It's in layers, so a platform can be changed without the others:
 
 Roughly which browsers the page works in, as of December 2026: Chrome or Edge
 125, Safari 26, Firefox 147. It's no promise, only what the newest things it uses
-came with, by MDN's tables: menus are placed by their buttons with `anchor()`.
+came with, by MDN's tables: menus are placed by their buttons with `anchor()`, or
+by the bar without it.
 Something newer may well be worth using; what to look at then is WebKitGTK, which
-is as new as the distribution keeps it (2.50 in Ubuntu 22.04 and Debian 12; only 2.52
-has been tried), and a Mac's, which comes with its system. WebView2 updates itself.
+is as new as the distribution keeps it (2.50 in Ubuntu 22.04 and Debian 12, which works), and a Mac's, which comes with its system. WebView2 updates itself.
 
 What's the web view's, not the platform's, is in `src/window.js`: how the window
 is moved and sized, where its buttons are if the user has moved them, and

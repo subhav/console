@@ -71,15 +71,16 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 		in.Close()
 		cmd.Wait()
 		// 127 is sh's, for one that's not found; or that is, but not the
-		// system's loader for the C library it's linked to.
-		notFound := console.send != nil && cmd.ProcessState.ExitCode() == 127
+		// system's loader for the C library it's linked to. If only the library
+		// is too old, the loader says so.
+		notFound := console.send != nil && (cmd.ProcessState.ExitCode() == 127 || strings.Contains(stderr.String(), "version `GLIBC_"))
 		switch {
 		case console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux"):
 			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console server -mux). %s", console.advice)
 		case console.advice != "" && notFound:
 			return nil, fmt.Errorf("There's no console there, and none here that runs there. %s", console.advice)
 		case notFound:
-			return nil, errors.New("The console copied there needs libraries that aren't there, as on some small systems. Build one that needs none (CGO_ENABLED=0 go build ./cmd/console).")
+			return nil, errors.New("The console copied there needs libraries that aren't there, as on some small or old systems. Build one that needs none (CGO_ENABLED=0 go build ./cmd/console).")
 		}
 		return nil, fmt.Errorf("the console didn't start%s", stderr.String())
 	}

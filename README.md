@@ -41,7 +41,7 @@ On Windows, [build it](#for-windows) first.
 ## Build
 
 ```bash
-go build ./cmd/console
+CGO_ENABLED=0 go build ./cmd/console
 ```
 
 This console's window is Chrome, Edge, Chromium or Brave in app mode, or a tab
@@ -66,7 +66,7 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 ```
 
 ```bash
-GOOS=linux go build -o console-linux-amd64 ./cmd/console
+CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
 ```
 
 Then open `console.exe`. Its window is native, using WebView2.

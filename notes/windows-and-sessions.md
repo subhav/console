@@ -256,7 +256,7 @@ What's left
   - Setting modes or signaling (`TIOCSIG`) through a pty's master discards
     output not yet read, so modes are set by the terminal and ^C is a
     signal to the foreground process group.
-  - `/bin/bash` is 3.2, and the console needs 5.1. The default shell, zsh,
+  - `/bin/bash` is 3.2, and the console needs 4.2. The default shell, zsh,
     is new enough.
   - Programs reading lines with readline aren't recognized, as that takes
     `/proc`: they get keys as typed, without the prompt's completion.

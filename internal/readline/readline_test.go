@@ -88,7 +88,7 @@ func TestInputrc(t *testing.T) {
 		t.Errorf("no completion binding:\n%s", rc)
 	}
 	// Not "8.2": see there.
-	if !strings.Contains(rc, "$if version >= 8.0\nset enable-active-region off\n$endif\n") {
+	if !strings.Contains(rc, "$if version >= 8.0\n$if version >= 8.2\nset enable-active-region off\n$endif\n$endif\n") {
 		t.Errorf("readline before 8.2 would complain:\n%s", rc)
 	}
 	if rc := Inputrc([]string{"HOME=" + home, "INPUTRC=" + home + "/.inputrc"}); !strings.HasPrefix(rc, "$include "+home+"/.inputrc") {

@@ -157,8 +157,8 @@ rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popov
 rag-menu:popover-open {
   position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
   outline: 0; font: var(--chrome-font); -webkit-user-select: none;
-  /* Under its button, which is its anchor. */
-  &.under { position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
+  /* Under its button, which is its anchor; or, before Safari 26, the bar. */
+  &.under { top: var(--bar-height); right: 8px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
   & .item {
     display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
     &:focus { background: var(--hover-fill); }

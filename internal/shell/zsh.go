@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -68,9 +67,6 @@ func (z *zshDriver) control(kind string, in *responses) {
 	}
 }
 
-// leadingVariable is a variable at the start of a word: $dir, ${dir}, $dir[1].
-var leadingVariable = regexp.MustCompile(`^\$(\w+|\{\w+\}?)(\[\w+\])?`)
-
 // zshCompletions makes Completions of w of zsh's matches, three fields each:
 // the whole word, unquoted, what it is, and its flags (see server.zsh). In
 // zsh's order, each once.
@@ -88,17 +84,9 @@ func zshCompletions(w word, fields []string) []Completion {
 		if strings.Contains(flags, "f") {
 			c.Label = baseName(item)
 		}
-		// A variable, or one that starts a path, stays one if typed as one.
-		// The rest is a file's name, which may be anything: $(rm -r ~), say.
-		variable := ""
-		if strings.HasPrefix(w.raw, "$") || strings.HasPrefix(w.raw, `"$`) {
-			variable = leadingVariable.FindString(item)
-		}
-		c.Insert = quoteWord(item[len(variable):], w.quote, !c.NoSpace)
+		c.Insert = quoteItem(item, w, !c.NoSpace)
 		if w.quote == 0 {
-			c.Insert = variable + strings.ReplaceAll(c.Insert, `\=`, "=")
-		} else {
-			c.Insert = c.Insert[:1] + variable + c.Insert[1:]
+			c.Insert = strings.ReplaceAll(c.Insert, `\=`, "=")
 		}
 		items = append(items, c)
 	}

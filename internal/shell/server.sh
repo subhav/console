@@ -98,13 +98,14 @@ __rc_ready() {
 
 # __rc_start <id> <command> <sh>: before the command. All of it must parse
 # before any is run: eval runs each line as it's parsed, so <sh>, another one,
-# is asked first.
+# is asked first. It reads the command: older ones run what -c gives them, -n
+# or not.
 __rc_start() {
 	__rc_id=$1 __rc_cmd=$2
 	__rc_mark start "$1"
 	if [ -n "$2" ]; then
 		printf '%s\n' "$2" >>"$HISTFILE"
-		"$3" -n -c "$2" sh </dev/null >/dev/null 2>&8 7>&- 8>&- 9>&- || return 2
+		printf '%s\n' "$2" | "$3" -n >/dev/null 2>&8 7>&- 8>&- 9>&- || return 2
 	fi
 	return 0
 }

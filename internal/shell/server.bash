@@ -55,9 +55,9 @@
 #   ESC ] 6973 ; start ; <nonce> ; <id> BEL
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
 
-# Bash before 5.1 has no list of PROMPT_COMMANDs, for one. macOS's own is 3.2.
-if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 501)); then
-	echo "The console needs bash 5.1 or later, and this is $BASH_VERSION: install a newer one, or use zsh or fish (-shell)."
+# Bash before 4.2 has no [[ -v name ]], for one. macOS's own is 3.2.
+if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 402)); then
+	echo "The console needs bash 4.2 or later, and this is $BASH_VERSION: install a newer one, or use zsh or fish (-shell)."
 	exit 1
 fi
 
@@ -117,19 +117,16 @@ __rc_text() {
 		for s in "${__rc_pipe[@]}"; do pipe+="| __rc_return $s "; done
 		pipe="{ ${pipe:1}; } 2>/dev/null; "
 	fi
-	printf '{ __rc_begin "$__rc_last"; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
+	printf '{ exec 2>&"$__rc_err"; { __rc_begin "$__rc_last"; } 2>/dev/null; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
 }
 
 __rc_return() { return "$1"; }
 
-# __rc_begin <$_>: first in a command's text, which has now been parsed. The
-# command's stderr is for it only from here (see __rc_syntax_error); and it
-# finds $?, and $_, our argument, as the last left them.
+# __rc_begin <$_>: first in a command's text, which has now been parsed: the
+# command's stderr is for it only from here (see __rc_syntax_error). It finds
+# $?, and $_, our argument, as the last left them.
 __rc_begin() {
-	local -
-	set +x
 	__rc_state=begun
-	exec 2>&"$__rc_err"
 	return "$__rc_status"
 }
 
@@ -145,7 +142,8 @@ __rc_end() {
 __rc_save() {
 	case ${__rc_state-none} in
 	sourced)
-		if (($1 == 2)); then __rc_syntax_error 2>&"$__rc_err"; fi
+		# Its status is 1 before bash 5.
+		if (($1 == 1 || $1 == 2)); then __rc_syntax_error 2>&"$__rc_err"; fi
 		__rc_status=$1 ;;
 	begun) __rc_status=$1 __rc_pipe=("$1") ;;
 	esac
@@ -162,17 +160,18 @@ __rc_syntax_error() {
 }
 
 # The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
-# top level (so their declarations are global), after commands only.
+# top level (so their declarations are global), after commands only. One may run
+# the PROMPT_COMMAND it found, ours, as starship's does: ours does nothing then.
+# (The [@]- is for set -u, before bash 4.4.)
 __rc_hooks=()
-__rc_run_hooks='{ if [[ -v __rc_id || -v __rc_moved ]]; then for __rc_h in "${__rc_hooks[@]}"; do __rc_return "$__rc_status"; eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
+__rc_run_hooks='{ if [[ ! -v __rc_hook && ( -v __rc_id || -v __rc_moved ) ]]; then for __rc_h in "${__rc_hooks[@]-}"; do __rc_return "$__rc_status"; __rc_hook=1 eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
 	unset __rc_moved
-	[[ -v __rc_id ]] || return 0
-	__rc_adopt_hooks
+	[[ -v __rc_id && ! -v __rc_hook ]] || return 0
 	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
@@ -183,13 +182,18 @@ __rc_finish() {
 }
 
 # Moves hooks a command added to PROMPT_COMMAND (as `eval "$(direnv hook
-# bash)"` does) into __rc_hooks, keeping ours at the ends.
+# bash)"` does) into __rc_hooks, leaving ours. Bash before 5.1 has one
+# PROMPT_COMMAND, not a list, which a command can replace: so this is right
+# after it, before the prompt. Leaves $? alone.
 __rc_adopt_hooks() {
-	local h ours=('{ __rc_save $?; } 2>/dev/null' "$__rc_run_hooks" '{ __rc_finish; } 2>/dev/null')
-	for h in "${PROMPT_COMMAND[@]}"; do
-		[[ $h == "${ours[0]}" || $h == "${ours[1]}" || $h == "${ours[2]}" ]] || __rc_hooks+=("$h")
+	local s=$? h ours=('{ __rc_save $?; } 2>/dev/null' "$__rc_run_hooks" '{ __rc_finish; } 2>/dev/null')
+	((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 501)) && ours=("${ours[0]}; ${ours[1]}; ${ours[2]}")
+	for h in "${PROMPT_COMMAND[@]-}"; do
+		h=${h/"${ours[0]}"/:} # it's often put before or after what was there
+		case $h in "" | : | "${ours[1]-}" | "${ours[2]-}") ;; *) __rc_hooks+=("$h") ;; esac
 	done
 	PROMPT_COMMAND=("${ours[@]}")
+	return "$s"
 }
 
 # The directories commands left, for __rc_dir, as fish keeps them in dirprev
@@ -210,7 +214,7 @@ __rc_moved_by() {
 # a folder, as cd goes, if it can. The user's prompt hooks run after it as after
 # a command (direnv's, say): the directory is one a command will run in.
 __rc_dir() {
-	local from=$PWD d to=next
+	local from=$PWD d n
 	if [[ $1 == /* ]]; then
 		if builtin cd -- "$1" 2>/dev/null; then
 			__rc_moved_by "$from"
@@ -220,17 +224,18 @@ __rc_dir() {
 		__rc_send_vars
 		return "$__rc_status"
 	fi
-	[[ $1 == next ]] && to=prev
-	local -n stack=__rc_dir$1 other=__rc_dir$to
-	while ((${#stack[@]})); do
-		d=${stack[-1]}
-		unset 'stack[-1]'
-		if builtin cd -- "$d" 2>/dev/null; then
-			other+=("$from")
-			__rc_moved=1
-			break
-		fi
-	done
+	case $1 in
+	prev)
+		while ((n = ${#__rc_dirprev[@]})); do
+			d=${__rc_dirprev[n - 1]} __rc_dirprev=("${__rc_dirprev[@]:0:n - 1}")
+			if builtin cd -- "$d" 2>/dev/null; then __rc_dirnext+=("$from") __rc_moved=1; break; fi
+		done ;;
+	next)
+		while ((n = ${#__rc_dirnext[@]})); do
+			d=${__rc_dirnext[n - 1]} __rc_dirnext=("${__rc_dirnext[@]:0:n - 1}")
+			if builtin cd -- "$d" 2>/dev/null; then __rc_dirprev+=("$from") __rc_moved=1; break; fi
+		done ;;
+	esac
 	__rc_pwd=$PWD
 	__rc_send dir "$PWD"
 	__rc_send_vars
@@ -245,7 +250,7 @@ __rc_variables() {
 	for __rc_name in "${__rc_names[@]}"; do __rc_list+=("$__rc_name" "${!__rc_name-}" x); done
 	mapfile -t __rc_names < <(builtin compgen -v)
 	for __rc_name in "${__rc_names[@]}"; do
-		case $__rc_name in __rc_* | BASH* | COMP* | HIST* | FUNCNAME | MAPFILE | PIPESTATUS | REPLY | _) continue ;; esac
+		case $__rc_name in __rc_* | BASH* | COLUMNS | COMP* | HIST* | LINES | FUNCNAME | MAPFILE | PIPESTATUS | REPLY | _) continue ;; esac
 		[[ $'\n'$__rc_known$'\n' == *$'\n'"$__rc_name"$'\n'* ]] && continue
 		__rc_text=$(declare -p -- "$__rc_name" 2>/dev/null) # declare -ax name=value
 		[[ $__rc_text == *=* ]] || continue # it has none
@@ -324,7 +329,12 @@ __rc_complete() {
 	fi
 	if [[ $__rc_opts == *' filenames'* ]]; then
 		for __rc_i in "${!__rc_reply[@]}"; do
-			[[ -d ${__rc_reply[__rc_i]/#\~/$HOME} ]] && __rc_reply[__rc_i]+=/
+			__rc_try=${__rc_reply[__rc_i]/#\~/$HOME}
+			if [[ $__rc_try == '$'[A-Za-z_]*/* ]]; then # as bash 5.3's compgen gives for one
+				__rc_arg=${__rc_try%%/*} __rc_arg=${__rc_arg:1}
+				[[ $__rc_arg == *[!A-Za-z0-9_]* ]] || __rc_try=${!__rc_arg-}/${__rc_try#*/}
+			fi
+			[[ -d $__rc_try ]] && __rc_reply[__rc_i]+=/
 		done
 	fi
 	__rc_send completions "$__rc_req" "$__rc_opts" "${#__rc_reply[@]}" "${__rc_reply[@]}"

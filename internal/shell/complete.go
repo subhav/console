@@ -145,3 +145,21 @@ func quoteWord(s string, quote byte, finished bool) string {
 	}
 	return b.String()
 }
+
+// leadingVariable is a variable at the start of a word: $dir, ${dir}, $dir[1].
+var leadingVariable = regexp.MustCompile(`^\$(\w+|\{\w+\}?)(\[\w+\])?`)
+
+// quoteItem is quoteWord for an item that completes w. A variable, or one that
+// starts a path, stays one if typed as one. The rest is a file's name, which
+// may be anything: $(rm -r ~), say.
+func quoteItem(item string, w word, finished bool) string {
+	variable := ""
+	if strings.HasPrefix(w.raw, "$") || strings.HasPrefix(w.raw, `"$`) {
+		variable = leadingVariable.FindString(item)
+	}
+	quoted := quoteWord(item[len(variable):], w.quote, finished)
+	if w.quote == 0 {
+		return variable + quoted
+	}
+	return quoted[:1] + variable + quoted[1:]
+}

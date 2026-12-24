@@ -45,7 +45,7 @@ func (sh *bashDriver) send(fields ...string) error {
 func (sh *bashDriver) run(id int, command string) error {
 	line := fmt.Sprintf("{ __rc_start %d %s; ", id, ansiCQuote(command))
 	if !onlyComments(command) {
-		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; }; `
+		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; { __rc_adopt_hooks; } 2>/dev/null; }; `
 	}
 	return sh.sendLine(line + "} 2>/dev/null")
 }
@@ -106,9 +106,9 @@ func bashCompletions(w word, items []string, opts string) []Completion {
 		c := Completion{Label: item, Insert: item, NoSpace: nospace || strings.HasSuffix(item, "/")}
 		if filenames {
 			c.Label = baseName(item)
-			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
+			c.Insert = quoteItem(item, w, !c.NoSpace)
 		} else if w.quote != 0 {
-			c.Insert = quoteWord(item, w.quote, !c.NoSpace)
+			c.Insert = quoteItem(item, w, !c.NoSpace)
 		}
 		out = append(out, c)
 	}

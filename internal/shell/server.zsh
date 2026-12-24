@@ -44,6 +44,12 @@
 # stderr pipe, as for bash. What's written between those of command -1 isn't
 # shown.
 
+# zsh 5.0 has no sysopen, for one.
+if [[ $ZSH_VERSION == ([0-4]|5.0).* ]]; then
+	print -r -- "The console needs zsh 5.1 or later, and this is $ZSH_VERSION: install a newer one, or use bash or fish (-shell)."
+	exit 1
+fi
+
 # The user's aliases aren't for this file, nor are their options for its
 # functions, which set zsh's own, but for those that run the user's hooks.
 [[ -o aliases ]] && __rc_aliases=1

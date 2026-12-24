@@ -93,8 +93,11 @@ func (s *Session) typeKey(key string) {
 	s.ptyMu.Unlock()
 }
 
-// saveModes records the terminal's modes for resetModes.
+// saveModes records the terminal's modes for resetModes: those startup files
+// left it with, but for EXTPROC, which stty sane clears (openSUSE's
+// /etc/profile runs it).
 func (s *Session) saveModes() {
+	termios.External(s.ptyFd)
 	if tio, err := termios.Get(s.ptyFd); err == nil {
 		s.mu.Lock()
 		s.modes = tio

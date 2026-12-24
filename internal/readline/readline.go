@@ -56,9 +56,12 @@ set page-completions off
 set colored-stats off
 set colored-completion-prefix off
 # Only from 8.2, as others say they don't know it. (8.0 and 8.1 answer a
-# version test with its opposite, and those before have none.)
+# version test with its opposite, unless patched, as Ubuntu's 8.1 is: the first
+# test is for those that do. Those before have none.)
 $if version >= 8.0
+$if version >= 8.2
 set enable-active-region off
+$endif
 $endif
 # Nor a bell, which is written to stderr.
 set bell-style none
@@ -66,13 +69,31 @@ set bell-style none
 	// Bind in every keymap. Readline keeps using the keymap set last
 	// (python doesn't reset it from editing-mode), so end with the one the
 	// editing mode starts in: vi-insert, or emacs.
+	//
+	// Before 7.0, a paste's keys aren't bound, and what readline didn't match of
+	// them would be typed: sequences like that are skipped. Not in 7.0, which
+	// would then skip what comes after a paste.
+	skipUnbound := installed("6") && !installed("7")
 	for _, keymap := range []string{"vi-command", "emacs", "vi-insert"} {
 		b.WriteString("set keymap " + keymap + "\n")
+		if skipUnbound {
+			b.WriteString(`"\e[": skip-csi-sequence` + "\n")
+		}
 		b.WriteString(`"` + escape(keyComplete) + `": possible-completions` + "\n")
 		b.WriteString(`"` + escape(keyKillLine) + `": kill-whole-line` + "\n")
 	}
 	b.WriteString("$if mode=emacs\nset keymap emacs\n$endif\n")
 	return b.String()
+}
+
+// installed reports whether the system has a major version of readline.
+func installed(version string) bool {
+	for _, dir := range []string{"/lib*", "/lib/*"} { // by architecture, on Debian
+		if found, _ := filepath.Glob(dir + "/libreadline.so." + version); len(found) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // userInputrc is the file readline reads without our $INPUTRC.

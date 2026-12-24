@@ -413,6 +413,22 @@ func TestStop(t *testing.T) {
 	}
 }
 
+// A command can put its hook in place of ours, which it runs itself, as
+// starship's does.
+func TestPromptCommandReplaced(t *testing.T) {
+	h := start(t)
+	h.run(1, `old=$PROMPT_COMMAND; hook() { eval "$old"; echo hook; }; PROMPT_COMMAND=hook`)
+	for id := 2; id < 4; id++ {
+		if e := h.run(id, "echo hi; false"); e.Code != 1 || h.text(id) != "hi\r\nhook\r\n" {
+			t.Errorf("%d: %+v %q", id, e, h.out[id])
+		}
+	}
+	h.run(4, "hook2() { echo hook2; }; PROMPT_COMMAND=\"$PROMPT_COMMAND; hook2\"; set -u")
+	if h.run(5, "echo hi"); h.text(5) != "hi\r\nhook\r\nhook2\r\n" {
+		t.Errorf("a second: %q", h.out[5])
+	}
+}
+
 func TestHistoryAndCompletionRequests(t *testing.T) {
 	home := t.TempDir()
 	os.WriteFile(home+"/.profile", []byte(`

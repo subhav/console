@@ -323,12 +323,6 @@ func (f *fishDriver) suggested() {
 	}
 }
 
-// requestKey is bound to the function that serves requests from fish's
-// line editor (see server.fish). It's one of Unicode's private use
-// characters, which fish reads as a key, as typed, without any escape
-// sequence of a terminal.
-const requestKey = "\U000F6973"
-
 // control handles fish's own responses: as its server loads, after it's
 // interrupted, from its line editor, and its answers.
 func (f *fishDriver) control(kind string, in *responses) {
@@ -352,7 +346,9 @@ func (f *fishDriver) control(kind string, in *responses) {
 		s.mu.Unlock()
 		f.askedDropped()
 	case "key": // at its line editor's prompt: to serve
-		s.typeKey(requestKey)
+		if key := in.field(); in.err == nil {
+			s.typeKey(key)
+		}
 	case "exit": // fish 3, exiting
 		code := in.number()
 		if in.err == nil {

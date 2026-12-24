@@ -82,7 +82,7 @@ exec "$@"
 	os.WriteFile(filepath.Join(dir, "wslpath"), []byte("#!/bin/sh\necho \"$2\"\n"), 0o755)
 	testApp(t, dir, app.Config{WSL: true, Distro: "Ubuntu"})
 	data, _ := os.ReadFile(args)
-	if !strings.HasPrefix(string(data), "-d Ubuntu --cd ~ -e sh -c ") {
+	if !strings.HasPrefix(string(data), "-d Ubuntu -e sh -c ") {
 		t.Errorf("wsl.exe %s", data)
 	}
 }

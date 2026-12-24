@@ -53,7 +53,7 @@
 #   ready NUL <pwd> NUL
 #   modes NUL      Go saves the terminal's modes, then answers: NUL
 #   latemodes NUL  the same, from the line editor's modes (see the end)
-#   key NUL        Go types the key that serves (see __rc_prompt)
+#   key NUL <key> NUL  Go types the key, which serves (see __rc_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
 #   elapsed NUL    Go answers the milliseconds since the run request: <ms> NUL
@@ -73,6 +73,11 @@
 # stderr pipe, as for bash:
 #   ESC ] 6973 ; start ; <nonce> ; <id> BEL
 #   ESC ] 6973 ; done ; <nonce> ; <id> BEL
+
+if string match -q -r -- '^([0-2]|3\.0)\.' $version
+    echo "The console needs fish 3.1 or later, and this is $version: install a newer one, or use bash or zsh (-shell)."
+    exec false # they don't exit here
+end
 
 # Where Go's pipes are, opened each time they're used: fish's own descriptors
 # go to all it runs.
@@ -103,6 +108,9 @@ set -g __rc_pipestatus 0
 
 if string match -q -r -- '^[0-3]\.' $version
     set -g __rc_fish3
+    # The key that serves (see __rc_prompt): fish 3.1 reads only ASCII where
+    # the locale isn't UTF-8.
+    set -g __rc_key \e'[6973~'
     # __rc_input <line> <option>...: commandline's answer, with options, for
     # line, as commandline --input <line> gives in fish 4. Fish 3 has it only
     # for its line editor's command line, which is left empty, as a cancel
@@ -113,6 +121,12 @@ if string match -q -r -- '^[0-3]\.' $version
         set -l s $status
         commandline -r ''
         return $s
+    end
+    set -g __rc_fish (status fish-path)
+    # __rc_is_valid <command>: whether it parses. (commandline can say, but
+    # not before fish 3.4.)
+    function __rc_is_valid
+        printf '%s\n' $argv[1] | $__rc_fish --no-execute 2>/dev/null
     end
     # __rc_history_append <command>: as history append does in fish 4: onto
     # the history file, as fish writes it (escaping \ and newline), then
@@ -126,7 +140,7 @@ if string match -q -r -- '^[0-3]\.' $version
         set -q XDG_DATA_HOME; and set dir $XDG_DATA_HOME/fish
         set -l cmd (string replace -a '\\' '\\\\' -- $argv[1] | string join '\n')
         mkdir -p $dir
-        and printf '- cmd: %s\n  when: %s\n' "$cmd" (date +%s) >>$dir/$name'_history'
+        and printf '%s cmd: %s\n  when: %s\n' - "$cmd" (date +%s) >>$dir/$name'_history'
         and history merge
     end
     # A binding's status is put back as it was before its key, and fish 3
@@ -140,8 +154,13 @@ if string match -q -r -- '^[0-3]\.' $version
         set -q __rc_exit; and __rc_send exit $__rc_exit
     end
 else
+    # A character of private use.
+    set -g __rc_key \U000F6973
     function __rc_input
         commandline --input $argv[1] $argv[2..-1]
+    end
+    function __rc_is_valid
+        __rc_input $argv[1] --is-valid
     end
     function __rc_history_append
         history append -- $argv[1]
@@ -255,7 +274,7 @@ function __rc_run -S
         return
     end
     # An invalid one is only reported (by eval, below), not run, or kept.
-    __rc_input $__rc_cmd --is-valid
+    __rc_is_valid $__rc_cmd
     set -g __rc_valid $status
     if test $__rc_valid -eq 0
         emit fish_preexec $__rc_cmd
@@ -383,7 +402,7 @@ function __rc_suggestion
     string match -q -r -- '[\'"]$' $line; and return
     set -l word (__rc_input $line -ct)
     for c in (__rc_plain_completions $line "$word")
-        set -l insert (__rc_quote "$word" (string split -m 1 -f 1 \t -- $c))
+        set -l insert (__rc_quote "$word" (string split -m 1 \t -- $c)[1])
         set -l n (string length -- "$word")
         # Only one that goes on from the word as typed.
         if test $n -eq 0; or test (string sub -l $n -- $insert) = "$word"
@@ -431,16 +450,21 @@ function __rc_quote
     set -q c[1]; or return
     switch $word
         case '$*'
-            string escape --no-quoted -- $c | string replace -r '^\\\\\$(?=\w)' '\$'
+            string escape --no-quoted -- $c | string replace -r '^\\\\(\$\w)' '$1'
         case "'*"
-            string replace -a -r -- "(['\\\\])" '\\\\$1' $c | string replace -r '^' "'"
+            string replace -a '\\' '\\\\' -- $c | string replace -a "'" "\\'" | string replace -r '^' "'"
         case '"$*'
-            string replace -a -r -- '(["$\\\\])' '\\\\$1' $c | string replace -r '^(\\\\(?=\$\w))?' '"'
+            __rc_in_double $c | string replace -r '^(\\\\(?=\$\w))?' '"'
         case '"*'
-            string replace -a -r -- '(["$\\\\])' '\\\\$1' $c | string replace -r '^' '"'
+            __rc_in_double $c | string replace -r '^' '"'
         case '*'
             string escape --no-quoted -- $c | string replace -r '^\\\\~' '~'
     end
+end
+
+# Not by a regex: what a backslash in its replacement means has changed.
+function __rc_in_double
+    string replace -a '\\' '\\\\' -- $argv | string replace -a '"' '\\"' | string replace -a '$' '\\$'
 end
 
 # The line editor runs only after a cancel, before this loads late (see
@@ -480,12 +504,12 @@ end
 # event: fish gives the terminal to no command run in an event handler.
 function __rc_prompt
     __rc_quiet
-    bind \U000F6973 __rc_serve_line
+    bind $__rc_key __rc_serve_line
     # Vi mode's insert mode, too.
-    bind -M insert \U000F6973 __rc_serve_line 2>/dev/null
+    bind -M insert $__rc_key __rc_serve_line 2>/dev/null
     set -q __rc_keyed; and return
     set -g __rc_keyed
-    __rc_send key
+    __rc_send key $__rc_key
 end
 function fish_prompt
     __rc_prompt
