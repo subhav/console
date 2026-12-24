@@ -65,6 +65,45 @@ What it should have
 - Startup files run with the terminal, after the connection is up, so that
   one that hangs, or asks something, can be seen to.
 
+Who reads the requests
+----------------------
+
+The command servers aren't all loops of ours. What can be depends on what ^C
+does in each shell, as ^C has to end the command and not the server:
+
+| Shell | What reads requests | After ^C |
+| --- | --- | --- |
+| bash | bash's prompt, as lines of bash | bash drops the line, and is back at its prompt |
+| sh | sh's prompt, likewise | the same |
+| zsh | `source`, of a pipe of lines of zsh | an `always` block around the command catches it |
+| fish | a loop in fish, of NUL-separated fields | fish drops the loop too; its line editor starts it again |
+| osh, ysh | the shell's headless mode | a trap raises an error, which ends what was sent |
+
+A loop reading fields is the cleaner interface: nothing has to be quoted as
+code. fish needs one, as it reads all of a pipe before it runs any of it. bash
+doesn't, and has no way to keep one through ^C that is as good as its prompt.
+Tried with bash 5.2:
+
+- **A loop in the rcfile.** ^C ends it, and leaves bash at its prompt.
+- **A loop, and `trap 'return 130' INT` with an `ERR` trap.** `if f` and
+  `f || g` go on as if `f` had ended by itself, since `ERR` doesn't run there.
+  Commands are run in a function, so `declare` makes locals.
+- **A loop, and a `DEBUG` trap with `extdebug`,** as bashdb, bash's debugger,
+  works: the INT trap sets a flag, and while it's set `DEBUG` answers 2, which
+  returns from the function or source it's in. That gets out of loops and nested
+  functions, in `if` too. But `read` can't be interrupted, as no command
+  starts that would run the trap. A program's ^C isn't the shell's: a function
+  goes on after its `sleep`, unless any status of 130 is taken for ^C. A user's
+  own `DEBUG` trap (bash-preexec's) replaces ours. `break 9` and ^Z end the
+  loop. An empty `for` loop takes ten times as long.
+- **A loop in `PROMPT_COMMAND`,** which bash runs again after ^C. No traps, and
+  ^C works for all of those. But `break 9` ends the loop, ^Z drops the rest of
+  the line, and with ^C at random moments it got stuck.
+- **`PROMPT_COMMAND` reads one request,** and stdin has the same line over and
+  over, which runs it. Everything above works, but for two channels where one
+  will do, and a stdin that means nothing. Quoting a command as `$'...'` is one
+  small function, so that's no gain.
+
 A plain sh
 ----------
 

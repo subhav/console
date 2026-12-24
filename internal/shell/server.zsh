@@ -1,10 +1,14 @@
 # Raggedy Console command server for zsh.
 #
-# Go starts `zsh --login --interactive -c 'source <this file>'` as the leader
-# of a new session whose controlling terminal is a pty. Zsh runs the user's
-# startup files, as for any interactive shell, then this, which reads
-# requests: each is a line, sourced, so a command in one has the semantics it
-# would at a prompt (its declarations are global, and so on).
+# Go starts `zsh --login --interactive -c 'builtin source <this file>'` as the
+# leader of a new session whose controlling terminal is a pty. Zsh runs the
+# user's startup files, as for any interactive shell, then this, which ends by
+# sourcing the pipe of requests: zsh runs each, a line of zsh, as it reads it.
+# A command in one has the semantics it would at a prompt: its declarations are
+# global, and so on.
+#
+# ^C, or an error, unwinds the command as far as the always block its request
+# puts around it, which reports "done", and the next line is read.
 #
 # Zsh neither prompts nor runs the user's prompt hooks for lines it sources,
 # so those (precmd, preexec and their _functions) are run here, around
@@ -15,10 +19,11 @@
 #   0, 1  the pty
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
 # and, by the paths in RAGGEDY_REQUESTS and RAGGEDY_RESPONSES (see givePipes
-# in driver.go), pipes for requests from Go, the first of them the nonce of
-# our markers, and responses to it, of NUL-terminated fields.
+# in driver.go), pipes for requests from Go, a line each, and responses to it,
+# of NUL-terminated fields.
 #
 # Requests (Go quotes arguments with $'...'):
+#   <nonce>     the first line, of our markers, as for bash
 #   __rc_start <id> <command>; { eval ... } always { { __rc_finish } ... }
 #       (without the eval if it's only comments, which leave $? be)
 #       A trace (set -x) is on only in what's evaluated.
@@ -28,7 +33,7 @@
 #   __rc_complete <request id> <command line up to the cursor>
 #
 # Responses:
-#   ready, done, dir, vars   as for bash
+#   ready, done, dir, vars, variables   as for bash
 #   history NUL <count> NUL <entry> NUL ... (newest first)
 #   completions NUL <request id> NUL <count of fields> NUL
 #       <candidate> NUL <description> NUL <flags> NUL ...

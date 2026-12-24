@@ -2,11 +2,13 @@
 #
 # Go starts `fish --login --init-command <this script>` as the leader of a
 # new session whose controlling terminal is a pty, so this script runs after
-# the user's config files. It serves requests from Go in a loop (__rc_serve),
-# which doesn't return, and runs each command with eval, as bash's server
-# does. Fish's own interactive semantics that come with its line editor are
-# done here: fish_preexec and fish_postexec, history, $CMD_DURATION, $status
-# and $pipestatus carried from one command to the next. Abbreviations aren't
+# the user's config files. It reads requests in a loop (__rc_serve), which
+# doesn't return, and runs each command with eval. (Fish can't read them as
+# lines of fish, as bash does: it reads all of a pipe before it runs any.)
+#
+# What fish does for a command only in its line editor is done here:
+# fish_preexec and fish_postexec, history, $CMD_DURATION, $status and
+# $pipestatus carried from one command to the next. Abbreviations aren't
 # expanded: that's for the editor the user types in.
 #
 # Fish 4 serves from here, so it never starts its line editor, unless
@@ -33,27 +35,28 @@
 #   0, 1  the pty
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
 # and, by the paths in RAGGEDY_REQUESTS and RAGGEDY_RESPONSES (see givePipes
-# in driver.go), pipes for requests from Go, the first of them the nonce of
-# our markers, and responses to it, both of NUL-terminated fields.
+# in driver.go), pipes for requests from Go and responses to it, both of
+# NUL-terminated fields.
 #
 # Requests:
+#   <nonce> NUL    the first, of our markers, as for bash
 #   run NUL <id> NUL <command> NUL
 #   history NUL
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
 #   suggest NUL <request id> NUL <command line> NUL
-#   resume NUL     after interrupted (see __rc_serve)
+#   resume NUL     the answer to interrupted (see __rc_serve)
 #   wake NUL       after SIGINT: nothing (see interruptAsked in fish.go)
 #   dir NUL prev|next|/<folder> NUL
 #   variables NUL
 #
 # Responses:
 #   ready NUL <pwd> NUL
-#   modes NUL      Go saves the terminal's modes, then answers NUL
+#   modes NUL      Go saves the terminal's modes, then answers: NUL
 #   latemodes NUL  the same, from the line editor's modes (see the end)
 #   key NUL        Go types the key that serves (see __rc_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
-#   elapsed NUL    Go answers the milliseconds since the run request, NUL
+#   elapsed NUL    Go answers the milliseconds since the run request: <ms> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL

@@ -1,35 +1,38 @@
-# Raggedy Console command server.
+# Raggedy Console command server for bash.
 #
 # Go starts `bash --noediting --rcfile <this file> -i` as the leader of a new
-# session whose controlling terminal is a pty.
-# After it runs, bash reads one line per command from stdin, exactly like
-# lines typed at a prompt, which gives commands the same semantics as at a
-# prompt: ^C abandons the whole line, `declare` makes globals, and so on.
+# session whose controlling terminal is a pty. This defines the functions below,
+# runs the user's startup files, and ends. Then bash itself is the loop: it
+# reads requests from stdin, each a line of bash, as if typed at its prompt. So
+# commands have the semantics they would there: ^C abandons all of the line,
+# `declare` makes globals, and so on. (Why not a loop of our own: see
+# notes/headless-shells.md.)
 #
-# Running as the rcfile means none of this script's lines enter history, no
-# prompt is printed until it's done, and bash loads history afterwards with
-# whatever HISTFILE and HISTSIZE the user's startup files set.
+# Bash runs PROMPT_COMMAND each time it's back at the top level, whether the
+# command finished or ^C abandoned it, so that's where "done" is reported.
+# Other requests aren't commands: they leave $? alone, and the user's own
+# PROMPT_COMMAND hooks don't run after them, but for __rc_dir.
+#
+# As it's the rcfile, none of this enters history, no prompt is printed until
+# it's done, and bash loads history afterwards with whatever HISTFILE and
+# HISTSIZE the startup files set.
 #
 # File descriptors on entry:
-#   0     requests from Go, one line per command
+#   0     requests from Go, a line each
 #   1, 2  the pty; bash's own messages go here
 #   3     responses to Go: NUL-terminated fields
 #   4     stderr of commands (a pipe, so it stays separate from stdout)
 #
-# The first line of the requests is the nonce of our markers (see below). It's
-# not in the environment, which other programs can read in /proc.
-#
-# Because the pty is our controlling terminal, bash does ordinary job control
-# on it: Go interrupts a command by writing ^C to the pty, programs can open
-# /dev/tty, and resizing the pty sends SIGWINCH. No LD_PRELOAD hooks needed.
-#
 # Requests (Go quotes arguments with $'...'):
+#   <nonce>     the first line, for our markers (see below). It's not in the
+#       environment, which other programs can read in /proc.
 #   { __rc_start <id> <command>; ... source <(__rc_text) ...; } 2>/dev/null
 #       (without the source if it's only comments, which leave $? be)
-#   __rc_history <redirections>
-#   __rc_dir prev|next|/<folder> <redirections>
-#   __rc_variables <redirections>
-#   __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...> <redirections>
+#   { <one of these>; } </dev/null >/dev/null 2>&1
+#       __rc_history
+#       __rc_dir prev|next|/<folder>
+#       __rc_variables
+#       __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -42,11 +45,6 @@
 #   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
 #       x: exported
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
-#
-# Bash runs PROMPT_COMMAND every time it returns to the top level, whether the
-# command finished or ^C abandoned it, so that's where "done" is reported.
-# History and completion requests aren't commands: they leave $? alone, and
-# the user's own PROMPT_COMMAND hooks only run after commands.
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
 # writes it; commands and hooks get theirs back.

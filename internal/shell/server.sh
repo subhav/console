@@ -3,33 +3,44 @@
 # there are no arrays here, nor $'...'.
 #
 # Go starts `ENV=<this file> sh -i` as the leader of a new session whose
-# controlling terminal is a pty. After this, it reads one request per line from
-# stdin, as typed at a prompt.
+# controlling terminal is a pty. After this, sh itself is the loop, as bash is:
+# it reads requests from stdin, each a line of sh, as if typed at its prompt.
+#
+# It has no hook to run after each, as bash has, so a command is two requests:
+# one that runs it, and one that reports "done". That's sent only once the
+# command has started, as with an error sh drops what it has read. However the
+# command ends (an error or ^C abandons the line it's in), it's what sh reads
+# next.
 #
 # File descriptors on entry:
-#   0     requests from Go
+#   0     requests from Go, a line each
 #   1     /dev/null: BusyBox introduces itself there
 #   2, 3  the pty
 #   4     responses to Go: NUL-terminated fields
 #   5     stderr of commands (a pipe, so it stays separate from stdout)
 #
 # Requests (Go quotes arguments with '...'):
-#   __rc_nonce=<of our markers, as in server.bash>
-#   . <a startup file>
+#   __rc_nonce=<nonce>     of our markers, as for bash
+#   if [ -r <startup file> ]; then command . <startup file> ...; fi; __rc_prompt
 #   __rc_ready
 #   { __rc_start <id> <command> && { __rc_return; eval "$__rc_cmd"; } ...; __rc_prompt $?; } 2>/dev/null
 #   { __rc_finish $?; } 2>/dev/null
-#       Sent once the command has started. However it ends (an error or ^C
-#       abandons the line it's in), this is what the shell reads next.
-#   __rc_history, __rc_dir prev|next|/<folder>, __rc_variables
-#   __rc_complete <request id> <what Go is to have back>
+#   { <one of these>; } </dev/null >/dev/null 2>&1
+#       __rc_history
+#       __rc_dir prev|next|/<folder>
+#       __rc_variables
+#       __rc_complete <request id> <kind>
+#           Go completes: this only sends what it needs for that. kind is
+#           Go's, "command" or "file", which it has back.
 #
 # Responses:
 #   ready, done, dir, vars   as for bash
 #   history NUL <the last of $HISTFILE> NUL
 #   set NUL <output of `export -p`> NUL <of `set`> NUL <of `set` at first> NUL
-#   completions NUL <request id> NUL <what Go is to have back> NUL <pwd> NUL
-#       <$PATH> NUL <$HOME> NUL
+#   completions NUL <request id> NUL <kind> NUL <pwd> NUL <$PATH> NUL <$HOME> NUL
+#
+# Each command's output is bracketed by markers written to the pty and to the
+# stderr pipe, as for bash.
 
 if [ -n "${BASH_VERSION-}" ]; then
 	echo "The sh here is bash $BASH_VERSION: run it as that (-shell bash)."

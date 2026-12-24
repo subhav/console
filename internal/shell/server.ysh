@@ -1,4 +1,6 @@
-# Raggedy Console command server for YSH: see server.osh.
+# Raggedy Console command server for YSH. The protocol is server.osh's; only
+# the language differs, and that __rc_state is given $[get(ENV, '<name>', '')]
+# for each variable, and says $YSH_HISTFILE.
 
 trap --add INT {
   setglobal __rc_int = '130'

@@ -1,5 +1,24 @@
-# Raggedy Console command server for OSH: what oils.go, which does the rest,
-# needs of the shell itself. See there.
+# Raggedy Console command server for OSH.
+#
+# Go starts `osh -i --headless --norc`, which evaluates code Go sends it over a
+# socket (FANOS), each time with the stdin, stdout and stderr sent along. So
+# the server is Go's (oils.go), which has history, markers and directories too,
+# and these are the few functions it needs in the shell. It sources this, then
+# the user's startup files.
+#
+# For each command it sends three things to evaluate:
+#   __rc_wait         stdin: a pipe, the gate. Holds the shell until the rest
+#       is sent.
+#   <the command>     on the pty, with stderr a pipe
+#   __rc_state "${<name>-}"...    stdin: the gate; stdout: a pipe, for
+#       <status> NUL <pwd> NUL <$HISTFILE> NUL <value> NUL ... __rc_end NUL
+#       Waits until ^C can no longer come, then says how the command ended.
+#       It's sent again before each ^C, which may end the one that waits; the
+#       last whole answer counts. (Why: see ask in oils.go.)
+# Between commands, with stdout a pipe for the answer:
+#   __rc_cd <folder>, then __rc_state as above
+#   __rc_complete <command line up to the cursor>     lines of JSON strings
+#   env -0
 
 # ^C: osh runs a trap between two commands. Its failing ends all that Go asked
 # for, however deep in functions and loops, and not the shell, as an untrapped
