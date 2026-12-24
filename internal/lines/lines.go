@@ -333,13 +333,15 @@ func (r *Renderer) put(ch rune) {
 
 // continueLine goes on to the next line, from the end of a full one.
 func (r *Renderer) continueLine() {
-	last := &r.live[r.row].styles[maxCol-1]
-	s := Style{}
-	if *last != nil {
-		s = **last
+	// It isn't full if the cursor came from another line, or it was erased.
+	if styles := r.live[r.row].styles; len(styles) == maxCol {
+		s := Style{}
+		if last := styles[maxCol-1]; last != nil {
+			s = *last
+		}
+		s.Continues = true
+		styles[maxCol-1] = r.intern(s)
 	}
-	s.Continues = true
-	*last = r.intern(s)
 	r.down(1)
 	r.col = 0
 }

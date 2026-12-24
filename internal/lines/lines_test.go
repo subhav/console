@@ -167,6 +167,18 @@ func TestContinues(t *testing.T) {
 	}
 }
 
+// The cursor can be past the end of a line that isn't full.
+func TestContinuesShortLine(t *testing.T) {
+	full := strings.Repeat("x", maxCol)
+	for _, in := range []string{full + "\x1b[2Ky", full + "\x1b[By"} {
+		r := New(24)
+		r.write([]byte(in))
+		if live := r.Live(); live[len(live)-1].Text() != "y" {
+			t.Errorf("%.8q: %.40q", in[len(in)-8:], text(live))
+		}
+	}
+}
+
 // Lines are found whichever chunk they're in, and dropped with theirs.
 func TestStoreChunks(t *testing.T) {
 	r := New(1)
