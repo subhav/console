@@ -1,0 +1,20 @@
+<!DOCTYPE html><meta charset="utf-8"><style>
+*{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;cursor:none}
+body{background:radial-gradient(120% 140% at 15% 0%,#f6dfc4 0%,#e3a988 38%,#8f6a86 75%,#4d4a70 100%);font-family:Inter}
+.win{position:absolute;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgb(0 0 0/12%),0 18px 50px rgb(20 10 40/38%);background:#fff;transition:opacity .28s,transform .28s cubic-bezier(.2,.8,.2,1)}
+.win.off{opacity:0;transform:scale(.95)} .win iframe{border:0;width:100%;height:100%;display:block}
+#cap{position:absolute;left:0;right:0;bottom:30px;text-align:center;color:#fff;font-size:29px;font-weight:600;letter-spacing:-.01em;text-shadow:0 1px 10px rgb(30 10 50/45%);transition:opacity .25s}
+#cur{position:absolute;left:0;top:0;width:22px;z-index:99;pointer-events:none;filter:drop-shadow(0 1px 2px rgb(0 0 0/40%))}
+#end{position:absolute;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;opacity:0;transition:opacity .5s;pointer-events:none}
+#end img{height:210px} #end b{font-size:46px;margin-top:18px;letter-spacing:-.02em} #end span{font-size:23px;margin-top:10px;opacity:.9}
+</style><div id="cap"></div><svg id="cur" viewBox="0 0 22 30"><path d="M2 2v21l5-4.6 3.4 8 3.4-1.5-3.4-7.8h7z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<div id="end"><img src="/static/balloon-dark.svg"><b>Raggedy Console</b><span>github.com/subhav/console</span></div>
+<script>
+const said=[]; window.said=said;
+window.fromWindow=(name,msg)=>said.push([name,msg]);
+function openWin(name,hash,x,y,w,h){const d=document.createElement("div");d.className="win off";d.id=name;d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;const f=document.createElement("iframe");f.name=name;f.src="/#"+hash;f.allow="clipboard-read; clipboard-write";d.append(f);document.body.append(d)}
+function show(name){document.getElementById(name).classList.remove("off")}
+function shut(name){const d=document.getElementById(name);d.classList.add("off");setTimeout(()=>d.remove(),300)}
+function caption(t){const c=document.getElementById("cap");c.style.opacity=0;setTimeout(()=>{c.textContent=t;c.style.opacity=1},t?220:0)}
+addEventListener("mousemove",()=>{});
+</script>

@@ -29,3 +29,16 @@ cd web && node --test mock.mjs
 `mock-shortcuts.mjs` works the same way. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
 Fluent Icons to have Windows' icons in them. It relies on the page as it
 was at `3dee2d3`, so it may need changes later.
+
+## The demo video
+
+`demo/` records a video of the console in use. It drives the real app's page
+in a drawn window, on a made-up project and a made-up host, so nothing of
+yours is in it. Its scenes and captions are in `demo/demo.mjs`. It needs
+Playwright, ffmpeg, vim, and the fonts Inter and JetBrains Mono.
+
+```bash
+bash demo/run.sh ~/console /tmp/demo
+```
+
+It writes `/tmp/demo/demo.mp4`, with the waits for connections cut out.
