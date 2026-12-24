@@ -42,6 +42,8 @@ bash demo/run.sh ~/console /tmp/demo
 ```
 
 It writes `/tmp/demo/demo.mp4`, with the waits for connections cut out.
+With `EXTENDED=1`, it also shows completion, history, several cursors, and
+programs asking for input and a password.
 
 The screenshots in the console's README come from the same project:
 

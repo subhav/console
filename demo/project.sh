@@ -59,6 +59,8 @@ func TestMatch(t *testing.T) {
 }
 X
 echo "# router" > README.md
+mkdir docs examples; echo "# Paths" > docs/paths.md; echo "# Routes" > docs/routes.md
+for f in hello params; do printf '//go:build ignore\n\npackage main\n\nfunc main() {}\n' > examples/$f.go; done
 names=("Ada Moreno" "Jun Park" "Priya Nair" "Tomas Lind")
 verbs=(Fix Add Test Simplify Document Rename Speed\ up Remove); things=("the route table" "path parameters" "trailing slashes" "the 404 page" "nested routers" "wildcards" "method checks" "the benchmarks" "error messages")
 # Long enough for git log to wait to be read.
@@ -68,7 +70,7 @@ for i in $(seq 1 $count); do
   who="$n <${first,,}@example.com> $((now - (count-i)*9000 - i*i*37%5000)) +0000"
   m="${verbs[$((i*5%8))]} ${things[$((i*7%9))]}"
   echo "commit refs/heads/main"; echo "author $who"; echo "committer $who"; echo "data ${#m}"; echo "$m"
-  if [ $i = 1 ]; then for f in Makefile README.md go.mod router.go router_test.go; do echo "M 100644 inline $f"; echo "data $(wc -c < $f)"; cat $f; done; fi
+  if [ $i = 1 ]; then for f in Makefile README.md docs/*.md examples/*.go go.mod router.go router_test.go; do echo "M 100644 inline $f"; echo "data $(wc -c < $f)"; cat $f; done; fi
   echo
 done | git fast-import --quiet
 git reset -q

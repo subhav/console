@@ -1,10 +1,12 @@
 // Records the demo: the real app's page, in windows on a drawn desktop.
+// With EXTENDED=1, with editing command lines and answering programs too.
 import {execFileSync, spawn} from "node:child_process";
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
 const WEB = process.env.WEB, D = process.env.DEMO, OUT = process.env.OUT;
 const {startServer, playwright, build} = await import(`${WEB}/e2e/harness.js`);
+const EXTENDED = Boolean(process.env.EXTENDED);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, {recursive: true});
 
@@ -18,11 +20,18 @@ test("demo", {timeout: 300_000}, async () => {
     const env = {PATH: `${bin}:${process.env.PATH}`, GOCACHE: join(tmp, "gocache"), GOFLAGS: "-mod=mod", DISPLAY: "", WAYLAND_DISPLAY: "", XDG_CONFIG_HOME: join(tmp, "config"), VISUAL: "", EDITOR: ""};
     const {url, home, dir} = await startServer({env});
     writeFileSync(join(home, ".vimrc"), "syntax on\nset background=light number ts=4 noswapfile viminfo=\n");
+    if (EXTENDED) {
+        // It asks for a password as sudo does, and does nothing.
+        writeFileSync(join(bin, "sudo"), `#!/bin/bash\nread -rsp "[sudo] password for ada: " _ </dev/tty 2>/dev/tty; echo >/dev/tty; sleep .5\n`, {mode: 0o755});
+        writeFileSync(join(home, ".bash_history"), ["git switch -c match-users", "go test -run TestMatch ./...", "tar czf docs.tgz docs && tar tf docs.tgz", "git stash list", "go vet ./...", "git fetch --all", "start=$(date +%s)", "git status -s"].join("\n") + "\n");
+    }
     writeFileSync(join(home, ".gitconfig"), "[safe]\n directory = *\n");
     execFileSync("bash", [join(D, "project.sh"), join(home, "router"), home], {stdio: "inherit"});
     try { execFileSync("go", ["test", "./..."], {cwd: join(home, "router"), env: {...process.env, ...env, HOME: home}, stdio: "ignore"}); } catch {}
 
-    const browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks", "--force-device-scale-factor=1.5", "--window-size=1280,720"]});
+    // Redrawing only part of a tile can leave a line of what was there, at this scale.
+    const browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks", "--force-device-scale-factor=1.5", "--window-size=1280,720",
+        "--disable-partial-raster"]});
     const context = await browser.newContext({viewport: null, colorScheme: "light", permissions: ["clipboard-read", "clipboard-write"]});
     await context.addInitScript(() => {
         if (window.top === window) return;
@@ -77,7 +86,7 @@ test("demo", {timeout: 300_000}, async () => {
     };
     const type = async (text, ms = 60) => { for (const ch of text) { await page.keyboard.type(ch); await sleep(ms * (.6 + Math.random() * .8)); } };
     const enter = async (wait = 260) => { await sleep(wait); await page.keyboard.press("Enter"); };
-    const caption = (t) => page.evaluate((t) => caption(t), t);
+    const caption = (t, ...keys) => page.evaluate((a) => caption(...a), [t, ...keys]);
     const win = (name) => page.frameLocator(`#${name} iframe`);
     const frame = (name) => page.frames().find((f) => f.name() === name);
     const idle = (name) => frame(name).waitForFunction(() => { const c = [...document.querySelectorAll("rag-console")].at(-1); return c && !c.session.running; }, null, {timeout: 30_000});
@@ -166,6 +175,42 @@ test("demo", {timeout: 300_000}, async () => {
     await type("make test"); await enter(); await sleep(300); await idle("main"); await caption("Fixed"); await sleep(1900);
     await still("passes");
 
+    if (EXTENDED) {
+        await scene("edit");
+        await caption("Complete a word", "Tab");
+        await type("git diff ro", 80); await sleep(500); await page.keyboard.press("Tab"); await sleep(1100);
+        await page.keyboard.press("ArrowDown"); await sleep(700);
+        await still("complete");
+        await page.keyboard.press("Enter"); await sleep(500); await enter(); await sleep(2300);
+        await still("diff");
+        await caption("Find a command from before", "Ctrl", "R"); await sleep(500);
+        await page.keyboard.press("Control+r"); await sleep(900);
+        await still("history");
+        await type("tar", 170); await sleep(1300);
+        await still("history-found");
+        await page.keyboard.press("Enter"); await sleep(700);
+        await caption("Change every match at once", "Ctrl", "D");
+        const word = await frame("main").evaluate(() => {
+            const line = document.querySelector(".current .cm-line"), at = line.textContent.indexOf("docs");
+            const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(), from = 0; n; from += n.length, n = walk.nextNode()) {
+                if (at >= from + n.length) continue;
+                const range = document.createRange(); range.setStart(n, at - from); range.setEnd(n, at - from + 4);
+                const b = range.getBoundingClientRect(); return {x: b.x + b.width / 2, y: b.y + b.height / 2};
+            }
+        });
+        const box = await page.locator("#main iframe").boundingBox();
+        await move(box.x + word.x, box.y + word.y, 700); await sleep(200);
+        await page.mouse.dblclick(at.x, at.y); await sleep(700);
+        await page.keyboard.press("Control+d"); await sleep(450); await page.keyboard.press("Control+d"); await sleep(900);
+        await still("cursors");
+        await move(at.x + 60, at.y - 120, 400);
+        await type("examples", 110); await sleep(900);
+        await still("changed");
+        await enter(); await sleep(2000);
+        await still("tar");
+    }
+
     await scene("log");
     await caption("Long output waits for you to read on");
     await type("git log"); await enter(); await sleep(1700);
@@ -180,6 +225,23 @@ test("demo", {timeout: 300_000}, async () => {
     for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, 220); await sleep(35); }
     await sleep(1900);
     await still("log-stopped");
+
+    if (EXTENDED) {
+        await scene("asks");
+        await caption("The prompt lights up when a program asks");
+        await main.locator(".current .cm-content").first().focus();
+        await type("rm -i examples.tgz", 65); await enter(); await sleep(2000);
+        await still("asks");
+        await type("y"); await sleep(300); await enter(); await sleep(1100);
+        await still("answered");
+        await caption("Passwords stay hidden");
+        await type("sudo systemctl restart nginx", 60); await enter(); await sleep(1700);
+        await still("password");
+        await type("correct horse", 95); await sleep(700);
+        await still("password-typed");
+        await enter(); await sleep(1800);
+        await still("restarted");
+    }
 
     await scene("remote");
     await caption("Type a host to open a shell there");
