@@ -291,9 +291,11 @@ func (l *cells) remove(at, n int) {
 	}
 }
 
+// down goes down n lines, adding those there aren't, but no more than a screen
+// has, which is as far as a terminal would go.
 func (r *Renderer) down(n int) {
 	r.at = 0
-	for range min(n, maxCol) {
+	for range min(n, r.rows) {
 		switch {
 		case r.row+1 < len(r.live):
 			r.row++

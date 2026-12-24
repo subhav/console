@@ -149,6 +149,10 @@ func TestBounded(t *testing.T) {
 	if n := len([]rune(r.Live()[0].Text())); n != maxCol {
 		t.Errorf("a line of %d columns", n)
 	}
+	r.write([]byte("\r\n\x1b[999999999B\x1b[999999999E"))
+	if n := r.Final().Len() + len(r.Live()); n > 3*24 {
+		t.Errorf("%d lines", n)
+	}
 }
 
 // A line too long goes on in the next, and says so.
