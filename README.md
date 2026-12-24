@@ -132,14 +132,16 @@ that doesn't need a password typed, as the window can't ask for one.
 
 ### File links
 
-Clicking a file location in output opens the file at that line. It uses
-`$VISUAL` or `$EDITOR` if that's a supported graphical editor (VS Code and its
-forks, Sublime Text, Zed, gedit or Kate), then VS Code if it's installed, then
-the default app for the file.
+Clicking a file in output opens it in its default app, or if it has a line
+number, in your editor at that line. The editor is `$VISUAL` or `$EDITOR`, if
+that's VS Code or a fork, Sublime Text, Zed, gedit, GNOME Text Editor or Kate;
+otherwise it's VS Code, if it's installed.
 
 Over ssh, the file is shown in a panel beside the console, or in a new browser
-tab. Right-click the link to copy its path, to see a local file in the panel, or
-to open it in VS Code (which needs its Remote - SSH extension over ssh).
+tab.
+
+Right-click a link to choose where it opens, or to copy it. A file on an ssh host
+can open in VS Code on your computer, with its Remote - SSH extension.
 
 ### In VS Code
 

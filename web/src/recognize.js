@@ -512,7 +512,7 @@ function exception(text) {
  * Trailing punctuation that usually ends a sentence or encloses the URL is
  * trimmed.
  */
-const URL_TEXT = /\b(?:https?|ftp|file):\/\/[^\s<>"'`]+/g;
+const URL_TEXT = /\b(?:https?|file):\/\/[^\s<>"'`]+/g;
 
 /**
  * Links in a line's text, as a terminal's URL detection finds them.

@@ -131,13 +131,12 @@ export interface EOF {type: "eof"}
 export interface Detach {type: "detach"}
 /**
  * Open a file:// link from output with the desktop's default application;
- * or, with a line in its fragment ("#12" or "#12:5"), as a file location
- * found in output has, in an editor at that line if there's one that can
- * go to a line. Answered only by an "error" if it can't be. Only if hello
- * said desktop: elsewhere, the file is read to be shown. With vscode, it's
- * in VS Code, whatever it is.
+ * or with editor, in the editor hello named, at the line in the link's
+ * fragment ("#12" or "#12:5"), as a file location found in output has.
+ * Answered only by an "error" if it can't be. Only if hello said desktop:
+ * elsewhere, the file is read to be shown.
  */
-export interface Open {type: "open"; uri: string; vscode?: boolean}
+export interface Open {type: "open"; uri: string; editor?: boolean}
 /** Read a text file a file:// link names, to show it. Answered by "file". */
 export interface Read extends Asks {type: "read"; uri: string}
 
@@ -149,7 +148,8 @@ export interface Read extends Asks {type: "read"; uri: string}
  * home is the user's home folder; host, this machine's name, if the user
  * is at another (over ssh). desktop: a file opened by the server opens
  * where the user sees it; it doesn't on a server over ssh, without a
- * display. session is the session's, for the app to attach to it again
+ * display. editor is the name of the user's editor there, if they have one
+ * that opens a file at a line. session is the session's, for the app to attach to it again
  * (a reload, or a lost connection): attached, the client was, and is sent
  * the session as it is, its commands remembered as "command" updates,
  * each followed by its output and state.
@@ -164,6 +164,7 @@ export interface Hello {
   home?: string;
   host?: string;
   desktop?: boolean;
+  editor?: string;
 }
 /**
  * A command run before the client attached: what, where, when (ms since

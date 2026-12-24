@@ -538,22 +538,64 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     assert.deepEqual(w.errors, []);
 });
 
-test("a file opens in VS Code: another host's, by the app", {skip}, async (t) => {
-    for (const {name, args, remote} of [
-        {name: "another host's", args: ["-ssh", "devbox"], remote: ["--remote", "ssh-remote+devbox"]},
-        {name: "here", args: [], remote: []},
-    ]) await t.test(name, async () => {
+test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
+    /** @param {string[]} args */
+    const start = async (args) => {
+        // What each program was last run with, in ran.
         const {bin} = fakeSSH();
         const ran = join(bin, "ran");
-        writeFileSync(join(bin, "code"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
-        const w = await openWindow((await startApp({bin, args})).url);
+        const fake = (/** @type {string} */ name) =>
+            writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' ${name} "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
+        fake("code");
+        const last = async () => {
+            for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
+            const [name, ...args] = readFileSync(ran, "utf8").trim().split("\n");
+            rmSync(ran);
+            return [name, ...args.map((arg) => arg.replace(/^\/.*\//, ""))];
+        };
+        const w = await openWindow((await startApp({bin, args, env: {VISUAL: "", EDITOR: ""}})).url);
+        fake("xdg-open"); // in place of startApp's
         await w.idle();
-        await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\it\\e]8;;\\e\\\\\\n' $PWD; pwd");
-        const home = (await w.output()).trim().split("\n").at(-1);
-        await w.front.locator("a.link.file").click({button: "right"});
-        await w.page.getByRole("menuitem", {name: "Open in VS Code"}).click();
-        for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
-        assert.deepEqual(readFileSync(ran, "utf8").trim().split("\n"), [...remote, "--goto", `${home}/a&b.go:12:5`]);
+        await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\line\\e]8;;\\e\\\\ \\e]8;;file://%s/a%%26b.go\\e\\\\file\\e]8;;\\e\\\\ https://a.test/\\n' $PWD $PWD");
+        const link = (/** @type {string} */ text) => w.front.locator("a.link", {hasText: text});
+        return {
+            ...w, link, last,
+            /** @param {string} text */
+            async menu(text) {
+                await link(text).click({button: "right"});
+                return w.page.locator("rag-menu:popover-open .item .text").allInnerTexts();
+            },
+            choose: (/** @type {string} */ name) => w.page.getByRole("menuitem", {name, exact: true}).click(),
+        };
+    };
+
+    await t.test("here", async () => {
+        const w = await start([]);
+        assert.deepEqual(await w.menu("line"), ["Open in VS Code", "Open", "Open in side panel", "Copy path"]);
+        await w.choose("Open");
+        assert.deepEqual(await w.last(), ["xdg-open", "a&b.go"]);
+        await w.link("line").click();
+        assert.deepEqual(await w.last(), ["code", "--goto", "a&b.go:12:5"]);
+        assert.deepEqual(await w.menu("file"), ["Open", "Open in VS Code", "Open in side panel", "Copy path"]);
+        await w.choose("Open in VS Code");
+        assert.deepEqual(await w.last(), ["code", "--goto", "a&b.go"]);
+        await w.link("file").click();
+        assert.deepEqual(await w.last(), ["xdg-open", "a&b.go"]);
+        assert.deepEqual(await w.menu("https"), ["Open", "Copy link"]);
+        await w.choose("Open");
+        assert.deepEqual(await w.asked("open:"), ["open:https://a.test/"]);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("on another host, in VS Code here", async () => {
+        const w = await start(["-ssh", "devbox"]);
+        await w.page.evaluate(() => {
+            // As there, with no display.
+            Object.assign(/** @type {any} */ (document.querySelector("rag-console")).session, {desktop: false, editor: ""});
+        });
+        assert.deepEqual(await w.menu("line"), ["Open in side panel", "Open in VS Code", "Copy path"]);
+        await w.choose("Open in VS Code");
+        assert.deepEqual(await w.last(), ["code", "--remote", "ssh-remote+devbox", "--goto", "a&b.go:12:5"]);
         assert.deepEqual(w.errors, []);
     });
 });
@@ -804,22 +846,10 @@ test("the side panel", {skip}, async (t) => {
         const link = w.front.locator("a.link.file");
         const items = () => page.locator("rag-menu:popover-open .item .text").allInnerTexts();
         await link.click({button: "right"});
-        assert.deepEqual(await items(), ["Open", "Copy path"]);
-        await page.getByRole("menuitem", {name: "Open"}).click();
-        await panel.locator(".cm-activeLine", {hasText: "func main() {"}).waitFor();
-        await page.getByRole("button", {name: "Close panel"}).click();
-
-        // As if this server had a desktop to open it on.
-        const setDesktop = (/** @type {boolean} */ on) => page.evaluate((on) => {
-            /** @type {any} */ (document.querySelector(".tab-page:not(.behind) rag-console")).session.desktop = on;
-        }, on);
-        await setDesktop(true);
-        await link.click({button: "right"});
-        assert.deepEqual(await items(), ["Open", "Open in side panel", "Copy path"]);
+        assert.deepEqual(await items(), ["Open in side panel", "Copy path"]);
         await page.getByRole("menuitem", {name: "Open in side panel"}).click();
         await panel.locator(".cm-activeLine", {hasText: "func main() {"}).waitFor();
         await page.getByRole("button", {name: "Close panel"}).click();
-        await setDesktop(false);
 
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await link.click({button: "right"});

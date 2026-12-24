@@ -155,3 +155,15 @@ func TestPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAddress(t *testing.T) {
+	t.Setenv("PATH", "") // it would find nothing to open one
+	for link, want := range map[string]bool{
+		"https://a.test/": true, "mailto:x@a.test": true,
+		"file:///etc/passwd": false, "javascript:alert(1)": false, "-x": false, "": false,
+	} {
+		if got := openAddress(link); got != want {
+			t.Errorf("%q: %v, want %v", link, got, want)
+		}
+	}
+}

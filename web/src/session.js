@@ -164,6 +164,8 @@ export class Session extends EventTarget {
         this.away = false;
         /** Whether a file the server opens opens where the user sees it. */
         this.desktop = false;
+        /** What the user's editor there is called, if they have one that opens files. */
+        this.editor = "";
         /** The user's home folder, on the shell's machine. */
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
@@ -690,6 +692,7 @@ export class Session extends EventTarget {
                 this.away = false;
                 this.shellName = u.shell;
                 this.desktop = u.desktop ?? false;
+                this.editor = u.editor ?? "";
                 this.home = u.home ?? "";
                 this.host = u.host ?? "";
                 this.problem = "";

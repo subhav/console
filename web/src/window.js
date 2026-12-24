@@ -37,7 +37,8 @@ import {menuText} from "./platform.js";
  *     and Windows' own isn't WinUI's
  * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
- *     browser, as a program asked (through $BROWSER)
+ *     browser, as a program asked (through $BROWSER), or a link's menu; or an
+ *     email address
  * @property {(text: string) => Promise<void> | void} copy to the clipboard,
  *     as a menu asked: which a page can do only as the user clicks in it,
  *     not in a menu of the system's

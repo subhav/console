@@ -5,7 +5,7 @@
  */
 import {Client} from "./client.js";
 import {Connection} from "./connection.js";
-import {openFile} from "./opening.js";
+import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {VariablesElement} from "./variables.js";
 
@@ -113,9 +113,12 @@ export class Tab {
         this.owner.changed();
     }
 
-    /** @param {string} uri a file:// link in its output */
-    openFile(uri) {
-        const note = openFile(this.session, uri, (uri, file) => this.owner.showFile(this, uri, file));
+    /**
+     * @param {string} uri a file:// link in its output
+     * @param {import("./opening.js").Opener} [opener] if not what a click does
+     */
+    openFile(uri, opener = clickOpens(this.session, uri)) {
+        const note = openFile(this.session, uri, opener, (uri, file) => this.owner.showFile(this, uri, file));
         if (note) this.owner.toast.show(note);
     }
 

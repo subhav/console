@@ -67,6 +67,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
 		clients: map[Client]*view{}, outputs: map[int]*output{}, cols: 80, rows: 24, delay: flushDelay}
+	go editorName() // for when the shell is ready
 	go s.forward()
 	return s, nil
 }
@@ -264,7 +265,7 @@ func (s *Session) Handle(c Client, req Request) {
 	case *Open:
 		// In the background: the application may take a while to start.
 		go func() {
-			if err := openFile(r.URI, r.VSCode); err != nil {
+			if err := openFile(r.URI, r.Editor); err != nil {
 				send(Error{Message: err.Error()})
 			}
 		}()
@@ -324,7 +325,7 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
+		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName()}
 	case shell.Exit:
 		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir, Unread: e.Data}
 	case shell.Mode:

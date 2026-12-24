@@ -276,13 +276,21 @@ it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
 The browser's own context menu is only for text, in a console or a panel, and for
-fields. The window's other parts have a menu of ours, or none. So does one thing
-in a console, a link to a file, as the browser can't open one: that's the
-window's too (`app-window.js`), and the console doesn't know of it. If the link
-is in what's selected, the menu is the browser's, to copy it.
+fields. The window's other parts have a menu of ours, or none. So do links in
+a console: the browser can't open a file, and would open a web page in a window
+of the app's. That menu is the window's too (`app-window.js`), and the console
+doesn't know of it. If the link is in what's selected, the menu is the
+browser's, to copy it.
 
-It offers VS Code, if the user's computer has it. A local file, or WSL's, the
-session opens there, as it opens others. For one on an ssh host, the
+A file's menu has what it can open in, each meaning one thing wherever the file
+is, with what a click does first:
+
+- "Open": its default application, as a file manager opens it.
+- "Open in VS Code", or whichever editor is the user's: at the line, if the link
+  has one, which is when a click does this. The session says its name.
+- "Open in side panel": what a click does where there's no desktop, over ssh.
+
+A file on an ssh host opens in the VS Code of the user's computer, if it has it: the
 app runs `code --remote ssh-remote+host --goto file` there (`vscode.go`), and VS
 Code connects to the host itself. That can be slow, so a click still shows the
 file in the panel. On Windows it's `Code.exe` that runs, not the `code` on the

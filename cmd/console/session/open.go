@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf8"
 )
@@ -90,29 +91,24 @@ func isProgram(path string, info os.FileInfo) bool {
 
 // openFile opens a file:// link from a program's output: one it made
 // (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
-// is the line and column ("#12:5"). The program chose where the link points
-// and the user may see only its text, so it opens files and folders on this
-// machine, never programs: a location in an editor at its line, if there's
-// one that can go to a line, and anything else as a file manager would. On
-// WSL, a script that Windows would run opens as text, in that editor too.
-// Or it all opens in VS Code, which only shows what it's given.
-func openFile(uri string, inVSCode bool) error {
+// is the line and column ("#12:5"). It opens as a file manager would open it,
+// or in the user's editor. The program chose where the link points and the
+// user may see only its text, so it opens files and folders on this machine,
+// never programs, but to edit. On WSL, a script that Windows would run opens
+// as text: in the editor, if there's one.
+func openFile(uri string, edit bool) error {
 	path, info, err := linkedFile(uri)
 	if err != nil {
 		return err
 	}
 	var cmd *exec.Cmd
-	line, col, ok := lineOf(uri)
-	if !ok && isWSL() && isWindowsScript(path, info) {
-		line, ok = 1, true
-	}
-	switch {
-	case inVSCode && info.IsDir():
-		cmd = exec.Command("code", path)
-	case inVSCode:
-		cmd = exec.Command("code", "--goto", positioned(path, line, col))
-	case ok && info.Mode().IsRegular():
-		cmd = editorAt(path, line, col)
+	if edit || isWSL() && isWindowsScript(path, info) {
+		if e := findEditor(); e != nil {
+			line, col := lineOf(uri)
+			cmd = e.open(path, line, col)
+		} else if edit {
+			return fmt.Errorf("couldn't open %s: there's no editor for it", filepath.Base(path))
+		}
 	}
 	if cmd == nil {
 		// What a symbolic link names, whose own name may not say what it is.
@@ -209,54 +205,105 @@ func isThisHost(host string) bool {
 	return err == nil && strings.EqualFold(host, name)
 }
 
-// lineOf is the line and column (0 if none) a link's fragment names.
-func lineOf(uri string) (line, col int, ok bool) {
+// lineOf is the line and column a link's fragment names, 0 for none.
+func lineOf(uri string) (line, col int) {
 	u, err := url.Parse(uri)
-	if err != nil || u.Fragment == "" {
-		return 0, 0, false
+	if err != nil {
+		return 0, 0
 	}
 	l, c, _ := strings.Cut(u.Fragment, ":")
 	line, err = strconv.Atoi(l)
 	if err != nil || line < 1 {
-		return 0, 0, false
+		return 0, 0
 	}
 	if c != "" {
 		if col, err = strconv.Atoi(c); err != nil || col < 1 {
 			col = 0
 		}
 	}
-	return line, col, true
+	return line, col
 }
 
-// editorAt is the command that opens path at a line in an editor that
-// runs in its own window: $VISUAL's or $EDITOR's, if it's one known to go
-// to a line, or else VS Code if it's installed. A terminal's editor, such
-// as vim, would need a terminal of its own. Nil if there's none.
-func editorAt(path string, line, col int) *exec.Cmd {
-	at := positioned(path, line, col)
-	candidates := []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "code"}
-	for _, c := range candidates {
-		args := strings.Fields(c)
+// An editor opens a file in a window of its own, at a line.
+type editor struct {
+	name    string
+	command []string
+	// at are the arguments for a file at a line and column, 0 for none.
+	at func(path string, line, col int) []string
+}
+
+func (e *editor) open(path string, line, col int) *exec.Cmd {
+	return exec.Command(e.command[0], append(e.command[1:], e.at(path, line, col)...)...)
+}
+
+// editors are those known to go to a line, by their commands.
+var editors = map[string]editor{
+	"code":              {name: "VS Code", at: gotoPosition},
+	"code-insiders":     {name: "VS Code Insiders", at: gotoPosition},
+	"codium":            {name: "VSCodium", at: gotoPosition},
+	"cursor":            {name: "Cursor", at: gotoPosition},
+	"windsurf":          {name: "Windsurf", at: gotoPosition},
+	"subl":              {name: "Sublime Text", at: position},
+	"zed":               {name: "Zed", at: position},
+	"gedit":             {name: "gedit", at: plusLine},
+	"gnome-text-editor": {name: "Text Editor", at: plusLine},
+	"kate":              {name: "Kate", at: lineOption},
+}
+
+func position(path string, line, col int) []string { return []string{positioned(path, line, col)} }
+
+func gotoPosition(path string, line, col int) []string {
+	return []string{"--goto", positioned(path, line, col)}
+}
+
+func plusLine(path string, line, _ int) []string {
+	if line == 0 {
+		return []string{path}
+	}
+	return []string{"+" + strconv.Itoa(line), path}
+}
+
+func lineOption(path string, line, _ int) []string {
+	if line == 0 {
+		return []string{path}
+	}
+	return []string{"--line", strconv.Itoa(line), path}
+}
+
+// findEditor is the user's editor: $VISUAL's or $EDITOR's, if it's one of
+// editors, or else VS Code if it's installed. A terminal's editor, such as
+// vim, would need a terminal of its own. Nil if there's none.
+func findEditor() *editor {
+	for _, command := range []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "code"} {
+		args := strings.Fields(command)
 		if len(args) == 0 {
 			continue
 		}
-		bin, err := lookPath(args[0])
-		if err != nil {
+		e, ok := editors[strings.TrimSuffix(filepath.Base(args[0]), ".exe")]
+		if !ok {
 			continue
 		}
-		switch strings.TrimSuffix(filepath.Base(args[0]), ".exe") {
-		case "code", "code-insiders", "codium", "cursor", "windsurf":
-			return exec.Command(bin, append(args[1:], "--goto", at)...)
-		case "subl", "zed":
-			return exec.Command(bin, append(args[1:], at)...)
-		case "gedit", "gnome-text-editor":
-			return exec.Command(bin, append(args[1:], fmt.Sprintf("+%d", line), path)...)
-		case "kate":
-			return exec.Command(bin, append(args[1:], "--line", strconv.Itoa(line), path)...)
+		if bin, err := lookPath(args[0]); err == nil {
+			args[0] = bin
+			e.command = args
+			return &e
 		}
 	}
 	return nil
 }
+
+// editorName is what the user's editor is called, or "" if there's none, or
+// it's not on their desktop. It's looked for once, as on WSL the PATH has
+// Windows' folders, which are slow to look in.
+var editorName = sync.OnceValue(func() string {
+	if !hasDesktop() {
+		return ""
+	}
+	if e := findEditor(); e != nil {
+		return e.name
+	}
+	return ""
+})
 
 // positioned is a place in a file as editors have it: main.go:12:5, without
 // what's 0.

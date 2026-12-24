@@ -12,7 +12,7 @@ import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
-import {fileAt, positioned} from "./opening.js";
+import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -67,9 +67,10 @@ export class AppWindow extends Page {
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
-        /** The file:// link whose menu it is. */
+        /** The link whose menu it is. */
         this.link = "";
-        this.linkMenu = new MenuElement(() => this.front ? this.fileItems(this.front, this.link) : []);
+        this.linkMenu = new MenuElement(() => !this.front ? []
+            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, {
             newTab: () => this.act("newTab"),
@@ -92,11 +93,11 @@ export class AppWindow extends Page {
         root.toggle("gtk3", platform === "gnome" && gtk3());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        // Elsewhere there's the window's own menu, or none; and a file's
-        // link has one, as the browser can't open it.
+        // Elsewhere there's the window's own menu, or none; and a link in a
+        // console has one, as the browser would open it here, or can't.
         addEventListener("contextmenu", (e) => {
             const target = /** @type {Element} */ (e.target);
-            const link = target.closest("a.link.file");
+            const link = target.closest("rag-console a.link");
             if (link instanceof HTMLAnchorElement && !selected(link)) {
                 e.preventDefault();
                 this.link = link.href;
@@ -206,32 +207,46 @@ export class AppWindow extends Page {
     }
 
     /**
-     * What can be done with a file a link in output names. A click opens it,
-     * too: where there's no desktop to open it on, that's in the side panel.
+     * What can be done with a file a link in output names: what it opens in,
+     * with what a click does first. Another host's files open in this
+     * computer's VS Code, if there's no editor there.
      * @param {Tab} tab
      * @param {string} uri
-     * @returns {import("./menu.js").MenuItem[]}
+     * @returns {(import("./menu.js").MenuItem | null)[]}
      */
     fileItems(tab, uri) {
-        const {session} = tab;
+        const {session, place} = tab;
+        const editor = {text: `Open in ${session.editor}`, run: () => tab.openFile(uri, "editor")};
+        const vscode = {text: "Open in VS Code", run: () => this.openInVSCode(place, uri)};
+        const {[clickOpens(session, uri)]: first, ...others} = {
+            app: session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
+            editor: session.editor ? editor : hasVSCode() && !sameHost(place, localPlace()) && vscode,
+            panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
+        };
         return [
-            {text: "Open", run: () => tab.openFile(uri)},
-            ...hasVSCode() ? [{text: "Open in VS Code", run: () => this.openInVSCode(tab, uri)}] : [],
-            ...session.desktop ? [{text: "Open in side panel", run: () => this.showFile(tab, uri, session.read(uri))}] : [],
+            ...[first, ...Object.values(others)].filter((item) => item !== false),
+            null,
             {text: "Copy path", run: () => void this.win.copy(fileAt(uri).path)},
         ];
     }
 
     /**
-     * The app opens another host's file, as VS Code is on this computer; and
-     * the session its own, as it does others.
-     * @param {Tab} tab
-     * @param {string} uri
+     * And with a web page or an email address.
+     * @param {string} url
+     * @returns {(import("./menu.js").MenuItem | null)[]}
      */
-    openInVSCode({place, session}, uri) {
+    addressItems(url) {
+        return [
+            {text: "Open", run: () => this.win.openURL(url)},
+            null,
+            {text: "Copy link", run: () => void this.win.copy(url)},
+        ];
+    }
+
+    /** @param {import("./app.js").Place} place @param {string} uri */
+    openInVSCode({host}, uri) {
         this.toast.show("Opening in VS Code…"); // it may have to connect first
-        if (sameHost(place, localPlace())) session.send({type: "open", uri, vscode: true});
-        else openInVSCode(place.host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
+        openInVSCode(host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
     }
 
     /**

@@ -56,7 +56,7 @@ export function styleToCSS(s) {
 }
 
 /** Schemes a link may open: not javascript:, data: and the like. */
-const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "ftp:"]);
+const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 
 /**
  * What a click on a hyperlink should do: open a web page, ask the server to

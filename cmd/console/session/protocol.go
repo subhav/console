@@ -105,7 +105,7 @@ type (
 	EOF          struct{}
 	Open         struct {
 		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
-		VSCode bool   `json:"vscode"` // in VS Code, whatever it is
+		Editor bool   `json:"editor"` // in the user's editor
 	}
 	Read struct {
 		Asks
@@ -191,6 +191,7 @@ type (
 		Home     string `json:"home,omitempty"`    // the user's home folder
 		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
 		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
+		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {

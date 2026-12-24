@@ -17,5 +17,6 @@ test("only safe links open", () => {
     assert.deepEqual(linkTarget("mailto:a@b.test"), {kind: "web", href: "mailto:a@b.test"});
     assert.deepEqual(linkTarget("file://host/a%20b.txt"), {kind: "file", href: "file://host/a%20b.txt"});
     assert.equal(linkTarget("javascript:alert(1)"), null);
+    assert.equal(linkTarget("ftp://a.test/"), null);
     assert.equal(linkTarget("not a url"), null);
 });

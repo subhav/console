@@ -136,104 +136,63 @@ func TestOpenFileWSL(t *testing.T) {
 	lookPath = exec.LookPath
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "")
-	if got, want := open("a.js"), "code --goto "+dir+"/a.js:1"; got != want {
+	if got, want := open("a.js"), "code --goto "+dir+"/a.js"; got != want {
 		t.Errorf("with VS Code: %q, want %q", got, want)
 	}
 }
 
-// A location opens in an editor at its line, if there's one that can go to
-// a line; else as any file does.
-func TestOpenAtLine(t *testing.T) {
+// The user's editor opens a file at its line: $VISUAL's or $EDITOR's, if it's
+// one that can, or else VS Code.
+func TestOpenInEditor(t *testing.T) {
 	dir := t.TempDir()
-	src := filepath.Join(dir, "main.go")
-	script := filepath.Join(dir, "run.sh")
-	for _, p := range []string{src, script} {
-		if err := os.WriteFile(p, nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	script := filepath.Join(dir, "run.sh") // a program, but to an editor, a file
 	log := filepath.Join(dir, "log")
-	fake := filepath.Join(dir, "editor")
-	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> "+log+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var found []string // what's installed
-	lookPath = func(name string) (string, error) {
-		if slices.Contains(found, name) {
-			return fake, nil
-		}
-		return "", exec.ErrNotFound
-	}
-	defer func() { lookPath = exec.LookPath }()
-	var opened []string
-	opener = func(path string) *exec.Cmd {
-		opened = append(opened, path)
-		return exec.Command("true")
-	}
-	edited := func() string {
-		b, _ := os.ReadFile(log)
-		os.Remove(log)
-		return strings.TrimSpace(string(b))
-	}
-
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "vim")
-	found = []string{"vim", "code"}
-	if err := openFile("file://"+src+"#12:5", false); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := edited(), "--goto "+src+":12:5"; got != want {
-		t.Errorf("code got %q, want %q", got, want)
-	}
-
-	// A script is a file to an editor, not a program.
-	t.Setenv("VISUAL", "subl -n")
-	found = []string{"subl"}
-	if err := openFile("file://"+script+"#3", false); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := edited(), "-n "+script+":3"; got != want {
-		t.Errorf("subl got %q, want %q", got, want)
-	}
-
-	// No editor that goes to a line: opened as a file, but not a program.
-	found = nil
-	if err := openFile("file://"+src+"#bad", false); err == nil {
-		t.Error("an executable opened without an editor")
-	}
-	if err := os.Chmod(src, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := openFile("file://"+src+"#12", false); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(opened, []string{src}) || edited() != "" {
-		t.Errorf("opened %q", opened)
-	}
-	if err := openFile("file://"+dir+"/gone.go#1", false); err == nil || !strings.Contains(err.Error(), "there's no") {
-		t.Errorf("a missing file: %v", err)
-	}
-}
-
-// Anything opens in VS Code, if that's asked for: even a program, to be seen.
-func TestOpenInVSCode(t *testing.T) {
-	dir := t.TempDir()
-	script := filepath.Join(dir, "code")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s ' \"$@\" > "+dir+"/log\n"), 0o755); err != nil {
+	fake := []byte("#!/bin/sh\necho \"${0##*/} $*\" > " + log + "\n")
+	if err := os.WriteFile(script, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	for link, want := range map[string]string{
-		script + "#12:5": "--goto " + script + ":12:5 ",
-		script:           "--goto " + script + " ",
-		dir:              dir + " ",
+	defer func() { lookPath = exec.LookPath }()
+	lookPath = func(name string) (string, error) { // only what's here
+		path := filepath.Join(dir, name)
+		_, err := os.Stat(path)
+		return path, err
+	}
+	for _, c := range []struct{ visual, editor, installed, name, position, got string }{
+		{"", "vim", "vim code", "VS Code", "#12:5", "code --goto " + script + ":12:5"},
+		{"", "", "code", "VS Code", "", "code --goto " + script},
+		{"subl -n", "kate", "subl kate", "Sublime Text", "#3", "subl -n " + script + ":3"},
+		{"subl", "kate", "kate", "Kate", "#3", "kate --line 3 " + script},
+		{"gedit", "", "gedit", "gedit", "#3:4", "gedit +3 " + script},
+		{"gedit", "", "gedit", "gedit", "#bad", "gedit " + script},
 	} {
-		if err := openFile("file://"+link, true); err != nil {
-			t.Fatal(err)
+		t.Setenv("VISUAL", c.visual)
+		t.Setenv("EDITOR", c.editor)
+		for name := range strings.FieldsSeq(c.installed) {
+			if err := os.WriteFile(filepath.Join(dir, name), fake, 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if got, _ := os.ReadFile(dir + "/log"); string(got) != want {
-			t.Errorf("%s: code got %q, want %q", link, got, want)
+		if e := findEditor(); e == nil || e.name != c.name {
+			t.Errorf("%+v: found %+v", c, e)
 		}
+		if err := openFile("file://"+script+c.position, true); err != nil {
+			t.Error(err)
+		}
+		if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != c.got {
+			t.Errorf("ran %q, want %q", got, c.got)
+		}
+		for name := range strings.FieldsSeq(c.installed) {
+			os.Remove(filepath.Join(dir, name))
+		}
+	}
+	t.Setenv("EDITOR", "vim")
+	if err := openFile("file://"+script+"#1", true); err == nil {
+		t.Error("opened with no editor")
+	}
+	// A line is only for an editor.
+	if err := openFile("file://"+script+"#1", false); err == nil {
+		t.Error("ran a program")
 	}
 }
 

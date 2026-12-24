@@ -154,10 +154,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "title":
 		window.SetTitle(rest)
 	case "open":
-		// A web link: in the user's browser, not a window of ours.
-		if u, err := url.Parse(rest); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-			n.app.Browser.OpenURL(u.String())
-		}
+		openAddress(rest) // a link's, not in a window of ours
 	}
 }
 

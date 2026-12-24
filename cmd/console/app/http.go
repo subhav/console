@@ -79,10 +79,11 @@ func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveOpen opens a web page a program asked to open (through $BROWSER), for
-// a browser's window, which can't open one itself without a click.
+// a browser's window, which can't open one itself without a click; or an
+// address from a link's menu.
 func (s *server) serveOpen(w http.ResponseWriter, r *http.Request) {
-	if !openWebPage(body(r)) {
-		http.Error(w, "only web pages open", http.StatusBadRequest)
+	if !openAddress(body(r)) {
+		http.Error(w, "only web pages and email addresses open", http.StatusBadRequest)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
