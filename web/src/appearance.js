@@ -11,7 +11,6 @@ const changes = new EventTarget();
 
 const root = () => getComputedStyle(document.documentElement);
 
-/** Whether it's dark. */
 export function dark() {
     const scheme = root().colorScheme;
     return scheme === "dark" || scheme !== "light" && system.matches;
@@ -75,7 +74,7 @@ export function offAppearance(f) {
     changes.removeEventListener("change", f);
 }
 
-/** Says that style sheets have changed it. */
+/** To call once style sheets have changed how the console looks. */
 export function appearanceChanged() {
     size = 0;
     changes.dispatchEvent(new Event("change"));

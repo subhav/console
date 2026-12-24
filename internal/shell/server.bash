@@ -207,9 +207,8 @@ __rc_moved_by() {
 
 # __rc_dir prev|next|/<folder>: back to the directory the last left, or
 # forward again, as fish's prevd and nextd do; gone ones are passed over. Or to
-# a folder, as cd goes, if it can. The user's prompt
-# hooks run after it as after a command (direnv's, say): the directory is
-# one a command will run in.
+# a folder, as cd goes, if it can. The user's prompt hooks run after it as after
+# a command (direnv's, say): the directory is one a command will run in.
 __rc_dir() {
 	local from=$PWD d to=next
 	if [[ $1 == /* ]]; then

@@ -60,7 +60,6 @@ export class PanelElement extends LitElement {
         this.fitted = new ResizeObserver(() => this.fit());
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }
@@ -98,7 +97,7 @@ export class PanelElement extends LitElement {
         this.requestUpdate();
     }
 
-    /** Takes one out; with the last, the panel closes. @param {Content} content */
+    /** Takes a content out; without the last, the panel closes. @param {Content} content */
     take(content) {
         if (this.contents.length === 1) return this.close();
         const at = this.contents.indexOf(content);

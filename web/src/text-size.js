@@ -26,13 +26,13 @@ export class TextSize {
     constructor(on) {
         this.on = on;
         this.usual = fontSize();
-        /** As pinched: the text's is this, to a whole px. */
+        /** The size asked for, which a pinch changes by fractions of a px. The text has the nearest whole one. */
         this.size = this.usual;
         /** @type {{y: number, rest: number} | null} the pinch under way: where it began, and the timer for its end */
         this.pinch = null;
     }
 
-    /** As it was, in a window before, or till the page reloaded; and from now on, by the wheel. */
+    /** Restores the size the last window had, or this one before it reloaded, and has the wheel change it. */
     start() {
         this.set(textSize() || this.usual);
         addEventListener("wheel", (e) => {

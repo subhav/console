@@ -53,13 +53,11 @@ export class NavElement extends LitElement {
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
         this.places = places;
-        /** Whether the address is being typed. */
         this.editing = false;
         /** Whether the press on the box is what began that: its click selects all. */
         this.clicked = false;
         /** @type {"path" | "host"} which part of it that began from */
         this.from = "path";
-        /** Whether the list is open. */
         this.open = false;
         /**
          * What's typed, once the shell has said which folders it may go on
@@ -78,7 +76,6 @@ export class NavElement extends LitElement {
         this.fitted = new ResizeObserver(() => this.fit());
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }
@@ -160,7 +157,7 @@ export class NavElement extends LitElement {
         this.requestUpdate();
     }
 
-    /** Selects what's to be typed over: another host has other folders. */
+    /** Selects what typing replaces: the folder, or from the host, all of it, as another host has other folders. */
     select() {
         this.input.setSelectionRange(this.from === "path" ? this.prefix.length : 0, this.input.value.length);
     }
@@ -187,8 +184,7 @@ export class NavElement extends LitElement {
         this.requestUpdate();
     }
 
-    /** Opens the list. */
-    offer() {
+    openList() {
         this.open = true;
         this.requestUpdate();
     }
@@ -238,7 +234,7 @@ export class NavElement extends LitElement {
         return {host, path, here: !prefix && this.from === "path"};
     }
 
-    /** Offers what the text typed so far may be. */
+    /** Lists what the text typed so far may mean. */
     changed() {
         const text = this.input.value;
         this.moved = false;
@@ -247,7 +243,7 @@ export class NavElement extends LitElement {
             const folders = path && !host ? await this.session.folders(path) : [];
             if (!this.editing || this.input.value !== text) return; // more has been typed since
             this.typed = host || path ? {host, path, here, folders} : null;
-            this.offer();
+            this.openList();
         })();
     }
 
@@ -258,7 +254,7 @@ export class NavElement extends LitElement {
     toggle(from) {
         if (this.open && this.from === from && !this.typed) return this.close();
         this.edit(from);
-        this.offer();
+        this.openList();
     }
 
     /** @param {KeyboardEvent} e */
@@ -270,7 +266,7 @@ export class NavElement extends LitElement {
             else this.leave();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             if (this.open) this.step(e.key === "ArrowDown" ? 1 : -1);
-            else this.offer();
+            else this.openList();
         } else if (e.key === "Tab" && !e.shiftKey && this.typed) this.complete();
         else return;
         e.preventDefault();

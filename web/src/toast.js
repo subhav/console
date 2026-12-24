@@ -22,7 +22,6 @@ export class ToastElement extends LitElement {
         this.addEventListener("pointerleave", () => this.wait());
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

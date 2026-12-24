@@ -23,7 +23,6 @@ export class StatusElement extends LitElement {
         this.tab = undefined;
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

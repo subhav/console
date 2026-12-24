@@ -41,7 +41,7 @@ export class AppWindow extends Page {
         this.ids = "";
         /** The theme's style sheet, where the look is GTK 3's. */
         this.sheet = document.createElement("link");
-        /** What follow last saw. */
+        /** The theme and monospace font the desktop had last, to tell when they change. */
         this.theme = 0;
         this.mono = "";
         this.text = new TextSize({
@@ -70,13 +70,12 @@ export class AppWindow extends Page {
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
-        /** The new tab button's. */
         this.newMenu = new MenuElement(() => {
             if (!this.front) return [];
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
-        /** The link whose menu it is. */
+        /** The link linkMenu was opened on. */
         this.link = "";
         this.linkMenu = new MenuElement(() => !this.front ? []
             : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));

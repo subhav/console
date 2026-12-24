@@ -119,7 +119,6 @@ export class Scroller {
         this.follow();
     }
 
-    /** Its console has gone. */
     dispose() {
         this.gone.abort();
         this.resizeObserver.disconnect();
@@ -142,7 +141,7 @@ export class Scroller {
         this.range = this.cells.scrollHeight - this.cells.clientHeight;
     }
 
-    /** Whether the end of the output is kept in view. */
+    /** Whether the view follows the end of the output. */
     get following() {
         return this.kept === "end";
     }

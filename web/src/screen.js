@@ -84,7 +84,7 @@ export class Screen {
         this.do((term) => term.write("", () => term.resize(cols, rows)));
     }
 
-    /** Takes the console's look again, as it changes. */
+    /** Applies the console's colors and font again, as they change. */
     restyle = () => {
         if (this.term) Object.assign(this.term.options, {theme: theme(), fontFamily: property("--mono"), fontSize: fontSize()});
     };

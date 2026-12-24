@@ -149,8 +149,7 @@ __rc_finish() {
 	return $__rc_status
 }
 
-# __rc_moved_by <dir>: notes that a command left dir, if it did: one that
-# changes directory clears the ones ahead, as in fish.
+# __rc_moved_by <dir>: as for bash.
 __rc_moved_by() {
 	emulate -L zsh
 	[[ $PWD == $1 ]] && return
@@ -160,10 +159,7 @@ __rc_moved_by() {
 	__rc_pwd=$PWD
 }
 
-# __rc_dir prev|next|/<folder>: back to the directory the last left, or
-# forward again, as fish's prevd and nextd do; gone ones are passed over. Or
-# to a folder, as cd goes, if it can. The user's prompt
-# hooks run after it as after a command.
+# __rc_dir prev|next|/<folder>: as for bash, with the user's chpwd hooks too.
 __rc_dir() {
 	if __rc_go $1; then
 		__rc_hooks chpwd

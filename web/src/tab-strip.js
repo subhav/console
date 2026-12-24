@@ -63,7 +63,6 @@ export class TabStripElement extends LitElement {
         this.drag = null;
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

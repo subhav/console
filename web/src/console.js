@@ -166,7 +166,6 @@ export class ConsoleElement extends LitElement {
         window.removeEventListener("focus", this.pageFocused);
     }
 
-    /** It's gone, for good. */
     dispose() {
         this.remove();
         clearInterval(this.ticker);

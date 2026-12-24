@@ -58,7 +58,6 @@ export class Finder {
         this.current = -1;
         /** Counts changes to the output, so matches know when they're stale. */
         this.outputVersion = 0;
-        /** outputVersion when matches were found */
         this.version = -1;
         /** How many commands there were at the last update. */
         this.commandCount = 0;
@@ -67,7 +66,7 @@ export class Finder {
         /** @type {Command | null} the command whose pager last found nothing */
         this.notFound = null;
         this.wrapped = false;
-        /** Until matches are found again. */
+        /** The timer to find matches again. */
         this.timer = 0;
         /** Counts finds, so only the last one's answer counts. */
         this.finds = 0;

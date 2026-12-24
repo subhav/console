@@ -135,7 +135,7 @@ export class Page {
         this.remove(tab);
     }
 
-    /** Something shown may have changed, in a tab, or of them. */
+    /** Updates the page, on the next frame: something shown may have changed, in a tab or in which tabs there are. */
     changed() {
         this.redraw ||= requestAnimationFrame(() => {
             this.redraw = 0;
@@ -210,7 +210,7 @@ export class Page {
         };
     }
 
-    /** How what can be done to a tab is, wherever it is. */
+    /** What each action on a tab does, in any kind of page. */
     doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
         // With a shell in the same folder.
         newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},

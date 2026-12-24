@@ -122,15 +122,13 @@ __rc_finish() {
 	return "$1"
 }
 
-# __rc_moved_by <dir>: notes that a command left dir, if it did, which clears
-# the ones ahead.
+# __rc_moved_by <dir>: as for bash.
 __rc_moved_by() {
 	[ "$PWD" != "$1" ] || return 0
 	__rc_prev=$1$__rc_nl$__rc_prev __rc_next= __rc_pwd=$PWD
 }
 
-# __rc_dir prev|next|/<folder>: back to the directory the last left, or forward
-# again; gone ones are passed over. Or to a folder, as cd goes, if it can.
+# __rc_dir prev|next|/<folder>: as for bash, but there are no hooks to run.
 __rc_dir() {
 	local from="$PWD" to
 	case $1 in

@@ -16,14 +16,14 @@ export class VariablesElement extends LitElement {
         this.session = session;
         /** @type {Variable[] | null} null until it has said */
         this.variables = null;
-        /** Whether was has any: they've been listed before. */
+        /** Whether they've been listed before, so that there are values in was to compare with. */
         this.fresh = false;
         /** @type {Map<string, string>} the values before the last command */
         this.was = new Map();
         this.filter = "";
         /** @type {Set<string>} those shown in full */
         this.open = new Set();
-        /** What they were last asked for after: a command, a folder. */
+        /** The last command, folder and session when they were last asked for, to ask once for each. */
         this.askedAt = "";
         session.on("variables", (variables) => {
             this.was = new Map(this.variables?.map((v) => [v.name, v.value]));
@@ -35,7 +35,6 @@ export class VariablesElement extends LitElement {
         this.ask();
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

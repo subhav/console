@@ -11,7 +11,6 @@ export class LeftElement extends LitElement {
         this.choices = choices;
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

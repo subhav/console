@@ -51,7 +51,6 @@ export class PickerElement extends LitElement {
         this.addEventListener("keydown", (e) => this.key(e));
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

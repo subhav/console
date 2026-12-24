@@ -87,11 +87,10 @@ export class Command {
          *     server, and the lines typed to it since
          */
         this.history = [];
-        /** What history was last asked for: the job, and how it reads. */
+        /** What history was last asked for: the job, and whether it was in readline then. */
         this.historyFor = "";
         /** How many of history the server's answer replaces, or null if it isn't awaited. */
         this.historyAnswers = /** @type {number | null} */ (null);
-        /** Whether it cleared the terminal. */
         this.cleared = false;
         /** @type {string[]} web pages it opened, in the user's browser */
         this.opened = [];
@@ -338,7 +337,7 @@ export class Session extends EventTarget {
         return !this.ended && (this.away || !this.shellName);
     }
 
-    /** What's to be said of that. */
+    /** What to say while it's connecting, and what's wrong, if the server said. */
     get connectingWhy() {
         return [this.away ? "The connection was lost. Reconnecting…" : "Connecting…", this.problem].filter(Boolean).join("\n");
     }

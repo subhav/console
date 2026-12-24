@@ -65,13 +65,12 @@ export class Places {
         return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)) ?? [];
     }
 
-    /** Finds out what the bar tells of, as it may have changed. */
+    /** Asks again for what the bar's buttons show: the sessions and ports. */
     refresh() {
         this.listSessions();
         this.listPorts();
     }
 
-    /** Finds out what there is to list. */
     list() {
         this.listSessions();
         this.listHosts();

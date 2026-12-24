@@ -110,7 +110,7 @@ class Address {
         this.dir = "";
         /** @type {string | null} the folder it's to go to, of the entry the browser is at */
         this.asked = null;
-        /** The one it was asked for last, which it has yet to answer: one at a time. */
+        /** The folder the shell was asked to go to and hasn't answered for, or "": it's asked for one at a time. */
         this.sent = "";
         addEventListener("popstate", () => this.went());
     }

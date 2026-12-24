@@ -51,7 +51,6 @@ export class MenuElement extends LitElement {
         this.role = "menu";
     }
 
-    // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
     }

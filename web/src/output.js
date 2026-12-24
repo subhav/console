@@ -140,11 +140,11 @@ class Cell {
         this.total = 0;
         /** How many of them, the first, the server no longer keeps; shown as a line saying so. */
         this.dropped = 0;
-        /** The first block with lines kept. */
+        /** The first block that has any lines the server still keeps. */
         this.first = 0;
         /** Why the lines not loaded can't be, once they can't. */
         this.lost = "";
-        /** A line first, saying why lines aren't shown. */
+        /** A line at the top that says why the first lines aren't shown. */
         this.noteEl = document.createElement("div");
         this.noteEl.className = "line gone";
         this.noteEl.hidden = true;
@@ -153,7 +153,7 @@ class Cell {
         this.scale = 1;
         /** @type {HTMLElement[]} from first on */
         this.blocks = [];
-        /** The last group of blocks. */
+        /** The last group of blocks, which new ones go in (see GROUP_BLOCKS). */
         this.group = document.createElement("div");
         /** @type {Set<number>} the blocks holding their lines */
         this.loaded = new Set();
@@ -230,7 +230,6 @@ class Cell {
         return Math.min(this.total, (b + 1) * BLOCK_LINES);
     }
 
-    /** Its blocks near the view. */
     near() {
         return this.el.hidden || this.el.classList.contains("collapsed") ? [] : nearView(this.blocks, this.first);
     }
@@ -377,7 +376,6 @@ class Cell {
         return Boolean(last && c && c[0] === this.liveLines.length - 1 && c[1] > 0 && c[1] === [...lineText(last)].length);
     }
 
-    /** Draws its live lines. */
     draw() {
         const live = [...this.liveLines];
         this.prompt = this.inline && this.atPrompt() ? live.pop() ?? null : null;
@@ -565,7 +563,6 @@ export class OutputView {
         return this.cells.some((c) => c.n === n);
     }
 
-    /** Whether it shows nothing. */
     get empty() {
         return this.cells.every((c) => c.el.hidden);
     }

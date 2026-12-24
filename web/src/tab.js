@@ -22,7 +22,6 @@ export class Tab {
     constructor(place, owner) {
         this.place = place;
         this.owner = owner;
-        /** The window's title for it. */
         this.title = "";
         /** @type {"" | "done" | "failed"} how a command ended that did since it was in front */
         this.unseen = "";
