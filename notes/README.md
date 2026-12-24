@@ -10,6 +10,7 @@ the code.
 - [Keyboard](keyboard.md)
 - [One connection to a host](host-connection.md)
 - [Server-side output](server-side-output.md)
+- [Terminal support](terminal-support.md)
 - [Stderr](stderr.md)
 - [Recognizers](recognizers.md)
 - [Headless shells](headless-shells.md)

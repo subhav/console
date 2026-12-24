@@ -170,6 +170,7 @@ The app and the server are one binary. The app shows the window and runs
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |
+| `internal/conformance` | Runs other terminals' tests on those two |
 | `internal/pager` | The `$PAGER` that commands get |
 | `internal/browse` | The `$BROWSER` that commands get |
 | `internal/readline` | Completion inside programs such as `python` |
