@@ -168,7 +168,11 @@ It's in layers, so a platform can be changed without the others:
   file is GTK 3's own theme, Adwaita; in a native window the user's is in place
   of it. `console gtk3-theme` writes that (`cmd/console/app/gtk3`): it has GTK 3 draw
   each part in each state, with no window, in about 0.2 s. It's a run of its own,
-  as GTK 3 can't be in one with the window's GTK 4. So nothing here is about any one
+  as GTK 3 can't be in one with the window's GTK 4. The last one is kept, as
+  `gtk3-theme.css` in the user's cache folder, with a stamp of what it was drawn
+  from (`themeStamp`), so a launch only draws a theme that's new or has changed.
+  Chromium draws its title bar and window buttons so too, by GTK into pictures
+  it stretches (`ui/gtk/window_frame_provider_gtk.cc`). So nothing here is about any one
   theme, and a page can look like one that has gradients, tabs of another shape,
   or window buttons of its own. It's drawn again as the user changes theme; another font is
   for the next launch, as WebKitGTK shows it only then. A theme

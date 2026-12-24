@@ -21,6 +21,7 @@ var gtk struct {
 	setOverflow       func(widget uintptr, overflow int32)
 	getStateFlags     func(widget uintptr) uint32
 	setTitlebar       func(window, titlebar uintptr)
+	initCheck         func() bool
 	settingsDefault   func() uintptr
 	objectGetProperty func(object uintptr, name string, value *gvalue)
 	objectSetProperty func(object uintptr, name string, value *gvalue)
@@ -110,6 +111,7 @@ var noWebView = sync.OnceValue(func() error {
 		"gtk_widget_set_overflow":    &gtk.setOverflow,
 		"gtk_widget_get_state_flags": &gtk.getStateFlags,
 		"gtk_window_set_titlebar":    &gtk.setTitlebar,
+		"gtk_init_check":             &gtk.initCheck,
 		"gtk_settings_get_default":   &gtk.settingsDefault,
 		"g_object_get_property":      &gtk.objectGetProperty,
 		"g_object_set_property":      &gtk.objectSetProperty,
@@ -174,7 +176,9 @@ var noWebView = sync.OnceValue(func() error {
 
 func platformApp(options *application.Options, _ url.Values) {
 	if gtk3Look() {
-		theme.draw()
+		if gtk.initCheck() { // sooner than Wails does, to know the theme's name
+			theme.load(settingString("gtk-theme-name"), settingString("gtk-font-name"))
+		}
 		options.Assets.Handler = theme.over(options.Assets.Handler)
 	}
 }
@@ -445,8 +449,9 @@ var (
 		return 0
 	})
 	themeChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
+		name, font := settingString("gtk-theme-name"), settingString("gtk-font-name")
 		go func() {
-			theme.draw()
+			theme.load(name, font)
 			dark := theme.dark()
 			application.InvokeSync(func() { beDark(dark) })
 			tellFrames()
