@@ -136,7 +136,8 @@ export class AppWindow extends Page {
         };
         measure();
         addEventListener("resize", measure);
-        matchMedia("(resolution: 1dppx)").addEventListener("change", measure); // on another screen, say, at the same size
+        // On a screen of another scale it's the same size, so there's no such event.
+        for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) matchMedia(`(resolution: ${scale}dppx)`).addEventListener("change", measure);
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {

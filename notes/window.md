@@ -192,6 +192,13 @@ It's in layers, so a platform can be changed without the others:
   or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.
 
+The page needs Chrome or Edge 125, Safari 26, or Firefox 147. That's for a menu
+to be placed by its button (`anchor()`); next are `round()`, `light-dark()` and
+colors made from others (`oklch(from …)`), and highlights for what's found. WebView2 is
+always newer. WebKitGTK is as new as the distribution keeps it, which for
+Ubuntu 22.04 and Debian 12 is 2.50; it's 2.52 that this is tested with. A Mac's
+is that of its system.
+
 What's the web view's, not the platform's, is in `src/window.js`: how the window
 is moved and sized, where its buttons are if the user has moved them, and
 whether the system's menus can be shown.
