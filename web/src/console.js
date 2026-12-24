@@ -130,8 +130,7 @@ export class ConsoleElement extends LitElement {
             onSuspend: () => session.suspend(),
             // While a command runs, the prompt is its input: its program's
             // history, not the shell's, and completion only from a program
-            // reading keys, which the server completes in if it's waiting in
-            // readline.
+            // that reads the line in readline.
             history: () => (session.running ? session.running.history : session.history),
             complete: (before) => session.complete(before),
             suggest: (line) => session.suggest(line),

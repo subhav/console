@@ -71,7 +71,7 @@ import {menuText} from "./platform.js";
  * @property {boolean} [contrast] whether they need more of it
  * @property {boolean} [steady] whether cursors don't blink
  * @property {string} [buttons] the title bar's, as the user has them (see
- *     Platform's)
+ *     BUTTONS in title-bar.js)
  */
 
 /**

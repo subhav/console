@@ -23,7 +23,7 @@
 #   __rc_nonce=<nonce>     of our markers, as for bash
 #   if [ -r <startup file> ]; then command . <startup file> ...; fi; __rc_prompt
 #   __rc_ready
-#   { __rc_start <id> <command> && { __rc_return; eval "$__rc_cmd"; } ...; __rc_prompt $?; } 2>/dev/null
+#   { __rc_start <id> <command> <sh> && { __rc_return; eval "$__rc_cmd"; } ...; __rc_prompt $?; } 2>/dev/null
 #   { __rc_finish $?; } 2>/dev/null
 #   { <one of these>; } </dev/null >/dev/null 2>&1
 #       __rc_history
@@ -96,8 +96,9 @@ __rc_ready() {
 	__rc_send_vars
 }
 
-# __rc_start <id> <command> <sh>: before the command. All of it must parse before any is run, which this sh is asked,
-# as eval runs each line as it's parsed.
+# __rc_start <id> <command> <sh>: before the command. All of it must parse
+# before any is run: eval runs each line as it's parsed, so <sh>, another one,
+# is asked first.
 __rc_start() {
 	__rc_id=$1 __rc_cmd=$2
 	__rc_mark start "$1"

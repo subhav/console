@@ -130,7 +130,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
     if (!playwright) throw new Error(String(skip));
     if (!browser) {
         // As console.exe's window does, whose page, from its own origin,
-        // connects to a server on 127.0.0.1 (see launch.nativeWindow).
+        // connects to a server on 127.0.0.1 (see native_windows.go).
         browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks"]});
     }
     const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});

@@ -239,7 +239,7 @@ export interface Screen {type: "screen"; id: number; alternate: boolean}
 export interface Keys {type: "keys"; id: number; appCursor: boolean; bracketedPaste: boolean}
 /**
  * The terminal's foreground process group changed while the command runs.
- * pgid 0 means bash itself (a builtin, function or loop); otherwise name is
+ * pgid 0 means the shell itself (a builtin, function or loop); otherwise name is
  * the group leader's command name, if known. Polled, so a short-lived
  * group may not be reported, and one may arrive just after "exit".
  */
@@ -305,7 +305,7 @@ export interface Error {type: "error"; id?: number; message: string}
 
 // What messages hold.
 
-/** Something about the shell's state, shown in the status bar: its venv, say. */
+/** Something about the shell's state, shown beside its folder: its venv, say. */
 export interface Shown {
   name: string;
   text: string;

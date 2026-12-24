@@ -11,7 +11,7 @@
   color-scheme: light dark; /* scrollbars and form fields too */
   --fg: #1b1b1b; --bg: #fff;
   --surface: #fff;          /* things floating over the output: find, chips */
-  --bar: #f4f4f4;           /* the status bar */
+  --bar: #f4f4f4;           /* bars around the output */
   --border: #e3e3e3;
   --accent: #2b7cd3;
   --muted: #8a8a8a;
@@ -221,7 +221,7 @@ rag-picker:popover-open {
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
-/* A command that failed says so in its › (and its exit status, with the
+/* A command that failed says so in its icon (and its exit status, with the
    markers); its output isn't marked, since plenty of nonzero exits (grep,
    diff, test) aren't errors. One interrupted (^C, Stop) is just quieter. */
 .command.failed > .cell.input > .gutter { color: var(--err-fg); }
@@ -230,7 +230,7 @@ rag-picker:popover-open {
 .command.feeding { border-bottom: 0; }
 .command .cell { border-bottom: 0; }
 .command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
-/* The input stays at the top while its output scrolls past; console.js
+/* The input stays at the top while its output scrolls past; scroller.js
    marks it stuck then. */
 .command > .cell.input { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 2px 0; }
 /* Pinned, it floats over the output scrolling under it: a line, and a soft

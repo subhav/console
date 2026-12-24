@@ -7,7 +7,7 @@
 //
 // It deliberately supports only what line-oriented programs use:
 //   - SGR colors and styles (16, 256 and 24-bit colors)
-//   - carriage return and backspace (progress bars, spinners)
+//   - carriage return, backspace and tabs (progress bars, spinners)
 //   - cursor up/down/left/right/column within the live lines
 //   - erase in line, erase below
 //   - insert, delete and erase characters
@@ -15,8 +15,9 @@
 //   - hyperlinks (OSC 8)
 //
 // Other sequences, including other OSCs (window titles and such), are dropped
-// rather than shown. A program on the full screen is drawn by a terminal
-// emulator instead (the client's).
+// rather than shown. What the session takes first never gets here: form feeds,
+// rows kept at the bottom of the screen, and programs on the full screen, which
+// a terminal emulator draws instead (the client's).
 package lines
 
 import (
@@ -253,8 +254,8 @@ func (r *Renderer) csi(params []byte, final byte) {
 			r.live = r.live[:r.row+1]
 		}
 	}
-	// Anything else (other absolute positioning, scroll regions...) is for
-	// full-screen programs.
+	// Anything else is for full-screen programs, or the session's to see to
+	// (scroll regions).
 }
 
 // params are a CSI sequence's numbers, separated by ;, or within one of sgr's,

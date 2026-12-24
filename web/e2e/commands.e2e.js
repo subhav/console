@@ -13,7 +13,7 @@ test("commands", {skip}, async (t) => {
         await c.run("(echo oops >&2; exit 3)");
         assert.match(await c.page.locator(".command").last().locator(".cell.stderr").innerText(), /oops/);
         assert.equal(await c.page.locator(".command").last().locator(".exit.failed").innerText(), "3");
-        // Its › is red; the output isn't marked.
+        // Its icon is red; the output isn't marked.
         const gutter = (i) => c.page.locator(".command").nth(i).locator(".cell.input > .gutter")
             .evaluate((el) => getComputedStyle(el).color);
         const n = await c.page.locator(".command").count();
@@ -190,7 +190,7 @@ test("commands", {skip}, async (t) => {
         await c.press("Control+c");
         await c.idle();
         assert.equal(await c.page.locator(".command").last().locator(".cell.info").innerText(), "interrupted");
-        // Not a failure: no red ›.
+        // Not a failure: no red icon.
         assert.match(await c.page.locator(".command").last().getAttribute("class"), /\binterrupted\b/);
     });
 

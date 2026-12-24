@@ -28,7 +28,7 @@ transpiler in the loop for our own code.
   (`internal/lines`). `editor.js` is the prompt (CodeMirror). `file-panel.js`
   shows a file a link names, where the server can't open it (`view.js`, from a
   browser's tab).
-- `platform.js`, with `platform/` and `static/platform/`, is what the app's
+- `platform.js`, with `static/platform/`, is what the app's
   window has from each platform: see `notes/window.md`.
 - `keymap.js` is every key binding, in one table; `npm run keymap` writes it
   into `notes/keyboard.md`.

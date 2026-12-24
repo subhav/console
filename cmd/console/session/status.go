@@ -6,10 +6,9 @@ import (
 	"strings"
 )
 
-// A Source is something about the shell's state worth showing, on the right
-// of the status bar, while it's so: the git branch, or the venv or conda
-// environment a command activated, say. It's data, so the list could also
-// come from a file.
+// A Source is something about the shell's state worth showing, beside its
+// folder, while it's so: the git branch, or the venv or conda environment a
+// command activated, say. It's data, so the list could also come from a file.
 type Source struct {
 	Name string `json:"name"` // what it is, shown on hover
 	// Where it comes from, one of:

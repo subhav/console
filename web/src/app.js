@@ -1,8 +1,9 @@
 /**
  * The app the page is from: what it told the page as it opened it, and what
  * the page asks of it, but for the session itself (connection.js). A client
- * in something else, such as an editor, has its own in place of this,
- * connection.js, window.js and main.js; the rest knows nothing of the app.
+ * in something else, such as an editor, has its own in place of all that's
+ * here for the app's pages: it starts from client.js, which, with what that
+ * uses, knows nothing of the app.
  *
  * @typedef {object} Place where a console's shell is, or starts
  * @property {string} [host] as the app names it (see hosts.go): "" for where

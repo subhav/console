@@ -97,11 +97,11 @@ func (s *Session) Suspend(id int) error {
 // SIGKILL after another. Each new group the command starts (as in "a; b") is
 // stopped the same way, and SIGINT, unlike the others, also makes the shell
 // abandon the rest of a list or loop. While the shell itself is in the
-// foreground (a builtin or function), it gets ^C, since signaling its own
-// group would end the session.
+// foreground (a builtin or function), it gets only ^C, as the others could end
+// the session.
 //
-// Unlike Interrupt, the signals don't go through the terminal, so they work
-// on programs that read keys themselves.
+// Unlike Interrupt's, the signals are sent whatever the terminal's modes are,
+// so they work on programs that take ^C as a key.
 func (s *Session) Stop(id int) {
 	s.mu.Lock()
 	if id == 0 || id != s.running || s.halting == id || s.closed {

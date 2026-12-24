@@ -100,7 +100,7 @@ func TestInputrc(t *testing.T) {
 // keys bound there. Checked with bash's readline, which honors $INPUTRC
 // when line editing is on: `bind -v` names the current keymap, and `bind -p`
 // lists its bindings. Bash resets the keymap from editing-mode after reading
-// the file anyway; python doesn't, which the bash package's
+// the file anyway; python doesn't, which package shell's
 // TestCompleteInReadlineProgram covers.
 func TestInputrcKeymap(t *testing.T) {
 	for mode, keymap := range map[string]string{"emacs": "emacs", "vi": "vi-insert"} {

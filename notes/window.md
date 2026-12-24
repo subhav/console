@@ -20,8 +20,9 @@ What's there
   folder it's idle in: a session that's detached, open elsewhere, or in
   another tab or window, and what choosing it does.
 - **The bar** (`nav.js`): an address, with the host, the folder, and the
-  shell's state worth showing (the branch): see The address; then a button to
-  find text, and the window's menu. It has no back, forward or home: going to a
+  shell's state worth showing (the branch): see The address; then a button for
+  the host's ports that are forwarded, while there are any, one to find text,
+  and the window's menu. It has no back, forward or home: going to a
   folder changes where commands run, and not just what's seen, so they're not
   what those are elsewhere. Back and forward are in the menu, as the previous
   and next folder. Ctrl-Shift-P has the sessions and hosts too, after the window's
@@ -39,9 +40,9 @@ What's there
   Where it is, and its size there, hold for the next.
 
 `app-window.js` joins them, on what it has in common with a browser's tab
-(`page.js`). A console itself knows nothing of tabs: those not
-in front are `inert`, and leave the page's keys alone
-(`ConsoleElement.behind`). They keep their size, so their programs go on
+(`page.js`). A console itself knows nothing of tabs: those not in front stay
+laid out but aren't drawn (`content-visibility`), and leave the page's keys
+alone (`ConsoleElement.behind`). They keep their size, so their programs go on
 drawing as they were.
 
 One host for a window

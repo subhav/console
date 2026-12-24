@@ -78,7 +78,7 @@ export class Tab {
         this.view.addEventListener("palette", () => owner.showPalette());
         this.view.addEventListener("newwindow", () => owner.act("newWindow"));
         // A shell, where others may be waiting, or one left to wait: the
-        // address says how many do; and a new tab may have another shell.
+        // sessions button says how many do; and a new tab may have another shell.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
             if (u.type === "hello" || u.type === "gone") owner.places.refresh();

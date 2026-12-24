@@ -7,10 +7,8 @@ import (
 
 // How long the app waits for a browser's window to connect; after the
 // last window closes, for another (a reload) before it exits; and after it
-// loses the last without a goodbye, for it to connect again, as a window
-// does only while it has no shell yet, retrying at most 15s apart. A
-// window whose shell was lost with its connection, as the computer slept,
-// doesn't: it says the session has ended.
+// loses the last without a goodbye, as the computer slept, for it to connect
+// again, which it tries at most 15s apart.
 const (
 	windowFirst = time.Minute
 	windowAfter = 3 * time.Second

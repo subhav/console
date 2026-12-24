@@ -87,7 +87,7 @@ function appendSpan(span, parent) {
     const link = span.style?.link;
     if (link) {
         // A web link opens in a new tab; a file link, through the server
-        // (see Console.clickLink). Any other still shows where it goes.
+        // (see ConsoleElement.clickLink). Any other still shows where it goes.
         const target = linkTarget(link);
         const el = document.createElement(target ? "a" : "span");
         el.className = target ? `link ${target.kind}` : "link dead";

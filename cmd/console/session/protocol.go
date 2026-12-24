@@ -17,7 +17,7 @@ import (
 // named as in protocol.d.ts, its type on the wire said by its type method;
 // Encode and DecodeRequest add and read that.
 
-// Version is the session protocol's, which hello says: a launcher may relay
+// Version is the session protocol's, which hello says: an app may relay
 // to a server of another version, and a client and server of different
 // versions may not understand each other. Change it when they wouldn't.
 const Version = 3

@@ -3,7 +3,7 @@
 // process of its own, which outlives the connections to it. Run starts one,
 // or attaches to one already running, and relays it over stdin and stdout, a
 // JSON message per line: for a client with one session. The app (see package
-// app) has many, over one connection to Host.
+// app) has many, over one connection to Mux.
 //
 // The server and the app share one binary but no code: the server never
 // serves HTTP or loads the client, and the app never runs a shell. The

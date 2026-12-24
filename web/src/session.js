@@ -577,7 +577,7 @@ export class Session extends EventTarget {
 
     /**
      * Completions for the end of before, the text before the cursor: from the
-     * shell, or from a running program that reads keys.
+     * shell, or from a running program that reads a line in readline.
      * @param {string} before
      * @returns {Promise<Completions | null>}
      */

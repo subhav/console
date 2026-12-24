@@ -16,7 +16,7 @@ import (
 // own, and shows what's typed as input, not as the program's output. So the
 // pty is in EXTPROC mode, made for this (telnet's linemode used it): the
 // kernel still hands programs whole lines, and their modes read as they set
-// them, but it doesn't echo, and leaves signals to us (interruptForeground).
+// them, but it doesn't echo, and leaves signals to us (signalForeground).
 //
 // Packet mode (TIOCPKT) would also tell us when a program changes modes,
 // rather than our polling, but its notices overtake output not yet read, so

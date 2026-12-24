@@ -1,7 +1,8 @@
 /**
  * Where else the user can go from a window's consoles, which are all on one
- * host: the other sessions running there, and other hosts. They're listed by
- * the app, as a list that has them opens: the bar's, or the palette.
+ * host: the other sessions running there, its ports that are forwarded, and
+ * other hosts. The app is asked for them as a list that has them opens; and for
+ * what the buttons say, as that may have changed (refresh).
  *
  * @typedef {import("./picker.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
@@ -17,7 +18,7 @@ export class Places {
      * @param {object} on
      * @param {(place: Place) => void} on.open opens a console on a host: a window, or in a browser, a tab
      * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
-     * @param {(place: Place) => void} on.attach goes to a session: here, or in another console
+     * @param {(place: Place) => void} on.attach goes to a session: where it's shown, or in another tab
      * @param {(id: string) => boolean} on.shows whether this window shows a session
      * @param {() => void} on.change called as what's known changes
      */

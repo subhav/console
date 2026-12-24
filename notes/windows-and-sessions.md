@@ -34,8 +34,8 @@ one thing they agree on, and the app keeps a copy of them.
   WebSocket a page opens to a session, through a server it
   runs as a child, one for each host: `console server -mux`, `ssh host console server -mux`, or
   `wsl.exe ... console server -mux`. It checks that the session speaks the
-  client's version, and starts the first server before any page loads,
-  so a failure is reported at once. On an ssh host it finds the console,
+  client's version, and starts the first session before any page loads,
+  so the shell is there sooner. On an ssh host it finds the console,
   or copies itself there.
 
 On top of the app, a **window**, unless it's `console web`: a browser's
@@ -48,10 +48,10 @@ with a session of its own: [window.md](window.md).
 A client in something else has no app: it runs `console server` itself, and
 passes the messages on. [The VS Code extension](vscode.md) is one. In the
 page, `web/src/client.js` joins what any console needs, its session, view and
-connection, and the page has its own for what differs: `main.js`, `app.js`,
-`connection.js`, `window.js` and `places.js` are the app's, with what puts
-them together (`browser-tab.js`, or in the app's window, `app-window.js`, both
-on `page.js`), and the rest of `web/src` knows nothing of them.
+connection. It, and what it uses, know nothing of the app. The rest of `web/src`
+is the app's: `main.js`, `app.js`, `connection.js`, `window.js`, and the tabs,
+bars and menus that `page.js` puts together, for a browser's tab
+(`browser-tab.js`) or the app's window (`app-window.js`).
 
 How a window reaches its shell
 ------------------------------

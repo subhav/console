@@ -1,8 +1,9 @@
 // Package app is the console as an app: it serves the web client, and
-// relays each connection a page makes to a session of its own: a server
-// (console server, see package server) run as a child here, or on another
-// machine, over ssh or in WSL. It opens a window onto itself and exits with
-// it, or with Serve (console web), waits for a browser.
+// relays each connection a page makes to a session of its own, through a
+// server (console server -mux, see package server) that it runs once for each
+// host: a child here, or on another machine, over ssh or in WSL. It opens a
+// window onto itself and exits with it, or with Serve (console web), waits for
+// a browser.
 //
 // The app and the server share one binary but no code: the app speaks to a
 // server only through its stdin and stdout, and the server knows nothing of
