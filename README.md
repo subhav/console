@@ -42,3 +42,9 @@ bash demo/run.sh ~/console /tmp/demo
 ```
 
 It writes `/tmp/demo/demo.mp4`, with the waits for connections cut out.
+
+The screenshots in the console's README come from the same project:
+
+```bash
+bash demo/shot.sh ~/console /tmp/shot
+```
