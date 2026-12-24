@@ -14,18 +14,19 @@ changes this page too.
 Rendering: xterm.js
 -----
 
-Each input's text, as xterm shows it at 80 columns by 25 rows. 19 of 76 are the
-same: those are text, `\r`, `\n`, moving within the lines there are, and what bash,
+Each input's text, as xterm shows it at 80 columns by 25 rows. 20 of 76 are the
+same: those are text, `\r`, `\n`, the next line (`\eE`), moving within the lines there are, and what bash,
 `ls` and zsh print.
 
 | Cases | Why they're different |
 | --- | --- |
-| `t0005-CR` `t0008-BS` `t0020-CUF` `t0021-CUB` `t0050-ICH` `t0053-DCH` `t0054-ECH` `t0055-EL` `t0080-HT` `t0500-bash_long_line` | On purpose: a line has no right edge for the cursor to stop at. The page wraps it, as wide as it is, and again when that changes. |
+| `t0005-CR` `t0006-IND` `t0008-BS` `t0012-VT` `t0013-FF` `t0020-CUF` `t0021-CUB` `t0050-ICH` `t0053-DCH` `t0054-ECH` `t0055-EL` `t0080-HT` `t0500-bash_long_line` | On purpose: a line has no right edge for the cursor to stop at. The page wraps it, as wide as it is, and again when that changes. |
 | `t0024-CUD` `t0025-CUP` `t0026-CNL` `t0035-HVP` `t0103-reverse_wrap` | On purpose: there's no screen for the cursor to have a place on, or to stop at the bottom of. Going to a place is going to a new line, unless it's the row last gone to. |
 | `t0016-SU` `t0017-SD` `t0051-IL` `t0052-DL` `t0070-DECSTBM_LF` `t0071-DECSTBM_IND` `t0072-DECSTBM_NEL` `t0073-DECSTBM_RI` `t0074-DECSTBM_SU_SD` `t0075-DECSTBM_CUU_CUD` `t0076-DECSTBM_IL_DL` `t0077-DECSTBM_quirks` `t0078-DECSTBM_CPL_CNL` `t0079-DECSTBM_VPR` `t0300-vttest1` `t600-DECSTBM_SR` `t601-DECSTBM_SL` `t602-DECSTBM_DECIC` `t603-DECSTBM_DECDC` | On purpose: nor is there one to scroll, or to scroll part of. |
 | `t0090-alt_screen` `t0091-alt_screen_ED3` `t0092-alt_screen_DECSC` `t0504-vim` | Not the renderer's: the session gives what's on the alternate screen to xterm.js. |
 | `t0056-ED` | Only what's after the cursor is erased. The session sees to clearing the whole screen. |
-| `t0006-IND` `t0009-NEL` `t0010-RI` `t0011-RI_scroll` `t0012-VT` `t0013-FF` `t0101-NLM` | Not done: going down or up a line by anything but `\n` and the cursor's movements. What's either side of a form feed (`\f`) is run together. |
+| `t0010-RI` `t0011-RI_scroll` | Not done: going up a line by anything but the cursor's movements. |
+| `t0101-NLM` | Not done: the mode in which a form feed (`\f`) and the like go to the start of the next line, not down in the same column. |
 | `t0030-HPR` `t0034-VPR` `t0040-REP` | Not done: other names for the cursor's movements, and repeating a character. |
 | `t0060-DECSC` `t0061-CSI_s` | Not done: going back to a saved place. |
 | `t0081-TBC` `t0082-HTS` `t0083-CHT` `t0084-CBT` `t0100-IRM` `t0102-DECAWM` | Not done: tab stops other than every 8 columns, going between them, and the modes to insert and not to wrap. |
