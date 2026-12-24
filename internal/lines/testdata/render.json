@@ -1,6 +1,6 @@
 [
   {"name":"plain lines","input":"a\r\nb\r\n","lines":[[{"text":"a"}],[{"text":"b"}]]},
-  {"name":"other ways down","input":"a\fb\u000bc\u001bDd\u001bEe","lines":[[{"text":"a"}],[{"text":" b"}],[{"text":"  c"}],[{"text":"   d"}],[{"text":"e"}]]},
+  {"name":"other ways down","input":"a\u000bb\u001bDc\u001bDd\u001bEe","lines":[[{"text":"a"}],[{"text":" b"}],[{"text":"  c"}],[{"text":"   d"}],[{"text":"e"}]]},
   {"name":"an empty line","input":"a\r\n\r\nb","lines":[[{"text":"a"}],[],[{"text":"b"}]]},
   {"name":"carriage return overwrites","input":"10%\r50%\r100%\r\n","lines":[[{"text":"100%"}]]},
   {"name":"erase to the end of the line","input":"downloading...\rdone\u001b[K\r\n","lines":[[{"text":"done"}]]},

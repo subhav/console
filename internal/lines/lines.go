@@ -136,16 +136,19 @@ func (r *Renderer) control(c byte) {
 	case '\n':
 		r.down(1)
 		r.col = 0
-	case '\v', '\f': // down, in the same column
+	case '\v': // down, in the same column
 		r.down(1)
 	case '\b':
 		r.col = max(0, r.col-1)
 	case '\t':
+		if r.col == maxCol {
+			r.continueLine()
+		}
 		for stop := (r.col/8 + 1) * 8; r.col < stop; {
 			r.put(' ')
 		}
 	}
-	// Others are ignored.
+	// Others are ignored; a form feed starts another cell (package session).
 }
 
 func (r *Renderer) sequence(seq *vt.Sequence) {

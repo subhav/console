@@ -171,6 +171,15 @@ func TestContinues(t *testing.T) {
 	}
 }
 
+// So does one of tabs.
+func TestContinuesTabs(t *testing.T) {
+	r := New(24)
+	r.write([]byte(strings.Repeat("\t", maxCol/8+1) + "x"))
+	if live := r.Live(); len(live) != 2 || live[1].Text() != "        x" {
+		t.Errorf("%d lines", len(live))
+	}
+}
+
 // The cursor can be past the end of a line that isn't full.
 func TestContinuesShortLine(t *testing.T) {
 	full := strings.Repeat("x", maxCol)
