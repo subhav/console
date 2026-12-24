@@ -9,6 +9,11 @@ A shell with a GUI, not a terminal emulator. Each command is a cell, with its
 input, its output, its exit status and how long it took. You can fold, search,
 select and copy output like any other text.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="notes/images/console-dark.png">
+  <img src="notes/images/console-light.png" alt="A console on a remote host. A build's output is folded. A test has failed, with its error marked as stderr, and the file it names is open beside it, at the line.">
+</picture>
+
 - Runs bash, zsh, fish, osh and ysh, or a plain sh where there's nothing else.
 - Keeps stdout and stderr apart.
 - Opens links in output, including file locations such as `main.go:12`.
