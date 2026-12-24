@@ -131,23 +131,23 @@ test("demo", {timeout: 300_000}, async () => {
     await type("make test"); await enter(); await sleep(300); await idle("main"); await sleep(1600);
     await still("ran");
     const main = win("main"), test = main.locator(".command").last();
-    await caption("Fold away what you don’t need"); await sleep(500);
+    await caption("Fold away what you don’t need");
     // Its gutter is as tall as the output, so where it's in view.
     const gutter = await test.locator(".cell.stdout > .gutter").boundingBox();
-    await move(gutter.x + gutter.width / 2, 330, 800); await sleep(500);
+    await move(gutter.x + gutter.width / 2, 330, 800); await sleep(600);
     await still("gutter");
     await press(); await sleep(1700);
     await still("folded");
-    await click(test.locator(".cell.stdout.collapsed .chip, .cell.stdout.collapsed button").first()); await sleep(1300);
+    await click(test.locator(".cell.stdout.collapsed .chip, .cell.stdout.collapsed button").first()); await sleep(1000);
     await still("unfolded");
-    await caption("Search in just one command"); await sleep(400);
-    await page.keyboard.press("Control+ArrowUp"); await sleep(800);
-    await click(main.getByRole("button", {name: "Find", exact: true})); await sleep(500);
-    await type("_test.go", 90); await sleep(1700);
+    await caption("Search in just one command");
+    await page.keyboard.press("Control+ArrowUp"); await sleep(400);
+    await click(main.getByRole("button", {name: "Find", exact: true})); await sleep(250);
+    await type("_test.go", 90); await sleep(1300);
     await still("found");
 
     await scene("error");
-    await caption("Click straight to the error"); await sleep(400);
+    await caption("Click straight to the error");
     await click(main.locator("a.link", {hasText: "router_test.go"}).first());
     await sleep(2800);
     await still("file");
@@ -159,22 +159,22 @@ test("demo", {timeout: 300_000}, async () => {
     await caption("Full-screen programs still work");
     move(1150, 560, 700); await type("vim +16 router.go"); await enter(); await sleep(1500);
     await still("vim");
-    await type("fp", 160); await sleep(200); await type("cwpath.Clean(p)", 85); await sleep(400); await page.keyboard.press("Escape"); await sleep(900);
+    await type("fp", 160); await sleep(200); await type("cwpath.Clean(p)", 85); await sleep(400); await page.keyboard.press("Escape"); await sleep(600);
     await still("fixed");
-    await type(":wq", 130); await enter(400); await sleep(600);
+    await type(":wq", 130); await enter(250); await sleep(300);
     await idle("main");
     await type("make test"); await enter(); await sleep(300); await idle("main"); await caption("Fixed"); await sleep(1900);
     await still("passes");
 
     await scene("log");
     await caption("Long output waits for you to read on");
-    await type("git log"); await enter(); await sleep(2200);
+    await type("git log"); await enter(); await sleep(1700);
     await still("log");
-    await move(660, 330, 700); await sleep(300);
-    for (const n of [22, 26]) { for (let i = 0; i < n; i++) { await page.mouse.wheel(0, 90); await sleep(45); } await sleep(1000); }
+    await move(660, 330, 700);
+    for (const n of [22, 26]) { for (let i = 0; i < n; i++) { await page.mouse.wheel(0, 90); await sleep(45); } await sleep(700); }
     await still("log-scrolled");
-    await caption("Stop it once you’ve seen enough"); await sleep(700);
-    await click(main.getByRole("button", {name: "Stop"}), .5, 600); await sleep(1300);
+    await caption("Stop it once you’ve seen enough");
+    await click(main.getByRole("button", {name: "Stop"}), .5, 600); await sleep(900);
     // To the end, which says how much was read.
     await move(660, 330, 500);
     for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, 220); await sleep(35); }
@@ -182,9 +182,9 @@ test("demo", {timeout: 300_000}, async () => {
     await still("log-stopped");
 
     await scene("remote");
-    await caption("Type a host to open a shell there"); await sleep(400);
-    await click(main.locator(".address .host")); await sleep(500);
-    await type("devbox", 110); await sleep(900);
+    await caption("Type a host to open a shell there");
+    await click(main.locator(".address .host")); await sleep(300);
+    await type("devbox", 110); await sleep(700);
     await still("host");
     await enter(100);
     await cut(async () => {
@@ -192,27 +192,29 @@ test("demo", {timeout: 300_000}, async () => {
         await active("main", false);
         await openWin("dev", {host: "devbox", to: "devbox", dir: join(remote, "model")}, 150, 84, 1000, 500);
     });
-    await sleep(1300);
+    await sleep(900);
     await type("./train.sh"); await enter(300); await sleep(2600);
     await still("training");
-    await caption("Detach, and it keeps running"); await sleep(900);
-    await click(win("dev").getByRole("button", {name: "Menu", exact: true})); await sleep(900);
-    await click(win("dev").locator("rag-menu:popover-open .item", {hasText: /detach window/i}), .3, 1400, () => still("menu")); await sleep(450);
-    await page.evaluate(() => shut("dev")); await active("main", true); await sleep(1900);
+    await caption("Detach, and it keeps running");
+    await click(win("dev").getByRole("button", {name: "Menu", exact: true})); await sleep(250);
+    await click(win("dev").locator("rag-menu:popover-open .item", {hasText: /detach window/i}), .3, 1100, () => still("menu"));
+    // As the app does, as soon as the page asks.
+    await page.waitForFunction(() => said.some(([w, m]) => w === "dev" && m === "close"), null, {polling: 5});
+    await page.evaluate(() => shut("dev")); await active("main", true); await sleep(1500);
     await still("detached");
-    await caption("Come back to it later"); await sleep(400);
-    await click(main.locator(".address .host")); await sleep(400);
-    await type("devbox", 90); await enter(500);
+    await caption("Come back to it later");
+    await click(main.locator(".address .host")); await sleep(250);
+    await type("devbox", 90); await enter(300);
     await cut(async () => {
         await sleep(400); await active("main", false);
         await openWin("dev2", {host: "devbox", to: "devbox"}, 150, 84, 1000, 500);
         await sleep(600);
     });
-    await sleep(1300);
+    await sleep(800);
     await still("again");
-    await click(win("dev2").locator(".tool.sessions:visible")); await sleep(1100);
+    await click(win("dev2").locator(".tool.sessions:visible")); await sleep(250);
     await still("sessions");
-    await click(win("dev2").locator("rag-picker .choice", {hasText: "train.sh"}).first(), .3, 500);
+    await click(win("dev2").locator("rag-picker .choice", {hasText: "train.sh"}).first(), .3, 900);
     await sleep(3200);
     await still("attached");
 
