@@ -532,8 +532,13 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 50 })
 
 	h.s.Run(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
-	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], ">>> ") })
-	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
+	reading := false // said before its prompt or after
+	h.until(func(e Event) bool {
+		if e.Kind == Mode {
+			reading = !e.Canonical
+		}
+		return reading && strings.Contains(h.out[1]["stdout"], ">>> ")
+	})
 
 	if err := h.s.Complete(51, 1, "x = pri"); err != nil {
 		t.Fatal(err)
