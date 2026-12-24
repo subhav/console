@@ -46,3 +46,13 @@ func TestDesktopIcons(t *testing.T) {
 		t.Errorf("with no theme: %v", icons)
 	}
 }
+
+func TestFontFamily(t *testing.T) {
+	for font, want := range map[string]string{
+		"Ubuntu Mono 13": "Ubuntu Mono", "Monospace 10.5": "Monospace", "Iosevka": "Iosevka", "Fira Code": "Fira Code", "": "",
+	} {
+		if got := fontFamily(font); got != want {
+			t.Errorf("%q: %q, want %q", font, got, want)
+		}
+	}
+}

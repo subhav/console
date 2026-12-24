@@ -8,10 +8,10 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// gtk3 is whether the desktop's apps look as GTK 3's do, which was GNOME's
+// gtk3Look is whether the desktop's apps look as GTK 3's do, which was GNOME's
 // look till libadwaita's, and is still what apps have elsewhere: see
 // web/static/platform/gtk3.css.
-var gtk3 = sync.OnceValue(func() bool { return !hasLibadwaita(shellVersion()) })
+var gtk3Look = sync.OnceValue(func() bool { return !hasLibadwaita(shellVersion()) })
 
 // hasLibadwaita is whether the apps of a GNOME of this version have
 // libadwaita's look: since 43, when Files did.

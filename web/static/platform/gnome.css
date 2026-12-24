@@ -131,6 +131,7 @@
     & h1 { font-size: 1.81em; font-weight: 800; }
     & .logo { margin-top: 18px; }
     & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
+    .close-left & .window-buttons { right: auto; left: 7px; }
     & .buttons { display: none; }
   }
   /* An AdwAlertDialog (_message-dialog.scss). */
@@ -151,4 +152,12 @@
 
   & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
   & rag-variables > input { height: 34px; border: 0; }
+}
+
+/* High contrast (its base-hc.css): lines of half the text's strength, and one
+   around whatever is filled. */
+.gnome.contrast {
+  --line: color-mix(in srgb, var(--text) 50%, transparent); --stroke: var(--line);
+  --text-2: color-mix(in srgb, var(--text) 90%, transparent);
+  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .buttons button) { box-shadow: inset 0 0 0 1px var(--stroke); }
 }

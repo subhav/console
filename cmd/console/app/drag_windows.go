@@ -20,9 +20,18 @@ func platformDrag(window application.Window) {
 	})
 }
 
-// platformWindowMenu shows the window's menu at the pointer, as a right click
-// on its title bar does.
-func platformWindowMenu(window application.Window) {
+// platformTitleClick does what a click of the title bar does: a second, and
+// one of the right button, which shows the window's menu at the pointer.
+func platformTitleClick(window application.Window, click string) {
+	switch click {
+	case "double":
+		window.ToggleMaximise()
+	case "right":
+		showWindowMenu(window)
+	}
+}
+
+func showWindowMenu(window application.Window) {
 	// What the taskbar sends for it. Windows' headers don't name it; but it
 	// has Windows enable what applies (Restore, or Maximize) and do what's
 	// chosen, which there's otherwise a function for each part of.

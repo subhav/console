@@ -117,5 +117,9 @@ func platformPopup(app *application.App, window application.Window, p popup) {
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
 
-// Title bars have none here, or the system shows it.
-func platformWindowMenu(application.Window) {}
+// platformTitleClick does what a click of the title bar does: a second.
+func platformTitleClick(window application.Window, click string) {
+	if click == "double" {
+		window.ToggleMaximise()
+	}
+}

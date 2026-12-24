@@ -1,111 +1,92 @@
 /* The look GTK's apps have on a desktop from before libadwaita's (GNOME 42,
-   say), and on those that aren't GNOME: Adwaita as it was, in GTK 3. It's over
-   gnome.css, as .gtk3 of the page's root, beside .gnome. The values are those of
-   GTK 3.24's own stylesheet (gtk/theme/Adwaita), by the names it has for them.
+   say), and on those that aren't GNOME: that of a GTK 3 theme. It's over
+   gnome.css, as .gtk3 of the page's root, beside .gnome.
 
-   Its colors are all of these few, lighter or darker by so much, as they are
-   here (_colors.scss there). They're Adwaita's, unless the app says the user's
-   theme has others (FrameState's colors, in src/window.js). */
+   The theme draws the parts itself: gtk3-theme.css has pictures of them, and is
+   GTK 3's own, Adwaita, unless the app has the user's in place of it
+   (cmd/console/app/gtk3). So here a part only says which picture it is, in
+   which state; and one of a window that's not in use is by another name's
+   being another picture. */
 .gnome.gtk3 {
-  --theme-bg: #f6f5f4; --theme-fg: #2e3436; --theme-base: #fff; --theme-text: #000; --theme-selected: #3584e4;
-
   --window-bg: var(--theme-bg);
   --panel: color-mix(in srgb, var(--theme-bg), var(--theme-base)); /* .sidebar */
   --menu: var(--theme-bg);                   /* popover.background */
-  --text: var(--theme-fg); --text-2: color-mix(in srgb, var(--theme-fg) 75%, var(--theme-bg));
-  --text-off: color-mix(in srgb, var(--theme-fg), var(--theme-bg)); /* insensitive_fg_color */
+  --text: var(--theme-fg); --text-2: color-mix(in srgb, var(--text) 75%, transparent);
+  --text-off: color-mix(in srgb, var(--text) 50%, transparent); /* insensitive_fg_color */
   --field: var(--theme-base);                /* entry */
-  --hover-fill: var(--theme-base);           /* modelbutton.flat:hover */
-  --press-fill: hsl(from var(--theme-bg) h s calc(l - 14)); /* button:active */
-  --line: hsl(from var(--theme-bg) h s calc(l - 18)); --stroke: var(--line); /* borders */
+  --hover-fill: color-mix(in srgb, var(--text) 8%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
+  --line: color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg)); --stroke: var(--line); /* borders */
   --radius: 5px; --float-radius: 9px;
   --float-shadow: 0 1px 2px rgb(0 0 0 / 30%);
-  --bar-height: 47px; --bar-padding: 0 6px;
-  --tool-width: 36px;                        /* button.image-button */
-  --strip-height: 37px;
+  --bar-padding: 0 6px;
   --item-padding: 4px 6px;
-  --bg: var(--theme-base);
-
-  --title-top: hsl(from var(--theme-bg) h s calc(l - 9)); --title-bottom: hsl(from var(--theme-bg) h s calc(l - 12)); /* headerbar */
-  --title-line: hsl(from var(--theme-bg) h s calc(l - 24)); --title-light: rgb(255 255 255 / 80%); /* its lower border, and its upper edge */
-  --button-top: var(--theme-bg); --button-bottom: hsl(from var(--theme-bg) h s calc(l - 4)); --button-light: #fff; /* button */
-  --button-hover: hsl(from var(--theme-bg) h s calc(l + 1)); --button-off: color-mix(in srgb, var(--theme-bg) 60%, var(--theme-base)); /* :hover, :disabled */
-  --tabs: var(--title-top);                  /* notebook > header */
-  /* In the backdrop: borders, what's disabled, and an entry. */
-  --behind: color-mix(in srgb, var(--line) 80%, var(--theme-bg)); --behind-off: hsl(from var(--theme-bg) h s calc(l - 15));
-  --behind-field: hsl(from var(--theme-base) h s calc(l - 1)); --behind-text: color-mix(in srgb, var(--theme-text) 80%, var(--theme-base));
-}
-@media (prefers-color-scheme: dark) {
-  .gnome.gtk3 {
-    --theme-bg: #353535; --theme-fg: #eeeeec; --theme-base: #2d2d2d; --theme-text: #fff; --theme-selected: #15539e;
-
-    --hover-fill: hsl(from var(--theme-bg) h s calc(l + 5)); --press-fill: hsl(from var(--theme-bg) h s calc(l - 9));
-    --line: hsl(from var(--theme-bg) h s calc(l - 10));
-    --title-top: hsl(from var(--theme-bg) h s calc(l - 4)); --title-bottom: hsl(from var(--theme-bg) h s calc(l - 6));
-    --title-line: hsl(from var(--theme-bg) h s calc(l - 18)); --title-light: rgb(238 238 236 / 7%);
-    --button-bottom: hsl(from var(--theme-bg) h s calc(l - 1)); --button-light: rgb(255 255 255 / 2%);
-    --tabs: hsl(from var(--theme-bg) h s calc(l - 5));
-    --behind-off: hsl(from var(--theme-bg) h s calc(l + 15)); --behind-field: hsl(from var(--theme-base) h s calc(l + 1));
-    --fg: #eee;
-  }
-}
-
-/* What a bar or a button is filled with, from top to bottom. As these are
-   colors to CSS, and not just text, a gradient of them can fade to another. */
-@property --top { syntax: "<color>"; inherits: false; initial-value: transparent; }
-@property --bottom { syntax: "<color>"; inherits: false; initial-value: transparent; }
-
-.gnome.gtk3 {
+  --bg: var(--theme-base); --fg: var(--theme-text);
   --fade: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  & :is(rag-nav, rag-nav .tool, .window-buttons button, .tab .close) { transition: --top var(--fade), --bottom var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade), opacity 0.15s, visibility 0.15s; }
 
-  & .address:focus-within, & rag-variables > input:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); }
+  /* What's a picture: its corners as they are, with as much around it as its
+     shadow takes, and the rest stretched. */
+  & :is(rag-nav, rag-nav .tool, .address, .window-buttons button, rag-tabs, .tab, .tab .close, .alert .buttons button) {
+    border: 0 solid transparent; border-radius: 0; outline: 0; box-shadow: none; background: none;
+    border-image: var(--picture) 24 fill / 12px / 4px;
+    transition: border-image-source var(--fade), color var(--fade), opacity 0.15s, visibility 0.15s;
+  }
 
   & rag-nav {
-    border-bottom: 1px solid var(--title-line); box-shadow: inset 0 1px var(--title-light);
-    --top: var(--title-top); --bottom: var(--title-bottom); background: linear-gradient(var(--top), var(--bottom));
-    & .tool, & .address { border: 1px solid var(--stroke); }
+    --picture: var(--gtk-bar); --text: var(--gtk-bar-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
     & .host { margin-left: 2px; }
-    & .address button { height: 26px; }
-    & .offered { left: -1px; right: -1px; }
+    & .address button { height: calc(100% - 8px); }
   }
-  & :is(rag-nav .tool, .window-buttons button, .tab .close) {
-    border: 1px solid var(--stroke); border-bottom-color: var(--title-line); box-shadow: inset 0 1px var(--button-light), 0 1px 2px rgb(0 0 0 / 7%);
-    --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom) calc(100% - 2px)) border-box;
-    &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
-    &:active, &[aria-expanded=true] { --top: var(--press-fill); --bottom: var(--press-fill); border-bottom-color: var(--stroke); box-shadow: none; }
-    &:disabled { --top: var(--button-off); --bottom: var(--button-off); border-bottom-color: var(--stroke); box-shadow: none; }
+  & rag-nav .tool {
+    --picture: var(--gtk-button); color: var(--gtk-button-text);
+    &:hover { --picture: var(--gtk-button-hover); color: var(--gtk-button-hover-text); }
+    &:active, &[aria-expanded=true] { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
+    &:disabled { --picture: var(--gtk-button-disabled); color: var(--gtk-button-disabled-text); }
   }
-  /* Those there only when pointed at (.flat): they come slowly, and go at once. */
-  & :is(.window-buttons button, .tab .close) {
-    &:hover { transition-duration: 0.5s; }
-    &:active { transition-duration: 0.2s; }
-    &:not(:hover) { --top: transparent; --bottom: transparent; border-color: transparent; box-shadow: none; transition: color var(--fade), opacity 0.15s, visibility 0.15s; }
+  &:has(rag-picker.under:popover-open) .sessions { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
+  & .address {
+    height: var(--gtk-field-height); --picture: var(--gtk-field); --text: var(--gtk-field-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
+    &:focus-within { --picture: var(--gtk-field-focus); --text: var(--gtk-field-focus-text); }
+    & .offered { --text: var(--theme-fg); }
   }
-  & .window-buttons { gap: 10px; margin: 0 2px; & button { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; } }
-  /* As a GtkNotebook's: a line under the one in front. */
+  & .window-buttons {
+    gap: 6px;
+    & button { width: var(--width); height: var(--height); margin: var(--margin); color: var(--color); }
+    & .minimize {
+      --width: var(--gtk-minimize-width); --height: var(--gtk-minimize-height); --margin: var(--gtk-minimize-margin); --picture: var(--gtk-minimize); --color: var(--gtk-minimize-text);
+      &:hover { --picture: var(--gtk-minimize-hover); --color: var(--gtk-minimize-hover-text); }
+      &:active { --picture: var(--gtk-minimize-active); --color: var(--gtk-minimize-active-text); }
+    }
+    & .maximize {
+      --width: var(--gtk-maximize-width); --height: var(--gtk-maximize-height); --margin: var(--gtk-maximize-margin); --picture: var(--gtk-maximize); --color: var(--gtk-maximize-text);
+      &:hover { --picture: var(--gtk-maximize-hover); --color: var(--gtk-maximize-hover-text); }
+      &:active { --picture: var(--gtk-maximize-active); --color: var(--gtk-maximize-active-text); }
+    }
+    & .close {
+      --width: var(--gtk-close-width); --height: var(--gtk-close-height); --margin: var(--gtk-close-margin); --picture: var(--gtk-close); --color: var(--gtk-close-text);
+      &:hover { --picture: var(--gtk-close-hover); --color: var(--gtk-close-hover-text); }
+      &:active { --picture: var(--gtk-close-active); --color: var(--gtk-close-active-text); }
+    }
+  }
+  /* As a GtkNotebook's. */
   & rag-tabs {
-    padding: 0; background: var(--tabs); box-shadow: inset 0 -1px var(--line);
-    & .strip { gap: 0; padding: 0 4px; }
+    padding: 0; --picture: var(--gtk-tabs); color: var(--gtk-tabs-text);
+    & .strip { gap: 0; }
     & .tab {
-      margin: 0 4px; padding-bottom: 4px; border-radius: 0; transition: none;
-      &:hover { background: none; box-shadow: inset 0 -4px var(--line); }
-      &.front { background: none; &, &:hover { box-shadow: inset 0 -4px var(--theme-selected); } }
+      height: var(--gtk-tab-height); margin: var(--gtk-tab-margin); --picture: var(--gtk-tab); color: var(--gtk-tab-text);
+      &:hover { background: none; --picture: var(--gtk-tab-hover); color: var(--gtk-tab-hover-text); }
+      &.front, &.front:hover { background: none; --picture: var(--gtk-tab-front); color: var(--gtk-tab-front-text); }
       &::before { display: none; }
     }
-    & .tab .close { top: 4px; border-radius: var(--radius); }
-    & .tab .close:not(:hover) { color: color-mix(in srgb, currentColor 30%, transparent); }
+    & .tab .close {
+      top: calc(50% - 12px); --picture: var(--gtk-tab-close); color: var(--gtk-tab-close-text);
+      &:hover { background: none; --picture: var(--gtk-tab-close-hover); color: var(--gtk-tab-close-hover-text); }
+      &:active { --picture: var(--gtk-tab-close-active); color: var(--gtk-tab-close-active-text); }
+    }
   }
-  /* The backdrop: flat, and what's on it lighter. */
-  &.unfocused {
-    & :is(rag-tabs, rag-nav) > * { filter: none; }
-    & rag-nav { border-color: var(--behind); --top: var(--window-bg); --bottom: var(--window-bg); color: var(--text-off); }
-    & rag-tabs { background: color-mix(in srgb, var(--tabs), var(--window-bg) 45%); color: var(--text-off); box-shadow: inset 0 -1px var(--behind); & .tab { box-shadow: none; } & .tab.front { box-shadow: inset 0 -4px var(--behind); } }
-    & rag-nav :is(.tool, .address) { border-color: var(--behind); color: var(--text-off); box-shadow: none; }
-    & rag-nav .tool { --top: var(--window-bg); --bottom: var(--window-bg); }
-    & rag-nav .tool:disabled { --top: var(--button-off); --bottom: var(--button-off); color: var(--behind-off); }
-    & rag-nav .address { background: var(--behind-field); color: var(--behind-text); & button { color: var(--text-off); } }
-  }
+  /* The theme has drawn it so. */
+  &.unfocused :is(rag-tabs, rag-nav) > * { filter: none; }
+  /* Those there only when pointed at (.flat): they come slowly. */
+  & :is(.window-buttons button, .tab .close) { &:hover { transition-duration: 0.5s; } &:active { transition-duration: 0.2s; } }
 
   /* A GtkMessageDialog, as Ubuntu has it: with its icon beside it, and the
      buttons along its lower edge. */
@@ -117,14 +98,12 @@
     & h1 { font-size: 1.2em; font-weight: 700; text-align: center; }
     & .buttons { gap: 0; margin-top: 25px; }
     & .buttons button {
-      border: solid var(--stroke); border-width: 1px 0 0; border-radius: 0; font-weight: 400;
-      --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom));
-      & + button { border-left-width: 1px; }
-      &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
-      &:active { --top: var(--press-fill); --bottom: var(--press-fill); }
+      height: var(--gtk-answer-height); min-height: 0; padding: 0; font-weight: 400; --picture: var(--gtk-answer); color: var(--gtk-answer-text);
+      &:hover { background: none; --picture: var(--gtk-answer-hover); color: var(--gtk-answer-hover-text); }
+      &:active { background: none; --picture: var(--gtk-answer-active); color: var(--gtk-answer-active-text); }
       &:focus-visible { outline: 1px solid color-mix(in srgb, var(--theme-selected) 70%, transparent); outline-offset: -4px; }
     }
   }
   & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
-  & rag-variables > input { border: 1px solid var(--stroke); }
+  & rag-variables > input { border: 1px solid var(--stroke); &:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); } }
 }

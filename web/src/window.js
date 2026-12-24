@@ -56,8 +56,8 @@ import {menuText} from "./platform.js";
  * @property {(edge: string) => void} [resize] by an edge or corner ("n",
  *     "ne"), until the button is let go, if it isn't by itself
  * @property {() => void} drag moves it, until the button is let go
- * @property {() => void} [menu] shows the system's menu of it, at the pointer,
- *     if title bars have one the system doesn't show by itself
+ * @property {(click: "double" | "middle" | "right") => void} titleClick
+ *     does what such a click of a title bar does here
  * @property {FrameState} state
  * @property {(changed: () => void) => void} onState
  *
@@ -65,8 +65,11 @@ import {menuText} from "./platform.js";
  * @property {boolean} [maximized]
  * @property {boolean} [fullscreen]
  * @property {boolean} [active] whether it's the one in use, if the page can't tell by its focus
- * @property {Record<string, string>} [colors] the user's theme's, in place of
- *     those of its name in platform/gtk3.css: "bg" for --theme-bg
+ * @property {number} [theme] which drawing of the user's theme is the latest
+ *     (platform/gtk3-theme.css)
+ * @property {string} [mono] the family of the user's font for code
+ * @property {boolean} [contrast] whether they need more of it
+ * @property {boolean} [steady] whether cursors don't blink
  * @property {string} [buttons] the title bar's, as the user has them (see
  *     Platform's)
  */
@@ -82,7 +85,6 @@ export function consoleWindow() {
     if (webview2) return ownWindow(webview2, {
         resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`),
         drag: () => webview2.postMessage("drag"),
-        menu: () => webview2.postMessage("window-menu"),
     });
     /** @type {{postMessage(message: string): void} | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
@@ -126,7 +128,7 @@ export function consoleWindow() {
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
  * @param {{postMessage(message: string): void}} host
- * @param {Pick<Frame, "resize" | "drag" | "menu">} grip what it takes to move and size it here, as Wails has it
+ * @param {Pick<Frame, "resize" | "drag">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
 function ownWindow(host, grip) {
@@ -157,6 +159,7 @@ function ownWindow(host, grip) {
     const frame = {
         minimize: () => host.postMessage("minimize"),
         maximize: () => host.postMessage("maximize"),
+        titleClick: (click) => host.postMessage(`title-click:${click}`),
         close: () => host.postMessage("close"),
         ...grip,
         state: {},

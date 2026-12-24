@@ -58,11 +58,32 @@ func (t themed) Open(name string) (fs.File, error) {
 // iconTheme is the name of the user's icon theme, or "" if the desktop
 // doesn't say.
 func iconTheme() string {
-	out, err := exec.Command("gsettings", "get", "org.gnome.desktop.interface", "icon-theme").Output()
+	return gsetting("icon-theme")
+}
+
+// gsetting is one of the desktop's settings, for what GTK has none of its own.
+func gsetting(name string) string {
+	out, err := exec.Command("gsettings", "get", "org.gnome.desktop.interface", name).Output()
 	if err != nil {
 		return ""
 	}
 	return strings.Trim(strings.TrimSpace(string(out)), "'")
+}
+
+// monoFont is the family of the user's font for code, "Ubuntu Mono"; or "", if
+// the desktop doesn't say. It's of a size, too, but the console's is its own.
+var monoFont = sync.OnceValue(func() string { return fontFamily(gsetting("monospace-font-name")) })
+
+// fontFamily is the family of a font as Pango has it: "Ubuntu Mono 13".
+func fontFamily(font string) string {
+	at := strings.LastIndexByte(font, ' ')
+	if at < 0 {
+		return font
+	}
+	if _, err := strconv.ParseFloat(font[at+1:], 64); err != nil {
+		return font
+	}
+	return font[:at]
 }
 
 // iconDirs is where icon themes are, the user's own first.

@@ -5,6 +5,7 @@
  * app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
+import {appearanceChanged} from "./appearance.js";
 import {ALL, beside, gtk3, hasVSCode, localPlace, material, openInVSCode, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
@@ -38,6 +39,11 @@ export class AppWindow extends Page {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
+        /** The theme's style sheet, where the look is GTK 3's. */
+        this.sheet = document.createElement("link");
+        /** What follow last saw. */
+        this.theme = 0;
+        this.mono = "";
         this.text = new TextSize({
             steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
             magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
@@ -90,7 +96,13 @@ export class AppWindow extends Page {
         const {win} = this;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
-        root.toggle("gtk3", platform === "gnome" && gtk3());
+        if (platform === "gnome" && gtk3()) {
+            root.add("gtk3");
+            this.sheet.rel = "stylesheet";
+            this.sheet.href = "./static/platform/gtk3-theme.css";
+            this.sheet.addEventListener("load", appearanceChanged);
+            document.head.append(this.sheet);
+        }
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
         // Elsewhere there's the window's own menu, or none; and a link in a
@@ -126,7 +138,7 @@ export class AppWindow extends Page {
                 root.toggle("maximized", Boolean(frame.state.maximized));
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));
                 seen();
-                for (const [name, color] of Object.entries(frame.state.colors ?? {})) document.documentElement.style.setProperty(`--theme-${name}`, color);
+                this.follow(frame.state);
                 this.strip.requestUpdate();
                 this.nav.requestUpdate();
             });
@@ -135,6 +147,25 @@ export class AppWindow extends Page {
             if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
         }
         super.start();
+    }
+
+    /**
+     * Looks as the user has their desktop.
+     * @param {import("./window.js").FrameState} state
+     */
+    follow({buttons, contrast, theme, mono, steady}) {
+        const {classList, style} = document.documentElement;
+        classList.toggle("close-left", Boolean(buttons?.split(":")[0].includes("close")));
+        classList.toggle("contrast", Boolean(contrast));
+        classList.toggle("steady", Boolean(steady));
+        if (mono && mono !== this.mono) {
+            this.mono = mono;
+            style.setProperty("--mono", `"${CSS.escape(mono)}", monospace`);
+            appearanceChanged();
+        }
+        // The first is the one the page has loaded with.
+        if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
+        this.theme = theme ?? 0;
     }
 
     /**

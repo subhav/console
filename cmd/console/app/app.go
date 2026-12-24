@@ -118,7 +118,7 @@ func Run(c Config) int {
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
-	if gtk3() {
+	if gtk3Look() {
 		launch.Set("gtk", "3")
 	}
 	if vsCode() != "" {

@@ -35,13 +35,13 @@ export function windowButtons(frame, end) {
 }
 
 /**
- * Has the page move the window by its title bar: dragged, and double-clicked
- * where there's nothing else, which maximizes it. What does is the style
- * sheets' to say, with --grip: move, as app-region: drag would. WebKit hasn't
- * that; and for WebView2's, see window.md.
+ * Has the page move the window by its title bar: dragged; and say when it's
+ * clicked where there's nothing else, for what the platform has that do. What's
+ * the title bar is the style sheets' to say, with --grip: move, as app-region:
+ * drag would. WebKit hasn't that; and for WebView2's, see window.md.
  * @param {Frame} frame
  */
-export function moveByTitleBar({drag, maximize, menu}) {
+export function moveByTitleBar({drag, titleClick}) {
     const grips = (/** @type {Event} */ e) => getComputedStyle(/** @type {Element} */ (e.target)).getPropertyValue("--grip") === "move";
     const bare = (/** @type {Event} */ e) => grips(e) && !/** @type {Element} */ (e.target).closest("button, .tab");
     /** @type {{x: number, y: number} | null} */
@@ -68,10 +68,6 @@ export function moveByTitleBar({drag, maximize, menu}) {
         e.stopPropagation();
         e.preventDefault();
     }, true);
-    addEventListener("dblclick", (e) => bare(e) && maximize());
-    if (menu) addEventListener("contextmenu", (e) => {
-        if (!bare(e)) return;
-        e.preventDefault();
-        menu();
-    });
+    addEventListener("dblclick", (e) => bare(e) && titleClick("double"));
+    addEventListener("auxclick", (e) => bare(e) && titleClick(e.button === 1 ? "middle" : "right"));
 }

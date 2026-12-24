@@ -1057,9 +1057,9 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual(await w.asked("drag"), ["drag"]);
         // What's empty beside it does too, and has the window's menu.
         await page.mouse.click(450, 18, {button: "right"});
-        assert.deepEqual(await w.asked("window-menu"), ["window-menu"]);
+        await page.mouse.click(450, 18, {button: "middle"});
         await page.mouse.dblclick(450, 18);
-        assert.deepEqual(await w.asked("maximize"), ["maximize"]);
+        assert.deepEqual(await w.asked("title-click"), ["title-click:right", "title-click:middle", "title-click:double"]);
         const drag = async (/** @type {number} */ x, /** @type {number} */ y) => {
             await page.mouse.move(x, y);
             await page.mouse.down();
@@ -1074,7 +1074,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.equal(await drag(button.x + 5, button.y + 10), 2);
         await w.tabs.click({button: "right", position: {x: 30, y: 10}});
         await page.getByRole("menuitem", {name: "Close tab"}).waitFor();
-        assert.equal((await w.asked("window-menu")).length, 1);
+        assert.equal((await w.asked("title-click")).length, 3);
         await page.keyboard.press("Escape");
         // One of two is dragged by itself.
         await page.getByRole("button", {name: "New tab"}).click();
@@ -1094,6 +1094,13 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {buttons: "close:"}})));
         await page.locator("rag-nav .window-buttons.left .close").waitFor();
         assert.equal(await page.locator(".window-buttons button:visible").count(), 1);
+        // And the font, the cursor and the contrast.
+        const look = () => page.evaluate(() => {
+            const {classList, style} = document.documentElement;
+            return [style.getPropertyValue("--mono"), classList.contains("steady"), classList.contains("contrast"), classList.contains("close-left")];
+        });
+        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {buttons: "close:", mono: "Ubuntu Mono", steady: true, contrast: true}})));
+        assert.deepEqual(await look(), ['"Ubuntu Mono", monospace'.replace(" ", "\\ "), true, true, true]);
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+Ctrl\+T$/);
         await page.keyboard.press("Escape");
@@ -1103,17 +1110,21 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("a Linux desktop from before libadwaita: GTK 3's look", async () => {
         const w = await openWindow(url, "gnome");
         const {page} = w;
-        const bar = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).backgroundImage);
+        const bar = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSource);
         assert.equal(await bar(), "none");
         await page.evaluate(() => sessionStorage.setItem("gtk", "3")); // as the app says: see launch in src/app.js
         await page.reload();
         await page.locator(".tab-page:not(.behind) .current .cm-content").waitFor();
-        assert.match(await bar(), /^linear-gradient/);
-        // The user's theme, as the app tells its colors.
-        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {colors: {bg: "#808080", base: "#102030"}}})));
-        assert.equal(await page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(16, 32, 48)");
+        await page.waitForFunction(() => document.documentElement.matches(".gtk3"));
+        const ground = (/** @type {string} */ color) => page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, color);
+        await ground("rgb(255, 255, 255)");
         await page.waitForTimeout(400); // it fades
-        assert.match(await bar(), /^linear-gradient\(hsl\(none 0% 41\.\d+%\)/, "50% as it is, and 9 less");
+        assert.match(await bar(), /^url\("data:image\/png/);
+        // The user changes their theme: the app has drawn it again.
+        await page.route("**/gtk3-theme.css?2", (route) => route.fulfill({contentType: "text/css", body: ".gnome.gtk3 { --theme-base: #102030; --bar-height: 60px; }"}));
+        for (const theme of [1, 2]) await page.evaluate((theme) => dispatchEvent(new CustomEvent("frame", {detail: {theme}})), theme);
+        await ground("rgb(16, 32, 48)");
+        assert.equal(await page.locator("rag-nav").evaluate((el) => el.getBoundingClientRect().height), 60);
         assert.deepEqual(w.errors, []);
     });
 

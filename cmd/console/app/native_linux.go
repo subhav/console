@@ -23,17 +23,30 @@ var gtk struct {
 	setTitlebar       func(window, titlebar uintptr)
 	settingsDefault   func() uintptr
 	objectGetProperty func(object uintptr, name string, value *gvalue)
+	objectSetProperty func(object uintptr, name string, value *gvalue)
 	valueInit         func(value *gvalue, gtype uintptr) *gvalue
 	valueGetString    func(value *gvalue) string
 	valueUnset        func(value *gvalue)
-	adwInit           func() // nil without libadwaita
+	adwInit           func() // nil without libadwaita, as the next two
+	adwStyle          func() uintptr
+	adwHighContrast   func(style uintptr) bool
 
-	getStyleContext       func(widget uintptr) uintptr
-	styleLookupColor      func(context uintptr, name string, color *gdkRGBA) bool
 	displayGetDefault     func() uintptr
 	cssProviderNew        func() uintptr
 	cssProviderLoad       func(provider uintptr, css string, length int)
 	addProviderForDisplay func(display, provider uintptr, priority uint32)
+
+	// For the title bar's clicks.
+	gestureClickNew     func() uintptr
+	gestureSetButton    func(gesture uintptr, button uint32)
+	controllerSetPhase  func(controller uintptr, phase int32)
+	controllerEvent     func(controller uintptr) uintptr
+	widgetAddController func(widget, controller uintptr)
+	eventRef            func(event uintptr) uintptr
+	eventUnref          func(event uintptr)
+	nativeGetSurface    func(native uintptr) uintptr
+	toplevelLower       func(toplevel uintptr) bool
+	toplevelWindowMenu  func(toplevel, event uintptr) bool
 
 	// For menus.
 	windowGetChild       func(window uintptr) uintptr
@@ -68,13 +81,13 @@ type gvalue struct {
 	data  [2]uint64
 }
 
-type gdkRGBA struct{ red, green, blue, alpha float32 }
-
 type gdkRectangle struct{ x, y, width, height int32 }
 
 const (
+	gtypeBool         = 5 << 2  // G_TYPE_BOOLEAN
 	gtypeString       = 16 << 2 // G_TYPE_STRING
 	gtkAlignStart     = 1
+	gtkPhaseCapture   = 1
 	gtkOverflowHidden = 1
 	gtkBackdrop       = 1 << 6
 	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme
@@ -99,16 +112,26 @@ var noWebView = sync.OnceValue(func() error {
 		"gtk_window_set_titlebar":    &gtk.setTitlebar,
 		"gtk_settings_get_default":   &gtk.settingsDefault,
 		"g_object_get_property":      &gtk.objectGetProperty,
+		"g_object_set_property":      &gtk.objectSetProperty,
 		"g_value_init":               &gtk.valueInit,
 		"g_value_get_string":         &gtk.valueGetString,
 		"g_value_unset":              &gtk.valueUnset,
 
-		"gtk_widget_get_style_context":               &gtk.getStyleContext,
-		"gtk_style_context_lookup_color":             &gtk.styleLookupColor,
 		"gdk_display_get_default":                    &gtk.displayGetDefault,
 		"gtk_css_provider_new":                       &gtk.cssProviderNew,
 		"gtk_css_provider_load_from_data":            &gtk.cssProviderLoad,
 		"gtk_style_context_add_provider_for_display": &gtk.addProviderForDisplay,
+
+		"gtk_gesture_click_new":                      &gtk.gestureClickNew,
+		"gtk_gesture_single_set_button":              &gtk.gestureSetButton,
+		"gtk_event_controller_set_propagation_phase": &gtk.controllerSetPhase,
+		"gtk_event_controller_get_current_event":     &gtk.controllerEvent,
+		"gtk_widget_add_controller":                  &gtk.widgetAddController,
+		"gdk_event_ref":                              &gtk.eventRef,
+		"gdk_event_unref":                            &gtk.eventUnref,
+		"gtk_native_get_surface":                     &gtk.nativeGetSurface,
+		"gdk_toplevel_lower":                         &gtk.toplevelLower,
+		"gdk_toplevel_show_window_menu":              &gtk.toplevelWindowMenu,
 
 		"gtk_window_get_child":            &gtk.windowGetChild,
 		"g_menu_new":                      &gtk.menuNew,
@@ -143,11 +166,18 @@ var noWebView = sync.OnceValue(func() error {
 	}
 	if adw, err := purego.Dlopen("libadwaita-1.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL); err == nil {
 		purego.RegisterLibFunc(&gtk.adwInit, adw, "adw_init")
+		purego.RegisterLibFunc(&gtk.adwStyle, adw, "adw_style_manager_get_default")
+		purego.RegisterLibFunc(&gtk.adwHighContrast, adw, "adw_style_manager_get_high_contrast")
 	}
 	return nil
 })
 
-func platformApp(*application.Options, url.Values) {}
+func platformApp(options *application.Options, _ url.Values) {
+	if gtk3Look() {
+		theme.draw()
+		options.Assets.Handler = theme.over(options.Assets.Handler)
+	}
+}
 
 // platformHandOff has nothing to do: see native_windows.go.
 func platformHandOff() {}
@@ -168,20 +198,24 @@ func platformShow(window application.Window) {
 }
 
 func show(window application.Window) {
+	dark := gtk3Look() && theme.dark()
 	application.InvokeSync(func() {
 		w := uintptr(window.NativeWindow())
 		if w == 0 {
 			return // gone already
 		}
 		styleWindows()
+		beDark(dark)
 		titlebar := gtk.boxNew(0, 0)
 		gtk.setVisible(titlebar, false)
 		gtk.setTitlebar(w, titlebar)
 		gtk.setOverflow(w, gtkOverflowHidden) // the page's corners, too
 		gtk.signalConnect(w, "state-flags-changed", stateChanged, uintptr(window.ID()), 0, 0)
-		for _, setting := range []string{"gtk-theme-name", "gtk-application-prefer-dark-theme"} {
-			gtk.signalConnect(gtk.settingsDefault(), "notify::"+setting, themeChanged, uintptr(window.ID()), 0, 0)
-		}
+		click := gtk.gestureClickNew()
+		gtk.gestureSetButton(click, 3)
+		gtk.controllerSetPhase(click, gtkPhaseCapture) // before the page
+		gtk.signalConnect(click, "pressed", rightPressed, 0, 0, 0)
+		gtk.widgetAddController(w, click)
 	})
 	window.Show()
 }
@@ -190,9 +224,13 @@ func show(window application.Window) {
 // apps have it. Otherwise that's GTK 4's own, but for what the desktop's apps,
 // of GTK 3, have otherwise (gtk3CSS).
 var styleWindows = sync.OnceFunc(func() {
-	if !gtk3() {
+	for _, setting := range []string{"gtk-decoration-layout", "gtk-cursor-blink"} {
+		gtk.signalConnect(gtk.settingsDefault(), "notify::"+setting, settingChanged, 0, 0, 0)
+	}
+	if !gtk3Look() {
 		if gtk.adwInit != nil {
 			gtk.adwInit()
+			gtk.signalConnect(gtk.adwStyle(), "notify::high-contrast", settingChanged, 0, 0, 0)
 		}
 		return
 	}
@@ -200,7 +238,22 @@ var styleWindows = sync.OnceFunc(func() {
 	gtk.cssProviderLoad(css, gtk3CSS, -1)
 	gtk.addProviderForDisplay(gtk.displayGetDefault(), css, gtkPriorityApp)
 	gtk.objectUnref(css)
+	gtk.signalConnect(gtk.settingsDefault(), "notify::gtk-theme-name", themeChanged, 0, 0, 0)
 })
+
+// beDark has GTK, and through it the page (prefers-color-scheme), be dark or
+// light, as the theme is: GTK goes by its name, which needn't say.
+func beDark(dark bool) {
+	if !gtk3Look() {
+		return
+	}
+	v := gvalue{}
+	gtk.valueInit(&v, gtypeBool)
+	if dark {
+		v.data[0] = 1
+	}
+	gtk.objectSetProperty(gtk.settingsDefault(), "gtk-application-prefer-dark-theme", &v)
+}
 
 // gtk3CSS has the lower corners round, as GNOME's own apps had them by then;
 // and menus of the window's color, not the white of a field, which is for the
@@ -214,49 +267,79 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-c
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}
 
-// platformFrame is which of the title bar's buttons the user has, and where,
-// as GTK says it: "icon:minimize,maximize,close", those before the colon at
-// the left; and whether the window is the one in use, to GTK: which is how
-// other apps' windows look. With them are the colors of the user's theme, for
-// the look that's a GTK theme's (web/static/platform/gtk3.css).
+// platformFrame is how the user has their desktop, as GTK says it: which of the
+// title bar's buttons there are, and where, "icon:minimize,maximize,close",
+// those before the colon at the left; whether a cursor blinks; whether they
+// need more contrast, which a GTK 3 theme has itself; and which drawing of the
+// theme is the latest. And it's whether the window is the one in
+// use, to GTK: which is how other apps' windows look.
 func platformFrame(window application.Window) map[string]any {
-	var layout string
-	var active bool
-	colors := map[string]string{}
+	state := map[string]any{"mono": monoFont()}
+	if gtk3Look() {
+		_, state["theme"] = theme.current()
+	}
 	application.InvokeSync(func() {
-		settings, w := gtk.settingsDefault(), uintptr(window.NativeWindow())
-		if settings == 0 || w == 0 {
+		w := uintptr(window.NativeWindow())
+		if w == 0 {
 			return
 		}
-		var v gvalue
-		gtk.valueInit(&v, gtypeString)
-		gtk.objectGetProperty(settings, "gtk-decoration-layout", &v)
-		layout = gtk.valueGetString(&v)
-		gtk.valueUnset(&v)
-		active = gtk.getStateFlags(w)&gtkBackdrop == 0
-		if !gtk3() {
+		state["buttons"] = settingString("gtk-decoration-layout")
+		state["contrast"] = !gtk3Look() && gtk.adwInit != nil && gtk.adwHighContrast(gtk.adwStyle())
+		state["steady"] = !settingBool("gtk-cursor-blink")
+		state["active"] = gtk.getStateFlags(w)&gtkBackdrop == 0
+	})
+	return state
+}
+
+// settingString is one of GTK's settings: on GTK's thread, as settingBool.
+func settingString(name string) string {
+	var v gvalue
+	gtk.valueInit(&v, gtypeString)
+	defer gtk.valueUnset(&v)
+	gtk.objectGetProperty(gtk.settingsDefault(), name, &v)
+	return gtk.valueGetString(&v)
+}
+
+func settingBool(name string) bool {
+	var v gvalue
+	gtk.valueInit(&v, gtypeBool)
+	gtk.objectGetProperty(gtk.settingsDefault(), name, &v)
+	return int32(v.data[0]) != 0
+}
+
+// platformTitleClick does what the user has a click of the title bar do, as GTK
+// does for its own title bars.
+func platformTitleClick(window application.Window, click string) {
+	if click != "double" && click != "middle" && click != "right" {
+		return
+	}
+	var action string
+	application.InvokeSync(func() {
+		w := uintptr(window.NativeWindow())
+		if w == 0 {
 			return
 		}
-		style := gtk.getStyleContext(w)
-		for name, theirs := range themeColors {
-			var c gdkRGBA
-			if gtk.styleLookupColor(style, theirs, &c) {
-				colors[name] = cssRGB(float64(c.red), float64(c.green), float64(c.blue))
+		action = settingString("gtk-titlebar-" + click + "-click")
+		switch surface := gtk.nativeGetSurface(w); action {
+		case "lower":
+			gtk.toplevelLower(surface)
+		case "menu":
+			if rightPress != 0 {
+				gtk.toplevelWindowMenu(surface, rightPress)
 			}
 		}
 	})
-	return map[string]any{"buttons": layout, "active": active, "colors": colors}
+	switch action {
+	case "toggle-maximize":
+		window.ToggleMaximise()
+	case "minimize":
+		window.Minimise()
+	}
 }
 
-// themeColors are the colors GTK 3's themes all have names for, which GTK 4's
-// kept, by the page's names for them.
-var themeColors = map[string]string{
-	"bg":       "theme_bg_color",
-	"fg":       "theme_fg_color",
-	"base":     "theme_base_color",
-	"text":     "theme_text_color",
-	"selected": "theme_selected_bg_color",
-}
+// rightPress is the last press of the mouse's right button, in any window: what
+// the system wants, to show a window's menu for.
+var rightPress uintptr
 
 // platformPopup shows a GtkPopoverMenu, as GNOME's apps do. It's GTK's own
 // functions, not Wails' menu, as that takes the keys it shows from the page,
@@ -357,9 +440,25 @@ var (
 		}
 		return 0
 	})
-	themeChanged = purego.NewCallback(func(settings, property, window uintptr) uintptr {
-		if w, ok := application.Get().Window.GetByID(uint(window)); ok {
-			go tellFrame(w)
+	settingChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
+		go tellFrames()
+		return 0
+	})
+	themeChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
+		go func() {
+			theme.draw()
+			dark := theme.dark()
+			application.InvokeSync(func() { beDark(dark) })
+			tellFrames()
+		}()
+		return 0
+	})
+	rightPressed = purego.NewCallback(func(gesture uintptr) uintptr {
+		if rightPress != 0 {
+			gtk.eventUnref(rightPress)
+		}
+		if rightPress = gtk.controllerEvent(gesture); rightPress != 0 {
+			gtk.eventRef(rightPress)
 		}
 		return 0
 	})
@@ -384,8 +483,11 @@ var (
 	})
 )
 
+func tellFrames() {
+	for _, w := range application.Get().Window.GetAll() {
+		tellFrame(w)
+	}
+}
+
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
-
-// Title bars have none here, or the system shows it.
-func platformWindowMenu(application.Window) {}
