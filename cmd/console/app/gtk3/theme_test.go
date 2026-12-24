@@ -25,7 +25,7 @@ func TestTheme(t *testing.T) {
 		if !strings.HasPrefix(css, ".gnome.gtk3 {\n") {
 			t.Errorf("%s: begins %.40q", theme, css)
 		}
-		for _, part := range []string{"color-scheme: " + scheme, "--gtk-bar: url(data:image/png;base64,", "--gtk-close-hover-text: rgb(", "--bar-height: 47px", ".gnome.gtk3.unfocused {"} {
+		for _, part := range []string{"color-scheme: " + scheme, "--gtk-bar: url(data:image/png;base64,", "--gtk-close-hover-text: rgb(", "--gtk-close-hover-fade: 0.5s cubic-bezier(0.25,0.46,0.45,0.94);", "--gtk-close-fade: 0s;", "--bar-height: 47px", ".gnome.gtk3.unfocused {"} {
 			if !strings.Contains(css, part) {
 				t.Errorf("%s: no %q", theme, part)
 			}

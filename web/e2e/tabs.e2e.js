@@ -1120,6 +1120,18 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await ground("rgb(255, 255, 255)");
         await page.waitForTimeout(400); // it fades
         assert.match(await bar(), /^url\("data:image\/png/);
+        // Each state fades as the theme says; and nothing does, if the user wants no animations.
+        const fade = () => page.locator("rag-nav .search").evaluate((el) => getComputedStyle(el).transitionDuration.split(", ")[0]);
+        const seconds = async () => Number.parseFloat(await fade());
+        assert.equal(await seconds(), 0.2);
+        await page.locator("rag-nav .search").hover();
+        await page.mouse.down();
+        assert.equal(await seconds(), 0.05);
+        await page.mouse.move(400, 300);
+        await page.mouse.up();
+        await page.emulateMedia({reducedMotion: "reduce"});
+        assert.deepEqual(await page.evaluate(() => ["rag-nav", ".address", ".tab", ".tab .close"].map((s) => getComputedStyle(/** @type {Element} */ (document.querySelector(s))).transitionProperty)), Array(4).fill("none"));
+        await page.emulateMedia({reducedMotion: null});
         // The user changes their theme: the app has drawn it again.
         await page.route("**/gtk3-theme.css?2", (route) => route.fulfill({contentType: "text/css", body: ".gnome.gtk3 { --theme-base: #102030; --bar-height: 60px; }"}));
         for (const theme of [1, 2]) await page.evaluate((theme) => dispatchEvent(new CustomEvent("frame", {detail: {theme}})), theme);

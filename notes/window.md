@@ -163,13 +163,15 @@ It's in layers, so a platform can be changed without the others:
   GNOME 43 and later, as its shell tells its version, and GTK 3's for any other
   desktop. GTK's own menus and window follow, as libadwaita isn't started then.
   The theme draws the parts itself. `gtk3-theme.css` has pictures of them, which
-  the page stretches (`border-image`), with their sizes and text colors. The
+  the page stretches (`border-image`), with their sizes, text colors, and how
+  they fade from one to another (one time for a part, where a theme has several). The
   file is GTK 3's own theme, Adwaita; in a native window the user's is in place
   of it. `console gtk3-theme` writes that (`cmd/console/app/gtk3`): it has GTK 3 draw
   each part in each state, with no window, in about 0.2 s. It's a run of its own,
   as GTK 3 can't be in one with the window's GTK 4. So nothing here is about any one
   theme, and a page can look like one that has gradients, tabs of another shape,
-  or window buttons of its own. It's drawn again as the user changes theme. A theme
+  or window buttons of its own. It's drawn again as the user changes theme; another font is
+  for the next launch, as WebKitGTK shows it only then. A theme
   is dark if its background is, and GTK, and so the page, is told so, as
   its name needn't say.
   To see it anywhere: `&platform=gnome&gtk=3`.
@@ -177,8 +179,8 @@ It's in layers, so a platform can be changed without the others:
   (`FrameState`): the title bar's buttons and their side, the font for code
   (its family; the size is the console's), high contrast, and a cursor that doesn't
   blink. What a click of the title bar does is up to the app, which has GTK's
-  settings for it. Larger text and no animations reach the page by
-  themselves, from WebKitGTK.
+  settings for it. No animations, and larger text, reach the page by
+  themselves, from WebKitGTK, which for the latter magnifies all of it.
 - `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
   or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.

@@ -5,8 +5,8 @@
    The theme draws the parts itself: gtk3-theme.css has pictures of them, and is
    GTK 3's own, Adwaita, unless the app has the user's in place of it
    (cmd/console/app/gtk3). So here a part only says which picture it is, in
-   which state; and one of a window that's not in use is by another name's
-   being another picture. */
+   which state, and how it fades to that; and one of a window that's not in use
+   is by another name's being another picture. */
 .gnome.gtk3 {
   --window-bg: var(--theme-bg);
   --panel: color-mix(in srgb, var(--theme-bg), var(--theme-base)); /* .sidebar */
@@ -21,7 +21,6 @@
   --bar-padding: 0 6px;
   --item-padding: 4px 6px;
   --bg: var(--theme-base); --fg: var(--theme-text);
-  --fade: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
   /* What's a picture: its corners as they are, with as much around it as its
      shadow takes, and the rest stretched. */
@@ -32,61 +31,59 @@
   }
 
   & rag-nav {
-    --picture: var(--gtk-bar); --text: var(--gtk-bar-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
+    --picture: var(--gtk-bar); --fade: var(--gtk-bar-fade); --text: var(--gtk-bar-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
     & .host { margin-left: 2px; }
     & .address button { height: calc(100% - 8px); }
   }
   & rag-nav .tool {
-    --picture: var(--gtk-button); color: var(--gtk-button-text);
-    &:hover { --picture: var(--gtk-button-hover); color: var(--gtk-button-hover-text); }
-    &:active, &[aria-expanded=true] { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
-    &:disabled { --picture: var(--gtk-button-disabled); color: var(--gtk-button-disabled-text); }
+    --picture: var(--gtk-button); --fade: var(--gtk-button-fade); color: var(--gtk-button-text);
+    &:hover { --picture: var(--gtk-button-hover); --fade: var(--gtk-button-hover-fade); color: var(--gtk-button-hover-text); }
+    &:active, &[aria-expanded=true] { --picture: var(--gtk-button-active); --fade: var(--gtk-button-active-fade); color: var(--gtk-button-active-text); }
+    &:disabled { --picture: var(--gtk-button-disabled); --fade: var(--gtk-button-disabled-fade); color: var(--gtk-button-disabled-text); }
   }
-  &:has(#sessions:popover-open) .sessions, &:has(#ports:popover-open) .ports { --picture: var(--gtk-button-active); color: var(--gtk-button-active-text); }
+  &:has(#sessions:popover-open) .sessions, &:has(#ports:popover-open) .ports { --picture: var(--gtk-button-active); --fade: var(--gtk-button-active-fade); color: var(--gtk-button-active-text); }
   & .address {
-    height: var(--gtk-field-height); --picture: var(--gtk-field); --text: var(--gtk-field-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
-    &:focus-within { --picture: var(--gtk-field-focus); --text: var(--gtk-field-focus-text); }
+    height: var(--gtk-field-height); --picture: var(--gtk-field); --fade: var(--gtk-field-fade); --text: var(--gtk-field-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
+    &:focus-within { --picture: var(--gtk-field-focus); --fade: var(--gtk-field-focus-fade); --text: var(--gtk-field-focus-text); }
     & .offered { --text: var(--theme-fg); }
   }
   & .window-buttons {
     gap: 6px;
     & button { width: var(--width); height: var(--height); margin: var(--margin); color: var(--color); }
     & .minimize {
-      --width: var(--gtk-minimize-width); --height: var(--gtk-minimize-height); --margin: var(--gtk-minimize-margin); --picture: var(--gtk-minimize); --color: var(--gtk-minimize-text);
-      &:hover { --picture: var(--gtk-minimize-hover); --color: var(--gtk-minimize-hover-text); }
-      &:active { --picture: var(--gtk-minimize-active); --color: var(--gtk-minimize-active-text); }
+      --width: var(--gtk-minimize-width); --height: var(--gtk-minimize-height); --margin: var(--gtk-minimize-margin); --picture: var(--gtk-minimize); --fade: var(--gtk-minimize-fade); --color: var(--gtk-minimize-text);
+      &:hover { --picture: var(--gtk-minimize-hover); --fade: var(--gtk-minimize-hover-fade); --color: var(--gtk-minimize-hover-text); }
+      &:active { --picture: var(--gtk-minimize-active); --fade: var(--gtk-minimize-active-fade); --color: var(--gtk-minimize-active-text); }
     }
     & .maximize {
-      --width: var(--gtk-maximize-width); --height: var(--gtk-maximize-height); --margin: var(--gtk-maximize-margin); --picture: var(--gtk-maximize); --color: var(--gtk-maximize-text);
-      &:hover { --picture: var(--gtk-maximize-hover); --color: var(--gtk-maximize-hover-text); }
-      &:active { --picture: var(--gtk-maximize-active); --color: var(--gtk-maximize-active-text); }
+      --width: var(--gtk-maximize-width); --height: var(--gtk-maximize-height); --margin: var(--gtk-maximize-margin); --picture: var(--gtk-maximize); --fade: var(--gtk-maximize-fade); --color: var(--gtk-maximize-text);
+      &:hover { --picture: var(--gtk-maximize-hover); --fade: var(--gtk-maximize-hover-fade); --color: var(--gtk-maximize-hover-text); }
+      &:active { --picture: var(--gtk-maximize-active); --fade: var(--gtk-maximize-active-fade); --color: var(--gtk-maximize-active-text); }
     }
     & .close {
-      --width: var(--gtk-close-width); --height: var(--gtk-close-height); --margin: var(--gtk-close-margin); --picture: var(--gtk-close); --color: var(--gtk-close-text);
-      &:hover { --picture: var(--gtk-close-hover); --color: var(--gtk-close-hover-text); }
-      &:active { --picture: var(--gtk-close-active); --color: var(--gtk-close-active-text); }
+      --width: var(--gtk-close-width); --height: var(--gtk-close-height); --margin: var(--gtk-close-margin); --picture: var(--gtk-close); --fade: var(--gtk-close-fade); --color: var(--gtk-close-text);
+      &:hover { --picture: var(--gtk-close-hover); --fade: var(--gtk-close-hover-fade); --color: var(--gtk-close-hover-text); }
+      &:active { --picture: var(--gtk-close-active); --fade: var(--gtk-close-active-fade); --color: var(--gtk-close-active-text); }
     }
   }
   /* As a GtkNotebook's. */
   & rag-tabs {
-    padding: 0; --picture: var(--gtk-tabs); color: var(--gtk-tabs-text);
+    padding: 0; --picture: var(--gtk-tabs); --fade: var(--gtk-tabs-fade); color: var(--gtk-tabs-text);
     & .strip { gap: 0; }
     & .tab {
-      height: var(--gtk-tab-height); margin: var(--gtk-tab-margin); --picture: var(--gtk-tab); color: var(--gtk-tab-text);
-      &:hover { background: none; --picture: var(--gtk-tab-hover); color: var(--gtk-tab-hover-text); }
-      &.front, &.front:hover { background: none; --picture: var(--gtk-tab-front); color: var(--gtk-tab-front-text); }
+      height: var(--gtk-tab-height); margin: var(--gtk-tab-margin); --picture: var(--gtk-tab); --fade: var(--gtk-tab-fade); color: var(--gtk-tab-text);
+      &:hover { background: none; --picture: var(--gtk-tab-hover); --fade: var(--gtk-tab-hover-fade); color: var(--gtk-tab-hover-text); }
+      &.front, &.front:hover { background: none; --picture: var(--gtk-tab-front); --fade: var(--gtk-tab-front-fade); color: var(--gtk-tab-front-text); }
       &::before { display: none; }
     }
     & .tab .close {
-      top: calc(50% - 12px); --picture: var(--gtk-tab-close); color: var(--gtk-tab-close-text);
-      &:hover { background: none; --picture: var(--gtk-tab-close-hover); color: var(--gtk-tab-close-hover-text); }
-      &:active { --picture: var(--gtk-tab-close-active); color: var(--gtk-tab-close-active-text); }
+      top: calc(50% - 12px); --picture: var(--gtk-tab-close); --fade: var(--gtk-tab-close-fade); color: var(--gtk-tab-close-text);
+      &:hover { background: none; --picture: var(--gtk-tab-close-hover); --fade: var(--gtk-tab-close-hover-fade); color: var(--gtk-tab-close-hover-text); }
+      &:active { --picture: var(--gtk-tab-close-active); --fade: var(--gtk-tab-close-active-fade); color: var(--gtk-tab-close-active-text); }
     }
   }
   /* The theme has drawn it so. */
   &.unfocused :is(rag-tabs, rag-nav) > * { filter: none; }
-  /* Those there only when pointed at (.flat): they come slowly. */
-  & :is(.window-buttons button, .tab .close) { &:hover { transition-duration: 0.5s; } &:active { transition-duration: 0.2s; } }
 
   /* A GtkMessageDialog, as Ubuntu has it: with its icon beside it, and the
      buttons along its lower edge. */
@@ -98,9 +95,9 @@
     & h1 { font-size: 1.2em; font-weight: 700; text-align: center; }
     & .buttons { gap: 0; margin-top: 25px; }
     & .buttons button {
-      height: var(--gtk-answer-height); min-height: 0; padding: 0; font-weight: 400; --picture: var(--gtk-answer); color: var(--gtk-answer-text);
-      &:hover { background: none; --picture: var(--gtk-answer-hover); color: var(--gtk-answer-hover-text); }
-      &:active { background: none; --picture: var(--gtk-answer-active); color: var(--gtk-answer-active-text); }
+      height: var(--gtk-answer-height); min-height: 0; padding: 0; font-weight: 400; --picture: var(--gtk-answer); --fade: var(--gtk-answer-fade); color: var(--gtk-answer-text);
+      &:hover { background: none; --picture: var(--gtk-answer-hover); --fade: var(--gtk-answer-hover-fade); color: var(--gtk-answer-hover-text); }
+      &:active { background: none; --picture: var(--gtk-answer-active); --fade: var(--gtk-answer-active-fade); color: var(--gtk-answer-active-text); }
       &:focus-visible { outline: 1px solid color-mix(in srgb, var(--theme-selected) 70%, transparent); outline-offset: -4px; }
     }
   }

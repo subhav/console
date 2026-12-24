@@ -45,8 +45,9 @@ func init() {
 // writeTheme writes the user's theme as a style sheet, in place of
 // web/static/platform/gtk3-theme.css: pictures of the parts of a window, as the
 // theme draws them, for the page to stretch over its own; and the colors of the
-// text on them, and their sizes. A theme can draw a part any way it likes, with
-// a gradient or a picture of its own, so nothing is made of how it does.
+// text on them, their sizes, and how each fades to the next. A theme can draw a
+// part any way it likes, with a gradient or a picture of its own, so nothing is
+// made of how it does.
 //
 // GTK knows a part by its place in the window's tree, and needs no window.
 func writeTheme(w io.Writer) error {
@@ -73,8 +74,9 @@ type gvalue struct {
 	data  [2]uint64
 }
 
-// GTK 3's functions, and Cairo's: see their manuals.
+// GTK 3's functions, and those of what it's made of: see their manuals.
 var gtk struct {
+	setenv           func(name, value string, overwrite int32) int32
 	initCheck        func(argc, argv uintptr) bool
 	pathNew          func() uintptr
 	pathAppendType   func(path, gtype uintptr) int32
@@ -94,8 +96,17 @@ var gtk struct {
 	contextPadding   func(context uintptr, state uint32, border *[4]int16)
 	contextMargin    func(context uintptr, state uint32, border *[4]int16)
 	contextLookup    func(context uintptr, name string, color *[4]float64) bool
+	contextFont      func(context uintptr, state uint32) uintptr
+	contextString    func(context uintptr, flags uint32) string
 	renderBackground func(context, cr uintptr, x, y, width, height float64)
 	renderFrame      func(context, cr uintptr, x, y, width, height float64)
+
+	screen       func() uintptr
+	screenDPI    func(screen uintptr) float64
+	pangoContext func() uintptr
+	pangoMetrics func(context, font, language uintptr) uintptr
+	fontAscent   func(metrics uintptr) int32
+	fontDescent  func(metrics uintptr) int32
 
 	surfaceCreate func(format, width, height int32) uintptr
 	surfaceScale  func(surface uintptr, x, y float64)
@@ -113,8 +124,9 @@ func load() error {
 		return errors.New("no GTK 3")
 	}
 	g := &gtk
-	// A library's symbols include those of the ones it needs: Cairo's.
+	// A library's symbols include those of the ones it needs: Cairo's, Pango's.
 	for name, f := range map[string]any{
+		"setenv":                               &g.setenv,
 		"gtk_init_check":                       &g.initCheck,
 		"gtk_widget_path_new":                  &g.pathNew,
 		"gtk_widget_path_append_type":          &g.pathAppendType,
@@ -134,6 +146,14 @@ func load() error {
 		"gtk_style_context_get_padding":        &g.contextPadding,
 		"gtk_style_context_get_margin":         &g.contextMargin,
 		"gtk_style_context_lookup_color":       &g.contextLookup,
+		"gtk_style_context_get_font":           &g.contextFont,
+		"gtk_style_context_to_string":          &g.contextString,
+		"gdk_screen_get_default":               &g.screen,
+		"gdk_screen_get_resolution":            &g.screenDPI,
+		"gdk_pango_context_get":                &g.pangoContext,
+		"pango_context_get_metrics":            &g.pangoMetrics,
+		"pango_font_metrics_get_ascent":        &g.fontAscent,
+		"pango_font_metrics_get_descent":       &g.fontDescent,
 		"gtk_render_background":                &g.renderBackground,
 		"gtk_render_frame":                     &g.renderFrame,
 		"cairo_image_surface_create":           &g.surfaceCreate,
@@ -151,6 +171,7 @@ func load() error {
 		}
 		purego.RegisterFunc(f, symbol)
 	}
+	g.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what contextString writes: see fade
 	if !g.initCheck(0, 0) {
 		return errors.New("GTK 3 has no display")
 	}
@@ -243,16 +264,49 @@ func (n node) text() string {
 	return cssRGBA(c)
 }
 
+// line is the height of a line of its text, in the user's font. Larger text,
+// which GTK has as more dots per inch, isn't counted: WebKitGTK magnifies all of
+// the page for it.
+func (n node) line() int {
+	metrics := gtk.pangoMetrics(gtk.pangoContext(), gtk.contextFont(n.context, n.state), 0)
+	const unit = 1024 // PANGO_SCALE
+	height := float64(gtk.fontAscent(metrics)+gtk.fontDescent(metrics)) / unit
+	return int(math.Ceil(height * 96 / gtk.screenDPI(gtk.screen())))
+}
+
+// fade is how it comes to look so, as CSS has it: "0.2s ease-out". GTK has no
+// function that tells, but writes it with the rest of a part's style, a line for
+// each property that the theme sets, meant for debugging. Only the first is
+// used, where a theme has several: a page fades the picture whole.
+func (n node) fade() string {
+	const showStyle = 1 << 1 // GTK_STYLE_CONTEXT_PRINT_SHOW_STYLE
+	style := gtk.contextString(n.context, showStyle)
+	if !strings.Contains(style, ";") {
+		return "0.2s cubic-bezier(0.25,0.46,0.45,0.94)" // it wrote none: Adwaita's
+	}
+	first := func(property, usual string) string {
+		_, value, ok := strings.Cut(style, "\n  "+property+": ")
+		if !ok {
+			return usual
+		}
+		value, _, _ = strings.Cut(value, ";")
+		value, _, _ = strings.Cut(value, ", ")
+		return value
+	}
+	duration := first("transition-duration", "0")
+	if duration == "0" || first("transition-property", "all") == "none" {
+		return "0s"
+	}
+	return duration + " " + first("transition-timing-function", "ease")
+}
+
 func cssRGBA(c [4]float64) string {
 	byte := func(v float64) int { return int(math.Round(v * 255)) }
 	return fmt.Sprintf("rgb(%d %d %d / %.3g)", byte(c[0]), byte(c[1]), byte(c[2]), c[3])
 }
 
-// How big what's in a part is, at least: an icon, and a line of text.
-const (
-	icon = 16
-	line = 20
-)
+// icon is how big an icon in a part is.
+const icon = 16
 
 // Pictures are for a screen of twice the usual density, and have as much around
 // a part as its shadow may take: which gtk3.css knows.
@@ -330,6 +384,7 @@ func (t *sheet) parts(backdrop bool) {
 		for _, state := range append([]string{""}, in...) {
 			n := at(path, states[state])
 			t.set("gtk-"+name+state, n.picture(width, height, path == bar || path == header))
+			t.set("gtk-"+name+state+"-fade", n.fade())
 			if strings.Contains(path, "button") {
 				inside := "image"
 				if strings.Contains(path, ".text-button") {
@@ -343,6 +398,7 @@ func (t *sheet) parts(backdrop bool) {
 
 	// What's in the bar is as high as it is, but for its own margins.
 	button, field := at(bar+"button.image-button", 0), at(bar+"entry", 0)
+	line := field.line()
 	buttonWidth, buttonHeight := button.size(icon, icon)
 	_, fieldHeight := field.size(0, line)
 	_, barHeight := at(bar, 0).size(0, max(
@@ -369,7 +425,7 @@ func (t *sheet) parts(backdrop bool) {
 	// The tabs' own margins, and within them what the strip has around them: which
 	// they may be over, as one in front is over the line under them all.
 	const closer = tab + "button.flat.image-button"
-	_, tabHeight := at(tab, 0).size(0, icon+8)
+	_, tabHeight := at(tab, 0).size(0, max(icon+8, line))
 	around := at(tab, 0).margin().add(at(header, 0).inside())
 	strip := tabHeight + around.top + around.bottom
 	draw("tabs", header, 32, strip)
@@ -377,7 +433,7 @@ func (t *sheet) parts(backdrop bool) {
 	draw("tab-close", closer, icon+8, icon+8, "-hover", "-active")
 
 	const answer = "messagedialog.background.csd box.vertical.dialog-vbox box.horizontal.dialog-action-box buttonbox.linked.horizontal.dialog-action-area button.text-button"
-	_, answerHeight := at(answer, 0).size(0, 24)
+	_, answerHeight := at(answer, 0).size(0, max(24, line))
 	draw("answer", answer, 64, answerHeight, "-hover", "-active")
 
 	if backdrop {
