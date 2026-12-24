@@ -200,7 +200,7 @@ export class NavElement extends LitElement {
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed && this.from === "host") {
             const hosts = places.hostChoices();
-            return hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}];
+            return [...hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}], ...places.portChoices()];
         }
         if (!typed) return this.recent().map(folder("Recent folders"));
         const {host, path, here, folders} = typed;

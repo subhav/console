@@ -127,7 +127,7 @@ func (p *pipes) Read(b []byte) (int, error)  { return p.Reader.Read(b) }
 func (p *pipes) Write(b []byte) (int, error) { return p.Writer.Write(b) }
 
 // open asks for a session, and reads its first message.
-func (h *host) open(ask map[string]string) (*session, error) {
+func (h *host) open(ask map[string]any) (*session, error) {
 	go h.check()
 	stream, err := h.mux.OpenStream()
 	if err != nil {
@@ -158,7 +158,7 @@ func (h *host) check() {
 	}
 }
 
-// release closes the connection, if no session comes to need it.
+// release closes the connection, if nothing comes to need it.
 func (h *host) release() {
 	if h.mux.NumStreams() == 0 {
 		time.AfterFunc(hostLinger, func() {

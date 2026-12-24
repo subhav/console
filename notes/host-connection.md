@@ -66,6 +66,34 @@ seconds, and gives 30 more. That's long to wait for a tab, after a computer
 slept, so opening a session asks too, and gives it 10 seconds before
 connecting again.
 
+Ports
+-----
+
+What a program on an ssh host serves on its localhost opens here: as an address
+is opened (clicked, from its menu, or by a program, through `$BROWSER`), the
+page has the app forward its port, if it's one of localhost's (`ports.js`,
+`forward.go`). The app listens on localhost here, and each connection is a stream
+beside the sessions', which asks to "connect". So there's nothing to log in
+for again, or to say as ssh starts, as `ssh -L` would need.
+
+- The port is the same here if it's free, and otherwise any, which the address
+  opened then has. A page to sign in on has the program's own address in its
+  query (`redirect_uri=`), so that port has to be the same.
+- Only what's opened is forwarded: no host is scanned for ports.
+- Something has to be listening there, or the user is told that there isn't. The
+  host tries to take the port to see, and doesn't connect: some programs that
+  wait for a browser to come back from signing in take only one connection. It
+  also keeps a port of this same machine's (ssh to itself) from leading to itself.
+- They last until the host has had no session for a minute, so through a lost
+  connection; but a connection to one doesn't have ssh log in again.
+- On Linux, only the user's own programs can connect, as to the app itself.
+- WSL has localhost be Windows' already.
+
+Each stream has yamux's window, 256 KB, so a download gets 2.4 MB/s over 100 ms
+there and back, and 9 over 20. A larger window would have more wait ahead of
+a key on a slow link: with six downloads filling 1 MB/s, its echo takes 314 ms
+of which 100 are the link's, and with none of them 100.
+
 Measured
 --------
 

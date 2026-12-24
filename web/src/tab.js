@@ -3,11 +3,13 @@
  * panel, if one's open. Tabs not in front stay as they are,
  * unseen: the size their programs draw at, and where they're scrolled to.
  */
+import {localPlace, sameHost} from "./app.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
+import {forward, needsPort} from "./ports.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -44,7 +46,7 @@ export class Tab {
                 owner.changed();
             },
             note: (text) => owner.toast.show(text),
-            openURL: (url) => owner.win.openURL(url),
+            openURL: (url) => void this.openURL(url),
             openFile: (uri) => this.openFile(uri),
         });
         this.client = client;
@@ -56,6 +58,16 @@ export class Tab {
         this.el.className = "tab-page behind";
         this.el.role = "tabpanel";
         this.el.append(this.view);
+
+        // Other links are the window's to open.
+        const click = (/** @type {MouseEvent} */ e) => {
+            const link = /** @type {Element} */ (e.target).closest("a.link.web");
+            if (!(link instanceof HTMLAnchorElement) || e.button > 1 || !this.elsewhere(link.href)) return;
+            e.preventDefault();
+            this.openURL(link.href);
+        };
+        this.view.addEventListener("click", click);
+        this.view.addEventListener("auxclick", click);
 
         this.session.on("change", () => this.sessionChanged());
         this.session.on("program", async ({uri, path}) => {
@@ -125,6 +137,24 @@ export class Tab {
     openFile(uri, opener = clickOpens(this.session, uri)) {
         const note = openFile(this.session, uri, opener, (uri, file) => this.owner.showFile(this, uri, file));
         if (note) this.owner.toast.show(note);
+    }
+
+    /** Whether an address in its output leads to its host, which isn't this computer. @param {string} url */
+    elsewhere(url) {
+        return !sameHost(this.place, localPlace()) && needsPort(url);
+    }
+
+    /** @param {string} url a web page or an email address, in its output or that a program there opens */
+    async openURL(url) {
+        const {win, toast} = this.owner;
+        if (!this.elsewhere(url)) return win.openURL(url);
+        try {
+            const {address, note} = await forward(this.place, url);
+            win.openURL(address);
+            if (note) toast.show(note);
+        } catch (e) {
+            toast.show(`Couldn't open ${url}: ${e instanceof Error ? e.message : e}`);
+        }
     }
 
     /** Puts it in front, or behind the one that is. */

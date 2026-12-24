@@ -138,12 +138,12 @@ function ownWindow(host, grip) {
     /** @param {MouseEvent} e */
     const openLink = (e) => {
         const a = /** @type {Element} */ (e.target).closest?.("a.link.web");
-        if (!(a instanceof HTMLAnchorElement) || (e.button !== 0 && e.button !== 1)) return;
+        if (e.defaultPrevented || !(a instanceof HTMLAnchorElement) || (e.button !== 0 && e.button !== 1)) return;
         e.preventDefault();
         host.postMessage(`open:${a.href}`);
     };
-    addEventListener("click", openLink, true);
-    addEventListener("auxclick", openLink, true);
+    addEventListener("click", openLink);
+    addEventListener("auxclick", openLink);
     // The browser's keys, which WebView2 has off, for a key nothing here
     // took.
     addEventListener("keydown", (e) => {

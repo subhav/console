@@ -235,6 +235,35 @@ export function listHosts(host) {
 }
 
 /**
+ * A port of a host's that's this computer's too: there, and here.
+ * @typedef {{there: number, here: number, new?: boolean}} Port
+ */
+
+/**
+ * The ports forwarded from a host.
+ * @param {string} [host]
+ * @returns {Promise<Port[]>}
+ */
+export function listPorts(host) {
+    return get("/ports", host);
+}
+
+/**
+ * Forwards one, if it isn't yet.
+ * @param {string | undefined} host
+ * @param {number} port
+ * @returns {Promise<Port>}
+ */
+export async function forwardPort(host, port) {
+    return (await post("/forward", host, String(port))).json();
+}
+
+/** @param {string | undefined} host @param {number} port */
+export async function stopForwarding(host, port) {
+    await post("/forward?stop", host, String(port));
+}
+
+/**
  * Which build the app is.
  * @returns {Promise<Build>}
  */
@@ -272,6 +301,12 @@ export function raise(id) {
  * @param {string} file as path:line:column
  */
 export async function openInVSCode(host, file) {
-    const r = await fetch(appURL("/vscode", host), {method: "POST", body: file});
+    await post("/vscode", host, file);
+}
+
+/** @param {string} path @param {string | undefined} host @param {string} body */
+async function post(path, host, body) {
+    const r = await fetch(appURL(path, host), {method: "POST", body});
     if (!r.ok) throw new Error((await r.text()).trim());
+    return r;
 }

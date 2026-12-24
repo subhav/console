@@ -144,6 +144,13 @@ tab.
 Right-click a link to choose where it opens, or to copy it. A file on an ssh host
 can open in VS Code on your computer, with its Remote - SSH extension.
 
+### Web pages on another host
+
+Over ssh, a link to a page on the host's `localhost`, such as a development
+server's, opens in your browser: the console forwards its port. So does a page
+a program opens, and one to sign in on that goes back to the program after.
+Click the host in the address bar to see the ports forwarded, and stop one.
+
 ### In VS Code
 
 There's an extension that puts the console in VS Code's panel and editor tabs.

@@ -70,7 +70,7 @@ export class AppWindow extends Page {
         /** The link whose menu it is. */
         this.link = "";
         this.linkMenu = new MenuElement(() => !this.front ? []
-            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.link));
+            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, {
             newTab: () => this.act("newTab"),
@@ -232,12 +232,13 @@ export class AppWindow extends Page {
 
     /**
      * And with a web page or an email address.
+     * @param {Tab} tab
      * @param {string} url
      * @returns {(import("./menu.js").MenuItem | null)[]}
      */
-    addressItems(url) {
+    addressItems(tab, url) {
         return [
-            {text: "Open", run: () => this.win.openURL(url)},
+            {text: "Open", run: () => void tab.openURL(url)},
             null,
             {text: "Copy link", run: () => void this.win.copy(url)},
         ];

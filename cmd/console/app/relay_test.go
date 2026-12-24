@@ -63,6 +63,15 @@ func runFakeHost() {
 			line, _ := in.ReadString('\n')
 			var ask struct{ Type, Session string }
 			json.Unmarshal([]byte(line), &ask)
+			if ask.Type == "listening" || ask.Type == "connect" {
+				// A port that says what it's told, till that ends.
+				fmt.Fprintf(s, `{"type":%q}`+"\n", ask.Type)
+				if ask.Type == "connect" {
+					said, _ := io.ReadAll(in)
+					fmt.Fprintf(s, "%s, it said", said)
+				}
+				return
+			}
 			if ask.Type == "sessions" {
 				fmt.Fprintln(s, `{"type":"sessions","sessions":[{"id":"a"}]}`)
 				return
@@ -97,7 +106,7 @@ func TestOpen(t *testing.T) {
 	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
 	open := func(id string) *session {
 		t.Helper()
-		s, err := r.open(map[string]string{"type": "attach", "session": id})
+		s, err := r.open(map[string]any{"type": "attach", "session": id})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +128,7 @@ func TestOpen(t *testing.T) {
 		t.Errorf("%d connections, want 1", n)
 	}
 
-	if _, err := r.open(map[string]string{"type": "attach", "session": "old"}); err == nil || !strings.Contains(err.Error(), "version 99") {
+	if _, err := r.open(map[string]any{"type": "attach", "session": "old"}); err == nil || !strings.Contains(err.Error(), "version 99") {
 		t.Errorf("a session of another version: %v", err)
 	}
 
@@ -186,7 +195,7 @@ func TestConnect(t *testing.T) {
 		r := &Relay{Console: func() (*remote, error) {
 			return &remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."}, nil
 		}}
-		if _, err := r.open(map[string]string{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
 	}
@@ -212,7 +221,7 @@ func TestConnectNotFound(t *testing.T) {
 			},
 		}
 		r := &Relay{Console: func() (*remote, error) { return console, nil }}
-		if _, err := r.open(map[string]string{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("advice %q: %v, want %q", advice, err, want)
 		}
 	}

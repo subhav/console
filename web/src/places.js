@@ -6,7 +6,7 @@
  * @typedef {import("./picker.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
  */
-import {beside, listHosts, listSessions, localPlace, sameHost, shownSessions} from "./app.js";
+import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
 
 const CONNECT = "Connect to";
 
@@ -33,6 +33,8 @@ export class Places {
         this.problem = "";
         /** @type {{host: string, name: string}[]} */
         this.hosts = [];
+        /** @type {import("./app.js").Port[]} the host's that are this computer's too */
+        this.ports = [];
     }
 
     get session() {
@@ -78,7 +80,8 @@ export class Places {
 
     async listHosts() {
         try {
-            this.hosts = await listHosts(this.front().place.host);
+            const {host} = this.front().place;
+            [this.hosts, this.ports] = await Promise.all([listHosts(host), listPorts(host)]);
         } catch {
             return; // the rest of the list is as good without
         }
@@ -121,6 +124,18 @@ export class Places {
         const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.front().place.to ?? ""));
         if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
         return names.map((name) => this.connect(name));
+    }
+
+    /**
+     * The host's ports that are forwarded, to stop.
+     * @returns {Choice[]}
+     */
+    portChoices() {
+        const {host} = this.front().place;
+        return this.ports.map(({there, here}) => ({
+            group: "Stop forwarding", text: `Port ${there}`, detail: here === there ? "" : `${here} here`,
+            run: () => stopForwarding(host, there).catch(console.warn),
+        }));
     }
 
     /**

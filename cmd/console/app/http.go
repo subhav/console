@@ -37,6 +37,8 @@ func (s *server) handler() http.Handler {
 		"/ws":           s.serveRelay,
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /hosts":    s.sessions.serveHosts,
+		"GET /ports":    s.sessions.servePorts,
+		"POST /forward": s.sessions.serveForward,
 		"GET /shown":    s.serveShown,
 		"GET /build":    serveBuild,
 		"POST /raise":   s.serveRaise,

@@ -4,6 +4,8 @@ import {execFileSync} from "node:child_process";
 import {existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
+import {once} from "node:events";
+import {createServer} from "node:http";
 import assert from "node:assert/strict";
 import {build, startServer, startApp, open, sessions, fakeSSH, skip} from "./harness.js";
 
@@ -1189,4 +1191,49 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await w.tabs.nth(1).waitFor({state: "detached"});
         assert.deepEqual(w.errors, []);
     });
+});
+
+test("a web page on another host's localhost opens here", {skip}, async () => {
+    // The host is this machine, so the port is taken here.
+    const site = createServer((req, res) => res.end(`page ${req.url}`)).listen(0, "127.0.0.1");
+    await once(site, "listening");
+    const {port} = /** @type {import("node:net").AddressInfo} */ (site.address());
+    const {bin} = fakeSSH();
+    const w = await openWindow((await startApp({bin, args: ["-ssh", "devbox"]})).url);
+    const toast = w.page.locator("rag-toast");
+    const opened = async () => (await w.asked("open:")).at(-1)?.slice("open:".length) ?? "";
+    await w.idle();
+
+    await w.run(`echo http://0.0.0.0:${port}/a?b`);
+    await w.front.locator("a.link.web").click();
+    await toast.getByText(`Forwarding port ${port} from devbox, as `).waitFor();
+    const url = new URL(await opened());
+    assert.equal(url.hostname, "localhost");
+    assert.notEqual(url.port, String(port));
+    assert.equal(await (await fetch(url)).text(), "page /a?b");
+
+    // The host's list has it, to stop.
+    await w.page.locator("rag-nav .host").click();
+    const row = w.page.getByRole("option", {name: `Port ${port}`});
+    await row.waitFor();
+    assert.match(await row.innerText(), new RegExp(`${url.port} here`));
+    await row.click();
+    await assert.rejects(async () => {
+        for (let i = 0; i < 50; i++) {
+            await fetch(url);
+            await w.page.waitForTimeout(50);
+        }
+    });
+
+    // A page to sign in on goes back to one, which has to be the same port.
+    await w.run(`$BROWSER 'https://a.test/sign-in?redirect_uri=http%3A%2F%2Flocalhost%3A${port}%2F'`);
+    await toast.getByText(`Port ${port} is taken here`).waitFor();
+    assert.match(await opened(), /^https:\/\/a\.test\/sign-in\?redirect_uri=/);
+
+    site.close();
+    site.closeAllConnections();
+    await w.run(`echo http://localhost:${port}/`);
+    await w.front.locator("a.link.web").last().click();
+    await toast.getByText(`Nothing there is listening on port ${port}`).waitFor();
+    assert.deepEqual(w.errors, []);
 });

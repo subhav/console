@@ -50,6 +50,7 @@ type Relay struct {
 	mu         sync.Mutex
 	next       *ahead // started ahead, for the next page
 	running    map[*session]bool
+	forwards   forwards
 }
 
 // A session starting ahead of a connection, or that couldn't.
@@ -69,7 +70,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.open(map[string]string{"type": "start"})
+		a.s, a.err = r.open(map[string]any{"type": "start"})
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -96,9 +97,9 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	var s *session
 	switch q := req.URL.Query(); {
 	case q.Get("session") != "":
-		s, err = r.open(map[string]string{"type": "attach", "session": q.Get("session")})
+		s, err = r.open(map[string]any{"type": "attach", "session": q.Get("session")})
 	case q.Get("dir") != "" || q.Get("shell") != "":
-		s, err = r.open(map[string]string{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
+		s, err = r.open(map[string]any{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
 	default:
 		s, err = r.take()
 	}
@@ -160,7 +161,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.open(map[string]string{"type": "start"})
+		return r.open(map[string]any{"type": "start"})
 	}
 	<-a.done
 	return a.s, a.err
@@ -246,7 +247,7 @@ func (r *Relay) Close() {
 
 // ask opens a stream on the host's connection, for what ask says. It connects
 // first, if it must, and again if that turns out to have been lost.
-func (r *Relay) ask(ask map[string]string) (*host, *session, error) {
+func (r *Relay) ask(ask map[string]any) (*host, *session, error) {
 	h, fresh, err := r.connection()
 	if err != nil {
 		return nil, nil, err
@@ -262,7 +263,7 @@ func (r *Relay) ask(ask map[string]string) (*host, *session, error) {
 }
 
 // open opens a session, as ask says: a new one, or one to attach to.
-func (r *Relay) open(ask map[string]string) (*session, error) {
+func (r *Relay) open(ask map[string]any) (*session, error) {
 	began := time.Now()
 	h, s, err := r.ask(ask)
 	if err == nil {
@@ -287,9 +288,35 @@ func (r *Relay) open(ask map[string]string) (*session, error) {
 		r.mu.Lock()
 		delete(r.running, s)
 		r.mu.Unlock()
-		h.release()
+		r.rest(h)
 	}()
 	return s, nil
+}
+
+// rest stops what goes on with no session, if there's none again for a while:
+// ports forwarded, and the connection.
+func (r *Relay) rest(h *host) {
+	h.release()
+	time.AfterFunc(hostLinger, func() {
+		r.mu.Lock()
+		idle := len(r.running) == 0
+		r.mu.Unlock()
+		if idle {
+			r.forwards.stopAll() // which may have kept it
+			h.release()
+		}
+	})
+}
+
+// connected is the connection to the host, if there's one; or once there is, if
+// it's connecting.
+func (r *Relay) connected() *host {
+	r.connecting.Lock()
+	defer r.connecting.Unlock()
+	if r.host == nil || r.host.mux.IsClosed() {
+		return nil
+	}
+	return r.host
 }
 
 // connection is the connection to the host, and whether it's new. The first may
