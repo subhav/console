@@ -36,6 +36,7 @@ var iconFiles = map[string]string{
 	"restore.svg":      "window-restore",
 	"dock-left.svg":    "sidebar-show",
 	"dock-right.svg":   "sidebar-show-right",
+	"warning.svg":      "dialog-warning",
 }
 
 type themed struct {

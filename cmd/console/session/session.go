@@ -5,6 +5,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -265,7 +266,10 @@ func (s *Session) Handle(c Client, req Request) {
 	case *Open:
 		// In the background: the application may take a while to start.
 		go func() {
-			if err := openFile(r.URI, r.Editor); err != nil {
+			err := openFile(*r)
+			if p, ok := errors.AsType[*programError](err); ok {
+				send(Program{URI: r.URI, Path: p.path})
+			} else if err != nil {
 				send(Error{Message: err.Error()})
 			}
 		}()
@@ -325,7 +329,7 @@ func (s *Session) toUpdate(e shell.Event) Update {
 	switch e.Kind {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName()}
+		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts()}
 	case shell.Exit:
 		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir, Unread: e.Data}
 	case shell.Mode:

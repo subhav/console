@@ -285,7 +285,11 @@ browser's, to copy it.
 A file's menu has what it can open in, each meaning one thing wherever the file
 is, with what a click does first:
 
-- "Open": its default application, as a file manager opens it.
+- "Open": its default application, as a file manager opens it. If it's a
+  program, which could run, the window asks first, with its own name, as what
+  printed the link chose its text (`confirm.js`). In WSL that's by extension, and
+  many are scripts, such as `.py`: a click opens those in the editor, or if
+  there's none, the side panel.
 - "Open in VS Code", or whichever editor is the user's: at the line, if the link
   has one, which is when a click does this. The session says its name.
 - "Open in side panel": what a click does where there's no desktop, over ssh.

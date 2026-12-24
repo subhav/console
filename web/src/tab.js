@@ -4,6 +4,7 @@
  * unseen: the size their programs draw at, and where they're scrolled to.
  */
 import {Client} from "./client.js";
+import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
@@ -57,6 +58,10 @@ export class Tab {
         this.el.append(this.view);
 
         this.session.on("change", () => this.sessionChanged());
+        this.session.on("program", async ({uri, path}) => {
+            owner.toast.hide(); // it said it's opening
+            if (await confirmProgram(path)) this.session.send({type: "open", uri, program: true});
+        });
         this.view.addEventListener("selected", () => owner.changed());
         this.view.addEventListener("palette", () => owner.showPalette());
         this.view.addEventListener("newwindow", () => owner.act("newWindow"));

@@ -24,7 +24,7 @@ export type Request =
 export type Update =
   | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
-  | Range | FoundIn | File | Folders | Variables | Closed | Gone | Error;
+  | Range | FoundIn | File | Folders | Variables | Program | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
 export interface Asks {
@@ -133,10 +133,11 @@ export interface Detach {type: "detach"}
  * Open a file:// link from output with the desktop's default application;
  * or with editor, in the editor hello named, at the line in the link's
  * fragment ("#12" or "#12:5"), as a file location found in output has.
- * Answered only by an "error" if it can't be. Only if hello said desktop:
- * elsewhere, the file is read to be shown.
+ * Answered only if it can't be, by an "error"; or by "program" if it could
+ * run, to ask the user, and then again with program. Only if hello said
+ * desktop: elsewhere, the file is read to be shown.
  */
-export interface Open {type: "open"; uri: string; editor?: boolean}
+export interface Open {type: "open"; uri: string; editor?: boolean; program?: boolean}
 /** Read a text file a file:// link names, to show it. Answered by "file". */
 export interface Read extends Asks {type: "read"; uri: string}
 
@@ -149,7 +150,8 @@ export interface Read extends Asks {type: "read"; uri: string}
  * is at another (over ssh). desktop: a file opened by the server opens
  * where the user sees it; it doesn't on a server over ssh, without a
  * display. editor is the name of the user's editor there, if they have one
- * that opens a file at a line. session is the session's, for the app to attach to it again
+ * that opens a file at a line; scripts, the extensions (".py") of text files
+ * that could run if opened, as Windows does those. session is the session's, for the app to attach to it again
  * (a reload, or a lost connection): attached, the client was, and is sent
  * the session as it is, its commands remembered as "command" updates,
  * each followed by its output and state.
@@ -165,6 +167,7 @@ export interface Hello {
   host?: string;
   desktop?: boolean;
   editor?: string;
+  scripts?: string[];
 }
 /**
  * A command run before the client attached: what, where, when (ms since
@@ -293,6 +296,8 @@ export interface FoundIn extends Answers {type: "found"; found?: Found[]}
 export interface File extends Answers {type: "file"; data?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
+/** A file the client asked to open, uri, is a program, path: it wasn't opened. */
+export interface Program {type: "program"; uri: string; path: string}
 /** The session can't be attached to, or no longer is: it has ended, say. Nothing follows. */
 export interface Gone {type: "gone"; message: string}
 /** Something went wrong: with command id, if it's about one. */

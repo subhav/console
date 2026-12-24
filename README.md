@@ -135,7 +135,8 @@ that doesn't need a password typed, as the window can't ask for one.
 Clicking a file in output opens it in its default app, or if it has a line
 number, in your editor at that line. The editor is `$VISUAL` or `$EDITOR`, if
 that's VS Code or a fork, Sublime Text, Zed, gedit, GNOME Text Editor or Kate;
-otherwise it's VS Code, if it's installed.
+otherwise it's VS Code, if it's installed. The console asks before opening a
+program, as that could run it. In WSL, scripts open in your editor too.
 
 Over ssh, the file is shown in a panel beside the console, or in a new browser
 tab.

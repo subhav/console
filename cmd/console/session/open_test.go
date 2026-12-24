@@ -1,6 +1,8 @@
 package session
 
 import (
+	"cmp"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +37,7 @@ func TestOpenFile(t *testing.T) {
 		"file://localhost" + dir,
 		"file://" + host + text,
 	} {
-		if err := openFile(uri, false); err != nil {
+		if err := openFile(Open{URI: uri}); err != nil {
 			t.Errorf("%s: %v", uri, err)
 		}
 	}
@@ -52,7 +54,7 @@ func TestOpenFile(t *testing.T) {
 		"https://example.com/",
 		"file:relative",
 	} {
-		if err := openFile(uri, false); err == nil {
+		if err := openFile(Open{URI: uri}); err == nil {
 			t.Errorf("%s: opened", uri)
 		}
 	}
@@ -61,7 +63,7 @@ func TestOpenFile(t *testing.T) {
 	}
 
 	opener = func(string) *exec.Cmd { return exec.Command("sh", "-c", "echo no handler >&2; exit 3") }
-	if err := openFile("file://"+text, false); err == nil || !strings.Contains(err.Error(), "no handler") {
+	if err := openFile(Open{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
 		t.Errorf("a failing opener: %v", err)
 	}
 }
@@ -89,24 +91,16 @@ func TestWindowsOpener(t *testing.T) {
 	}
 }
 
-// On WSL, a script that Windows would run opens as text, and other programs
-// don't open.
+// On WSL, what Windows would run is a program too, by its name: till the
+// user says to open it.
 func TestOpenFileWSL(t *testing.T) {
 	t.Setenv("WSL_DISTRO_NAME", "Debian")
-	defer func(o func(string) *exec.Cmd, l func(string) (string, error)) { opener, lookPath = o, l }(opener, lookPath)
-	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	bin := t.TempDir()
-	log := filepath.Join(bin, "log")
-	for name, script := range map[string]string{
-		"wslpath": `echo "$2"`, "explorer.exe": `echo explorer >` + log, "notepad.exe": `echo notepad >` + log, "code": `echo code "$@" >` + log,
-	} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	defer func(o func(string) *exec.Cmd) { opener = o }(opener)
+	var opened string
+	opener = func(path string) *exec.Cmd {
+		opened = filepath.Base(path)
+		return exec.Command("true")
 	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	opener = windowsOpener
-
 	dir := t.TempDir()
 	os.Mkdir(filepath.Join(dir, "next.js"), 0o755)
 	for _, name := range []string{"a.txt", "a.js", "A.HTA", "a.vbs.", "a.exe", "a.lnk", "a.desktop"} {
@@ -114,30 +108,23 @@ func TestOpenFileWSL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(dir, "run.py"), nil, 0o755)
 	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))
-	open := func(name string) string {
-		os.Remove(log)
-		if err := openFile("file://"+dir+"/"+name, false); err != nil {
-			return "refused"
-		}
-		said, _ := os.ReadFile(log)
-		return strings.TrimSpace(string(said))
-	}
-	for name, want := range map[string]string{
-		"a.txt": "explorer", "next.js": "explorer",
-		"a.js": "notepad", "A.HTA": "notepad", "a.vbs.": "notepad", "run.py": "notepad",
-		"a.exe": "refused", "a.lnk": "refused", "a.desktop": "refused", "notes.txt": "refused",
+	for name, program := range map[string]string{
+		"a.txt": "", "next.js": "",
+		"a.js": "a.js", "A.HTA": "A.HTA", "a.vbs.": "a.vbs.",
+		"a.exe": "a.exe", "a.lnk": "a.lnk", "a.desktop": "a.desktop", "notes.txt": "a.exe",
 	} {
-		if got := open(name); got != want {
-			t.Errorf("%s: %q, want %q", name, got, want)
+		opened = ""
+		o := Open{URI: "file://" + dir + "/" + name}
+		err := openFile(o)
+		p, ok := errors.AsType[*programError](err)
+		if ok != (program != "") || ok && (filepath.Base(p.path) != program || opened != "") {
+			t.Errorf("%s: %v, opened %q", name, err, opened)
 		}
-	}
-	lookPath = exec.LookPath
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "")
-	if got, want := open("a.js"), "code --goto "+dir+"/a.js"; got != want {
-		t.Errorf("with VS Code: %q, want %q", got, want)
+		o.Program = true
+		if err := openFile(o); err != nil || opened != cmp.Or(program, name) {
+			t.Errorf("%s, once asked: %v, opened %q", name, err, opened)
+		}
 	}
 }
 
@@ -176,7 +163,7 @@ func TestOpenInEditor(t *testing.T) {
 		if e := findEditor(); e == nil || e.name != c.name {
 			t.Errorf("%+v: found %+v", c, e)
 		}
-		if err := openFile("file://"+script+c.position, true); err != nil {
+		if err := openFile(Open{URI: "file://" + script + c.position, Editor: true}); err != nil {
 			t.Error(err)
 		}
 		if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != c.got {
@@ -187,11 +174,11 @@ func TestOpenInEditor(t *testing.T) {
 		}
 	}
 	t.Setenv("EDITOR", "vim")
-	if err := openFile("file://"+script+"#1", true); err == nil {
+	if err := openFile(Open{URI: "file://" + script + "#1", Editor: true}); err == nil {
 		t.Error("opened with no editor")
 	}
 	// A line is only for an editor.
-	if err := openFile("file://"+script+"#1", false); err == nil {
+	if err := openFile(Open{URI: "file://" + script + "#1"}); err == nil {
 		t.Error("ran a program")
 	}
 }

@@ -129,6 +129,7 @@ export function paging(c) {
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
  * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
+ * @property {import("./protocol").Program} program a file to open is a program, which wasn't
  * @property {undefined} exited the shell exited (see closed)
  */
 
@@ -166,6 +167,8 @@ export class Session extends EventTarget {
         this.desktop = false;
         /** What the user's editor there is called, if they have one that opens files. */
         this.editor = "";
+        /** @type {string[]} the extensions of text files that could run if opened there */
+        this.scripts = [];
         /** The user's home folder, on the shell's machine. */
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
@@ -693,6 +696,7 @@ export class Session extends EventTarget {
                 this.shellName = u.shell;
                 this.desktop = u.desktop ?? false;
                 this.editor = u.editor ?? "";
+                this.scripts = u.scripts ?? [];
                 this.home = u.home ?? "";
                 this.host = u.host ?? "";
                 this.problem = "";
@@ -826,6 +830,9 @@ export class Session extends EventTarget {
                 this.placePrompt();
                 break;
             }
+            case "program":
+                this.emit("program", u);
+                return;
             case "closed":
                 this.answerAll();
                 this.closed = u.code;

@@ -8,14 +8,19 @@
 
 /**
  * What a click opens a file in: the editor, if the link has a line, to go to
- * that; and here, where there's no desktop.
+ * that; and here, where there's no desktop. A script that would run opens to
+ * be read: in the editor, or if there's none, here.
  * @param {import("./session.js").Session<any>} session
  * @param {string} uri its fragment may be a line and column: "#12:5"
  * @returns {Opener}
  */
-export function clickOpens({desktop, editor}, uri) {
+export function clickOpens({desktop, editor, scripts}, uri) {
     if (!desktop) return "panel";
-    return editor && fileAt(uri).line ? "editor" : "app";
+    const {path, line} = fileAt(uri);
+    // Windows doesn't see dots and spaces at the end.
+    const script = scripts.some((ext) => path.toLowerCase().replace(/[. ]+$/, "").endsWith(ext));
+    if (editor && (line || script)) return "editor";
+    return script ? "panel" : "app";
 }
 
 /**

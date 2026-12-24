@@ -12,7 +12,7 @@ const SOURCE = "https://github.com/subhav/console";
 /** @param {() => void} letLoose what clicking the balloon does (balloon.js) */
 export function showAbout(letLoose) {
     const dialog = document.createElement("dialog");
-    dialog.className = "about";
+    dialog.className = "dialog about";
     dialog.setAttribute("aria-label", menuText("About Raggedy Console"));
     dialog.setAttribute("closedby", "any"); // Esc, or a click elsewhere
     dialog.tabIndex = -1;

@@ -539,27 +539,28 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
 });
 
 test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
-    /** @param {string[]} args */
-    const start = async (args) => {
+    /** @param {string[]} args @param {Record<string, string>} [env] */
+    const start = async (args, env) => {
         // What each program was last run with, in ran.
         const {bin} = fakeSSH();
         const ran = join(bin, "ran");
         const fake = (/** @type {string} */ name) =>
             writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' ${name} "$@" > ${ran}.new; mv ${ran}.new ${ran}\n`, {mode: 0o755});
         fake("code");
+        const opened = () => existsSync(ran);
         const last = async () => {
             for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
             const [name, ...args] = readFileSync(ran, "utf8").trim().split("\n");
             rmSync(ran);
             return [name, ...args.map((arg) => arg.replace(/^\/.*\//, ""))];
         };
-        const w = await openWindow((await startApp({bin, args, env: {VISUAL: "", EDITOR: ""}})).url);
+        const w = await openWindow((await startApp({bin, args, env: {VISUAL: "", EDITOR: "", WSL_DISTRO_NAME: "", ...env}})).url);
         fake("xdg-open"); // in place of startApp's
         await w.idle();
         await w.run("cd; touch 'a&b.go'; printf '\\e]8;;file://%s/a%%26b.go#12:5\\e\\\\line\\e]8;;\\e\\\\ \\e]8;;file://%s/a%%26b.go\\e\\\\file\\e]8;;\\e\\\\ https://a.test/\\n' $PWD $PWD");
         const link = (/** @type {string} */ text) => w.front.locator("a.link", {hasText: text});
         return {
-            ...w, link, last,
+            ...w, link, last, opened,
             /** @param {string} text */
             async menu(text) {
                 await link(text).click({button: "right"});
@@ -584,6 +585,38 @@ test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
         assert.deepEqual(await w.menu("https"), ["Open", "Copy link"]);
         await w.choose("Open");
         assert.deepEqual(await w.asked("open:"), ["open:https://a.test/"]);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("a program, once asked", async () => {
+        const w = await start([]);
+        await w.run("printf '#!/bin/sh\\n' > tool; chmod +x tool; ln -s tool notes.txt; printf '\\e]8;;file://%s/notes.txt\\e\\\\my notes\\e]8;;\\e\\\\\\n' $PWD");
+        const dialog = w.page.getByRole("alertdialog", {name: "Open \u201ctool\u201d?"});
+        await w.link("my notes").click();
+        assert.match(await dialog.locator(".detail").innerText(), /^\/.*\/tool$/);
+        await w.page.keyboard.press("Enter"); // Cancel
+        await dialog.waitFor({state: "detached"});
+        await w.link("my notes").click();
+        await dialog.waitFor();
+        await w.page.keyboard.press("Escape");
+        await dialog.waitFor({state: "detached"});
+        assert.equal(w.opened(), false);
+        assert.deepEqual((await w.menu("my notes"))[0], "Open");
+        await w.choose("Open");
+        await dialog.getByRole("button", {name: "Open"}).click();
+        assert.deepEqual(await w.last(), ["xdg-open", "tool"]);
+        assert.equal(await dialog.count(), 0);
+        assert.deepEqual(w.errors, []);
+    });
+
+    await t.test("a script in WSL, as text", async () => {
+        const w = await start([], {WSL_DISTRO_NAME: "Debian"});
+        await w.run("touch a.PY; printf '\\e]8;;file://%s/a.PY\\e\\\\script\\e]8;;\\e\\\\\\n' $PWD");
+        await w.link("script").click();
+        assert.deepEqual(await w.last(), ["code", "--goto", "a.PY"]);
+        assert.deepEqual(await w.menu("script"), ["Open in VS Code", "Open", "Open in side panel", "Copy path"]);
+        await w.choose("Open");
+        await w.page.getByRole("alertdialog").waitFor();
         assert.deepEqual(w.errors, []);
     });
 

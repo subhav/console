@@ -107,6 +107,24 @@
     & rag-nav .address { background: var(--behind-field); color: var(--behind-text); & button { color: var(--text-off); } }
   }
 
+  /* A GtkMessageDialog, as Ubuntu has it: with its icon beside it, and the
+     buttons along its lower edge. */
+  & .alert {
+    max-width: min(500px, 100vw - 32px); padding: 25px 0 0; border-radius: 8px; overflow: hidden; text-align: start; box-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 0 0 1px rgb(0 0 0 / 21%);
+    & .message { display: grid; grid-template-columns: 72px 1fr; column-gap: 30px; padding: 0 35px; }
+    & .message::before { content: ""; grid-row: span 2; width: 48px; height: 48px; margin: 0 auto; background: currentColor; mask: url(gnome/warning.svg) center / contain no-repeat; }
+    & #alert-text { grid-column: 2; }
+    & h1 { font-size: 1.2em; font-weight: 700; text-align: center; }
+    & .buttons { gap: 0; margin-top: 25px; }
+    & .buttons button {
+      border: solid var(--stroke); border-width: 1px 0 0; border-radius: 0; font-weight: 400;
+      --top: var(--button-top); --bottom: var(--button-bottom); background: linear-gradient(var(--top), var(--bottom));
+      & + button { border-left-width: 1px; }
+      &:hover { --top: var(--button-hover); --bottom: var(--button-hover); }
+      &:active { --top: var(--press-fill); --bottom: var(--press-fill); }
+      &:focus-visible { outline: 1px solid color-mix(in srgb, var(--theme-selected) 70%, transparent); outline-offset: -4px; }
+    }
+  }
   & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
   & rag-variables > input { border: 1px solid var(--stroke); }
 }

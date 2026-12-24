@@ -58,5 +58,13 @@
   /* The focus is a ring around it. */
   & .address:focus-within, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
   /* What's chosen in a menu is in the accent color. */
+  /* An NSAlert: the app's icon over it. */
+  & .alert {
+    width: 260px; padding: 20px 16px 16px; border-radius: 10px;
+    &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
+    & h1 { font-size: 13px; line-height: 16px; font-weight: 700; }
+    & p { font-size: 11px; line-height: 14px; }
+    & .buttons button { height: 28px; padding: 0; border: 0; }
+  }
   & rag-menu:popover-open { padding: 5px; & .item:focus { background: var(--accent); color: #fff; & .key { color: inherit; } } & .line { margin: 5px 10px; } }
 }

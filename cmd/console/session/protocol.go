@@ -106,6 +106,8 @@ type (
 	Open         struct {
 		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
 		Editor bool   `json:"editor"` // in the user's editor
+		// Program is set once the user has said to open it, though it's one.
+		Program bool `json:"program"`
 	}
 	Read struct {
 		Asks
@@ -192,6 +194,8 @@ type (
 		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
 		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
 		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
+		// Scripts are the extensions of text files that opening could run.
+		Scripts []string `json:"scripts,omitempty"`
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {
@@ -329,6 +333,11 @@ type (
 	Variables struct {
 		Variables []shell.Variable `json:"variables,omitempty"`
 	}
+	// Program says a file wasn't opened, as it's a program: path.
+	Program struct {
+		URI  string `json:"uri"` // as it was asked for
+		Path string `json:"path"`
+	}
 	Closed struct {
 		Code int `json:"code"`
 	}
@@ -369,6 +378,7 @@ func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
+func (Program) updateType() string     { return "program" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

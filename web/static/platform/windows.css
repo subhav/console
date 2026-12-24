@@ -124,21 +124,30 @@
     & button, &:not(.alone) .tab { --grip: none; }
   }
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
-  /* A ContentDialog: what it says, over a strip with its buttons, of which
-     one alone has the right half. */
-  & .about {
+  /* A ContentDialog (ContentDialog_themeresources.xaml): what it says, over a
+     strip with its buttons, of which one alone has the right half. */
+  & .dialog {
     padding-bottom: 0; overflow: hidden; border-color: rgb(117 117 117 / 40%); background: light-dark(#fff, #2b2b2b); box-shadow: 0 32px 64px rgb(0 0 0 / 19%), 0 2px 21px rgb(0 0 0 / 15%);
     &::backdrop { background: rgb(0 0 0 / 30%); }
     & h1 { font-size: 20px; line-height: 28px; }
-    & .buttons { margin: 24px -24px 0; padding: 24px; border-top: 1px solid light-dark(rgb(0 0 0 / 5.9%), rgb(0 0 0 / 10%)); background: light-dark(#f3f3f3, #202020); }
+    & .buttons { gap: 8px; margin: 24px -24px 0; padding: 24px; border-top: 1px solid light-dark(rgb(0 0 0 / 5.9%), rgb(0 0 0 / 10%)); background: light-dark(#f3f3f3, #202020); }
     & .buttons button {
-      display: block; width: calc(50% - 4px); height: 32px; margin-left: auto; padding: 0;
+      flex: none; width: calc(50% - 4px); height: 32px; padding: 0;
       background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)) padding-box; border-color: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7%)); border-bottom-color: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 7%));
+      &:only-child { margin-left: auto; }
       &:hover { background-color: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%)); }
       &:active { background-color: light-dark(rgb(249 249 249 / 30%), rgb(255 255 255 / 3.1%)); color: var(--text-2); }
       &:focus-visible { outline-color: var(--text); outline-offset: 1px; }
+      /* The default button: AccentButtonStyle. */
+      &.cancel {
+        background: var(--accent); color: light-dark(#fff, #000); border-color: light-dark(rgb(255 255 255 / 8%), rgb(255 255 255 / 8%)); border-bottom-color: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 14%));
+        &:hover { background: color-mix(in srgb, var(--accent) 90%, transparent); }
+        &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+      }
     }
+    @media (prefers-reduced-motion: no-preference) { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), dialog-seen 0.083s linear; }
   }
+  & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
   /* Another window is in use. */
@@ -186,3 +195,5 @@
   }
   &:is(.maximized, .fullscreen) .window-edge { display: none; }
 }
+@keyframes dialog-in { from { scale: 1.05; } }
+@keyframes dialog-seen { from { opacity: 0; } }

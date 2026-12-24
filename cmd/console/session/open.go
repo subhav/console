@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,16 +29,11 @@ var opener = func(path string) *exec.Cmd {
 }
 
 // windowsOpener opens a path with Windows' default application, from WSL,
-// given its Windows path (\\wsl.localhost\... for a file in Linux): a
-// script in Notepad, as its default application would run it. explorer.exe
-// takes the path as it is, where cmd.exe's start would parse it, and exits 1
-// even when it worked.
+// given its Windows path (\\wsl.localhost\... for a file in Linux).
+// explorer.exe takes the path as it is, where cmd.exe's start would parse it,
+// and exits 1 even when it worked.
 func windowsOpener(path string) *exec.Cmd {
-	program := "explorer.exe"
-	if info, err := os.Stat(path); err == nil && isWindowsScript(path, info) {
-		program = "notepad.exe"
-	}
-	return exec.Command("sh", "-c", `"$2" "$(wslpath -w "$1")"; exit 0`, "sh", path, program)
+	return exec.Command("sh", "-c", `explorer.exe "$(wslpath -w "$1")"; exit 0`, "sh", path)
 }
 
 // runnable are extensions of things that opening would run rather than
@@ -47,17 +43,9 @@ var runnable = map[string]bool{".app": true, ".command": true, ".desktop": true,
 // windowsPrograms are extensions of files Windows runs, or that say what to
 // run, when opened; and windowsScripts, of those that are text.
 var (
-	windowsPrograms = extensions("appref-ms application chm com cpl exe gadget hlp jar lnk msc msi msix msp mst pif scf scr settingcontent-ms url xll")
-	windowsScripts  = extensions("bat cmd hta inf js jse ps1 psm1 py pyw reg rb pl sct sh vb vbe vbs ws wsc wsf wsh")
+	windowsPrograms = strings.Fields(".appref-ms .application .chm .com .cpl .exe .gadget .hlp .jar .lnk .msc .msi .msix .msp .mst .pif .scf .scr .settingcontent-ms .url .xll")
+	windowsScripts  = strings.Fields(".bat .cmd .hta .inf .js .jse .ps1 .psm1 .py .pyw .reg .rb .pl .sct .sh .vb .vbe .vbs .ws .wsc .wsf .wsh")
 )
-
-func extensions(names string) map[string]bool {
-	set := map[string]bool{}
-	for _, name := range strings.Fields(names) {
-		set["."+name] = true
-	}
-	return set
-}
 
 // windowsExt is a path's extension as Windows sees it, which ignores dots
 // and spaces at the end.
@@ -65,12 +53,7 @@ func windowsExt(path string) string {
 	return strings.ToLower(filepath.Ext(strings.TrimRight(path, ". ")))
 }
 
-// isWindowsScript reports whether Windows would run a file, which is text.
-func isWindowsScript(path string, info os.FileInfo) bool {
-	return info.Mode().IsRegular() && windowsScripts[windowsExt(path)]
-}
-
-// isProgram reports whether opening a file, or an app's folder, would run it.
+// isProgram reports whether opening a file, or an app's folder, could run it.
 func isProgram(path string, info os.FileInfo) bool {
 	if runnable[strings.ToLower(filepath.Ext(path))] {
 		return true
@@ -78,45 +61,53 @@ func isProgram(path string, info os.FileInfo) bool {
 	if !info.Mode().IsRegular() {
 		return false
 	}
-	if isWSL() {
-		if isWindowsScript(path, info) {
-			return false // opens as text
-		}
-		if windowsPrograms[windowsExt(path)] {
-			return true
-		}
+	if ext := windowsExt(path); isWSL() && (slices.Contains(windowsPrograms, ext) || slices.Contains(windowsScripts, ext)) {
+		return true
 	}
 	return info.Mode()&0o111 != 0
 }
 
+// scripts are the extensions of text files that opening here could run, for
+// a click to open them as text.
+func scripts() []string {
+	if isWSL() {
+		return windowsScripts
+	}
+	return nil
+}
+
+// A programError is why a file doesn't open: it's a program, and the user
+// hasn't been asked.
+type programError struct{ path string }
+
+func (e *programError) Error() string { return filepath.Base(e.path) + " is a program" }
+
 // openFile opens a file:// link from a program's output: one it made
 // (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
 // is the line and column ("#12:5"). It opens as a file manager would open it,
-// or in the user's editor. The program chose where the link points and the
-// user may see only its text, so it opens files and folders on this machine,
-// never programs, but to edit. On WSL, a script that Windows would run opens
-// as text: in the editor, if there's one.
-func openFile(uri string, edit bool) error {
-	path, info, err := linkedFile(uri)
+// or in the user's editor. The program chose where the link points, and the
+// user may see only its text: so what could run is a programError, till they
+// were asked, by its own name.
+func openFile(o Open) error {
+	path, info, err := linkedFile(o.URI)
 	if err != nil {
 		return err
 	}
 	var cmd *exec.Cmd
-	if edit || isWSL() && isWindowsScript(path, info) {
-		if e := findEditor(); e != nil {
-			line, col := lineOf(uri)
-			cmd = e.open(path, line, col)
-		} else if edit {
+	if o.Editor {
+		e := findEditor()
+		if e == nil {
 			return fmt.Errorf("couldn't open %s: there's no editor for it", filepath.Base(path))
 		}
-	}
-	if cmd == nil {
+		line, col := lineOf(o.URI)
+		cmd = e.open(path, line, col)
+	} else {
 		// What a symbolic link names, whose own name may not say what it is.
 		if path, err = filepath.EvalSymlinks(path); err != nil {
 			return err
 		}
-		if isProgram(path, info) {
-			return fmt.Errorf("not opening %s: it's a program", filepath.Base(path))
+		if isProgram(path, info) && !o.Program {
+			return &programError{path}
 		}
 		cmd = opener(path)
 	}

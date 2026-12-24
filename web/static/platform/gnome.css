@@ -122,14 +122,28 @@
     }
   }
   /* An AdwAboutDialog: closed as a window is. */
-  & .about {
+  & .dialog {
     position: fixed; border: 0; border-radius: 15px; background: var(--window-bg);
     box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
     &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
+  }
+  & .about {
     & h1 { font-size: 1.81em; font-weight: 800; }
     & .logo { margin-top: 18px; }
     & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
     & .buttons { display: none; }
+  }
+  /* An AdwAlertDialog (_message-dialog.scss). */
+  & .alert {
+    width: fit-content; min-width: 300px; max-width: min(372px, 100vw - 32px); padding: 32px 24px 24px; border-radius: 18px;
+    & h1 { margin-bottom: 10px; font-size: 1.36em; line-height: 1.25; font-weight: 800; } /* .title-2 */
+    & .buttons { gap: 12px; margin-top: 21px; }
+    & .buttons button {
+      min-height: 44px; padding: 10px 20px; border: 0; border-radius: 12px; font-weight: 700; background: color-mix(in srgb, currentColor 10%, transparent);
+      &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+      &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
+      &:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 0; }
+    }
   }
   /* A toast is dark, in either appearance. */
   & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
