@@ -17,14 +17,12 @@ export class BrowserTab extends Page {
     constructor(win) {
         super(win);
         this.status = new StatusElement(this.places, () => this.showPalette());
-        this.address = new Address({
-            goTo: (dir) => {
-                const session = this.front?.session;
-                if (!session?.ready) return false;
-                if (session.running) this.toast.show("The folder can't change while a command runs");
-                else session.goTo(dir);
-                return !session.running;
-            },
+        this.address = new Address((dir) => {
+            const session = this.front?.session;
+            if (!session?.ready) return false;
+            if (session.running) this.toast.show("The folder can't change while a command runs");
+            else session.goTo(dir);
+            return !session.running;
         });
     }
 
@@ -99,12 +97,9 @@ export class BrowserTab extends Page {
  * tell how far the user has gone, to come back if the shell can't go there.
  */
 class Address {
-    /**
-     * @param {object} on
-     * @param {(dir: string) => boolean} on.goTo asks the shell to go to a folder, if it can now
-     */
-    constructor(on) {
-        this.on = on;
+    /** @param {(dir: string) => boolean} goTo asks the shell to go to a folder, if it can now */
+    constructor(goTo) {
+        this.goTo = goTo;
         /** The place of the entry whose folder the shell is in. */
         this.n = Number(history.state?.n ?? 0);
         /** The folder the shell is in; "" till it says. */
@@ -134,7 +129,7 @@ class Address {
     ask(dir) {
         this.sent = dir;
         if (!dir || dir === this.dir) this.at(this.dir);
-        else if (!this.on.goTo(dir)) this.comeBack();
+        else if (!this.goTo(dir)) this.comeBack();
     }
 
     /** The shell couldn't go there. */

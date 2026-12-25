@@ -1,7 +1,7 @@
 /**
- * A tab: a console, connected to a session of its own, and beside it a
- * panel, if one's open. Tabs not in front stay as they are,
- * unseen: the size their programs draw at, and where they're scrolled to.
+ * A tab: a console, connected to a session of its own, and beside it a panel,
+ * if one's open. Tabs not in front stay as they are, unseen: the size their
+ * programs draw at, and where they're scrolled to.
  */
 import {localPlace, sameHost} from "./app.js";
 import {Client} from "./client.js";
@@ -159,8 +159,8 @@ export class Tab {
         }
     }
 
-    /** Puts it in front, or behind the one that is. */
-    setFront(/** @type {boolean} */ front) {
+    /** Puts it in front, or behind the one that is. @param {boolean} front */
+    setFront(front) {
         this.el.classList.toggle("behind", !front);
         if (!front) return;
         this.unseen = "";
@@ -195,7 +195,7 @@ export class Tab {
     }
 
     toggleVariables() {
-        if (this.panel && this.variables) this.panel.take(this.variables);
+        if (this.variables) this.panel?.take(this.variables);
         else this.openPanel(new VariablesElement(this.session), true);
     }
 
