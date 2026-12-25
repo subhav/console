@@ -2,7 +2,6 @@ package shell
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,9 +12,6 @@ import (
 // startOils starts osh or ysh with home as $HOME and rc as its startup file.
 func startOils(t *testing.T, kind, home, rc string) *harness {
 	t.Helper()
-	if _, err := exec.LookPath(kind); err != nil {
-		t.Skip("no " + kind)
-	}
 	os.MkdirAll(home+"/.config/oils", 0o755)
 	if err := os.WriteFile(home+"/.config/oils/"+kind+"rc", []byte(rc), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,20 +86,7 @@ func TestOilsInterrupt(t *testing.T) {
 		},
 	}
 	eachOils(t, func(t *testing.T, kind string) {
-		h := startOils(t, kind, t.TempDir(), "")
-		for i, cmd := range commands[kind] {
-			id := 10 * (i + 1)
-			h.s.Run(id, cmd)
-			time.Sleep(200 * time.Millisecond)
-			h.s.Interrupt(id)
-			e := until(h, func(e Exit) bool { return e.ID == id })
-			if e.Code != 130 || strings.Contains(h.text(id), "after") {
-				t.Errorf("%q: %+v %q", cmd, e, h.out[id])
-			}
-			if h.run(id+1, "echo $?"); h.text(id+1) != "130\r\n" {
-				t.Errorf("after %q: %q", cmd, h.out[id+1])
-			}
-		}
+		testInterrupt(t, startOils(t, kind, t.TempDir(), ""), commands[kind]...)
 	})
 }
 
@@ -112,7 +95,7 @@ func TestOilsInterrupt(t *testing.T) {
 func TestOilsInterruptAnytime(t *testing.T) {
 	h := startOils(t, "osh", t.TempDir(), "")
 	for id := 1; id <= 300; id++ {
-		h.s.Run(id, "true")
+		h.begin(id, "true")
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -121,7 +104,7 @@ func TestOilsInterruptAnytime(t *testing.T) {
 				time.Sleep(time.Duration(id%10) * 20 * time.Microsecond)
 			}
 		}()
-		until(h, func(e Exit) bool { return e.ID == id })
+		h.exit(id)
 		<-done
 	}
 	if e := h.run(1000, "echo alive"); e.Code != 0 || h.text(1000) != "alive\r\n" {
@@ -132,21 +115,15 @@ func TestOilsInterruptAnytime(t *testing.T) {
 // What ignores ^C is killed, as for shells with jobs.
 func TestOilsStop(t *testing.T) {
 	h := startOils(t, "osh", t.TempDir(), "")
-	h.s.Run(1, "(while true; do true; done)")
+	h.begin(1, "(while true; do true; done)")
 	time.Sleep(100 * time.Millisecond)
 	h.s.Stop(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	h.run(2, "echo alive")
 }
 
 func TestOilsExit(t *testing.T) {
-	eachOils(t, func(t *testing.T, kind string) {
-		h := startOils(t, kind, t.TempDir(), "")
-		h.s.Run(1, "exit 3")
-		if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
-			t.Errorf("code %d", e.Code)
-		}
-	})
+	eachOils(t, func(t *testing.T, kind string) { testExit(t, startOils(t, kind, t.TempDir(), "")) })
 }
 
 func TestOilsEOF(t *testing.T) {
@@ -170,10 +147,8 @@ func TestOilsHistory(t *testing.T) {
 		h.run(1, "echo one")
 		h.run(2, "echo two\necho three")
 		h.run(3, " echo secret")
-		h.s.History()
-		e := until(h, func(History) bool { return true })
-		if want := []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
-			t.Errorf("history %q, want %q", e.Entries, want)
+		if got, want := h.history(), []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(got, want) {
+			t.Errorf("history %q, want %q", got, want)
 		}
 		if b, _ := os.ReadFile(file); string(b) != "before\necho one\necho two\necho three\n" {
 			t.Errorf("saved %q", b)
@@ -198,8 +173,7 @@ func TestOilsComplete(t *testing.T) {
 			{"compexpo", "compexpo", Completion{Label: "compexport", Insert: "compexport"}},
 			{"ls it's", "it's", Completion{}},
 		} {
-			h.s.Complete(i, 0, c.line)
-			e := until(h, func(e Completions) bool { return e.Req == i })
+			e := h.complete(i, c.line)
 			if e.Word != c.word || c.want != (Completion{}) && !slices.Contains(e.Items, c.want) {
 				t.Errorf("%q: %q %+v, want %+v", c.line, e.Word, e.Items, c.want)
 			}

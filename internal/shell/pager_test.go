@@ -5,25 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 )
-
-// The test binary is also the pager and browser its sessions use.
-func TestMain(m *testing.M) {
-	if pager.Invoked() {
-		os.Exit(pager.Main())
-	}
-	if browse.Invoked() {
-		os.Exit(browse.Main(os.Args))
-	}
-	os.Exit(m.Run())
-}
 
 func startPaged(t *testing.T) *harness {
 	t.Helper()
@@ -65,9 +52,7 @@ func (h *harness) noExit(id int) {
 
 func TestPagerReadsAsWanted(t *testing.T) {
 	h := startPaged(t)
-	if err := h.s.Run(1, `seq 1000000 | sh -c "$PAGER"; echo after $?`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `seq 1000000 | sh -c "$PAGER"; echo after $?`)
 	until(h, pagerState(1, "open"))
 	// Three screens of 10 rows at first, then seq waits.
 	if e := until(h, pagerState(1, "paused")); e.Lines != 30 {
@@ -87,7 +72,7 @@ func TestPagerReadsAsWanted(t *testing.T) {
 	// Closing ends seq, as quitting less would, and the command goes on.
 	h.s.PagerClose(1)
 	until(h, pagerState(1, "closed"))
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdout"]; got != "after 0\r\n" {
 		t.Errorf("stdout %q", got)
 	}
@@ -106,19 +91,11 @@ func TestPagerShortOutput(t *testing.T) {
 
 // $PAGER is a plain path, which fish, splitting no variables, can run too.
 func TestFishPager(t *testing.T) {
-	fish := os.Getenv("FISH")
-	if fish == "" {
-		fish = "fish"
-	}
-	if _, err := exec.LookPath(fish); err != nil {
-		t.Skip("no fish")
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	h := startWith(t, Options{Shell: fish, Dir: home, Rows: 10, Pager: exe})
+	h := startWith(t, Options{Shell: fishPath(), Dir: t.TempDir(), Rows: 10, Pager: exe})
 	h.run(1, `seq 5 | $PAGER`)
 	if got := h.out[1]["pager"]; got != seq(1, 5) {
 		t.Errorf("paged output %q, stderr %q", got, h.out[1]["stderr"])
@@ -149,16 +126,9 @@ func TestPagerOutsideCommandPrints(t *testing.T) {
 	}
 }
 
-// seen reports whether an event already received matches.
-func seen[E Event](h *harness, match func(E) bool) bool {
-	return slices.ContainsFunc(logged[E](h), match)
-}
-
 func TestPagerSearch(t *testing.T) {
 	h := startPaged(t)
-	if err := h.s.Run(1, `{ seq 1000; echo needle; seq 100000; } | sh -c "$PAGER"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `{ seq 1000; echo needle; seq 100000; } | sh -c "$PAGER"`)
 	until(h, pagerState(1, "paused"))
 	h.s.PagerSearch(1, "needle")
 	if e := until(h, pagerState(1, "found")); e.Lines != 1001 {
@@ -181,16 +151,14 @@ func TestPagerSearch(t *testing.T) {
 
 func TestInterruptWhilePaged(t *testing.T) {
 	h := startPaged(t)
-	if err := h.s.Run(1, `seq 1000000 | sh -c "$PAGER"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `seq 1000000 | sh -c "$PAGER"`)
 	until(h, pagerState(1, "paused"))
 	h.noExit(1)
 	// ^C ends the command, and what it left unread goes.
 	if err := h.s.Interrupt(1); err != nil {
 		t.Fatal(err)
 	}
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if !seen(h, pagerState(1, "closed")) {
 		until(h, pagerState(1, "closed"))
 	}
@@ -199,14 +167,12 @@ func TestInterruptWhilePaged(t *testing.T) {
 func TestProgramPagesItself(t *testing.T) {
 	h := startPaged(t)
 	// Any program can mark its output as paged, without a pid to signal.
-	if err := h.s.Run(1, `printf '\e]6973;page\a'; seq 1000000; printf '\e]6973;page-end\a'; echo after`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `printf '\e]6973;page\a'; seq 1000000; printf '\e]6973;page-end\a'; echo after`)
 	until(h, pagerState(1, "paused"))
 	h.noExit(1)
 	// Closed, the rest is discarded, and the command goes on.
 	h.s.PagerClose(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdout"]; got != "after\r\n" {
 		t.Errorf("stdout %q", got)
 	}
@@ -216,12 +182,10 @@ func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
 	h := startPaged(t)
 	// A marker naming a process outside the running command, here a
 	// background job: closing doesn't signal it.
-	if err := h.s.Run(1, `sleep 30 & bg=$!; printf '\e]6973;page;%d\a' $bg; seq 1000000`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `sleep 30 & bg=$!; printf '\e]6973;page;%d\a' $bg; seq 1000000`)
 	until(h, pagerState(1, "paused"))
 	h.s.PagerClose(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	h.run(2, `kill -0 $bg && echo alive; kill $bg`)
 	if got := h.out[2]["stdout"]; got != "alive\r\n" {
 		t.Errorf("stdout %q", got)
@@ -268,8 +232,7 @@ func TestPagerOtherUser(t *testing.T) {
 		t.Skip("needs root, to su")
 	}
 	h := startPaged(t)
-	h.s.Run(1, `su nobody -s /bin/sh -c 'id -un; echo paged | $PAGER'`)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.run(1, `su nobody -s /bin/sh -c 'id -un; echo paged | $PAGER'`)
 	if out, err := h.out[1]["pager"], h.out[1]["stderr"]; !strings.Contains(out, "paged") || err != "" {
 		t.Errorf("paged %q, stderr %q", out, err)
 	}

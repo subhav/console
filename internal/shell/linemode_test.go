@@ -33,12 +33,10 @@ func TestEchoOf(t *testing.T) {
 // output, and the program's output is its own.
 func TestTypedIsStdin(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `printf "Name: "; read n; echo "hi $n"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `printf "Name: "; read n; echo "hi $n"`)
 	until(h, func(e Output) bool { return strings.Contains(e.Data, "Name: ") })
 	h.s.Input(1, "bob\n")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -56,12 +54,10 @@ func TestTypedIsStdin(t *testing.T) {
 	}
 
 	// Typed with echo off (a password): not shown at all.
-	if err := h.s.Run(2, `read -s -p "pw: " pw; echo; echo "got $pw"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(2, `read -s -p "pw: " pw; echo; echo "got $pw"`)
 	until(h, func(e Mode) bool { return e.ID == 2 && !e.Echo })
 	h.s.Input(2, "secret\n")
-	until(h, func(e Exit) bool { return e.ID == 2 })
+	h.exit(2)
 	if got := h.out[2]["stdin"]; got != "" {
 		t.Errorf("the password showed: %q", got)
 	}
@@ -70,12 +66,10 @@ func TestTypedIsStdin(t *testing.T) {
 	}
 
 	// A key read on its own, with echo on (read -n1), is shown too.
-	if err := h.s.Run(3, `read -n1 k; echo " got $k"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(3, `read -n1 k; echo " got $k"`)
 	until(h, func(e Mode) bool { return e.ID == 3 && !e.Canonical })
 	h.s.Input(3, "y")
-	until(h, func(e Exit) bool { return e.ID == 3 })
+	h.exit(3)
 	if got, out := h.out[3]["stdin"], h.text(3); got != "y" || out != " got y\r\n" {
 		t.Errorf("stdin %q, stdout %q", got, out)
 	}
@@ -84,13 +78,11 @@ func TestTypedIsStdin(t *testing.T) {
 // ^C to a program reading keys (signals off) is the key, not SIGINT.
 func TestInterruptReachesRawProgram(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `stty raw -echo; k=$(head -c1 | od -An -tx1); stty sane; echo "key$k"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `stty raw -echo; k=$(head -c1 | od -An -tx1); stty sane; echo "key$k"`)
 	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(50 * time.Millisecond)
 	h.s.Interrupt(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := strings.Fields(h.text(1)); !slices.Equal(got, []string{"key", "03"}) {
 		t.Errorf("output %q", got)
 	}
@@ -100,12 +92,10 @@ func TestInterruptReachesRawProgram(t *testing.T) {
 // does in a shell run in ours, is SIGINT.
 func TestInterruptKeyIsSignal(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `sh -c 'trap "echo caught; stty sane; exit" INT; stty -icanon -echo; while :; do sleep 0.05; done'`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `sh -c 'trap "echo caught; stty sane; exit" INT; stty -icanon -echo; while :; do sleep 0.05; done'`)
 	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	h.s.Input(1, "\x03")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.text(1); got != "caught\r\n" {
 		t.Errorf("output %q", got)
 	}
@@ -115,16 +105,11 @@ func TestInterruptKeyIsSignal(t *testing.T) {
 // rest of it, but the next command has the terminal as it was.
 func TestLineDisciplineComesBack(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `stty sane`); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Exit) bool { return e.ID == 1 })
-	if err := h.s.Run(2, `read n; echo "hi $n"`); err != nil {
-		t.Fatal(err)
-	}
+	h.run(1, `stty sane`)
+	h.begin(2, `read n; echo "hi $n"`)
 	until(h, func(e Job) bool { return e.ID == 2 })
 	h.s.Input(2, "bob\n")
-	until(h, func(e Exit) bool { return e.ID == 2 })
+	h.exit(2)
 	if got := h.out[2]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -150,12 +135,10 @@ func TestMapInput(t *testing.T) {
 // keys (bash's read -n), as the kernel's ICRNL would have made it.
 func TestEnterReachesKeyReader(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `IFS= read -rsn1 k; [ -z "$k" ] && echo enter`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `IFS= read -rsn1 k; [ -z "$k" ] && echo enter`)
 	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	h.s.Input(1, "\r")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.text(1); got != "enter\r\n" {
 		t.Errorf("output %q", got)
 	}
@@ -169,7 +152,7 @@ func TestLinesToReadline(t *testing.T) {
 		t.Skip("no " + bc + " with readline")
 	}
 	h := start(t)
-	h.s.Run(1, bc+" -q")
+	h.begin(1, bc+" -q")
 	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	h.s.Input(1, "1+2\n")
 	until(h, func(Output) bool { return strings.Contains(h.text(1), "3") })
@@ -179,7 +162,7 @@ func TestLinesToReadline(t *testing.T) {
 		t.Errorf("history %q", e.Entries)
 	}
 	h.s.Input(1, "2*21\nquit\n")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdin"]; got != "1+2\r\n2*21\r\nquit\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -196,7 +179,7 @@ func TestLinesWaitForSlowProgram(t *testing.T) {
 		t.Skip("no " + python + " with readline")
 	}
 	h := start(t)
-	h.s.Run(1, python+` -c 'import readline, time
+	h.begin(1, python+` -c 'import readline, time
 for _ in range(3): print("got", input()); time.sleep(0.4)'`)
 	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	h.s.Input(1, "a\nb\nc\n")
@@ -210,7 +193,7 @@ func TestPyreplIsntReadline(t *testing.T) {
 		t.Skip("no " + python + " 3.13 with readline")
 	}
 	h := start(t)
-	h.s.Run(1, python+" -q")
+	h.begin(1, python+" -q")
 	e := until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(300 * time.Millisecond) // a later Mode would say otherwise
 	for _, m := range logged[Mode](h) {
@@ -220,7 +203,7 @@ func TestPyreplIsntReadline(t *testing.T) {
 	}
 	h.s.Interrupt(1)
 	h.s.Input(1, "\x04")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 }
 
 // A program with readline loaded that reads keys itself isn't in readline.
@@ -230,7 +213,7 @@ func TestKeysWithReadlineLoaded(t *testing.T) {
 		t.Skip("no " + python + " with readline")
 	}
 	h := start(t)
-	h.s.Run(1, python+` -c 'import readline, tty, sys; tty.setcbreak(0); print("key", sys.stdin.read(1))'`)
+	h.begin(1, python+` -c 'import readline, tty, sys; tty.setcbreak(0); print("key", sys.stdin.read(1))'`)
 	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(300 * time.Millisecond)
 	for _, m := range logged[Mode](h) {
@@ -239,7 +222,7 @@ func TestKeysWithReadlineLoaded(t *testing.T) {
 		}
 	}
 	h.s.Input(1, "k")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if !strings.Contains(h.text(1), "key k") {
 		t.Errorf("output %q", h.text(1))
 	}
@@ -263,11 +246,11 @@ func TestLineBeforeAnswer(t *testing.T) {
 		t.Skip("no " + bc + " with readline")
 	}
 	h := start(t)
-	h.s.Run(1, bc+" -q")
+	h.begin(1, bc+" -q")
 	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	const n = 20
 	h.s.Input(1, strings.Repeat("6*7\n", n)+"quit\n")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	got := ""
 	for _, e := range logged[Output](h) {
 		if text := strings.TrimSpace(stripCSI(e.Data)); text != "" {

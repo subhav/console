@@ -1,41 +1,51 @@
 package shell
 
 import (
+	"cmp"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// escapes matches terminal escape sequences, which fish writes around
-// commands: color resets, character sets, OSC 133 marks.
-var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
-
-// text is a command's stdout without escape sequences.
-func (h *harness) text(id int) string {
-	return escapes.ReplaceAllString(h.out[id]["stdout"], "")
-}
-
 // startFish starts a fish session, $FISH or fish on $PATH, in a new home.
 func startFish(t *testing.T) *harness {
 	t.Helper()
-	return startFishIn(t, t.TempDir())
+	return startFishIn(t, t.TempDir(), "")
 }
 
-func startFishIn(t *testing.T, home string) *harness {
+// startFishIn starts a fish session with home as $HOME and config as its
+// config.fish.
+func startFishIn(t *testing.T, home, config string) *harness {
 	t.Helper()
-	fish := os.Getenv("FISH")
-	if fish == "" {
-		fish = "fish"
+	h := openFish(t, home, config)
+	until(h, func(Ready) bool { return true })
+	return h
+}
+
+// openFish is startFishIn, but doesn't wait until fish is ready.
+func openFish(t *testing.T, home, config string) *harness {
+	t.Helper()
+	if config != "" {
+		os.MkdirAll(home+"/.config/fish", 0o755)
+		if err := os.WriteFile(home+"/.config/fish/config.fish", []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := exec.LookPath(fish); err != nil {
-		t.Skip("no fish")
+	return open(t, Options{Shell: fishPath(), Dir: home})
+}
+
+func fishPath() string { return cmp.Or(os.Getenv("FISH"), "fish") }
+
+// suggest is fish's suggestion for line.
+func (h *harness) suggest(req int, line string) string {
+	h.t.Helper()
+	if err := h.s.Suggest(req, line); err != nil {
+		h.t.Fatal(err)
 	}
-	return startWith(t, Options{Shell: fish, Dir: home})
+	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
 }
 
 func TestFishRun(t *testing.T) {
@@ -93,12 +103,10 @@ func TestFishMalformed(t *testing.T) {
 
 func TestFishInterrupt(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, "sleep 5; echo after"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "sleep 5; echo after")
 	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Interrupt(1)
-	e := until(h, func(e Exit) bool { return e.ID == 1 })
+	e := h.exit(1)
 	if e.Code == 0 || strings.Contains(h.text(1), "after") {
 		t.Errorf("code %d, output %q", e.Code, h.out[1])
 	}
@@ -109,14 +117,12 @@ func TestFishInterrupt(t *testing.T) {
 
 func TestFishInputAndPasswordMode(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, `read -s -P "pw: " pw; echo "got $pw"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `read -s -P "pw: " pw; echo "got $pw"`)
 	// fish's read is its own line editor, with the terminal in raw mode.
 	until(h, func(e Mode) bool { return !e.Canonical })
 	time.Sleep(100 * time.Millisecond)
 	h.s.Input(1, "secret\r")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
@@ -126,12 +132,10 @@ func TestFishInputAndPasswordMode(t *testing.T) {
 // so it's seen as one, with echo off and lines on.
 func TestFishProgramPasswordMode(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, `sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'`)
 	until(h, func(e Mode) bool { return !e.Echo && e.Canonical })
 	h.s.Input(1, "secret\r")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
@@ -141,12 +145,8 @@ func TestFishHistory(t *testing.T) {
 	h := startFish(t)
 	h.run(1, "echo one")
 	h.run(2, "echo two\necho three")
-	if err := h.s.History(); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(History) bool { return true })
-	if want := []string{"echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
-		t.Errorf("history %q, want %q", e.Entries, want)
+	if got, want := h.history(), []string{"echo one", "echo two\necho three"}; !slices.Equal(got, want) {
+		t.Errorf("history %q, want %q", got, want)
 	}
 }
 
@@ -154,16 +154,8 @@ func TestFishComplete(t *testing.T) {
 	home := t.TempDir()
 	os.Mkdir(home+"/my dir", 0o755)
 	os.WriteFile(home+"/my file", nil, 0o644)
-	h := startFishIn(t, home)
-	complete := func(id int, line string) Completions {
-		t.Helper()
-		if err := h.s.Complete(id, 0, line); err != nil {
-			t.Fatal(err)
-		}
-		return until(h, func(e Completions) bool { return e.Req == id })
-	}
-
-	e := complete(1, "ls my")
+	h := startFishIn(t, home, "")
+	e := h.complete(1, "ls my")
 	got := map[string]Completion{}
 	for _, c := range e.Items {
 		got[c.Label] = c
@@ -172,18 +164,18 @@ func TestFishComplete(t *testing.T) {
 		t.Errorf("word %q, items %+v", e.Word, e.Items)
 	}
 
-	e = complete(2, "ls 'my f")
+	e = h.complete(2, "ls 'my f")
 	if len(e.Items) != 1 || e.Word != "'my f" || e.Items[0].Insert != "'my file" {
 		t.Errorf("quoted: word %q, items %+v", e.Word, e.Items)
 	}
 
 	// Commands come with fish's descriptions.
-	e = complete(3, "string spl")
+	e = h.complete(3, "string spl")
 	if len(e.Items) == 0 || e.Items[0].Label != "split" && e.Items[0].Label != "split0" {
 		t.Errorf("string: %+v", e.Items)
 	}
 	h.run(5, "complete -c ls -l colorful -d 'In color'")
-	e = complete(4, "ls --colorf")
+	e = h.complete(4, "ls --colorf")
 	if len(e.Items) == 0 || e.Items[0].Detail != "In color" {
 		t.Errorf("descriptions: %+v", e.Items)
 	}
@@ -196,36 +188,20 @@ func TestFishComplete(t *testing.T) {
 
 func TestFishStop(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, "while true; sleep 1; end"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "while true; sleep 1; end")
 	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Stop(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	h.run(2, "echo alive")
 }
 
-func TestFishExit(t *testing.T) {
-	h := startFish(t)
-	h.s.Run(1, "exit 3")
-	e := until(h, func(Closed) bool { return true })
-	if e.Code != 3 {
-		t.Errorf("code %d", e.Code)
-	}
-}
+func TestFishExit(t *testing.T) { testExit(t, startFish(t)) }
 
 func TestFishSuggest(t *testing.T) {
 	home := t.TempDir()
 	os.Mkdir(home+"/somewhere", 0o755)
 	os.WriteFile(home+"/notes.txt", nil, 0o644)
-	h := startFishIn(t, home)
-	suggest := func(id int, line string) string {
-		t.Helper()
-		if err := h.s.Suggest(id, line); err != nil {
-			t.Fatal(err)
-		}
-		return until(h, func(e Suggestion) bool { return e.Req == id }).Line
-	}
+	h := startFishIn(t, home, "")
 	h.run(1, "echo first one")
 	h.run(2, "echo second one")
 	h.run(3, "nosuchprogram --flag")
@@ -245,7 +221,7 @@ func TestFishSuggest(t *testing.T) {
 		"echo 'f":        "", // not after an open quote
 		"":               "",
 	} {
-		if got := suggest(10, line); got != want {
+		if got := h.suggest(10, line); got != want {
 			t.Errorf("%q: suggested %q, want %q", line, got, want)
 		}
 	}
@@ -259,15 +235,12 @@ func TestFishSuggest(t *testing.T) {
 // git, which runs what the repo's config says to.
 func TestFishSuggestRunsNothing(t *testing.T) {
 	home := t.TempDir()
-	h := startFishIn(t, home)
+	h := startFishIn(t, home, "")
 	h.run(1, `complete -c probe -f -a '(touch ran; echo word)'`)
 	h.run(2, `complete -c probe -n 'touch ran' -a other`)
 	h.run(3, `git init -q; echo '#!/bin/sh'\n'touch ran' >hook; chmod +x hook; git config core.fsmonitor ./hook`)
 	for i, line := range []string{"probe ", "probe w", "echo; probe ", "echo (probe ", "git add ", "git checkout ", "ls (touch ran)/"} {
-		if err := h.s.Suggest(10+i, line); err != nil {
-			t.Fatal(err)
-		}
-		until(h, func(e Suggestion) bool { return e.Req == 10+i })
+		h.suggest(10+i, line)
 		if os.Remove(home+"/ran") == nil {
 			t.Errorf("typing %q ran something", line)
 		}
@@ -288,20 +261,17 @@ func TestFishModesAfterInterrupt(t *testing.T) {
 	if h.run(3, canonical); h.text(3) != "on\r\n" {
 		t.Errorf("after an interrupted completion: %q", h.text(3))
 	}
-	h.s.Run(4, "while true; end")
+	h.begin(4, "while true; end")
 	time.Sleep(300 * time.Millisecond)
 	h.s.Interrupt(4)
-	until(h, func(e Exit) bool { return e.ID == 4 })
+	h.exit(4)
 	if h.run(5, canonical); h.text(5) != "on\r\n" {
 		t.Errorf("after a cancel: %q", h.text(5))
 	}
 }
 
 func TestFishModesReset(t *testing.T) {
-	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte("stty -echoctl\n"), 0o644)
-	h := startFishIn(t, home)
+	h := startFishIn(t, t.TempDir(), "stty -echoctl\n")
 	testModesReset(t, h)
 	// $status is the command's, not the hidden command's.
 	h.run(40, "false")
@@ -309,11 +279,7 @@ func TestFishModesReset(t *testing.T) {
 		t.Errorf("$status after false: %q", h.text(41))
 	}
 	// The hidden command that resets them stays out of history.
-	if err := h.s.History(); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(History) bool { return true })
-	for _, entry := range e.Entries {
+	for _, entry := range h.history() {
 		if strings.Contains(entry, "__rc") {
 			t.Errorf("history has %q", entry)
 		}
@@ -322,12 +288,10 @@ func TestFishModesReset(t *testing.T) {
 
 func TestFishEchoIsStdin(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, "head -n1"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "head -n1")
 	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "head" })
 	h.s.Input(1, "bob\n")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -336,64 +300,37 @@ func TestFishEchoIsStdin(t *testing.T) {
 	}
 }
 
-func TestFishStuckStarting(t *testing.T) {
+// A shell that isn't ready in time is stuck, and says what it wrote, to either
+// stream.
+func TestFishStuck(t *testing.T) {
 	old := StartTimeout
 	StartTimeout = 500 * time.Millisecond
 	t.Cleanup(func() { StartTimeout = old })
-	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte("echo 'Pick a theme:'\nread choice\n"), 0o644)
-	h := startStuck(t, home)
-	e := until(h, func(Stuck) bool { return true })
-	if !strings.Contains(e.Wrote, "Pick a theme:") || len(logged[Ready](h)) != 0 {
-		t.Errorf("%+v", h.log)
+	for config, wrote := range map[string]string{
+		"echo 'Pick a theme:'\nread choice\n": "Pick a theme:",
+		"echo oops >&2\nread choice\n":        "oops",
+	} {
+		h := openFish(t, t.TempDir(), config)
+		e := until(h, func(Stuck) bool { return true })
+		if !strings.Contains(e.Wrote, wrote) || len(logged[Ready](h)) != 0 {
+			t.Errorf("%+v", h.log)
+		}
 	}
 }
 
-func TestFishStuckSaysErrors(t *testing.T) {
-	old := StartTimeout
-	StartTimeout = 500 * time.Millisecond
-	t.Cleanup(func() { StartTimeout = old })
-	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte("echo oops >&2\nread choice\n"), 0o644)
-	h := startStuck(t, home)
-	if e := until(h, func(Stuck) bool { return true }); !strings.Contains(e.Wrote, "oops") {
-		t.Errorf("%q", e.Wrote)
-	}
-}
-
-// startStuck starts fish in home without waiting for it to be ready.
-func startStuck(t *testing.T, home string) *harness {
-	t.Helper()
-	fish := os.Getenv("FISH")
-	if fish == "" {
-		fish = "fish"
-	}
-	if _, err := exec.LookPath(fish); err != nil {
-		t.Skip("no fish")
-	}
-	s, err := Start(Options{Shell: fish, Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return &harness{t: t, s: s, out: map[int]map[string]string{}}
-}
-
-// A config that has bash load ~/.profile and exec fish again, which then
-// hasn't got the init command, as some do.
-func TestFishExecedAgain(t *testing.T) {
-	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.profile", []byte("export FROM_PROFILE=yes\n"), 0o644)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte(`if status --is-login
+// execAgain is a config that has bash load ~/.profile and exec fish again, which
+// then hasn't got the init command, as some do.
+const execAgain = `if status --is-login
         and test -f ~/.profile
         and not set -q FISH_SOURCED_PROFILE
     FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
 end
-`), 0o644)
-	h := startFishIn(t, home)
+`
+
+func TestFishExecedAgain(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(home+"/.profile", []byte("export FROM_PROFILE=yes\n"), 0o644)
+	h := startFishIn(t, home, execAgain)
 	if e := h.run(1, `echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset`); e.Code != 0 || h.text(1) != "yes\r\nunset\r\n" {
 		t.Errorf("%+v %q", e, h.out[1])
 	}
@@ -411,12 +348,9 @@ end
 
 // A config's vi mode, or prompt, changes nothing.
 func TestFishViMode(t *testing.T) {
-	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte(`fish_vi_key_bindings
+	h := startFishIn(t, t.TempDir(), `fish_vi_key_bindings
 function fish_prompt; echo 'my prompt> '; end
-`), 0o644)
-	h := startFishIn(t, home)
+`)
 	for id := 1; id <= 2; id++ {
 		if e := h.run(id, "echo ok"); e.Code != 0 || h.text(id) != "ok\r\n" {
 			t.Errorf("%+v %q", e, h.out[id])
@@ -427,7 +361,7 @@ function fish_prompt; echo 'my prompt> '; end
 // Suggestions asked for at each key typed don't pile up: those overtaken
 // by the next are answered empty at once, and the last is worked out.
 func TestFishSuggestionsDontQueue(t *testing.T) {
-	h := startFishIn(t, t.TempDir())
+	h := startFish(t)
 	h.run(1, "echo nosuchcommand-was-here")
 	line := "echo nosuchcommand"
 	for i := 1; i <= len(line); i++ {
@@ -486,12 +420,10 @@ func TestFishCarriesOver(t *testing.T) {
 // commands go into history, unless they start with a space.
 func TestFishEventsAndHistory(t *testing.T) {
 	home := t.TempDir()
-	os.MkdirAll(home+"/.config/fish", 0o755)
-	os.WriteFile(home+"/.config/fish/config.fish", []byte(`
+	h := startFishIn(t, home, `
 function pre --on-event fish_preexec; echo "pre $argv" >> ~/log; end
 function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
-`), 0o644)
-	h := startFishIn(t, home)
+`)
 	h.run(1, "echo one")
 	h.run(2, " echo hidden")
 	h.run(3, "false")
@@ -500,10 +432,8 @@ function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
 	if want := "pre echo one\npost echo one 0\npre  echo hidden\npost  echo hidden 0\npre false\npost false 1\n"; string(log) != want {
 		t.Errorf("events:\n%s\nwant:\n%s", log, want)
 	}
-	h.s.History()
-	e := until(h, func(History) bool { return true })
-	if want := []string{"echo one", "false"}; !slices.Equal(e.Entries, want) {
-		t.Errorf("history %q, want %q", e.Entries, want)
+	if got, want := h.history(), []string{"echo one", "false"}; !slices.Equal(got, want) {
+		t.Errorf("history %q, want %q", got, want)
 	}
 }
 
@@ -514,12 +444,10 @@ func TestFishInterruptInFish(t *testing.T) {
 	h := startFish(t)
 	for i, cmd := range []string{"while true; end", "function f; while true; end; end; f; echo after", "while true; end"} {
 		id := 2*i + 1
-		if err := h.s.Run(id, cmd); err != nil {
-			t.Fatal(err)
-		}
+		h.begin(id, cmd)
 		time.Sleep(300 * time.Millisecond)
 		h.s.Interrupt(id)
-		e := until(h, func(e Exit) bool { return e.ID == id })
+		e := h.exit(id)
 		if e.Code == 0 || strings.Contains(h.text(id), "after") {
 			t.Errorf("%q: %+v %q", cmd, e, h.out[id])
 		}
@@ -570,22 +498,17 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 		}
 	}
 	// Completion still works.
-	if err := h.s.Complete(30, 0, "string spl"); err != nil {
-		t.Fatal(err)
-	}
-	if e := until(h, func(e Completions) bool { return e.Req == 30 }); len(e.Items) == 0 {
+	if e := h.complete(30, "string spl"); len(e.Items) == 0 {
 		t.Errorf("after: %+v", e)
 	}
 }
 
 func TestFishMove(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
-	testMove(t, startFishIn(t, home), home)
+	testMove(t, startFishIn(t, home, ""), home)
 }
 
-func TestFishEOF(t *testing.T) {
-	testEOF(t, startFish(t))
-}
+func TestFishEOF(t *testing.T) { testEOF(t, startFish(t)) }
 
 // Commands get the terminal, as programs that read passwords (sudo) or
 // draw progress (scp) check: at the start, after a cancel, and loaded late.
@@ -600,38 +523,28 @@ func TestFishForeground(t *testing.T) {
 	t.Run("start", func(t *testing.T) {
 		h := startFish(t)
 		fg(t, h, 1)
-		h.s.Run(2, "while true; end")
+		h.begin(2, "while true; end")
 		time.Sleep(300 * time.Millisecond)
 		h.s.Interrupt(2)
-		until(h, func(e Exit) bool { return e.ID == 2 })
+		h.exit(2)
 		fg(t, h, 3)
 	})
 	t.Run("late", func(t *testing.T) {
 		home := t.TempDir()
-		os.MkdirAll(home+"/.config/fish", 0o755)
 		os.WriteFile(home+"/.profile", nil, 0o644)
-		// As TestFishExecedAgain's.
-		os.WriteFile(home+"/.config/fish/config.fish", []byte(`if status --is-login
-        and test -f ~/.profile
-        and not set -q FISH_SOURCED_PROFILE
-    FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
-end
-`), 0o644)
-		h := startFishIn(t, home)
+		h := startFishIn(t, home, execAgain)
 		fg(t, h, 1)
 	})
 }
 
 func TestFishUnread(t *testing.T) {
 	h := startFish(t)
-	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "echo up; sleep 0.5")
 	until(h, func(e Output) bool { return e.ID == 1 })
 	if err := h.s.Input(1, "ls\n"); err != nil {
 		t.Fatal(err)
 	}
-	if e := until(h, func(e Exit) bool { return e.ID == 1 }); e.Unread != "ls\n" {
+	if e := h.exit(1); e.Unread != "ls\n" {
 		t.Errorf("unread %q", e.Unread)
 	}
 }
@@ -641,14 +554,12 @@ func TestFishUnread(t *testing.T) {
 func TestFishSuspend(t *testing.T) {
 	h := startFish(t)
 	for i, cmd := range []string{repeater, "fg"} {
-		if err := h.s.Run(i+1, cmd); err != nil {
-			t.Fatal(err)
-		}
+		h.begin(i+1, cmd)
 		until(h, func(e Job) bool { return e.ID == i+1 && e.Name == "bash" })
 		if err := h.s.Suspend(i + 1); err != nil {
 			t.Fatal(err)
 		}
-		until(h, func(e Exit) bool { return e.ID == i+1 })
+		h.exit(i + 1)
 		if got := h.out[i+1]["stderr"]; !strings.Contains(got, "fish: Job 1, 'bash -c") || !strings.HasSuffix(got, "has stopped\n") {
 			t.Errorf("%s, suspended: stderr %q", cmd, got)
 		}
@@ -660,11 +571,11 @@ func TestFishSuspend(t *testing.T) {
 
 func TestFishGoTo(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
-	testGoTo(t, startFishIn(t, home), home)
+	testGoTo(t, startFishIn(t, home, ""), home)
 }
 
 func TestFishVariables(t *testing.T) {
 	home := t.TempDir()
-	testVariables(t, startFishIn(t, home), []string{"set x 'a b' c; set -x Y 2"},
+	testVariables(t, startFishIn(t, home, ""), []string{"set x 'a b' c; set -x Y 2"},
 		map[string]string{"x": "a b c", "Y": "x 2", "HOME": "x " + home, "fish_greeting": ""})
 }

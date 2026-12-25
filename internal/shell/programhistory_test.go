@@ -65,9 +65,7 @@ func TestProgramHistory(t *testing.T) {
 	replAs(t, dir, "replprobe")
 	isProbe := func(e Job) bool { return e.ID == 1 && e.Name == "replprobe" }
 	// A line typed unseen (a password), then two seen.
-	if err := h.s.Run(1, `cd `+dir+`; stty -echo; ./replprobe -n1 >/dev/null; stty echo; ./replprobe -n1 >/dev/null; ./replprobe -n1 >/dev/null`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `cd `+dir+`; stty -echo; ./replprobe -n1 >/dev/null; stty echo; ./replprobe -n1 >/dev/null; ./replprobe -n1 >/dev/null`)
 	until(h, isProbe)
 	h.s.Input(1, "secret\n")
 	until(h, isProbe)
@@ -79,7 +77,7 @@ func TestProgramHistory(t *testing.T) {
 		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
 	}
 	h.s.Input(1, "\x04")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if err := h.s.ProgramHistory(1); err != ErrNotRunning {
 		t.Errorf("history of a finished command: %v", err)
 	}
@@ -92,9 +90,7 @@ func TestProgramHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	isSqlite := func(e Job) bool { return e.ID == 2 && e.Name == "sqlite3" }
-	if err := h.s.Run(2, `cd `+dir+`; export SQLITE_HISTORY=`+file+`; ./sqlite3 -n1 >/dev/null; ./sqlite3 -n1 >/dev/null`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(2, `cd `+dir+`; export SQLITE_HISTORY=`+file+`; ./sqlite3 -n1 >/dev/null; ./sqlite3 -n1 >/dev/null`)
 	until(h, isSqlite)
 	h.s.Input(2, "again\n")
 	until(h, isSqlite)
@@ -104,5 +100,5 @@ func TestProgramHistory(t *testing.T) {
 		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
 	}
 	h.s.Input(2, "\x04")
-	until(h, func(e Exit) bool { return e.ID == 2 })
+	h.exit(2)
 }

@@ -3,9 +3,7 @@ package shell
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,85 +11,6 @@ import (
 	"testing"
 	"time"
 )
-
-// harness collects a session's events and answers questions about them.
-type harness struct {
-	t   *testing.T
-	s   *Session
-	out map[int]map[string]string
-	log []Event
-}
-
-func start(t *testing.T) *harness {
-	t.Helper()
-	return startIn(t, t.TempDir())
-}
-
-// startIn starts a session with home as $HOME and the working directory.
-func startIn(t *testing.T, home string) *harness {
-	t.Helper()
-	return startWith(t, Options{Dir: home})
-}
-
-// startWith starts a session with opts, and opts.Dir as $HOME.
-func startWith(t *testing.T, opts Options) *harness {
-	t.Helper()
-	opts.Env = []string{"HOME=" + opts.Dir, "PATH=" + os.Getenv("PATH")}
-	s, err := Start(opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-	t.Cleanup(func() { s.Close() })
-	until(h, func(Ready) bool { return true })
-	return h
-}
-
-// got notes an event received.
-func (h *harness) got(e Event) {
-	h.log = append(h.log, e)
-	if e, ok := e.(Output); ok {
-		if h.out[e.ID] == nil {
-			h.out[e.ID] = map[string]string{}
-		}
-		h.out[e.ID][e.Stream] += e.Data
-	}
-}
-
-// logged is the events of type E received so far.
-func logged[E Event](h *harness) (es []E) {
-	for _, e := range h.log {
-		if e, ok := e.(E); ok {
-			es = append(es, e)
-		}
-	}
-	return es
-}
-
-// until consumes events until one of type E matches.
-func until[E Event](h *harness, match func(E) bool) E {
-	h.t.Helper()
-	timeout := time.After(10 * time.Second)
-	for {
-		select {
-		case e := <-h.s.Events():
-			h.got(e)
-			if e, ok := e.(E); ok && match(e) {
-				return e
-			}
-		case <-timeout:
-			h.t.Fatalf("timed out; events: %+v", h.log)
-		}
-	}
-}
-
-func (h *harness) run(id int, cmd string) Exit {
-	h.t.Helper()
-	if err := h.s.Run(id, cmd); err != nil {
-		h.t.Fatal(err)
-	}
-	return until(h, func(e Exit) bool { return e.ID == id })
-}
 
 func TestRunSeparatesStreams(t *testing.T) {
 	h := start(t)
@@ -129,12 +48,10 @@ func TestStdinAndStdoutAreTerminal(t *testing.T) {
 
 func TestInputAndPasswordMode(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, `read -s -p "pw: " pw; echo; echo "got $pw"`); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, `read -s -p "pw: " pw; echo; echo "got $pw"`)
 	until(h, func(e Mode) bool { return !e.Echo && e.Canonical })
 	h.s.Input(1, "secret\n")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	got := h.out[1]["stdout"] + h.out[1]["stderr"]
 	if !strings.Contains(got, "got secret") || strings.Contains(got, "pw: secret") {
 		t.Errorf("output %q", got)
@@ -150,9 +67,7 @@ func TestInterrupt(t *testing.T) {
 	} {
 		t.Run(cmd, func(t *testing.T) {
 			h := start(t)
-			if err := h.s.Run(1, cmd); err != nil {
-				t.Fatal(err)
-			}
+			h.begin(1, cmd)
 			// Interrupt is a no-op until bash has started the command, so
 			// keep pressing ^C like a user would.
 			stop := make(chan struct{})
@@ -167,7 +82,7 @@ func TestInterrupt(t *testing.T) {
 					}
 				}
 			}()
-			e := until(h, func(e Exit) bool { return e.ID == 1 })
+			e := h.exit(1)
 			if e.Code != 130 || strings.Contains(h.out[1]["stdout"], "after") {
 				t.Fatalf("got %+v, stdout %q", e, h.out[1]["stdout"])
 			}
@@ -182,11 +97,11 @@ func TestInterrupt(t *testing.T) {
 
 func TestInputBeforeStartIsRefused(t *testing.T) {
 	h := start(t)
-	h.s.Run(1, "echo hi")
+	h.begin(1, "echo hi")
 	if err := h.s.Input(1, "\x03"); err != ErrNotStarted {
 		t.Errorf("Input before start: %v", err)
 	}
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.out[1]["stdout"]; got != "hi\r\n" {
 		t.Errorf("stdout %q", got)
 	}
@@ -196,7 +111,7 @@ func TestQuoting(t *testing.T) {
 	h := start(t)
 	weird := "it's \\ \"q\" $HOME `x` \x01\t é 世界 \\x41"
 	h.run(1, "cat <<'EOF'\n"+weird+"\nEOF")
-	if got := h.out[1]["stdout"]; got != strings.ReplaceAll(weird, "\t", "\t")+"\r\n" {
+	if got := h.out[1]["stdout"]; got != weird+"\r\n" {
 		t.Errorf("got %q want %q", got, weird)
 	}
 }
@@ -260,13 +175,7 @@ PS1='MYPROMPT$ '
 PROMPT_COMMAND='echo "hook sees $?"'
 export FROM_PROFILE=yes
 `), 0o644)
-	s, err := Start(Options{Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-	until(h, func(Ready) bool { return true })
+	h := startWith(t, Options{Dir: home})
 	h.run(1, "echo $FROM_PROFILE; false")
 	all := h.out[0]["stdout"] + h.out[1]["stdout"]
 	if !strings.Contains(h.out[0]["stdout"], "profile loaded") {
@@ -282,9 +191,7 @@ export FROM_PROFILE=yes
 
 func TestBusy(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, "sleep 0.3"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "sleep 0.3")
 	if err := h.s.Run(2, "true"); err != ErrBusy {
 		t.Errorf("got %v, want ErrBusy", err)
 	}
@@ -299,27 +206,14 @@ func TestExecRedirectDoesNotBreakSession(t *testing.T) {
 	}
 }
 
-func TestExitClosesSession(t *testing.T) {
-	h := start(t)
-	h.s.Run(1, "exit 3")
-	e := until(h, func(Closed) bool { return true })
-	if e.Code != 3 {
-		t.Errorf("code %d", e.Code)
-	}
-}
+func TestExitClosesSession(t *testing.T) { testExit(t, start(t)) }
 
 func TestHistory(t *testing.T) {
 	home := t.TempDir()
 	// The profile moves the history file; bash should load and append to it.
 	os.WriteFile(home+"/.profile", []byte("HISTFILE=~/custom_history\n"), 0o644)
 	os.WriteFile(home+"/custom_history", []byte("from last time\n"), 0o644)
-	s, err := Start(Options{Dir: home, Env: []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-	until(h, func(Ready) bool { return true })
+	h := startWith(t, Options{Dir: home})
 
 	h.run(1, "echo one")
 	h.run(2, "history")
@@ -401,9 +295,7 @@ func TestStop(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := start(t)
-			if err := h.s.Run(1, c.cmd); err != nil {
-				t.Fatal(err)
-			}
+			h.begin(1, c.cmd)
 			// Once it ignores signals, if it does; otherwise before bash
 			// has started it: Stop waits.
 			if strings.Contains(c.cmd, "ready") {
@@ -462,26 +354,15 @@ complete -F _ns ns
 		os.MkdirAll(home+"/"+f[:strings.LastIndex("/"+f, "/")], 0o755)
 		os.WriteFile(home+"/"+f, nil, 0o644)
 	}
-	h := startIn(t, home)
+	h := startWith(t, Options{Dir: home})
 	h.run(1, "false")
 	h.run(2, "echo 'multi\nline' >/dev/null; false")
 
-	if err := h.s.History(); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(History) bool { return true })
 	want := []string{"echo from file", "false", "echo 'multi\nline' >/dev/null; false"}
-	if !reflect.DeepEqual(e.Entries, want) {
-		t.Errorf("history %q", e.Entries)
+	if got := h.history(); !slices.Equal(got, want) {
+		t.Errorf("history %q", got)
 	}
 
-	complete := func(id int, before string) Completions {
-		t.Helper()
-		if err := h.s.Complete(id, 0, before); err != nil {
-			t.Fatal(err)
-		}
-		return until(h, func(e Completions) bool { return e.Req == id })
-	}
 	inserts := func(e Completions) (out []string) {
 		for _, c := range e.Items {
 			out = append(out, c.Insert)
@@ -511,18 +392,18 @@ complete -F _ns ns
 		{`fq "alpha `, []string{`"alpha beta.txt"`}},
 		{`fq 'alpha `, []string{`'alpha beta.txt'`}},
 	} {
-		e := complete(10+i, c.before)
-		if got := inserts(e); !reflect.DeepEqual(got, c.want) {
+		e := h.complete(10+i, c.before)
+		if got := inserts(e); !slices.Equal(got, c.want) {
 			t.Errorf("%q: %q", c.before, got)
 		}
 	}
-	if e := complete(30, "cat adir/"); e.Word != "adir/" || e.Items[0].Label != "x" || e.Items[0].NoSpace {
+	if e := h.complete(30, "cat adir/"); e.Word != "adir/" || e.Items[0].Label != "x" || e.Items[0].NoSpace {
 		t.Errorf("file in a directory: word %q, %+v", e.Word, e.Items)
 	}
-	if e := complete(31, "cat ad"); !e.Items[0].NoSpace {
+	if e := h.complete(31, "cat ad"); !e.Items[0].NoSpace {
 		t.Error("a directory should take no space after it")
 	}
-	if e := complete(32, "ns -"); !e.Items[0].NoSpace {
+	if e := h.complete(32, "ns -"); !e.Items[0].NoSpace {
 		t.Error("compopt -o nospace should leave no space")
 	}
 
@@ -532,9 +413,7 @@ complete -F _ns ns
 		t.Errorf("$? and hook runs after requests: %q", got)
 	}
 
-	if err := h.s.Run(4, "sleep 5"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(4, "sleep 5")
 	if err := h.s.Complete(40, 4, "ec"); err != ErrNoPrompt {
 		t.Errorf("completing in a program that isn't reading: %v", err)
 	}
@@ -556,12 +435,9 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	}
 	needReadline(t)
 	h := start(t)
-	if err := h.s.Complete(50, 0, "ec"); err != nil {
-		t.Fatal(err) // idle: bash completes
-	}
-	until(h, func(e Completions) bool { return e.Req == 50 })
+	h.complete(50, "ec") // idle: bash completes
 
-	h.s.Run(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
+	h.begin(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
 	reading := false // said before its prompt or after
 	until(h, func(e Event) bool {
 		if e, ok := e.(Mode); ok {
@@ -592,10 +468,10 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 		t.Errorf("leftover text in readline's line: %q", out)
 	}
 	h.s.Input(1, "\x04")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 
 	// A program that isn't in readline is refused.
-	h.s.Run(2, "sleep 5")
+	h.begin(2, "sleep 5")
 	time.Sleep(200 * time.Millisecond)
 	if err := h.s.Complete(52, 2, "x"); err != ErrNoPrompt {
 		t.Errorf("completing in sleep: %v", err)
@@ -620,9 +496,8 @@ func TestCloseHangsUpJobs(t *testing.T) {
 		}
 		return n
 	}
-	h.s.Run(1, fmt.Sprintf("sleep 600 & echo $! > %s/bg; nohup sleep 600 >/dev/null 2>&1 & echo $! > %s/nohup", dir, dir))
-	until(h, func(e Exit) bool { return e.ID == 1 })
-	h.s.Run(2, fmt.Sprintf("sh -c 'echo $$ > %s/fg; exec sleep 600'", dir))
+	h.run(1, fmt.Sprintf("sleep 600 & echo $! > %s/bg; nohup sleep 600 >/dev/null 2>&1 & echo $! > %s/nohup", dir, dir))
+	h.begin(2, fmt.Sprintf("sh -c 'echo $$ > %s/fg; exec sleep 600'", dir))
 	bg, kept, fg := pid("bg"), pid("nohup"), pid("fg")
 	t.Cleanup(func() { syscall.Kill(kept, syscall.SIGKILL) })
 
@@ -654,9 +529,7 @@ func TestCloseHangsUpJobs(t *testing.T) {
 
 func TestHistoryDuringCommand(t *testing.T) {
 	h := start(t)
-	if err := h.s.Run(1, "sleep 0.3"); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, "sleep 0.3")
 	if err := h.s.History(); err != nil {
 		t.Fatalf("History while running: %v", err)
 	}
@@ -669,80 +542,15 @@ func TestHistoryDuringCommand(t *testing.T) {
 	}
 }
 
-// modeFlags lists some of the terminal's modes, as stty names them.
-const modeFlags = `stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | tr '\n' ' '`
-
-// testModesReset checks that each command starts with the terminal's modes
-// as the startup files left them (-echoctl), whatever the last one changed.
-func testModesReset(t *testing.T, h *harness) {
-	t.Helper()
-	const want = "-echoctl echo icanon icrnl isig opost "
-	h.run(1, modeFlags)
-	if got := h.text(1); got != want {
-		t.Fatalf("at first: %q, want %q", got, want)
-	}
-	for i, cmd := range []string{
-		"stty raw -echo -isig echoctl",        // succeeds
-		"stty raw -echo -isig echoctl; false", // fails
-	} {
-		id := 10 * (i + 1)
-		h.run(id, cmd)
-		h.run(id+1, modeFlags)
-		if got := h.text(id + 1); got != want {
-			t.Errorf("after %q: %q, want %q", cmd, got, want)
-		}
-	}
-	// ^C works: isig is back on. (By its path, as BusyBox's sh has its own.)
-	if err := h.s.Run(30, "/bin/sleep 5"); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Job) bool { return e.ID == 30 && e.Name == "sleep" })
-	h.s.Interrupt(30)
-	if e := until(h, func(e Exit) bool { return e.ID == 30 }); e.Code == 0 {
-		t.Errorf("sleep wasn't interrupted: %+v", e)
-	}
-}
-
 func TestModesResetBetweenCommands(t *testing.T) {
 	home := t.TempDir()
 	os.WriteFile(home+"/.profile", []byte("stty -echoctl\n"), 0o644)
-	testModesReset(t, startIn(t, home))
-}
-
-// testMove goes back and forth through the directories commands left.
-func testMove(t *testing.T, h *harness, home string) {
-	t.Helper()
-	os.MkdirAll(home+"/a/b", 0o755)
-	h.run(1, "cd a")
-	h.run(2, "cd b")
-	move := func(back bool, want string) {
-		t.Helper()
-		if err := h.s.Move(back); err != nil {
-			t.Fatal(err)
-		}
-		if e := until(h, func(Dir) bool { return true }); e.Dir != want {
-			t.Errorf("back %v: %q, want %q", back, e.Dir, want)
-		}
-	}
-	move(true, home+"/a")
-	move(true, home)
-	move(true, home) // no further back
-	move(false, home+"/a")
-	if e := h.run(3, "pwd"); h.text(3) != home+"/a\r\n" || e.Dir != home+"/a" {
-		t.Errorf("ran in %q, %+v", h.text(3), e)
-	}
-	move(false, home+"/a/b")
-	move(false, home+"/a/b")
-	// A command that moves clears the way forward.
-	move(true, home+"/a")
-	h.run(4, "cd /")
-	move(false, "/")
-	move(true, home+"/a")
+	testModesReset(t, startWith(t, Options{Dir: home}))
 }
 
 func TestMove(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
-	h := startIn(t, home)
+	h := startWith(t, Options{Dir: home})
 	testMove(t, h, home)
 	// The user's prompt hooks (direnv's, say) run after a move, as after a
 	// command.
@@ -757,22 +565,7 @@ func TestMove(t *testing.T) {
 	}
 }
 
-// EOF ends the shell, with the last command's status, as Ctrl-D does at a
-// prompt.
-func testEOF(t *testing.T, h *harness) {
-	t.Helper()
-	h.run(1, "false")
-	if err := h.s.EOF(); err != nil {
-		t.Fatal(err)
-	}
-	if e := until(h, func(Closed) bool { return true }); e.Code != 1 {
-		t.Errorf("code %d", e.Code)
-	}
-}
-
-func TestEOF(t *testing.T) {
-	testEOF(t, start(t))
-}
+func TestEOF(t *testing.T) { testEOF(t, start(t)) }
 
 func TestVars(t *testing.T) {
 	type step struct{ cmd, venv, name string }
@@ -800,9 +593,6 @@ func TestVars(t *testing.T) {
 	}
 	for shell, steps := range shells {
 		t.Run(shell, func(t *testing.T) {
-			if _, err := exec.LookPath(shell); err != nil {
-				t.Skip("no " + shell)
-			}
 			h := startWith(t, Options{Shell: shell, Dir: t.TempDir(), Vars: []string{"VIRTUAL_ENV", "name"}})
 			any := func(Vars) bool { return true }
 			if e := until(h, any); e.Vars["VIRTUAL_ENV"] != "" || e.Vars["name"] != "" {
@@ -871,151 +661,19 @@ func TestCarriesOver(t *testing.T) {
 	}
 }
 
-// Lines typed to a command that ends without reading them come back with its
-// Exit, and the next doesn't get them.
-func testUnread(t *testing.T, h *harness) {
-	t.Helper()
-	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Output) bool { return e.ID == 1 })
-	if err := h.s.Input(1, "ls\npwd\n"); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(e Exit) bool { return e.ID == 1 })
-	if e.Unread != "ls\npwd\n" {
-		t.Errorf("unread %q", e.Unread)
-	}
-	h.run(2, "read -t 0.2 x; echo \"[$x]\"")
-	if got := h.out[2]["stdout"]; got != "[]\r\n" {
-		t.Errorf("the next command read %q", got)
-	}
-}
-
 func TestUnread(t *testing.T) { testUnread(t, start(t)) }
-
-// repeater says each line it reads, as cat does; but a Mac's cat fails to
-// read once it has been suspended, in any terminal.
-const repeater = `bash -c 'while read -r x; do echo "$x"; done'`
-
-// Suspend leaves the shell a job, which fg goes on with.
-func testSuspend(t *testing.T, h *harness) {
-	t.Helper()
-	if err := h.s.Run(1, repeater); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Job) bool { return e.Name == "bash" })
-	if err := h.s.Suspend(1); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(e Exit) bool { return e.ID == 1 })
-	if e.Code != 128+int(syscall.SIGTSTP) {
-		t.Errorf("suspended: code %d", e.Code)
-	}
-	if err := h.s.Run(2, "fg"); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Job) bool { return e.ID == 2 && e.Name == "bash" })
-	if err := h.s.Input(2, "hello\n"); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Output) bool {
-		return e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout"
-	})
-	if err := h.s.Input(2, "\x04"); err != nil {
-		t.Fatal(err)
-	}
-	e = until(h, func(e Exit) bool { return e.ID == 2 })
-	if out := h.out[2]["stdout"]; e.Code != 0 || !strings.HasSuffix(out, "hello\r\n") {
-		t.Errorf("resumed: code %d, stdout %q", e.Code, out)
-	}
-}
 
 func TestSuspend(t *testing.T) { testSuspend(t, start(t)) }
 
-// testGoTo goes to folders as no command, and back.
-func testGoTo(t *testing.T, h *harness, home string) {
-	t.Helper()
-	os.MkdirAll(home+"/a b/$c", 0o755)
-	back, forward := false, false
-	go_ := func(ask func() error, want string, wantBack, wantForward bool) {
-		t.Helper()
-		if err := ask(); err != nil {
-			t.Fatal(err)
-		}
-		if e := until(h, func(Dir) bool { return true }); e.Dir != want {
-			t.Errorf("in %q, want %q", e.Dir, want)
-		}
-		if back != wantBack || forward != wantForward {
-			e := until(h, func(Vars) bool { return true })
-			back, forward = e.Back, e.Forward
-		}
-		if back != wantBack || forward != wantForward {
-			t.Errorf("%s: back %v, forward %v", want, back, forward)
-		}
-	}
-	to := func(dir string) func() error { return func() error { return h.s.GoTo(dir) } }
-	move := func(back bool) func() error { return func() error { return h.s.Move(back) } }
-	go_(to(home+"/a b/$c"), home+"/a b/$c", true, false)
-	go_(to(home+"/none"), home+"/a b/$c", true, false)
-	go_(move(true), home, false, true)
-	go_(move(false), home+"/a b/$c", true, false)
-	if e := h.run(3, "pwd"); h.text(3) != home+"/a b/$c\r\n" || e.Code != 0 {
-		t.Errorf("ran in %q, %+v", h.text(3), e)
-	}
-	if err := h.s.GoTo("a"); err == nil {
-		t.Error("went to a relative path")
-	}
-}
-
 func TestGoTo(t *testing.T) {
 	home, _ := filepath.EvalSymlinks(t.TempDir())
-	testGoTo(t, startIn(t, home), home)
-}
-
-// testVariables runs commands that set variables, and wants what they list
-// as: a value, with an x first if it's exported; "" if not listed.
-func testVariables(t *testing.T, h *harness, commands []string, want map[string]string) {
-	t.Helper()
-	for i, c := range commands {
-		h.run(i+1, c)
-	}
-	if err := h.s.Variables(); err != nil {
-		t.Fatal(err)
-	}
-	e := until(h, func(Variables) bool { return true })
-	got := map[string]string{}
-	for _, v := range e.Variables {
-		x := ""
-		if v.Exported {
-			x = "x "
-		}
-		if _, twice := got[v.Name]; twice {
-			t.Errorf("%s is listed twice", v.Name)
-		}
-		got[v.Name] = x + v.Value
-		if strings.HasPrefix(v.Name, "__rc") {
-			t.Errorf("lists the server's own: %s", v.Name)
-		}
-		if _, ok := want[v.Name]; !ok && !v.Exported {
-			t.Errorf("lists %s=%q", v.Name, v.Value)
-		}
-	}
-	for name, value := range want {
-		if got[name] != value {
-			t.Errorf("%s: %q, want %q", name, got[name], value)
-		}
-	}
-	// It leaves $? alone.
-	h.run(90, "false")
-	h.s.Variables()
-	until(h, func(Variables) bool { return true })
+	testGoTo(t, startWith(t, Options{Dir: home}), home)
 }
 
 func TestVariables(t *testing.T) {
 	home := t.TempDir()
 	os.WriteFile(home+"/.profile", []byte("mine=1\n"), 0o644)
-	h := startIn(t, home)
+	h := startWith(t, Options{Dir: home})
 	testVariables(t, h, []string{"x='a\nb'; export Y=2; arr=(1 'two three'); declare unset_"},
 		map[string]string{"x": "a\nb", "Y": "x 2", "arr": `([0]="1" [1]="two three")`, "HOME": "x " + home, "mine": "", "IFS": "", "unset_": ""})
 	h.run(91, "echo $?")

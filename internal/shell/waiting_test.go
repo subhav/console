@@ -12,9 +12,7 @@ import (
 // wait for a line, and whether it still was.
 func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
 	h := start(t)
-	if err := h.s.Run(1, command); err != nil {
-		t.Fatal(err)
-	}
+	h.begin(1, command)
 	timeout := time.After(d)
 	for {
 		select {
@@ -80,9 +78,7 @@ func TestCompletionShowsNothing(t *testing.T) {
 				t.Skip(err)
 			}
 			h := start(t)
-			if err := h.s.Run(1, command); err != nil {
-				t.Fatal(err)
-			}
+			h.begin(1, command)
 			until(h, func(e Mode) bool { return e.LineEditor })
 			time.Sleep(200 * time.Millisecond)
 			before := len(h.log)
@@ -123,10 +119,7 @@ func TestPromptAfterOutput(t *testing.T) {
 
 func promptsAfterOutput(t *testing.T, command string) {
 	h := start(t)
-	if err := h.s.Run(1, command); err != nil {
-		t.Fatal(err)
-	}
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.run(1, command)
 	last := ""
 	for _, e := range logged[Output](h) {
 		if e.ID != 1 {

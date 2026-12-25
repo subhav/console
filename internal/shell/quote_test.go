@@ -2,7 +2,6 @@ package shell
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,9 +18,6 @@ func TestCompletedNamesAreInert(t *testing.T) {
 	}
 	for _, sh := range []string{"bash", "zsh", "fish", "osh"} {
 		t.Run(sh, func(t *testing.T) {
-			if _, err := exec.LookPath(sh); err != nil {
-				t.Skip(sh + " isn't installed")
-			}
 			home := t.TempDir()
 			dir := filepath.Join(home, "dir")
 			if err := os.Mkdir(dir, 0o755); err != nil {
@@ -33,24 +29,13 @@ func TestCompletedNamesAreInert(t *testing.T) {
 				}
 			}
 			os.WriteFile(filepath.Join(home, ".zshrc"), nil, 0o644)
-			s, err := Start(Options{Shell: sh, Dir: dir, Env: append(os.Environ(), "HOME="+home)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-			defer s.Close()
-			until(h, func(Ready) bool { return true })
+			h := startWith(t, Options{Shell: sh, Dir: dir, Env: append(os.Environ(), "HOME="+home)})
 
 			id := 0
 			for _, typed := range []string{"", "$", "a", `"`, "'", "$HOME/dir/", `"$HOME/dir/`, "~/dir/"} {
 				id++
-				if err := s.Complete(id, 0, "cat "+typed); err != nil {
-					t.Fatal(err)
-				}
-				req := id
-				items := until(h, func(e Completions) bool { return e.Req == req }).Items
 				found := 0
-				for _, item := range items {
+				for _, item := range h.complete(id, "cat "+typed).Items {
 					i := slices.IndexFunc(names, func(name string) bool {
 						return item.Label == name || strings.HasSuffix(item.Label, "/dir/"+name)
 					})

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // eachSh runs a test with each plain sh there is, given its path.
@@ -72,7 +71,7 @@ func TestShRun(t *testing.T) {
 				t.Errorf("%.60q: %d %q, want %d %q %q", c.cmd, e.Code, out, c.code, c.stdout, c.stderr)
 			}
 		}
-		h.s.Run(40, "exit 3")
+		h.begin(40, "exit 3")
 		if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
 			t.Errorf("exit: %d", e.Code)
 		}
@@ -82,24 +81,12 @@ func TestShRun(t *testing.T) {
 func TestShInterrupt(t *testing.T) {
 	eachSh(t, func(t *testing.T, sh string) {
 		h, _ := startSh(t, sh)
-		for i, cmd := range []string{
+		testInterrupt(t, h,
 			"sleep 5; echo after",
 			"while :; do :; done; echo after", // sh itself gets SIGINT
 			"read x; echo after",
 			"PS1=no; for i in 1 2; do sleep 5; done; echo after",
-		} {
-			id := 10 * (i + 1)
-			h.s.Run(id, cmd)
-			time.Sleep(200 * time.Millisecond)
-			h.s.Interrupt(id)
-			e := until(h, func(e Exit) bool { return e.ID == id })
-			if e.Code != 130 || strings.Contains(h.text(id), "after") {
-				t.Errorf("%q: %+v %q", cmd, e, h.out[id])
-			}
-			if h.run(id+1, "echo $?"); h.text(id+1) != "130\r\n" {
-				t.Errorf("after %q: %q", cmd, h.out[id+1])
-			}
-		}
+		)
 	})
 }
 
@@ -176,7 +163,7 @@ func TestShVariables(t *testing.T) {
 func TestShVars(t *testing.T) {
 	eachSh(t, func(t *testing.T, sh string) {
 		h := startWith(t, Options{Shell: sh, Dir: t.TempDir(), Vars: []string{"VIRTUAL_ENV", "X"}})
-		h.s.Run(1, "VIRTUAL_ENV='/a b'")
+		h.begin(1, "VIRTUAL_ENV='/a b'")
 		until(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == "/a b" && e.Vars["X"] == "" })
 	})
 }
@@ -191,9 +178,8 @@ func TestShHistoryAndCompletion(t *testing.T) {
 		os.WriteFile(home+"/.hidden", nil, 0o644)
 		h := startWith(t, Options{Shell: sh, Dir: home})
 		h.run(1, "echo hi")
-		h.s.History()
-		if e := until(h, func(History) bool { return true }); !slices.Equal(e.Entries, []string{"from last time", "echo hi"}) {
-			t.Errorf("history %q", e.Entries)
+		if got := h.history(); !slices.Equal(got, []string{"from last time", "echo hi"}) {
+			t.Errorf("history %q", got)
 		}
 		for i, c := range []struct{ before, want string }{
 			{"cat my", `my\ dir/ my\ file`},
@@ -204,10 +190,8 @@ func TestShHistoryAndCompletion(t *testing.T) {
 			{"unali", "unalias"},
 			{"cat nosuch/", ""},
 		} {
-			h.s.Complete(i+1, 0, c.before)
-			e := until(h, func(e Completions) bool { return e.Req == i+1 })
 			var got []string
-			for _, item := range e.Items {
+			for _, item := range h.complete(i+1, c.before).Items {
 				got = append(got, item.Insert)
 			}
 			if strings.Join(got, " ") != c.want {

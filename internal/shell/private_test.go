@@ -5,7 +5,6 @@ package shell
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -47,9 +46,6 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 		{"osh", ".config/oils/oshrc", "sh ~/probe ~/startup\n", []string{"startup", "command", "job"}},
 	} {
 		t.Run(c.shell, func(t *testing.T) {
-			if _, err := exec.LookPath(c.shell); err != nil {
-				t.Skip(c.shell + " isn't installed")
-			}
 			home := t.TempDir()
 			rcfile := filepath.Join(home, c.rcfile)
 			os.MkdirAll(filepath.Dir(rcfile), 0o755)
@@ -61,13 +57,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 					t.Fatal(err)
 				}
 			}
-			s, err := Start(Options{Shell: c.shell, Dir: home, Env: append(os.Environ(), "HOME="+home, "ZDOTDIR="+home, "XDG_CONFIG_HOME="+home+"/.config")})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
-			h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-			until(h, func(Ready) bool { return true })
+			h := startWith(t, Options{Shell: c.shell, Dir: home, Env: append(os.Environ(), "HOME="+home, "ZDOTDIR="+home, "XDG_CONFIG_HOME="+home+"/.config")})
 
 			h.run(1, "sh ~/probe ~/command")
 			if c.shell == "fish" { // whose own descriptors go to these, whatever the command's are
@@ -75,23 +65,20 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 			}
 			h.run(2, "sh ~/probe ~/job & wait")
 			for i, line := range []string{"probed ", "probed2 "} {
-				if err := s.Complete(3+i, 0, line); err != nil {
-					t.Fatal(err)
-				}
-				until(h, func(e Completions) bool { return e.Req == 3+i })
+				h.complete(3+i, line)
 			}
 			// The pipes still serve, after an interrupt too.
-			s.Run(5, "sleep 60")
+			h.begin(5, "sleep 60")
 			time.Sleep(300 * time.Millisecond)
-			s.Interrupt(5)
-			until(h, func(e Exit) bool { return e.ID == 5 })
+			h.s.Interrupt(5)
+			h.exit(5)
 			h.run(6, `printf %s "$__rc_nonce" >~/nonce; true`)
 
 			nonce, _ := os.ReadFile(filepath.Join(home, "nonce"))
 			if c.shell != "osh" && len(nonce) == 0 {
 				t.Error("no nonce")
 			}
-			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", s.shell.Process.Pid))
+			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.shell.Process.Pid))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +93,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 				if err != nil {
 					t.Errorf("%s: %v", place, err)
 				}
-				for name, pipe := range map[string]*os.File{"responses": s.respR, "requests": s.req} {
+				for name, pipe := range map[string]*os.File{"responses": h.s.respR, "requests": h.s.req} {
 					info, err := pipe.Stat()
 					if err != nil {
 						t.Fatal(err)

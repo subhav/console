@@ -2,12 +2,10 @@ package shell
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func startZsh(t *testing.T) *harness {
@@ -18,9 +16,6 @@ func startZsh(t *testing.T) *harness {
 // startZshIn starts a zsh session with home as $HOME and rc as its .zshrc.
 func startZshIn(t *testing.T, home, rc string) *harness {
 	t.Helper()
-	if _, err := exec.LookPath("zsh"); err != nil {
-		t.Skip("no zsh")
-	}
 	if err := os.WriteFile(home+"/.zshrc", []byte(rc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -71,54 +66,35 @@ func TestZshCarriesOver(t *testing.T) {
 }
 
 func TestZshInterrupt(t *testing.T) {
-	h := startZsh(t)
-	for i, cmd := range []string{
+	testInterrupt(t, startZsh(t),
 		"sleep 5; echo after",
 		"while :; do :; done; echo after", // zsh itself gets SIGINT
 		"read x; echo after",
 		"for i in 1 2; do sleep 5; done; echo after",
-	} {
-		id := 10 * (i + 1)
-		h.s.Run(id, cmd)
-		time.Sleep(200 * time.Millisecond)
-		h.s.Interrupt(id)
-		e := until(h, func(e Exit) bool { return e.ID == id })
-		if e.Code != 130 || strings.Contains(h.text(id), "after") {
-			t.Errorf("%q: %+v %q", cmd, e, h.out[id])
-		}
-		if h.run(id+1, "echo $?"); h.text(id+1) != "130\r\n" {
-			t.Errorf("after %q: %q", cmd, h.out[id+1])
-		}
-	}
+	)
 }
 
 func TestZshStop(t *testing.T) {
 	h := startZsh(t)
-	h.s.Run(1, "while true; do sleep 1; done")
+	h.begin(1, "while true; do sleep 1; done")
 	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Stop(1)
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	h.run(2, "echo alive")
 }
 
 func TestZshPasswordMode(t *testing.T) {
 	h := startZsh(t)
-	h.s.Run(1, `read -s "pw?pw: "; echo "got $pw"`)
+	h.begin(1, `read -s "pw?pw: "; echo "got $pw"`)
 	until(h, func(e Mode) bool { return !e.Echo })
 	h.s.Input(1, "secret\r")
-	until(h, func(e Exit) bool { return e.ID == 1 })
+	h.exit(1)
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
 }
 
-func TestZshExit(t *testing.T) {
-	h := startZsh(t)
-	h.s.Run(1, "exit 3")
-	if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
-		t.Errorf("code %d", e.Code)
-	}
-}
+func TestZshExit(t *testing.T) { testExit(t, startZsh(t)) }
 
 func TestZshEOF(t *testing.T) { testEOF(t, startZsh(t)) }
 
@@ -144,10 +120,8 @@ precmd_functions+=(post) preexec_functions+=(pre)
 	if h.run(1, "echo $RC; false"); h.text(1) != "1\r\n" {
 		t.Errorf("startup files: %q", h.text(1))
 	}
-	h.s.History()
-	until(h, func(History) bool { return true })
-	h.s.Complete(1, 0, "ech")
-	until(h, func(Completions) bool { return true })
+	h.history()
+	h.complete(1, "ech")
 	h.run(2, "precmd_functions=()")
 	log, _ := os.ReadFile(home + "/log")
 	want := "precmd 0\npost 0\n" + // before the first prompt
@@ -165,10 +139,8 @@ func TestZshHistory(t *testing.T) {
 	h.run(1, "echo one")
 	h.run(2, " echo hidden")
 	h.run(3, "echo two\necho three")
-	h.s.History()
-	e := until(h, func(History) bool { return true })
-	if want := []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
-		t.Errorf("history %q, want %q", e.Entries, want)
+	if got, want := h.history(), []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(got, want) {
+		t.Errorf("history %q, want %q", got, want)
 	}
 	// As each command runs, not only as zsh exits.
 	b, _ := os.ReadFile(home + "/.zsh_history")
@@ -186,21 +158,7 @@ func TestZshComplete(t *testing.T) {
 _greet() { _describe greeting '(hello:a\ greeting bye:a\ farewell)' }
 autoload -Uz compinit; compinit -D -u; compdef _greet greet
 `)
-	n := 0
-	complete := func(line string) (string, map[string]Completion) {
-		t.Helper()
-		n++
-		if err := h.s.Complete(n, 0, line); err != nil {
-			t.Fatal(err)
-		}
-		e := until(h, func(e Completions) bool { return e.Req == n })
-		got := map[string]Completion{}
-		for _, c := range e.Items {
-			got[c.Label] = c
-		}
-		return e.Word, got
-	}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		line, word string
 		want       Completion
 	}{
@@ -216,9 +174,9 @@ autoload -Uz compinit; compinit -D -u; compdef _greet greet
 		{"greet ", "", Completion{Label: "hello", Insert: "hello", Detail: "a greeting"}},
 		{"compin", "compin", Completion{Label: "compinit", Insert: "compinit"}},
 	} {
-		word, got := complete(c.line)
-		if word != c.word || got[c.want.Label] != c.want {
-			t.Errorf("%q: word %q, %+v, want %+v", c.line, word, got, c.want)
+		e := h.complete(i, c.line)
+		if e.Word != c.word || !slices.Contains(e.Items, c.want) {
+			t.Errorf("%q: word %q, %+v, want %+v", c.line, e.Word, e.Items, c.want)
 		}
 	}
 	if h.run(50, "echo ok"); h.text(50) != "ok\r\n" || h.text(0) != "" {
@@ -229,15 +187,10 @@ autoload -Uz compinit; compinit -D -u; compdef _greet greet
 // With no startup files, zsh doesn't ask the user to make some, and
 // completes all the same.
 func TestZshBare(t *testing.T) {
-	if _, err := exec.LookPath("zsh"); err != nil {
-		t.Skip("no zsh")
-	}
 	home := t.TempDir()
 	h := startWith(t, Options{Shell: "zsh", Dir: home})
 	os.WriteFile(home+"/file", nil, 0o644)
-	h.s.Complete(1, 0, "ls f")
-	e := until(h, func(Completions) bool { return true })
-	if len(e.Items) != 1 || e.Items[0].Insert != "file" {
+	if e := h.complete(1, "ls f"); len(e.Items) != 1 || e.Items[0].Insert != "file" {
 		t.Errorf("%+v", e.Items)
 	}
 	// Nor does it leave files behind.
