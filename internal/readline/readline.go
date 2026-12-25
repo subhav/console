@@ -104,14 +104,11 @@ func userInputrc(env []string) string {
 			vars[k] = v
 		}
 	}
-	candidates := []string{vars["INPUTRC"], "/etc/inputrc"}
+	candidates := []string{vars["INPUTRC"]}
 	if home := vars["HOME"]; home != "" {
-		candidates = []string{vars["INPUTRC"], filepath.Join(home, ".inputrc"), "/etc/inputrc"}
+		candidates = append(candidates, filepath.Join(home, ".inputrc"))
 	}
-	for _, f := range candidates {
-		if f == "" {
-			continue
-		}
+	for _, f := range append(candidates, "/etc/inputrc") {
 		if _, err := os.Stat(f); err == nil {
 			return f
 		}
@@ -158,17 +155,19 @@ func Line(line string) string {
 type Completion struct {
 	marker string
 
-	mu     sync.Mutex
-	out    []byte
-	end    int // where the listing ends (the marker), once seen
-	closed bool
+	mu  sync.Mutex
+	out []byte
+	end int // where the listing ends (the marker), once seen
+
 	done   chan struct{}
+	finish func() // closes done, once
 }
 
 // NewCompletion starts an exchange. The marker must not appear in output
 // otherwise; a random string is best.
 func NewCompletion(marker string) *Completion {
-	return &Completion{marker: marker, end: -1, done: make(chan struct{})}
+	done := make(chan struct{})
+	return &Completion{marker: marker, end: -1, done: done, finish: sync.OnceFunc(func() { close(done) })}
 }
 
 // Request is what to type into the terminal to complete the end of line.
@@ -187,9 +186,6 @@ func paste(s string) string {
 func (c *Completion) Write(p []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed {
-		return
-	}
 	c.out = append(c.out, p...)
 	if c.end < 0 {
 		c.end = bytes.Index(c.out, []byte(c.marker))
@@ -199,24 +195,11 @@ func (c *Completion) Write(p []byte) {
 		time.AfterFunc(150*time.Millisecond, c.finish)
 	}
 	if bytes.Contains(c.out[bytes.LastIndex(c.out, []byte(c.marker)):], []byte("\x1b[K")) {
-		c.finishLocked()
+		c.finish()
 	}
 }
 
 func (c *Completion) Done() <-chan struct{} { return c.done }
-
-func (c *Completion) finish() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.finishLocked()
-}
-
-func (c *Completion) finishLocked() {
-	if !c.closed {
-		c.closed = true
-		close(c.done)
-	}
-}
 
 // Matches returns the listing, or nil if it never completed.
 func (c *Completion) Matches() []string {
@@ -231,9 +214,9 @@ func (c *Completion) Matches() []string {
 var columns = regexp.MustCompile(`\s{2,}`)
 
 // parseListing reads possible-completions' output: the echo of the pasted
-// line, then (if there's more than one match... or one) the matches on lines
-// of their own, then the prompt and line redrawn. Programs that draw the
-// listing themselves (gdb) may use columns instead.
+// line, then the matches, if any, on lines of their own, then the prompt and
+// line redrawn. Programs that draw the listing themselves (gdb) may use columns
+// instead.
 func parseListing(out []byte) []string {
 	lines := strings.Split(strings.ReplaceAll(plain(out), "--More--\r", ""), "\r\n")
 	if len(lines) < 3 {
