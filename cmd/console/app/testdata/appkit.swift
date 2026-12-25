@@ -83,9 +83,11 @@ let plus = NSPoint(x: front.frame.minX + 167, y: front.frame.maxY - 26)
 film("press") {
     mouse(.mouseMoved, plus)
     wait(0.5)
+    // The button has this thread to itself until it's let go of.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+        mouse(.leftMouseUp, NSPoint(x: plus.x, y: plus.y - 200)) // elsewhere, so it does nothing
+    }
     mouse(.leftMouseDown, plus)
-    wait(0.8)
-    mouse(.leftMouseUp, NSPoint(x: plus.x, y: plus.y - 200)) // elsewhere, so it does nothing
 }
 let popover = NSPopover()
 popover.behavior = .transient

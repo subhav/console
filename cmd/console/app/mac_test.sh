@@ -134,7 +134,7 @@ picture nano
 kill $!
 cat pictures/app.log
 
-swift cmd/console/app/testdata/appkit.swift pictures
+within 120 swift cmd/console/app/testdata/appkit.swift pictures
 kill $retina
 
 # Theirs is bash's, which has to be a newer one than a Mac's.
