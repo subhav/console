@@ -243,6 +243,11 @@ test("demo", {timeout: 300_000}, async () => {
         await still("restarted");
     }
 
+    await scene("dark");
+    await caption("Follows your system’s theme"); await sleep(900);
+    await page.emulateMedia({colorScheme: "dark"}); await sleep(2100);
+    await still("dark");
+
     await scene("remote");
     await caption("Type a host to open a shell there");
     await click(main.locator(".address .host")); await sleep(300);
