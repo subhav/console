@@ -53,7 +53,7 @@
   }
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }
   /* The focus is a ring around it. */
-  & .address:focus-within, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
+  & .address:focus-within, & .find input:focus, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
@@ -69,7 +69,7 @@
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
-  & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker.under) .choice[aria-selected=true]:not([aria-disabled=true]) {
+  & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
     background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .action, .close) { color: inherit; }
   }
 }
@@ -86,6 +86,7 @@
   --track: rgb(0 0 0 / 20%); --raised: #f1f1f1; --raised-edge: #fbfbfb;
 
   & rag-nav {
+    position: relative; z-index: 8; /* its shadow falls on what's under it */
     --radius: 18px; gap: 8px; border: 0;
     & > .tool, & .tools, & .address { background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); }
     & .tools { display: flex; border-radius: var(--radius); }

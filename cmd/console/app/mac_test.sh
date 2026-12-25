@@ -13,6 +13,9 @@ go build -tags purego -o console ./cmd/console || exit
 osascript() { perl -e 'alarm 10; exec @ARGV' /usr/bin/osascript "$@"; }
 type() { osascript -e "tell application \"System Events\" to keystroke \"$1\"${2:+ using command down}"; }
 enter() { osascript -e 'tell application "System Events" to key code 36'; }
+escape() { osascript -e 'tell application "System Events" to key code 53'; }
+palette() { osascript -e 'tell application "System Events" to keystroke "p" using {command down, shift down}'; }
+click() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); for (const e of [\$.kCGEventMouseMoved, \$.kCGEventLeftMouseDown, \$.kCGEventLeftMouseUp]) { \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y: $2}, \$.kCGMouseButtonLeft)); delay(0.1) }"; }
 picture() { sleep 2; screencapture -x "pictures/$1.png"; }
 
 ./console >pictures/app.log 2>&1 &
@@ -23,22 +26,34 @@ picture command
 touch "/tmp/try it.sh"; chmod +x "/tmp/try it.sh"
 for i in 1 2 3 4 5 6 7 8 9; do printf '\e]8;;file:///tmp/try%%20it.sh\a%s a link to a program, to click\e]8;;\a\n' $i; done >/tmp/links
 type "cat /tmp/links"; enter; sleep 1
-osascript -e 'tell application "System Events" to click at {250, 400}'
+click 200 235
 picture dialog
-osascript -e 'tell application "System Events" to key code 53'
+escape
 type "ls -l /usr/bin"; enter; sleep 1
 type f command; type "root"
 picture find
-osascript -e 'tell application "System Events" to key code 53'
-osascript -e 'tell application "System Events" to keystroke "p" using {command down, shift down}'
+escape
+palette
 picture palette
-osascript -e 'tell application "System Events" to key code 53'
+type about; enter
+picture about
+escape
+click 177 95
+picture sessions
+escape
+click 932 95
+picture menu
+escape
+osascript -e 'tell application "Finder" to activate'
+picture unfocused
+click 500 95
+escape; escape
 type t command; sleep 2
 type "git --version; seq 5"; enter
 picture tabs
 type l command; type "/"
 picture address
-osascript -e 'tell application "System Events" to key code 53'
+escape
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 picture dark
 # A program's own word for the user having chosen another accent color.
@@ -50,7 +65,7 @@ kill $!
 sleep 5
 type l command
 picture accent-again
-osascript -e 'tell application "System Events" to key code 53'
+escape
 type "nano"; enter
 picture nano
 kill $!
