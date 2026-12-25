@@ -12,6 +12,8 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Letting agents read the console](agent.md#reading-the-console) | Talked through: `console log`. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
+| [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |
+| [VS Code's status bar](bar.md#the-shells-state-in-vs-codes-status-bar) | Mocked up. The prompt was built instead. |
 
 ## Making more mockups
 
