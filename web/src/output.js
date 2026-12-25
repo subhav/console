@@ -31,7 +31,7 @@ const MAX_CELL_HEIGHT = 1_000_000;
 /** How near the view blocks are loaded, in px. */
 const NEAR = 1500;
 
-/** The page's consoles' lists of commands, each with its output, and what's between them. */
+/** The lists of commands of all the page's consoles: commands' elements, and the shell's own outputs. */
 const lists = /** @type {HTMLCollectionOf<HTMLElement>} */ (document.getElementsByClassName("commands"));
 /** @type {WeakMap<Element, OutputView>} by their elements */
 const views = new WeakMap();
@@ -251,8 +251,8 @@ class Cell {
             this.loaded.delete(b);
         }
         this.first = first;
-        // What's loaded of a block partly gone, from its first, no longer
-        // lines up; and it's as tall as only its lines kept.
+        // A block that lost only its first lines is loaded again, as its lines
+        // are found by their place in it; and it's only as tall as those kept.
         this.unload(first);
         if (first < this.blocks.length) this.place(first);
         this.drawNote();

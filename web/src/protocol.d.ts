@@ -151,10 +151,11 @@ export interface Read extends Asks {type: "read"; uri: string}
  * where the user sees it; it doesn't on a server over ssh, without a
  * display. editor is the name of the user's editor there, if they have one
  * that opens a file at a line; scripts, the extensions (".py") of text files
- * that could run if opened, as Windows does those. session is the session's, for the app to attach to it again
- * (a reload, or a lost connection): attached, the client was, and is sent
- * the session as it is, its commands remembered as "command" updates,
- * each followed by its output and state.
+ * that could run if opened, as Windows does those. session is the session's
+ * id, for the app to attach to it again (after a reload, or a lost
+ * connection). attached: the client did, and is sent the session as it is: its
+ * commands remembered, as "command" updates, each followed by its output and
+ * state.
  */
 export interface Hello {
   type: "hello";

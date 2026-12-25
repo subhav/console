@@ -218,11 +218,12 @@ export class Scroller {
     }
 
     /**
-     * Makes a change to how it's all laid out, with what's at a height in the
-     * window left there, or what's in the middle of the view, if it isn't kept
-     * at anything. (Not every browser sees to that itself.)
+     * Changes how it's all laid out, such as the size of text, without moving
+     * what the user is reading, or what the view is kept at. (Not every browser
+     * sees to that itself.)
      * @param {() => void} change
-     * @param {number} [y]
+     * @param {number} [y] where in the window to look for what's to stay put:
+     *     the middle of the view, unless given
      */
     steady(change, y) {
         const {cells} = this;
@@ -239,11 +240,11 @@ export class Scroller {
     }
 
     /**
-     * Draws it larger or smaller than it's laid out, as a pinch goes: about a
-     * height in the window, or what it's kept at, as that's what stays put
-     * once it's laid out so.
-     * @param {number} by
-     * @param {number} y
+     * Draws the view larger or smaller, without laying it out again, while the
+     * user pinches. What will stay put once it's laid out does so meanwhile:
+     * what the view is kept at, or else what's at y.
+     * @param {number} by 1 for as it's laid out
+     * @param {number} y in the window
      */
     magnify(by, y) {
         const {cells, host} = this;
@@ -398,12 +399,14 @@ export class Scroller {
     }
 
     /**
-     * Lets go of the view if the user has scrolled it: it's not where it was
-     * put. Looked at before it's put anywhere again, too, as the scroll event
-     * comes later than the scroll. The browser moves it too, but only as what's
-     * in it changes size: then it takes the user having done something that
-     * scrolls, and being at the end doesn't count, if it's kept there or it
-     * got shorter.
+     * Lets go of the view if the user has scrolled it, that is, if it's not
+     * where it was put. The scroll event comes later than the scroll, so this
+     * is also called before the view is put anywhere again.
+     *
+     * The browser moves the view too, but only as what's in it changes size:
+     * if that has changed, the user must also just have done something that
+     * scrolls. And two moves are never the user's: down, when the view follows
+     * the end, and up to the end, as what's in it got shorter.
      */
     noticeScroll() {
         const {cells, kept} = this;

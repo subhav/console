@@ -34,7 +34,7 @@ function textSelected(e) {
     return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
 }
 
-/** When a command ran, briefly and in full. (Making one takes a while, and every command has both.) */
+/** When a command ran, briefly and in full. (Shared, as a DateTimeFormat takes a while to make.) */
 const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
 const DATE_TIME = new Intl.DateTimeFormat([], {dateStyle: "short", timeStyle: "medium"});
 

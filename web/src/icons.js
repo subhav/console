@@ -53,8 +53,8 @@ const shapes = {
 /**
  * What a part of the shell's state is of. No platform has icons for these, so
  * they're the same on all, with lines as thick as those of the platform's own
- * (--icon-line). They're drawn at the size they show at,
- * 14 by 14, and fitted to its pixels, as the gutter's are.
+ * (--icon-line). They're drawn at the size they show at, 14 by 14, and fitted
+ * to its pixels, as the gutter's are.
  * @param {import("./protocol.js").Shown} shown
  */
 export const stateIcon = ({icon}) => icon && shapes[icon] ? html`<svg class="state-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${shapes[icon]}</svg>` : nothing;
