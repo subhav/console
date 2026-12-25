@@ -77,19 +77,21 @@ for system in [false, true] {
 }
 app.appearance = NSAppearance(named: .aqua)
 
-// Lists that scroll, with one more thing of the palette's in each.
+// Lists that scroll: on macOS 15 a second, small thumb is drawn beside the bar's.
 let lists = """
 <style>body { margin: 0; font: 13px -apple-system; background: linear-gradient(90deg,#fc8,#8cf); height: 440px; }
-.p { position: fixed; box-sizing: border-box; inset: 20px auto auto auto; margin: 0; padding: 0; border: 1px solid #999; width: 150px; height: 300px; overflow: hidden; display: flex; flex-direction: column; background: rgb(255 255 255/80%); border-radius: 8px }
+.p { position: fixed; box-sizing: border-box; inset: 20px auto auto auto; margin: 0; padding: 0; border: 1px solid #999; width: 106px; height: 300px; overflow: hidden; display: flex; flex-direction: column; background: rgb(255 255 255/80%); border-radius: 8px }
 .l { overflow-y: auto; padding: 4px } .r { padding: 5px 10px; line-height: 20px } .r:first-child { background: #07f; color: #fff }
 </style>
-<div class=p style="left:10px">plain<div class=l></div></div>
-<div class=p style="left:180px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)">backdrop<div class=l></div></div>
-<div class=p popover style="left:350px">popover<div class=l></div></div>
-<div class=p popover=manual style="left:520px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)">popover+backdrop<div class=l></div></div>
-<div class=p style="left:690px">focus<div class=l tabindex=-1 id=f style="outline:0"></div></div>
-<script>for (const l of document.querySelectorAll(".l")) l.innerHTML = Array.from({length: 20}, (_, i) => "<div class=r>Row " + i + "</div>").join("");
-for (const p of document.querySelectorAll("[popover]")) p.showPopover(); f.focus();</script>
+<div class=p style="left:5px">auto<div class=l style=""></div></div>
+<div class=p style="left:116px">x hidden<div class=l style="overflow-x:hidden"></div></div>
+<div class=p style="left:227px">scroll<div class=l style="overflow-y:scroll"></div></div>
+<div class=p style="left:338px">no pad<div class=l style="padding:0"></div></div>
+<div class=p style="left:449px">layer<div class=l style="will-change:transform"></div></div>
+<div class=p style="left:560px">gutter<div class=l style="scrollbar-gutter:stable"></div></div>
+<div class=p style="left:671px">thin<div class=l style="scrollbar-width:thin"></div></div>
+<div class=p style="left:782px">colors<div class=l style="scrollbar-color:#888 transparent"></div></div>
+<script>for (const l of document.querySelectorAll(".l")) l.innerHTML = Array.from({length: 20}, (_, i) => "<div class=r>Row " + i + "</div>").join("");</script>
 """
 for system in [false, true] {
     let view = WKWebView(frame: window.contentView!.bounds)

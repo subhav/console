@@ -96,12 +96,19 @@ func (w *watcher) look(id int) {
 		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
 		w.lookAtMode(e)
 	}
-	if ok && (id != w.job.ID || pgid != w.job.Pgid) {
-		w.job = Job{ID: id, Pgid: pgid}
-		if pgid != 0 {
-			w.job.Name = processName(pgid)
-		}
-		w.s.emit(w.job)
+	if !ok {
+		return
+	}
+	job := Job{ID: id, Pgid: pgid}
+	if pgid != 0 {
+		// Looked up each time: until it's started its program, a process
+		// has the shell's name.
+		job.Name = processName(pgid)
+	}
+	ended := job.Name == "" && pgid == w.job.Pgid && id == w.job.ID
+	if job != w.job && !ended {
+		w.job = job
+		w.s.emit(job)
 	}
 }
 

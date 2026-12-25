@@ -8,6 +8,7 @@
   --panel: #f0f0f0; --menu: rgb(240 240 240 / 90%);
   --text: rgb(0 0 0 / 85%); --text-2: rgb(0 0 0 / 50%); --text-off: rgb(0 0 0 / 25%); /* labelColor, secondary, tertiary */
   --field: rgb(0 0 0 / 5%);
+  --symbol: #737373; --symbol-off: #b1b1b1; /* on the toolbar, as AppKit draws them */
   --hover-fill: rgb(0 0 0 / 5%); --press-fill: rgb(0 0 0 / 11%);
   --line: rgb(0 0 0 / 10%); --stroke: rgb(0 0 0 / 12%); /* separatorColor */
   --radius: 6px; --float-radius: 8px;
@@ -22,6 +23,7 @@
   .mac {
     --window-bg: #323232; --panel: #2a2a2a; --menu: rgb(44 44 44 / 90%);
     --text: rgb(255 255 255 / 85%); --text-2: rgb(255 255 255 / 55%); --text-off: rgb(255 255 255 / 25%);
+    --symbol: #939393; --symbol-off: #4f4f4f;
     --field: rgb(255 255 255 / 8%); --hover-fill: rgb(255 255 255 / 7%); --press-fill: rgb(255 255 255 / 14%);
     --line: rgb(255 255 255 / 10%); --stroke: rgb(255 255 255 / 14%); --float-shadow: 0 6px 20px rgb(0 0 0 / 45%);
     --vcs: #30d158;
@@ -33,7 +35,7 @@
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; border-bottom: 1px solid var(--line);
     & .address { max-width: 760px; margin: 0 auto; }
-    & .tool .symbol { width: 21px; height: 21px; }
+    & .tool { color: var(--symbol); & .symbol { width: 21px; height: 21px; } }
     & .states { font-size: 11px; }
     & .host .symbol { width: 14px; height: 14px; }
   }
@@ -51,7 +53,9 @@
     & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .symbol { width: 9px; height: 9px; } }
     & .tab:not(:hover) .close { visibility: hidden; }
   }
-  &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }
+  &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); }
+  &.unfocused rag-tabs > * { opacity: 0.7; }
+  &.unfocused rag-nav .tool { color: var(--symbol-off); }
   /* The focus is a ring around it. */
   & .address:focus-within, & .find input:focus, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
@@ -85,6 +89,7 @@
   --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;
   --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;
+  --symbol: #494949; --symbol-off: #bababa;
   --glass: #f2f2f2; --glass-edge: rgb(255 255 255 / 85%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 8%);
   --track: rgb(0 0 0 / 20%); --raised: #f1f1f1; --raised-edge: #fbfbfb;
 
@@ -111,8 +116,7 @@
     & .tab:not(.front) + .tab:not(.front)::before { content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
     & .tab .close { left: 5px; top: 4px; border-radius: 50%; }
   }
-  /* The glass stays: what's on it is grayed. */
-  &.unfocused rag-nav > * { opacity: 1; & .symbol { opacity: 0.6; } & input { color: var(--text-2); } }
+  &.unfocused rag-nav input { color: var(--text-2); }
   & .find {
     top: 8px; right: 12px; gap: 6px; padding: 6px 10px 6px 6px; border-radius: 18px;
     & input { padding: 4px 10px; border: 0; border-radius: 12px; background: var(--hover-fill); }
@@ -131,6 +135,7 @@
 @media (prefers-color-scheme: dark) {
   .mac.glass {
     --panel: #262626;
+    --symbol: #e7e7e7; --symbol-off: #555;
     --glass: #141414; --glass-edge: rgb(255 255 255 / 11%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 15%);
     --track: rgb(255 255 255 / 14%); --raised: #4f4f4f; --raised-edge: #707070;
   }
