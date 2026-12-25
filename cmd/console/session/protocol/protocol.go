@@ -12,6 +12,7 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
@@ -150,33 +151,17 @@ func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
 func (Find) requestType() string         { return "find" }
 
-// requests makes each request, by its type.
+// requests are the types of requests, by the type each has on the wire.
 var requests = byType(
-	func() Request { return &Run{} },
-	func() Request { return &Input{} },
-	func() Request { return &Interrupt{} },
-	func() Request { return &Suspend{} },
-	func() Request { return &Stop{} },
-	func() Request { return &Resize{} },
-	func() Request { return &AskHistory{} },
-	func() Request { return &Complete{} },
-	func() Request { return &Suggest{} },
-	func() Request { return &PagerAction{} },
-	func() Request { return &Move{} },
-	func() Request { return &AskFolders{} },
-	func() Request { return &AskVariables{} },
-	func() Request { return &EOF{} },
-	func() Request { return &Open{} },
-	func() Request { return &Read{} },
-	func() Request { return &Colors{} },
-	func() Request { return &AskLines{} },
-	func() Request { return &Find{} },
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
+	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
+	EOF{}, Open{}, Read{}, Colors{}, AskLines{}, Find{},
 )
 
-func byType(makers ...func() Request) map[string]func() Request {
-	m := map[string]func() Request{}
-	for _, newRequest := range makers {
-		m[newRequest().requestType()] = newRequest
+func byType(all ...Request) map[string]reflect.Type {
+	m := map[string]reflect.Type{}
+	for _, r := range all {
+		m[r.requestType()] = reflect.TypeOf(r)
 	}
 	return m
 }
@@ -415,23 +400,18 @@ func Encode(u Update) ([]byte, error) {
 	return append([]byte(head), body[1:]...), nil
 }
 
-// UnknownType is the error for a request of a type there's none of.
-type UnknownType string
-
-func (t UnknownType) Error() string { return fmt.Sprintf("unknown request type %q", string(t)) }
-
-// DecodeRequest reads a request as it's sent. A *json.SyntaxError is for
-// one that isn't JSON.
+// DecodeRequest reads a request as it's sent, into a pointer to its struct. A
+// *json.SyntaxError is for one that isn't JSON.
 func DecodeRequest(data []byte) (Request, error) {
 	var head struct{ Type string }
 	if err := json.Unmarshal(data, &head); err != nil {
 		return nil, err
 	}
-	newRequest, ok := requests[head.Type]
+	t, ok := requests[head.Type]
 	if !ok {
-		return nil, UnknownType(head.Type)
+		return nil, fmt.Errorf("unknown request type %q", head.Type)
 	}
-	r := newRequest()
+	r := reflect.New(t).Interface().(Request)
 	if err := json.Unmarshal(data, r); err != nil {
 		return nil, err
 	}

@@ -48,17 +48,11 @@ func TestDecodeRequest(t *testing.T) {
 	if r, err := DecodeRequest([]byte(`{"type":"eof"}`)); err != nil || r.requestType() != "eof" {
 		t.Errorf("%+v %v", r, err)
 	}
-	var unknown UnknownType
-	if _, err := DecodeRequest([]byte(`{"type":"fly"}`)); !errors.As(err, &unknown) || unknown != "fly" {
+	if _, err := DecodeRequest([]byte(`{"type":"fly"}`)); err == nil || err.Error() != `unknown request type "fly"` {
 		t.Errorf("fly: %v", err)
 	}
 	var syntax *json.SyntaxError
 	if _, err := DecodeRequest([]byte(`not JSON`)); !errors.As(err, &syntax) {
 		t.Errorf("not JSON: %v", err)
-	}
-	for typ, newRequest := range requests {
-		if got := newRequest().requestType(); got != typ {
-			t.Errorf("requests[%q] makes a %q", typ, got)
-		}
 	}
 }
