@@ -207,7 +207,7 @@ rag-picker:popover-open {
   /* Red text marks the stream, with no background: plenty of stderr isn't an
      error (progress, warnings, logs), and the exit status says if it failed. */
   &.stderr { color: var(--stderr-fg); }
-  &.info { color: var(--muted); font-style: italic; & .why { white-space: pre-wrap; } }
+  &.info .why { white-space: pre-wrap; }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
   &.current > .gutter { color: var(--accent); }
@@ -300,8 +300,11 @@ rag-picker:popover-open {
 .cell.stdin .lead { color: var(--fg); }
 .cell.stdin .lead.stderr { color: var(--stderr-fg); }
 .cell.current.prompting > .gutter { color: var(--prompting-fg); transition: none; }
-/* A paged command, waiting for its output to be read. */
-.cell.current .paused-note { color: var(--muted); margin-right: 1ch; }
+/* What the console says itself, among what programs do, is in the interface's
+   font: how a command ended, that its output waits to be read, and why lines
+   aren't there. */
+.cell.info > .body, .cell .line.gone, .cell .paused-note { color: var(--muted); font-family: var(--ui); }
+.cell .paused-note { margin-right: 1ch; line-height: 1; }
 /* The idle prompt: the directory's name, then its icon. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
 .cell.current.idle > .gutter {
@@ -389,8 +392,6 @@ rag-console.magnified { overflow: clip; & .cells { will-change: transform; } }
 .cell .line { min-height: 1lh; }
 /* One too long to be one: together, they look and copy as if they were. */
 .cell .line.continues, .cell .line.continues + .line { display: inline; }
-/* A block whose lines couldn't load says why, in their place. */
-.cell .line.gone { color: var(--muted); font-style: italic; }
 
 /* Find (Ctrl-F), over the top right of the output. */
 .find {
