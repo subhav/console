@@ -40,7 +40,7 @@ test("a session in two windows", {skip}, async (t) => {
     await t.test("shows a full screen in both, at that size", async () => {
         // It fills the screen each time, scrolling if that's smaller than
         // it was told: "drawn" would be lost.
-        await b.run("bash -c 'draw() { read -r rows cols < <(stty size); printf \"\\e[2J\\e[Hdrawn $rows $cols\"; for ((i = 1; i < rows; i++)); do echo; done; }; printf \"\\e[?1049h\\e[1;$(stty size | cut -d\\  -f1)r\"; trap draw WINCH; draw; while :; do read -rsn1 -t .1 k; done'", {wait: false});
+        await b.run("bash -c 'draw() { read -r rows cols < <(stty size); printf \"\\e[2J\\e[Hdrawn $rows $cols\"; for ((i = 1; i < rows; i++)); do echo; done; }; printf \"\\e[?1049h\\e[1;$(stty size | cut -d\\  -f1)r\"; trap r=1 WINCH; draw; while :; do read -rsn1 -t .1 k; [ \"$r\" ] && r= && draw; done'", {wait: false});
         for (const c of [a, b]) await c.page.locator(".full-screen", {hasText: `drawn`}).waitFor({timeout: 5000});
         await a.page.locator(".full-screen", {hasText: ` ${await cols(b)}`}).waitFor({timeout: 5000});
         await a.press("x");

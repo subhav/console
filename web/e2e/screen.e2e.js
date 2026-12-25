@@ -3,6 +3,10 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startServer, open, skip} from "./harness.js";
 
+// Whether there's a key, once the terminal has waited for one, as stty says.
+// (Not bash's read -t, which loses a key, or a trap, that comes as its time is up.)
+const key = '[ "$(dd bs=1 count=1 2>/dev/null)" ]';
+
 test("full screen", {skip}, async (t) => {
     const {url} = await startServer({env: {TERM: "xterm-256color"}});
     const c = await open(url);
@@ -42,8 +46,7 @@ test("full screen", {skip}, async (t) => {
     });
 
     await t.test("one that leaves it and takes it again when resized, as nano does, isn't resized for that", async () => {
-        // Not drawn in the trap: bash gives up on one still running as read's time is up.
-        await c.run(String.raw`(trap r=1 WINCH; printf '\e[?1049h'; stty -icanon -echo; until read -t 0.1 -n 1; do [ "$r" ] && r= && printf '\e[?1049l\e[?1049h%s' "$((++n)) resized to $(stty size)"; done; printf '\e[?1049l')`, {wait: false});
+        await c.run(String.raw`(trap r=1 WINCH; printf '\e[?1049h'; stty -icanon -echo min 0 time 1; until ${key}; do [ "$r" ] && r= && printf '\e[?1049l\e[?1049h%s' "$((++n)) resized to $(stty size)"; done; printf '\e[?1049l')`, {wait: false});
         const said = () => c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.match(/(\d+) resized to (\d+)/)?.slice(1).map(Number)).then((r) => r.jsonValue());
         await said();
         await c.page.waitForTimeout(700); // for as long as it might go on
@@ -82,7 +85,7 @@ test("full screen", {skip}, async (t) => {
 
     await t.test("the view scrolls away from it, and it stays live", async () => {
         // A clock, on the full screen, until a key.
-        await c.run(String.raw`printf '\e[?1049h'; i=0; until read -rsn1 -t 0.1; do printf '\e[Htick %d' $((i++)); done; printf '\e[?1049l'`, {wait: false});
+        await c.run(String.raw`printf '\e[?1049h'; i=0; (stty -icanon -echo min 0 time 1; until ${key}; do printf '\e[Htick %d' $((i++)); done); stty sane; printf '\e[?1049l'`, {wait: false});
         await screen.waitFor();
         const top = () => c.page.locator(".cells").evaluate((el) => el.scrollTop);
         await c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.includes("tick"));
