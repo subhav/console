@@ -77,6 +77,34 @@ for system in [false, true] {
 }
 app.appearance = NSAppearance(named: .aqua)
 
+// Lists that scroll, with one more thing of the palette's in each.
+let lists = """
+<style>body { margin: 0; font: 13px -apple-system; background: linear-gradient(90deg,#fc8,#8cf); height: 440px; }
+.p { position: fixed; box-sizing: border-box; inset: 20px auto auto auto; margin: 0; padding: 0; border: 1px solid #999; width: 150px; height: 300px; overflow: hidden; display: flex; flex-direction: column; background: rgb(255 255 255/80%); border-radius: 8px }
+.l { overflow-y: auto; padding: 4px } .r { padding: 5px 10px; line-height: 20px } .r:first-child { background: #07f; color: #fff }
+</style>
+<div class=p style="left:10px">plain<div class=l></div></div>
+<div class=p style="left:180px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)">backdrop<div class=l></div></div>
+<div class=p popover style="left:350px">popover<div class=l></div></div>
+<div class=p popover=manual style="left:520px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)">popover+backdrop<div class=l></div></div>
+<div class=p style="left:690px">focus<div class=l tabindex=-1 id=f style="outline:0"></div></div>
+<script>for (const l of document.querySelectorAll(".l")) l.innerHTML = Array.from({length: 20}, (_, i) => "<div class=r>Row " + i + "</div>").join("");
+for (const p of document.querySelectorAll("[popover]")) p.showPopover(); f.focus();</script>
+"""
+for system in [false, true] {
+    let view = WKWebView(frame: window.contentView!.bounds)
+    if system {
+        let set = Selector(("_setUseSystemAppearance:"))
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(view.method(for: set), to: Set.self)(view, set, true)
+    }
+    window.contentView!.subviews.forEach { $0.removeFromSuperview() }
+    window.contentView!.addSubview(view)
+    view.loadHTMLString(lists, baseURL: nil)
+    wait(3)
+    shot("lists" + (system ? "-system" : ""))
+}
+
 // AppKit's own, to compare with.
 final class Bar: NSObject, NSToolbarDelegate {
     let ids = ["a", "b", "s", "c", "d"].map { NSToolbarItem.Identifier($0) }

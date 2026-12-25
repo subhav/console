@@ -31,6 +31,7 @@ perl -e 'for $y (0..39) { print "\e[48;5;", 16+($y*7+int($_/6)*5)%216, "m", chr(
 
 ./console >pictures/app.log 2>&1 &
 sleep 12
+osascript -e 'tell application "System Events" to tell process "console" to set position of window 1 to {62, 69}'
 picture start
 type "ls /"; enter
 picture command
@@ -57,8 +58,7 @@ picture menu
 escape
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
-click 500 95
-escape; escape
+osascript -e 'tell application "System Events" to set frontmost of process "console" to true'
 type t command; sleep 2
 type "cat /tmp/colors"; enter
 picture tabs
