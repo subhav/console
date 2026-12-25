@@ -61,23 +61,18 @@ func Main() int {
 	signal.Notify(quit, syscall.SIGTERM)
 	os.Stdout.WriteString(Marker("page", pid))
 
-	// Writes are whole and in order: one under way finishes (the server
-	// discards what it no longer wants), then nothing more after quitting.
+	// Writes are whole: once told to quit, it waits for one under way (the
+	// server discards what it no longer wants), and holds back any more.
 	var mu sync.Mutex
-	quitting := false
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := os.Stdin.Read(buf)
-			if n > 0 {
-				mu.Lock()
-				if !quitting {
-					os.Stdout.Write(buf[:n])
-				}
-				mu.Unlock()
-			}
+			mu.Lock()
+			os.Stdout.Write(buf[:n])
+			mu.Unlock()
 			if err != nil {
 				return
 			}
@@ -85,185 +80,106 @@ func Main() int {
 	}()
 	select {
 	case <-ended:
-		mu.Lock()
 	case <-quit:
 		mu.Lock()
-		quitting = true
 	}
 	os.Stdout.WriteString(Marker("page-end", pid))
 	// Exiting closes the input, so the program's next write fails.
 	return 0
 }
 
-// bufferSize is how much paged output a Stream holds beyond what it has
-// handed on. Output that fits doesn't hold up its program, which can finish.
-const bufferSize = 1 << 20
-
-// buffer is a pipe in memory: Write blocks while it's full.
-type buffer struct {
-	mu     sync.Mutex
-	cond   *sync.Cond
-	data   []byte
-	eof    bool // no more writes
-	closed bool // no more reads: writes are discarded
-}
-
-func newBuffer() *buffer {
-	b := &buffer{}
-	b.cond = sync.NewCond(&b.mu)
-	return b
-}
-
-func (b *buffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for len(b.data) >= bufferSize && !b.closed {
-		b.cond.Wait()
-	}
-	if !b.closed && !b.eof {
-		b.data = append(b.data, p...)
-		b.cond.Broadcast()
-	}
-	return len(p), nil
-}
-
-func (b *buffer) Read(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for len(b.data) == 0 && !b.eof && !b.closed {
-		b.cond.Wait()
-	}
-	if b.closed {
-		return 0, io.ErrClosedPipe
-	}
-	if len(b.data) == 0 {
-		return 0, io.EOF
-	}
-	n := copy(p, b.data)
-	b.data = b.data[n:]
-	b.cond.Broadcast()
-	return n, nil
-}
-
-// closeWrite ends the input: reads return EOF once it's all read.
-func (b *buffer) closeWrite() {
-	b.mu.Lock()
-	b.eof = true
-	b.mu.Unlock()
-	b.cond.Broadcast()
-}
-
-func (b *buffer) Close() error {
-	b.mu.Lock()
-	b.closed = true
-	b.data = nil
-	b.mu.Unlock()
-	b.cond.Broadcast()
-	return nil
-}
+const (
+	// bufferSize is how much paged output a Stream holds that it hasn't
+	// handed on. Output that fits doesn't hold up its program, which can finish.
+	bufferSize = 1 << 20
+	// maxOut is how much is handed on at once.
+	maxOut = 32 << 10
+	// maxLine is how many bytes without a newline count as a line, so output
+	// with no newlines can't be read without limit. A search looks at longer
+	// ones whole, if a Stream can hold them.
+	maxLine = 1 << 10
+)
 
 // Stream passes on paged output as far as wanted: Write puts output in, and
 // Run hands it on.
 type Stream struct {
-	f      io.ReadCloser
 	mu     sync.Mutex
-	cond   *sync.Cond
-	want   int     // lines still wanted
-	search *search // a search reading on until a line matches
-	closed bool
+	cond   *sync.Cond // of any change to what follows
+	data   []byte     // written, and not handed on yet
+	ended  bool       // no more is to be written
+	want   int        // lines still wanted
+	search *search    // a search reading on until a line matches
+	closed bool       // nothing more is to be handed on
 }
 
 type search struct {
 	match func(line string) bool
-	limit int // lines to look through, at most
+	left  int // lines still to look through, at most
 	after int // lines to read after the match, so it's seen in context
-	read  int
 }
 
 // NewStream makes a Stream that wants lines lines at first.
 func NewStream(lines int) *Stream {
-	return newStream(newBuffer(), lines)
-}
-
-func newStream(f io.ReadCloser, lines int) *Stream {
-	s := &Stream{f: f, want: lines}
+	s := &Stream{want: lines}
 	s.cond = sync.NewCond(&s.mu)
 	return s
+}
+
+// change changes s, and wakes what waits for that.
+func (s *Stream) change(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f()
+	s.cond.Broadcast()
 }
 
 // Write adds paged output. It blocks while the Stream holds as much as it
 // will, and discards output once the Stream is closed.
 func (s *Stream) Write(p []byte) (int, error) {
-	if b, ok := s.f.(*buffer); ok {
-		return b.Write(p)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for len(s.data) >= bufferSize && !s.closed {
+		s.cond.Wait()
+	}
+	if !s.closed && !s.ended {
+		s.data = append(s.data, p...)
+		s.cond.Broadcast()
 	}
 	return len(p), nil
 }
 
 // EndInput says the paged output has ended: Run reads to its end.
-func (s *Stream) EndInput() {
-	if b, ok := s.f.(*buffer); ok {
-		b.closeWrite()
-	}
-}
+func (s *Stream) EndInput() { s.change(func() { s.ended = true }) }
 
 // More asks for lines more lines.
-func (s *Stream) More(lines int) {
-	s.mu.Lock()
-	s.want += lines
-	s.mu.Unlock()
-	s.cond.Broadcast()
-}
+func (s *Stream) More(lines int) { s.change(func() { s.want += lines }) }
 
 // Search reads on, as less's "/" does, until a line matches query (see
 // Matcher) or it has looked through limit lines, then reads after lines
 // more. It replaces a search in progress.
 func (s *Stream) Search(query string, limit, after int) {
-	s.mu.Lock()
-	s.search = &search{match: Matcher(query), limit: limit, after: after}
-	s.mu.Unlock()
-	s.cond.Broadcast()
+	s.change(func() { s.search = &search{match: Matcher(query), left: limit, after: after} })
 }
 
 // Close stops passing output on, and discards what's written after.
-func (s *Stream) Close() {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return
-	}
-	s.closed = true
-	s.mu.Unlock()
-	s.cond.Broadcast()
-	s.f.Close()
-}
+func (s *Stream) Close() { s.change(func() { s.closed = true }) }
 
 // idle reports whether there's nothing to read for. s.mu is held.
 func (s *Stream) idle() bool {
 	return s.want <= 0 && s.search == nil && !s.closed
 }
 
-// endSearch clears sr if it's still the search in progress. If found, the
-// lines it reads after the match are what's wanted next.
-func (s *Stream) endSearch(sr *search, found bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.search != sr {
-		return
+// short reports whether more must be written before Run can go on: a search
+// looks at whole lines. s.mu is held.
+func (s *Stream) short() bool {
+	switch {
+	case s.closed || s.ended:
+		return false
+	case s.search != nil:
+		return len(s.data) < bufferSize && bytes.IndexByte(s.data, '\n') < 0
 	}
-	s.search = nil
-	if found {
-		s.want = sr.after
-	}
+	return len(s.data) == 0
 }
-
-// maxLine is how many bytes without a newline count as a line, so output
-// with no newlines can't be read without limit. A search looks at lines up
-// to maxSearchLine bytes long.
-const (
-	maxLine       = 1024
-	maxSearchLine = 1 << 20
-)
 
 // Handler receives what a Stream reads.
 type Handler struct {
@@ -280,12 +196,11 @@ type Handler struct {
 // h. It returns whether it reached the end, and how many lines it read.
 func (s *Stream) Run(h Handler) (eof bool, lines int) {
 	defer s.Close()
-	buf := make([]byte, 32<<10)
-	var rest []byte // read but not yet passed on
-	out := func(b []byte) {
-		if len(b) > 0 {
-			h.Out(b)
-			_, n := cut(b, len(b))
+	// out hands on piece, the start of what's held: so many lines.
+	out := func(piece []byte, n int) {
+		if len(piece) > 0 {
+			s.change(func() { s.data = s.data[len(piece):] })
+			h.Out(piece)
 			lines += n
 		}
 	}
@@ -295,79 +210,68 @@ func (s *Stream) Run(h Handler) (eof bool, lines int) {
 			s.mu.Unlock()
 			h.Paused(lines)
 			s.mu.Lock()
-			for s.idle() {
-				s.cond.Wait()
-			}
 		}
-		closed, want, sr := s.closed, s.want, s.search
+		for s.idle() || s.short() {
+			s.cond.Wait()
+		}
+		// Only Run takes from data, so it can be read without mu.
+		data, ended, want, sr, closed := s.data, s.ended, s.want, s.search, s.closed
 		s.mu.Unlock()
+
 		if closed {
 			return false, lines
 		}
-
-		// A search looks at whole lines, so it reads on until it has one.
-		if len(rest) == 0 || (sr != nil && bytes.IndexByte(rest, '\n') < 0 && len(rest) < maxSearchLine) {
-			n, _ := s.f.Read(buf)
-			if n > 0 {
-				rest = append(rest, buf[:n]...)
-				continue
-			}
-			s.mu.Lock()
-			closed = s.closed
-			s.mu.Unlock()
-			if closed {
-				return false, lines
-			}
-			// The end (or a read error): what's left is the last line.
-			if sr != nil {
-				found := len(rest) > 0 && sr.match(plain(rest))
-				out(rest)
+		if sr != nil {
+			size, found := sr.look(data, ended)
+			out(cut(data[:size], size))
+			if found || sr.left == 0 || ended && size == len(data) {
 				s.endSearch(sr, found)
 				if found {
 					h.Found(lines, true)
 				} else {
 					h.Found(0, false)
 				}
-			} else {
-				out(rest)
 			}
-			return true, lines
-		}
-
-		if sr != nil {
-			i, found := 0, false
-			for !found && sr.read < sr.limit {
-				k := bytes.IndexByte(rest[i:], '\n')
-				if k < 0 {
-					if len(rest)-i < maxSearchLine {
-						break
-					}
-					k = len(rest) - i - 1
-				}
-				found = sr.match(plain(rest[i : i+k]))
-				i += k + 1
-				sr.read++
-			}
-			out(rest[:i])
-			rest = rest[i:]
-			switch {
-			case found:
-				s.endSearch(sr, true)
-				h.Found(lines, true)
-			case sr.read >= sr.limit:
-				s.endSearch(sr, false)
-				h.Found(0, false)
+			if ended && size == len(data) {
+				return true, lines
 			}
 			continue
 		}
+		if len(data) == 0 {
+			return true, lines
+		}
+		piece, n := cut(data[:min(len(data), maxOut)], want)
+		out(piece, n)
+		s.change(func() { s.want -= n })
+	}
+}
 
-		piece, n := cut(rest, want)
-		rest = rest[len(piece):]
-		h.Out(piece)
-		lines += n
-		s.mu.Lock()
-		s.want -= n
-		s.mu.Unlock()
+// look looks for a match in the lines of data, whose last may be unfinished
+// unless the output ended. It returns how much it looked at.
+func (sr *search) look(data []byte, ended bool) (size int, found bool) {
+	for !found && sr.left > 0 && size < len(data) {
+		line, _, whole := bytes.Cut(data[size:], []byte("\n"))
+		if !whole && !ended && len(line) < bufferSize {
+			break
+		}
+		found = sr.match(plain(line))
+		size = min(size+len(line)+1, len(data))
+		sr.left--
+	}
+	return size, found
+}
+
+// endSearch clears sr if it's still the search in progress. If found, the
+// lines it reads after the match are what's wanted next.
+func (s *Stream) endSearch(sr *search, found bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.search != sr {
+		return
+	}
+	s.search = nil
+	if found {
+		s.want = sr.after
 	}
 }
 
@@ -384,26 +288,19 @@ func Matcher(query string) func(line string) bool {
 // backspace overstrikes (man's bold and underline) applied.
 func plain(b []byte) string {
 	var sc vt.Scanner
-	out := make([]byte, 0, len(b))
-	for _, c := range b {
-		if sc.Step(c) {
-			continue
-		}
-		if _, pending := sc.Pending(); pending {
-			continue
-		}
+	var out []byte
+	for len(b) > 0 {
+		n, found := sc.Next(b)
 		switch {
-		case c == '\b':
-			if len(out) > 0 {
-				_, size := utf8.DecodeLastRune(out)
-				out = out[:len(out)-size]
-			}
-		case c == '\t':
-			out = append(out, c)
-		case c < 0x20 || c == 0x7f:
-		default:
-			out = append(out, c)
+		case found == vt.Text:
+			out = append(out, b[:n]...)
+		case found == vt.Control && b[n-1] == '\t':
+			out = append(out, '\t')
+		case found == vt.Control && b[n-1] == '\b':
+			_, size := utf8.DecodeLastRune(out)
+			out = out[:len(out)-size]
 		}
+		b = b[n:]
 	}
 	return string(out)
 }

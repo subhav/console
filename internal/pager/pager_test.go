@@ -2,7 +2,7 @@ package pager
 
 import (
 	"fmt"
-	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,10 +75,17 @@ func lines(n int) string {
 	return b.String()
 }
 
+// write writes out to s in pieces, as a program does, and ends it.
+func write(s *Stream, out string) {
+	for piece := range slices.Chunk([]byte(out), 100) {
+		s.Write(piece)
+	}
+	s.EndInput()
+}
+
 func TestStreamReadsAsWanted(t *testing.T) {
-	r, w, _ := os.Pipe()
-	go func() { w.WriteString(lines(100)); w.Close() }()
-	s := newStream(r, 10)
+	s := NewStream(10)
+	go write(s, lines(100))
 	out, mu, paused, done := run(s)
 	if got := <-paused; got != 10 {
 		t.Fatalf("paused at %d lines, want 10", got)
@@ -103,36 +110,6 @@ func TestStreamReadsAsWanted(t *testing.T) {
 	}
 	if out.String() != lines(100) {
 		t.Error("output differs from what was written")
-	}
-}
-
-func TestStreamCloseEndsWriter(t *testing.T) {
-	r, w, _ := os.Pipe()
-	s := newStream(r, 0)
-	// More than the pipe holds, so the writer blocks until closed.
-	writeErr := make(chan error, 1)
-	go func() {
-		_, err := w.WriteString(strings.Repeat(lines(1000), 100))
-		writeErr <- err
-	}()
-	_, _, paused, done := run(s)
-	<-paused
-	select {
-	case err := <-writeErr:
-		t.Fatalf("writer finished without a reader: %v", err)
-	case <-time.After(200 * time.Millisecond):
-	}
-	s.Close()
-	if d := <-done; d[0] != 0 {
-		t.Errorf("Run = %v, want closed, not eof", d)
-	}
-	select {
-	case err := <-writeErr:
-		if err == nil {
-			t.Error("write succeeded after the reader closed")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("writer still blocked after Close")
 	}
 }
 
@@ -181,13 +158,9 @@ func TestStreamWriteBlocksWhenFull(t *testing.T) {
 }
 
 func TestSearchReadsOnToTheMatch(t *testing.T) {
-	r, w, _ := os.Pipe()
+	s := NewStream(10)
 	// Colored, as git's is: the match must ignore the escapes.
-	go func() {
-		w.WriteString(lines(500) + "\x1b[33mcommit\x1b[m Needle here\n" + lines(5000))
-		w.Close()
-	}()
-	s := newStream(r, 10)
+	go write(s, lines(500)+"\x1b[33mcommit\x1b[m Needle here\n"+lines(5000))
 	out, mu, paused, found, _ := runSearch(s)
 	<-paused
 	s.Search("needle", 100000, 3)
@@ -215,9 +188,8 @@ func TestSearchReadsOnToTheMatch(t *testing.T) {
 }
 
 func TestSearchToTheEnd(t *testing.T) {
-	r, w, _ := os.Pipe()
-	go func() { w.WriteString(lines(50) + "last line, no newline"); w.Close() }()
-	s := newStream(r, 5)
+	s := NewStream(5)
+	go write(s, lines(50)+"last line, no newline")
 	_, _, paused, found, done := runSearch(s)
 	<-paused
 	s.Search("no newline", 1000, 10)
