@@ -11,12 +11,8 @@
 package app
 
 import (
-	"bufio"
-	"bytes"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"maps"
@@ -24,7 +20,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -69,8 +64,9 @@ type Config struct {
 func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
+	window := !c.Serve && hasDisplay()
 	var native *native
-	if !c.Serve && hasDisplay() {
+	if window {
 		c.Client = desktopIcons(c.Client)
 		native = newNative(c) // or the app running opens the window, and this one exits
 	}
@@ -100,7 +96,7 @@ func Run(c Config) int {
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
-	if c.Serve || !hasDisplay() {
+	if !window {
 		if c.AppWindow {
 			launch.Set("app", "tab") // see launch in web/src/app.js
 		}
@@ -225,98 +221,6 @@ func hasDisplay() bool {
 	}
 	log.Print("no display to open a window on: serving, for a browser")
 	return false
-}
-
-// A remote is the console where sessions run, over ssh, in WSL or here, and
-// how to run it.
-type remote struct {
-	run    Runner
-	advice string // what to do if it's too old
-	// send, if it's set, sends the console to one that says, when run, that
-	// it's absent; or has it run another, and returns the advice for that.
-	send func(a absent, to io.Writer) (advice string, err error)
-}
-
-// supply answers one that said it's absent.
-func (r *remote) supply(said []byte, to io.Writer) error {
-	var a absent
-	json.Unmarshal(said, &a)
-	if r.send == nil {
-		return fmt.Errorf("the console didn't start: it said %s", said)
-	}
-	advice, err := r.send(a, to)
-	r.advice = advice
-	return err
-}
-
-// output runs the console with args, and gives each line it writes to line.
-func (r *remote) output(args []string, stderr io.Writer, line func([]byte)) error {
-	cmd := r.run(args...)
-	quiet(cmd)
-	cmd.Stderr = stderr
-	in, _ := cmd.StdinPipe()
-	out, _ := cmd.StdoutPipe()
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	for from := bufio.NewReader(out); ; {
-		l, err := from.ReadBytes('\n')
-		if isAbsent(l) {
-			if err := r.supply(l, in); err != nil {
-				log.Print(err)
-				in.Close()
-			}
-		} else if len(l) > 0 {
-			line(l)
-		}
-		if err != nil {
-			break
-		}
-	}
-	in.Close()
-	return cmd.Wait()
-}
-
-// isAbsent reports whether a line is an absent.
-func isAbsent(line []byte) bool { return bytes.HasPrefix(line, []byte(`{"type":"absent"`)) }
-
-// remoteConsole is the console where sessions run.
-func remoteConsole(c Config) (*remote, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	var r *remote
-	switch {
-	case c.SSH != "":
-		r = sshCommand(c)
-	case c.inWSL():
-		command, advice := wslCommand(c.Distro, exe)
-		r = &remote{run: command, advice: advice}
-	default:
-		r = &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}
-	}
-	return r, nil
-}
-
-// Sessions runs console sessions with args where sessions run, over ssh
-// or in WSL, and writes what it does. It returns the exit status.
-func Sessions(c Config, args []string) int {
-	r, err := remoteConsole(c)
-	if err != nil {
-		log.Print(err)
-		return 1
-	}
-	cmd := append([]string{"sessions"}, args...)
-	err = r.output(cmd, os.Stderr, func(line []byte) { os.Stdout.Write(line) })
-	if exit, ok := err.(*exec.ExitError); ok {
-		return exit.ExitCode()
-	}
-	if err != nil {
-		log.Print(err)
-		return 1
-	}
-	return 0
 }
 
 // failed reports an error, and returns the exit status. With no terminal

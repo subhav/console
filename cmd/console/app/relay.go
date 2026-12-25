@@ -12,7 +12,6 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -27,9 +26,6 @@ import (
 // Version is the version of the session protocol (protocol.Version) that
 // the client speaks.
 const Version = 3
-
-// A Runner runs the console, with args, where sessions run.
-type Runner func(args ...string) *exec.Cmd
 
 // A Relay relays a session to each page's WebSocket: a new one, or the one
 // the page names, which it had before (reloaded, or reconnecting).

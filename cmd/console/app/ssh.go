@@ -58,6 +58,9 @@ func (a absent) os() string { return strings.ToLower(strings.Fields(a.System + "
 
 func (a absent) arch() string { return goarch(strings.Fields(a.System + " ? ?")[1]) }
 
+// isAbsent reports whether a line is an absent.
+func isAbsent(line []byte) bool { return bytes.HasPrefix(line, []byte(`{"type":"absent"`)) }
+
 // binary is the console to copy there, if there's one that runs there.
 func (a absent) binary() (string, bool) {
 	exe, err := os.Executable()
