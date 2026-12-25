@@ -119,15 +119,15 @@ func (s *Session) event(e shell.Event) {
 		if c != nil {
 			c.keep(u)
 			if u.Alternate {
-				s.emit(c.setsModes())
+				s.emit(c.restoreModes())
 			}
 		}
 	}
 }
 
-// in follows the shell to dir, or that it's still there: each time, as a
-// command may have switched branches. The status goes before the update that
-// says so, so the client knows the repo with the folder; but after hello.
+// in is told the folder the shell's in, even if it's the same: a command may have
+// switched branches there. It sends the status, so that a client knows the repo
+// by the time it's told the folder; but not before hello, which is first.
 func (s *Session) in(dir string) {
 	if dir == "" {
 		return
@@ -157,10 +157,9 @@ func (s *Session) Done() <-chan struct{} { return s.done }
 // Close ends the session, and its shell.
 func (s *Session) Close() { s.shell.Close() }
 
-// Handle does what a request from client c says. Some are answered at once,
-// from what's kept, or the machine's files, or by an error or an empty
-// answer; others, by the shell's updates later, which all clients are sent.
-// To use the shell makes c the active client.
+// Handle does what a request from client c says. What's asked of the shell is
+// answered by its updates later, which all clients are sent; the rest, by
+// updates to c alone. To use the shell makes c the active client.
 func (s *Session) Handle(c Client, req protocol.Request) {
 	sess, send := s.shell, func(u protocol.Update) { s.reply(c, u) }
 	switch req.(type) {
@@ -195,12 +194,8 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		sess.Stop(r.ID)
 	case *protocol.AskHistory:
 		if r.ID != 0 {
-			if err := sess.ProgramHistory(r.ID); err != nil && err != shell.ErrNotRunning {
-				send(protocol.Error{Message: "history: " + err.Error()})
-			}
-			break
-		}
-		if err := sess.History(); err != nil {
+			sess.ProgramHistory(r.ID) // an error is that it just ended
+		} else if err := sess.History(); err != nil {
 			send(protocol.Error{Message: "history: " + err.Error()})
 		}
 	case *protocol.Complete:

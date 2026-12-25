@@ -158,7 +158,7 @@ func (s *Session) evict() {
 	}
 }
 
-// lineRange is final lines from to to of a cell, if they're kept.
+// lineRange is a cell's final lines from one up to another, if they're kept.
 func (s *Session) lineRange(of protocol.CellOf, from, to int) ([]lines.Line, bool) {
 	for _, c := range slices.Backward(s.commands) {
 		n := of.Cell - c.first

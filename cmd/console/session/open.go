@@ -129,14 +129,11 @@ func lineOf(uri string) (line, col int) {
 		return 0, 0
 	}
 	l, c, _ := strings.Cut(u.Fragment, ":")
-	line, err = strconv.Atoi(l)
-	if err != nil || line < 1 {
+	if line, err = strconv.Atoi(l); err != nil || line < 1 {
 		return 0, 0
 	}
-	if c != "" {
-		if col, err = strconv.Atoi(c); err != nil || col < 1 {
-			col = 0
-		}
+	if col, err = strconv.Atoi(c); err != nil || col < 1 {
+		return line, 0
 	}
 	return line, col
 }

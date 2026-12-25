@@ -177,10 +177,10 @@ func (c *command) setModes(seq *vt.Sequence) {
 	}
 }
 
-// setsModes gives a new terminal, of the client's, the modes it has set,
-// which it doesn't set again: a hidden cursor, say, or that it takes the
-// mouse.
-func (c *command) setsModes() protocol.Output {
+// restoreModes is output that sets the modes the command has set, for a new
+// terminal of a client's, as the command won't again: a hidden cursor, say, or
+// that it takes the mouse.
+func (c *command) restoreModes() protocol.Output {
 	var b strings.Builder
 	for _, m := range slices.Sorted(maps.Keys(c.modes)) {
 		final := "l"
@@ -240,9 +240,9 @@ func (c *command) closeCell(lead bool) lines.Line {
 	return prompt
 }
 
-// setInteractive starts a new cell at the cursor's line as a program starts
-// or stops showing what's typed itself: only what it writes meanwhile is a
-// terminal's (an apt's "[Y/n] " on), not what came before or after.
+// setInteractive starts a new cell at the cursor's line, as a program starts
+// or stops reading keys and showing what's typed itself. So only what it writes
+// meanwhile is a terminal's, from apt's "[Y/n] " on, not what's before or after.
 func (c *command) setInteractive(on bool) {
 	if on == c.interactive {
 		return
@@ -349,7 +349,7 @@ func (c *command) snapshot() []protocol.Update {
 		if u, ok := c.state[t]; ok && (c.code == nil || t == "pager") {
 			updates = append(updates, u)
 			if t == "screen" && c.alt {
-				updates = append(updates, c.setsModes())
+				updates = append(updates, c.restoreModes())
 			}
 		}
 	}
