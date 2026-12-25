@@ -123,11 +123,8 @@ func (s *Session) Run(id int, command string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
-		return errClosed
-	}
-	if s.running != 0 {
-		return ErrBusy
+	if err := s.checkIdle(); err != nil {
+		return err
 	}
 	// What earlier commands left unread in their pagers goes, as when the
 	// next command quits less.
@@ -140,6 +137,18 @@ func (s *Session) Run(id int, command string) error {
 	select {
 	case s.wake <- struct{}{}:
 	default:
+	}
+	return nil
+}
+
+// checkIdle is why the shell can't be asked for anything, or nil between
+// commands. s.mu is held.
+func (s *Session) checkIdle() error {
+	if s.closed {
+		return errClosed
+	}
+	if s.running != 0 {
+		return ErrBusy
 	}
 	return nil
 }

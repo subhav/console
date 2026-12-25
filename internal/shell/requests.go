@@ -159,11 +159,13 @@ func (s *Session) captured(id int, data []byte) bool {
 func (s *Session) request(fields ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
-		return errClosed
-	}
-	if s.running != 0 {
-		return ErrBusy
+	return s.requestLocked(fields...)
+}
+
+// requestLocked is request, with s.mu held.
+func (s *Session) requestLocked(fields ...string) error {
+	if err := s.checkIdle(); err != nil {
+		return err
 	}
 	return s.driver.send(fields...)
 }

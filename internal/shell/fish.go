@@ -21,24 +21,23 @@ var fishScript string
 // server.fish). Guarded by Session.mu.
 type fishDriver struct {
 	baseDriver
-	// Completions and suggestions fish is working out, oldest first, and a
-	// command run asked for meanwhile, which waits while fish is
-	// interrupted to drop them (see run).
+	// Completions and suggestions fish is working out, oldest first, of
+	// which one suggestion at most: the latest asked for since waits for that.
 	asked       []fishAsk
+	nextSuggest *fishAsk
+	// A command run meanwhile, which waits while fish is interrupted to drop
+	// them (see run).
 	runLater    *runLater
 	cancelTimer *time.Timer
-	// Fish works out one suggestion at a time; while it does, only the
-	// latest of those asked for since waits (see suggest).
-	suggesting  bool
-	nextSuggest *suggestion
 	runAt       time.Time // when the running command was sent
 	exitStatus  *int      // the status fish 3 exits with, if it said
 }
 
-// fishAsk is a completion or suggestion asked of fish.
+// fishAsk is a request for completions or a suggestion.
 type fishAsk struct {
-	kind string // the request's: "complete" or "suggest"
+	kind string // "complete" or "suggest"
 	req  int
+	line string
 }
 
 // none is the answer if fish has none.
@@ -53,12 +52,6 @@ func (a fishAsk) none() Event {
 type runLater struct {
 	id      int
 	command string
-}
-
-// suggestion is a request for a suggestion waiting its turn.
-type suggestion struct {
-	id   int
-	line string
 }
 
 // A config that runs fish again, as one that has bash load ~/.profile and
@@ -222,9 +215,9 @@ func (f *fishDriver) askedDropped() {
 	dropped := f.asked
 	f.asked = nil
 	if f.nextSuggest != nil {
-		dropped = append(dropped, fishAsk{"suggest", f.nextSuggest.id})
+		dropped = append(dropped, *f.nextSuggest)
+		f.nextSuggest = nil
 	}
-	f.suggesting, f.nextSuggest = false, nil
 	if !f.s.closed {
 		f.send("run", strconv.Itoa(r.id), r.command)
 		f.runAt = time.Now()
@@ -236,26 +229,54 @@ func (f *fishDriver) askedDropped() {
 }
 
 // ask sends fish a request for completions or a suggestion, which a command
-// run before it's answered can interrupt (see interruptAsked).
-func (f *fishDriver) ask(kind string, req int, line string) error {
+// run before it's answered can interrupt (see interruptAsked). f.s.mu is held.
+func (f *fishDriver) ask(a fishAsk) error {
+	err := f.s.requestLocked(a.kind, strconv.Itoa(a.req), a.line)
+	if err == nil {
+		f.asked = append(f.asked, a)
+	}
+	return err
+}
+
+func (f *fishDriver) complete(req int, before string) error {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
-	if f.s.closed {
-		return errClosed
+	return f.ask(fishAsk{"complete", req, before})
+}
+
+// suggest asks fish for a suggestion. One is asked for at each key typed, and
+// each can take fish a while, where commands are many or slow to list (Windows'
+// on WSL): queued, they'd hold up the command run after.
+func (f *fishDriver) suggest(req int, line string) error {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	next := fishAsk{"suggest", req, line}
+	if !slices.ContainsFunc(f.asked, func(a fishAsk) bool { return a.kind == "suggest" }) {
+		return f.ask(next)
 	}
-	if f.s.running != 0 {
-		return ErrBusy
+	if overtaken := f.nextSuggest; overtaken != nil {
+		go f.s.emit(overtaken.none())
 	}
-	if err := f.send(kind, strconv.Itoa(req), line); err != nil {
-		return err
-	}
-	f.asked = append(f.asked, fishAsk{kind, req})
+	f.nextSuggest = &next
 	return nil
 }
 
-// complete asks fish for completions.
-func (f *fishDriver) complete(req int, before string) error {
-	return f.ask("complete", req, before)
+// answered takes a request fish has answered off asked, and after a
+// suggestion, asks for the next.
+func (f *fishDriver) answered(kind string, req int) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	i := slices.IndexFunc(f.asked, func(a fishAsk) bool { return a.kind == kind && a.req == req })
+	if i < 0 {
+		return
+	}
+	f.asked = slices.Delete(f.asked, i, i+1)
+	if next := f.nextSuggest; kind == "suggest" && next != nil {
+		f.nextSuggest = nil
+		if f.ask(*next) != nil {
+			go f.s.emit(next.none())
+		}
+	}
 }
 
 // fishCompletions makes Completions of fish's candidates: the candidates,
@@ -276,54 +297,6 @@ func fishCompletions(fields []string) []Completion {
 		})
 	}
 	return items
-}
-
-// suggest asks fish for a suggestion.
-func (f *fishDriver) suggest(req int, line string) error {
-	// One is asked for at each key typed, and fish works them out one at a
-	// time, each taking a while where commands are many or slow to list
-	// (Windows' on WSL): queued, they'd hold up the command run after.
-	f.s.mu.Lock()
-	if f.suggesting {
-		if old := f.nextSuggest; old != nil {
-			go f.s.emit(Suggestion{Req: old.id})
-		}
-		f.nextSuggest = &suggestion{req, line}
-		f.s.mu.Unlock()
-		return nil
-	}
-	f.suggesting = true
-	f.s.mu.Unlock()
-	err := f.ask("suggest", req, line)
-	if err != nil {
-		f.s.mu.Lock()
-		f.suggesting = false
-		f.s.mu.Unlock()
-	}
-	return err
-}
-
-// answered takes what fish has answered off asked.
-func (f *fishDriver) answered(kind string, req int) {
-	f.s.mu.Lock()
-	defer f.s.mu.Unlock()
-	for i, a := range f.asked {
-		if a == (fishAsk{kind, req}) {
-			f.asked = slices.Delete(f.asked, i, i+1)
-			return
-		}
-	}
-}
-
-// suggested asks for the suggestion that waited for the last, if any.
-func (f *fishDriver) suggested() {
-	f.s.mu.Lock()
-	next := f.nextSuggest
-	f.suggesting, f.nextSuggest = false, nil
-	f.s.mu.Unlock()
-	if next != nil && f.s.Suggest(next.id, next.line) != nil {
-		f.s.emit(Suggestion{Req: next.id})
-	}
 }
 
 // typeKey types key at the terminal, for fish's line editor.
@@ -381,7 +354,6 @@ func (f *fishDriver) control(kind string, in *responses) {
 		if in.err == nil {
 			f.answered("suggest", req)
 			s.emit(Suggestion{Req: req, Line: text})
-			f.suggested()
 		}
 	case "candidates":
 		req, word, items := in.number(), in.field(), in.fields()

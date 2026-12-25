@@ -40,11 +40,10 @@ func (d lineDriver) sendLine(line string) error {
 // askCompletions sends a completion request: its id, then fields.
 func (d lineDriver) askCompletions(req int, w word, fields ...string) error {
 	d.s.mu.Lock()
-	d.words[req] = w
-	d.s.mu.Unlock()
-	err := d.s.request(append([]string{"complete", strconv.Itoa(req)}, fields...)...)
-	if err != nil {
-		d.takeWord(req)
+	defer d.s.mu.Unlock()
+	err := d.s.requestLocked(append([]string{"complete", strconv.Itoa(req)}, fields...)...)
+	if err == nil {
+		d.words[req] = w
 	}
 	return err
 }
