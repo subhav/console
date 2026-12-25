@@ -73,8 +73,8 @@ func testSuspend(t *testing.T, h *harness) {
 	if err := h.s.Input(2, "hello\n"); err != nil {
 		t.Fatal(err)
 	}
-	until(h, func(e Output) bool {
-		return e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout"
+	until(h, func(e Output) bool { // in one, or in pieces
+		return strings.HasSuffix(h.out[2]["stdout"], "hello\r\n")
 	})
 	if err := h.s.Input(2, "\x04"); err != nil {
 		t.Fatal(err)
