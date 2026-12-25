@@ -7,6 +7,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 
 | Idea | Where it stands |
 | --- | --- |
+| [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [An agent beside the shell](agent.md) | Mocked up. The panel looks best. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Letting agents read the console](agent.md#reading-the-console) | Talked through: `console log`. |
