@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
 func TestOpenFile(t *testing.T) {
@@ -37,7 +39,7 @@ func TestOpenFile(t *testing.T) {
 		"file://localhost" + dir,
 		"file://" + host + text,
 	} {
-		if err := openFile(Open{URI: uri}); err != nil {
+		if err := openFile(protocol.Open{URI: uri}); err != nil {
 			t.Errorf("%s: %v", uri, err)
 		}
 	}
@@ -54,7 +56,7 @@ func TestOpenFile(t *testing.T) {
 		"https://example.com/",
 		"file:relative",
 	} {
-		if err := openFile(Open{URI: uri}); err == nil {
+		if err := openFile(protocol.Open{URI: uri}); err == nil {
 			t.Errorf("%s: opened", uri)
 		}
 	}
@@ -63,7 +65,7 @@ func TestOpenFile(t *testing.T) {
 	}
 
 	opener = func(string) *exec.Cmd { return exec.Command("sh", "-c", "echo no handler >&2; exit 3") }
-	if err := openFile(Open{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
+	if err := openFile(protocol.Open{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
 		t.Errorf("a failing opener: %v", err)
 	}
 }
@@ -115,7 +117,7 @@ func TestOpenFileWSL(t *testing.T) {
 		"a.exe": "a.exe", "a.lnk": "a.lnk", "a.desktop": "a.desktop", "notes.txt": "a.exe",
 	} {
 		opened = ""
-		o := Open{URI: "file://" + dir + "/" + name}
+		o := protocol.Open{URI: "file://" + dir + "/" + name}
 		err := openFile(o)
 		p, ok := errors.AsType[*programError](err)
 		if ok != (program != "") || ok && (filepath.Base(p.path) != program || opened != "") {
@@ -163,7 +165,7 @@ func TestOpenInEditor(t *testing.T) {
 		if e := findEditor(); e == nil || e.name != c.name {
 			t.Errorf("%+v: found %+v", c, e)
 		}
-		if err := openFile(Open{URI: "file://" + script + c.position, Editor: true}); err != nil {
+		if err := openFile(protocol.Open{URI: "file://" + script + c.position, Editor: true}); err != nil {
 			t.Error(err)
 		}
 		if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != c.got {
@@ -174,11 +176,11 @@ func TestOpenInEditor(t *testing.T) {
 		}
 	}
 	t.Setenv("EDITOR", "vim")
-	if err := openFile(Open{URI: "file://" + script + "#1", Editor: true}); err == nil {
+	if err := openFile(protocol.Open{URI: "file://" + script + "#1", Editor: true}); err == nil {
 		t.Error("opened with no editor")
 	}
 	// A line is only for an editor.
-	if err := openFile(Open{URI: "file://" + script + "#1"}); err == nil {
+	if err := openFile(protocol.Open{URI: "file://" + script + "#1"}); err == nil {
 		t.Error("ran a program")
 	}
 }

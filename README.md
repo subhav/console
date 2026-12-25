@@ -171,7 +171,8 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console` | Flags and subcommands |
 | `cmd/console/app` | The app: windows, serving the client, connecting to hosts |
 | `cmd/console/server` | The server: starts sessions and attaches to them |
-| `cmd/console/session` | A session: its shell, its output and the protocol |
+| `cmd/console/session` | A session: its shell and its output |
+| `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |

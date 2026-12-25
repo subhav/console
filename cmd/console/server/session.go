@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -214,13 +215,13 @@ func (d *sessionServer) attach(l *lines) {
 			l.send([]byte(message(t)))
 			continue
 		}
-		req, err := session.DecodeRequest(line)
+		req, err := protocol.DecodeRequest(line)
 		var syntaxErr *json.SyntaxError
 		switch {
 		case errors.As(err, &syntaxErr):
-			l.Write(session.Error{Message: "malformed request"})
+			l.Write(protocol.Error{Message: "malformed request"})
 		case err != nil:
-			l.Write(session.Error{Message: err.Error()})
+			l.Write(protocol.Error{Message: err.Error()})
 		default:
 			d.s.Handle(l, req)
 		}
@@ -235,7 +236,7 @@ func (d *sessionServer) attach(l *lines) {
 	}
 	d.mu.Unlock()
 	if left { // now that it's listed as detached
-		l.Write(session.Gone{Message: "Detached: the session is still running."})
+		l.Write(protocol.Gone{Message: "Detached: the session is still running."})
 	}
 	l.Close()
 }

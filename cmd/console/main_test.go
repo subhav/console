@@ -23,7 +23,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/raggedy/console/cmd/console/app"
-	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 )
 
@@ -128,7 +128,7 @@ func testApp(t *testing.T, dir string, c app.Config) {
 		t.Fatal(err)
 	}
 	var hello update
-	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != session.Version {
+	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != protocol.Version {
 		t.Fatalf("%+v %v", hello, err)
 	}
 	conn.Write(ctx, websocket.MessageText, []byte(`{"type":"run","id":1,"command":"echo hi"}`))

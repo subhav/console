@@ -19,7 +19,7 @@ import (
 
 	"github.com/hashicorp/yamux"
 
-	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
 // MuxVersion is the version of what the app and Mux say to each other,
@@ -92,7 +92,7 @@ func serveStream(s *yamux.Stream, c Config) {
 		id, err := startSession(c)
 		if err != nil {
 			log.Print(err)
-			say(s, session.Error{Message: err.Error()})
+			say(s, protocol.Error{Message: err.Error()})
 			return
 		}
 		relay(id, in, s)
@@ -101,7 +101,7 @@ func serveStream(s *yamux.Stream, c Config) {
 	case "sessions":
 		dir, err := socketDir()
 		if err != nil {
-			say(s, session.Error{Message: err.Error()})
+			say(s, protocol.Error{Message: err.Error()})
 			return
 		}
 		all := slices.DeleteFunc(running(dir), func(i Info) bool { return i.Private })
@@ -112,14 +112,14 @@ func serveStream(s *yamux.Stream, c Config) {
 		})
 	case "listening":
 		if !listening(ask.Port) {
-			say(s, session.Error{Message: notListening(ask.Port)})
+			say(s, protocol.Error{Message: notListening(ask.Port)})
 			return
 		}
 		io.WriteString(s, `{"type":"listening"}`+"\n")
 	case "connect":
 		conn, err := dialHere(ask.Port)
 		if err != nil {
-			say(s, session.Error{Message: err.Error()})
+			say(s, protocol.Error{Message: err.Error()})
 			return
 		}
 		io.WriteString(s, `{"type":"connect"}`+"\n")
@@ -130,7 +130,7 @@ func serveStream(s *yamux.Stream, c Config) {
 		}()
 		io.Copy(s, conn)
 	default:
-		say(s, session.Error{Message: "The console there doesn't know " + ask.Type + "."})
+		say(s, protocol.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}
 }
 

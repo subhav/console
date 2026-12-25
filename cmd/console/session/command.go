@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
 	"github.com/raggedy/console/internal/vt"
@@ -28,10 +29,10 @@ type command struct {
 	id      int
 	line    string
 	dir     string
-	started int64             // ms since the epoch
-	ended   int64             // ms since the epoch, with code
-	code    *int              // once it has ended
-	state   map[string]Update // its last of each of stateTypes
+	started int64                      // ms since the epoch
+	ended   int64                      // ms since the epoch, with code
+	code    *int                       // once it has ended
+	state   map[string]protocol.Update // its last of each of stateTypes
 
 	cells       []*cell
 	first       int // the first cell's number: the shell's go on from its last output's
@@ -48,7 +49,7 @@ type command struct {
 }
 
 type cell struct {
-	head  Cell            // what clients are told as it begins
+	head  protocol.Cell   // what clients are told as it begins
 	r     *lines.Renderer // nil once closed
 	final *lines.Store    // the renderer's, kept
 
@@ -64,7 +65,7 @@ var stateTypes = []string{"screen", "keys", "job", "mode", "pager"}
 
 func newCommand(id int, line, dir string) *command {
 	return &command{id: id, line: line, dir: dir, started: now(),
-		state: map[string]Update{}, scanners: map[string]*vt.Scanner{}, modes: map[string]bool{}}
+		state: map[string]protocol.Update{}, scanners: map[string]*vt.Scanner{}, modes: map[string]bool{}}
 }
 
 // event follows what the shell says of it, but its output.
@@ -95,11 +96,11 @@ func (c *command) event(e shell.Event) {
 }
 
 // keep keeps an update of its state, to tell a client that joins.
-func (c *command) keep(u Update) {
-	if p, ok := u.(Pager); ok && (p.State == "found" || p.State == "notfound") {
+func (c *command) keep(u protocol.Update) {
+	if p, ok := u.(protocol.Pager); ok && (p.State == "found" || p.State == "notfound") {
 		return // a search's answer
 	}
-	c.state[u.updateType()] = u
+	c.state[protocol.Type(u)] = u
 }
 
 // exit is that it ended, or with code -1, didn't run.
@@ -179,7 +180,7 @@ func (c *command) setModes(seq *vt.Sequence) {
 // setsModes gives a new terminal, of the client's, the modes it has set,
 // which it doesn't set again: a hidden cursor, say, or that it takes the
 // mouse.
-func (c *command) setsModes() Output {
+func (c *command) setsModes() protocol.Output {
 	var b strings.Builder
 	for _, m := range slices.Sorted(maps.Keys(c.modes)) {
 		final := "l"
@@ -188,7 +189,7 @@ func (c *command) setsModes() Output {
 		}
 		b.WriteString("\x1b[?" + m + final)
 	}
-	return Output{ID: c.id, Stream: "stdout", Data: b.String()}
+	return protocol.Output{ID: c.id, Stream: "stdout", Data: b.String()}
 }
 
 // last is the cell output goes to, if it's open.
@@ -200,8 +201,8 @@ func (c *command) last() *cell {
 }
 
 // add adds a cell, which head says all of but its number.
-func (c *command) add(head Cell, r *lines.Renderer) *cell {
-	head.CellOf = CellOf{c.id, c.first + len(c.cells)}
+func (c *command) add(head protocol.Cell, r *lines.Renderer) *cell {
+	head.CellOf = protocol.CellOf{ID: c.id, Cell: c.first + len(c.cells)}
 	n := &cell{head: head, r: r, final: r.Final(), live: true}
 	c.cells = append(c.cells, n)
 	c.changed = true
@@ -222,7 +223,7 @@ func (c *command) cellFor(stream string, rows int) *cell {
 		// goes back to change a finished line.
 		rows = 1
 	}
-	head := Cell{Stream: stream, Page: c.page, Interactive: c.interactive && stream == "stdout", Lead: lead}
+	head := protocol.Cell{Stream: stream, Page: c.page, Interactive: c.interactive && stream == "stdout", Lead: lead}
 	c.page = false
 	return c.add(head, lines.New(rows))
 }
@@ -260,26 +261,26 @@ func (c *command) setInteractive(on bool) {
 	}
 	rest := last.r.Split()
 	c.closeCell(false)
-	c.add(Cell{Stream: "stdout", Interactive: on}, rest)
+	c.add(protocol.Cell{Stream: "stdout", Interactive: on}, rest)
 }
 
 // changes is what changed since it was last asked for; flood is if there was
 // more than is to be sent at once, or often.
-func (c *command) changes() (updates []Update, flood bool) {
+func (c *command) changes() (updates []protocol.Update, flood bool) {
 	for _, cell := range c.cells[c.told:] {
 		u, more := cell.changes()
 		updates, flood = append(updates, u...), flood || more
 	}
 	c.told = max(0, len(c.cells)-1) // the last may still change
 	if c.footer.changed {
-		updates = append(updates, Footer{ID: c.id, Content: c.footer.lines()})
+		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
 		c.footer.changed = false
 	}
 	c.changed = false
 	return updates, flood
 }
 
-func (c *cell) changes() (updates []Update, flood bool) {
+func (c *cell) changes() (updates []protocol.Update, flood bool) {
 	if !c.begun {
 		updates = append(updates, c.head)
 		c.begun = true
@@ -309,13 +310,13 @@ func (c *cell) changes() (updates []Update, flood bool) {
 }
 
 // lines is its final lines from one on.
-func (c *cell) lines(from int) Lines {
-	return Lines{CellOf: c.head.CellOf, From: from, Content: c.final.Lines(from, c.final.Len())}
+func (c *cell) lines(from int) protocol.Lines {
+	return protocol.Lines{CellOf: c.head.CellOf, From: from, Content: c.final.Lines(from, c.final.Len())}
 }
 
 // liveLines is its live lines, none once it's closed.
-func (c *cell) liveLines() Live {
-	u := Live{CellOf: c.head.CellOf}
+func (c *cell) liveLines() protocol.Live {
+	u := protocol.Live{CellOf: c.head.CellOf}
 	if c.r != nil {
 		u.Content = c.r.Live()
 		u.Cursor[0], u.Cursor[1] = c.r.Cursor()
@@ -324,12 +325,14 @@ func (c *cell) liveLines() Live {
 }
 
 // dropped says which of its lines are still kept.
-func (c *cell) dropped() Dropped { return Dropped{CellOf: c.head.CellOf, From: c.final.Base()} }
+func (c *cell) dropped() protocol.Dropped {
+	return protocol.Dropped{CellOf: c.head.CellOf, From: c.final.Base()}
+}
 
 // snapshot is all a client that joins is to be told: the command, its cells,
 // each with its last lines, and its state.
-func (c *command) snapshot() []Update {
-	var updates []Update
+func (c *command) snapshot() []protocol.Update {
+	var updates []protocol.Update
 	if c.id != 0 {
 		updates = append(updates, c.update())
 	}
@@ -340,7 +343,7 @@ func (c *command) snapshot() []Update {
 		}
 	}
 	if c.footer.r != nil {
-		updates = append(updates, Footer{ID: c.id, Content: c.footer.lines()})
+		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
 	}
 	for _, t := range stateTypes {
 		if u, ok := c.state[t]; ok && (c.code == nil || t == "pager") {
@@ -353,8 +356,8 @@ func (c *command) snapshot() []Update {
 	return updates
 }
 
-func (c *cell) snapshot() []Update {
-	updates := []Update{c.head}
+func (c *cell) snapshot() []protocol.Update {
+	updates := []protocol.Update{c.head}
 	if from := max(c.final.Base(), c.final.Len()-tailLines); from < c.final.Len() {
 		updates = append(updates, c.lines(from))
 	}
@@ -368,6 +371,6 @@ func (c *cell) snapshot() []Update {
 }
 
 // update is the command, but for its output.
-func (c *command) update() Command {
-	return Command{ID: c.id, Command: c.line, Dir: c.dir, Started: c.started, Code: c.code, Ended: c.ended}
+func (c *command) update() protocol.Command {
+	return protocol.Command{ID: c.id, Command: c.line, Dir: c.dir, Started: c.started, Code: c.code, Ended: c.ended}
 }

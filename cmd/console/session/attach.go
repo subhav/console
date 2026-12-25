@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -14,7 +15,7 @@ import (
 // and colors, and it answers for it.
 
 // A Client is a connection to one.
-type Client interface{ Write(Update) error }
+type Client interface{ Write(protocol.Update) error }
 
 // A view is what a client's window looks like.
 type view struct {
@@ -119,8 +120,8 @@ func (s *Session) emitTerminal() {
 	}
 }
 
-func (s *Session) terminal(c Client) Terminal {
-	return Terminal{Cols: s.cols, Rows: s.rows, Active: c == s.active}
+func (s *Session) terminal(c Client) protocol.Terminal {
+	return protocol.Terminal{Cols: s.cols, Rows: s.rows, Active: c == s.active}
 }
 
 // replay sends a client the session as it is. Callers hold mu.

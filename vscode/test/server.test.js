@@ -6,7 +6,7 @@ import {VERSION, keeps, shellEnv} from "../server.js";
 const read = (/** @type {string} */ path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("speaks the server's version of the protocol", () => {
-    assert.match(read("../../cmd/console/session/protocol.go"), new RegExp(`^const Version = ${VERSION}$`, "m"));
+    assert.match(read("../../cmd/console/session/protocol/protocol.go"), new RegExp(`^const Version = ${VERSION}$`, "m"));
 });
 
 test("shells don't get VS Code's own environment", () => {

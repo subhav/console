@@ -24,7 +24,7 @@ one thing they agree on, and the app keeps a copy of them.
   over its stdin and stdout ([host-connection.md](host-connection.md)), each a
   JSON message per line. `console server` does so for one session, by itself.
   A session is a shell in a pty, which speaks the session protocol
-  (`session/protocol.go`, `web/src/protocol.d.ts`) with the client. It
+  (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
   and the session's ID.
 - The **app** (`console`, `console web`, `console.exe`,

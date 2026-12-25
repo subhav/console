@@ -1,4 +1,12 @@
-package session
+// Package protocol is what's said in a session, between a client and the
+// server: JSON objects, each with its type, a line each over the server's
+// stdio, and a message each over the app's WebSocket. Keep in sync with
+// web/src/protocol.d.ts, which says what each means.
+//
+// Each message is a struct of its own, of the Request or Update union,
+// named as in protocol.d.ts, its type on the wire said by its type method;
+// Encode and DecodeRequest add and read that.
+package protocol
 
 import (
 	"encoding/json"
@@ -7,15 +15,6 @@ import (
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
 )
-
-// Messages exchanged in a session, between a client and the server, as
-// JSON objects, each with its type: a line each over the server's stdio,
-// and a message each over the app's WebSocket. Keep in sync with
-// web/src/protocol.d.ts, which says what each means.
-//
-// Each message is a struct of its own, of the Request or Update union,
-// named as in protocol.d.ts, its type on the wire said by its type method;
-// Encode and DecodeRequest add and read that.
 
 // Version is the session protocol's, which hello says: an app may relay
 // to a server of another version, and a client and server of different
@@ -38,7 +37,7 @@ type Answers struct {
 	Req int `json:"req"`
 }
 
-// CellOf names a cell of a command's output (see output.go).
+// CellOf names a cell of a command's output.
 type CellOf struct {
 	ID   int `json:"id"`
 	Cell int `json:"cell"`
@@ -350,6 +349,22 @@ type (
 		Message string `json:"message"`
 	}
 )
+
+// Shown is a status as the client shows it.
+type Shown struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	Icon string `json:"icon,omitempty"` // "vcs", for version control's
+}
+
+// Found is a line with what was looked for in it, count times: final line
+// line of a cell, or after them, live line line - final lines.
+type Found struct {
+	ID    int `json:"id"`
+	Cell  int `json:"cell"`
+	Line  int `json:"line"`
+	Count int `json:"count"`
+}
 
 func (Hello) updateType() string       { return "hello" }
 func (Command) updateType() string     { return "command" }

@@ -6,7 +6,7 @@
 import {execFile, spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 
-/** The session protocol's version, which the page speaks (session/protocol.go). */
+/** The session protocol's version, which the page speaks (session/protocol). */
 export const VERSION = 3;
 
 /**

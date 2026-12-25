@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
 // A Source is something about the shell's state worth showing, beside its
@@ -39,13 +41,6 @@ var Statuses = []Source{
 	{Name: "container", Env: "CONTAINER_ID"},         // toolbox, distrobox
 }
 
-// Shown is a status as the client shows it.
-type Shown struct {
-	Name string `json:"name"`
-	Text string `json:"text"`
-	Icon string `json:"icon,omitempty"` // "vcs", for version control's
-}
-
 // statusVars are the variables the shell reports: for Statuses, and PATH,
 // for the commands they run.
 func statusVars() []string {
@@ -61,8 +56,8 @@ func statusVars() []string {
 // shown says the statuses for the shell's variables, the repo it's in and
 // what their commands said, in Statuses' order, leaving out those with
 // nothing to say.
-func shown(vars map[string]string, r repo, ran map[string]string) []Shown {
-	out := []Shown{}
+func shown(vars map[string]string, r repo, ran map[string]string) []protocol.Shown {
+	out := []protocol.Shown{}
 	for _, st := range Statuses {
 		if st.VCS != "" && st.VCS != r.vcs {
 			continue
@@ -85,7 +80,7 @@ func shown(vars map[string]string, r repo, ran map[string]string) []Shown {
 		case "name":
 			v = st.Name
 		}
-		sh := Shown{Name: st.Name, Text: v}
+		sh := protocol.Shown{Name: st.Name, Text: v}
 		if st.VCS != "" {
 			sh.Icon = "vcs"
 		}

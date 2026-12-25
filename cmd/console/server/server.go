@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -57,7 +57,7 @@ func Run(c Config) {
 		var err error
 		if id, err = startSession(c); err != nil {
 			log.Print(err)
-			say(os.Stdout, session.Error{Message: err.Error()})
+			say(os.Stdout, protocol.Error{Message: err.Error()})
 			os.Exit(1)
 		}
 	}
@@ -65,8 +65,8 @@ func Run(c Config) {
 }
 
 // say writes an update to out, for the app.
-func say(out io.Writer, u session.Update) {
-	data, _ := session.Encode(u)
+func say(out io.Writer, u protocol.Update) {
+	data, _ := protocol.Encode(u)
 	out.Write(append(data, '\n'))
 }
 
@@ -96,12 +96,12 @@ func relay(id string, in io.Reader, out io.Writer) int {
 	conn, err := dial(id)
 	if err != nil {
 		log.Printf("session %s: %v", id, err)
-		say(out, session.Gone{Message: "The session has ended."})
+		say(out, protocol.Gone{Message: "The session has ended."})
 		return 1
 	}
 	defer conn.Close()
 	if _, err := io.WriteString(conn, message("attach")); err != nil {
-		say(out, session.Gone{Message: "The session has ended."})
+		say(out, protocol.Gone{Message: "The session has ended."})
 		return 1
 	}
 	go func() {
@@ -247,8 +247,8 @@ func (l *lines) Read() ([]byte, error) {
 var sendTimeout = 10 * time.Second
 
 // Write sends the client an update. If it can't, the connection ends.
-func (l *lines) Write(u session.Update) error {
-	data, err := session.Encode(u)
+func (l *lines) Write(u protocol.Update) error {
+	data, err := protocol.Encode(u)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -30,7 +31,7 @@ func TestAttach(t *testing.T) {
 	s.events(shell.Output{ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
 	s.Leave(s.active)
 	*sent = nil
-	var again []Update
+	var again []protocol.Update
 	s.Join(&recorder{&again})
 	if len(*sent) != 0 {
 		t.Errorf("sent to the client that left: %v", *sent)
@@ -38,24 +39,24 @@ func TestAttach(t *testing.T) {
 	var b strings.Builder
 	for _, u := range again {
 		switch u := u.(type) {
-		case Hello:
+		case protocol.Hello:
 			fmt.Fprintf(&b, "hello %v %s\n", u.Attached, strings.TrimPrefix(u.Dir, dir))
-		case Command:
+		case protocol.Command:
 			fmt.Fprintf(&b, "command %d %q", u.ID, u.Command)
 			if u.Code != nil {
 				fmt.Fprintf(&b, " %d", *u.Code)
 			}
 			b.WriteString("\n")
-		case Cell:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
-		case Lines:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
-		case Live:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]Update{u}))
-		case Output:
+		case protocol.Cell:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+		case protocol.Lines:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+		case protocol.Live:
+			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+		case protocol.Output:
 			fmt.Fprintf(&b, "%d %q\n", u.ID, u.Data)
 		default:
-			fmt.Fprintln(&b, Type(u))
+			fmt.Fprintln(&b, protocol.Type(u))
 		}
 	}
 	want := `hello true /x
@@ -77,7 +78,7 @@ mode
 		t.Errorf("sent\n%s\nwant\n%s", got, want)
 	}
 	// The shell's cells are numbered on from one command to the next.
-	if got, ok := s.lineRange(CellOf{Cell: 1}, 0, 1); !ok || texts(got) != "between" {
+	if got, ok := s.lineRange(protocol.CellOf{Cell: 1}, 0, 1); !ok || texts(got) != "between" {
 		t.Errorf("the shell's second cell is %q", texts(got))
 	}
 }
@@ -86,7 +87,7 @@ mode
 func TestAttachEarly(t *testing.T) {
 	s, _ := testSession(2)
 	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "welcome\n"})
-	var sent []Update
+	var sent []protocol.Update
 	s.Join(&recorder{&sent})
 	s.events(shell.Ready{Dir: t.TempDir()})
 	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\nstatus\n"
@@ -115,23 +116,23 @@ func TestForget(t *testing.T) {
 func TestTwoClients(t *testing.T) {
 	s, sent := testSession(2)
 	s.events(shell.Ready{Dir: t.TempDir()})
-	var others []Update
+	var others []protocol.Update
 	a, b := s.active, &recorder{&others}
 	s.Join(b)
 	*sent, others = nil, nil
 
 	s.started(a, 1, "vim")
 	s.events(out("stdout", "a\n"))
-	s.Handle(b, &Resize{Cols: 40, Rows: 10}) // it isn't active yet
+	s.Handle(b, &protocol.Resize{Cols: 40, Rows: 10}) // it isn't active yet
 	if s.cols == 40 {
 		t.Error("the terminal has the size of a client that hasn't used it")
 	}
-	s.Handle(b, &Input{ID: 1, Data: "x"})
+	s.Handle(b, &protocol.Input{ID: 1, Data: "x"})
 	if s.cols != 40 || s.active != b {
 		t.Error("the terminal hasn't the size of the client that types")
 	}
 	s.events(shell.Exit{ID: 1})
-	s.Handle(b, &AskLines{Asks: Asks{7}, CellOf: CellOf{ID: 1}, To: 1})
+	s.Handle(b, &protocol.AskLines{Asks: protocol.Asks{Req: 7}, CellOf: protocol.CellOf{ID: 1}, To: 1})
 	if s.started(a, 2, "echo a"); s.started(b, 2, "echo b") {
 		t.Error("two commands have one id")
 	}

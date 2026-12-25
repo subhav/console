@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -53,7 +54,7 @@ func TestFooter(t *testing.T) {
 			s.events(test.events...)
 			footer := ""
 			for _, u := range *sent {
-				if u, ok := u.(Footer); ok {
+				if u, ok := u.(protocol.Footer); ok {
 					footer = texts(u.Content)
 				}
 			}

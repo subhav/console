@@ -5,21 +5,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
 )
 
 // A recorder is a client that keeps what it's sent.
-type recorder struct{ sent *[]Update }
+type recorder struct{ sent *[]protocol.Update }
 
-func (r *recorder) Write(u Update) error {
+func (r *recorder) Write(u protocol.Update) error {
 	*r.sent = append(*r.sent, u)
 	return nil
 }
 
 // testSession is a session without a shell, whose updates are kept in sent.
-func testSession(rows uint16) (*Session, *[]Update) {
-	var sent []Update
+func testSession(rows uint16) (*Session, *[]protocol.Update) {
+	var sent []protocol.Update
 	s := &Session{shell: &shell.Session{}, clients: map[Client]*view{}, rows: rows, delay: flushDelay}
 	c := &recorder{&sent}
 	s.Join(c)
@@ -52,11 +53,11 @@ func texts(ls []lines.Line) string {
 }
 
 // summary is the updates sent, briefly.
-func summary(sent []Update) string {
+func summary(sent []protocol.Update) string {
 	var b strings.Builder
 	for _, u := range sent {
 		switch u := u.(type) {
-		case Cell:
+		case protocol.Cell:
 			fmt.Fprintf(&b, "cell %d %s", u.Cell, u.Stream)
 			if u.Page {
 				b.WriteString(" page")
@@ -67,14 +68,14 @@ func summary(sent []Update) string {
 			if u.Lead != nil {
 				fmt.Fprintf(&b, " lead %q", u.Lead.Text())
 			}
-		case Lines:
+		case protocol.Lines:
 			fmt.Fprintf(&b, "lines %d %d: %s", u.Cell, u.From, texts(u.Content))
-		case Live:
+		case protocol.Live:
 			fmt.Fprintf(&b, "live %d: %s @%v", u.Cell, texts(u.Content), u.Cursor)
-		case Footer:
+		case protocol.Footer:
 			fmt.Fprintf(&b, "footer: %s", texts(u.Content))
 		default:
-			b.WriteString(Type(u))
+			b.WriteString(protocol.Type(u))
 		}
 		b.WriteString("\n")
 	}
@@ -148,7 +149,7 @@ exit
 	if got := summary(*sent); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if l := (*sent)[7].(Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
+	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
 	}
 }
@@ -168,7 +169,7 @@ func TestPagedAfterExit(t *testing.T) {
 	)
 	var cells []string
 	for _, u := range *sent {
-		if u, ok := u.(Cell); ok {
+		if u, ok := u.(protocol.Cell); ok {
 			cells = append(cells, u.Stream)
 		}
 	}
@@ -214,13 +215,13 @@ func TestFlood(t *testing.T) {
 	}
 	s.events(out("stdout", b.String()))
 	// The last 24 lines, the last empty, are live.
-	if u, ok := (*sent)[1].(Lines); !ok || u.From != 5001-24-maxSend || len(u.Content) != maxSend {
+	if u, ok := (*sent)[1].(protocol.Lines); !ok || u.From != 5001-24-maxSend || len(u.Content) != maxSend {
 		t.Fatalf("%+v", (*sent)[1])
 	}
 	if s.delay != floodDelay {
 		t.Errorf("next flush in %v", s.delay)
 	}
-	got, ok := s.lineRange(CellOf{ID: 1}, 10, 13)
+	got, ok := s.lineRange(protocol.CellOf{ID: 1}, 10, 13)
 	if !ok || texts(got) != "10|11|12" {
 		t.Errorf("range %q %v", texts(got), ok)
 	}
@@ -232,13 +233,13 @@ func TestEvict(t *testing.T) {
 	line := strings.Repeat("x", 1000) + "\n"
 	s.events(out("stdout", strings.Repeat(line, 100)), shell.Exit{ID: 1})
 	s.events(shell.Output{ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
-	if _, ok := s.lineRange(CellOf{ID: 1}, 0, 1); ok {
+	if _, ok := s.lineRange(protocol.CellOf{ID: 1}, 0, 1); ok {
 		t.Error("the first command's lines are kept")
 	}
-	if _, ok := s.lineRange(CellOf{ID: 2}, 0, 1); ok {
+	if _, ok := s.lineRange(protocol.CellOf{ID: 2}, 0, 1); ok {
 		t.Error("the second's first line is kept")
 	}
-	if got, ok := s.lineRange(CellOf{ID: 2}, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
+	if got, ok := s.lineRange(protocol.CellOf{ID: 2}, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
 		t.Errorf("the second's last lines aren't kept: %d", len(got))
 	}
 	if size := s.kept(); size > keptLimit {
@@ -247,7 +248,7 @@ func TestEvict(t *testing.T) {
 	// The client is told what's gone: all of the first, the second's first.
 	dropped := map[int]int{}
 	for _, u := range *sent {
-		if u, ok := u.(Dropped); ok {
+		if u, ok := u.(protocol.Dropped); ok {
 			dropped[u.ID] = u.From
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -23,14 +24,14 @@ func TestRunStatuses(t *testing.T) {
 	os.WriteFile(filepath.Join(bin, "mytool"), []byte("#!/bin/sh\necho \"  in $(basename \"$PWD\")  \"\n"), 0o755)
 
 	s, sent := testSession(24)
-	shown := func() []Shown {
+	shown := func() []protocol.Shown {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			s.mu.Lock()
-			var last *Status
+			var last *protocol.Status
 			for _, u := range *sent {
-				if u, ok := u.(Status); ok {
+				if u, ok := u.(protocol.Status); ok {
 					last = &u
 				}
 			}
@@ -56,7 +57,7 @@ func TestRunStatuses(t *testing.T) {
 	s.mu.Lock()
 	status := (*sent)[len(*sent)-2]
 	s.mu.Unlock()
-	if status, ok := status.(Status); !ok || len(status.Status) != 0 {
+	if status, ok := status.(protocol.Status); !ok || len(status.Status) != 0 {
 		t.Errorf("outside: %+v", status)
 	}
 }

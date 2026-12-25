@@ -4,7 +4,7 @@ import type {Line} from "./style.js";
 // the app's WebSocket, which relays them to and from the server.
 //
 // Each message is a type of its own, of the Request or Update union, named
-// as in cmd/console/session/protocol.go, which says the same: keep the two
+// as in cmd/console/session/protocol, which says the same: keep the two
 // in sync. Plain TypeScript is fine in .d.ts files: they're only read by the
 // type checker, never served.
 

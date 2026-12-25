@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 )
 
@@ -35,7 +36,7 @@ const (
 )
 
 // emit sends every client an update. Callers hold mu.
-func (s *Session) emit(u Update) {
+func (s *Session) emit(u protocol.Update) {
 	for c := range s.clients {
 		c.Write(u)
 	}
@@ -79,10 +80,10 @@ func (s *Session) write(id int, stream, data string) {
 	}
 	if c.alt {
 		s.flush()
-		s.emit(Output{ID: id, Stream: stream, Data: data})
+		s.emit(protocol.Output{ID: id, Stream: stream, Data: data})
 	}
 	if c.write(stream, data, int(s.rows)) {
-		s.emit(Clear{ID: id})
+		s.emit(protocol.Clear{ID: id})
 	}
 	if c.changed && s.timer == nil {
 		s.timer = time.AfterFunc(s.delay, s.flushLater)
@@ -158,7 +159,7 @@ func (s *Session) evict() {
 }
 
 // lineRange is final lines from to to of a cell, if they're kept.
-func (s *Session) lineRange(of CellOf, from, to int) ([]lines.Line, bool) {
+func (s *Session) lineRange(of protocol.CellOf, from, to int) ([]lines.Line, bool) {
 	for _, c := range slices.Backward(s.commands) {
 		n := of.Cell - c.first
 		if c.id != of.ID || n < 0 || n >= len(c.cells) {
@@ -174,22 +175,13 @@ func (s *Session) lineRange(of CellOf, from, to int) ([]lines.Line, bool) {
 	return nil, false
 }
 
-// Found is a line with what was looked for in it, count times: final line
-// line of a cell, or after them, live line line - final lines.
-type Found struct {
-	ID    int `json:"id"`
-	Cell  int `json:"cell"`
-	Line  int `json:"line"`
-	Count int `json:"count"`
-}
-
 // maxFound bounds the matches found, so a short query in long output stays
 // fast. (The client says there may be more.)
 const maxFound = 10_000
 
 // find finds query in the lines kept, ignoring case unless it has a
 // capital letter, as the client and the pager do.
-func (s *Session) find(query string) []Found {
+func (s *Session) find(query string) []protocol.Found {
 	if query == "" {
 		return nil
 	}
@@ -203,7 +195,7 @@ func (s *Session) find(query string) []Found {
 		}
 		return bytes.Count(t, q)
 	}
-	var found []Found
+	var found []protocol.Found
 	n := 0
 	for _, command := range s.commands {
 		for _, c := range command.cells {
@@ -220,7 +212,7 @@ func (s *Session) find(query string) []Found {
 					t = []byte(live[k-total].Text())
 				}
 				if m := count(t); m > 0 {
-					found = append(found, Found{c.head.ID, c.head.CellOf.Cell, k, m})
+					found = append(found, protocol.Found{ID: c.head.ID, Cell: c.head.CellOf.Cell, Line: k, Count: m})
 					if n += m; n >= maxFound {
 						return found
 					}

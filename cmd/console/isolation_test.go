@@ -10,7 +10,7 @@ import (
 
 	"github.com/raggedy/console/cmd/console/app"
 	"github.com/raggedy/console/cmd/console/server"
-	"github.com/raggedy/console/cmd/console/session"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
 const module = "github.com/raggedy/console/"
@@ -50,8 +50,8 @@ func TestIsolation(t *testing.T) {
 		}
 	}
 	// The app's copy of the protocol's version, which it checks in hello.
-	if app.Version != session.Version {
-		t.Errorf("the app speaks protocol version %d, and the session %d", app.Version, session.Version)
+	if app.Version != protocol.Version {
+		t.Errorf("the app speaks protocol version %d, and the session %d", app.Version, protocol.Version)
 	}
 	if app.MuxVersion != server.MuxVersion {
 		t.Errorf("the app speaks -mux's protocol version %d, and the server %d", app.MuxVersion, server.MuxVersion)

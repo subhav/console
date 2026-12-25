@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
 // A programError is why a file doesn't open: it's a program, and the user
@@ -25,7 +27,7 @@ func (e *programError) Error() string { return filepath.Base(e.path) + " is a pr
 // or in the user's editor. The program chose where the link points, and the
 // user may see only its text: so what could run is a programError, till they
 // were asked, by its own name.
-func openFile(o Open) error {
+func openFile(o protocol.Open) error {
 	path, info, err := linkedFile(o.URI)
 	if err != nil {
 		return err
