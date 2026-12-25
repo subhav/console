@@ -6,6 +6,13 @@ mkdir -p pictures
 sw_vers
 PS4='+ ${SECONDS}s '
 set -x
+
+# GitHub's have it look its plainest: with no glass, and nothing that moves.
+for less in reduceMotion reduceTransparency; do defaults write com.apple.universalaccess $less -bool false; done
+killall Dock SystemUIServer ControlCenter
+osascript -l JavaScript -e 'ObjC.import("AppKit"); const w = $.NSWorkspace.sharedWorkspace
+	"reduced: motion " + w.accessibilityDisplayShouldReduceMotion + ", transparency " + w.accessibilityDisplayShouldReduceTransparency'
+
 go build -tags purego -o console ./cmd/console || exit
 
 # A script waits for as long as the system asks whether it may, and there's
@@ -90,7 +97,15 @@ film film-find type f command
 escape
 film film-dialog click 200 235
 escape
-film film-press click 143 95
+hold() { # a click that takes a second
+	/usr/bin/osascript -l JavaScript -e "ObjC.import('CoreGraphics')
+		const post = (e, y) => \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y}, \$.kCGMouseButtonLeft))
+		post(\$.kCGEventMouseMoved, $2); delay(0.5)
+		post(\$.kCGEventLeftMouseDown, $2); delay(1)
+		post(\$.kCGEventLeftMouseUp, $2)"
+}
+film film-press hold 177 95
+escape
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
 tell 'set frontmost of process "console" to true'
