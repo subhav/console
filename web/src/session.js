@@ -129,8 +129,35 @@ export function paging(c) {
  *     once it's done
  * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
  * @property {import("./protocol").Program} program a file to open is a program, which wasn't
- * @property {undefined} exited the shell exited (see closed)
+ * @property {undefined} exited the shell exited (see State)
  */
+
+/**
+ * How it is with the shell:
+ * - "starting": it hasn't said hello, as the app may have yet to reach its
+ *   host; problem is what's wrong, if the server said.
+ * - "ready"
+ * - "away": the connection was lost, and the session waits for it, to attach
+ *   again; problem as before.
+ * - "exited", with a status.
+ * - "lost": with the connection, if it can't be attached to again; or since,
+ *   as it ended; or on purpose: detached is then the session, still running.
+ * @typedef {{is: "starting" | "away", problem: string} | {is: "ready"}
+ *     | {is: "exited", code: number} | {is: "lost", why: string, detached: string}} State
+ */
+
+/**
+ * What answers each request that's answered by an update with the same req.
+ * @typedef {object} Answered
+ * @property {import("./protocol").Completions} complete
+ * @property {import("./protocol").Suggestion} suggest
+ * @property {import("./protocol").Range} lines
+ * @property {import("./protocol").FoundIn} find
+ * @property {import("./protocol").File} read
+ * @property {import("./protocol").Folders} folders
+ */
+
+const LOST = "The connection was lost.";
 
 /** @template {Output} [O=Output] */
 export class Session extends EventTarget {
@@ -145,23 +172,17 @@ export class Session extends EventTarget {
         this.newOutput = newOutput;
         /** @type {Command<O>[]} */
         this.commands = [];
+        /** Whether the connection is open, though the shell may not be ready. */
         this.connected = false;
-        /** @type {number | null} exit code once the shell has exited */
-        this.closed = null;
-        /** Set once the user ended the shell (Ctrl-D), to close the window as it exits. */
-        this.ending = false;
+        /** @type {State} */
+        this.state = {is: "starting", problem: ""};
+        /** @type {"" | "end" | "detach"} what the user asked, to leave: the shell to end (Ctrl-D), or to go on without this window */
+        this.leaving = "";
         this.dir = "";
-        /** The session, if it's been asked to go on without this window; else "". */
-        this.detaching = "";
         /** The shell's name, once it says hello. */
         this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
-        /**
-         * Whether the connection was lost, and the session waits for it,
-         * to attach again.
-         */
-        this.away = false;
         /** Whether a file the server opens opens where the user sees it. */
         this.desktop = false;
         /** What the user's editor there is called, if they have one that opens files. */
@@ -179,16 +200,6 @@ export class Session extends EventTarget {
         /** Whether move has a folder to go to. */
         this.back = false;
         this.forward = false;
-        /** Why the shell hasn't started, if the server says, until it has. */
-        this.problem = "";
-        /**
-         * Whether the session was lost: with the connection, if it can't be
-         * attached to again; or since, as it ended. It has ended, as if the
-         * shell exited.
-         */
-        this.lost = false;
-        /** Why it was lost. */
-        this.lostWhy = "";
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
         /** @type {Command<O> | undefined} the command whose prompt is in front of the input */
@@ -198,7 +209,7 @@ export class Session extends EventTarget {
         this.nextId = 1;
         /**
          * Requests waiting for their answers, by req; see ask.
-         * @type {Map<number, {lost: any, resolve: (answer: any) => void}>}
+         * @type {Map<number, (answer: any) => void>}
          */
         this.asking = new Map();
         // Clients of one session are sent each other's answers from the shell:
@@ -222,9 +233,25 @@ export class Session extends EventTarget {
         return this.commands.find((c) => !c.done);
     }
 
-    /** Whether the shell is gone: it exited, or was lost with the connection. */
+    /** Whether there's a shell, to use. */
+    get ready() {
+        return this.state.is === "ready";
+    }
+
+    /** Whether the shell is gone, for good. */
     get ended() {
-        return this.closed !== null || this.lost;
+        return this.state.is === "exited" || this.state.is === "lost";
+    }
+
+    /** What to say of why there's no shell to use: "" if there is. */
+    get why() {
+        const {state} = this;
+        switch (state.is) {
+            case "ready": return "";
+            case "exited": return `Shell exited${state.code ? ` (${state.code})` : ""}.`;
+            case "lost": return state.why;
+            default: return [state.is === "away" ? `${LOST} Reconnecting…` : "Connecting…", state.problem].filter(Boolean).join("\n");
+        }
     }
 
     /** The running command's terminal's line discipline. */
@@ -330,19 +357,6 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Whether there's no shell yet, or not again, but may be: not till it
-     * says hello, as the app may have yet to reach its host.
-     */
-    get connecting() {
-        return !this.ended && (this.away || !this.shellName);
-    }
-
-    /** What to say while it's connecting, and what's wrong, if the server said. */
-    get connectingWhy() {
-        return [this.away ? "The connection was lost. Reconnecting…" : "Connecting…", this.problem].filter(Boolean).join("\n");
-    }
-
-    /**
      * The connection opened or closed. Closed without the shell exiting,
      * the session waits to be attached to again, if it can be; else its
      * shell is lost, and it has ended.
@@ -353,8 +367,8 @@ export class Session extends EventTarget {
         if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
         if (on && this.colors) this.send({type: "colors", ...this.colors});
         if (!on) this.answerAll();
-        if (!on && this.shellName && !this.ended) {
-            if (this.id) this.away = true;
+        if (!on && this.ready) {
+            if (this.id) this.state = {is: "away", problem: ""};
             else this.lose("The connection was lost, and the shell with it.");
         }
         this.emit("change");
@@ -365,9 +379,7 @@ export class Session extends EventTarget {
      * @param {string} why
      */
     lose(why) {
-        this.lost = true;
-        this.lostWhy = why;
-        this.away = false;
+        this.state = {is: "lost", why, detached: this.leaving === "detach" ? this.id : ""};
         this.id = "";
         for (const c of this.commands) if (!c.done) this.finish(c.id, -1);
     }
@@ -383,33 +395,24 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Sends req, which the server answers with an update with the same req.
-     * @template T
-     * @param {Request & {req: number}} req
-     * @param {T} lost the answer if the connection is lost first
-     * @returns {Promise<T>}
+     * Sends a request that the server answers.
+     * @template {keyof Answered} T
+     * @param {T} type
+     * @param {Omit<Extract<Request, {type: T}>, "type" | "req">} fields
+     * @returns {Promise<Answered[T] | null>} null if the connection is lost first
      */
-    ask(req, lost) {
-        if (!this.connected) return Promise.resolve(lost);
+    ask(type, fields) {
+        if (!this.connected) return Promise.resolve(null);
+        const req = this.nextRequest++;
         return new Promise((resolve) => {
-            this.asking.set(req.req, {lost, resolve});
-            this.send(req);
+            this.asking.set(req, resolve);
+            this.send(/** @type {any} */ ({type, req, ...fields}));
         });
     }
 
-    /**
-     * Answers what ask is waiting for.
-     * @param {number} req
-     * @param {any} answer
-     */
-    answer(req, answer) {
-        this.asking.get(req)?.resolve(answer);
-        this.asking.delete(req);
-    }
-
-    /** Answers requests waiting on the shell with nothing. */
+    /** Answers requests waiting for one with none. */
     answerAll() {
-        for (const {lost, resolve} of this.asking.values()) resolve(lost);
+        for (const resolve of this.asking.values()) resolve(null);
         this.asking.clear();
     }
 
@@ -443,7 +446,7 @@ export class Session extends EventTarget {
      * @returns {Command<O> | null} the command, if it ran
      */
     run(text) {
-        if (this.ended || this.away || this.running || text.trim() === "") return null;
+        if (this.ended || this.state.is === "away" || this.running || text.trim() === "") return null;
         const c = this.begin(this.nextId, text, Date.now(), this.dir);
         this.send({type: "run", id: c.id, command: text});
         this.emit("change");
@@ -489,7 +492,7 @@ export class Session extends EventTarget {
      */
     input(data) {
         const c = this.running;
-        if (this.closed !== null || !c) return false;
+        if (!c) return false;
         this.send({type: "input", id: c.id, data});
         return true;
     }
@@ -499,8 +502,8 @@ export class Session extends EventTarget {
      * @returns {boolean} whether it was ended
      */
     end() {
-        if (!this.connected || this.closed !== null || this.running) return false;
-        this.ending = true;
+        if (!this.connected || this.ended || this.running) return false;
+        this.leaving = "end";
         this.send({type: "eof"});
         return true;
     }
@@ -510,8 +513,8 @@ export class Session extends EventTarget {
      * gone, once it's left.
      */
     detach() {
-        if (!this.connected || this.closed !== null) return;
-        this.detaching = this.id;
+        if (!this.ready) return;
+        this.leaving = "detach";
         this.send({type: "detach"});
     }
 
@@ -576,10 +579,11 @@ export class Session extends EventTarget {
      * @param {string} before
      * @returns {Promise<Completions | null>}
      */
-    complete(before) {
+    async complete(before) {
         const running = this.running;
-        if (!this.connected || (running && !running.mode.lineEditor)) return Promise.resolve(null);
-        return this.ask({type: "complete", req: this.nextRequest++, command: before, id: running?.id}, {word: "", items: []});
+        if (running && !running.mode.lineEditor) return null;
+        const u = await this.ask("complete", {command: before, id: running?.id});
+        return u && {word: u.word ?? "", items: u.items ?? []};
     }
 
     /**
@@ -591,8 +595,9 @@ export class Session extends EventTarget {
      * @param {number} to
      * @returns {Promise<import("./style.js").Line[] | string>} or why it has none
      */
-    lines(id, cell, from, to) {
-        return this.ask({type: "lines", req: this.nextRequest++, id, cell, from, to}, "The connection was lost.");
+    async lines(id, cell, from, to) {
+        const u = await this.ask("lines", {id, cell, from, to});
+        return u ? u.message ?? u.content ?? [] : LOST;
     }
 
     /**
@@ -600,8 +605,10 @@ export class Session extends EventTarget {
      * @param {string} uri
      * @returns {Promise<{text: string} | {error: string}>}
      */
-    read(uri) {
-        return this.ask({type: "read", req: this.nextRequest++, uri}, {error: "The connection was lost."});
+    async read(uri) {
+        const u = await this.ask("read", {uri});
+        const error = u ? u.message : LOST;
+        return error ? {error} : {text: u?.data ?? ""};
     }
 
     /**
@@ -609,8 +616,8 @@ export class Session extends EventTarget {
      * @param {string} query
      * @returns {Promise<import("./protocol").Found[]>}
      */
-    findInOutput(query) {
-        return this.ask({type: "find", req: this.nextRequest++, query}, []);
+    async findInOutput(query) {
+        return (await this.ask("find", {query}))?.found ?? [];
     }
 
     /**
@@ -620,9 +627,9 @@ export class Session extends EventTarget {
      * @param {string} line
      * @returns {Promise<string>}
      */
-    suggest(line) {
-        if (!this.connected || this.running || !line) return Promise.resolve("");
-        return this.ask({type: "suggest", req: this.nextRequest++, command: line}, "");
+    async suggest(line) {
+        if (this.running || !line) return "";
+        return (await this.ask("suggest", {command: line}))?.data ?? "";
     }
 
     /**
@@ -631,7 +638,7 @@ export class Session extends EventTarget {
      * @param {boolean} back
      */
     move(back) {
-        if (this.connected && !this.running) this.send({type: "dir", action: back ? "prev" : "next"});
+        if (this.ready && !this.running) this.send({type: "dir", action: back ? "prev" : "next"});
     }
 
     /**
@@ -640,7 +647,7 @@ export class Session extends EventTarget {
      * @param {string} dir
      */
     goTo(dir) {
-        if (this.connected && !this.running) this.send({type: "dir", action: "to", dir});
+        if (this.ready && !this.running) this.send({type: "dir", action: "to", dir});
     }
 
     /**
@@ -648,13 +655,13 @@ export class Session extends EventTarget {
      * @param {string} path
      * @returns {Promise<string[]>}
      */
-    folders(path) {
-        return this.ask({type: "folders", req: this.nextRequest++, path}, []);
+    async folders(path) {
+        return (await this.ask("folders", {path}))?.folders ?? [];
     }
 
     /** Asks for the shell's variables, between commands: a "variables" event. */
     askVariables() {
-        if (this.connected && !this.running && !this.ended) this.send({type: "variables"});
+        if (this.ready && !this.running) this.send({type: "variables"});
     }
 
     /**
@@ -687,14 +694,13 @@ export class Session extends EventTarget {
             case "hello":
                 if (u.attached) this.reset();
                 this.id = u.session ?? "";
-                this.away = false;
+                this.state = {is: "ready"};
                 this.shellName = u.shell;
                 this.desktop = u.desktop ?? false;
                 this.editor = u.editor ?? "";
                 this.scripts = u.scripts ?? [];
                 this.home = u.home ?? "";
                 this.host = u.host ?? "";
-                this.problem = "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});
@@ -708,26 +714,17 @@ export class Session extends EventTarget {
                 of.historyAnswers = null;
                 return;
             }
+            case "completions":
+            case "suggestion":
+            case "range":
             case "found":
-                this.answer(u.req, u.found ?? []);
-                return;
             case "file":
-                this.answer(u.req, u.message ? {error: u.message} : {text: u.data ?? ""});
-                return;
             case "folders":
-                this.answer(u.req, u.folders ?? []);
+                this.asking.get(u.req)?.(u);
+                this.asking.delete(u.req);
                 return;
             case "variables":
                 this.emit("variables", u.variables ?? []);
-                return;
-            case "range":
-                this.answer(u.req, u.message ?? u.content ?? []);
-                return;
-            case "completions":
-                this.answer(u.req, {word: u.word ?? "", items: u.items ?? []});
-                return;
-            case "suggestion":
-                this.answer(u.req, u.data ?? "");
                 return;
             case "cell":
             case "lines":
@@ -830,7 +827,7 @@ export class Session extends EventTarget {
                 return;
             case "closed":
                 this.answerAll();
-                this.closed = u.code;
+                this.state = {is: "exited", code: u.code};
                 for (const c of this.commands) c.done = true;
                 this.placePrompt();
                 this.emit("exited");
@@ -839,9 +836,8 @@ export class Session extends EventTarget {
                 if (u.id !== undefined) {
                     this.find(u.id)?.output.note(`console: ${u.message}`);
                     this.finish(u.id, -1);
-                } else if (this.connecting) {
-                    // It's why there's no shell yet, or not again.
-                    this.problem = u.message;
+                } else if (this.state.is === "starting" || this.state.is === "away") {
+                    this.state = {...this.state, problem: u.message};
                     this.emit("change");
                 } else {
                     this.emit("note", u.message);

@@ -187,8 +187,8 @@ test("closed ends everything and answers waiting completions", async (t) => {
     const c = s.run("sleep 9");
     assert.ok(c);
     s.apply({type: "closed", code: 1});
-    assert.deepEqual(await done, {word: "", items: []});
-    assert.equal(s.closed, 1);
+    assert.equal(await done, null);
+    assert.deepEqual(s.state, {is: "exited", code: 1});
     assert.equal(s.running, undefined);
     assert.equal(s.run("ls"), null);
 });
@@ -254,7 +254,7 @@ test("stop, interrupt, and errors", (t) => {
     s.apply({type: "error", id: c.id, message: "boom"});
     assert.equal(c.exitCode, -1);
     assert.match(c.output.text, /console: boom/);
-    s.shellName = "bash";
+    s.apply({type: "hello", shell: "bash", dir: "/"});
     s.apply({type: "error", message: "can't open"});
     assert.deepEqual(view.notes, ["can't open"]);
 });
@@ -292,10 +292,11 @@ test("a lost connection loses its shell, and ends the session", (t) => {
     s.setConnected(false);
     assert.equal(c.done, true);
     assert.equal(c.exitCode, -1);
-    assert.match(s.lostWhy, /connection was lost/);
+    assert.equal(s.state.is, "lost");
+    assert.match(s.why, /connection was lost/);
     assert.equal(s.ended, true);
     assert.equal(s.run("echo more"), null, "nothing more runs");
-    return asked.then((r) => assert.deepEqual(r, {word: "", items: []}));
+    return asked.then((r) => assert.equal(r, null));
 });
 
 test("a lost connection waits to attach again, and then the session is as the server says", (t) => {
@@ -304,7 +305,7 @@ test("a lost connection waits to attach again, and then the session is as the se
     s.apply({type: "hello", shell: "bash", dir: "/home/me", session: "abc"});
     const c = s.run("sleep 100");
     s.setConnected(false);
-    assert.equal(s.away, true);
+    assert.equal(s.state.is, "away");
     assert.equal(s.ended, false);
     assert.equal(c.done, false, "still running, for all the client knows");
     assert.equal(s.run("echo more"), null, "nothing runs while away");
@@ -315,7 +316,7 @@ test("a lost connection waits to attach again, and then the session is as the se
     s.apply({type: "command", id: 2, command: "cat", dir: "/tmp", started: 950});
     s.apply({type: "cell", id: 2, cell: 0, stream: "stdout"});
     s.apply({type: "lines", id: 2, cell: 0, from: 0, content: [[{text: "meow"}]]});
-    assert.equal(s.away, false);
+    assert.equal(s.ready, true);
     assert.deepEqual(s.commands.map((c) => [c.id, c.input, c.done, c.exitCode]), [[1, "sleep 100", true, 0], [2, "cat", false, undefined]]);
     assert.equal(s.commands[0].endedAt - s.commands[0].startedAt, 400);
     assert.equal(s.running?.output.text, "meow\n");
@@ -334,16 +335,28 @@ test("a session gone ends", (t) => {
     assert.equal(s.ended, true);
     assert.equal(c.done, true);
     assert.equal(c.output.text, "", "why is said once, for the session: the command itself goes on");
-    assert.equal(s.lostWhy, "The session was opened in another window.");
+    assert.equal(s.why, "The session was opened in another window.");
     assert.equal(s.id, "");
+});
+
+test("a session left on purpose is lost, but known, to attach to again", (t) => {
+    const {s, sent} = setup(t);
+    s.setConnected(true);
+    s.detach();
+    assert.equal(sent.length, 0, "there's none to leave yet");
+    s.apply({type: "hello", shell: "bash", dir: "/", session: "abc"});
+    s.detach();
+    assert.deepEqual(sent.at(-1), {type: "detach"});
+    s.apply({type: "gone", message: "Detached"});
+    assert.deepEqual(s.state, {is: "lost", why: "Detached", detached: "abc"});
 });
 
 test("an error before hello says why there's no shell, until there is", (t) => {
     const {s} = setup(t);
     s.apply({type: "error", message: "fish hasn't started after 10s"});
-    assert.equal(s.problem, "fish hasn't started after 10s");
+    assert.equal(s.why, "Connecting…\nfish hasn't started after 10s");
     s.apply({type: "hello", shell: "fish", dir: "/"});
-    assert.equal(s.problem, "");
+    assert.equal(s.why, "");
 });
 
 test("lines are asked for, and answered", async (t) => {

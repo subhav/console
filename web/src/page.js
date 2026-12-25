@@ -45,7 +45,7 @@ export class Page {
             if (e.button === 1 && /** @type {Element} */ (e.target).closest("[role=tab], a")) e.preventDefault();
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
-        addEventListener("focus", () => this.front?.session.connected && this.places.refresh());
+        addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
     }
 
     /**
@@ -214,7 +214,7 @@ export class Page {
     doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
         // With a shell in the same folder.
         newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},
-        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.connected},
+        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready},
         find: {run: (tab) => tab.view.finder.show()},
         stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
         variables: {

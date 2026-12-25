@@ -321,7 +321,7 @@ export class NavElement extends LitElement {
     /** Goes to a folder, as typed. @param {string} path */
     go(path) {
         if (path === this.path) return;
-        if (!this.session.connected || this.session.connecting) return this.on.note("There's no shell here to go to a folder");
+        if (!this.session.ready) return this.on.note("There's no shell here to go to a folder");
         this.move(() => this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path));
     }
 
@@ -338,14 +338,15 @@ export class NavElement extends LitElement {
         const {editing, open, from, places} = this;
         const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
         // Here, a shell starts at once.
-        const busy = s.away || s.connecting && places.remote;
+        const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
+        const lost = s.state.is === "lost";
         return html`
             ${windowButtons(this.frame, "left")}
             ${sessionsButton(this.places, this.sessions)}
             ${newTabButton(this.on.newTab, this.on.newMenu)}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy ? s.connectingWhy : s.lost ? s.lostWhy : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(s.lost ? "disconnected" : "host")}${host}</button>
+                <button type="button" class="host" title=${busy || lost ? s.why : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"

@@ -46,12 +46,13 @@ document.addEventListener("keydown", (e) => {
 // The status bar, which VS Code draws.
 let shown = "";
 const showStatus = () => {
+    const {state} = session;
     const status = {
         where: session.short(session.dir),
         shown: session.status,
         modes: client.modes,
         shell: session.shellName,
-        problem: session.problem || (session.shellName && !session.connected ? "Disconnected" : ""),
+        problem: "problem" in state && state.problem || (session.ended || state.is === "away" ? "Disconnected" : ""),
     };
     if (JSON.stringify(status) === shown) return;
     shown = JSON.stringify(status);

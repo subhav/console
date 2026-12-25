@@ -234,7 +234,8 @@ export class AppWindow extends Page {
      */
     ended(tab) {
         if (this.tabs.length === 1) return this.win.close();
-        if (tab.session.detaching) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
+        const {state} = tab.session;
+        if (state.is === "lost" && state.detached) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
         this.remove(tab);
     }
 
@@ -397,7 +398,7 @@ export class AppWindow extends Page {
 
 /** Whether a tab has a session it can leave. @param {Tab} tab */
 function attached({session}) {
-    return session.connected && !session.ended && Boolean(session.id);
+    return session.ready && Boolean(session.id);
 }
 
 /** Whether an element has any of the text selected, to copy. @param {Element} el */

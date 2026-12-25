@@ -578,8 +578,8 @@ export class ConsoleElement extends LitElement {
      * there's a shell.
      */
     get starting() {
-        const session = this.session;
-        return !session.shellName && !session.lost && session.closed === null && session.commands.length === 0;
+        const {state, commands} = this.session;
+        return state.is === "starting" && commands.length === 0;
     }
 
     render() {
@@ -602,7 +602,8 @@ export class ConsoleElement extends LitElement {
     /** What's there till the first shell starts: where it's connecting, or why it can't. */
     renderStarting() {
         const to = this.connectingTo;
-        const problem = this.session.problem;
+        const {state} = this.session;
+        const problem = state.is === "starting" && state.problem;
         return html`<div class="starting" role="status">
             <div>${to ? `Connecting to ${to}…` : "Starting…"}</div>
             ${problem ? html`<div class="problem">${problem}</div><div>Trying again…</div>` : nothing}
@@ -675,12 +676,8 @@ export class ConsoleElement extends LitElement {
 
     renderPrompt() {
         const session = this.session;
-        if (session.ended) {
-            const why = session.lost ? session.lostWhy : `Shell exited${session.closed ? ` (${session.closed})` : ""}.`;
-            return infoRow(why);
-        }
-        if (session.away) {
-            return infoRow(html`<span class="why">${session.connectingWhy}</span>`);
+        if (session.ended || session.state.is === "away") {
+            return infoRow(html`<span class="why">${session.why}</span>`);
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;

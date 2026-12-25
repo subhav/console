@@ -31,7 +31,9 @@ export class StatusElement extends LitElement {
         if (!this.tab) return nothing;
         const {session: s, client} = this.tab;
         const detached = this.places.detached.length;
-        const problem = s.away ? "" : s.problem;
+        const {state} = s;
+        const problem = state.is === "starting" && state.problem;
+        const away = state.is === "away", lost = state.is === "lost";
         const left = problem
             ? html`<span class="problem" title=${problem}>${problem}</span>`
             : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
@@ -42,8 +44,8 @@ export class StatusElement extends LitElement {
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
-            <button type="button" title=${s.away ? s.connectingWhy : s.lost ? s.lostWhy : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(s.away)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
-                @click=${this.palette}>${s.away ? ring : s.lost ? disconnectedIcon : hostIcon}${host}</button>
+            <button type="button" title=${away || lost ? s.why : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(away)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
+                @click=${this.palette}>${away ? ring : lost ? disconnectedIcon : hostIcon}${host}</button>
             <span role="status">${left}</span>
             <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }

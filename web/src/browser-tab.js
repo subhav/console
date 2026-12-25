@@ -20,7 +20,7 @@ export class BrowserTab extends Page {
         this.address = new Address({
             goTo: (dir) => {
                 const session = this.front?.session;
-                if (!session?.connected || session.ended) return false;
+                if (!session?.ready) return false;
                 if (session.running) this.toast.show("The folder can't change while a command runs");
                 else session.goTo(dir);
                 return !session.running;
@@ -72,8 +72,9 @@ export class BrowserTab extends Page {
         tab.left = true;
         tab.closePanel();
         const {place, session} = tab;
+        const detached = session.state.is === "lost" && session.state.detached;
         tab.view.after(new LeftElement([
-            ...session.detaching ? [{text: "Reattach", run: () => this.reattach(tab, session.detaching)}] : [],
+            ...detached ? [{text: "Reattach", run: () => this.reattach(tab, detached)}] : [],
             {text: "New shell", run: () => this.open(beside(place, {dir: session.dir}))},
             {text: "Sessions and hosts…", run: () => this.showPalette()},
         ]));

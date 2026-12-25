@@ -58,17 +58,18 @@ export class Client {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
             // The session there was, before a reload, has ended: it starts
             // another.
-            if (u.type === "gone" && !session.shellName) return place.showing("");
+            if (u.type === "gone" && session.state.is === "starting") return place.showing("");
             session.apply(u);
             if (u.type === "hello" || u.type === "gone" || u.type === "closed") place.showing(session.id);
-            if (u.type === "gone" && session.detaching) place.close();
+            if (u.type === "gone" && session.leaving === "detach") place.close();
         });
 
         // As a terminal's window does, it closes as its shell exits: on
         // Ctrl-D, or at an exit with status 0. Otherwise it stays to show
         // why.
         session.on("exited", () => {
-            if (session.ending || session.closed === 0) place.close();
+            const {state, leaving} = session;
+            if (leaving === "end" || state.is === "exited" && state.code === 0) place.close();
         });
         // The command notes the page it opened, with the link.
         session.on("browse", ({command, url}) => {
@@ -86,7 +87,7 @@ export class Client {
         let title = "";
         session.on("change", () => {
             if (!session.dir) return;
-            const parts = [session.where(true), session.connected ? session.foreground : ""].filter(Boolean);
+            const parts = [session.where(true), session.ready ? session.foreground : ""].filter(Boolean);
             if (parts.join("\n") === title) return;
             title = parts.join("\n");
             place.title(parts);

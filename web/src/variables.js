@@ -42,7 +42,7 @@ export class VariablesElement extends LitElement {
     /** Asks for them, if a command has run or the folder changed since. */
     ask() {
         const {session} = this;
-        if (this.askedAt && !this.isConnected || !session.connected || session.running || session.ended) return;
+        if (this.askedAt && !this.isConnected || !session.ready || session.running) return;
         const now = [session.commandList.at(-1)?.id, session.dir, session.id].join(" ");
         if (now === this.askedAt) return;
         this.askedAt = now;
