@@ -55,7 +55,8 @@ in your default browser if you have none of them.
 ### With a native window
 
 On Linux this uses GTK 4 and WebKitGTK 6.0, and a browser if they aren't
-installed. It builds for macOS too, but hasn't been tested there.
+installed. It runs on macOS too, but has hardly been
+tested there.
 
 ```bash
 CGO_ENABLED=0 go build -tags purego ./cmd/console

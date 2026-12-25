@@ -275,9 +275,11 @@ What they don't have:
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
 driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
-pictures in Microsoft's documentation that are at 100%. The Mac's has
-only been built, and looked at in Chromium, beside the pictures in Apple's
-guidelines; those have none of tabs, or of the dark, which are guesses.
+pictures in Microsoft's documentation that are at 100%. The Mac's was
+drawn beside the pictures in Apple's guidelines, which have none of tabs, or of
+the dark: those are guesses. It has been seen on macOS 15 and 26, only in
+pictures, on GitHub's machines: `cmd/console/app/mac_test.sh`, which its Mac
+test workflow runs when asked to.
 
 Why not a framework
 -------------------
