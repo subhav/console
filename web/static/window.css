@@ -28,8 +28,8 @@
 @media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
 
 /* The icons of the window's own buttons (icons.js), in the text's color. These
-   are ours, drawn in the manner of SF Symbols, which can't be shipped, for a
-   Mac, and wherever a platform has none of its own below. */
+   are ours, drawn in the manner of SF Symbols, which can't be shipped; the
+   Mac's app has the system's in their place (icons_darwin.go). */
 .symbol {
   display: inline-block; flex: none; width: 16px; height: 16px;
   background: currentColor; mask: center / contain no-repeat; forced-color-adjust: none;

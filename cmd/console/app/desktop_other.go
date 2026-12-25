@@ -2,13 +2,7 @@
 
 package app
 
-import (
-	"io/fs"
-	"net/url"
-)
+import "net/url"
 
-// These are for Linux: see desktop_linux.go and icons_linux.go.
-
+// desktopLook is for Linux: see desktop_linux.go.
 func desktopLook(launch url.Values) {}
-
-func desktopIcons(client fs.FS) fs.FS { return client }
