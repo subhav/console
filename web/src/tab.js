@@ -10,6 +10,7 @@ import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
+import {baseName} from "./session.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -87,7 +88,7 @@ export class Tab {
     /** What its shell's folder is called; or till there is one, where it's starting. */
     get folder() {
         const {session, place} = this;
-        if (session.dir) return session.short(session.dir).split("/").at(-1) || "/";
+        if (session.dir) return baseName(session.short(session.dir));
         return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
     }
 
