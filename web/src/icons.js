@@ -42,7 +42,7 @@ export const disconnectedIcon = smallIcon(svg`<path d="M4.8 2.7h8.5a1 1 0 0 1 1 
 
 const shapes = {
     // A branch, forking.
-    vcs: svg`<circle cx="4.5" cy="2.5" r="2"/><circle cx="4.5" cy="11.5" r="2"/><circle cx="10" cy="4" r="1.75"/><path d="M4.5 4.5v5M10 5.75c0 3.4-5.5 1.8-5.5 4.2"/>`,
+    vcs: svg`<circle cx="3.5" cy="2.5" r="2"/><circle cx="3.5" cy="11.5" r="2"/><circle cx="9.5" cy="3.5" r="2"/><path stroke-linecap="butt" d="M3.5 4.5v5M9.5 5.5a2 2 0 0 1-2 2h-2a2 2 0 0 0-2 2"/>`,
     // Its logo's two snakes, solid.
     python: svg`<g fill="currentColor" fill-rule="evenodd" stroke="none"><path d="M3 3V2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2.2A1.8 1.8 0 0 1 8.2 6H4.6A2.6 2.6 0 0 0 2 8.6V10h-.2A1.8 1.8 0 0 1 0 8.2V5.8A1.8 1.8 0 0 1 1.8 4H7V3zM5 1v1h1V1z"/><path transform="rotate(180 6.5 6.5)" d="M3 3V2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2.2A1.8 1.8 0 0 1 8.2 6H4.6A2.6 2.6 0 0 0 2 8.6V10h-.2A1.8 1.8 0 0 1 0 8.2V5.8A1.8 1.8 0 0 1 1.8 4H7V3zM5 1v1h1V1z"/></g>`,
     // Its logo's six lambdas.
