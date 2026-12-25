@@ -46,4 +46,5 @@ cat pictures/app.log
 # Theirs is bash's, which has to be a newer one than a Mac's.
 HOMEBREW_NO_AUTO_UPDATE=1 brew install -q bash fish
 go test -tags purego ./cmd/console/app
-go test -timeout 4m -tags nowails ./...
+app=$?
+go test -timeout 4m -tags nowails ./... && exit $app

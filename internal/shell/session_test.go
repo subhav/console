@@ -527,7 +527,7 @@ complete -F _ns ns
 	}
 
 	// Neither kind of request changes $? or runs the user's hooks.
-	h.run(3, `echo "$?"; cat ~/hooks | wc -l`)
+	h.run(3, `echo "$?"; grep -c hook ~/hooks`)
 	if got := h.out[3]["stdout"]; got != "1\r\n2\r\n" {
 		t.Errorf("$? and hook runs after requests: %q", got)
 	}
@@ -554,6 +554,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	if _, err := os.Stat(python); err != nil {
 		t.Skip("no " + python)
 	}
+	needReadline(t)
 	h := start(t)
 	if err := h.s.Complete(50, 0, "ec"); err != nil {
 		t.Fatal(err) // idle: bash completes
@@ -669,13 +670,13 @@ func TestHistoryDuringCommand(t *testing.T) {
 }
 
 // modeFlags lists some of the terminal's modes, as stty names them.
-const modeFlags = `stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | tr '\n' ' '`
+const modeFlags = `stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | tr '\n' ' '`
 
 // testModesReset checks that each command starts with the terminal's modes
 // as the startup files left them (-echoctl), whatever the last one changed.
 func testModesReset(t *testing.T, h *harness) {
 	t.Helper()
-	const want = "icrnl opost isig icanon echo -echoctl "
+	const want = "-echoctl echo icanon icrnl isig opost "
 	h.run(1, modeFlags)
 	if got := h.text(1); got != want {
 		t.Fatalf("at first: %q, want %q", got, want)
@@ -893,13 +894,17 @@ func testUnread(t *testing.T, h *harness) {
 
 func TestUnread(t *testing.T) { testUnread(t, start(t)) }
 
+// repeater says each line it reads, as cat does; but a Mac's cat fails to
+// read once it has been suspended, in any terminal.
+const repeater = `bash -c 'while read -r x; do echo "$x"; done'`
+
 // Suspend leaves the shell a job, which fg goes on with.
 func testSuspend(t *testing.T, h *harness) {
 	t.Helper()
-	if err := h.s.Run(1, "cat"); err != nil {
+	if err := h.s.Run(1, repeater); err != nil {
 		t.Fatal(err)
 	}
-	until(h, func(e Job) bool { return e.Name == "cat" })
+	until(h, func(e Job) bool { return e.Name == "bash" })
 	if err := h.s.Suspend(1); err != nil {
 		t.Fatal(err)
 	}
@@ -910,7 +915,7 @@ func testSuspend(t *testing.T, h *harness) {
 	if err := h.s.Run(2, "fg"); err != nil {
 		t.Fatal(err)
 	}
-	until(h, func(e Job) bool { return e.ID == 2 && e.Name == "cat" })
+	until(h, func(e Job) bool { return e.ID == 2 && e.Name == "bash" })
 	if err := h.s.Input(2, "hello\n"); err != nil {
 		t.Fatal(err)
 	}

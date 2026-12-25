@@ -46,9 +46,11 @@ fallbacks. Windows 10's own `wsl.exe` may have no `--cd`, so it isn't used.
 ## macOS
 
 Tried on 15 and 26, on GitHub's machines (see [window.md](window.md)); older
-ones by reading only. Some of the shell package's tests fail there: most
-expect GNU's tools, or readline where a Mac has libedit. Not looked into: `cat`,
-suspended and then resumed by `fg`, says "Interrupted system call" and ends.
+ones by reading only. What's less there: whether a program waits for a line is
+a guess, and Tab completes nothing in one that reads them with readline or
+libedit, which only Linux tells us of (`readline.InUse`). `cat`, suspended and
+then resumed by `fg`, says "Interrupted system call" and ends, as it does in
+any terminal there.
 
 Go 1.26 needs macOS 12, and 1.27 needs 13. The version of Go
 also decides which look the app has on macOS 26: see [window.md](window.md). The web view is the

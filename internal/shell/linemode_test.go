@@ -91,7 +91,7 @@ func TestInterruptReachesRawProgram(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	h.s.Interrupt(1)
 	until(h, func(e Exit) bool { return e.ID == 1 })
-	if got := h.text(1); !strings.Contains(got, "key 03") {
+	if got := strings.Fields(h.text(1)); !slices.Equal(got, []string{"key", "03"}) {
 		t.Errorf("output %q", got)
 	}
 }
@@ -190,6 +190,7 @@ func TestLinesToReadline(t *testing.T) {
 
 // Lines pasted together wait for a program that takes a while over one.
 func TestLinesWaitForSlowProgram(t *testing.T) {
+	needReadline(t)
 	const python = "/usr/bin/python3"
 	if exec.Command(python, "-c", "import readline").Run() != nil {
 		t.Skip("no " + python + " with readline")

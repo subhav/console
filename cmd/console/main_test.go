@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -65,12 +66,14 @@ func TestMain(m *testing.M) {
 // The app opens a window, relays a session to its page, and exits once the
 // window has gone.
 func TestApp(t *testing.T) {
+	needBrowser(t)
 	testApp(t, t.TempDir(), app.Config{})
 }
 
 // From Windows, in WSL: as wsl.exe -e and wslpath would run it, where the
 // path beside the app is the console itself.
 func TestAppWSL(t *testing.T) {
+	needBrowser(t)
 	dir := t.TempDir()
 	args := filepath.Join(dir, "wsl-args")
 	os.WriteFile(filepath.Join(dir, "wsl.exe"), []byte(`#!/bin/sh
@@ -84,6 +87,15 @@ exec "$@"
 	data, _ := os.ReadFile(args)
 	if !strings.HasPrefix(string(data), "-d Ubuntu -e sh -c ") {
 		t.Errorf("wsl.exe %s", data)
+	}
+}
+
+// needBrowser skips a test that finds the page's link by a browser of its own:
+// a Mac's are in /Applications, not on $PATH.
+func needBrowser(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "darwin" {
+		t.Skip("it would open the browser that's installed")
 	}
 }
 
@@ -164,9 +176,14 @@ func TestInterrupted(t *testing.T) {
 		dir := t.TempDir()
 		// The host's processes aren't on the terminal; what ssh relays is lost with it.
 		os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/bash\ncat | perl -MPOSIX -e 'setsid; exec @ARGV' sh -c \"$2\" | cat\n"), 0o755)
-		runtime := filepath.Join(dir, "run")
-		os.Mkdir(runtime, 0o700)
-		env := append(os.Environ(), "CONSOLE_TEST_MAIN=1", "PATH="+dir+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+runtime)
+		// Not in dir: a socket's path may be 104 bytes on a Mac, whose
+		// temporary folder's is long.
+		run, err := os.MkdirTemp("", "run")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(run)
+		env := append(os.Environ(), "CONSOLE_TEST_MAIN=1", "PATH="+dir+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+run)
 		cmd := exec.Command(os.Args[0], "web", "-addr=127.0.0.1:0", "-ssh=host", "-ssh_console="+os.Args[0])
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

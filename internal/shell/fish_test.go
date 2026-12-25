@@ -182,8 +182,9 @@ func TestFishComplete(t *testing.T) {
 	if len(e.Items) == 0 || e.Items[0].Label != "split" && e.Items[0].Label != "split0" {
 		t.Errorf("string: %+v", e.Items)
 	}
-	e = complete(4, "ls --colo")
-	if len(e.Items) == 0 || e.Items[0].Detail == "" {
+	h.run(5, "complete -c ls -l colorful -d 'In color'")
+	e = complete(4, "ls --colorf")
+	if len(e.Items) == 0 || e.Items[0].Detail != "In color" {
 		t.Errorf("descriptions: %+v", e.Items)
 	}
 
@@ -589,7 +590,7 @@ func TestFishEOF(t *testing.T) {
 // Commands get the terminal, as programs that read passwords (sudo) or
 // draw progress (scp) check: at the start, after a cancel, and loaded late.
 func TestFishForeground(t *testing.T) {
-	const check = `sh -c 'test "$(ps -o pgid= -p $$)" = "$(ps -o tpgid= -p $$)" && echo fg || echo bg'`
+	const check = `sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'`
 	fg := func(t *testing.T, h *harness, id int) {
 		t.Helper()
 		if h.run(id, check); h.text(id) != "fg\r\n" {
@@ -639,16 +640,16 @@ func TestFishUnread(t *testing.T) {
 // runs after it doesn't.
 func TestFishSuspend(t *testing.T) {
 	h := startFish(t)
-	for i, cmd := range []string{"cat", "fg"} {
+	for i, cmd := range []string{repeater, "fg"} {
 		if err := h.s.Run(i+1, cmd); err != nil {
 			t.Fatal(err)
 		}
-		until(h, func(e Job) bool { return e.ID == i+1 && e.Name == "cat" })
+		until(h, func(e Job) bool { return e.ID == i+1 && e.Name == "bash" })
 		if err := h.s.Suspend(i + 1); err != nil {
 			t.Fatal(err)
 		}
 		until(h, func(e Exit) bool { return e.ID == i+1 })
-		if got := h.out[i+1]["stderr"]; !strings.Contains(got, "fish: Job 1, 'cat' has stopped\n") {
+		if got := h.out[i+1]["stderr"]; !strings.Contains(got, "fish: Job 1, 'bash -c") || !strings.HasSuffix(got, "has stopped\n") {
 			t.Errorf("%s, suspended: stderr %q", cmd, got)
 		}
 	}

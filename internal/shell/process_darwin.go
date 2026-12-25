@@ -1,9 +1,12 @@
 package shell
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -53,8 +56,25 @@ func (s *Session) beingRead() bool {
 	return time.Since(s.editor.outputAt) >= 200*time.Millisecond
 }
 
-// processEnv is a process's environment, which isn't read here.
-func processEnv(int) ([]string, error) { return nil, errors.ErrUnsupported }
+// processEnv is a process's environment, if it may be read: the system's own
+// programs' may not.
+func processEnv(pid int) ([]string, error) {
+	// How many arguments it has, its path, those, and its environment.
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < 4 {
+		return nil, errors.ErrUnsupported
+	}
+	args := int(binary.NativeEndian.Uint32(b))
+	_, b, _ = bytes.Cut(b[4:], []byte{0})
+	all := strings.Split(string(bytes.TrimLeft(b, "\x00")), "\x00")
+	if len(all) <= args || all[args] == "" {
+		return nil, errors.ErrUnsupported
+	}
+	return all[args:], nil
+}
 
 // pipePaths are paths by which cmd, a shell, can open its pipes: as fds 3 for
 // responses and 4 for requests. What the shell runs inherits them, but for what
