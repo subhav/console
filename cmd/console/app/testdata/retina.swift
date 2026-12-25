@@ -4,11 +4,7 @@
 import AppKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
-var count: UInt32 = 0
 let was = CGMainDisplayID()
-for m in CGDisplayCopyAllDisplayModes(was, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode] {
-    print("mode", m.width, m.height, m.pixelWidth, m.pixelHeight)
-}
 
 func make(_ name: String) -> NSObject { (NSClassFromString(name) as! NSObject.Type).init() }
 let about = make("CGVirtualDisplayDescriptor")
@@ -17,6 +13,10 @@ about.setValue(DispatchQueue.main, forKey: "queue")
 about.setValue(2048, forKey: "maxPixelsWide")
 about.setValue(1536, forKey: "maxPixelsHigh")
 about.setValue(NSValue(size: NSSize(width: 240, height: 180)), forKey: "sizeInMillimeters")
+about.setValue(NSValue(point: NSPoint(x: 0.3127, y: 0.329)), forKey: "whitePoint")
+about.setValue(NSValue(point: NSPoint(x: 0.64, y: 0.33)), forKey: "redPrimary")
+about.setValue(NSValue(point: NSPoint(x: 0.3, y: 0.6)), forKey: "greenPrimary")
+about.setValue(NSValue(point: NSPoint(x: 0.15, y: 0.06)), forKey: "bluePrimary")
 for (key, n) in [("productID", 0x1234), ("vendorID", 0x3456), ("serialNum", 1)] { about.setValue(n, forKey: key) }
 
 typealias New = @convention(c) (AnyObject, Selector) -> Unmanaged<NSObject>
@@ -31,12 +31,14 @@ func alloc(_ name: String) -> (AnyObject, AnyClass) {
 }
 func imp(_ c: AnyClass, _ s: Selector) -> IMP { method_getImplementation(class_getInstanceMethod(c, s)!) }
 
-let (m, modeClass) = alloc("CGVirtualDisplayMode")
-let initMode = NSSelectorFromString("initWithWidth:height:refreshRate:")
-let mode = unsafeBitCast(imp(modeClass, initMode), to: InitMode.self)(m, initMode, 1024, 768, 60).takeUnretainedValue()
+func mode(_ width: UInt32, _ height: UInt32) -> NSObject {
+    let (m, c) = alloc("CGVirtualDisplayMode")
+    let s = NSSelectorFromString("initWithWidth:height:refreshRate:")
+    return unsafeBitCast(imp(c, s), to: InitMode.self)(m, s, width, height, 60).takeUnretainedValue()
+}
 let settings = make("CGVirtualDisplaySettings")
 settings.setValue(1, forKey: "hiDPI")
-settings.setValue([mode], forKey: "modes")
+settings.setValue([mode(2048, 1536), mode(1024, 768)], forKey: "modes")
 let (d, displayClass) = alloc("CGVirtualDisplay")
 let initDisplay = NSSelectorFromString("initWithDescriptor:")
 guard let display = unsafeBitCast(imp(displayClass, initDisplay), to: InitDisplay.self)(d, initDisplay, about)?.takeUnretainedValue() else {
@@ -46,13 +48,19 @@ guard let display = unsafeBitCast(imp(displayClass, initDisplay), to: InitDispla
 let apply = NSSelectorFromString("applySettings:")
 print("applied", unsafeBitCast(imp(displayClass, apply), to: Apply.self)(display, apply, settings))
 let id = display.value(forKey: "displayID") as! CGDirectDisplayID
-RunLoop.main.run(until: Date(timeIntervalSinceNow: 2))
+func wait(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
+wait(2)
+let modes = CGDisplayCopyAllDisplayModes(id, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+print("display", id, "active", CGDisplayIsActive(id), "online", CGDisplayIsOnline(id), "mirrors", CGDisplayMirrorsDisplay(id))
+for m in modes { print("mode", m.width, m.height, m.pixelWidth, m.pixelHeight) }
 var config: CGDisplayConfigRef?
 CGBeginDisplayConfiguration(&config)
+CGConfigureDisplayMirrorOfDisplay(config, id, kCGNullDirectDisplay)
+if let sharp = modes.first(where: { $0.width == 1024 && $0.pixelWidth == 2048 }) { CGConfigureDisplayWithDisplayMode(config, id, sharp, nil) }
 CGConfigureDisplayOrigin(config, id, 0, 0)
 CGConfigureDisplayOrigin(config, was, 1024, 0)
 print("main", CGCompleteDisplayConfiguration(config, .forSession).rawValue)
-RunLoop.main.run(until: Date(timeIntervalSinceNow: 2))
-let now = CGDisplayCopyDisplayMode(CGMainDisplayID())!
-print("retina", CGMainDisplayID() == id, now.width, now.pixelWidth)
+wait(2)
+for s in NSScreen.screens { print("screen", s.frame, s.backingScaleFactor) }
+print("retina", CGMainDisplayID() == id)
 RunLoop.main.run()
