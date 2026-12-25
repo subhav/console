@@ -83,7 +83,7 @@
 
 /* macOS 26's look, Liquid Glass: the toolbar is the window's own color, and
    its buttons are drops of glass on it. Sizes and colors are those of a window
-   of AppKit's own beside it (app/testdata/lab.swift). */
+   of AppKit's own beside it (app/testdata/appkit.swift). */
 .mac.glass {
   --window-bg: var(--bg); --panel: #f7f7f7;
   --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;

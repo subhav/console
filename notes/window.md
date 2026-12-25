@@ -281,10 +281,10 @@ How sure this is: GNOME's was compared with a libadwaita app side by side, and
 driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
 pictures in Microsoft's documentation that are at 100%. The Mac's was
 measured beside a window of AppKit's own on macOS 26
-(`cmd/console/app/testdata/lab.swift`), light, dark and not in use, and has been
+(`cmd/console/app/testdata/appkit.swift`), light, dark and not in use, and has been
 seen only in pictures of it, on GitHub's machines with 15 and 26:
 `cmd/console/app/mac_test.sh`, which its Mac test workflow runs when asked to.
-They have no Retina screen, so it makes a virtual one (`testdata/retina.swift`),
+They have no Retina screen, so it makes a virtual one (`testdata/retina.m`),
 and it puts bright colors behind the window and in it, for the glass to show.
 
 On macOS 15, where scrollbars always show (with a mouse, say), WebKit draws a
