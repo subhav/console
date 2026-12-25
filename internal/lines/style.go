@@ -24,11 +24,12 @@ type Style struct {
 	Continues bool `json:"continues,omitempty"`
 }
 
-func (r *Renderer) styleCopy() Style {
-	if r.style == nil {
+// orPlain is a copy of s, to make another style of.
+func (s *Style) orPlain() Style {
+	if s == nil {
 		return Style{}
 	}
-	return *r.style
+	return *s
 }
 
 // intern is a pointer to s, shared with other text in the same style, or nil
@@ -43,41 +44,38 @@ func (r *Renderer) intern(s Style) *Style {
 	if r.styles == nil || len(r.styles) > 1000 {
 		r.styles = map[Style]*Style{}
 	}
-	p := new(Style) // not &s, which would make every call allocate it
-	*p = s
+	p := new(s) // not &s, which would make every call allocate it
 	r.styles[s] = p
 	return p
 }
 
-// sgr applies Select Graphic Rendition parameters to the style.
-func (r *Renderer) sgr(params []byte) *Style {
-	s := r.styleCopy()
-	for {
+// sgr sets the style as a Select Graphic Rendition sequence says.
+func (r *Renderer) sgr(params []byte) {
+	s := r.style.orPlain()
+	nums := make([]int, 0, 16)
+	for param := range bytes.SplitSeq(params, []byte(";")) {
+		if bytes.IndexByte(param, ':') < 0 {
+			nums = append(nums, number(param))
+			continue
+		}
 		// One with parts of its own, as 4:3 (a curly underline) and
 		// 38:2::255:0:0, is apart from those before and after it.
-		colon := bytes.IndexByte(params, ':')
-		if colon < 0 {
-			break
+		s.set(nums)
+		nums = nums[:0]
+		var parts []int
+		for part := range bytes.SplitSeq(param, []byte(":")) {
+			parts = append(parts, number(part))
 		}
-		start := bytes.LastIndexByte(params[:colon], ';') + 1
-		end := len(params)
-		if n := bytes.IndexByte(params[colon:], ';'); n >= 0 {
-			end = colon + n
-		}
-		if start > 0 {
-			s.set(r.params(params[:start-1]))
-		}
-		s.setParts(r.params(params[start:end]))
-		if end == len(params) {
-			return r.intern(s)
-		}
-		params = params[end+1:]
+		s.setParts(parts)
 	}
-	if len(params) == 0 {
-		params = []byte("0")
-	}
-	s.set(r.params(params))
-	return r.intern(s)
+	s.set(nums)
+	r.style = r.intern(s)
+}
+
+// number is a parameter's number, or 0 if it's empty.
+func number(param []byte) int {
+	n, _ := strconv.Atoi(string(param))
+	return n
 }
 
 // setParts applies one parameter given in parts.

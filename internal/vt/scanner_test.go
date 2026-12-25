@@ -115,6 +115,20 @@ func TestAltScreen(t *testing.T) {
 	}
 }
 
+func TestParam(t *testing.T) {
+	for in, want := range map[string][3]int{
+		"\x1b[H":                        {7, 7, 7},
+		"\x1b[0;12H":                    {7, 12, 7},
+		"\x1b[;99999999999999999999;1H": {7, maxParam, 1},
+	} {
+		var s Scanner
+		s.Next([]byte(in))
+		if got := [3]int{s.Seq.Param(0, 7), s.Seq.Param(1, 7), s.Seq.Param(2, 7)}; got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+}
+
 func BenchmarkText(b *testing.B) {
 	out := []byte(strings.Repeat("some ordinary output \x1b[32mok\x1b[0m\r\n", 1000))
 	b.SetBytes(int64(len(out)))

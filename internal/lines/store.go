@@ -110,10 +110,10 @@ func (s *Store) Text(i int) []byte {
 	return c.text[start:spans[len(spans)-1].end]
 }
 
-// Drop forgets the first n lines kept. The memory goes of those whose whole
-// chunk does.
+// Drop forgets the first n lines kept. A chunk's memory is freed once all its
+// lines are.
 func (s *Store) Drop(n int) {
-	s.base = min(s.base+max(n, 0), s.len)
+	s.base = min(s.base+n, s.len)
 	gone := 0
 	for gone < len(s.chunks) && s.chunks[gone].first+len(s.chunks[gone].ends) <= s.base {
 		gone++
@@ -122,7 +122,7 @@ func (s *Store) Drop(n int) {
 }
 
 // add stores a line still being rendered.
-func (s *Store) add(l cells) {
+func (s *Store) add(l liveLine) {
 	var c *chunk
 	if n := len(s.chunks); n > 0 {
 		c = s.chunks[n-1]
@@ -135,10 +135,10 @@ func (s *Store) add(l cells) {
 		c = &chunk{first: s.len}
 		s.chunks = append(s.chunks, c)
 	}
-	for k := range l.chars {
-		c.text = utf8.AppendRune(c.text, l.chars[k])
-		if k+1 == len(l.chars) || !sameStyle(l.styles[k+1], l.styles[k]) {
-			c.spans = append(c.spans, span{uint32(len(c.text)), s.number(l.styles[k])})
+	for i, ch := range l {
+		c.text = utf8.AppendRune(c.text, ch.ch)
+		if l.endsSpan(i) {
+			c.spans = append(c.spans, span{uint32(len(c.text)), s.number(ch.style)})
 		}
 	}
 	c.ends = append(c.ends, uint32(len(c.spans)))

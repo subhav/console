@@ -44,17 +44,20 @@ func (seq *Sequence) IsCSI(final byte) bool {
 	return seq.Kind == CSI && seq.Private == 0 && len(seq.Intermediates) == 0 && seq.Final == final
 }
 
+// maxParam is more than any parameter means, and can be added to.
+const maxParam = 1 << 30
+
 // Param is CSI parameter i, from 0, or def if it's missing or 0.
 func (seq *Sequence) Param(i, def int) int {
 	params := splitParams(seq.Params)
 	if i >= len(params) {
 		return def
 	}
-	n, err := strconv.Atoi(params[i])
-	if err != nil || n == 0 {
+	n, _ := strconv.Atoi(params[i]) // the largest int, if it's larger
+	if n == 0 {
 		return def
 	}
-	return n
+	return min(n, maxParam)
 }
 
 func splitParams(params []byte) []string { return strings.Split(string(params), ";") }

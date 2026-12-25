@@ -2,8 +2,8 @@
 // from its pieces as package vt parses them: text, control characters and
 // escape sequences.
 //
-// Like a terminal, only the last rows lines can change: the cursor can't move
-// above them. Lines that scroll past that are final.
+// As on a terminal, whose cursor can't leave its screen, only the last lines can
+// change, as many as it has rows. Those before them are final.
 //
 // It deliberately supports only what line-oriented programs use:
 //   - SGR colors and styles (16, 256 and 24-bit colors)
@@ -20,10 +20,7 @@
 // a terminal emulator draws instead (the client's).
 package lines
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // Span is text in one style; Style is nil for plain text.
 type Span struct {
@@ -43,56 +40,38 @@ func (l Line) Text() string {
 	return b.String()
 }
 
-// maxCol is how many columns a line can have. A longer one is broken there,
-// as a terminal breaks it at its own width, so that a program that writes
-// megabytes with no newline has what's done with a line done to little at a
-// time. (And a sequence can't make a line of a billion spaces.)
+// maxCol is how many columns a line can have. A longer one goes on in the next
+// line, as at the edge of a terminal. Else a program that writes megabytes with
+// no newline would have all of them rendered, and sent, at each change; and a
+// sequence could make a line of a billion spaces.
 const maxCol = 1 << 12
 
-// cells is a line that can still change: a character and a style per column.
-type cells struct {
-	chars  []rune
-	styles []*Style
+// liveLine is a line that can still change: a character per column.
+type liveLine []char
+
+type char struct {
+	ch    rune
+	style *Style // nil for plain
 }
 
-func (l *cells) truncate(at int) {
-	if len(l.chars) > at {
-		l.chars = l.chars[:at]
-		l.styles = l.styles[:at]
-	}
-}
-
-// insert puts n blanks at column at, moving what's from there on right, but
-// none past maxCol.
-func (l *cells) insert(at, n int) {
-	n = min(n, maxCol-len(l.chars))
-	if at < len(l.chars) && n > 0 {
-		l.chars = slices.Insert(l.chars, at, slices.Repeat([]rune{' '}, n)...)
-		l.styles = slices.Insert(l.styles, at, make([]*Style, n)...)
-	}
-}
-
-// remove takes out n characters at column at, moving what's after them left.
-func (l *cells) remove(at, n int) {
-	if at < len(l.chars) {
-		end := min(at+n, len(l.chars))
-		l.chars = slices.Delete(l.chars, at, end)
-		l.styles = slices.Delete(l.styles, at, end)
-	}
-}
-
-func (l cells) spans() Line {
-	out := Line{} // not nil: an empty line is [] in JSON
-	start := 0
-	for k := 1; k <= len(l.chars); k++ {
-		if k == len(l.chars) || !sameStyle(l.styles[k], l.styles[start]) {
-			out = append(out, Span{string(l.chars[start:k]), l.styles[start]})
-			start = k
-		}
-	}
-	return out
+// endsSpan is whether the character after i, if any, is in another style.
+func (l liveLine) endsSpan(i int) bool {
+	return i+1 == len(l) || !sameStyle(l[i].style, l[i+1].style)
 }
 
 func sameStyle(a, b *Style) bool {
 	return a == b || a != nil && b != nil && *a == *b
+}
+
+func (l liveLine) spans() Line {
+	line := Line{} // not nil: an empty line is [] in JSON
+	var text strings.Builder
+	for i, c := range l {
+		text.WriteRune(c.ch)
+		if l.endsSpan(i) {
+			line = append(line, Span{text.String(), c.style})
+			text.Reset()
+		}
+	}
+	return line
 }
