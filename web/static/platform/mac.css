@@ -82,15 +82,18 @@
   }
 }
 
-/* A list grows out of its button, and an alert to its size. */
+/* What floats comes as AppKit's does (mac_test.sh films both): a list grows out
+   of its button, as a popover, and an alert to its size. */
 @media (prefers-reduced-motion: no-preference) {
   .mac {
-    & rag-picker:popover-open, & .dialog { animation: float-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
-    & .find { animation: find-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
+    & rag-picker:popover-open, & .dialog { animation: grow 0.2s ease-out; }
+    & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
+    & .find { animation: drop 0.2s ease-out; }
   }
 }
-@keyframes float-in { from { scale: 0.85; opacity: 0; } }
-@keyframes find-in { from { translate: 0 -10px; opacity: 0; } }
+@keyframes grow { from { scale: 0.9; opacity: 0; } }
+@keyframes grow-out { from { scale: 0.2; opacity: 0; } }
+@keyframes drop { from { translate: 0 -10px; opacity: 0; } }
 
 /* macOS 26's look, Liquid Glass: the toolbar is the window's own color, and
    its buttons are drops of glass on it. Sizes and colors are those of a window
@@ -115,6 +118,8 @@
     & .offered { --radius: 7px; }
   }
   &.own:not(.fullscreen) rag-nav { padding-left: 96px; }
+  /* The prompt, at the bottom, is clear of the window's corner. */
+  &.own:not(.fullscreen) .cell.current:not(.raw) { padding-bottom: 12px; }
   /* A track, with the tab in front raised on it. */
   & rag-tabs {
     padding: 0 8px 8px; border: 0; background: var(--window-bg);

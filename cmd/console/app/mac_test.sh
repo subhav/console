@@ -70,6 +70,8 @@ film film-dialog click 200 235
 picture dialog
 escape
 type t command; sleep 2
+mkdir -p /tmp/project
+type "cd /tmp/project"; enter; sleep 1
 type "cat /tmp/colors"; enter
 picture tabs
 type f command; type "abc"
