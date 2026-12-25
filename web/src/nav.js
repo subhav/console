@@ -20,7 +20,7 @@ import {LitElement, html, nothing} from "lit";
 import {newTabButton, portsButton, sessionsButton} from "./buttons.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {choiceParts, matching, sameChoice} from "./picker.js";
+import {choiceRows, matching, nextChoice, sameChoice} from "./picker.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
@@ -298,17 +298,11 @@ export class NavElement extends LitElement {
         this.changed();
     }
 
-    /** Selects the next row there's something to do in, or the one before, around the ends. @param {number} by */
+    /** @param {number} by */
     step(by) {
-        const n = this.shown.length;
-        let at = this.at < 0 && by < 0 ? 0 : this.at;
-        for (let k = 0; k < n; k++) {
-            at = (at + by + n) % n;
-            if (!this.shown[at].run) continue;
-            this.at = at;
-            this.moved = true;
-            return this.requestUpdate();
-        }
+        this.at = nextChoice(this.shown, this.at, by);
+        this.moved = this.at >= 0;
+        this.requestUpdate();
     }
 
     /** @param {Choice} choice */
@@ -322,13 +316,8 @@ export class NavElement extends LitElement {
     go(path) {
         if (path === this.path) return;
         if (!this.session.ready) return this.on.note("There's no shell here to go to a folder");
-        this.move(() => this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path));
-    }
-
-    /** @param {() => void} go */
-    move(go) {
-        if (this.session.running) this.on.note("The folder can't change while a command runs");
-        else go();
+        if (this.session.running) return this.on.note("The folder can't change while a command runs");
+        this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
     }
 
     render() {
@@ -361,10 +350,7 @@ export class NavElement extends LitElement {
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @mousedown=${keepFocus} @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
                 ${this.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go" @mousedown=${keepFocus}>
-                    ${this.shown.map((c, i) => html`
-                        ${c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
-                        <div class="choice" role="option" id=${`offered-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
-                            @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
+                    ${choiceRows(this.shown, this.at, "offered", (c) => this.choose(c))}
                 </div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}

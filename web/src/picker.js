@@ -88,20 +88,10 @@ export class PickerElement extends LitElement {
         e.preventDefault();
     }
 
-    /**
-     * Selects the next that can be chosen, or the one before; past the end,
-     * from the other.
-     * @param {number} step
-     */
-    move(step) {
-        const n = this.shown.length;
-        for (let k = 1; k <= n; k++) {
-            const i = (this.at + step * k + n * n) % n;
-            if (!this.shown[i].run) continue;
-            this.at = i;
-            this.requestUpdate();
-            return;
-        }
+    /** @param {number} by */
+    move(by) {
+        this.at = nextChoice(this.shown, this.at, by);
+        this.requestUpdate();
     }
 
     /** @param {Choice | undefined} choice */
@@ -136,10 +126,7 @@ export class PickerElement extends LitElement {
                     this.requestUpdate();
                 }}>` : nothing}
             <div id=${this.box ? "choices" : nothing} role="listbox" aria-label=${this.label} tabindex="-1" ?autofocus=${!this.box} aria-activedescendant=${this.box ? nothing : active} @mousedown=${(/** @type {Event} */ e) => e.preventDefault()}>
-                ${this.shown.map((c, i) => html`
-                    ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
-                    <div class="choice" role="option" id=${`choice-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
-                        @click=${() => this.choose(c)}>${choiceParts(c)}</div>`)}
+                ${choiceRows(this.shown, this.at, "choice", (c) => this.choose(c))}
                 ${this.shown.length ? nothing : html`<div class="choice" role="option" aria-disabled="true">${this.none}</div>`}
             </div>`;
     }
@@ -151,10 +138,37 @@ export function sameChoice(a, b) {
 }
 
 /**
- * What a list's row has in it.
- * @param {Choice} c
+ * The next that can be chosen, or the one before; past the end, from the other.
+ * @param {Choice[]} choices
+ * @param {number} at the one selected, or -1
+ * @param {number} by 1 or -1
  */
-export function choiceParts(c) {
+export function nextChoice(choices, at, by) {
+    const n = choices.length;
+    let next = at < 0 && by < 0 ? 0 : at;
+    for (let k = 0; k < n; k++) {
+        next = (next + by + n) % n;
+        if (choices[next].run) return next;
+    }
+    return at;
+}
+
+/**
+ * A list's rows, under the headings of their groups.
+ * @param {Choice[]} choices
+ * @param {number} at the one selected, or -1
+ * @param {string} id what the rows' ids start with
+ * @param {(c: Choice) => void} choose
+ */
+export function choiceRows(choices, at, id, choose) {
+    return choices.map((c, i) => html`
+        ${c.group && c.group !== choices[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
+        <div class="choice" role="option" id=${`${id}-${i}`} aria-selected=${String(i === at)} aria-disabled=${String(!c.run)}
+            @click=${() => choose(c)}>${choiceParts(c)}</div>`);
+}
+
+/** @param {Choice} c */
+function choiceParts(c) {
     return html`<span class="text">${c.text}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
         c.action ? html`<span class="action">${c.action}</span>` : nothing}${
         c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {
