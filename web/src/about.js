@@ -42,7 +42,7 @@ export function showAbout(letLoose) {
  * Which build it is: the commit, and when that was.
  * @param {import("./app.js").Build} build
  */
-export function buildText({revision, time, modified}) {
+function buildText({revision, time, modified}) {
     if (!revision) return "Development build";
     const date = time && new Date(time).toLocaleDateString(undefined, {dateStyle: "medium"});
     return [`Build ${revision.slice(0, 7)}${modified ? ", modified" : ""}`, date].filter(Boolean).join(" \u00b7 ");
