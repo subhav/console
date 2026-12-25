@@ -7,7 +7,7 @@ import {startServer, open, fakeSSH, skip} from "./harness.js";
 test("connecting", {skip}, async () => {
     const {bin, fail} = fakeSSH();
     writeFileSync(fail, "");
-    const {url} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-ssh", "devbox"]});
+    const {url} = await startServer({bin, args: ["-ssh", "devbox"]});
     const c = await open(url, {started: false});
     const starting = c.page.locator(".starting");
     await starting.getByText("Connecting to devbox…").waitFor();

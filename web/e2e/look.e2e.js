@@ -1,20 +1,18 @@
 // Output rendering: links, folding, the appearance.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
+import {mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {startServer, open, skip} from "./harness.js";
+import {startServer, open, until, skip} from "./harness.js";
 
 test("output", {skip}, async (t) => {
     // A stand-in for xdg-open, which writes down what it was asked to open.
-    const bin = join(tmpdir(), `console-e2e-bin-${process.pid}`);
-    mkdirSync(bin, {recursive: true});
+    const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
     const opened = join(bin, "opened");
-    writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$@" >> '${opened}'\n`);
-    chmodSync(join(bin, "xdg-open"), 0o755);
+    writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$@" >> '${opened}'\n`, {mode: 0o755});
     // A display, so the server opens files rather than having them shown.
-    const {url, dir} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`, VISUAL: "", EDITOR: "", DISPLAY: ":0"}});
+    const {url, dir} = await startServer({bin, env: {VISUAL: "", EDITOR: "", DISPLAY: ":0"}});
     const c = await open(url);
 
     await t.test("web links open in a new tab; unsafe ones don't link", async () => {
@@ -43,7 +41,7 @@ test("output", {skip}, async (t) => {
         await c.page.waitForFunction(() => document.querySelector("rag-toast")?.textContent.startsWith("Opening"));
         await c.page.click("a.link.file >> text=prog");
         await c.page.getByRole("alertdialog").getByRole("button", {name: "Cancel"}).click();
-        for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
+        await until(() => existsSync(opened));
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "a b.txt")}\n`);
     });
 
@@ -55,7 +53,7 @@ test("output", {skip}, async (t) => {
         await link.click();
         await c.page.waitForFunction(() => document.querySelector("rag-toast")?.textContent.startsWith("Opening notes.txt:3:1"));
         // No editor here, so it opens as any file does.
-        for (let i = 0; i < 20 && !existsSync(opened); i++) await c.page.waitForTimeout(50);
+        await until(() => existsSync(opened));
         assert.equal(readFileSync(opened, "utf8"), `${join(dir, "notes.txt")}\n`);
     });
 

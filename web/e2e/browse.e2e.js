@@ -4,7 +4,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {existsSync, readFileSync} from "node:fs";
 import {join} from "node:path";
-import {startServer, startApp, open, skip} from "./harness.js";
+import {startServer, startApp, open, until, skip} from "./harness.js";
 
 const page = "https://example.com/login?code=1;2";
 
@@ -26,7 +26,7 @@ test("$BROWSER", {skip}, async (t) => {
         const c = await open(url);
         await c.run(`"$BROWSER" '${page}'`);
         const opened = join(bin, "opened");
-        for (let i = 0; i < 50 && !existsSync(opened); i++) await new Promise((r) => setTimeout(r, 20));
+        await until(() => existsSync(opened));
         assert.equal(readFileSync(opened, "utf8"), `${page}\n`);
         await c.page.close();
     });

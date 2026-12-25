@@ -33,11 +33,13 @@ export function build() {
 }
 
 /**
- * Starts the console serving (console web), or with args, as they say;
- * closed after the test file.
- * @param {{env?: Record<string, string>, args?: string[]}} [opts] args
- *     replace the default listening address
+ * Waits for something outside a page, a while at most.
+ * @param {() => boolean} done
  */
+export async function until(done) {
+    for (let i = 0; i < 125 && !done(); i++) await new Promise((r) => setTimeout(r, 20));
+}
+
 /**
  * The sessions running, as console sessions lists them, a line each.
  * @param {Record<string, string>} env the server's
@@ -46,7 +48,13 @@ export function sessions(env) {
     return execFileSync(build(), ["sessions"], {env, encoding: "utf8"}).trim().split("\n").slice(1);
 }
 
-export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:0"]} = {}) {
+/**
+ * Starts the console serving, by console web, or another command; closed
+ * after the test file.
+ * @param {{env?: Record<string, string>, command?: string[], args?: string[], bin?: string}} [opts]
+ *     bin: a directory with other programs for it to find, such as fakeSSH's
+ */
+export async function startServer({env = {}, command = ["web", "-addr", "127.0.0.1:0"], args = [], bin} = {}) {
     const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
     const dir = join(home, "project");
     mkdirSync(dir);
@@ -54,8 +62,8 @@ export async function startServer({env = {}, args = ["web", "-addr", "127.0.0.1:
     // outlive the app, end after them.
     const runtime = join(home, "run");
     mkdirSync(runtime, {mode: 0o700});
-    env = {...process.env, HOME: home, LANG: "C.UTF-8", XDG_RUNTIME_DIR: runtime, ...env};
-    const proc = spawn(build(), [...args, "-web_dir", join(root, "web"), "-dir", dir], {env, stdio: ["ignore", "ignore", "pipe"]});
+    env = {...process.env, HOME: home, LANG: "C.UTF-8", XDG_RUNTIME_DIR: runtime, ...bin ? {PATH: `${bin}:${process.env.PATH}`} : {}, ...env};
+    const proc = spawn(build(), [...command, ...args, "-web_dir", join(root, "web"), "-dir", dir], {env, stdio: ["ignore", "ignore", "pipe"]});
     after(() => {
         proc.kill();
         const socks = join(runtime, "raggedy-console");
@@ -99,19 +107,17 @@ cd && eval "exec $2"
  * Starts the console with a window (console), whose browser only says how
  * it was asked to open one; closed after the test file.
  * @param {{env?: Record<string, string>, args?: string[], bin?: string}} [opts]
- *     bin: a directory with other programs for it to find, such as fakeSSH's
  */
-export async function startApp({env: more = {}, args: flags = [], bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"))} = {}) {
+export async function startApp({env = {}, args = [], bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"))} = {}) {
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
     // What the app opens in the default browser, it says in bin/opened.
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${join(bin, "opened")}\n`, {mode: 0o755});
     const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
-    const env = {PATH: `${bin}:${process.env.PATH}`, WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0", ...more};
-    const server = await startServer({env, args: flags});
-    for (let i = 0; i < 50 && !existsSync(asked); i++) await new Promise((r) => setTimeout(r, 20));
-    const args = readFileSync(asked, "utf8").trim().split("\n");
-    return {args, url: args[0].replace(/^--app=/, ""), proc: server.proc, env: server.env, bin};
+    const server = await startServer({env: {WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0", ...env}, command: [], args, bin});
+    await until(() => existsSync(asked));
+    const asks = readFileSync(asked, "utf8").trim().split("\n");
+    return {args: asks, url: asks[0].replace(/^--app=/, ""), proc: server.proc, env: server.env, bin};
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);
@@ -211,8 +217,26 @@ export async function windowOf(c) {
                 .catch(async () => assert.deepEqual(await w.labels(), want));
         },
         id: () => front.evaluate((/** @type {any} */ el) => el.session.id),
-        /** @param {string} m */
+        /** What the page has asked of the app that starts with m. @param {string} m */
         asked: (m) => page.evaluate((m) => /** @type {any} */ (window).asked.filter((/** @type {string} */ a) => a.startsWith(m)), m),
+        /** Waits till it has asked for something. @param {string} m */
+        asks: (m) => page.waitForFunction((m) => /** @type {any} */ (window).asked.some((/** @type {string} */ a) => a.startsWith(m)), m),
+        /** The place of the last window it has asked for. */
+        newWindow: async () => Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice("new:".length))),
+        /** Tells the page something, as the app does: see Told in src/window.js. @param {string} what @param {any} detail */
+        tell: (what, detail) => page.evaluate(([what, detail]) => dispatchEvent(new CustomEvent(what, {detail})), [what, detail]),
+        /** Chooses from the window's menu. @param {string} name */
+        async menu(name) {
+            await page.getByRole("button", {name: "Menu"}).click();
+            await page.getByRole("menuitem", {name}).click();
+        },
+        /** Drags from a place to another. @param {number[]} from @param {number[]} to */
+        async drag([x, y], [toX, toY]) {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(toX, toY, {steps: 4});
+            await page.mouse.up();
+        },
         focused: () => page.evaluate(() => document.activeElement?.closest(".tab-page:not(.behind) .cell.current") !== null),
         /** The address, as it's shown. @param {string} want */
         async at(want) {
@@ -256,6 +280,13 @@ export class Console {
         await this.page.keyboard.type(command);
         await this.page.keyboard.press("Enter");
         if (wait) await this.idle();
+    }
+
+    /** Detaches from the session, by the palette. */
+    async detach() {
+        await this.press("Control+Shift+P");
+        await this.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
+        await this.page.getByText("Detached: the session is still running.").waitFor();
     }
 
     /** The prompt's text. */

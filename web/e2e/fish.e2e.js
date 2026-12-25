@@ -15,7 +15,7 @@ const noFish = (() => {
 })();
 
 test("fish", {skip: skip || noFish}, async (t) => {
-    const {url} = await startServer({args: ["web", "-addr", "127.0.0.1:0", "-shell", fish]});
+    const {url} = await startServer({args: ["-shell", fish]});
     const c = await open(url);
     const clear = () => c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
 

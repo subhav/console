@@ -131,36 +131,32 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Alt+d");
         await page.keyboard.type("me@elsewhere.invalid:~/x");
         await page.keyboard.press("Enter");
-        await page.waitForFunction(() => /** @type {any} */ (window).asked.some((/** @type {string} */ a) => a.startsWith("new:")));
-        const place = {host: "me@elsewhere.invalid", to: "me@elsewhere.invalid", dir: "~/x"};
-        const asked = async () => Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice(4)));
-        assert.deepEqual(await asked(), place);
-        await page.evaluate(() => dispatchEvent(new CustomEvent("take", {detail: "host=devbox&to=devbox&session=s"})));
-        assert.deepEqual(await asked(), {host: "devbox", to: "devbox", session: "s"});
+        await w.asks("new:");
+        assert.deepEqual(await w.newWindow(), {host: "me@elsewhere.invalid", to: "me@elsewhere.invalid", dir: "~/x"});
+        await w.tell("take", "host=devbox&to=devbox&session=s");
+        assert.deepEqual(await w.newWindow(), {host: "devbox", to: "devbox", session: "s"});
         await w.labeled(["~ - bash"]);
     });
 
     await t.test("the menu", async () => {
-        const menu = page.getByRole("menu");
-        await page.getByRole("button", {name: "Menu"}).click();
-        await menu.waitFor();
+        const list = page.getByRole("menu");
+        await menu.click();
+        await list.waitFor();
         await page.keyboard.press("n"); // New tab
         await page.keyboard.press("ArrowDown"); // New window
         await page.keyboard.press("Enter");
-        assert.deepEqual(Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice(4))).dir, await w.front.evaluate((/** @type {any} */ el) => el.session.dir));
+        assert.deepEqual((await w.newWindow()).dir, await w.front.evaluate((/** @type {any} */ el) => el.session.dir));
         assert.ok(await w.focused());
-        const button = page.getByRole("button", {name: "Menu"});
-        await button.click();
+        await menu.click();
         await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
-        await button.click();
+        await menu.click();
         await page.locator("rag-nav .more[aria-expanded=false]").waitFor();
-        assert.equal(await menu.count(), 0, "its button closes it");
+        assert.equal(await list.count(), 0, "its button closes it");
     });
 
     await t.test("about it, from the menu, says which build it is", async () => {
         const about = page.getByRole("dialog", {name: "About Raggedy Console"});
-        await page.getByRole("button", {name: "Menu"}).click();
-        await page.getByRole("menuitem", {name: "About Raggedy Console"}).click();
+        await w.menu("About Raggedy Console");
         await about.getByText(/^(Build [0-9a-f]{7}|Development build)/).waitFor();
         assert.equal(await about.evaluate((el) => getComputedStyle(el).userSelect), "none");
         await about.getByRole("link", {name: "Source code"}).click();
@@ -171,8 +167,7 @@ test("the bar", {skip}, async (t) => {
     });
 
     await t.test("the balloon there comes loose, till the next command", async () => {
-        await page.getByRole("button", {name: "Menu"}).click();
-        await page.getByRole("menuitem", {name: "About Raggedy Console"}).click();
+        await w.menu("About Raggedy Console");
         await page.locator(".about .logo").click();
         await page.locator(".about").waitFor({state: "detached"});
         const balloon = page.locator(".balloon");

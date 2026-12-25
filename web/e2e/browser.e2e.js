@@ -107,17 +107,12 @@ test("a browser's address is the folder", {skip}, async (t) => {
 
     await t.test("detached, it offers the session again, or another shell", async () => {
         const id = await c.eval((el) => el.session.id);
-        const detach = async () => {
-            await c.press("Control+Shift+P");
-            await page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
-            await page.getByText("Detached: the session is still running.").waitFor();
-        };
-        await detach();
+        await c.detach();
         await page.getByRole("button", {name: "Reattach"}).click();
         await page.waitForSelector(".current .cm-content");
         assert.equal(await c.eval((el) => el.session.id), id);
         assert.equal(await page.locator("rag-left").count(), 0);
-        await detach();
+        await c.detach();
         // Another shell is in a tab of its own: this one is still for that.
         const another = await newShell();
         await another.waitForFunction(() => location.hash === "#~/project/a%20%26%20b%20%231");
@@ -138,7 +133,7 @@ test("a browser's address is the folder", {skip}, async (t) => {
 });
 
 test("console web -app shows the app's window in a tab", {skip}, async () => {
-    const {url} = await startServer({args: ["web", "-app", "-addr", "127.0.0.1:0"]});
+    const {url} = await startServer({args: ["-app"]});
     const c = await open(`${url}&platform=windows`);
     const {page} = c;
     await page.locator("rag-nav").waitFor();

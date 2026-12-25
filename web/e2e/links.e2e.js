@@ -5,7 +5,7 @@ import {createServer} from "node:http";
 import {join} from "node:path";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startApp, open, openWindow, fakeSSH, skip} from "./harness.js";
+import {startApp, openWindow, fakeSSH, until, skip} from "./harness.js";
 
 test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
     /** @param {string[]} args @param {Record<string, string>} [env] */
@@ -18,7 +18,7 @@ test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
         fake("code");
         const opened = () => existsSync(ran);
         const last = async () => {
-            for (let i = 0; i < 100 && !existsSync(ran); i++) await new Promise((r) => setTimeout(r, 20));
+            await until(() => existsSync(ran));
             const [name, ...args] = readFileSync(ran, "utf8").trim().split("\n");
             rmSync(ran);
             return [name, ...args.map((arg) => arg.replace(/^\/.*\//, ""))];

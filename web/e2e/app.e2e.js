@@ -4,7 +4,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, rmSync, existsSync} from "node:fs";
 import {join} from "node:path";
-import {startApp, startServer, open, sessions, skip} from "./harness.js";
+import {startApp, startServer, open, sessions, until, skip} from "./harness.js";
 
 test("app mode", {skip}, async (t) => {
     const {args, url, proc, env} = await startApp();
@@ -70,7 +70,7 @@ test("a new window starts a shell in the same folder", {skip}, async (t) => {
         const asked = join(bin, "asked");
         /** The page of the window the app has asked the browser for. */
         const window = async () => {
-            for (let i = 0; i < 100 && !(existsSync(asked) && readFileSync(asked, "utf8").endsWith("\n")); i++) await new Promise((r) => setTimeout(r, 20));
+            await until(() => existsSync(asked) && readFileSync(asked, "utf8").endsWith("\n"));
             const page = readFileSync(asked, "utf8").trim().replace(/^--app=/, "");
             rmSync(asked);
             return page;

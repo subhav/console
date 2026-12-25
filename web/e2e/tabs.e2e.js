@@ -56,26 +56,20 @@ test("tabs", {skip}, async (t) => {
     await t.test("are dragged to reorder them, and out into a window", async () => {
         const box = async (/** @type {number} */ n) => /** @type {{x: number, y: number, width: number}} */ (await w.tabs.nth(n).boundingBox());
         let b = await box(1);
-        await page.mouse.move(b.x + 30, b.y + 15);
-        await page.mouse.down();
-        await page.mouse.move(b.x - b.width + 20, b.y + 15, {steps: 5});
-        await page.mouse.up();
+        await w.drag([b.x + 30, b.y + 15], [b.x - b.width + 20, b.y + 15]);
         await w.labeled(["two - bash", "one - bash"]);
         const id = await w.id();
         await press("Control+t");
         await w.idle();
         b = await box(0);
-        await page.mouse.move(b.x + 30, b.y + 15);
-        await page.mouse.down();
-        await page.mouse.move(b.x + 60, b.y + 200, {steps: 5});
-        await page.mouse.up();
+        await w.drag([b.x + 30, b.y + 15], [b.x + 60, b.y + 200]);
         await w.labeled(["one - bash", "two - bash"]);
         // The window whose tabs are there takes it, or a new one.
         const [, at, place] = /^drop:(-?\d+,-?\d+):(.*)$/.exec((await w.asked("drop:"))[0]) ?? [];
         assert.match(at, /^\d+,\d+$/);
         assert.equal(new URLSearchParams(place).get("session"), id);
         const n = await w.tabs.count();
-        await page.evaluate((place) => dispatchEvent(new CustomEvent("take", {detail: place})), place);
+        await w.tell("take", place);
         await w.idle();
         assert.equal(await w.id(), id);
         assert.equal(await w.tabs.count(), n + 1);
@@ -122,14 +116,14 @@ test("tabs", {skip}, async (t) => {
         await row.click();
         await w.shows(1);
         const id = await page.locator(".tab-page.behind rag-console").evaluate((/** @type {any} */ el) => el.session.id);
-        await page.evaluate((id) => dispatchEvent(new CustomEvent("show", {detail: id})), id);
+        await w.tell("show", id);
         await w.shows(2);
     });
 
     await t.test("the title bar's buttons ask the window", async () => {
         await page.getByRole("button", {name: "Minimize"}).click();
         await page.getByRole("button", {name: "Maximize"}).click();
-        await page.evaluate(() => dispatchEvent(new CustomEvent("frame", {detail: {maximized: true}})));
+        await w.tell("frame", {maximized: true});
         await page.getByRole("button", {name: "Restore"}).waitFor();
         assert.equal((await w.asked("m")).join(), "minimize,maximize");
         assert.deepEqual(w.errors, []);

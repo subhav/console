@@ -49,8 +49,7 @@ test("the side panel", {skip}, async (t) => {
 
     await t.test("shows the shell's variables, and what a command changed", async () => {
         await w.run("a=1; b=2");
-        await page.getByRole("button", {name: "Menu"}).click();
-        await page.getByRole("menuitem", {name: "Show variables"}).click();
+        await w.menu("Show variables");
         const names = panel.locator("dl").first().locator("dt");
         await names.first().waitFor();
         assert.deepEqual(await names.allInnerTexts(), ["a", "b"]);
@@ -62,13 +61,6 @@ test("the side panel", {skip}, async (t) => {
     });
 
     const box = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await panel.boundingBox());
-    /** Drags from a place to another. @param {number[]} from @param {number[]} to */
-    const drag = async ([x, y], [toX, toY]) => {
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await page.mouse.move(toX, toY, {steps: 4});
-        await page.mouse.up();
-    };
 
     await t.test("has files beside the variables, a tab each", async () => {
         await w.front.locator("a.link.file").first().click();
@@ -86,7 +78,7 @@ test("the side panel", {skip}, async (t) => {
 
     await t.test("is sized by its edge, which holds", async () => {
         const before = await box();
-        await drag([before.x, 200], [before.x + 50, 200]);
+        await w.drag([before.x, 200], [before.x + 50, 200]);
         assert.equal((await box()).width, before.width - 50);
         assert.equal(await page.evaluate(() => localStorage.getItem("panel-width")), String(before.width - 50));
         await page.mouse.dblclick((await box()).x, 200);
@@ -95,11 +87,11 @@ test("the side panel", {skip}, async (t) => {
 
     await t.test("is dragged to another side, or sent there by its menu", async () => {
         const right = await box();
-        await drag([right.x + 60, right.y + 15], [400, 490]);
+        await w.drag([right.x + 60, right.y + 15], [400, 490]);
         const bottom = await box();
         assert.equal(bottom.width, 800);
         assert.equal(bottom.y + bottom.height, 500);
-        await drag([300, bottom.y], [300, bottom.y - 30]);
+        await w.drag([300, bottom.y], [300, bottom.y - 30]);
         assert.equal((await box()).height, bottom.height + 30);
         await page.getByRole("button", {name: "Dock side"}).click();
         assert.equal(await page.getByRole("menuitemradio", {checked: true}).innerText(), "Dock at the bottom");
@@ -114,7 +106,7 @@ test("the side panel", {skip}, async (t) => {
         await page.setViewportSize({width: 800, height: 500});
         await page.waitForSelector("rag-panel:not(.over)");
         const {width} = await box();
-        await drag([width, 200], [60, 200]);
+        await w.drag([width, 200], [60, 200]);
         assert.equal(await panel.count(), 0);
         assert.deepEqual(w.errors, []);
     });

@@ -7,12 +7,11 @@ import assert from "node:assert/strict";
 import {build, startServer, startApp, open, openWindow, windowOf, sessions, fakeSSH, skip} from "./harness.js";
 
 test("a window on another host", {skip}, async () => {
-    const {url, env} = await startServer({env: {PATH: `${fakeSSH().bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-app", "-ssh", "devbox"]});
+    const {url, env} = await startServer({bin: fakeSSH().bin, args: ["-app", "-ssh", "devbox"]});
     const w = await openWindow(url);
     const {page, address, offered} = w;
     const host = page.getByRole("button", {name: /^Host/});
     const selected = () => address.evaluate((e) => { const i = /** @type {HTMLInputElement} */ (e); return i.value.slice(i.selectionStart ?? 0, i.selectionEnd ?? 0); });
-    const asked = async () => Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice(4)));
     await w.idle();
     await w.run("cd; mkdir src; cd src");
     assert.match(await host.innerText(), /^devbox/);
@@ -46,8 +45,8 @@ test("a window on another host", {skip}, async () => {
     await page.locator("rag-nav [aria-selected=true]", {hasText: "devbox"}).waitFor();
     assert.deepEqual(await rows(), ["devbox"]);
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => /** @type {any} */ (window).asked.some((/** @type {string} */ a) => a.startsWith("new:")));
-    assert.deepEqual(await asked(), {host: "devbox", to: "devbox"});
+    await w.asks("new:");
+    assert.deepEqual(await w.newWindow(), {host: "devbox", to: "devbox"});
     await host.click();
     await page.keyboard.type("devbox:~/src");
     await page.keyboard.press("Enter");
@@ -55,24 +54,21 @@ test("a window on another host", {skip}, async () => {
     // A tab is on the same host; a window, on this machine; a session, in
     // another tab, though nothing's been done in this one.
     await page.keyboard.press("Control+n");
-    assert.deepEqual(await asked(), {host: ".", to: ""});
+    assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
     await page.keyboard.press("Control+t");
     await w.labeled(["src - bash", "src - bash"]);
     await w.idle();
     assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("places") ?? "")[1].to), "devbox");
     await w.run("cd ..; echo kept");
     const left = await w.id();
-    await page.getByRole("button", {name: "Menu"}).click();
-    await page.getByRole("menuitem", {name: "Detach session"}).click();
+    await w.menu("Detach session");
     await w.labeled(["src - bash"]);
     assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)));
     // The button says so at once; and when another's gone, as the user's back.
     const count = (/** @type {string} */ text) => page.waitForFunction((text) => (document.querySelector("rag-tabs .sessions")?.getAttribute("title")?.match(/\d+ detached/)?.[0] ?? "") === text, text);
     await count("1 detached");
     const other = await open(url);
-    await other.press("Control+Shift+P");
-    await other.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
-    await other.page.getByText("Detached: the session is still running.").waitFor();
+    await other.detach();
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await count("2 detached");
     const [ended] = sessions(env).filter((l) => /detached/.test(l) && !l.startsWith(left)).map((l) => l.split(" ")[0]);
@@ -108,7 +104,7 @@ test("a window on another host", {skip}, async () => {
     await host.click();
     // The app's own machine, by name.
     await offered.getByText("This computer").click();
-    assert.deepEqual(await asked(), {host: ".", to: ""});
+    assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
     assert.deepEqual(w.errors, []);
 });
 
@@ -116,13 +112,10 @@ test("a window left with its sessions running, and all of them attached to again
     const {url, env} = await startApp();
     const w = await openWindow(url);
     const {page} = w;
-    const item = async (/** @type {string} */ name) => {
-        await page.getByRole("button", {name: "Menu"}).click();
-        return page.getByRole("menuitem", {name});
-    };
     const states = () => sessions(env).map((l) => l.split(/ +/)[1]).sort().join();
     await w.idle();
-    assert.equal(await (await item("Attach all detached sessions")).getAttribute("aria-disabled"), "true", "there's none");
+    await page.getByRole("button", {name: "Menu"}).click();
+    assert.equal(await page.getByRole("menuitem", {name: "Attach all detached sessions"}).getAttribute("aria-disabled"), "true", "there's none");
     await page.keyboard.press("Escape");
     for (const dir of ["one", "two", "three"]) {
         if (dir !== "one") await page.keyboard.press("Control+t");
@@ -130,25 +123,23 @@ test("a window left with its sessions running, and all of them attached to again
         await w.run(`mkdir -p ~/${dir}; cd ~/${dir}; echo in ${dir}`);
     }
     await page.keyboard.press("Control+2"); // whichever's in front
-    await (await item("Detach window")).click();
-    await page.waitForFunction(() => /** @type {any} */ (window).asked.includes("close"));
+    await w.menu("Detach window");
+    await w.asks("close");
     assert.equal(states(), "detached,detached,detached");
     await page.close();
 
     // Another window, which has a shell of its own.
     const again = await openWindow(url);
     await again.idle();
-    await again.page.getByRole("button", {name: "Menu"}).click();
-    await again.page.getByRole("menuitem", {name: "Attach all detached sessions"}).click();
+    await again.menu("Attach all detached sessions");
     await again.labeled(["project - bash", "one - bash", "two - bash", "three - bash"]);
     await again.shows(2);
     await again.idle();
     assert.equal(await again.output(), "in one");
     // One that's open isn't among them.
     await again.page.keyboard.press("Control+1");
-    await again.page.getByRole("button", {name: "Menu"}).click();
-    await again.page.getByRole("menuitem", {name: "Detach window"}).click();
-    await again.page.waitForFunction(() => /** @type {any} */ (window).asked.includes("close"));
+    await again.menu("Detach window");
+    await again.asks("close");
     await again.page.close();
     const {HOME, XDG_RUNTIME_DIR} = env;
     const kept = await open(url);
@@ -177,7 +168,7 @@ test("a window left with its sessions running, and all of them attached to again
 
 test("a connection that's lost", {skip}, async () => {
     const {bin, fail} = fakeSSH();
-    const {url, proc} = await startServer({env: {PATH: `${bin}:${process.env.PATH}`}, args: ["web", "-addr", "127.0.0.1:0", "-ssh", "devbox"]});
+    const {url, proc} = await startServer({bin, args: ["-ssh", "devbox"]});
     const w = await openWindow(url, "gnome");
     const {page} = w;
     const host = page.locator("rag-nav .host");

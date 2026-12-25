@@ -57,9 +57,7 @@ test("sessions and hosts", {skip}, async (t) => {
     });
 
     await t.test("says how many have no window, and goes to one in another", async () => {
-        await other.press("Control+Shift+P");
-        await other.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
-        await other.page.getByText("Detached: the session is still running.").waitFor();
+        await other.detach();
         // One whose window closed ends soon, so isn't listed.
         const closed = await open(url);
         await closed.run("mkdir closed && cd closed");
