@@ -33,11 +33,13 @@ page ──WebSocket──▶ app ──stdio──▶ mux ──socket──▶
   `<rag-console>`. Also the program, and the project.
 - **Command**: one thing run at the prompt: its input, its output, and how it
   ended. What the shell itself writes between two is kept as one too, with id 0.
-- **Cell**: a block with an icon in the gutter: a command's input, or a run of its
+- **Cell**: a part of one, with an icon in the gutter: its input, or a run of its
   output from one stream. So a command has several. In the protocol, only output
   is in cells, and what's typed to a running program is output, from `stdin`.
 - **Live** and **final** lines: those at the end of the last cell, which the program
   can still change, and those before, which it can't.
+- **Block**: so many of a cell's final lines, which the client loads and lets go
+  together, as they're scrolled to and away from (`web/src/output.js`).
 - **Footer**: rows a program keeps at the bottom, as `apt` does for its progress
   bar. It's after a command's cells, and isn't one.
 - **Prompt**: where commands are typed. Also what a program asks with ("Name: ").
