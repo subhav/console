@@ -264,10 +264,8 @@ const PAIR = /(?<=^| )([^\s="]+)=("(?:[^"\\]|\\.)*"|\S*)/g;
  * @returns {Mark[]}
  */
 function keys(text, from, all) {
-    /** @type {RegExpMatchArray[]} */
-    const pairs = [];
-    PAIR.lastIndex = from;
-    for (const m of text.matchAll(PAIR)) if (/** @type {number} */ (m.index) >= from) pairs.push(m);
+    PAIR.lastIndex = from; // where matchAll starts
+    const pairs = [...text.matchAll(PAIR)];
     let first = 0;
     if (!all) {
         // In slog's default handler, the message comes first, unquoted: only
@@ -277,16 +275,12 @@ function keys(text, from, all) {
         let end = text.length;
         while (first > 0) {
             const m = pairs[first - 1];
-            const at = /** @type {number} */ (m.index);
-            if (at + m[0].length !== end) break;
+            if (m.index + m[0].length !== end) break;
             first--;
-            end = at - 1;
+            end = m.index - 1;
         }
     }
-    return pairs.slice(first).map((m) => {
-        const at = /** @type {number} */ (m.index);
-        return {start: at, end: at + m[1].length + 1, part: /** @type {Part} */ ("key")};
-    });
+    return pairs.slice(first).map((m) => ({start: m.index, end: m.index + m[1].length + 1, part: "key"}));
 }
 
 // logfmt: time=… level=… msg=… then attributes, as slog.TextHandler, logrus
