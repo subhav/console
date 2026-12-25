@@ -102,7 +102,7 @@ func TestXtermJS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := screen{Renderer: lines.New(25)}
+		s := screen{Renderer: lines.NewRenderer(25)}
 		s.write(in)
 		// The page wraps lines, as wide as it is.
 		var rows []string
@@ -295,7 +295,7 @@ func (e *events) add(f vt.Found, p []byte, seq *vt.Sequence) {
 func TestLibvtermUTF8(t *testing.T) {
 	var results []result
 	for _, c := range libvterm(t, "03encoding_utf8.test") {
-		s := screen{Renderer: lines.New(1)}
+		s := screen{Renderer: lines.NewRenderer(1)}
 		var want strings.Builder
 		for _, l := range c.lines {
 			switch l.word {
@@ -327,7 +327,7 @@ func TestLibvtermPen(t *testing.T) {
 		return "default"
 	}
 	var results []result
-	s := screen{Renderer: lines.New(1)}
+	s := screen{Renderer: lines.NewRenderer(1)}
 	for _, c := range libvterm(t, "30state_pen.test") {
 		var got, want strings.Builder
 		var style lines.Style

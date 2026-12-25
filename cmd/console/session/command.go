@@ -225,7 +225,7 @@ func (c *command) cellFor(stream string, rows int) *cell {
 	}
 	head := protocol.Cell{Stream: stream, Page: c.page, Interactive: c.interactive && stream == "stdout", Lead: lead}
 	c.page = false
-	return c.add(head, lines.New(rows))
+	return c.add(head, lines.NewRenderer(rows))
 }
 
 // closeCell makes all of its last cell final; with lead, but for a prompt its

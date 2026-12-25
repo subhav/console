@@ -27,7 +27,7 @@ func (r *Renderer) write(p []byte) { feed(r, new(vt.Scanner), p) }
 
 // render is all of input's lines.
 func render(input string) []Line {
-	r := New(1 << 30)
+	r := NewRenderer(1 << 30)
 	r.write([]byte(input))
 	return append(final(r), r.Live()...)
 }
@@ -71,7 +71,7 @@ func TestWritesSplitAnywhere(t *testing.T) {
 	input := "a\x1b[1;31mred\x1b[0m\r\n10%\r100%\x1b]0;t\x07\r\n世界 é\r\n\x1b]8;;https://a.test/\x1b\\x\x1b]8;;\x1b\\\x1b[1A\x1b[2Kx\r\n"
 	whole := render(input)
 	for i := 1; i < len(input); i++ {
-		r, sc := New(1<<30), new(vt.Scanner)
+		r, sc := NewRenderer(1<<30), new(vt.Scanner)
 		feed(r, sc, []byte(input[:i]))
 		feed(r, sc, []byte(input[i:]))
 		if got := append(final(r), r.Live()...); !reflect.DeepEqual(got, whole) {
@@ -81,7 +81,7 @@ func TestWritesSplitAnywhere(t *testing.T) {
 }
 
 func TestFinalLines(t *testing.T) {
-	r := New(3)
+	r := NewRenderer(3)
 	r.write([]byte("1\r\n2\r\n3\r\n4\r\n5"))
 	if got := text(final(r)); got != "1\n2" {
 		t.Errorf("final: %q", got)
@@ -107,7 +107,7 @@ func TestFinalLines(t *testing.T) {
 }
 
 func TestSplit(t *testing.T) {
-	r := New(24)
+	r := NewRenderer(24)
 	r.write([]byte("Reading lists\r\nDone\r\nContinue? [Y/n] "))
 	rest := r.Split()
 	if got := text(append(final(r), r.Live()...)); got != "Reading lists\nDone" {
@@ -120,7 +120,7 @@ func TestSplit(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
-	r := New(24)
+	r := NewRenderer(24)
 	r.write([]byte("a\r\nName: "))
 	if !r.AtPrompt() {
 		t.Error("not at the prompt")
@@ -144,7 +144,7 @@ func TestClose(t *testing.T) {
 }
 
 func TestBounded(t *testing.T) {
-	r := New(24)
+	r := NewRenderer(24)
 	r.write([]byte("\x1b[999999999Cx\x1b[999999999Gy"))
 	if n := len([]rune(r.Live()[0].Text())); n != maxCol {
 		t.Errorf("a line of %d columns", n)
@@ -157,7 +157,7 @@ func TestBounded(t *testing.T) {
 
 // A line too long goes on in the next, and says so.
 func TestContinues(t *testing.T) {
-	r := New(2)
+	r := NewRenderer(2)
 	r.write([]byte("\x1b[1m" + strings.Repeat("é", 2*maxCol+1) + "\x1b[0m\r\n" + strings.Repeat("x", maxCol) + "\r\nend"))
 	r.Close(false)
 	var got []string
@@ -173,7 +173,7 @@ func TestContinues(t *testing.T) {
 
 // So does one of tabs.
 func TestContinuesTabs(t *testing.T) {
-	r := New(24)
+	r := NewRenderer(24)
 	r.write([]byte(strings.Repeat("\t", maxCol/8+1) + "x"))
 	if live := r.Live(); len(live) != 2 || live[1].Text() != "        x" {
 		t.Errorf("%d lines", len(live))
@@ -184,7 +184,7 @@ func TestContinuesTabs(t *testing.T) {
 func TestContinuesShortLine(t *testing.T) {
 	full := strings.Repeat("x", maxCol)
 	for _, in := range []string{full + "\x1b[2Ky", full + "\x1b[By"} {
-		r := New(24)
+		r := NewRenderer(24)
 		r.write([]byte(in))
 		if live := r.Live(); live[len(live)-1].Text() != "y" {
 			t.Errorf("%.8q: %.40q", in[len(in)-8:], text(live))
@@ -194,7 +194,7 @@ func TestContinuesShortLine(t *testing.T) {
 
 // Lines are found whichever chunk they're in, and dropped with theirs.
 func TestStoreChunks(t *testing.T) {
-	r := New(1)
+	r := NewRenderer(1)
 	const n = 50_000
 	for i := range n {
 		r.write([]byte(fmt.Sprintf("line \x1b[1m%d\x1b[0m\r\n", i)))
@@ -223,7 +223,7 @@ func TestStoreChunks(t *testing.T) {
 
 func BenchmarkWrite(b *testing.B) {
 	line := []byte("some output line \x1b[32mok\x1b[0m\r\n")
-	r, sc := New(24), new(vt.Scanner)
+	r, sc := NewRenderer(24), new(vt.Scanner)
 	b.SetBytes(int64(len(line)))
 	for i := 0; i < b.N; i++ {
 		feed(r, sc, line)
@@ -234,7 +234,7 @@ func BenchmarkWrite(b *testing.B) {
 }
 
 func TestStore(t *testing.T) {
-	r := New(1)
+	r := NewRenderer(1)
 	r.write([]byte("a\x1b[1mb\x1b[0m\r\n\r\n\x1b[1mc\x1b[0m\r\nd\r\n"))
 	f := r.Final()
 	want := render("a\x1b[1mb\x1b[0m\r\n\r\n\x1b[1mc\x1b[0m\r\nd")

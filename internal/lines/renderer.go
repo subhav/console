@@ -20,8 +20,8 @@ type Renderer struct {
 	styles   map[Style]*Style
 }
 
-// New is a renderer for a screen of so many rows: that many lines can change.
-func New(rows int) *Renderer {
+// NewRenderer is a renderer for a screen of so many rows: that many lines can change.
+func NewRenderer(rows int) *Renderer {
 	return &Renderer{rows: max(1, rows), live: []liveLine{{}}}
 }
 
@@ -235,7 +235,7 @@ func (r *Renderer) csi(seq *vt.Sequence) {
 			*line = (*line)[:at]
 		case 1: // to the cursor
 			for i := range min(r.col+1, len(*line)) {
-				(*line)[i].ch = ' '
+				(*line)[i] = char{' ', nil}
 			}
 		default:
 			*line = (*line)[:0]
@@ -274,7 +274,7 @@ func (r *Renderer) AtPrompt() bool {
 // Split moves the cursor's line and those below it to a new renderer, which
 // carries on from there. The lines above become final here.
 func (r *Renderer) Split() *Renderer {
-	rest := New(r.rows)
+	rest := NewRenderer(r.rows)
 	rest.live = slices.Clone(r.live[r.row:])
 	rest.col, rest.style = r.col, r.style
 	rest.partial, r.partial = r.partial, nil

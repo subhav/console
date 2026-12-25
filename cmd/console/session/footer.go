@@ -71,7 +71,7 @@ func (c *command) setRegion(top, bottom, screen int) {
 	rows := screen - bottom
 	if top == 1 && rows > 0 {
 		if f.r == nil || f.top != bottom+1 || f.rows != rows {
-			*f = footer{r: lines.New(rows), top: bottom + 1, rows: rows, changed: true}
+			*f = footer{r: lines.NewRenderer(rows), top: bottom + 1, rows: rows, changed: true}
 		}
 		f.in = false
 		return

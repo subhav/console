@@ -57,7 +57,7 @@ func FuzzRenderer(f *testing.F) {
 	f.Fuzz(func(t *testing.T, a, b []byte) {
 		const rows = 24
 		render := func(writes ...[]byte) string {
-			s := screen{Renderer: lines.New(rows)}
+			s := screen{Renderer: lines.NewRenderer(rows)}
 			for _, w := range writes {
 				s.write(w)
 			}

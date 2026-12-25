@@ -5,6 +5,7 @@
   {"name":"carriage return overwrites","input":"10%\r50%\r100%\r\n","lines":[[{"text":"100%"}]]},
   {"name":"erase to the end of the line","input":"downloading...\rdone\u001b[K\r\n","lines":[[{"text":"done"}]]},
   {"name":"erase to the cursor","input":"abcdef\u001b[3D\u001b[1K","lines":[[{"text":"    ef"}]]},
+  {"name":"erasing to the cursor takes the style too","input":"\u001b[4mabcdef\u001b[m\u001b[3D\u001b[1K","lines":[[{"text":"    "},{"text":"ef","style":{"underline":true}}]]},
   {"name":"erase the line","input":"abc\u001b[2Kd","lines":[[{"text":"   d"}]]},
   {"name":"erase below","input":"1\r\n2\r\n3\u001b[2A\r\u001b[Jx","lines":[[{"text":"x"}]]},
   {"name":"backspace","input":"ab\bc","lines":[[{"text":"ac"}]]},
