@@ -10,8 +10,6 @@
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
 import {tip} from "./platform.js";
 
-const CONNECT = "Connect to";
-
 export class Places {
     /**
      * @param {() => import("./tab.js").Tab} front the console in front
@@ -69,11 +67,6 @@ export class Places {
     refresh() {
         this.listSessions();
         this.listPorts();
-    }
-
-    list() {
-        this.listSessions();
-        this.listHosts();
     }
 
     async listSessions() {
@@ -169,7 +162,7 @@ export class Places {
     connect(name, dir) {
         const {host} = this.hosts.find((h) => h.name === name) ?? {host: name};
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: CONNECT, text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
+        return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
     }
 }
 

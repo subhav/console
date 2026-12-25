@@ -161,7 +161,8 @@ export class Page {
     showPalette() {
         const {palette, front} = this;
         if (palette.open) return palette.hidePopover();
-        this.places.list();
+        this.places.listSessions();
+        this.places.listHosts();
         front?.view.focusInput(); // where the focus goes back to
         palette.showPopover();
     }
