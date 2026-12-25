@@ -43,6 +43,8 @@ picture nano
 kill $!
 cat pictures/app.log
 
+swift cmd/console/app/testdata/lab.swift pictures 2>&1 | tee pictures/lab.txt
+
 # Theirs is bash's, which has to be a newer one than a Mac's.
 HOMEBREW_NO_AUTO_UPDATE=1 brew install -q bash fish
 go test -tags purego ./cmd/console/app
