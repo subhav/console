@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"strings"
 	"unsafe"
 )
@@ -185,7 +186,7 @@ func (p part) draw(scale, width, height int, whole bool, image part) picture {
 	gtk.surfaceFlush(surface)
 	// A row of these is as long as its pixels are.
 	pixels := unsafe.Slice(gtk.surfaceData(surface), w*h)
-	return picture{w, h, append([]uint32(nil), pixels...)}
+	return picture{w, h, slices.Clone(pixels)}
 }
 
 func (p picture) css() string {

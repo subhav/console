@@ -17,7 +17,7 @@ import (
 // buttons, which are those of the icon theme the user has in their desktop, as
 // other apps' are. What the theme has none of is still the client's.
 func desktopIcons(client fs.FS) fs.FS {
-	return themed{client, sync.OnceValue(func() map[string]string { return findIcons(iconDirs(), iconTheme()) })}
+	return themed{client, sync.OnceValue(func() map[string]string { return findIcons(iconDirs(), gsetting("icon-theme")) })}
 }
 
 // iconFiles are the client's icons, in static/platform/gnome, by the names icon themes have for them.
@@ -56,13 +56,8 @@ func (t themed) Open(name string) (fs.File, error) {
 	return t.FS.Open(name)
 }
 
-// iconTheme is the name of the user's icon theme, or "" if the desktop
-// doesn't say.
-func iconTheme() string {
-	return gsetting("icon-theme")
-}
-
-// gsetting is one of the desktop's settings, for what GTK has none of its own.
+// gsetting is one of the desktop's settings, for what GTK has none of its own; or
+// "", if the desktop doesn't say.
 func gsetting(name string) string {
 	out, err := exec.Command("gsettings", "get", "org.gnome.desktop.interface", name).Output()
 	if err != nil {

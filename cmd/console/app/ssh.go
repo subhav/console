@@ -25,7 +25,11 @@ import (
 func sshCommand(c Config) *remote {
 	over := func(line string) Runner {
 		return func(args ...string) *exec.Cmd {
-			return exec.Command("ssh", c.SSH, line+" "+strings.Join(quoteAll(args), " "))
+			command := line
+			for _, arg := range args {
+				command += " " + shellQuote(arg)
+			}
+			return exec.Command("ssh", c.SSH, command)
 		}
 	}
 	if c.SSHConsole != "" {
@@ -43,15 +47,14 @@ func sshCommand(c Config) *remote {
 	}}
 }
 
-// absent is what a host says that doesn't have the console: what it is, as
-// uname -sm says, and the folder for copies.
+// absent is what a host says (see runCopy) that doesn't have the console: what it
+// is, as uname -sm says, and the folder for copies.
 type absent struct {
-	Type   string // "absent"
 	System string
 	Cache  string
 }
 
-func (a absent) os() string { return goos(strings.Fields(a.System + " ? ?")[0]) }
+func (a absent) os() string { return strings.ToLower(strings.Fields(a.System + " ? ?")[0]) }
 
 func (a absent) arch() string { return goarch(strings.Fields(a.System + " ? ?")[1]) }
 
@@ -180,9 +183,7 @@ func fileKey(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil))[:16], nil
 }
 
-// goos and goarch are Go's names for what uname -s and -m say.
-func goos(uname string) string { return strings.ToLower(uname) }
-
+// goarch is Go's name for what uname -m says.
 func goarch(uname string) string {
 	for _, arch := range []string{"amd64", "arm64", "386", "arm"} {
 		if slices.Contains(machines(arch), uname) {
@@ -214,12 +215,4 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-func quoteAll(args []string) []string {
-	out := make([]string, len(args))
-	for i, a := range args {
-		out[i] = shellQuote(a)
-	}
-	return out
 }

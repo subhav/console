@@ -87,8 +87,7 @@ func startAlone(args []string, dir string) {
 	cmd := exec.Command(exe, append([]string{"-alone"}, args...)...)
 	cmd.Dir = dir
 	cmd.Stderr = os.Stderr
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := start(cmd); err != nil {
 		log.Print(err)
 	}
 }
