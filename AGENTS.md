@@ -48,6 +48,15 @@ Settled, and easy to undo by accident:
 - Look at a change to the interface, in each platform's style.
 - Say what you couldn't try, such as a Mac, a real window or a trackpad.
 
+## Branches
+
+- `prototype` has everything, working. It moves only when its owner says so.
+- Work goes on `claude/prototype`, and is pushed there.
+- `main` is gone for now. It will be built again from the prototype, in small
+  pieces its owner has read: see `main.md` on the `ideas` branch. Don't create
+  it, or push to it, unless asked.
+- `ideas` has none of the code, and is never merged.
+
 ## Writing
 
 - Update `notes/` with the change it's about. What isn't built yet goes on the
