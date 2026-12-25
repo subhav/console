@@ -6,6 +6,7 @@ import WebKit
 let pictures = CommandLine.arguments[1]
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
+app.finishLaunching()
 
 func shot(_ name: String) {
     let p = Process()
@@ -14,7 +15,10 @@ func shot(_ name: String) {
     try? p.run()
     p.waitUntilExit()
 }
-func wait(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
+func wait(_ s: Double) {
+    let end = Date(timeIntervalSinceNow: s)
+    while let e = app.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) { app.sendEvent(e) }
+}
 
 let effects = ["glass-material", "glass-material-clear", "glass-material-subdued", "glass-material-media-controls", "blur-material-thin", "blur-material", "blur-material-chrome"]
 let html = """
@@ -51,10 +55,10 @@ window.title = "Lab"
 for system in [false, true] {
     let view = WKWebView(frame: window.contentView!.bounds)
     if system {
-        for name in ["_setUseSystemAppearance:"] {
-            print(name, view.responds(to: Selector((name))))
-        }
-        view.setValue(true, forKey: "_useSystemAppearance")
+        let set = Selector(("_setUseSystemAppearance:"))
+        print("_setUseSystemAppearance:", view.responds(to: set))
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(view.method(for: set), to: Set.self)(view, set, true)
     }
     view.autoresizingMask = [.width, .height]
     window.contentView!.subviews.forEach { $0.removeFromSuperview() }
