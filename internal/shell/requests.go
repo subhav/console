@@ -101,7 +101,7 @@ var ErrNoPrompt = errors.New("the running program isn't waiting for a line in re
 
 // completeInProgram asks readline in the foreground program for completions,
 // through the terminal (see package readline), without showing the exchange.
-func (s *Session) completeInProgram(id int, before string) error {
+func (s *Session) completeInProgram(req int, before string) error {
 	pgid, ok := s.foreground()
 	tio, err := termios.Get(s.ptyFd)
 	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
@@ -137,7 +137,7 @@ func (s *Session) completeInProgram(id int, before string) error {
 			// Readline programs mostly append nothing (python adds "(" to callables).
 			items = append(items, Completion{Label: m, Insert: m, NoSpace: true})
 		}
-		s.emit(Completions{Req: id, Word: readline.Word(before, matches), Items: items})
+		s.emit(Completions{Req: req, Word: readline.Word(before, matches), Items: items})
 	}()
 	return nil
 }

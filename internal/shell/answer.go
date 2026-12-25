@@ -38,17 +38,14 @@ func xcolor(c string) string {
 // end, as in a terminal, but where the program's last line ends isn't
 // known here.
 func answer(seq *vt.Sequence, rows int, colors Colors) string {
+	params := string(seq.Params)
 	switch {
-	case seq.Kind == vt.CSI && seq.Private == 0 && len(seq.Intermediates) == 0:
-		params := string(seq.Params)
-		switch {
-		case seq.Final == 'c' && (params == "" || params == "0"):
-			return "\x1b[?62;22c" // a VT220, with color
-		case seq.Final == 'n' && params == "5":
-			return "\x1b[0n" // OK
-		case seq.Final == 'n' && params == "6":
-			return fmt.Sprintf("\x1b[%d;1R", rows)
-		}
+	case seq.IsCSI('c') && (params == "" || params == "0"):
+		return "\x1b[?62;22c" // a VT220, with color
+	case seq.IsCSI('n') && params == "5":
+		return "\x1b[0n" // OK
+	case seq.IsCSI('n') && params == "6":
+		return fmt.Sprintf("\x1b[%d;1R", rows)
 	case seq.Kind == vt.OSC && colors.Fg != "":
 		// OSC 10 ; ? asks for the foreground, 11 the background, 12 the
 		// cursor's; and 10 ; ? ; ? the foreground and the next.
@@ -91,9 +88,9 @@ func (s *Session) answerQuery(id int, seq *vt.Sequence) {
 	}
 }
 
-// answerQueries writes answers to programs' queries to the
-// terminal, as typed there, in the order asked. Apart from reading the
-// terminal, which a program blocked on a full terminal would stop.
+// answerQueries writes answers to programs' queries to the terminal, in the
+// order asked. Apart from reading the terminal, which a program blocked on a
+// full terminal would stop.
 func (s *Session) answerQueries() {
 	for {
 		select {
