@@ -244,8 +244,10 @@ test("demo", {timeout: 300_000}, async () => {
     }
 
     await scene("dark");
-    await caption("Follows your system’s theme"); await sleep(900);
-    await page.emulateMedia({colorScheme: "dark"}); await sleep(2100);
+    await caption("Follows your system’s theme");
+    // Off the commands: one it's on would lose its highlight as it fades.
+    await move(660, 555, 600); await sleep(400);
+    await page.evaluate(() => goDark()); await page.emulateMedia({colorScheme: "dark"}); await sleep(2300);
     await still("dark");
 
     await scene("remote");

@@ -9,10 +9,11 @@ body{background:radial-gradient(120% 140% at 15% 0%,#f6dfc4 0%,#e3a988 38%,#8f6a
 #end img{height:210px} #end b{font-size:46px;margin-top:18px;letter-spacing:-.02em} #end span{font-size:23px;margin-top:10px;opacity:.9}
 kbd{font:600 15px Inter;margin-left:6px;padding:3px 9px;border:1px solid rgb(255 255 255/45%);border-bottom-width:3px;border-radius:6px;background:rgb(255 255 255/16%);vertical-align:2px}
 #cap>kbd:first-of-type{margin-left:14px}
-/* Night: over the day's background, so that it fades in. */
-body::before{content:"";position:fixed;inset:0;background:radial-gradient(120% 140% at 15% 0%,#7d6a8f 0%,#54507f 38%,#33365f 75%,#1d2140 100%);opacity:0;transition:opacity .5s}
+/* Night, over the day's background. */
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(120% 140% at 15% 0%,#7d6a8f 0%,#54507f 38%,#33365f 75%,#1d2140 100%);opacity:0}
 @media (prefers-color-scheme:dark){body::before{opacity:1} .win{background:#1d1d20;box-shadow:0 0 0 1px rgb(255 255 255/18%),0 18px 50px rgb(0 0 0/55%)}}
 #cap{z-index:1}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.6s}
 </style><div id="cap"></div><svg id="cur" viewBox="0 0 22 30"><path d="M2 2v21l5-4.6 3.4 8 3.4-1.5-3.4-7.8h7z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
 <div id="end"><img src="/static/balloon-dark.svg"><b>Raggedy Console</b><span>github.com/subhav/console</span></div>
 <script>
@@ -21,6 +22,9 @@ window.fromWindow=(name,msg)=>said.push([name,msg]);
 function openWin(name,hash,x,y,w,h){const d=document.createElement("div");d.className="win off";d.id=name;d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;const f=document.createElement("iframe");f.name=name;f.src="/#"+hash;f.allow="clipboard-read; clipboard-write";d.append(f);document.body.append(d)}
 function show(name){document.getElementById(name).classList.remove("off")}
 function shut(name){const d=document.getElementById(name);d.classList.add("off");setTimeout(()=>d.remove(),300)}
+// Fades the whole screen, as GNOME does, once the theme it's about to be given
+// has settled.
+function goDark(){document.startViewTransition(async()=>{const m=matchMedia("(prefers-color-scheme:dark)");if(!m.matches)await new Promise((r)=>m.addEventListener("change",r,{once:true}));await new Promise((r)=>setTimeout(r,300))})}
 // A caption, and the keys pressed for it, if any.
 function caption(t,...keys){const c=document.getElementById("cap");c.style.opacity=0;setTimeout(()=>{c.replaceChildren(t,...keys.map((k)=>Object.assign(document.createElement("kbd"),{textContent:k})));c.style.opacity=1},t?220:0)}
 addEventListener("mousemove",()=>{});
