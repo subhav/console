@@ -177,17 +177,15 @@ function choiceParts(c) {
         }}>${symbol("close")}</button>` : nothing}`;
 }
 
-/**
- * Those that have each word typed, anywhere.
- * @param {Choice[]} choices
- * @param {string} typed
- */
+/** Those that match what's typed. @param {Choice[]} choices @param {string} typed */
 export function matching(choices, typed) {
-    const words = typed.toLowerCase().split(/\s+/);
-    return choices.filter((c) => {
-        const text = `${c.text} ${c.detail ?? ""}`.toLowerCase();
-        return words.every((w) => text.includes(w));
-    });
+    return choices.filter((c) => hasWords(`${c.text} ${c.detail ?? ""}`, typed));
+}
+
+/** Whether a text has each word typed, anywhere. @param {string} text @param {string} typed */
+export function hasWords(text, typed) {
+    text = text.toLowerCase();
+    return typed.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 }
 
 customElements.define("rag-picker", PickerElement);

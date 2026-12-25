@@ -4,6 +4,7 @@
  * those it changed are marked.
  */
 import {LitElement, html, nothing} from "lit";
+import {hasWords} from "./picker.js";
 
 /** @typedef {import("./protocol").Variable} Variable */
 
@@ -16,18 +17,15 @@ export class VariablesElement extends LitElement {
         this.session = session;
         /** @type {Variable[] | null} null until it has said */
         this.variables = null;
-        /** Whether they've been listed before, so that there are values in was to compare with. */
-        this.fresh = false;
-        /** @type {Map<string, string>} the values before the last command */
-        this.was = new Map();
+        /** @type {Map<string, string> | null} the values before the last command, if they were listed then */
+        this.was = null;
         this.filter = "";
         /** @type {Set<string>} those shown in full */
         this.open = new Set();
         /** The last command, folder and session when they were last asked for, to ask once for each. */
         this.askedAt = "";
         session.on("variables", (variables) => {
-            this.was = new Map(this.variables?.map((v) => [v.name, v.value]));
-            this.fresh = this.variables !== null;
+            this.was = this.variables && new Map(this.variables.map((v) => [v.name, v.value]));
             this.variables = variables;
             this.requestUpdate();
         });
@@ -64,7 +62,7 @@ export class VariablesElement extends LitElement {
     group(title, variables) {
         if (!variables.length) return nothing;
         return html`<h3>${title}</h3><dl>${variables.map((v) => {
-            const changed = this.fresh && this.was.get(v.name) !== v.value;
+            const changed = this.was && this.was.get(v.name) !== v.value;
             const open = this.open.has(v.name);
             return html`<div class="variable ${changed ? "changed" : ""} ${open ? "open" : ""}" @click=${() => this.toggle(v.name)}>
                 <dt title=${v.name}>${v.name}</dt><dd>${v.value}</dd></div>`;
@@ -72,11 +70,7 @@ export class VariablesElement extends LitElement {
     }
 
     render() {
-        const words = this.filter.toLowerCase().split(/\s+/);
-        const shown = (this.variables ?? []).filter((v) => {
-            const text = `${v.name}=${v.value}`.toLowerCase();
-            return words.every((w) => text.includes(w));
-        });
+        const shown = (this.variables ?? []).filter((v) => hasWords(`${v.name}=${v.value}`, this.filter));
         return html`
             <input type="search" placeholder="Filter" aria-label="Filter variables" spellcheck="false" autocomplete="off"
                 @input=${(/** @type {InputEvent} */ e) => {
