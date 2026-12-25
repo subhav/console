@@ -27,8 +27,8 @@ export const ALL = "all";
 /**
  * Reads the per-launch token, and where the app is if not here. The
  * app prints a URL like http://localhost:14501/#token=..., and we move
- * the token out of the address bar into sessionStorage so it isn't left in
- * history or bookmarks. A page served by something else (console.exe's
+ * all of it out of the address bar into sessionStorage, so the token isn't
+ * left in history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
@@ -40,66 +40,63 @@ export const ALL = "all";
  * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
- * @returns {{token: string, server: URL, local: string, accent: string, material: string, gtk: string, contrast: boolean, vscode: boolean, app: string}}
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
-    const token = params.get("token");
-    if (token) {
-        for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
-        for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
-        sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
-        /** @type {Place} */
-        const place = {};
-        for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session"])) {
-            const value = params.get(name);
-            if (value) place[name] = value;
-        }
-        savePlaces([place], 0);
-        history.replaceState(null, "", location.pathname + location.search);
+    if (!params.get("token")) return;
+    for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
+    for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
+    sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
+    /** @type {Place} */
+    const place = {};
+    for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session"])) {
+        const value = params.get(name);
+        if (value) place[name] = value;
     }
-    const server = sessionStorage.getItem("server");
-    return {
-        token: sessionStorage.getItem("token") ?? "",
-        server: new URL(server ? `http://${server}/` : location.href),
-        local: sessionStorage.getItem("local") ?? "",
-        accent: sessionStorage.getItem("accent") ?? "",
-        material: sessionStorage.getItem("material") ?? "",
-        gtk: sessionStorage.getItem("gtk") ?? "",
-        contrast: Boolean(sessionStorage.getItem("contrast")),
-        vscode: Boolean(sessionStorage.getItem("vscode")),
-        app: sessionStorage.getItem("app") ?? "",
-    };
+    savePlaces([place], 0);
+    history.replaceState(null, "", location.pathname + location.search);
+}
+
+/** What the page was launched with, or has kept since; "" for nothing. @param {string} name */
+function launched(name) {
+    launch();
+    return sessionStorage.getItem(name) ?? "";
+}
+
+/** Where the app is. */
+function server() {
+    const at = launched("server");
+    return new URL(at ? `http://${at}/` : location.href);
 }
 
 /** The user's accent color, if the app says it: "" for the console's own. */
 export function accentColor() {
-    return launch().accent;
+    return launched("accent");
 }
 
 /** What the system's windows are made of, if not a plain color: "mica", "glass" or "". */
 export function material() {
-    return launch().material;
+    return launched("material");
 }
 
 /** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
 export function gtk3() {
-    return launch().gtk === "3";
+    return launched("gtk") === "3";
 }
 
 /** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
 export function highContrast() {
-    return launch().contrast;
+    return Boolean(launched("contrast"));
 }
 
 /** Whether the user's computer has VS Code, to open a file in. */
 export function hasVSCode() {
-    return launch().vscode;
+    return Boolean(launched("vscode"));
 }
 
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
 export function inApp() {
-    return launch().app;
+    return launched("app");
 }
 
 /**
@@ -112,8 +109,7 @@ export function keepAccent(color) {
 
 /** The size of the text, in px, if the user has changed it, or 0. */
 export function textSize() {
-    launch();
-    return Number(sessionStorage.getItem("text"));
+    return Number(launched("text"));
 }
 
 /**
@@ -130,9 +126,8 @@ export function keepTextSize(size) {
  * @returns {{places: Place[], front: number}}
  */
 export function savedPlaces() {
-    launch();
-    const places = JSON.parse(sessionStorage.getItem("places") ?? "[]");
-    return {places: places.length ? places : [{}], front: Number(sessionStorage.getItem("front"))};
+    const places = JSON.parse(launched("places") || "[{}]");
+    return {places, front: Number(launched("front"))};
 }
 
 /**
@@ -164,7 +159,7 @@ export function sameHost(a, b) {
  * @returns {Place}
  */
 export function localPlace() {
-    return {host: ".", to: launch().local};
+    return {host: ".", to: launched("local")};
 }
 
 /**
@@ -189,9 +184,9 @@ export function placeOf(query) {
  * @param {Place} place
  */
 export function pageURL(place) {
-    const {token, server, local, app} = launch();
+    const app = inApp();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token, server: server.host, local, ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token: launched("token"), server: server().host, local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 
@@ -201,10 +196,9 @@ export function pageURL(place) {
  * @param {string} [host]
  */
 export function appURL(path, host) {
-    const {token, server} = launch();
-    const url = new URL(path, server); // with any query of its own
+    const url = new URL(path, server()); // with any query of its own
     if (host) url.searchParams.set("host", host);
-    url.searchParams.set("token", token);
+    url.searchParams.set("token", launched("token"));
     return url;
 }
 
