@@ -144,7 +144,7 @@ Each platform has its own arrangement, not only its own colors:
 | Icons | Segoe Fluent Icons, Windows' own font | the user's icon theme's, or Adwaita's symbolic ones, in the page | SF Symbols, which the app has the system draw, as they can't be shipped; in a browser, ours, drawn like them |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
-| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, their pictures, and AppKit's named colors |
+| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | a window of AppKit's own, and the Human Interface Guidelines |
 
 It's in layers, so a platform can be changed without the others:
 
@@ -248,11 +248,15 @@ off: the parts didn't move.
   which by the version it tells the program (`hasGlass`). To choose, with Go
   1.27: `-ldflags=-macsdk=15.0`. The accent color is asked of AppKit, as WebKit
   tells pages it's blue.
-  The glass is drawn, not real. Wails' own (`MacBackdropLiquidGlass`) is one
-  sheet behind the whole page, which Apple's guidelines say not to have behind
-  content. WebKit has real glass for one element,
-  `-apple-visual-effect: -apple-system-glass-material`, for a web view with the
-  private preference `useSystemAppearance`: to try, with a Mac.
+  The glass on 26 is the system's own: WebKit has it for one element
+  (`-apple-visual-effect: -apple-system-glass-material`), and only for a web
+  view that's told to look like the system, by a method that isn't public
+  (`_setUseSystemAppearance:`, in `useSystemLook`; so not for the App Store). Without
+  that, or in a browser, the page draws much the same itself. The bar's buttons
+  and what floats are of it, as Apple's guidelines have it. Not Wails' glass
+  (`MacBackdropLiquidGlass`), which is one sheet behind the whole page; and output
+  doesn't scroll under the bar, as Safari's pages do: a command pinned at the
+  top would have its output come out above it.
 
 A browser's app window has the browser's title bar, and the strip of tabs once
 there are two.
@@ -276,9 +280,10 @@ What they don't have:
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
 driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
 pictures in Microsoft's documentation that are at 100%. The Mac's was
-drawn beside the pictures in Apple's guidelines, which have none of tabs, or of
-the dark: those are guesses. It has been seen on macOS 15 and 26, only in
-pictures, on GitHub's machines: `cmd/console/app/mac_test.sh`, which its Mac
+measured beside a window of AppKit's own on macOS 26
+(`cmd/console/app/testdata/lab.swift`), light, dark and not in use, and has been
+seen only in pictures of it, on GitHub's machines with 15 and 26, whose screens
+are at 100%: `cmd/console/app/mac_test.sh`, which its Mac
 test workflow runs when asked to.
 
 Why not a framework

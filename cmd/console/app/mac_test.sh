@@ -56,6 +56,13 @@ picture address
 escape
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 picture dark
+type "cat /tmp/links"; enter; sleep 1
+type f command; type "link"
+picture dark-find
+escape
+palette
+picture dark-palette
+escape
 # A program's own word for the user having chosen another accent color.
 defaults write -g AppleAccentColor -int 5
 osascript -l JavaScript -e 'ObjC.import("Foundation"); for (const name of ["AppleColorPreferencesChangedNotification", "AppleAquaColorVariantChanged"]) $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObject(name, $())'

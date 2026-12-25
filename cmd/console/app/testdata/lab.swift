@@ -55,12 +55,6 @@ window.title = "Lab"
 for system in [false, true] {
     let view = WKWebView(frame: window.contentView!.bounds)
     if system {
-        UserDefaults.standard.register(defaults: ["WebKitDebugUseSystemAppearance": "YES"])
-        let probe = WKWebView(frame: .zero)
-        probe.loadHTMLString("", baseURL: nil)
-        wait(2)
-        probe.evaluateJavaScript("[CSS.supports('-apple-visual-effect', '-apple-system-blur-material'), CSS.supports('color', 'oklch(from -apple-system-control-accent l c h)')].join()") { r, _ in print("== by a default:", r ?? "") }
-        wait(0.5)
         let set = Selector(("_setUseSystemAppearance:"))
         print("_setUseSystemAppearance:", view.responds(to: set))
         typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void

@@ -60,12 +60,14 @@
   }
   & .dialog::backdrop { background: rgb(0 0 0 / 20%); }
   /* An NSAlert: the app's icon over it. */
+  & .dialog .buttons button { height: 28px; padding: 0 16px; border: 0; }
   & .alert {
-    width: 260px; padding: 20px 16px 16px; border-radius: 10px;
+    width: 260px; padding: 20px 16px 16px; border-radius: 10px; text-wrap: wrap;
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
     & h1 { font-size: 13px; line-height: 16px; font-weight: 700; }
     & p { font-size: 11px; line-height: 14px; }
-    & .buttons button { height: 28px; padding: 0; border: 0; }
+    & .buttons { margin-top: 16px; }
+    & .buttons button { padding: 0; }
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
@@ -109,7 +111,7 @@
     & .tab .close { left: 5px; top: 4px; border-radius: 50%; }
   }
   /* The glass stays: what's on it is grayed. */
-  &.unfocused rag-nav > * { opacity: 1; & :is(.symbol, input) { opacity: 0.6; } }
+  &.unfocused rag-nav > * { opacity: 1; & .symbol { opacity: 0.6; } & input { color: var(--text-2); } }
   & .find {
     top: 8px; right: 12px; gap: 6px; padding: 6px 10px 6px 6px; border-radius: 18px;
     & input { padding: 4px 10px; border: 0; border-radius: 12px; background: var(--hover-fill); }
@@ -117,14 +119,13 @@
     & .icon { border-radius: 10px; }
   }
   /* As one that's a sheet, which has no icon. */
+  & .dialog { border-radius: 22px; & .buttons button { border-radius: 14px; } }
   & .alert {
-    padding: 20px 16px 16px; border-radius: 22px; text-align: left; text-wrap: wrap;
+    text-align: left;
     &::before { display: none; }
     & :is(h1, p) { margin-inline: 6px; }
     & h1 { margin-bottom: 16px; }
     & p { font-size: 13px; line-height: 16px; }
-    & .buttons { margin-top: 16px; }
-    & .buttons button { border-radius: 14px; }
   }
 }
 @media (prefers-color-scheme: dark) {
