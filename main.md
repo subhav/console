@@ -20,12 +20,12 @@ Nothing has been moved yet.
 
 ## An order
 
-There are about 28,000 lines without most of the tests (December 2026), so
-some 140 pieces. The packages import each other one way only, so from the
-bottom up:
+There are about 28,700 lines without the tests (December 2026, after a cleanup
+of all of it), so some 145 pieces. The packages import each other one way only,
+so from the bottom up:
 
 1. `internal/vt`, which imports none of the others, then `termios`, `lines`,
-   `pager`, `readline` and `browse`: 1,900 lines.
+   `pager`, `readline` and `browse`: 1,700 lines.
 2. `internal/shell` with bash only, enough to run a command from a test.
 3. `session/protocol`, `session`, `server`, and a bare page.
 4. The other shells, the rest of the page, the app, VS Code.
@@ -33,8 +33,11 @@ bottom up:
 The last step tests the layers best: a shell should add its driver and its
 `server.*` script, and touch little else. If it doesn't, fix that first.
 
-The largest parts are `web/src` (10,000 lines), `cmd/console/app` (4,800, most
-of it one platform's or another's) and `internal/shell` (4,600).
+The largest parts are `web/src` (10,000 lines), `internal/shell` (4,500, and
+1,500 of shell scripts) and `cmd/console/app` (4,700, some 2,000 of it one
+platform's or another's).
+
+`notes/glossary.md` has the names of the parts.
 
 ## To look out for
 

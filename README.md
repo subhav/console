@@ -26,7 +26,7 @@ git show origin/ideas:mock.mjs > web/mock.mjs
 ```
 
 ```bash
-cd web && node --test mock.mjs
+cd web && node --test --test-force-exit mock.mjs
 ```
 
 `mock-shortcuts.mjs` works the same way. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe

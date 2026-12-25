@@ -16,7 +16,7 @@ const CSS=`:root{--mono:"Cascadia Mono" !important;--ui:Inter !important}
 const ch=(t,d,o="",sel)=>`<div class="choice" role="option" aria-selected="${!!sel}"><span class="text">${t}</span><span class="d">${d}</span><span class="do">${o}</span></div>`;
 const grp=(t)=>`<div class="group">${t}</div>`;
 const it=(t,k="")=>`<div class="item" role="menuitem"><span class="text">${t}</span>${k?`<span class="key">${k}</span>`:""}</div>`, ln=`<div class="line"></div>`;
-test("x",async()=>{const {bin}=fakeSSH(); const servers=await Promise.all(["devbox","prod"].map(h=>startServer({env:{PATH:`${bin}:${process.env.PATH}`},args:["web","-addr","127.0.0.1:0","-ssh",h]})));
+test("x",async()=>{const {bin}=fakeSSH(); const servers=await Promise.all(["devbox","prod"].map(h=>startServer({bin,args:["-ssh",h]})));
  await Promise.all(["windows","gnome"].map(async(p)=>{const T=(s)=>p==="gnome"?s.replace("New tab","New Tab").replace("New window","New Window"):s;
  const make=async(i,dir,runs,w=720,h=345)=>{const c=await open(servers[i].url,{origin:"http://wails.localhost",platform:p}); const {page}=c; await page.addInitScript(()=>{window.chrome={webview:{postMessage(){}}}}); await page.reload(); await page.waitForFunction(()=>document.querySelector("rag-console")?.session.shellName);
   await page.addStyleTag({content:`@font-face{font-family:"Segoe Fluent Icons";src:url(data:font/ttf;base64,${seg})}`+CSS}); await c.run(`mkdir -p ${dir} && cd ${dir} && clear`); for(const r of runs) await c.run(r);
