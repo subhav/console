@@ -21,8 +21,6 @@ type Store struct {
 	chunks []*chunk
 	styles []*Style // span.style-1
 	index  map[Style]uint32
-	last   *Style // a style looked up, and its number, as lines often share one
-	lastN  uint32
 }
 
 // chunkSize is how much a chunk holds before the next is begun, as Store.Size
@@ -150,9 +148,6 @@ func (s *Store) number(style *Style) uint32 {
 	if style == nil {
 		return 0
 	}
-	if style == s.last {
-		return s.lastN
-	}
 	n := s.index[*style]
 	if n == 0 {
 		if s.index == nil {
@@ -162,6 +157,5 @@ func (s *Store) number(style *Style) uint32 {
 		n = uint32(len(s.styles))
 		s.index[*style] = n
 	}
-	s.last, s.lastN = style, n
 	return n
 }
