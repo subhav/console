@@ -121,6 +121,8 @@ export class ConsoleElement extends LitElement {
         this.cursorIn = null;
         /** @type {import("./screen.js").Screen | null} the running program's full screen */
         this.screen = null;
+        /** @type {Command | null} the running program, if the size is its full screen's (Scroller.sendSize) */
+        this.sizedFor = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         const {view, dispose} = createPrompt({
@@ -552,6 +554,13 @@ export class ConsoleElement extends LitElement {
             } else {
                 this.scroller.toEnd();
             }
+        }
+        // The size isn't sent again as the program leaves its full screen, but
+        // once it ends: nano, resized, leaves it and takes it again, and would
+        // for ever if that resized it.
+        const sizedFor = session.running?.output.hadScreen ? session.running : null;
+        if (sizedFor !== this.sizedFor) {
+            this.sizedFor = sizedFor;
             this.scroller.sendSize();
         }
         if (session.raw && modeChanged) {

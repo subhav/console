@@ -432,6 +432,8 @@ export class OutputView {
         this.frame = 0;
         /** @type {Screen | null} the program's screen, while it uses the full screen */
         this.screen = null;
+        /** Whether it has used it. */
+        this.hadScreen = false;
         /**
          * The partial line the program left the cursor after, such as
          * "Name: ", while setInlinePrompt is on. Shown in front of the input,
@@ -721,6 +723,7 @@ export class OutputView {
     setFullScreen(on) {
         if (on === Boolean(this.screen)) return;
         if (on) {
+            this.hadScreen = true;
             this.screen = new Screen();
             this.el.appendChild(this.screen.el);
         } else {
