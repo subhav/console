@@ -193,14 +193,14 @@ export function annotate(line, marks) {
     return out;
 }
 
-/** @type {Record<string, Level>} */
-const WORDS = {
+/** @type {Map<string, Level>} */
+const WORDS = new Map(Object.entries({
     log: "info", critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
     error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
     warning: "warn", warn: "warn",
     hint: "info", note: "info", info: "info", notice: "info",
     debug: "debug", trace: "debug",
-};
+}));
 
 /**
  * What a level's name says, or null if it isn't one. slog's may be offset
@@ -210,7 +210,7 @@ const WORDS = {
  */
 function level(name) {
     const m = /^(DEBUG|INFO|WARN|ERROR)([+-]\d+)$/i.exec(name);
-    if (!m) return WORDS[name.toLowerCase()] ?? null;
+    if (!m) return WORDS.get(name.toLowerCase()) ?? null;
     const base = {debug: -4, info: 0, warn: 4, error: 8}[/** @type {Level} */ (m[1].toLowerCase())];
     const n = base + Number(m[2]);
     return n >= 8 ? "error" : n >= 4 ? "warn" : n >= 0 ? "info" : "debug";

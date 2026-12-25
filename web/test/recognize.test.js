@@ -43,6 +43,7 @@ test("slog.TextHandler", () => {
         {level: "error", text: 'key[time=]time[2026-12-17T19:20:01.123-08:00] key[level=]level[ERROR] key[msg=]"it broke" key[err=]"no such file"'});
     assert.equal(shown("level=DEBUG msg=hi")?.level, "debug");
     assert.equal(shown("level=LOUD msg=hi"), null);
+    assert.equal(shown("level=constructor msg=hi"), null);
 });
 
 test("slog.JSONHandler", () => {
