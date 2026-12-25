@@ -4,7 +4,7 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {appURL, inApp, pageURL, placeOf, placeQuery} from "./app.js";
+import {appURL, inApp, pageURL, placeQuery} from "./app.js";
 import {dispatch, nativeKey} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {menuText} from "./platform.js";
@@ -18,18 +18,11 @@ import {menuText} from "./platform.js";
  * @property {(place: import("./app.js").Place, x: number, y: number) => void} dropAt
  *     has the window whose tabs are at a place on the screen take one, or a
  *     new window there, if it can tell
- * @property {(take: (place: import("./app.js").Place) => void) => void} onTake
- *     calls take with a tab another window has let go of here
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
- * @property {(show: (id: string) => void) => void} onShow calls show with a
- *     session the window has, for it to be in front: the user asked for it
- *     in another
  * @property {(size: number) => void} keepTextSize keeps the size of the
  *     consoles' text, in px, for the next window, if the app can; 0: the usual
- * @property {(run: (action: string) => void) => void} onAction calls run
- *     with what's chosen in a menu that's not the page's: a Mac's menu bar
  * @property {(items: (import("./menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
  *     shows a menu of the system's, of the button at a place in the page, or
  *     where the user right-clicked, if it has no size; and runs what's
@@ -42,10 +35,24 @@ import {menuText} from "./platform.js";
  * @property {(text: string) => Promise<void> | void} copy to the clipboard,
  *     as a menu asked: which a page can do only as the user clicks in it,
  *     not in a menu of the system's
- * @property {(changed: (color: string) => void) => void} onAccent calls
- *     changed with the user's accent color as they choose another, if the
- *     app can tell
  */
+
+/**
+ * What the app tells the page of a window of its own, as events.
+ * @typedef {object} Told
+ * @property {string} show a session here, asked for in another window
+ * @property {string} take a tab another window has let go of here (see placeOf)
+ * @property {import("./actions.js").ActionName} action chosen in a Mac's menu bar
+ * @property {string} accent the color, as the user chooses another
+ * @property {FrameState} frame what has changed
+ * @property {number | null} menu which item was chosen in one of the system's
+ *     (popup); null as it closes
+ */
+
+/** Calls f with each of a kind. @template {keyof Told} K @param {K} what @param {(detail: Told[K]) => void} f */
+export function onTold(what, f) {
+    addEventListener(what, (e) => f(/** @type {CustomEvent<Told[K]>} */ (e).detail));
+}
 
 /**
  * What the page asks of the window whose title bar it draws.
@@ -74,19 +81,21 @@ import {menuText} from "./platform.js";
  *     BUTTONS in title-bar.js)
  */
 
+/** @typedef {{postMessage(message: string): void}} App what takes the page's messages to it */
+
 /**
  * The window this page is in. Called before connecting, which takes the
  * token out of the URL, and with it what else the app put there.
  * @returns {ConsoleWindow}
  */
 export function consoleWindow() {
-    /** @type {{postMessage(message: string): void} | undefined} */
+    /** @type {App | undefined} */
     const webview2 = /** @type {any} */ (window).chrome?.webview;
     if (webview2) return ownWindow(webview2, {
         resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`),
         drag: () => webview2.postMessage("drag"),
     });
-    /** @type {{postMessage(message: string): void} | undefined} WebKit's, on Linux or a Mac */
+    /** @type {App | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
     if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit)};
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
@@ -101,14 +110,10 @@ export function consoleWindow() {
         close: () => window.close(),
         app: Boolean(inApp()),
         showing() {},
-        onShow() {},
-        onTake() {},
-        onAction() {},
         keepTextSize() {},
         dropAt(place) {
             this.open(place);
         },
-        onAccent() {},
         copy: (text) => navigator.clipboard.writeText(text),
         // The app opens its windows. A tab opens another beside it.
         open(place) {
@@ -127,13 +132,13 @@ export function consoleWindow() {
 /**
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
- * @param {{postMessage(message: string): void}} app
+ * @param {App} app
  * @param {Pick<Frame, "resize" | "drag">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
 function ownWindow(app, grip) {
-    // Wails runs no script in a page, such as to say the accent color has
-    // changed (see onAccent), until its own there says this.
+    // Wails runs no script in a page, such as to tell it something (see
+    // Told), until its own there says this.
     app.postMessage("wails:runtime:ready");
     // A web link opens in the user's browser, not in another window of the
     // app's (which WebView2 would open for target=_blank).
@@ -163,8 +168,8 @@ function ownWindow(app, grip) {
         close: () => app.postMessage("close"),
         ...grip,
         state: {},
-        onState: (changed) => addEventListener("frame", (e) => {
-            Object.assign(frame.state, /** @type {CustomEvent<FrameState>} */ (e).detail);
+        onState: (changed) => onTold("frame", (state) => {
+            Object.assign(frame.state, state);
             changed();
         }),
     };
@@ -176,33 +181,27 @@ function ownWindow(app, grip) {
         close: () => app.postMessage("close"),
         app: true,
         showing: (ids) => app.postMessage(`sessions:${ids.join(",")}`),
-        onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
         frame,
         dropAt: (place, x, y) => app.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
         keepTextSize: (size) => app.postMessage(`text:${size}`),
-        onAction: (run) => addEventListener("action", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
-        onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
         open: (place) => app.postMessage(`new:${placeQuery(place)}`),
-        onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
         openURL: (url) => app.postMessage(`open:${url}`),
         copy: (text) => app.postMessage(`copy:${text}`),
     };
 }
 
 /**
- * The system's menus, which the app shows. It says which item was chosen, if
- * one was, and (null) that it's closed.
- * @param {{postMessage(message: string): void}} app
+ * The system's menus, which the app shows.
+ * @param {App} app
  * @returns {NonNullable<ConsoleWindow["popup"]>}
  */
 function popups(app) {
     /** @type {(import("./menu.js").MenuItem | null)[]} the last one's */
     let shown = [];
     let closed = () => {};
-    addEventListener("menu", (e) => {
-        const {detail} = /** @type {CustomEvent<number | null>} */ (e);
-        if (detail === null) closed();
-        else shown[detail]?.run();
+    onTold("menu", (chosen) => {
+        if (chosen === null) closed();
+        else shown[chosen]?.run();
     });
     return (items, {x, y, width, height}) => {
         closed(); // the one before, as this takes its place

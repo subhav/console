@@ -6,7 +6,7 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
-import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, sameHost} from "./app.js";
+import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -20,6 +20,7 @@ import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
+import {onTold} from "./window.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
@@ -86,12 +87,12 @@ export class AppWindow extends Page {
             find: () => this.act("find"),
             note: (text) => this.toast.show(text),
         }, win.frame);
-        win.onShow((id) => {
+        onTold("show", (id) => {
             const tab = this.showing(id);
             if (tab) this.show(tab);
         });
-        win.onTake((place) => this.open(place));
-        win.onAction((name) => this.act(/** @type {import("./actions.js").ActionName} */ (name)));
+        onTold("take", (place) => this.open(placeOf(place)));
+        onTold("action", (name) => this.act(name));
     }
 
     start() {

@@ -7,7 +7,7 @@
 import {accentColor, keepAccent} from "./app.js";
 import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
-import {consoleWindow} from "./window.js";
+import {consoleWindow, onTold} from "./window.js";
 
 const win = consoleWindow();
 
@@ -18,7 +18,7 @@ const setAccent = (color) => {
     document.documentElement.style.setProperty("--user-accent", color);
 };
 setAccent(accentColor());
-win.onAccent((color) => {
+onTold("accent", (color) => {
     keepAccent(color);
     setAccent(color);
 });
