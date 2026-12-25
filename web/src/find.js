@@ -32,64 +32,38 @@ export function matchOffsets(text, query, max = MAX_MATCHES) {
 }
 
 /**
- * @typedef {object} Match
- * @property {StaticRange} range
- * @property {number} offset its start in the text searched, for ordering
- */
-
-/**
- * Finds query in the text under root, skipping elements that match skip.
- * Text in different cells never runs together into one match.
+ * Finds query in the text under root, a line of output or a command's input.
+ * The prompt that a line follows (.lead) is another's, and skipped.
  * @param {Element} root
  * @param {string} query
- * @param {string} skip a selector
- * @returns {Match[]}
  */
-export function findIn(root, query, skip) {
+export function findIn(root, query) {
     /** @type {Text[]} */
     const nodes = [];
-    /** @type {number[]} each node's start in text */
-    const starts = [];
     let text = "";
-    /** @type {Element | null} */
-    let cell = null;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-        acceptNode: (node) => node instanceof Element && node.matches(skip)
-            ? NodeFilter.FILTER_REJECT // and everything in it
-            : node instanceof Text ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-    });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const t = /** @type {Text} */ (node);
-        const owner = t.parentElement?.closest(".cell") ?? null;
-        if (owner !== cell) {
-            text += "\0"; // matches nothing
-            cell = owner;
-        }
-        nodes.push(t);
-        starts.push(text.length);
-        text += t.data;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+        const node = /** @type {Text} */ (walker.currentNode);
+        if (node.parentElement?.closest(".lead")) continue;
+        nodes.push(node);
+        text += node.data;
     }
 
-    /** @param {number} offset */
+    let i = 0; // the node reached
+    let start = 0; // and where it starts in text
+    /**
+     * Which node has the character at an offset, and where in it. Asked for
+     * in order.
+     * @param {number} offset
+     * @returns {[Text, number]}
+     */
     const position = (offset) => {
-        // The last node starting at or before offset.
-        let lo = 0, hi = starts.length - 1;
-        while (lo < hi) {
-            const mid = (lo + hi + 1) >> 1;
-            if (starts[mid] <= offset) lo = mid;
-            else hi = mid - 1;
-        }
-        return {node: nodes[lo], offset: offset - starts[lo]};
+        while (offset >= start + nodes[i].length) start += nodes[i++].length;
+        return [nodes[i], offset - start];
     };
     return matchOffsets(text, query).map((offset) => {
-        const start = position(offset);
-        const end = position(offset + query.length - 1);
-        return {
-            offset,
-            range: new StaticRange({
-                startContainer: start.node, startOffset: start.offset,
-                endContainer: end.node, endOffset: end.offset + 1,
-            }),
-        };
+        const [startContainer, startOffset] = position(offset);
+        const [endContainer, last] = position(offset + query.length - 1);
+        return new StaticRange({startContainer, startOffset, endContainer, endOffset: last + 1});
     });
 }

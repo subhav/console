@@ -21,9 +21,6 @@ import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {paging} from "./session.js";
 
-/** What find skips in a line: the prompt it follows, which is another's. */
-const SKIP = ".lead";
-
 /**
  * A StaticRange's place on screen.
  * @param {StaticRange} r
@@ -87,7 +84,7 @@ export class Finder {
         this.outputVersion++;
         if (this.open && !this.timer) {
             this.later(200, () => {
-                if (this.open && this.version !== this.outputVersion && this.waiting === null) this.refresh(false);
+                if (this.version !== this.outputVersion && this.waiting === null) this.refresh(false);
             });
         }
     }
@@ -202,7 +199,7 @@ export class Finder {
         const matches = [];
         for (const command of this.scope ? [this.scope] : this.host.session.commands) {
             const input = command.isCommand ? this.inputEl(command) : null;
-            const inInput = input ? findIn(input, query, SKIP).length : 0;
+            const inInput = input ? findIn(input, query).length : 0;
             for (let k = 0; k < inInput; k++) matches.push({command, cell: -1, line: 0, k});
             for (const f of found) {
                 // The shell's output, id 0, is in several Commands, between the others.
@@ -226,17 +223,22 @@ export class Finder {
     }
 
     /**
+     * Where the line that a match is in is: see OutputView.locate.
+     * @param {Match} m
+     */
+    locate({command, cell, line}) {
+        if (cell >= 0) return command.output.locate(cell, line);
+        const el = this.inputEl(command);
+        return el && {el, loaded: true};
+    }
+
+    /**
      * A match's text, if it's loaded.
      * @param {Match} m
-     * @returns {StaticRange | null}
      */
     range(m) {
-        if (m.cell < 0) {
-            const input = this.inputEl(m.command);
-            return input ? findIn(input, this.query, SKIP)[m.k]?.range ?? null : null;
-        }
-        const at = m.command.output.locate(m.cell, m.line);
-        return at?.loaded ? findIn(at.el, this.query, SKIP)[m.k]?.range ?? null : null;
+        const at = this.locate(m);
+        return at?.loaded ? findIn(at.el, this.query)[m.k] ?? null : null;
     }
 
     /**
@@ -245,7 +247,7 @@ export class Finder {
      * @param {Match} m
      */
     place(m) {
-        const el = m.cell < 0 ? this.inputEl(m.command) : m.command.output.locate(m.cell, m.line)?.el;
+        const el = this.locate(m)?.el;
         return el?.closest(".cell.collapsed") ?? el ?? null;
     }
 
@@ -353,9 +355,8 @@ export class Finder {
         // Each line with matches in it, found in once: at its first.
         for (const m of this.matches) {
             if (m.k > 0) continue;
-            const at = m.cell < 0 ? {el: this.inputEl(m.command), loaded: true} : m.command.output.locate(m.cell, m.line);
-            if (!at?.loaded || !at.el) continue;
-            ranges.push(...findIn(at.el, this.query, SKIP).map((f) => f.range));
+            const at = this.locate(m);
+            if (at?.loaded) ranges.push(...findIn(at.el, this.query));
         }
         if (ranges.length) CSS.highlights.set("find", new Highlight(...ranges));
         const current = this.matches[this.current];
