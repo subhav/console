@@ -73,7 +73,7 @@ func TestShRun(t *testing.T) {
 			}
 		}
 		h.s.Run(40, "exit 3")
-		if e := h.until(func(e Event) bool { return e.Kind == Closed }); e.Code != 3 {
+		if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
 			t.Errorf("exit: %d", e.Code)
 		}
 	})
@@ -92,7 +92,7 @@ func TestShInterrupt(t *testing.T) {
 			h.s.Run(id, cmd)
 			time.Sleep(200 * time.Millisecond)
 			h.s.Interrupt(id)
-			e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+			e := until(h, func(e Exit) bool { return e.ID == id })
 			if e.Code != 130 || strings.Contains(h.text(id), "after") {
 				t.Errorf("%q: %+v %q", cmd, e, h.out[id])
 			}
@@ -159,7 +159,7 @@ func TestShVariables(t *testing.T) {
 		h.run(1, "a='it'\"'\"'s\ntwo = lines'; export b=2; export c")
 		h.s.Variables()
 		got := map[string]Variable{}
-		for _, v := range h.until(func(e Event) bool { return e.Kind == Variables }).Variables {
+		for _, v := range until(h, func(Variables) bool { return true }).Variables {
 			got[v.Name] = v
 		}
 		if got["a"].Value != "it's\ntwo = lines" || got["a"].Exported || got["b"].Value != "2" || !got["b"].Exported || !got["PATH"].Exported {
@@ -177,7 +177,7 @@ func TestShVars(t *testing.T) {
 	eachSh(t, func(t *testing.T, sh string) {
 		h := startWith(t, Options{Shell: sh, Dir: t.TempDir(), Vars: []string{"VIRTUAL_ENV", "X"}})
 		h.s.Run(1, "VIRTUAL_ENV='/a b'")
-		h.until(func(e Event) bool { return e.Kind == Vars && e.Vars["VIRTUAL_ENV"] == "/a b" && e.Vars["X"] == "" })
+		until(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == "/a b" && e.Vars["X"] == "" })
 	})
 }
 
@@ -192,7 +192,7 @@ func TestShHistoryAndCompletion(t *testing.T) {
 		h := startWith(t, Options{Shell: sh, Dir: home})
 		h.run(1, "echo hi")
 		h.s.History()
-		if e := h.until(func(e Event) bool { return e.Kind == History }); !slices.Equal(e.Entries, []string{"from last time", "echo hi"}) {
+		if e := until(h, func(History) bool { return true }); !slices.Equal(e.Entries, []string{"from last time", "echo hi"}) {
 			t.Errorf("history %q", e.Entries)
 		}
 		for i, c := range []struct{ before, want string }{
@@ -205,7 +205,7 @@ func TestShHistoryAndCompletion(t *testing.T) {
 			{"cat nosuch/", ""},
 		} {
 			h.s.Complete(i+1, 0, c.before)
-			e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == i+1 })
+			e := until(h, func(e Completions) bool { return e.Req == i+1 })
 			var got []string
 			for _, item := range e.Items {
 				got = append(got, item.Insert)

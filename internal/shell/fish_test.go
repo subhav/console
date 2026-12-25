@@ -96,9 +96,9 @@ func TestFishInterrupt(t *testing.T) {
 	if err := h.s.Run(1, "sleep 5; echo after"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
+	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Interrupt(1)
-	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	e := until(h, func(e Exit) bool { return e.ID == 1 })
 	if e.Code == 0 || strings.Contains(h.text(1), "after") {
 		t.Errorf("code %d, output %q", e.Code, h.out[1])
 	}
@@ -113,10 +113,10 @@ func TestFishInputAndPasswordMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	// fish's read is its own line editor, with the terminal in raw mode.
-	h.until(func(e Event) bool { return e.Kind == Mode && !e.Canonical })
+	until(h, func(e Mode) bool { return !e.Canonical })
 	time.Sleep(100 * time.Millisecond)
 	h.s.Input(1, "secret\r")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
@@ -129,9 +129,9 @@ func TestFishProgramPasswordMode(t *testing.T) {
 	if err := h.s.Run(1, `sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo && e.Canonical })
+	until(h, func(e Mode) bool { return !e.Echo && e.Canonical })
 	h.s.Input(1, "secret\r")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
@@ -144,7 +144,7 @@ func TestFishHistory(t *testing.T) {
 	if err := h.s.History(); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	if want := []string{"echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
 		t.Errorf("history %q, want %q", e.Entries, want)
 	}
@@ -155,12 +155,12 @@ func TestFishComplete(t *testing.T) {
 	os.Mkdir(home+"/my dir", 0o755)
 	os.WriteFile(home+"/my file", nil, 0o644)
 	h := startFishIn(t, home)
-	complete := func(id int, line string) Event {
+	complete := func(id int, line string) Completions {
 		t.Helper()
 		if err := h.s.Complete(id, 0, line); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Completions && e.Req == id })
+		return until(h, func(e Completions) bool { return e.Req == id })
 	}
 
 	e := complete(1, "ls my")
@@ -198,16 +198,16 @@ func TestFishStop(t *testing.T) {
 	if err := h.s.Run(1, "while true; sleep 1; end"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
+	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Stop(1)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	h.run(2, "echo alive")
 }
 
 func TestFishExit(t *testing.T) {
 	h := startFish(t)
 	h.s.Run(1, "exit 3")
-	e := h.until(func(e Event) bool { return e.Kind == Closed })
+	e := until(h, func(Closed) bool { return true })
 	if e.Code != 3 {
 		t.Errorf("code %d", e.Code)
 	}
@@ -223,7 +223,7 @@ func TestFishSuggest(t *testing.T) {
 		if err := h.s.Suggest(id, line); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Suggestion && e.Req == id }).Data
+		return until(h, func(e Suggestion) bool { return e.Req == id }).Line
 	}
 	h.run(1, "echo first one")
 	h.run(2, "echo second one")
@@ -266,7 +266,7 @@ func TestFishSuggestRunsNothing(t *testing.T) {
 		if err := h.s.Suggest(10+i, line); err != nil {
 			t.Fatal(err)
 		}
-		h.until(func(e Event) bool { return e.Kind == Suggestion && e.Req == 10+i })
+		until(h, func(e Suggestion) bool { return e.Req == 10+i })
 		if os.Remove(home+"/ran") == nil {
 			t.Errorf("typing %q ran something", line)
 		}
@@ -290,7 +290,7 @@ func TestFishModesAfterInterrupt(t *testing.T) {
 	h.s.Run(4, "while true; end")
 	time.Sleep(300 * time.Millisecond)
 	h.s.Interrupt(4)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 4 })
+	until(h, func(e Exit) bool { return e.ID == 4 })
 	if h.run(5, canonical); h.text(5) != "on\r\n" {
 		t.Errorf("after a cancel: %q", h.text(5))
 	}
@@ -311,7 +311,7 @@ func TestFishModesReset(t *testing.T) {
 	if err := h.s.History(); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	for _, entry := range e.Entries {
 		if strings.Contains(entry, "__rc") {
 			t.Errorf("history has %q", entry)
@@ -324,9 +324,9 @@ func TestFishEchoIsStdin(t *testing.T) {
 	if err := h.s.Run(1, "head -n1"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "head" })
+	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "head" })
 	h.s.Input(1, "bob\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.out[1]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -343,9 +343,9 @@ func TestFishStuckStarting(t *testing.T) {
 	os.MkdirAll(home+"/.config/fish", 0o755)
 	os.WriteFile(home+"/.config/fish/config.fish", []byte("echo 'Pick a theme:'\nread choice\n"), 0o644)
 	h := startStuck(t, home)
-	e := h.until(func(e Event) bool { return e.Kind == Stuck || e.Kind == Ready })
-	if e.Kind != Stuck || !strings.Contains(e.Data, "Pick a theme:") {
-		t.Errorf("%+v", e)
+	e := until(h, func(Stuck) bool { return true })
+	if !strings.Contains(e.Wrote, "Pick a theme:") || len(logged[Ready](h)) != 0 {
+		t.Errorf("%+v", h.log)
 	}
 }
 
@@ -357,8 +357,8 @@ func TestFishStuckSaysErrors(t *testing.T) {
 	os.MkdirAll(home+"/.config/fish", 0o755)
 	os.WriteFile(home+"/.config/fish/config.fish", []byte("echo oops >&2\nread choice\n"), 0o644)
 	h := startStuck(t, home)
-	if e := h.until(func(e Event) bool { return e.Kind == Stuck }); !strings.Contains(e.Data, "oops") {
-		t.Errorf("%q", e.Data)
+	if e := until(h, func(Stuck) bool { return true }); !strings.Contains(e.Wrote, "oops") {
+		t.Errorf("%q", e.Wrote)
 	}
 }
 
@@ -436,8 +436,8 @@ func TestFishSuggestionsDontQueue(t *testing.T) {
 	}
 	answered := map[int]string{}
 	for len(answered) < len(line) {
-		e := h.until(func(e Event) bool { return e.Kind == Suggestion })
-		answered[e.Req] = e.Data
+		e := until(h, func(Suggestion) bool { return true })
+		answered[e.Req] = e.Line
 	}
 	if got := answered[100+len(line)]; got != "echo nosuchcommand-was-here" {
 		t.Errorf("the last: %q", got)
@@ -500,7 +500,7 @@ function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
 		t.Errorf("events:\n%s\nwant:\n%s", log, want)
 	}
 	h.s.History()
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	if want := []string{"echo one", "false"}; !slices.Equal(e.Entries, want) {
 		t.Errorf("history %q, want %q", e.Entries, want)
 	}
@@ -518,7 +518,7 @@ func TestFishInterruptInFish(t *testing.T) {
 		}
 		time.Sleep(300 * time.Millisecond)
 		h.s.Interrupt(id)
-		e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+		e := until(h, func(e Exit) bool { return e.ID == id })
 		if e.Code == 0 || strings.Contains(h.text(id), "after") {
 			t.Errorf("%q: %+v %q", cmd, e, h.out[id])
 		}
@@ -553,22 +553,26 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 		}
 		answers := 0
 		for _, e := range h.log {
-			if e.Kind == Completions && e.Req == id || e.Kind == Suggestion && e.Req == id+1 {
-				answers++
-				if len(e.Items) != 0 || e.Data != "" {
-					t.Errorf("%q: answered %+v", line, e)
+			switch e := e.(type) {
+			case Completions:
+				if e.Req == id && len(e.Items) == 0 {
+					answers++
+				}
+			case Suggestion:
+				if e.Req == id+1 && e.Line == "" {
+					answers++
 				}
 			}
 		}
 		if answers != 2 {
-			t.Errorf("%q: %d answers", line, answers)
+			t.Errorf("%q: %d answered with none: %+v", line, answers, h.log)
 		}
 	}
 	// Completion still works.
 	if err := h.s.Complete(30, 0, "string spl"); err != nil {
 		t.Fatal(err)
 	}
-	if e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 30 }); len(e.Items) == 0 {
+	if e := until(h, func(e Completions) bool { return e.Req == 30 }); len(e.Items) == 0 {
 		t.Errorf("after: %+v", e)
 	}
 }
@@ -598,7 +602,7 @@ func TestFishForeground(t *testing.T) {
 		h.s.Run(2, "while true; end")
 		time.Sleep(300 * time.Millisecond)
 		h.s.Interrupt(2)
-		h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+		until(h, func(e Exit) bool { return e.ID == 2 })
 		fg(t, h, 3)
 	})
 	t.Run("late", func(t *testing.T) {
@@ -622,12 +626,12 @@ func TestFishUnread(t *testing.T) {
 	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 1 })
+	until(h, func(e Output) bool { return e.ID == 1 })
 	if err := h.s.Input(1, "ls\n"); err != nil {
 		t.Fatal(err)
 	}
-	if e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 }); e.Data != "ls\n" {
-		t.Errorf("unread %q", e.Data)
+	if e := until(h, func(e Exit) bool { return e.ID == 1 }); e.Unread != "ls\n" {
+		t.Errorf("unread %q", e.Unread)
 	}
 }
 
@@ -639,11 +643,11 @@ func TestFishSuspend(t *testing.T) {
 		if err := h.s.Run(i+1, cmd); err != nil {
 			t.Fatal(err)
 		}
-		h.until(func(e Event) bool { return e.Kind == Job && e.ID == i+1 && e.Name == "cat" })
+		until(h, func(e Job) bool { return e.ID == i+1 && e.Name == "cat" })
 		if err := h.s.Suspend(i + 1); err != nil {
 			t.Fatal(err)
 		}
-		h.until(func(e Event) bool { return e.Kind == Exit && e.ID == i+1 })
+		until(h, func(e Exit) bool { return e.ID == i+1 })
 		if got := h.out[i+1]["stderr"]; !strings.Contains(got, "fish: Job 1, 'cat' has stopped\n") {
 			t.Errorf("%s, suspended: stderr %q", cmd, got)
 		}

@@ -38,7 +38,7 @@ func (s *Session) ProgramHistory(in int) error {
 	if pgid, _ := s.foreground(); pgid != 0 {
 		entries = programHistory(pgid)
 	}
-	s.emit(Event{Kind: History, ID: in, Entries: entries})
+	s.emit(History{ID: in, Entries: entries})
 	return nil
 }
 
@@ -137,7 +137,7 @@ func (s *Session) completeInProgram(id int, before string) error {
 			// Readline programs mostly append nothing (python adds "(" to callables).
 			items = append(items, Completion{Label: m, Insert: m, NoSpace: true})
 		}
-		s.emit(Event{Kind: Completions, Req: id, Word: readline.Word(before, matches), Items: items})
+		s.emit(Completions{Req: id, Word: readline.Word(before, matches), Items: items})
 	}()
 	return nil
 }

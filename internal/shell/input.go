@@ -31,7 +31,7 @@ func (s *Session) Input(id int, data string) error {
 		}
 		// The terminal doesn't echo: we do, as stdin, where it's typed.
 		if e := echoOf(data, tio); e != "" {
-			s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: e})
+			s.emit(Output{ID: id, Stream: "stdin", Data: e})
 			s.mu.Lock()
 			s.typed += data
 			s.mu.Unlock()

@@ -181,7 +181,7 @@ func (s *Session) typeQueued(id int) error {
 			remember(pgid, q.text)
 		}
 		// Shown before the program has it, and answers.
-		s.emit(Event{Kind: Output, ID: id, Stream: "stdin", Data: q.text + "\r\n"})
+		s.emit(Output{ID: id, Stream: "stdin", Data: q.text + "\r\n"})
 		q.text = readline.Line(q.text)
 	}
 	_, err := io.WriteString(s.ptmx, q.text)

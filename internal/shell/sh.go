@@ -95,12 +95,12 @@ func (sh *shDriver) control(kind string, in *responses) {
 	case "history":
 		text := in.field()
 		if in.err == nil {
-			sh.s.emit(Event{Kind: History, Entries: strings.FieldsFunc(text, func(r rune) bool { return r == '\n' })})
+			sh.s.emit(History{Entries: strings.FieldsFunc(text, func(r rune) bool { return r == '\n' })})
 		}
 	case "set":
 		exported, set, known := parseSet(in.field()), parseSet(in.field()), parseSet(in.field())
 		if in.err == nil {
-			sh.s.emit(Event{Kind: Variables, Variables: sorted(shVariables(exported, set, known))})
+			sh.s.emit(Variables{Variables: sorted(shVariables(exported, set, known))})
 		}
 	case "completions":
 		req, kind, dir, path, home := in.number(), in.field(), in.field(), in.field(), in.field()
@@ -114,7 +114,7 @@ func (sh *shDriver) control(kind string, in *responses) {
 		} else {
 			items = wordCompletions(w, filesNamed(w, dir, home), true, false)
 		}
-		sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: items})
+		sh.s.emit(Completions{Req: req, Word: w.raw, Items: items})
 	}
 }
 

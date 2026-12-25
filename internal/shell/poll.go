@@ -70,8 +70,8 @@ func (s *Session) stir() {
 type watcher struct {
 	s    *Session
 	mu   sync.Mutex // guards the rest, and the order of what's sent
-	mode Event      // the last Mode
-	job  Event      // the last Job
+	mode Mode       // the last
+	job  Job        // the last
 
 	// Whether the program leading process group pgid had readline loaded,
 	// looked up at lookedAt.
@@ -86,8 +86,7 @@ func (w *watcher) look(id int) {
 	defer w.mu.Unlock()
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
-		e := Event{
-			Kind:       Mode,
+		e := Mode{
 			ID:         id,
 			Echo:       tio.Lflag&unix.ECHO != 0,
 			Canonical:  tio.Lflag&unix.ICANON != 0,
@@ -98,7 +97,7 @@ func (w *watcher) look(id int) {
 		w.lookAtMode(e)
 	}
 	if ok && (id != w.job.ID || pgid != w.job.Pgid) {
-		w.job = Event{Kind: Job, ID: id, Pgid: pgid}
+		w.job = Job{ID: id, Pgid: pgid}
 		if pgid != 0 {
 			w.job.Name = processName(pgid)
 		}
@@ -106,14 +105,14 @@ func (w *watcher) look(id int) {
 	}
 }
 
-func (w *watcher) lookAtMode(e Event) {
+func (w *watcher) lookAtMode(e Mode) {
 	w.s.setLineEditor(e.ID, e.LineEditor)
 	last := w.mode
 	if e.ID != last.ID {
-		last = Event{Echo: true, Canonical: true} // as a command's terminal starts
+		last = Mode{ID: e.ID, Echo: true, Canonical: true} // as a command's terminal starts
 	}
 	w.mode = e
-	if e.Echo != last.Echo || e.Canonical != last.Canonical || e.LineEditor != last.LineEditor || e.Waiting != last.Waiting {
+	if e != last {
 		w.s.emit(e)
 	}
 }

@@ -96,7 +96,7 @@ func TestOilsInterrupt(t *testing.T) {
 			h.s.Run(id, cmd)
 			time.Sleep(200 * time.Millisecond)
 			h.s.Interrupt(id)
-			e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+			e := until(h, func(e Exit) bool { return e.ID == id })
 			if e.Code != 130 || strings.Contains(h.text(id), "after") {
 				t.Errorf("%q: %+v %q", cmd, e, h.out[id])
 			}
@@ -121,7 +121,7 @@ func TestOilsInterruptAnytime(t *testing.T) {
 				time.Sleep(time.Duration(id%10) * 20 * time.Microsecond)
 			}
 		}()
-		h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+		until(h, func(e Exit) bool { return e.ID == id })
 		<-done
 	}
 	if e := h.run(1000, "echo alive"); e.Code != 0 || h.text(1000) != "alive\r\n" {
@@ -135,7 +135,7 @@ func TestOilsStop(t *testing.T) {
 	h.s.Run(1, "(while true; do true; done)")
 	time.Sleep(100 * time.Millisecond)
 	h.s.Stop(1)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	h.run(2, "echo alive")
 }
 
@@ -143,7 +143,7 @@ func TestOilsExit(t *testing.T) {
 	eachOils(t, func(t *testing.T, kind string) {
 		h := startOils(t, kind, t.TempDir(), "")
 		h.s.Run(1, "exit 3")
-		if e := h.until(func(e Event) bool { return e.Kind == Closed }); e.Code != 3 {
+		if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
 			t.Errorf("code %d", e.Code)
 		}
 	})
@@ -171,7 +171,7 @@ func TestOilsHistory(t *testing.T) {
 		h.run(2, "echo two\necho three")
 		h.run(3, " echo secret")
 		h.s.History()
-		e := h.until(func(e Event) bool { return e.Kind == History })
+		e := until(h, func(History) bool { return true })
 		if want := []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
 			t.Errorf("history %q, want %q", e.Entries, want)
 		}
@@ -199,7 +199,7 @@ func TestOilsComplete(t *testing.T) {
 			{"ls it's", "it's", Completion{}},
 		} {
 			h.s.Complete(i, 0, c.line)
-			e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == i })
+			e := until(h, func(e Completions) bool { return e.Req == i })
 			if e.Word != c.word || c.want != (Completion{}) && !slices.Contains(e.Items, c.want) {
 				t.Errorf("%q: %q %+v, want %+v", c.line, e.Word, e.Items, c.want)
 			}

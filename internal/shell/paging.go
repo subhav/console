@@ -31,7 +31,7 @@ func (s *Session) startPaging(id, pid int) {
 	s.pagers[id] = stream
 	s.paging = &paging{id: id, pid: pid, stream: stream}
 	s.mu.Unlock()
-	s.emit(Event{Kind: Pager, ID: id, State: "open"})
+	s.emit(Pager{ID: id, State: "open"})
 	go s.readPager(id, stream)
 }
 
@@ -62,13 +62,13 @@ func (s *Session) endPaging() {
 
 func (s *Session) readPager(id int, stream *pager.Stream) {
 	eof, lines := stream.Run(pager.Handler{
-		Out:    func(data []byte) { s.emit(Event{Kind: Output, ID: id, Stream: "pager", Data: string(data)}) },
-		Paused: func(lines int) { s.emit(Event{Kind: Pager, ID: id, State: "paused", Lines: lines}) },
+		Out:    func(data []byte) { s.emit(Output{ID: id, Stream: "pager", Data: string(data)}) },
+		Paused: func(lines int) { s.emit(Pager{ID: id, State: "paused", Lines: lines}) },
 		Found: func(line int, found bool) {
 			if found {
-				s.emit(Event{Kind: Pager, ID: id, State: "found", Lines: line})
+				s.emit(Pager{ID: id, State: "found", Lines: line})
 			} else {
-				s.emit(Event{Kind: Pager, ID: id, State: "notfound"})
+				s.emit(Pager{ID: id, State: "notfound"})
 			}
 		},
 	})
@@ -81,7 +81,7 @@ func (s *Session) readPager(id int, stream *pager.Stream) {
 	if eof {
 		state = "end"
 	}
-	s.emit(Event{Kind: Pager, ID: id, State: state, Lines: lines})
+	s.emit(Pager{ID: id, State: state, Lines: lines})
 }
 
 // PagerMore reads lines more lines of command id's paged output.

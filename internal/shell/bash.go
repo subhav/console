@@ -76,13 +76,13 @@ func (sh *bashDriver) control(kind string, in *responses) {
 	case "history":
 		text := in.field()
 		if in.err == nil {
-			sh.s.emit(Event{Kind: History, Entries: parseHistory(text)})
+			sh.s.emit(History{Entries: parseHistory(text)})
 		}
 	case "completions":
 		req, opts, items := in.number(), in.field(), in.fields()
 		if in.err == nil {
 			w := sh.takeWord(req)
-			sh.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: wordCompletions(w, items, strings.Contains(opts, "filenames"), strings.Contains(opts, "nospace"))})
+			sh.s.emit(Completions{Req: req, Word: w.raw, Items: wordCompletions(w, items, strings.Contains(opts, "filenames"), strings.Contains(opts, "nospace"))})
 		}
 	}
 }

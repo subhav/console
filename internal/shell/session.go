@@ -232,7 +232,7 @@ func (s *Session) wait() {
 	// The session's files go before Close returns, which a server's exit
 	// may follow at once.
 	os.RemoveAll(s.tmp)
-	s.events <- Event{Kind: Closed, Code: code}
+	s.events <- Closed{Code: code}
 	close(s.stop)
 	s.closeFiles()
 }

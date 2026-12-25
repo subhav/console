@@ -132,7 +132,7 @@ func (o *oilsDriver) serve() {
 		case "run":
 			err = o.command(request[1], request[2])
 		case "history":
-			o.s.emit(Event{Kind: History, Entries: slices.Clone(o.history)})
+			o.s.emit(History{Entries: slices.Clone(o.history)})
 		case "dir":
 			if filepath.IsAbs(request[1]) {
 				err = o.goTo(request[1])
@@ -306,7 +306,7 @@ func (o *oilsDriver) variables() error {
 			vars = append(vars, Variable{Name: name, Value: value, Exported: true})
 		}
 	}
-	o.s.emit(Event{Kind: Variables, Variables: sorted(vars)})
+	o.s.emit(Variables{Variables: sorted(vars)})
 	return nil
 }
 
@@ -318,7 +318,7 @@ func (o *oilsDriver) completions(req int, before string) error {
 		return err
 	}
 	_, cur, _ := splitWords(before)
-	o.s.emit(Event{Kind: Completions, Req: req, Word: cur.raw, Items: oilsCompletions(cur, before, out)})
+	o.s.emit(Completions{Req: req, Word: cur.raw, Items: oilsCompletions(cur, before, out)})
 	return nil
 }
 

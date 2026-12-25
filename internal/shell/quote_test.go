@@ -39,7 +39,7 @@ func TestCompletedNamesAreInert(t *testing.T) {
 			}
 			h := &harness{t: t, s: s, out: map[int]map[string]string{}}
 			defer s.Close()
-			h.until(func(e Event) bool { return e.Kind == Ready })
+			until(h, func(Ready) bool { return true })
 
 			id := 0
 			for _, typed := range []string{"", "$", "a", `"`, "'", "$HOME/dir/", `"$HOME/dir/`, "~/dir/"} {
@@ -48,7 +48,7 @@ func TestCompletedNamesAreInert(t *testing.T) {
 					t.Fatal(err)
 				}
 				req := id
-				items := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == req }).Items
+				items := until(h, func(e Completions) bool { return e.Req == req }).Items
 				found := 0
 				for _, item := range items {
 					i := slices.IndexFunc(names, func(name string) bool {

@@ -56,13 +56,13 @@ func (z *zshDriver) control(kind string, in *responses) {
 		entries := in.fields()
 		if in.err == nil {
 			slices.Reverse(entries)
-			z.s.emit(Event{Kind: History, Entries: entries})
+			z.s.emit(History{Entries: entries})
 		}
 	case "completions":
 		req, fields := in.number(), in.fields()
 		if in.err == nil {
 			w := z.takeWord(req)
-			z.s.emit(Event{Kind: Completions, Req: req, Word: w.raw, Items: zshCompletions(w, fields)})
+			z.s.emit(Completions{Req: req, Word: w.raw, Items: zshCompletions(w, fields)})
 		}
 	}
 }

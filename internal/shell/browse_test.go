@@ -23,7 +23,7 @@ func TestBrowser(t *testing.T) {
 		if e.Code != 0 {
 			t.Fatalf("exit %d; output %q", e.Code, h.out[id])
 		}
-		if !h.seen(func(e Event) bool { return e.Kind == Browse && e.ID == id && e.Data == url }) {
+		if !seen(h, func(e Browse) bool { return e.ID == id && e.URL == url }) {
 			t.Errorf("no Browse event for %.40s…; events %+v", url, h.log)
 		}
 		if got := h.out[id]["stdout"]; got != "before\r\nafter 0\r\n" {
@@ -36,13 +36,13 @@ func TestBrowser(t *testing.T) {
 	if got := h.out[4]["stdout"]; got != "1\r\n" {
 		t.Errorf("a file URL: %q", got)
 	}
-	if h.seen(func(e Event) bool { return e.Kind == Browse && e.ID > 2 }) {
+	if seen(h, func(e Browse) bool { return e.ID > 2 }) {
 		t.Errorf("opened something it shouldn't: %+v", h.log)
 	}
 	// As Python's webbrowser, which az and Jupyter use, does.
 	if _, err := exec.LookPath("python3"); err == nil {
 		h.run(6, `python3 -c 'import webbrowser; print(webbrowser.open("https://example.com/py"))'`)
-		if !h.seen(func(e Event) bool { return e.Kind == Browse && e.ID == 6 && e.Data == "https://example.com/py" }) {
+		if !seen(h, func(e Browse) bool { return e.ID == 6 && e.URL == "https://example.com/py" }) {
 			t.Errorf("not from Python: %q", h.out[6])
 		}
 	}

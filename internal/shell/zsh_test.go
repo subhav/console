@@ -82,7 +82,7 @@ func TestZshInterrupt(t *testing.T) {
 		h.s.Run(id, cmd)
 		time.Sleep(200 * time.Millisecond)
 		h.s.Interrupt(id)
-		e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+		e := until(h, func(e Exit) bool { return e.ID == id })
 		if e.Code != 130 || strings.Contains(h.text(id), "after") {
 			t.Errorf("%q: %+v %q", cmd, e, h.out[id])
 		}
@@ -95,18 +95,18 @@ func TestZshInterrupt(t *testing.T) {
 func TestZshStop(t *testing.T) {
 	h := startZsh(t)
 	h.s.Run(1, "while true; do sleep 1; done")
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "sleep" })
+	until(h, func(e Job) bool { return e.ID == 1 && e.Name == "sleep" })
 	h.s.Stop(1)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	h.run(2, "echo alive")
 }
 
 func TestZshPasswordMode(t *testing.T) {
 	h := startZsh(t)
 	h.s.Run(1, `read -s "pw?pw: "; echo "got $pw"`)
-	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo })
+	until(h, func(e Mode) bool { return !e.Echo })
 	h.s.Input(1, "secret\r")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); !strings.Contains(got, "got secret") {
 		t.Errorf("output %q", got)
 	}
@@ -115,7 +115,7 @@ func TestZshPasswordMode(t *testing.T) {
 func TestZshExit(t *testing.T) {
 	h := startZsh(t)
 	h.s.Run(1, "exit 3")
-	if e := h.until(func(e Event) bool { return e.Kind == Closed }); e.Code != 3 {
+	if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
 		t.Errorf("code %d", e.Code)
 	}
 }
@@ -145,9 +145,9 @@ precmd_functions+=(post) preexec_functions+=(pre)
 		t.Errorf("startup files: %q", h.text(1))
 	}
 	h.s.History()
-	h.until(func(e Event) bool { return e.Kind == History })
+	until(h, func(History) bool { return true })
 	h.s.Complete(1, 0, "ech")
-	h.until(func(e Event) bool { return e.Kind == Completions })
+	until(h, func(Completions) bool { return true })
 	h.run(2, "precmd_functions=()")
 	log, _ := os.ReadFile(home + "/log")
 	want := "precmd 0\npost 0\n" + // before the first prompt
@@ -166,7 +166,7 @@ func TestZshHistory(t *testing.T) {
 	h.run(2, " echo hidden")
 	h.run(3, "echo two\necho three")
 	h.s.History()
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	if want := []string{"before", "echo one", "echo two\necho three"}; !slices.Equal(e.Entries, want) {
 		t.Errorf("history %q, want %q", e.Entries, want)
 	}
@@ -193,7 +193,7 @@ autoload -Uz compinit; compinit -D -u; compdef _greet greet
 		if err := h.s.Complete(n, 0, line); err != nil {
 			t.Fatal(err)
 		}
-		e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == n })
+		e := until(h, func(e Completions) bool { return e.Req == n })
 		got := map[string]Completion{}
 		for _, c := range e.Items {
 			got[c.Label] = c
@@ -236,7 +236,7 @@ func TestZshBare(t *testing.T) {
 	h := startWith(t, Options{Shell: "zsh", Dir: home})
 	os.WriteFile(home+"/file", nil, 0o644)
 	h.s.Complete(1, 0, "ls f")
-	e := h.until(func(e Event) bool { return e.Kind == Completions })
+	e := until(h, func(Completions) bool { return true })
 	if len(e.Items) != 1 || e.Items[0].Insert != "file" {
 		t.Errorf("%+v", e.Items)
 	}

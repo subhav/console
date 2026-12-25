@@ -251,7 +251,7 @@ func (s *Session) watchStart() {
 	early := string(s.early)
 	s.mu.Unlock()
 	if stuck {
-		s.emit(Event{Kind: Stuck, Data: early})
+		s.emit(Stuck{Wrote: early})
 	}
 }
 

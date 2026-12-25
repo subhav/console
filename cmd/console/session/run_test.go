@@ -44,14 +44,15 @@ func TestRunStatuses(t *testing.T) {
 		return nil
 	}
 	s.events(
-		shell.Event{Kind: shell.Vars, Vars: map[string]string{"PATH": bin + ":" + os.Getenv("PATH")}},
-		shell.Event{Kind: shell.Dir, Dir: filepath.Join(top, "proj", "sub")},
+		shell.Ready{Dir: top},
+		shell.Vars{Vars: map[string]string{"PATH": bin + ":" + os.Getenv("PATH")}},
+		shell.Dir{Dir: filepath.Join(top, "proj", "sub")},
 	)
 	if got := shown(); len(got) != 1 || got[0].Text != "in sub" {
 		t.Errorf("in proj/sub: %v", got)
 	}
 	// Out of the repo, it goes at once, with the update of the folder.
-	s.events(shell.Event{Kind: shell.Dir, Dir: top})
+	s.events(shell.Dir{Dir: top})
 	s.mu.Lock()
 	status := (*sent)[len(*sent)-2]
 	s.mu.Unlock()

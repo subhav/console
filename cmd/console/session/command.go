@@ -69,7 +69,7 @@ func newCommand(id int, line, dir string) *command {
 
 // event follows what the shell says of it, but its output.
 func (c *command) event(e shell.Event) {
-	switch e.Kind {
+	switch e := e.(type) {
 	case shell.Screen:
 		if e.Alternate && !c.alt {
 			c.closeCell(false)
@@ -92,6 +92,14 @@ func (c *command) event(e shell.Event) {
 			}
 		}
 	}
+}
+
+// keep keeps an update of its state, to tell a client that joins.
+func (c *command) keep(u Update) {
+	if p, ok := u.(Pager); ok && (p.State == "found" || p.State == "notfound") {
+		return // a search's answer
+	}
+	c.state[u.updateType()] = u
 }
 
 // exit is that it ended, or with code -1, didn't run.

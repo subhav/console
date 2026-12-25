@@ -152,7 +152,7 @@ func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.
 
 // suggest answers none: only fish suggests.
 func (d baseDriver) suggest(req int, _ string) error {
-	go d.s.emit(Event{Kind: Suggestion, Req: req})
+	go d.s.emit(Suggestion{Req: req})
 	return nil
 }
 

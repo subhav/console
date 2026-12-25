@@ -67,7 +67,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 			}
 			defer s.Close()
 			h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-			h.until(func(e Event) bool { return e.Kind == Ready })
+			until(h, func(Ready) bool { return true })
 
 			h.run(1, "sh ~/probe ~/command")
 			if c.shell == "fish" { // whose own descriptors go to these, whatever the command's are
@@ -78,13 +78,13 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 				if err := s.Complete(3+i, 0, line); err != nil {
 					t.Fatal(err)
 				}
-				h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 3+i })
+				until(h, func(e Completions) bool { return e.Req == 3+i })
 			}
 			// The pipes still serve, after an interrupt too.
 			s.Run(5, "sleep 60")
 			time.Sleep(300 * time.Millisecond)
 			s.Interrupt(5)
-			h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 5 })
+			until(h, func(e Exit) bool { return e.ID == 5 })
 			h.run(6, `printf %s "$__rc_nonce" >~/nonce; true`)
 
 			nonce, _ := os.ReadFile(filepath.Join(home, "nonce"))

@@ -139,13 +139,13 @@ func TestSplitterKeys(t *testing.T) {
 	s := newSplitter("n0nce",
 		func(id int, d []byte) { log = append(log, fmt.Sprintf("%d:%q", id, d)) },
 		func(id int) { log = append(log, fmt.Sprintf("done %d", id)) })
-	s.keys = func(id int, k KeyModes) { log = append(log, fmt.Sprintf("keys %d %+v", id, k)) }
+	s.keys = func(k Keys) { log = append(log, fmt.Sprintf("keys %+v", k)) }
 	s.Write([]byte("\x1b[?2004h" + mark("start", 4) + "a\x1b[?1;20"))
 	s.Write([]byte("04hb\x1b[?1lc\x1b[?1l" + mark("done", 4) + mark("start", 5) + "d" + mark("done", 5)))
 	want := []string{
 		`0:"\x1b[?2004h"`,
-		`4:"a"`, `4:"\x1b[?1;2004h"`, "keys 4 {AppCursor:true BracketedPaste:true}",
-		`4:"b\x1b[?1l"`, "keys 4 {AppCursor:false BracketedPaste:true}",
+		`4:"a"`, `4:"\x1b[?1;2004h"`, "keys {ID:4 AppCursor:true BracketedPaste:true}",
+		`4:"b\x1b[?1l"`, "keys {ID:4 AppCursor:false BracketedPaste:true}",
 		`4:"c\x1b[?1l"`, "done 4",
 		`5:"d"`, "done 5",
 	}

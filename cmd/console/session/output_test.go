@@ -31,8 +31,8 @@ func (s *Session) events(es ...shell.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, e := range es {
-		if e.ID != 0 && s.command(e.ID) == nil {
-			s.add(newCommand(e.ID, "", ""))
+		if e.Command() != 0 && s.command(e.Command()) == nil {
+			s.add(newCommand(e.Command(), "", ""))
 		}
 		s.event(e)
 	}
@@ -40,7 +40,7 @@ func (s *Session) events(es ...shell.Event) {
 }
 
 func out(stream, data string) shell.Event {
-	return shell.Event{Kind: shell.Output, ID: 1, Stream: stream, Data: data}
+	return shell.Output{ID: 1, Stream: stream, Data: data}
 }
 
 func texts(ls []lines.Line) string {
@@ -87,7 +87,7 @@ func TestCells(t *testing.T) {
 		out("stdout", "a\nb\nName: "),
 		out("stdin", "x\n"),
 		out("stdout", "c\fd\n"),
-		shell.Event{Kind: shell.Exit, ID: 1},
+		shell.Exit{ID: 1},
 	)
 	// A closed cell has no live lines.
 	want := `cell 0 stdout
@@ -112,7 +112,7 @@ exit
 // A command that clears the scrollback, as clear does, says so.
 func TestClear(t *testing.T) {
 	s, sent := testSession(2)
-	s.events(out("stdout", "a\n\x1b[H\x1b[2J\x1b[3Jb\n"), shell.Event{Kind: shell.Exit, ID: 1})
+	s.events(out("stdout", "a\n\x1b[H\x1b[2J\x1b[3Jb\n"), shell.Exit{ID: 1})
 	want := `clear
 cell 0 stdout
 lines 0 0: a|b
@@ -132,7 +132,7 @@ func TestStreams(t *testing.T) {
 		out("stdout", "a\x1b[3"),
 		out("stderr", "oops\n"),
 		out("stdout", "1mb\n"),
-		shell.Event{Kind: shell.Exit, ID: 1},
+		shell.Exit{ID: 1},
 	)
 	want := `cell 0 stdout
 lines 0 0: a
@@ -157,12 +157,12 @@ exit
 // command exits: it goes on in the same cell.
 func TestPagedAfterExit(t *testing.T) {
 	s, sent := testSession(2)
-	pager := func(state string) shell.Event { return shell.Event{Kind: shell.Pager, ID: 1, State: state} }
+	pager := func(state string) shell.Event { return shell.Pager{ID: 1, State: state} }
 	s.events(
 		pager("open"),
 		out("pager", "1\n"),
 		pager("paused"),
-		shell.Event{Kind: shell.Exit, ID: 1},
+		shell.Exit{ID: 1},
 		out("pager", "2\n"),
 		pager("end"),
 	)
@@ -183,7 +183,7 @@ func TestPagedAfterExit(t *testing.T) {
 func TestInteractive(t *testing.T) {
 	s, sent := testSession(24)
 	mode := func(raw bool) shell.Event {
-		return shell.Event{Kind: shell.Mode, ID: 1, Canonical: !raw, Echo: !raw}
+		return shell.Mode{ID: 1, Canonical: !raw, Echo: !raw}
 	}
 	s.events(out("stdout", "Reading\nContinue? "), mode(true), out("stdout", "y\n"), mode(false), out("stdout", "done\n"))
 	want := `cell 0 stdout
@@ -230,8 +230,8 @@ func TestFlood(t *testing.T) {
 func TestEvict(t *testing.T) {
 	s, sent := testSession(1)
 	line := strings.Repeat("x", 1000) + "\n"
-	s.events(out("stdout", strings.Repeat(line, 100)), shell.Event{Kind: shell.Exit, ID: 1})
-	s.events(shell.Event{Kind: shell.Output, ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
+	s.events(out("stdout", strings.Repeat(line, 100)), shell.Exit{ID: 1})
+	s.events(shell.Output{ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
 	if _, ok := s.lineRange(CellOf{ID: 1}, 0, 1); ok {
 		t.Error("the first command's lines are kept")
 	}

@@ -63,23 +63,23 @@ func TestProgramHistory(t *testing.T) {
 	h := start(t)
 	dir := t.TempDir()
 	replAs(t, dir, "replprobe")
-	isProbe := func(e Event) bool { return e.Kind == Job && e.ID == 1 && e.Name == "replprobe" }
+	isProbe := func(e Job) bool { return e.ID == 1 && e.Name == "replprobe" }
 	// A line typed unseen (a password), then two seen.
 	if err := h.s.Run(1, `cd `+dir+`; stty -echo; ./replprobe -n1 >/dev/null; stty echo; ./replprobe -n1 >/dev/null; ./replprobe -n1 >/dev/null`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(isProbe)
+	until(h, isProbe)
 	h.s.Input(1, "secret\n")
-	h.until(isProbe)
+	until(h, isProbe)
 	h.s.Input(1, "seen\n")
-	h.until(isProbe)
+	until(h, isProbe)
 	h.s.ProgramHistory(1)
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	if want := []string{"seen"}; e.ID != 1 || !slices.Equal(e.Entries, want) {
 		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
 	}
 	h.s.Input(1, "\x04")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if err := h.s.ProgramHistory(1); err != ErrNotRunning {
 		t.Errorf("history of a finished command: %v", err)
 	}
@@ -91,18 +91,18 @@ func TestProgramHistory(t *testing.T) {
 	if err := os.WriteFile(file, []byte("_HiStOrY_V2_\nselect\\0401;\nagain\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	isSqlite := func(e Event) bool { return e.Kind == Job && e.ID == 2 && e.Name == "sqlite3" }
+	isSqlite := func(e Job) bool { return e.ID == 2 && e.Name == "sqlite3" }
 	if err := h.s.Run(2, `cd `+dir+`; export SQLITE_HISTORY=`+file+`; ./sqlite3 -n1 >/dev/null; ./sqlite3 -n1 >/dev/null`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(isSqlite)
+	until(h, isSqlite)
 	h.s.Input(2, "again\n")
-	h.until(isSqlite)
+	until(h, isSqlite)
 	h.s.ProgramHistory(2)
-	e = h.until(func(e Event) bool { return e.Kind == History })
+	e = until(h, func(History) bool { return true })
 	if want := []string{"select 1;", "again"}; e.ID != 2 || !slices.Equal(e.Entries, want) {
 		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
 	}
 	h.s.Input(2, "\x04")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+	until(h, func(e Exit) bool { return e.ID == 2 })
 }

@@ -26,7 +26,7 @@ func (s *Session) readControl() {
 			s.mu.Lock()
 			s.ready, s.early = true, nil
 			s.mu.Unlock()
-			s.emit(Event{Kind: Ready, Dir: dir})
+			s.emit(Ready{Dir: dir})
 		case "done":
 			id, code, dir := in.number(), in.number(), in.field()
 			if in.err != nil {
@@ -40,7 +40,7 @@ func (s *Session) readControl() {
 		case "dir":
 			dir := in.field()
 			if in.err == nil {
-				s.emit(Event{Kind: Dir, Dir: dir})
+				s.emit(Dir{Dir: dir})
 			}
 		case "vars": // after each of these
 			back, forward := in.field() != "", in.field() != ""
@@ -55,7 +55,7 @@ func (s *Session) readControl() {
 				vars = append(vars, Variable{Name: fields[0], Value: fields[1], Exported: fields[2] != ""})
 			}
 			if in.err == nil {
-				s.emit(Event{Kind: Variables, Variables: sorted(vars)})
+				s.emit(Variables{Variables: sorted(vars)})
 			}
 		default:
 			s.driver.control(kind, in)
@@ -82,7 +82,7 @@ func (s *Session) reportVars(back, forward bool, values []string) {
 	for i, v := range values {
 		vars[s.vars[i]] = v
 	}
-	s.emit(Event{Kind: Vars, Vars: vars, Back: back, Forward: forward})
+	s.emit(Vars{Vars: vars, Back: back, Forward: forward})
 }
 
 // saveModes records the terminal's modes for resetModes: those startup files
@@ -164,7 +164,7 @@ func (s *Session) signal(id int, result *pending) {
 	later := s.historyLater
 	s.historyLater = false
 	s.mu.Unlock()
-	s.emit(Event{Kind: Exit, ID: id, Code: p.code, Dir: p.dir, Data: p.unread})
+	s.emit(Exit{ID: id, Code: p.code, Dir: p.dir, Unread: p.unread})
 	if later {
 		s.History()
 	}

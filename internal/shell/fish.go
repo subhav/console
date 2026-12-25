@@ -37,8 +37,16 @@ type fishDriver struct {
 
 // fishAsk is a completion or suggestion asked of fish.
 type fishAsk struct {
-	kind EventKind // Completions or Suggestion
-	id   int
+	kind string // the request's: "complete" or "suggest"
+	req  int
+}
+
+// none is the answer if fish has none.
+func (a fishAsk) none() Event {
+	if a.kind == "complete" {
+		return Completions{Req: a.req}
+	}
+	return Suggestion{Req: a.req}
 }
 
 // runLater is a command to run once fish has dropped what it was asked.
@@ -219,7 +227,7 @@ func (f *fishDriver) askedDropped() {
 	dropped := f.asked
 	f.asked = nil
 	if f.nextSuggest != nil {
-		dropped = append(dropped, fishAsk{Suggestion, f.nextSuggest.id})
+		dropped = append(dropped, fishAsk{"suggest", f.nextSuggest.id})
 	}
 	f.suggesting, f.nextSuggest = false, nil
 	if !f.s.closed {
@@ -228,13 +236,13 @@ func (f *fishDriver) askedDropped() {
 	}
 	f.s.mu.Unlock()
 	for _, a := range dropped {
-		f.s.emit(Event{Kind: a.kind, Req: a.id})
+		f.s.emit(a.none())
 	}
 }
 
-// ask sends fish a request answered by an event of kind with id, which
-// a command run before it's answered can interrupt (see interruptAsked).
-func (f *fishDriver) ask(kind EventKind, id int, fields ...string) error {
+// ask sends fish a request for completions or a suggestion, which a command
+// run before it's answered can interrupt (see interruptAsked).
+func (f *fishDriver) ask(kind string, req int, line string) error {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 	if f.s.closed {
@@ -243,16 +251,16 @@ func (f *fishDriver) ask(kind EventKind, id int, fields ...string) error {
 	if f.s.running != 0 {
 		return ErrBusy
 	}
-	if err := f.send(fields...); err != nil {
+	if err := f.send(kind, strconv.Itoa(req), line); err != nil {
 		return err
 	}
-	f.asked = append(f.asked, fishAsk{kind, id})
+	f.asked = append(f.asked, fishAsk{kind, req})
 	return nil
 }
 
 // complete asks fish for completions.
 func (f *fishDriver) complete(req int, before string) error {
-	return f.ask(Completions, req, "complete", strconv.Itoa(req), before)
+	return f.ask("complete", req, before)
 }
 
 // fishCompletions makes Completions of fish's candidates: the candidates,
@@ -283,7 +291,7 @@ func (f *fishDriver) suggest(req int, line string) error {
 	f.s.mu.Lock()
 	if f.suggesting {
 		if old := f.nextSuggest; old != nil {
-			go f.s.emit(Event{Kind: Suggestion, Req: old.id})
+			go f.s.emit(Suggestion{Req: old.id})
 		}
 		f.nextSuggest = &suggestion{req, line}
 		f.s.mu.Unlock()
@@ -291,7 +299,7 @@ func (f *fishDriver) suggest(req int, line string) error {
 	}
 	f.suggesting = true
 	f.s.mu.Unlock()
-	err := f.ask(Suggestion, req, "suggest", strconv.Itoa(req), line)
+	err := f.ask("suggest", req, line)
 	if err != nil {
 		f.s.mu.Lock()
 		f.suggesting = false
@@ -301,11 +309,11 @@ func (f *fishDriver) suggest(req int, line string) error {
 }
 
 // answered takes what fish has answered off asked.
-func (f *fishDriver) answered(kind EventKind, id int) {
+func (f *fishDriver) answered(kind string, req int) {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 	for i, a := range f.asked {
-		if a == (fishAsk{kind, id}) {
+		if a == (fishAsk{kind, req}) {
 			f.asked = slices.Delete(f.asked, i, i+1)
 			return
 		}
@@ -319,7 +327,7 @@ func (f *fishDriver) suggested() {
 	f.suggesting, f.nextSuggest = false, nil
 	f.s.mu.Unlock()
 	if next != nil && f.s.Suggest(next.id, next.line) != nil {
-		f.s.emit(Event{Kind: Suggestion, Req: next.id})
+		f.s.emit(Suggestion{Req: next.id})
 	}
 }
 
@@ -371,20 +379,20 @@ func (f *fishDriver) control(kind string, in *responses) {
 		entries := in.fields()
 		if in.err == nil {
 			slices.Reverse(entries)
-			s.emit(Event{Kind: History, Entries: entries})
+			s.emit(History{Entries: entries})
 		}
 	case "suggestion":
 		req, text := in.number(), in.field()
 		if in.err == nil {
-			f.answered(Suggestion, req)
-			s.emit(Event{Kind: Suggestion, Req: req, Data: text})
+			f.answered("suggest", req)
+			s.emit(Suggestion{Req: req, Line: text})
 			f.suggested()
 		}
 	case "candidates":
 		req, word, items := in.number(), in.field(), in.fields()
 		if in.err == nil {
-			f.answered(Completions, req)
-			s.emit(Event{Kind: Completions, Req: req, Word: word, Items: fishCompletions(items)})
+			f.answered("complete", req)
+			s.emit(Completions{Req: req, Word: word, Items: fishCompletions(items)})
 		}
 	}
 }

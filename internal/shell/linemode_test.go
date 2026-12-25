@@ -36,9 +36,9 @@ func TestTypedIsStdin(t *testing.T) {
 	if err := h.s.Run(1, `printf "Name: "; read n; echo "hi $n"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(e.Data, "Name: ") })
+	until(h, func(e Output) bool { return strings.Contains(e.Data, "Name: ") })
 	h.s.Input(1, "bob\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.out[1]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -46,8 +46,8 @@ func TestTypedIsStdin(t *testing.T) {
 		t.Errorf("stdout %q", got)
 	}
 	var order []string
-	for _, e := range h.log {
-		if e.Kind == Output && e.ID == 1 && (len(order) == 0 || order[len(order)-1] != e.Stream) {
+	for _, e := range logged[Output](h) {
+		if e.ID == 1 && (len(order) == 0 || order[len(order)-1] != e.Stream) {
 			order = append(order, e.Stream)
 		}
 	}
@@ -59,9 +59,9 @@ func TestTypedIsStdin(t *testing.T) {
 	if err := h.s.Run(2, `read -s -p "pw: " pw; echo; echo "got $pw"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 2 && !e.Echo })
+	until(h, func(e Mode) bool { return e.ID == 2 && !e.Echo })
 	h.s.Input(2, "secret\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+	until(h, func(e Exit) bool { return e.ID == 2 })
 	if got := h.out[2]["stdin"]; got != "" {
 		t.Errorf("the password showed: %q", got)
 	}
@@ -73,9 +73,9 @@ func TestTypedIsStdin(t *testing.T) {
 	if err := h.s.Run(3, `read -n1 k; echo " got $k"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 3 && !e.Canonical })
+	until(h, func(e Mode) bool { return e.ID == 3 && !e.Canonical })
 	h.s.Input(3, "y")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 3 })
+	until(h, func(e Exit) bool { return e.ID == 3 })
 	if got, out := h.out[3]["stdin"], h.text(3); got != "y" || out != " got y\r\n" {
 		t.Errorf("stdin %q, stdout %q", got, out)
 	}
@@ -87,10 +87,10 @@ func TestInterruptReachesRawProgram(t *testing.T) {
 	if err := h.s.Run(1, `stty raw -echo; k=$(head -c1 | od -An -tx1); stty sane; echo "key$k"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(50 * time.Millisecond)
 	h.s.Interrupt(1)
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); !strings.Contains(got, "key 03") {
 		t.Errorf("output %q", got)
 	}
@@ -103,9 +103,9 @@ func TestInterruptKeyIsSignal(t *testing.T) {
 	if err := h.s.Run(1, `sh -c 'trap "echo caught; stty sane; exit" INT; stty -icanon -echo; while :; do sleep 0.05; done'`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	h.s.Input(1, "\x03")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); got != "caught\r\n" {
 		t.Errorf("output %q", got)
 	}
@@ -118,13 +118,13 @@ func TestLineDisciplineComesBack(t *testing.T) {
 	if err := h.s.Run(1, `stty sane`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if err := h.s.Run(2, `read n; echo "hi $n"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 2 })
+	until(h, func(e Job) bool { return e.ID == 2 })
 	h.s.Input(2, "bob\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+	until(h, func(e Exit) bool { return e.ID == 2 })
 	if got := h.out[2]["stdin"]; got != "bob\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -153,9 +153,9 @@ func TestEnterReachesKeyReader(t *testing.T) {
 	if err := h.s.Run(1, `IFS= read -rsn1 k; [ -z "$k" ] && echo enter`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	h.s.Input(1, "\r")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.text(1); got != "enter\r\n" {
 		t.Errorf("output %q", got)
 	}
@@ -170,16 +170,16 @@ func TestLinesToReadline(t *testing.T) {
 	}
 	h := start(t)
 	h.s.Run(1, bc+" -q")
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	h.s.Input(1, "1+2\n")
-	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.text(1), "3") })
+	until(h, func(Output) bool { return strings.Contains(h.text(1), "3") })
 	// Lines it's given are its history.
 	h.s.ProgramHistory(1)
-	if e := h.until(func(e Event) bool { return e.Kind == History }); !slices.Contains(e.Entries, "1+2") {
+	if e := until(h, func(History) bool { return true }); !slices.Contains(e.Entries, "1+2") {
 		t.Errorf("history %q", e.Entries)
 	}
 	h.s.Input(1, "2*21\nquit\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.out[1]["stdin"]; got != "1+2\r\n2*21\r\nquit\r\n" {
 		t.Errorf("stdin %q", got)
 	}
@@ -197,9 +197,9 @@ func TestLinesWaitForSlowProgram(t *testing.T) {
 	h := start(t)
 	h.s.Run(1, python+` -c 'import readline, time
 for _ in range(3): print("got", input()); time.sleep(0.4)'`)
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	h.s.Input(1, "a\nb\nc\n")
-	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.text(1), "got c") })
+	until(h, func(Output) bool { return strings.Contains(h.text(1), "got c") })
 }
 
 // Python 3.13's REPL loads readline but edits lines itself: it reads keys.
@@ -210,16 +210,16 @@ func TestPyreplIsntReadline(t *testing.T) {
 	}
 	h := start(t)
 	h.s.Run(1, python+" -q")
-	e := h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	e := until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(300 * time.Millisecond) // a later Mode would say otherwise
-	for _, m := range h.log {
-		if m.Kind == Mode && m.ID == 1 && m.LineEditor {
+	for _, m := range logged[Mode](h) {
+		if m.ID == 1 && m.LineEditor {
 			t.Fatalf("pyrepl taken for readline: %+v", e)
 		}
 	}
 	h.s.Interrupt(1)
 	h.s.Input(1, "\x04")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 }
 
 // A program with readline loaded that reads keys itself isn't in readline.
@@ -230,15 +230,15 @@ func TestKeysWithReadlineLoaded(t *testing.T) {
 	}
 	h := start(t)
 	h.s.Run(1, python+` -c 'import readline, tty, sys; tty.setcbreak(0); print("key", sys.stdin.read(1))'`)
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && !e.Canonical })
+	until(h, func(e Mode) bool { return e.ID == 1 && !e.Canonical })
 	time.Sleep(300 * time.Millisecond)
-	for _, m := range h.log {
-		if m.Kind == Mode && m.ID == 1 && m.LineEditor {
+	for _, m := range logged[Mode](h) {
+		if m.ID == 1 && m.LineEditor {
 			t.Fatal("taken for readline")
 		}
 	}
 	h.s.Input(1, "k")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if !strings.Contains(h.text(1), "key k") {
 		t.Errorf("output %q", h.text(1))
 	}
@@ -263,13 +263,13 @@ func TestLineBeforeAnswer(t *testing.T) {
 	}
 	h := start(t)
 	h.s.Run(1, bc+" -q")
-	h.until(func(e Event) bool { return e.Kind == Mode && e.ID == 1 && e.LineEditor })
+	until(h, func(e Mode) bool { return e.ID == 1 && e.LineEditor })
 	const n = 20
 	h.s.Input(1, strings.Repeat("6*7\n", n)+"quit\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	got := ""
-	for _, e := range h.log {
-		if text := strings.TrimSpace(stripCSI(e.Data)); e.Kind == Output && text != "" {
+	for _, e := range logged[Output](h) {
+		if text := strings.TrimSpace(stripCSI(e.Data)); text != "" {
 			got += text + "|"
 		}
 	}

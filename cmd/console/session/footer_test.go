@@ -18,7 +18,7 @@ func TestFooter(t *testing.T) {
 	)
 	apts := func(bar string) string { return "\x1b7\x1b[10;0f" + bar + "\x1b8" }
 	enlightens := func(bar string) string { return "\x1b[10;1H\r\x1b[K" + bar + "\x1b[9;1H" }
-	exit := shell.Event{Kind: shell.Exit, ID: 1}
+	exit := shell.Exit{ID: 1}
 
 	for _, test := range []struct {
 		name   string

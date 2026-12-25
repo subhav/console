@@ -43,25 +43,40 @@ func startWith(t *testing.T, opts Options) *harness {
 	}
 	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
 	t.Cleanup(func() { s.Close() })
-	h.until(func(e Event) bool { return e.Kind == Ready })
+	until(h, func(Ready) bool { return true })
 	return h
 }
 
-// until consumes events until match returns true.
-func (h *harness) until(match func(Event) bool) Event {
+// got notes an event received.
+func (h *harness) got(e Event) {
+	h.log = append(h.log, e)
+	if e, ok := e.(Output); ok {
+		if h.out[e.ID] == nil {
+			h.out[e.ID] = map[string]string{}
+		}
+		h.out[e.ID][e.Stream] += e.Data
+	}
+}
+
+// logged is the events of type E received so far.
+func logged[E Event](h *harness) (es []E) {
+	for _, e := range h.log {
+		if e, ok := e.(E); ok {
+			es = append(es, e)
+		}
+	}
+	return es
+}
+
+// until consumes events until one of type E matches.
+func until[E Event](h *harness, match func(E) bool) E {
 	h.t.Helper()
 	timeout := time.After(10 * time.Second)
 	for {
 		select {
 		case e := <-h.s.Events():
-			h.log = append(h.log, e)
-			if e.Kind == Output {
-				if h.out[e.ID] == nil {
-					h.out[e.ID] = map[string]string{}
-				}
-				h.out[e.ID][e.Stream] += e.Data
-			}
-			if match(e) {
+			h.got(e)
+			if e, ok := e.(E); ok && match(e) {
 				return e
 			}
 		case <-timeout:
@@ -70,12 +85,12 @@ func (h *harness) until(match func(Event) bool) Event {
 	}
 }
 
-func (h *harness) run(id int, cmd string) Event {
+func (h *harness) run(id int, cmd string) Exit {
 	h.t.Helper()
 	if err := h.s.Run(id, cmd); err != nil {
 		h.t.Fatal(err)
 	}
-	return h.until(func(e Event) bool { return e.Kind == Exit && e.ID == id })
+	return until(h, func(e Exit) bool { return e.ID == id })
 }
 
 func TestRunSeparatesStreams(t *testing.T) {
@@ -117,9 +132,9 @@ func TestInputAndPasswordMode(t *testing.T) {
 	if err := h.s.Run(1, `read -s -p "pw: " pw; echo; echo "got $pw"`); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Mode && !e.Echo && e.Canonical })
+	until(h, func(e Mode) bool { return !e.Echo && e.Canonical })
 	h.s.Input(1, "secret\n")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	got := h.out[1]["stdout"] + h.out[1]["stderr"]
 	if !strings.Contains(got, "got secret") || strings.Contains(got, "pw: secret") {
 		t.Errorf("output %q", got)
@@ -152,8 +167,8 @@ func TestInterrupt(t *testing.T) {
 					}
 				}
 			}()
-			e := h.until(func(e Event) bool { return (e.Kind == Exit && e.ID == 1) || e.Kind == Closed })
-			if e.Kind != Exit || e.Code != 130 || strings.Contains(h.out[1]["stdout"], "after") {
+			e := until(h, func(e Exit) bool { return e.ID == 1 })
+			if e.Code != 130 || strings.Contains(h.out[1]["stdout"], "after") {
 				t.Fatalf("got %+v, stdout %q", e, h.out[1]["stdout"])
 			}
 			// The session still works afterwards.
@@ -171,7 +186,7 @@ func TestInputBeforeStartIsRefused(t *testing.T) {
 	if err := h.s.Input(1, "\x03"); err != ErrNotStarted {
 		t.Errorf("Input before start: %v", err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	if got := h.out[1]["stdout"]; got != "hi\r\n" {
 		t.Errorf("stdout %q", got)
 	}
@@ -251,7 +266,7 @@ export FROM_PROFILE=yes
 	}
 	t.Cleanup(func() { s.Close() })
 	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-	h.until(func(e Event) bool { return e.Kind == Ready })
+	until(h, func(Ready) bool { return true })
 	h.run(1, "echo $FROM_PROFILE; false")
 	all := h.out[0]["stdout"] + h.out[1]["stdout"]
 	if !strings.Contains(h.out[0]["stdout"], "profile loaded") {
@@ -287,7 +302,7 @@ func TestExecRedirectDoesNotBreakSession(t *testing.T) {
 func TestExitClosesSession(t *testing.T) {
 	h := start(t)
 	h.s.Run(1, "exit 3")
-	e := h.until(func(e Event) bool { return e.Kind == Closed })
+	e := until(h, func(Closed) bool { return true })
 	if e.Code != 3 {
 		t.Errorf("code %d", e.Code)
 	}
@@ -304,7 +319,7 @@ func TestHistory(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	h := &harness{t: t, s: s, out: map[int]map[string]string{}}
-	h.until(func(e Event) bool { return e.Kind == Ready })
+	until(h, func(Ready) bool { return true })
 
 	h.run(1, "echo one")
 	h.run(2, "history")
@@ -331,13 +346,13 @@ func TestModeBeforeScreen(t *testing.T) {
 		h.run(id, `stty raw -echo; printf '\e[?1049h'; sleep 0.15; printf '\e[?1049l'; stty sane`)
 		raw := false
 		for _, e := range h.log {
-			if e.ID != id {
-				continue
-			}
-			if e.Kind == Mode {
+			switch e := e.(type) {
+			case Mode:
 				raw = !e.Canonical
-			} else if e.Kind == Screen && e.Alternate && !raw {
-				t.Errorf("command %d: the screen came before the mode", id)
+			case Screen:
+				if e.ID == id && e.Alternate && !raw {
+					t.Errorf("command %d: the screen came before the mode", id)
+				}
 			}
 		}
 	}
@@ -347,10 +362,8 @@ func TestAltScreenEvents(t *testing.T) {
 	h := start(t)
 	h.run(1, `printf 'before\e[?1049hfull screen\e[?1049lafter\n'`)
 	var got []bool
-	for _, e := range h.log {
-		if e.Kind == Screen && e.ID == 1 {
-			got = append(got, e.Alternate)
-		}
+	for _, e := range logged[Screen](h) {
+		got = append(got, e.Alternate)
 	}
 	if len(got) != 2 || !got[0] || got[1] {
 		t.Errorf("screen events %v", got)
@@ -361,8 +374,8 @@ func TestJobEvents(t *testing.T) {
 	h := start(t)
 	h.run(1, "sleep 0.4; sleep 0.4")
 	groups := map[int]bool{}
-	for _, e := range h.log {
-		if e.Kind == Job && e.ID == 1 && e.Pgid != 0 {
+	for _, e := range logged[Job](h) {
+		if e.Pgid != 0 {
 			if e.Name != "sleep" {
 				t.Errorf("job name %q", e.Name)
 			}
@@ -394,11 +407,11 @@ func TestStop(t *testing.T) {
 			// Once it ignores signals, if it does; otherwise before bash
 			// has started it: Stop waits.
 			if strings.Contains(c.cmd, "ready") {
-				h.until(func(e Event) bool { return strings.Contains(h.out[1]["stdout"], "ready") })
+				until(h, func(Output) bool { return strings.Contains(h.out[1]["stdout"], "ready") })
 			}
 			began := time.Now()
 			h.s.Stop(1)
-			e := h.until(func(e Event) bool { return e.Kind == Exit })
+			e := until(h, func(Exit) bool { return true })
 			if took := time.Since(began); e.Code != c.code || took > c.within+500*time.Millisecond {
 				t.Errorf("code %d after %v; want %d within %v", e.Code, took, c.code, c.within)
 			}
@@ -456,20 +469,20 @@ complete -F _ns ns
 	if err := h.s.History(); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	want := []string{"echo from file", "false", "echo 'multi\nline' >/dev/null; false"}
 	if !reflect.DeepEqual(e.Entries, want) {
 		t.Errorf("history %q", e.Entries)
 	}
 
-	complete := func(id int, before string) Event {
+	complete := func(id int, before string) Completions {
 		t.Helper()
 		if err := h.s.Complete(id, 0, before); err != nil {
 			t.Fatal(err)
 		}
-		return h.until(func(e Event) bool { return e.Kind == Completions && e.Req == id })
+		return until(h, func(e Completions) bool { return e.Req == id })
 	}
-	inserts := func(e Event) (out []string) {
+	inserts := func(e Completions) (out []string) {
 		for _, c := range e.Items {
 			out = append(out, c.Insert)
 		}
@@ -545,12 +558,12 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	if err := h.s.Complete(50, 0, "ec"); err != nil {
 		t.Fatal(err) // idle: bash completes
 	}
-	h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 50 })
+	until(h, func(e Completions) bool { return e.Req == 50 })
 
 	h.s.Run(1, "PYTHON_BASIC_REPL=1 "+python+" -q")
 	reading := false // said before its prompt or after
-	h.until(func(e Event) bool {
-		if e.Kind == Mode {
+	until(h, func(e Event) bool {
+		if e, ok := e.(Mode); ok {
 			reading = !e.Canonical
 		}
 		return reading && strings.Contains(h.out[1]["stdout"], ">>> ")
@@ -559,7 +572,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	if err := h.s.Complete(51, 1, "x = pri"); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Completions && e.Req == 51 })
+	e := until(h, func(e Completions) bool { return e.Req == 51 })
 	var labels []string
 	for _, c := range e.Items {
 		labels = append(labels, c.Label)
@@ -573,12 +586,12 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 
 	// Readline's line is empty again, and the REPL works.
 	h.s.Input(1, "print(6*7)\n")
-	h.until(func(e Event) bool { return e.Kind == Output && strings.Contains(h.out[1]["stdout"], "42") })
+	until(h, func(Output) bool { return strings.Contains(h.out[1]["stdout"], "42") })
 	if out := h.out[1]["stdout"]; strings.Contains(out, "pri"+"print") {
 		t.Errorf("leftover text in readline's line: %q", out)
 	}
 	h.s.Input(1, "\x04")
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 
 	// A program that isn't in readline is refused.
 	h.s.Run(2, "sleep 5")
@@ -607,7 +620,7 @@ func TestCloseHangsUpJobs(t *testing.T) {
 		return n
 	}
 	h.s.Run(1, fmt.Sprintf("sleep 600 & echo $! > %s/bg; nohup sleep 600 >/dev/null 2>&1 & echo $! > %s/nohup", dir, dir))
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	h.s.Run(2, fmt.Sprintf("sh -c 'echo $$ > %s/fg; exec sleep 600'", dir))
 	bg, kept, fg := pid("bg"), pid("nohup"), pid("fg")
 	t.Cleanup(func() { syscall.Kill(kept, syscall.SIGKILL) })
@@ -646,11 +659,11 @@ func TestHistoryDuringCommand(t *testing.T) {
 	if err := h.s.History(); err != nil {
 		t.Fatalf("History while running: %v", err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == History })
+	e := until(h, func(History) bool { return true })
 	if !slices.Contains(e.Entries, "sleep 0.3") {
 		t.Errorf("history %q, want it after the command", e.Entries)
 	}
-	if !slices.ContainsFunc(h.log, func(e Event) bool { return e.Kind == Exit && e.ID == 1 }) {
+	if !seen(h, func(e Exit) bool { return e.ID == 1 }) {
 		t.Error("history came before the command finished")
 	}
 }
@@ -682,9 +695,9 @@ func testModesReset(t *testing.T, h *harness) {
 	if err := h.s.Run(30, "/bin/sleep 5"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 30 && e.Name == "sleep" })
+	until(h, func(e Job) bool { return e.ID == 30 && e.Name == "sleep" })
 	h.s.Interrupt(30)
-	if e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 30 }); e.Code == 0 {
+	if e := until(h, func(e Exit) bool { return e.ID == 30 }); e.Code == 0 {
 		t.Errorf("sleep wasn't interrupted: %+v", e)
 	}
 }
@@ -706,7 +719,7 @@ func testMove(t *testing.T, h *harness, home string) {
 		if err := h.s.Move(back); err != nil {
 			t.Fatal(err)
 		}
-		if e := h.until(func(e Event) bool { return e.Kind == Dir }); e.Dir != want {
+		if e := until(h, func(Dir) bool { return true }); e.Dir != want {
 			t.Errorf("back %v: %q, want %q", back, e.Dir, want)
 		}
 	}
@@ -736,7 +749,7 @@ func TestMove(t *testing.T) {
 	if err := h.s.Move(true); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Dir })
+	e := until(h, func(Dir) bool { return true })
 	time.Sleep(100 * time.Millisecond)
 	if b, _ := os.ReadFile(home + "/hooked"); string(b) != e.Dir+"\n" {
 		t.Errorf("hooked %q, moved to %q", b, e.Dir)
@@ -751,7 +764,7 @@ func testEOF(t *testing.T, h *harness) {
 	if err := h.s.EOF(); err != nil {
 		t.Fatal(err)
 	}
-	if e := h.until(func(e Event) bool { return e.Kind == Closed }); e.Code != 1 {
+	if e := until(h, func(Closed) bool { return true }); e.Code != 1 {
 		t.Errorf("code %d", e.Code)
 	}
 }
@@ -790,23 +803,20 @@ func TestVars(t *testing.T) {
 				t.Skip("no " + shell)
 			}
 			h := startWith(t, Options{Shell: shell, Dir: t.TempDir(), Vars: []string{"VIRTUAL_ENV", "name"}})
-			isVars := func(e Event) bool { return e.Kind == Vars }
-			if e := h.until(isVars); e.Vars["VIRTUAL_ENV"] != "" || e.Vars["name"] != "" {
+			any := func(Vars) bool { return true }
+			if e := until(h, any); e.Vars["VIRTUAL_ENV"] != "" || e.Vars["name"] != "" {
 				t.Errorf("at the start: %v", e.Vars)
 			}
 			id := 1
 			for _, st := range steps {
 				// Its vars may come before its Exit, or after.
-				n := len(h.log)
+				h.log = nil
 				h.run(id, st.cmd)
 				id++
-				i := slices.IndexFunc(h.log[n:], isVars)
-				e := Event{}
-				if i >= 0 {
-					e = h.log[n+i]
-				} else {
-					e = h.until(isVars)
+				if len(logged[Vars](h)) == 0 {
+					until(h, any)
 				}
+				e := logged[Vars](h)[0]
 				if e.Vars["VIRTUAL_ENV"] != st.venv || e.Vars["name"] != st.name {
 					t.Errorf("after %s: %v", st.cmd, e.Vars)
 				}
@@ -816,10 +826,8 @@ func TestVars(t *testing.T) {
 				id++
 				h.run(id, "true") // by now, the last one's vars were read
 				id++
-				for _, e := range h.log {
-					if e.Kind == Vars {
-						t.Errorf("reported unchanged: %v", e.Vars)
-					}
+				for _, e := range logged[Vars](h) {
+					t.Errorf("reported unchanged: %v", e.Vars)
 				}
 			}
 			h.run(id, `env | grep "^RAGGEDY_VARS="`)
@@ -869,13 +877,13 @@ func testUnread(t *testing.T, h *harness) {
 	if err := h.s.Run(1, "echo up; sleep 0.5"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Output && e.ID == 1 })
+	until(h, func(e Output) bool { return e.ID == 1 })
 	if err := h.s.Input(1, "ls\npwd\n"); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
-	if e.Data != "ls\npwd\n" {
-		t.Errorf("unread %q", e.Data)
+	e := until(h, func(e Exit) bool { return e.ID == 1 })
+	if e.Unread != "ls\npwd\n" {
+		t.Errorf("unread %q", e.Unread)
 	}
 	h.run(2, "read -t 0.2 x; echo \"[$x]\"")
 	if got := h.out[2]["stdout"]; got != "[]\r\n" {
@@ -891,28 +899,28 @@ func testSuspend(t *testing.T, h *harness) {
 	if err := h.s.Run(1, "cat"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.Name == "cat" })
+	until(h, func(e Job) bool { return e.Name == "cat" })
 	if err := h.s.Suspend(1); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	e := until(h, func(e Exit) bool { return e.ID == 1 })
 	if e.Code != 128+int(syscall.SIGTSTP) {
 		t.Errorf("suspended: code %d", e.Code)
 	}
 	if err := h.s.Run(2, "fg"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Job && e.ID == 2 && e.Name == "cat" })
+	until(h, func(e Job) bool { return e.ID == 2 && e.Name == "cat" })
 	if err := h.s.Input(2, "hello\n"); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool {
-		return e.Kind == Output && e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout"
+	until(h, func(e Output) bool {
+		return e.ID == 2 && e.Data == "hello\r\n" && e.Stream == "stdout"
 	})
 	if err := h.s.Input(2, "\x04"); err != nil {
 		t.Fatal(err)
 	}
-	e = h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 2 })
+	e = until(h, func(e Exit) bool { return e.ID == 2 })
 	if out := h.out[2]["stdout"]; e.Code != 0 || !strings.HasSuffix(out, "hello\r\n") {
 		t.Errorf("resumed: code %d, stdout %q", e.Code, out)
 	}
@@ -930,11 +938,11 @@ func testGoTo(t *testing.T, h *harness, home string) {
 		if err := ask(); err != nil {
 			t.Fatal(err)
 		}
-		if e := h.until(func(e Event) bool { return e.Kind == Dir }); e.Dir != want {
+		if e := until(h, func(Dir) bool { return true }); e.Dir != want {
 			t.Errorf("in %q, want %q", e.Dir, want)
 		}
 		if back != wantBack || forward != wantForward {
-			e := h.until(func(e Event) bool { return e.Kind == Vars })
+			e := until(h, func(Vars) bool { return true })
 			back, forward = e.Back, e.Forward
 		}
 		if back != wantBack || forward != wantForward {
@@ -970,7 +978,7 @@ func testVariables(t *testing.T, h *harness, commands []string, want map[string]
 	if err := h.s.Variables(); err != nil {
 		t.Fatal(err)
 	}
-	e := h.until(func(e Event) bool { return e.Kind == Variables })
+	e := until(h, func(Variables) bool { return true })
 	got := map[string]string{}
 	for _, v := range e.Variables {
 		x := ""
@@ -996,7 +1004,7 @@ func testVariables(t *testing.T, h *harness, commands []string, want map[string]
 	// It leaves $? alone.
 	h.run(90, "false")
 	h.s.Variables()
-	h.until(func(e Event) bool { return e.Kind == Variables })
+	until(h, func(Variables) bool { return true })
 }
 
 func TestVariables(t *testing.T) {

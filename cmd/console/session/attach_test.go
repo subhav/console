@@ -15,19 +15,19 @@ func TestAttach(t *testing.T) {
 	s, sent := testSession(2)
 	dir := t.TempDir()
 	s.events(
-		shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "welcome\n"},
-		shell.Event{Kind: shell.Ready, Dir: dir},
+		shell.Output{ID: 0, Stream: "stdout", Data: "welcome\n"},
+		shell.Ready{Dir: dir},
 	)
 	s.started(s.active, 1, "echo a")
-	s.events(out("stdout", "a\nb\n"), shell.Event{Kind: shell.Exit, ID: 1, Code: 3, Dir: dir + "/x"})
-	s.events(shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "between\n"})
+	s.events(out("stdout", "a\nb\n"), shell.Exit{ID: 1, Code: 3, Dir: dir + "/x"})
+	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "between\n"})
 	s.started(s.active, 2, "vim")
 	s.events(
-		shell.Event{Kind: shell.Mode, ID: 2},
-		shell.Event{Kind: shell.Screen, ID: 2, Alternate: true},
+		shell.Mode{ID: 2},
+		shell.Screen{ID: 2, Alternate: true},
 	)
 	// The cursor hidden, and the mouse taken, then not.
-	s.events(shell.Event{Kind: shell.Output, ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
+	s.events(shell.Output{ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
 	s.Leave(s.active)
 	*sent = nil
 	var again []Update
@@ -85,10 +85,10 @@ mode
 // A client that joins as the shell starts is sent what it has written.
 func TestAttachEarly(t *testing.T) {
 	s, _ := testSession(2)
-	s.events(shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "welcome\n"})
+	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "welcome\n"})
 	var sent []Update
 	s.Join(&recorder{&sent})
-	s.events(shell.Event{Kind: shell.Ready, Dir: t.TempDir()})
+	s.events(shell.Ready{Dir: t.TempDir()})
 	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\nstatus\n"
 	if got := summary(sent); got != want {
 		t.Errorf("sent\n%s\nwant\n%s", got, want)
@@ -107,14 +107,14 @@ func TestForget(t *testing.T) {
 		t.Errorf("%d commands kept", n)
 	}
 	s.event(out("pager", "a"))
-	s.event(shell.Event{Kind: shell.Pager, ID: 1, State: "closed"})
+	s.event(shell.Pager{ID: 1, State: "closed"})
 }
 
 // Clients are sent the same, with the commands others run. The terminal has
 // the size of the last to use the shell.
 func TestTwoClients(t *testing.T) {
 	s, sent := testSession(2)
-	s.events(shell.Event{Kind: shell.Ready, Dir: t.TempDir()})
+	s.events(shell.Ready{Dir: t.TempDir()})
 	var others []Update
 	a, b := s.active, &recorder{&others}
 	s.Join(b)
@@ -130,7 +130,7 @@ func TestTwoClients(t *testing.T) {
 	if s.cols != 40 || s.active != b {
 		t.Error("the terminal hasn't the size of the client that types")
 	}
-	s.events(shell.Event{Kind: shell.Exit, ID: 1})
+	s.events(shell.Exit{ID: 1})
 	s.Handle(b, &AskLines{Asks: Asks{7}, CellOf: CellOf{ID: 1}, To: 1})
 	if s.started(a, 2, "echo a"); s.started(b, 2, "echo b") {
 		t.Error("two commands have one id")

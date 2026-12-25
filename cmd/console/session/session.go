@@ -74,7 +74,7 @@ func (s *Session) forward() {
 		s.mu.Lock()
 		s.event(e)
 		s.mu.Unlock()
-		if e.Kind == shell.Closed {
+		if e, ok := e.(shell.Closed); ok {
 			log.Printf("the shell exited (%d)", e.Code)
 			close(s.done)
 			return
@@ -85,28 +85,22 @@ func (s *Session) forward() {
 // event sends what an event changes. Output is rendered into lines, sent
 // later; other updates go now, after them.
 func (s *Session) event(e shell.Event) {
-	if e.Kind == shell.Output {
+	switch e := e.(type) {
+	case shell.Output:
 		s.write(e.ID, e.Stream, e.Data)
 		return
-	}
-	switch e.Kind {
 	case shell.Vars:
 		s.vars, s.canBack, s.canForward = e.Vars, e.Back, e.Forward
 		s.status()
 		return
-	case shell.Ready, shell.Exit, shell.Dir:
-		// Each time: a command may have switched branches. Sent before the
-		// update, so the client knows the repo with the folder; but hello
-		// goes first.
-		if e.Dir != "" {
-			s.repo = findRepo(e.Dir)
-			s.runStatuses(e.Dir)
-			if e.Kind != shell.Ready {
-				s.status()
-			}
-		}
+	case shell.Ready:
+		s.in(e.Dir)
+	case shell.Exit:
+		s.in(e.Dir)
+	case shell.Dir:
+		s.in(e.Dir)
 	}
-	c := s.command(e.ID)
+	c := s.command(e.Command())
 	if c != nil {
 		c.event(e)
 	}
@@ -117,17 +111,32 @@ func (s *Session) event(e shell.Event) {
 	case Hello:
 		s.hello = &u
 		s.status()
-	case Exit, Dir:
-		if s.hello != nil {
-			s.hello.Dir = e.Dir
+	case Mode, Keys, Job, Pager:
+		if c != nil {
+			c.keep(u)
 		}
-	case Screen, Mode, Keys, Job, Pager:
-		if c != nil && e.State != "found" && e.State != "notfound" {
-			c.state[u.updateType()] = u
+	case Screen:
+		if c != nil {
+			c.keep(u)
+			if u.Alternate {
+				s.emit(c.setsModes())
+			}
 		}
-		if c != nil && e.Alternate {
-			s.emit(c.setsModes())
-		}
+	}
+}
+
+// in follows the shell to dir, or that it's still there: each time, as a
+// command may have switched branches. The status goes before the update that
+// says so, so the client knows the repo with the folder; but after hello.
+func (s *Session) in(dir string) {
+	if dir == "" {
+		return
+	}
+	s.repo = findRepo(dir)
+	s.runStatuses(dir)
+	if s.hello != nil {
+		s.hello.Dir = dir
+		s.status()
 	}
 }
 
@@ -301,43 +310,45 @@ func remoteHost() string {
 	return name
 }
 
+// toUpdate is what clients are told of an event. Most updates have its very
+// fields.
 func (s *Session) toUpdate(e shell.Event) Update {
-	switch e.Kind {
+	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
 		return Hello{Version: Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts()}
 	case shell.Exit:
-		return Exit{ID: e.ID, Code: e.Code, Dir: e.Dir, Unread: e.Data}
+		return Exit(e)
 	case shell.Mode:
-		return Mode{ID: e.ID, Echo: e.Echo, Canonical: e.Canonical, LineEditor: e.LineEditor, Waiting: e.Waiting}
+		return Mode(e)
 	case shell.Screen:
-		return Screen{ID: e.ID, Alternate: e.Alternate}
+		return Screen(e)
 	case shell.Keys:
-		return Keys{ID: e.ID, AppCursor: e.KeyModes.AppCursor, BracketedPaste: e.KeyModes.BracketedPaste}
+		return Keys(e)
 	case shell.Job:
-		return Job{ID: e.ID, Pgid: e.Pgid, Name: e.Name}
+		return Job(e)
 	case shell.History:
-		return History{ID: e.ID, Entries: e.Entries}
+		return History(e)
 	case shell.Completions:
 		return Completions{Answers: Answers{e.Req}, Word: e.Word, Items: e.Items}
 	case shell.Suggestion:
-		return Suggestion{Answers: Answers{e.Req}, Data: e.Data}
+		return Suggestion{Answers: Answers{e.Req}, Data: e.Line}
 	case shell.Pager:
-		return Pager{ID: e.ID, State: e.State, Lines: e.Lines}
+		return Pager(e)
 	case shell.Dir:
-		return Dir{Dir: e.Dir}
+		return Dir(e)
 	case shell.Variables:
-		return Variables{Variables: e.Variables}
+		return Variables(e)
 	case shell.Browse:
-		return Browse{ID: e.ID, URL: e.Data}
+		return Browse(e)
 	case shell.Closed:
-		return Closed{Code: e.Code}
+		return Closed(e)
 	case shell.Stuck:
-		msg := stuckMessage(s.name, e.Data)
+		msg := stuckMessage(s.name, e.Wrote)
 		log.Print(msg)
 		return Error{Message: msg}
 	}
-	return Error{Message: fmt.Sprintf("unknown event %d", e.Kind)}
+	return Error{Message: fmt.Sprintf("unknown event %T", e)}
 }
 
 // escapes matches terminal escape sequences, as fish writes around its prompt.

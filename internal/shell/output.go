@@ -110,15 +110,13 @@ func (s *Session) terminalSplitter(nonce string) *splitter {
 		if on {
 			s.watcher.look(id)
 		}
-		s.emit(Event{Kind: Screen, ID: id, Alternate: on})
+		s.emit(Screen{ID: id, Alternate: on})
 	}
-	sp.keys = func(id int, k KeyModes) {
-		s.emit(Event{Kind: Keys, ID: id, KeyModes: k})
-	}
+	sp.keys = func(k Keys) { s.emit(k) }
 	sp.query = s.answerQuery
 	sp.openKey = []byte(s.openKey)
 	sp.open = func(id int, url string) {
-		s.emit(Event{Kind: Browse, ID: id, Data: url})
+		s.emit(Browse{ID: id, URL: url})
 	}
 	if s.pagerOn {
 		sp.page = func(id, pid int, end bool) {
@@ -140,7 +138,7 @@ func (s *Session) output(id int, stream string, data []byte) {
 	if id == 0 {
 		s.keepEarly(data)
 	}
-	s.emit(Event{Kind: Output, ID: id, Stream: stream, Data: string(data)})
+	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
 	s.stir()
 }
 

@@ -19,11 +19,11 @@ func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
 	for {
 		select {
 		case e := <-h.s.Events():
-			if e.Kind == Mode && e.ID == 1 {
+			switch e := e.(type) {
+			case Mode:
 				last = e.Waiting
 				ever = ever || last
-			}
-			if e.Kind == Exit {
+			case Exit:
 				return ever, false
 			}
 		case <-timeout:
@@ -73,7 +73,7 @@ func TestCompletionShowsNothing(t *testing.T) {
 			if err := h.s.Run(1, command); err != nil {
 				t.Fatal(err)
 			}
-			h.until(func(e Event) bool { return e.Kind == Mode && e.LineEditor })
+			until(h, func(e Mode) bool { return e.LineEditor })
 			time.Sleep(200 * time.Millisecond)
 			before := len(h.log)
 			asked := time.Now()
@@ -81,11 +81,11 @@ func TestCompletionShowsNothing(t *testing.T) {
 			if err := h.s.Complete(2, 1, strings.Repeat("xyz ", 40)); err != nil {
 				t.Fatal(err)
 			}
-			h.until(func(e Event) bool { return e.Kind == Completions })
+			until(h, func(Completions) bool { return true })
 			if err := h.s.Complete(1, 1, ""); err != nil {
 				t.Fatal(err)
 			}
-			got := h.until(func(e Event) bool { return e.Kind == Completions })
+			got := until(h, func(Completions) bool { return true })
 			if (len(got.Items) > 0) != some {
 				t.Errorf("%d completions", len(got.Items))
 			}
@@ -93,7 +93,7 @@ func TestCompletionShowsNothing(t *testing.T) {
 				t.Errorf("answered after %v", d)
 			}
 			for _, e := range h.log[before:] {
-				if e.Kind == Output && e.ID == 1 {
+				if e, ok := e.(Output); ok {
 					t.Errorf("shown: %q", e.Data)
 				}
 			}
@@ -116,10 +116,10 @@ func promptsAfterOutput(t *testing.T, command string) {
 	if err := h.s.Run(1, command); err != nil {
 		t.Fatal(err)
 	}
-	h.until(func(e Event) bool { return e.Kind == Exit && e.ID == 1 })
+	until(h, func(e Exit) bool { return e.ID == 1 })
 	last := ""
-	for _, e := range h.log {
-		if e.Kind != Output || e.ID != 1 {
+	for _, e := range logged[Output](h) {
+		if e.ID != 1 {
 			continue
 		}
 		if n, ok := strings.CutPrefix(e.Data, "prompt "); ok && last != "line "+strings.TrimSuffix(n, ": ") {
