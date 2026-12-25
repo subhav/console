@@ -10,8 +10,8 @@ import (
 )
 
 // markerID is the OSC number of the sequences written around each command's
-// output (see marker). The pager writes ESC ] 6973 ; page ; <pid> BEL and the same with page-end around
-// paged output (see pager.Marker).
+// output (see marker). The pager writes ESC ] 6973 ; page ; <pid> BEL, and the
+// same with page-end, around paged output (see pager.Marker).
 const markerID = "6973"
 
 // maxMarkerLen bounds how long an unfinished escape sequence is held back in
@@ -65,35 +65,6 @@ type splitter struct {
 	keyMode Keys // the last
 }
 
-// setKeys follows seq's changes to the key modes, if it makes any.
-func (s *splitter) setKeys(seq *vt.Sequence) bool {
-	k := s.keyMode
-	if on, ok := seq.SetsMode("1"); ok {
-		k.AppCursor = on
-	}
-	if on, ok := seq.SetsMode("2004"); ok {
-		k.BracketedPaste = on
-	}
-	if k == s.keyMode {
-		return false
-	}
-	s.keyMode = k
-	if s.keys != nil && s.cur != 0 {
-		s.emitTo(seq.End)
-		s.keys(k)
-	}
-	return true
-}
-
-// setScreen has the program on the full screen, or off it, from the end of seq.
-func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
-	s.full = on
-	if s.screen != nil {
-		s.emitTo(seq.End)
-		s.screen(s.cur, on)
-	}
-}
-
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
 	return &splitter{nonce: []byte(nonce), output: output, done: done}
 }
@@ -101,53 +72,9 @@ func newSplitter(nonce string, output func(id int, data []byte), done func(id in
 func (s *splitter) Write(p []byte) {
 	for _, c := range p {
 		s.buf = append(s.buf, c)
-		if !s.sc.Step(c) {
-			continue
-		}
-		seq := &s.sc.Seq
-		if seq.Start < s.base {
-			continue // started before bytes we already passed through
-		}
-		if url, ok := s.openMarker(seq); ok {
-			s.emitTo(seq.Start)
-			s.discardTo(seq.End)
-			s.open(s.cur, url)
-		} else if kind, id, ok := s.marker(seq); ok {
-			s.emitTo(seq.Start)
-			s.discardTo(seq.End)
-			switch kind {
-			case "start":
-				s.cur = id
-				s.keyMode, s.hidden = Keys{ID: id}, false
-				if s.start != nil {
-					s.start(id)
-				}
-			case "done":
-				s.cur = 0
-				s.full, s.main = false, false // a program that ends on it leaves it
-				s.keyMode, s.hidden = Keys{}, false
-				s.done(id)
-			case "page", "page-end":
-				s.page(s.cur, id, kind == "page-end")
-			}
-		} else if on, ok := seq.AltScreen(); ok {
-			s.main = false
-			s.setScreen(seq, on)
-		} else {
-			if on, ok := seq.SetsMode("25"); ok {
-				s.hidden = !on
-			}
-			keys := s.setKeys(seq)
-			switch {
-			case !s.full && s.cur != 0 && s.hidden && s.keyMode.AppCursor && seq.ErasesScreen():
-				s.main = true
-				s.setScreen(seq, true)
-			case s.main && !s.keyMode.AppCursor:
-				s.main = false
-				s.setScreen(seq, false)
-			case !keys && s.query != nil && !s.full:
-				s.query(s.cur, seq)
-			}
+		// One that started in what was passed on already is too long for ours.
+		if s.sc.Step(c) && s.sc.Seq.Start >= s.base {
+			s.sequence(&s.sc.Seq)
 		}
 	}
 
@@ -161,6 +88,84 @@ func (s *splitter) Write(p []byte) {
 	}
 	end -= int64(incompleteUTF8(s.buf[:end-s.base]))
 	s.emitTo(end)
+}
+
+// sequence follows an escape sequence that has just ended, and takes it out of
+// the output if it's a marker.
+func (s *splitter) sequence(seq *vt.Sequence) {
+	if url, ok := s.openMarker(seq); ok {
+		s.emitTo(seq.Start)
+		s.discardTo(seq.End)
+		s.open(s.cur, url)
+		return
+	}
+	if kind, id, ok := s.marker(seq); ok {
+		s.emitTo(seq.Start)
+		s.discardTo(seq.End)
+		switch kind {
+		case "start":
+			s.cur = id
+			s.keyMode, s.hidden = Keys{ID: id}, false
+			if s.start != nil {
+				s.start(id)
+			}
+		case "done":
+			s.cur = 0
+			s.full, s.main = false, false // a program that ends on it leaves it
+			s.keyMode, s.hidden = Keys{}, false
+			s.done(id)
+		case "page", "page-end":
+			s.page(s.cur, id, kind == "page-end")
+		}
+		return
+	}
+	if on, ok := seq.AltScreen(); ok {
+		s.main = false
+		s.setScreen(seq, on)
+		return
+	}
+	if on, ok := seq.SetsMode("25"); ok {
+		s.hidden = !on
+	}
+	s.setKeys(seq)
+	switch {
+	case !s.full && s.cur != 0 && s.hidden && s.keyMode.AppCursor && seq.ErasesScreen():
+		s.main = true
+		s.setScreen(seq, true)
+	case s.main && !s.keyMode.AppCursor:
+		s.main = false
+		s.setScreen(seq, false)
+	case s.query != nil && !s.full:
+		s.query(s.cur, seq)
+	}
+}
+
+// setKeys follows seq's changes to the key modes, if it makes any.
+func (s *splitter) setKeys(seq *vt.Sequence) {
+	k := s.keyMode
+	if on, ok := seq.SetsMode("1"); ok {
+		k.AppCursor = on
+	}
+	if on, ok := seq.SetsMode("2004"); ok {
+		k.BracketedPaste = on
+	}
+	if k == s.keyMode {
+		return
+	}
+	s.keyMode = k
+	if s.keys != nil && s.cur != 0 {
+		s.emitTo(seq.End)
+		s.keys(k)
+	}
+}
+
+// setScreen has the program on the full screen, or off it, from the end of seq.
+func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
+	s.full = on
+	if s.screen != nil {
+		s.emitTo(seq.End)
+		s.screen(s.cur, on)
+	}
 }
 
 // maxOpenLen bounds how long an unfinished browser's marker is held back:
