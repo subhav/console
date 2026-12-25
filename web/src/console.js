@@ -12,7 +12,7 @@
  * element of the class "behind", leave the page's keys alone.
  */
 import {LitElement, html, nothing} from "lit";
-import {createPrompt, highlighted, clearLine, promptAction} from "./editor.js";
+import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, matches, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
@@ -131,7 +131,7 @@ export class ConsoleElement extends LitElement {
         this.sizedFor = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
-        const {view, dispose} = createPrompt({
+        const {view, acceptSuggestion, dispose} = createPrompt({
             onSubmit: (text) => this.submit(text),
             // To the running command, or else ending the shell.
             onEOF: () => session.input("\x04") || session.end(),
@@ -145,6 +145,7 @@ export class ConsoleElement extends LitElement {
             move: (back) => this.move(back),
         });
         this.prompt = view;
+        this.acceptSuggestion = acceptSuggestion;
         this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));
@@ -265,7 +266,7 @@ export class ConsoleElement extends LitElement {
             palette: () => void this.dispatchEvent(new Event("palette")),
             newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),
             // As in fish, Ctrl-F at the end of the line accepts the suggestion.
-            find: () => (this.prompt.hasFocus && promptAction(this.prompt, "acceptSuggestion")) || this.finder.show(),
+            find: () => (this.prompt.hasFocus && this.acceptSuggestion()) || this.finder.show(),
             findNext: () => this.finder.again(1),
             findPrevious: () => this.finder.again(-1),
             interrupt: (e) => this.interrupt(e),

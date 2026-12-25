@@ -35,7 +35,8 @@ const language = StreamLanguage.define(shell);
  *     a longer command line to suggest for one being typed, or ""
  * @param {(back: boolean) => void} opts.move
  *     back or forward through the directories the shell has been in
- * @returns {{view: EditorView, dispose: () => void}}
+ * @returns {{view: EditorView, acceptSuggestion: () => boolean, dispose: () => void}}
+ *     acceptSuggestion says whether there was one
  */
 export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, suggest, move}) {
     /** @param {EditorView} view */
@@ -113,27 +114,14 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
     });
     const setDark = () => view.dispatch({effects: appearance.reconfigure(EditorView.darkTheme.of(dark()))});
     onAppearance(setDark);
-    promptActions.set(view, actions);
     return {
         view,
+        acceptSuggestion: () => ahead.accept(view),
         dispose() {
             offAppearance(setDark);
             view.destroy();
         },
     };
-}
-
-/** @type {WeakMap<EditorView, Record<string, (view: EditorView) => boolean>>} */
-const promptActions = new WeakMap();
-
-/**
- * Runs one of a prompt's actions (as keymap.js names them) for a key bound
- * elsewhere: true if it did something.
- * @param {EditorView} view
- * @param {string} name
- */
-export function promptAction(view, name) {
-    return promptActions.get(view)?.[name]?.(view) ?? false;
 }
 
 /**
@@ -187,11 +175,11 @@ function shellHistory(entries) {
         const line = state.doc.lineAt(state.selection.main.head);
         if (dir < 0 ? line.number !== 1 : line.number !== state.doc.lines) return false;
         const list = entries();
-        if (index === -1) draft = state.doc.toString();
         const current = state.doc.toString();
-        let i = index;
+        if (index === -1) draft = current;
         let text = null;
-        for (i -= dir; i >= 0 && i < list.length; i -= dir) {
+        let i = index - dir;
+        for (; i >= 0 && i < list.length; i -= dir) {
             const entry = list[list.length - 1 - i];
             if (entry.startsWith(draft) && entry !== current) {
                 text = entry;
@@ -265,10 +253,7 @@ function completions(complete, entries) {
                 // As long as the label, so the matched letters line up.
                 displayLabel: entry.replaceAll("\n", "↵"),
                 boost: Math.round(99 - scale * Math.log(age + 1)),
-                apply: (/** @type {EditorView} */ v) => v.dispatch({
-                    changes: {from: 0, to: v.state.doc.length, insert: entry},
-                    selection: {anchor: entry.length},
-                }),
+                apply: (/** @type {EditorView} */ v) => insert(v, 0, v.state.doc.length, entry),
             })),
             validFor: () => true,
             // The display labels line up with the labels, so the letters
