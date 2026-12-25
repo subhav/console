@@ -157,6 +157,72 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
     return new Console(page, errors);
 }
 
+/**
+ * Opens the app's window, as console.exe's page, which posts messages to it.
+ * @param {string} url
+ * @param {"windows" | "gnome" | "mac"} [platform]
+ * @param {boolean} [webkit] whether it's in WebKit, whose app shows the
+ *     system's menus, not a browser or WebView2, whose page draws its own
+ */
+export async function openWindow(url, platform = "windows", webkit = false) {
+    const c = await open(url, {origin: "http://wails.localhost", platform, mac: platform === "mac"});
+    await c.page.addInitScript((webkit) => {
+        const w = /** @type {any} */ (window);
+        w.asked = [];
+        const host = {postMessage: (/** @type {string} */ m) => w.asked.push(m)};
+        if (webkit) w.webkit = {messageHandlers: {external: host}};
+        else w.chrome = {webview: host};
+    }, webkit);
+    await c.page.reload();
+    return windowOf(c);
+}
+
+/** @param {Console} c */
+export async function windowOf(c) {
+    const {page} = c;
+    page.setDefaultTimeout(8000);
+    await page.waitForSelector(".tab-page:not(.behind) .current .cm-content");
+    const front = page.locator(".tab-page:not(.behind) rag-console");
+    const prompt = front.locator(".current .cm-content");
+    const w = {
+        page, front, prompt, errors: c.errors,
+        tabs: page.locator("rag-tabs .tab"),
+        address: page.locator("rag-nav input"),
+        offered: page.locator("rag-nav .offered [role=option]"),
+        sessions: page.locator("rag-picker.under [role=option]"),
+        idle: () => page.waitForFunction(() => {
+            const s = /** @type {any} */ (document.querySelector(".tab-page:not(.behind) rag-console")).session;
+            return s.connected && s.dir && !s.running;
+        }),
+        /** @param {string} command */
+        async run(command, wait = true) {
+            await prompt.click();
+            await page.keyboard.type(command);
+            await page.keyboard.press("Enter");
+            if (wait) await w.idle();
+        },
+        output: () => front.locator(".command").last().locator(".cell.stdout > .body").innerText(),
+        /** Waits for a tab to be in front. @param {number} n from 1 */
+        shows: (n) => page.locator(`rag-tabs .tab:nth-child(${n})[aria-selected=true]`).waitFor(),
+        labels: () => page.locator("rag-tabs .tab .label").allInnerTexts(),
+        /** Waits for the tabs' labels. @param {string[]} want */
+        async labeled(want) {
+            await page.waitForFunction((want) => [...document.querySelectorAll("rag-tabs .tab .label")].map((e) => e.textContent).join() === want, want.join(), {timeout: 5000})
+                .catch(async () => assert.deepEqual(await w.labels(), want));
+        },
+        id: () => front.evaluate((/** @type {any} */ el) => el.session.id),
+        /** @param {string} m */
+        asked: (m) => page.evaluate((m) => /** @type {any} */ (window).asked.filter((/** @type {string} */ a) => a.startsWith(m)), m),
+        focused: () => page.evaluate(() => document.activeElement?.closest(".tab-page:not(.behind) .cell.current") !== null),
+        /** The address, as it's shown. @param {string} want */
+        async at(want) {
+            await page.waitForFunction((want) => /** @type {any} */ (document.querySelector("rag-nav input")).value === want, want, {timeout: 5000})
+                .catch(async () => assert.equal(await w.address.inputValue(), want));
+        },
+    };
+    return w;
+}
+
 /** A page with the console, and ways to drive it. */
 export class Console {
     /**
