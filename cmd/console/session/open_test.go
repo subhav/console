@@ -15,7 +15,10 @@ import (
 )
 
 func TestOpenFile(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // a Mac's has one in it
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(name string, mode os.FileMode) string {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, nil, mode); err != nil {

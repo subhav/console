@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,24 +92,41 @@ func TestSendConsole(t *testing.T) {
 			key, _ := fileKey(bin)
 			cache := filepath.Join(dir, "it is here")
 			there := filepath.Join(cache, "raggedy-console", key, "console")
-			run := func(stdin string) (string, error) {
+			// more is sent once it runs, as the app does: a Mac's head reads past its end.
+			run := func(stdin, more string) (string, error) {
 				cmd := exec.Command(shell, "-c", runCopy(nil)+" host")
 				cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir, "XDG_CACHE_HOME=" + cache, "s=1", "k=2", "d=3", "n=4", "c=5"}
-				cmd.Stdin = strings.NewReader(stdin)
-				out, err := cmd.Output()
-				_, after, _ := strings.Cut(string(out), "}\n")
-				return after, err
+				in, _ := cmd.StdinPipe()
+				pipe, _ := cmd.StdoutPipe()
+				if err := cmd.Start(); err != nil {
+					return "", err
+				}
+				io.WriteString(in, stdin)
+				out := bufio.NewReader(pipe)
+				var said string
+				if more != "" {
+					out.ReadString('\n') // absent
+					said, _ = out.ReadString('\n')
+					io.WriteString(in, more)
+				}
+				in.Close()
+				rest, _ := io.ReadAll(out)
+				if more == "" {
+					_, after, _ := strings.Cut(string(rest), "}\n")
+					rest = []byte(after)
+				}
+				return said + string(rest), cmd.Wait()
 			}
 			if _, err := exec.LookPath(shell); err != nil {
 				t.Skip("no " + shell)
 			}
-			if _, err := run(sent.String()[:sent.Len()-20]); err == nil {
+			if _, err := run(sent.String()[:sent.Len()-20], ""); err == nil {
 				t.Error("ran with half of it")
 			}
 			if left, _ := filepath.Glob(filepath.Dir(there) + "/*"); len(left) != 0 {
 				t.Errorf("half of it left %q", left)
 			}
-			if out, err := run(sent.String() + "and more"); err != nil || out != "ran host 12345\nand more" {
+			if out, err := run(sent.String(), "and more"); err != nil || out != "ran host 12345\nand more" {
 				t.Errorf("%q %v", out, err)
 			}
 			if fi, err := os.Stat(there); err != nil || fi.Mode()&0o100 == 0 {
@@ -116,7 +134,7 @@ func TestSendConsole(t *testing.T) {
 			}
 			// Or the one on its PATH.
 			os.WriteFile(filepath.Join(dir, "console"), []byte("#!/bin/sh\necho installed \"$@\"\n"), 0o755)
-			if out, err := run("0 -\n"); err != nil || out != "installed host\n" {
+			if out, err := run("0 -\n", ""); err != nil || out != "installed host\n" {
 				t.Errorf("%q %v", out, err)
 			}
 		})

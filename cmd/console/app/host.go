@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,10 +71,10 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		// 127 is sh's, for one that's not found; or that is, but not the
-		// system's loader for the C library it's linked to. If only the library
-		// is too old, the loader says so.
-		notFound := console.send != nil && (cmd.ProcessState.ExitCode() == 127 || strings.Contains(stderr.String(), "version `GLIBC_"))
+		// 127 is sh's, for one that's not found (126 is a Mac's); or that is,
+		// but not the system's loader for the C library it's linked to. If only
+		// the library is too old, the loader says so.
+		notFound := console.send != nil && (slices.Contains([]int{126, 127}, cmd.ProcessState.ExitCode()) || strings.Contains(stderr.String(), "version `GLIBC_"))
 		switch {
 		case console.advice != "" && strings.Contains(stderr.String(), "not defined: -mux"):
 			return nil, fmt.Errorf("The console there is older than this one: it can't run sessions for it (console server -mux). %s", console.advice)

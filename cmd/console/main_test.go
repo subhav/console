@@ -163,7 +163,7 @@ func TestInterrupted(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGHUP} {
 		dir := t.TempDir()
 		// The host's processes aren't on the terminal; what ssh relays is lost with it.
-		os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/bash\ncat | setsid sh -c \"$2\" | cat\n"), 0o755)
+		os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/bash\ncat | perl -MPOSIX -e 'setsid; exec @ARGV' sh -c \"$2\" | cat\n"), 0o755)
 		runtime := filepath.Join(dir, "run")
 		os.Mkdir(runtime, 0o700)
 		env := append(os.Environ(), "CONSOLE_TEST_MAIN=1", "PATH="+dir+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+runtime)

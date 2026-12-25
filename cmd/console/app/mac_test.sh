@@ -1,4 +1,4 @@
-# Tries the app on a Mac, for GitHub's to run, from the top of the repository:
+# Tests the app on a Mac, for GitHub's to run, from the top of the repository:
 # opens it, has it run a few things, and takes pictures of the screen, in the
 # light and in the dark; then runs the tests.
 export CGO_ENABLED=0
@@ -30,9 +30,20 @@ osascript -e 'tell application "System Events" to tell appearance preferences to
 picture dark
 # A program's own word for the user having chosen another accent color.
 defaults write -g AppleAccentColor -int 5
-osascript -l JavaScript -e 'ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObject("AppleColorPreferencesChangedNotification", $())'
+osascript -l JavaScript -e 'ObjC.import("Foundation"); for (const name of ["AppleColorPreferencesChangedNotification", "AppleAquaColorVariantChanged"]) $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObject(name, $())'
 picture accent
-kill %1
+kill $!
+./console >>pictures/app.log 2>&1 &
+sleep 5
+type l command
+picture accent-again
+osascript -e 'tell application "System Events" to key code 53'
+type "nano"; enter
+picture nano
+kill $!
 cat pictures/app.log
 
-go test -timeout 4m -tags purego ./...
+# Theirs is bash's, which has to be a newer one than a Mac's.
+HOMEBREW_NO_AUTO_UPDATE=1 brew install -q bash fish
+go test -tags purego ./cmd/console/app
+go test -timeout 4m -tags nowails ./...
