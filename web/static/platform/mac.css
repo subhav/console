@@ -66,6 +66,7 @@
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
     & h1 { font-size: 13px; line-height: 16px; font-weight: 700; }
     & p { font-size: 11px; line-height: 14px; }
+    & :is(h1, p) { margin-inline: 6px; }
     & .buttons { margin-top: 16px; }
     & .buttons button { padding: 0; }
   }
@@ -123,7 +124,6 @@
   & .alert {
     text-align: left;
     &::before { display: none; }
-    & :is(h1, p) { margin-inline: 6px; }
     & h1 { margin-bottom: 16px; }
     & p { font-size: 13px; line-height: 16px; }
   }
