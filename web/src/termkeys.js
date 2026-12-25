@@ -4,26 +4,22 @@
  * understands. Text isn't here: it comes from input events, so that
  * dead keys, IMEs and pastes work.
  *
- * @typedef {Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">} KeyLike
+ * @typedef {import("./keys.js").KeyLike} KeyLike
  */
 
-/** Keys whose sequence is CSI <final>, or CSI 1;<mods> <final> with modifiers. */
-/** @type {Record<string, string>} */
+/** @type {Record<string, string>} keys sent as CSI <final>, or with modifiers, CSI 1;<mods> <final> */
 const CSI_FINAL = {ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D", Home: "H", End: "F"};
 
-/** Keys whose sequence is CSI <n> ~, or CSI <n>;<mods> ~. */
-/** @type {Record<string, number>} */
+/** @type {Record<string, number>} keys sent as CSI <n> ~, or CSI <n>;<mods> ~ */
 const CSI_TILDE = {
     Insert: 2, Delete: 3, PageUp: 5, PageDown: 6,
     F5: 15, F6: 17, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24,
 };
 
-/** F1 to F4: SS3 <final>, or CSI 1;<mods> <final>. */
-/** @type {Record<string, string>} */
+/** @type {Record<string, string>} keys sent as SS3 <final>, or CSI 1;<mods> <final> */
 const SS3_FINAL = {F1: "P", F2: "Q", F3: "R", F4: "S"};
 
-/** Ctrl with these makes the control character that isn't a letter's. */
-/** @type {Record<string, string>} */
+/** @type {Record<string, string>} the control characters that Ctrl makes with what isn't a letter */
 const CTRL_PUNCT = {" ": "\x00", "@": "\x00", "2": "\x00", "[": "\x1b", "\\": "\x1c", "]": "\x1d", "^": "\x1e", "6": "\x1e", "_": "\x1f", "-": "\x1f", "?": "\x7f", "/": "\x1f"};
 
 /**

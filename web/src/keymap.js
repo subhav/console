@@ -168,21 +168,13 @@ export function bindings(context, actions, mac = MAC) {
 }
 
 /**
- * An action's entry: the first context's, if several have it.
- * @param {string} action
- */
-function entryFor(action) {
-    return Object.values(KEYMAP).flat().find((e) => e.action === action);
-}
-
-/**
- * An action's key on this platform, the first if it has several; "" if it
- * has none.
+ * An action's key on this platform, the first if it has several (or several
+ * contexts have it); "" if it has none.
  * @param {string} action
  * @param {boolean} [mac]
  */
 export function firstKey(action, mac = MAC) {
-    const entry = entryFor(action);
+    const entry = Object.values(KEYMAP).flat().find((e) => e.action === action);
     return entry ? keysFor(entry, mac)[0] : "";
 }
 
@@ -195,6 +187,7 @@ export function keyFor(action) {
 }
 
 /**
+ * An entry's keys, on a Mac or not.
  * @param {Entry} e
  * @param {boolean} mac
  */
