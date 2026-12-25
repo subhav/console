@@ -43,9 +43,9 @@ type Config struct {
 	// Attach is the session the first window attaches to, "all" for each
 	// that's detached, or "" for a new one.
 	Attach string
-	// Alone is for an app of its own, though one is running: what else it's
-	// told holds for every window it opens. Otherwise that one opens this
-	// one's window (see native.go).
+	// Alone keeps this app apart from one that's running, as it has settings
+	// that hold for all its windows. Otherwise the one running opens the
+	// window, and this one exits (see single.go).
 	Alone bool
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
@@ -58,9 +58,9 @@ type Config struct {
 	Distro string
 }
 
-// Run runs the app: a window, and a session for each page in it, and the
-// app's life is the window's; or with c.Serve, sessions for a browser's
-// pages, until stopped. It returns the exit status.
+// Run opens a window, with a session for each page in it, and returns once all
+// the app's windows have closed; or with c.Serve, serves a browser's pages until
+// stopped. It returns the exit status.
 func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
@@ -141,11 +141,10 @@ func exitOnSignal(sessions *hosts) {
 	os.Exit(0)
 }
 
-// pageFor is what to launch another window's page with: launch, and what
-// the page that asks for it says (asked, a query): the host, and what to
-// call it (to), and the directory to start in, and the shell, or the session
-// to attach to.
-// The accent color, if launch has it, is as it is now.
+// pageFor is what to launch another window's page with: launch, with the accent
+// color as it is now, if it has that; and from asked, a query by the page that
+// wants the window, the host, what to call it (to), and the directory and shell to
+// start in, or the session to attach to.
 func pageFor(launch url.Values, asked string) url.Values {
 	page := maps.Clone(launch)
 	q, _ := url.ParseQuery(asked)
@@ -169,8 +168,8 @@ func (c Config) attaching() string {
 	return url.Values{"session": {c.Attach}}.Encode()
 }
 
-// place is where c's first shell starts, or the session it attaches to, for
-// the app running to open a window there: as pageFor has it.
+// place is where c's first shell starts, or the session it attaches to, as
+// pageFor has it: for the app that's running to open a window there.
 func (c Config) place() url.Values {
 	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
 	if c.SSH != "" {

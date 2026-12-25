@@ -30,7 +30,7 @@ func (t *desktopTheme) draw() {
 	}()
 }
 
-// current is the style sheet, and which it is.
+// current is the style sheet, and how many have been drawn.
 func (t *desktopTheme) current() (css []byte, drawn int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

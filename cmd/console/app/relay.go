@@ -106,6 +106,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	go func() {
 		defer conn.Close(websocket.StatusNormalClosure, "")
 		for msg := s.first; ; {
+			// Its hello is first only if its shell had started.
 			if err := checkVersion(msg); err != nil {
 				sendError(err)
 				break
@@ -237,7 +238,8 @@ func (r *Relay) Close() {
 }
 
 // ask opens a stream on the host's connection, for what ask says. It connects
-// first, if it must, and again if that turns out to have been lost.
+// first, if it must; and if there was a connection, but it turns out to be lost,
+// connects again.
 func (r *Relay) ask(ask map[string]any) (*connection, *session, error) {
 	c, fresh, err := r.connection()
 	if err != nil {
@@ -284,8 +286,8 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 	return s, nil
 }
 
-// rest stops what goes on with no session, if there's none again for a while:
-// ports forwarded, and the connection.
+// rest stops forwarding ports, and closes the connection, if there's no session
+// for a while.
 func (r *Relay) rest(c *connection) {
 	c.release()
 	time.AfterFunc(linger, func() {
@@ -299,8 +301,8 @@ func (r *Relay) rest(c *connection) {
 	})
 }
 
-// connected is the connection to the host, if there's one; or once there is, if
-// it's connecting.
+// connected is the connection to the host, or nil if there's none. While it's
+// connecting, it waits.
 func (r *Relay) connected() *connection {
 	r.connecting.Lock()
 	defer r.connecting.Unlock()

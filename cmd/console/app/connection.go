@@ -35,12 +35,11 @@ type connection struct {
 	mux *yamux.Session
 }
 
-// errLost is a connection's that went before it answered.
+// errLost is for a connection that's gone, or went before it answered.
 var errLost = errors.New("the connection was lost")
 
-// connect connects to a host, and waits for it to say it's ready, sending the console
-// first if it's not there; or if it ends before that, returns what went wrong.
-// It gives the child to started.
+// connect connects to a host, sending the console there first if it's absent, and
+// waits for it to say it's ready. It gives the child to started, as soon as it runs.
 func connect(console *remote, args []string, started func(*os.Process)) (*connection, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	quiet(cmd)
@@ -100,8 +99,9 @@ type pipes struct {
 	out           io.Closer
 }
 
-// Close ends the child, which ends a read from it; and where a child of its
-// own has its stdout, closing that does, but on Windows would wait for it.
+// Close ends the child, and with it any read from it. If a child of its own still
+// has its stdout, only closing that ends the read; but on Windows, that waits for
+// the read, so nothing waits for it.
 func (p *pipes) Close() error {
 	go p.out.Close()
 	return p.cmd.Process.Kill()

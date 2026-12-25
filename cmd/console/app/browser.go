@@ -85,7 +85,7 @@ func openWindow(url string) bool {
 }
 
 // openAddress opens a web page in the default browser, or an email address in
-// the default mail app, and only those: not ok if link is anything else.
+// the default mail app. It's not ok if link is anything else.
 func openAddress(link string) (ok bool) {
 	u, err := url.Parse(link)
 	if err != nil || !slices.Contains([]string{"http", "https", "mailto"}, u.Scheme) {

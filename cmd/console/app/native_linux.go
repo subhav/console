@@ -111,12 +111,13 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-c
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}
 
-// platformFrame is how the user has their desktop, as GTK says it: which of the
-// title bar's buttons there are, and where, "icon:minimize,maximize,close",
-// those before the colon at the left; whether a cursor blinks; whether they
-// need more contrast, which a GTK 3 theme has itself; and which drawing of the
-// theme is the latest. And it's whether the window is the one in
-// use, to GTK: which is how other apps' windows look.
+// platformFrame is how the user has their desktop: the font for code; which
+// drawing of the theme is the latest; and as GTK says it,
+//   - the title bar's buttons, "icon:minimize,maximize,close", those before the
+//     colon at the left;
+//   - whether they need more contrast, which a GTK 3 theme has itself;
+//   - whether a cursor is steady, and doesn't blink;
+//   - whether the window is the active one, as other apps' windows look.
 func platformFrame(window application.Window) map[string]any {
 	state := map[string]any{"mono": monoFont()}
 	if gtk3Look() {

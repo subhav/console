@@ -10,10 +10,9 @@ import (
 	"sync"
 )
 
-// Bounds is where a window of the app's own (native.go) was on screen,
-// and whether it was maximized: then the bounds are those it had before;
-// and the size of its consoles' text, in px, if the user has changed it. It
-// keeps them as it closes, for the next.
+// Bounds is where a window of the app's own (native.go) was on screen, and the
+// size of its consoles' text, in px, if the user has changed it. They're kept as it
+// closes, for the next. If it was maximized, its place is the one it had before.
 type Bounds struct {
 	X         int  `json:"x"`
 	Y         int  `json:"y"`
@@ -34,6 +33,13 @@ func windowFile() string {
 
 func (b Bounds) valid() bool {
 	return b.Width >= 200 && b.Height >= 150 && b.Width <= 20000 && b.Height <= 20000
+}
+
+// overTabs reports whether a place on the screen is over the tabs at the top
+// of a window there, or near enough.
+func (b Bounds) overTabs(x, y int) bool {
+	const height = 90 // with the bar's
+	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+height
 }
 
 // loadWindow returns the last window's bounds, if there are any.
@@ -119,11 +125,4 @@ func (s *shown) raise(session string) bool {
 		w.Raise(session)
 	}
 	return ok
-}
-
-// overTabs reports whether a place on the screen is over the tabs at the top
-// of a window there, or near enough.
-func (b Bounds) overTabs(x, y int) bool {
-	const height = 90 // with the bar's
-	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+height
 }
