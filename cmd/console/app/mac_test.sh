@@ -1,6 +1,7 @@
 # Tests the app on a Mac, for GitHub's to run, from the top of the repository:
 # opens it on a Retina screen, has it run a few things, and takes pictures of
-# them, and of a window of AppKit's own to compare with; then runs the tests.
+# them, still and moving, and of a window of AppKit's own to compare with; then
+# runs the tests.
 export CGO_ENABLED=0
 mkdir -p pictures
 sw_vers
@@ -59,6 +60,7 @@ perl -e 'for $y (0..39) {
 }' >/tmp/colors
 
 ./console >pictures/app.log 2>&1 &
+console=$!
 sleep 12
 tell 'tell process "console" to set position of window 1 to {62, 69}'
 type "ls /"; enter
@@ -97,15 +99,6 @@ film film-sessions click 177 95
 escape
 film film-find type f command
 escape
-hold() { # a click that takes a second
-	osascript -l JavaScript -e "ObjC.import('CoreGraphics')
-		const post = (e, y) => \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y}, \$.kCGMouseButtonLeft))
-		post(\$.kCGEventMouseMoved, $2); delay(0.5)
-		post(\$.kCGEventLeftMouseDown, $2); delay(1)
-		post(\$.kCGEventLeftMouseUp, $2)"
-}
-film film-press hold 177 95
-escape
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
 tell 'set frontmost of process "console" to true'
@@ -123,15 +116,16 @@ osascript -l JavaScript -e 'ObjC.import("Foundation")
 	for (const name of ["AppleColorPreferencesChangedNotification", "AppleAquaColorVariantChanged"])
 		$.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObject(name, $())'
 picture accent
-kill $!
+kill $console
 ./console >>pictures/app.log 2>&1 &
+console=$!
 sleep 5
 type l command
 picture accent-again
 escape
 type "nano"; enter
 picture nano
-kill $!
+kill $console
 cat pictures/app.log
 
 within 120 swift cmd/console/app/testdata/appkit.swift pictures

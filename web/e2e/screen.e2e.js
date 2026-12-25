@@ -42,7 +42,8 @@ test("full screen", {skip}, async (t) => {
     });
 
     await t.test("one that leaves it and takes it again when resized, as nano does, isn't resized for that", async () => {
-        await c.run(String.raw`(trap 'printf "\e[?1049l\e[?1049h%s" "$((++n)) resized to $(stty size)"' WINCH; printf '\e[?1049h'; stty -icanon -echo; until read -t 0.1 -n 1; do :; done; printf '\e[?1049l')`, {wait: false});
+        // Not drawn in the trap: bash gives up on one still running as read's time is up.
+        await c.run(String.raw`(trap r=1 WINCH; printf '\e[?1049h'; stty -icanon -echo; until read -t 0.1 -n 1; do [ "$r" ] && r= && printf '\e[?1049l\e[?1049h%s' "$((++n)) resized to $(stty size)"; done; printf '\e[?1049l')`, {wait: false});
         const said = () => c.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent?.match(/(\d+) resized to (\d+)/)?.slice(1).map(Number)).then((r) => r.jsonValue());
         await said();
         await c.page.waitForTimeout(700); // for as long as it might go on

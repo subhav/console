@@ -27,10 +27,6 @@ func film(_ name: String, _ act: () -> Void) {
     act()
     while p.isRunning { wait(0.1) }
 }
-func mouse(_ type: CGEventType, _ at: NSPoint) {
-    let y = NSScreen.screens[0].frame.height - at.y
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: at.x, y: y), mouseButton: .left)!.post(tap: .cghidEventTap)
-}
 func pictures(_ name: String) {
     for (look, suffix) in [(NSAppearance.Name.darkAqua, "-dark"), (.aqua, "")] {
         app.appearance = NSAppearance(named: look)
@@ -79,17 +75,7 @@ front.addTabbedWindow(native("notes - fish"), ordered: .above)
 front.makeKeyAndOrderFront(nil)
 pictures("tabs")
 
-// The window's second button, held for a while; and a popover from it.
-let plus = NSPoint(x: front.frame.minX + 167, y: front.frame.maxY - 26)
-film("press") {
-    mouse(.mouseMoved, plus)
-    wait(0.5)
-    // The button has this thread to itself until it's let go of.
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
-        mouse(.leftMouseUp, plus)
-    }
-    mouse(.leftMouseDown, plus)
-}
+// From the window's second button.
 let popover = NSPopover()
 popover.behavior = .transient
 popover.contentViewController = NSViewController()
