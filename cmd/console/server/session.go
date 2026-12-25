@@ -177,7 +177,11 @@ func (d *sessionServer) serve(conn net.Conn) {
 		conn.Close()
 	case "kill":
 		log.Print("killed")
-		d.s.Close() // and the process exits, which closes conn: it's gone
+		d.s.Close()
+		// The process exits, which closes conn: so whoever asked knows it's
+		// gone. Till then this holds on to conn, or the garbage collector
+		// would close it.
+		l.Read()
 	default:
 		conn.Close()
 	}

@@ -3,9 +3,12 @@ package server
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -194,5 +197,33 @@ func TestKeep(t *testing.T) {
 	case <-s.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("still running after it was private again")
+	}
+}
+
+// Whoever ends a session is kept waiting till its process has exited.
+func TestKill(t *testing.T) {
+	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "t.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := newSessionServer(s, ln)
+	d.exit = func() {}
+	go d.accept()
+	c, err := net.Dial("unix", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	io.WriteString(c, message("kill"))
+	<-s.Done()
+	time.Sleep(100 * time.Millisecond)
+	runtime.GC() // which closes a connection that nothing holds
+	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("told it's gone while the process runs: %v", err)
 	}
 }
