@@ -12,7 +12,7 @@ import {symbol} from "./icons.js";
 /** How far the pointer moves, in px, before it moves the window. */
 const DRAG = 4;
 
-/** The buttons, as GNOME's setting has them, but for those the user has moved: at the right of the colon, the right. */
+/** The buttons, unless the user has them otherwise, as GNOME's setting has them: those before the colon are on the left. */
 const BUTTONS = ":minimize,maximize,close";
 
 /**

@@ -38,10 +38,10 @@ export class StatusElement extends LitElement {
             ? html`<span class="problem" title=${problem}>${problem}</span>`
             : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
         const right = [
-            ...client.modes.map((m) => html`${m}`),
+            ...client.modes,
             ...s.status.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`),
+            ...s.shellName ? [html`<span class="shell">${s.shellName}</span>`] : [],
         ];
-        if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
             <button type="button" title=${away || lost ? s.why : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(away)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
