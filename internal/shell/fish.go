@@ -308,7 +308,7 @@ func (f *fishDriver) typeKey(key string) {
 
 // control handles fish's own responses: as its server loads, after it's
 // interrupted, from its line editor, and its answers.
-func (f *fishDriver) control(kind string, in *responses) {
+func (f *fishDriver) control(kind string, in *responses) Event {
 	s := f.s
 	switch kind {
 	case "modes", "latemodes": // as its server loads: answered once saved
@@ -345,21 +345,16 @@ func (f *fishDriver) control(kind string, in *responses) {
 		s.mu.Unlock()
 	case "fishhistory":
 		entries := in.fields()
-		if in.err == nil {
-			slices.Reverse(entries)
-			s.emit(History{Entries: entries})
-		}
+		slices.Reverse(entries)
+		return History{Entries: entries}
 	case "suggestion":
-		req, text := in.number(), in.field()
-		if in.err == nil {
-			f.answered("suggest", req)
-			s.emit(Suggestion{Req: req, Line: text})
-		}
+		req, line := in.number(), in.field()
+		f.answered("suggest", req)
+		return Suggestion{Req: req, Line: line}
 	case "candidates":
 		req, word, items := in.number(), in.field(), in.fields()
-		if in.err == nil {
-			f.answered("complete", req)
-			s.emit(Completions{Req: req, Word: word, Items: fishCompletions(items)})
-		}
+		f.answered("complete", req)
+		return Completions{Req: req, Word: word, Items: fishCompletions(items)}
 	}
+	return nil
 }

@@ -34,21 +34,20 @@ var (
 
 // Session is one shell process and its pty.
 type Session struct {
-	shell         *exec.Cmd
-	driver        driver
-	ptmx          *os.File
-	ptyFd         int        // ptmx's descriptor, read once so polling never races Close
-	ttyName       string     // the terminal's path
-	req           *os.File   // requests to the shell
-	respR         *os.File   // its responses
-	kept          []*os.File // the shell's ends of them, if kept here (see givePipes)
-	errR          *os.File   // commands' stderr
-	tmp           string     // the folder of the session's files (see environment)
-	pagerOn       bool       // whether Options.Pager was given
-	vars          []string   // Options.Vars
-	back, forward bool       // as last reported (see reportVars)
-	values        []string   // their values, as last reported; readControl's
-	openKey       string     // the browser's key, in its markers
+	shell    *exec.Cmd
+	driver   driver
+	ptmx     *os.File
+	ptyFd    int        // ptmx's descriptor, read once so polling never races Close
+	ttyName  string     // the terminal's path
+	req      *os.File   // requests to the shell
+	respR    *os.File   // its responses
+	kept     []*os.File // the shell's ends of them, if kept here (see givePipes)
+	errR     *os.File   // commands' stderr
+	tmp      string     // the folder of the session's files (see environment)
+	pagerOn  bool       // whether Options.Pager was given
+	vars     []string   // Options.Vars
+	lastVars Vars       // as last sent; readControl's
+	openKey  string     // the browser's key, in its markers
 
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries

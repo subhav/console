@@ -50,21 +50,18 @@ func (z *zshDriver) complete(req int, before string) error {
 }
 
 // control handles zsh's answers to history and completion requests.
-func (z *zshDriver) control(kind string, in *responses) {
+func (z *zshDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
 		entries := in.fields()
-		if in.err == nil {
-			slices.Reverse(entries)
-			z.s.emit(History{Entries: entries})
-		}
+		slices.Reverse(entries)
+		return History{Entries: entries}
 	case "completions":
 		req, fields := in.number(), in.fields()
-		if in.err == nil {
-			w := z.takeWord(req)
-			z.s.emit(Completions{Req: req, Word: w.raw, Items: zshCompletions(w, fields)})
-		}
+		w := z.takeWord(req)
+		return Completions{Req: req, Word: w.raw, Items: zshCompletions(w, fields)}
 	}
+	return nil
 }
 
 // zshCompletions makes Completions of w of zsh's matches, three fields each:

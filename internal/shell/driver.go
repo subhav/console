@@ -42,8 +42,9 @@ type driver interface {
 	// suggest asks what to suggest for line, answered by a Suggestion event
 	// with req.
 	suggest(req int, line string) error
-	// control handles a response of the shell's own, of kind.
-	control(kind string, in *responses)
+	// control reads and handles a response of the shell's own, of kind. It
+	// returns the event that is, or nil.
+	control(kind string, in *responses) Event
 	// exitCode is what the shell said it exits with, if that's not its
 	// status. s.mu is held.
 	exitCode() (int, bool)
@@ -156,7 +157,7 @@ func (d baseDriver) suggest(req int, _ string) error {
 	return nil
 }
 
-func (baseDriver) control(string, *responses) {}
+func (baseDriver) control(string, *responses) Event { return nil }
 
 func (baseDriver) exitCode() (int, bool) { return 0, false }
 
@@ -185,8 +186,9 @@ func (in *responses) number() int {
 	return n
 }
 
-// take reads n fields.
-func (in *responses) take(n int) []string {
+// fields reads a count, then that many fields.
+func (in *responses) fields() []string {
+	n := in.number()
 	out := make([]string, 0, min(n, maxItems))
 	for range n {
 		if out = append(out, in.field()); in.err != nil {
@@ -195,6 +197,3 @@ func (in *responses) take(n int) []string {
 	}
 	return out
 }
-
-// fields reads a count, then that many fields.
-func (in *responses) fields() []string { return in.take(in.number()) }

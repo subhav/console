@@ -3,6 +3,7 @@ package shell
 import (
 	"bufio"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -19,48 +20,54 @@ func (s *Session) readControl() {
 		if in.err != nil {
 			return
 		}
-		switch kind {
-		case "ready":
-			dir := in.field()
-			s.driver.ready()
-			s.mu.Lock()
-			s.ready, s.early = true, nil
-			s.mu.Unlock()
-			s.emit(Ready{Dir: dir})
-		case "done":
-			id, code, dir := in.number(), in.number(), in.field()
-			if in.err != nil {
-				return
-			}
-			// The shell doesn't read the terminal, so it's ours to reset
-			// between commands.
-			unread := s.takeUnread()
-			s.resetModes()
-			s.signal(id, &pending{code: code, dir: dir, unread: unread})
-		case "dir":
-			dir := in.field()
-			if in.err == nil {
-				s.emit(Dir{Dir: dir})
-			}
-		case "vars": // after each of these
-			back, forward := in.field() != "", in.field() != ""
-			values := in.take(len(s.vars))
-			if in.err == nil {
-				s.reportVars(back, forward, values)
-			}
-		case "variables":
-			fields := in.fields()
-			var vars []Variable
-			for ; len(fields) >= 3; fields = fields[3:] {
-				vars = append(vars, Variable{Name: fields[0], Value: fields[1], Exported: fields[2] != ""})
-			}
-			if in.err == nil {
-				s.emit(Variables{Variables: sorted(vars)})
-			}
-		default:
-			s.driver.control(kind, in)
+		if e := s.control(kind, in); e != nil && in.err == nil {
+			s.emit(e)
 		}
 	}
+}
+
+// control reads and handles a response, of kind. It returns the event that is,
+// if it's one.
+func (s *Session) control(kind string, in *responses) Event {
+	switch kind {
+	case "ready":
+		dir := in.field()
+		s.driver.ready()
+		s.mu.Lock()
+		s.ready, s.early = true, nil
+		s.mu.Unlock()
+		return Ready{Dir: dir}
+	case "done":
+		id, code, dir := in.number(), in.number(), in.field()
+		if in.err != nil {
+			return nil
+		}
+		// The shell doesn't read the terminal, so it's ours to reset
+		// between commands.
+		unread := s.takeUnread()
+		s.resetModes()
+		s.signal(id, &pending{code: code, dir: dir, unread: unread})
+		return nil
+	case "dir":
+		return Dir{Dir: in.field()}
+	case "vars": // after each of these
+		e := Vars{Vars: map[string]string{}, Back: in.field() != "", Forward: in.field() != ""}
+		for _, name := range s.vars {
+			e.Vars[name] = in.field()
+		}
+		if reflect.DeepEqual(e, s.lastVars) {
+			return nil
+		}
+		s.lastVars = e
+		return e
+	case "variables":
+		var vars []Variable
+		for fields := in.fields(); len(fields) >= 3; fields = fields[3:] {
+			vars = append(vars, Variable{Name: fields[0], Value: fields[1], Exported: fields[2] != ""})
+		}
+		return Variables{Variables: sorted(vars)}
+	}
+	return s.driver.control(kind, in)
 }
 
 // sorted is vars by name, without regard to case.
@@ -69,20 +76,6 @@ func sorted(vars []Variable) []Variable {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return vars
-}
-
-// reportVars sends the values of Options.Vars, and whether the shell has
-// directories to go back and forward to, if they changed.
-func (s *Session) reportVars(back, forward bool, values []string) {
-	if s.values != nil && slices.Equal(values, s.values) && s.back == back && s.forward == forward {
-		return
-	}
-	s.values, s.back, s.forward = values, back, forward
-	vars := make(map[string]string, len(values))
-	for i, v := range values {
-		vars[s.vars[i]] = v
-	}
-	s.emit(Vars{Vars: vars, Back: back, Forward: forward})
 }
 
 // saveModes records the terminal's modes for resetModes: those startup files

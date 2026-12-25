@@ -90,23 +90,15 @@ func (sh *shDriver) complete(req int, before string) error {
 	return sh.askCompletions(req, cur, kind)
 }
 
-func (sh *shDriver) control(kind string, in *responses) {
+func (sh *shDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
-		text := in.field()
-		if in.err == nil {
-			sh.s.emit(History{Entries: strings.FieldsFunc(text, func(r rune) bool { return r == '\n' })})
-		}
+		return History{Entries: strings.FieldsFunc(in.field(), func(r rune) bool { return r == '\n' })}
 	case "set":
 		exported, set, known := parseSet(in.field()), parseSet(in.field()), parseSet(in.field())
-		if in.err == nil {
-			sh.s.emit(Variables{Variables: sorted(shVariables(exported, set, known))})
-		}
+		return Variables{Variables: sorted(shVariables(exported, set, known))}
 	case "completions":
 		req, kind, dir, path, home := in.number(), in.field(), in.field(), in.field(), in.field()
-		if in.err != nil {
-			return
-		}
 		w := sh.takeWord(req)
 		var items []Completion
 		if kind == "command" {
@@ -114,8 +106,9 @@ func (sh *shDriver) control(kind string, in *responses) {
 		} else {
 			items = wordCompletions(w, filesNamed(w, dir, home), true, false)
 		}
-		sh.s.emit(Completions{Req: req, Word: w.raw, Items: items})
+		return Completions{Req: req, Word: w.raw, Items: items}
 	}
+	return nil
 }
 
 // The shell's own commands, that it's of use to complete.
