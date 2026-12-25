@@ -72,43 +72,14 @@ export class Scroller {
     }
 
     hostUpdated() {
-        if (!this.cells) {
-            this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
-            this.cells.addEventListener("scroll", () => this.scrolled());
-            for (const type of ["wheel", "touchmove"]) {
-                this.cells.addEventListener(type, () => {
-                    this.userAt = performance.now();
-                    this.goal = null;
-                }, {capture: true, passive: true});
-            }
-            addEventListener("keydown", (e) => {
-                const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
-                if (SCROLL_KEYS.has(e.key) && !editing && !this.host.behind) this.userAt = performance.now();
-            }, {capture: true, passive: true, signal: this.gone.signal});
-            // Pressed, perhaps to drag the scrollbar or select text, the view
-            // stays under the pointer.
-            this.cells.addEventListener("pointerdown", () => {
-                this.pressed = true;
-                this.goal = null;
-            });
-            const released = () => {
-                if (!this.pressed) return;
-                this.noticeScroll(); // it may have been: a click by itself isn't a scroll
-                this.pressed = false;
-                this.place();
-            };
-            for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
-            this.resizeObserver.observe(this.cells);
-            const text = this.host.querySelector(".measure"); // whose size may change too
-            if (text) this.resizeObserver.observe(text);
-        }
-        // The prompt grows and shrinks with no update of ours: a line, a
-        // suggestion. The room below it follows.
-        // (They're the list's own, and found so: a selector would look through
-        // all of the output before them.)
+        if (!this.cells) this.start();
+        // The list's own children, and found so: a selector would look
+        // through all of the output before them.
         const child = (/** @type {string} */ name) => /** @type {HTMLElement | null} */ ([...this.cells?.children ?? []].find((el) => el.classList.contains(name)) ?? null);
         this.spacer = child("spacer");
         const prompt = child("current");
+        // The prompt grows and shrinks with no update of ours: a line, a
+        // suggestion. The room below it follows.
         if (prompt !== this.prompt) {
             if (this.prompt) this.promptObserver.unobserve(this.prompt);
             if (prompt) this.promptObserver.observe(prompt);
@@ -117,6 +88,38 @@ export class Scroller {
         const {terminal, running} = this.host.session;
         if (terminal) running?.output.screen?.resize(terminal.cols, terminal.rows);
         this.follow();
+    }
+
+    /** The list is there, for the first time: watches it scroll, and its size. */
+    start() {
+        this.cells = /** @type {HTMLElement} */ (this.host.querySelector(".cells"));
+        this.cells.addEventListener("scroll", () => this.scrolled());
+        for (const type of ["wheel", "touchmove"]) {
+            this.cells.addEventListener(type, () => {
+                this.userAt = performance.now();
+                this.goal = null;
+            }, {capture: true, passive: true});
+        }
+        addEventListener("keydown", (e) => {
+            const editing = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true]");
+            if (SCROLL_KEYS.has(e.key) && !editing && !this.host.behind) this.userAt = performance.now();
+        }, {capture: true, passive: true, signal: this.gone.signal});
+        // Pressed, perhaps to drag the scrollbar or select text, the view
+        // stays under the pointer.
+        this.cells.addEventListener("pointerdown", () => {
+            this.pressed = true;
+            this.goal = null;
+        });
+        const released = () => {
+            if (!this.pressed) return;
+            this.noticeScroll(); // it may have been: a click by itself isn't a scroll
+            this.pressed = false;
+            this.place();
+        };
+        for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
+        this.resizeObserver.observe(this.cells);
+        const text = this.host.querySelector(".measure"); // whose size may change too
+        if (text) this.resizeObserver.observe(text);
     }
 
     dispose() {
@@ -194,14 +197,13 @@ export class Scroller {
      * below a program's full screen, which fills the view.
      */
     place() {
-        const cells = this.cells;
-        const {spacer} = this;
+        const {cells, spacer} = this;
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
         const promptTop = spacer.offsetTop - promptHeight;
         let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
-        const clearedAt = this.clearedAt();
-        if (clearedAt !== null && !this.host.screen) {
+        if (this.cleared && !this.host.screen) {
+            const clearedAt = this.end(this.cleared.above) + this.cleared.gap;
             const rest = clearedAt + cells.clientHeight - promptTop;
             if (rest > room) room = rest;
             else this.cleared = null; // filled: back to following
@@ -304,11 +306,6 @@ export class Scroller {
     promptTop() {
         const {spacer} = this;
         return spacer ? spacer.offsetTop - (this.prompt?.offsetHeight ?? 0) : undefined;
-    }
-
-    /** After Ctrl-L, where the view's top was put, now; or null. */
-    clearedAt() {
-        return this.cleared && this.end(this.cleared.above) + this.cleared.gap;
     }
 
     /**
@@ -473,7 +470,7 @@ export class Scroller {
         // The prompt is sticky, so where it would be is where the spacer
         // after it starts.
         const {spacer} = this;
-        const promptStuck = Boolean(spacer) && /** @type {HTMLElement} */ (spacer).offsetTop > top + cells.clientHeight + 1;
+        const promptStuck = spacer !== null && spacer.offsetTop > top + cells.clientHeight + 1;
         if (promptStuck !== this.promptStuck) {
             this.promptStuck = promptStuck;
             this.host.requestUpdate();
@@ -505,7 +502,6 @@ export class Scroller {
         const input = running && this.host.commandEl(running)?.querySelector(":scope > .cell.input");
         if (screen?.term && input instanceof HTMLElement) {
             rows = screen.rowsFor(cells.clientHeight - input.offsetHeight - 1);
-            if (!this.host.session.terminal) screen.resize(cols, rows); // an older server
         }
         this.host.session.resize(cols, rows);
     }
