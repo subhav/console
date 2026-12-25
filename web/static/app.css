@@ -304,6 +304,8 @@ rag-picker:popover-open {
    font: how a command ended, that its output waits to be read, and why lines
    aren't there. */
 .cell.info > .body, .cell .line.gone, .cell .paused-note { color: var(--muted); font-family: var(--ui); }
+/* Slanted within a command, where a program's output is right above or below. */
+.command .cell.info, .cell .line.gone { font-style: italic; }
 .cell .paused-note { margin-right: 1ch; line-height: 1; }
 /* The idle prompt: the directory's name, then its icon. */
 .cell.current.idle { grid-template-columns: auto 1fr; }
