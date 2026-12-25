@@ -262,10 +262,7 @@ func (o *oilsDriver) move(back bool) error {
 		last := len(*from) - 1
 		dir := (*from)[last]
 		*from = (*from)[:last]
-		if _, err := o.query("__rc_cd " + o.quote(dir)); err != nil {
-			return err
-		}
-		if err := o.ask(""); err != nil {
+		if err := o.cd(dir); err != nil {
 			return err
 		}
 		if o.state.pwd != start {
@@ -278,14 +275,19 @@ func (o *oilsDriver) move(back bool) error {
 // goTo goes to a folder, as cd does, if it can.
 func (o *oilsDriver) goTo(dir string) error {
 	from := o.state.pwd
-	if _, err := o.query("__rc_cd " + o.quote(dir)); err != nil {
-		return err
-	}
-	if err := o.ask(""); err != nil {
+	if err := o.cd(dir); err != nil {
 		return err
 	}
 	o.movedFrom(from)
 	return o.respond("dir", o.state.pwd)
+}
+
+// cd has the shell go to dir, if it can.
+func (o *oilsDriver) cd(dir string) error {
+	if _, err := o.query("__rc_cd " + o.quote(dir)); err != nil {
+		return err
+	}
+	return o.ask("")
 }
 
 // variables sends the shell's environment, as programs it runs get it: its

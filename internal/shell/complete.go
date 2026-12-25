@@ -94,9 +94,6 @@ func splitWords(before string) (words []word, cur word, line string) {
 	for len(words) > 0 && (keywords[words[0].value] || assignment.MatchString(words[0].value)) {
 		words = words[1:]
 	}
-	if len(words) == 0 {
-		words = nil
-	}
 	cur = word{raw: before[start:], value: value.String(), quote: quote}
 	return words, cur, strings.TrimLeft(before[cmdStart:], " \t")
 }
