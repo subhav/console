@@ -106,8 +106,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	go func() {
 		defer conn.Close(websocket.StatusNormalClosure, "")
 		for msg := s.first; ; {
-			// Its hello is first only if its shell had started.
-			if err := checkVersion(msg); err != nil {
+			if err := s.heed(msg); err != nil {
 				sendError(err)
 				break
 			}
@@ -125,7 +124,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.Shown(s.id()) {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.shows(s) {
 				// The page went (closed, reloaded): the session needn't
 				// wait long for it. A window of the app's own may go
 				// without saying so, but then it no longer shows the
@@ -166,16 +165,35 @@ func (r *Relay) take() (*session, error) {
 // it to one page.
 type session struct {
 	stream *yamux.Stream
-	out    *bufio.Reader // the stream's
-	first  []byte        // its first message, read by open
-	ended  chan struct{} // closed once the host is done with it
+	out    *bufio.Reader          // the stream's
+	first  []byte                 // its first message, read by open
+	id     atomic.Pointer[string] // nil till its hello says it
+	ended  chan struct{}          // closed once the host is done with it
 }
 
-// id is the session's, which its hello says.
-func (s *session) id() string {
-	var hello struct{ Session string }
-	json.Unmarshal(s.first, &hello)
-	return hello.Session
+// shows reports whether a window of the app's own shows a session.
+func (r *Relay) shows(s *session) bool {
+	id := s.id.Load()
+	return id != nil && r.Shown(*id)
+}
+
+// heed takes its id from a message of the session's that's its hello, and checks
+// that it speaks the client's version of their protocol. That's its first
+// message, unless its shell has yet to start.
+func (s *session) heed(msg []byte) error {
+	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
+		return nil
+	}
+	var hello struct {
+		Version int
+		Session string
+	}
+	json.Unmarshal(msg, &hello)
+	s.id.Store(&hello.Session)
+	if hello.Version != Version {
+		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
+	}
+	return nil
 }
 
 // bye tells the session the page went on purpose, and ends the relay.
@@ -260,7 +278,7 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 	began := time.Now()
 	c, s, err := r.ask(ask)
 	if err == nil {
-		err = checkVersion(s.first)
+		err = s.heed(s.first)
 	}
 	if err != nil {
 		if s != nil {
@@ -349,20 +367,6 @@ func readMessage(from *bufio.Reader) ([]byte, error) {
 			return nil, err
 		}
 	}
-}
-
-// checkVersion checks that a session's hello says it speaks the client's
-// version of their protocol.
-func checkVersion(msg []byte) error {
-	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
-		return nil
-	}
-	var hello struct{ Version int }
-	json.Unmarshal(msg, &hello)
-	if hello.Version != Version {
-		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
-	}
-	return nil
 }
 
 // tail keeps the last few lines written to it.

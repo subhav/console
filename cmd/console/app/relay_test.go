@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,6 +81,9 @@ func runFakeHost() {
 			if ask.Session == "old" {
 				version = 99
 			}
+			if ask.Session == "starting" {
+				fmt.Fprintln(s, `{"type":"note"}`) // its shell has yet to start
+			}
 			fmt.Fprintf(s, `{"type":"hello","version":%d,"session":%q,"asked":%s}`+"\n", version, ask.Session, strings.TrimSpace(line))
 			said, _ := io.ReadAll(io.TeeReader(in, s))
 			if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
@@ -155,20 +159,22 @@ func TestLost(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
 	r := &Relay{
 		Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil },
-		Shown:   func(session string) bool { return session == "shown" },
+		Shown:   func(session string) bool { return session == "shown" || session == "starting" },
 	}
 	defer r.Close()
 	srv := httptest.NewServer(r)
 	defer srv.Close()
-	for id, want := range map[string]string{"shown": "", "closed": `{"type":"bye"}` + "\n"} {
+	for id, want := range map[string]string{"shown": "", "starting": "", "closed": `{"type":"bye"}` + "\n"} {
 		conn, _, err := websocket.Dial(t.Context(), srv.URL+"?session="+id, &websocket.DialOptions{
 			HTTPHeader: http.Header{"Origin": {nativeOrigins[0]}},
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := conn.Read(t.Context()); err != nil {
-			t.Fatal(err)
+		for msg := []byte{}; !bytes.Contains(msg, []byte("hello")); {
+			if _, msg, err = conn.Read(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		conn.CloseNow()
 		var said []byte

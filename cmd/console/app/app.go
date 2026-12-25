@@ -74,7 +74,7 @@ func Run(c Config) int {
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
 	first, _ := sessions.relay("")
-	if c.Serve || c.Attach == "" {
+	if c.Attach == "" {
 		first.Start()
 	}
 	ln, err := net.Listen("tcp", c.Addr)
@@ -100,7 +100,7 @@ func Run(c Config) int {
 		if c.AppWindow {
 			launch.Set("app", "tab") // see launch in web/src/app.js
 		}
-		log.Printf("Open %s", link(launch))
+		log.Printf("Open %s", link(pageFor(launch, c.attaching())))
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
