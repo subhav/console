@@ -113,7 +113,7 @@ for (const mac of [false, true]) {
         });
 
         await t.test("find keeps up with output that arrives after typing", async () => {
-            await c.run("sleep 0.5; echo needle-$((40+2))", {wait: false});
+            await c.run("sleep 2; echo needle-$((40+2))", {wait: false});
             await c.press(`${Mod}+f`);
             await c.page.keyboard.type("needle-42");
             await c.page.waitForFunction(() => document.querySelector(".find-status").textContent === "No matches");
