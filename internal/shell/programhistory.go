@@ -54,10 +54,7 @@ func remember(pgid int, line string) {
 		return
 	}
 	l = append(l, line)
-	if len(l) > maxProgramHistory {
-		l = l[len(l)-maxProgramHistory:]
-	}
-	sent.lines[key] = l
+	sent.lines[key] = l[max(0, len(l)-maxProgramHistory):]
 }
 
 // programHistory is the history of the program leading process group pgid,
@@ -80,32 +77,24 @@ func programHistory(pgid int) []string {
 // historyPath is where a process keeps the history file named by variable
 // env, or file in its home, by its own environment where that's readable.
 func historyPath(pid int, env, file string) string {
-	vars := map[string]string{}
-	if environ, err := processEnv(pid); err == nil {
-		for _, kv := range environ {
-			if k, v, ok := strings.Cut(kv, "="); ok {
-				vars[k] = v
-			}
-		}
-	} else {
-		vars[env], vars["HOME"] = os.Getenv(env), os.Getenv("HOME")
+	environ, err := processEnv(pid)
+	if err != nil {
+		environ = os.Environ()
 	}
-	if p := vars[env]; p != "" {
-		return p
+	if path, _ := lookupEnv(environ, env); path != "" {
+		return path
 	}
-	if vars["HOME"] == "" {
+	home, _ := lookupEnv(environ, "HOME")
+	if home == "" {
 		return ""
 	}
-	return filepath.Join(vars["HOME"], file)
+	return filepath.Join(home, file)
 }
 
 // readHistoryFile reads the last entries of a history file, a line each, as
 // GNU readline writes it, or libedit (which marks its files, and escapes
 // spaces and other characters in octal).
 func readHistoryFile(path string) []string {
-	if path == "" {
-		return nil
-	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -120,7 +109,7 @@ func readHistoryFile(path string) []string {
 		return nil
 	}
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	libedit := len(lines) > 0 && lines[0] == "_HiStOrY_V2_"
+	libedit := lines[0] == "_HiStOrY_V2_"
 	if libedit {
 		lines = lines[1:]
 	}
@@ -133,10 +122,7 @@ func readHistoryFile(path string) []string {
 			entries = append(entries, l)
 		}
 	}
-	if len(entries) > maxProgramHistory {
-		entries = entries[len(entries)-maxProgramHistory:]
-	}
-	return entries
+	return entries[max(0, len(entries)-maxProgramHistory):]
 }
 
 // unescapeOctal undoes libedit's escapes: \ and three octal digits.

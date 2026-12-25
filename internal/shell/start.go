@@ -215,7 +215,7 @@ func (s *Session) environment(opts Options) ([]string, error) {
 	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor", "INPUTRC="+inputrc)
 	// dialog leaves the alternate screen to draw on the main one, unless told
 	// to keep to it.
-	if !slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "DIALOGOPTS=") }) {
+	if _, set := lookupEnv(env, "DIALOGOPTS"); !set {
 		env = append(env, "DIALOGOPTS=--keep-tite")
 	}
 
@@ -255,19 +255,22 @@ func (s *Session) watchStart() {
 	}
 }
 
+// lookupEnv is the value of a variable in env, as os.LookupEnv is.
+func lookupEnv(env []string, name string) (value string, set bool) {
+	for _, kv := range slices.Backward(env) { // the last counts
+		if value, set = strings.CutPrefix(kv, name+"="); set {
+			return value, true
+		}
+	}
+	return "", false
+}
+
 // withoutVars is env without the variables names.
 func withoutVars(env []string, names ...string) []string {
-	out := make([]string, 0, len(env))
-outer:
-	for _, kv := range env {
-		for _, n := range names {
-			if strings.HasPrefix(kv, n+"=") {
-				continue outer
-			}
-		}
-		out = append(out, kv)
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(names, name)
+	})
 }
 
 // shellWord quotes a path for sh, if it must be: unquoted, `cmd | $PAGER`

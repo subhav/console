@@ -188,12 +188,8 @@ func (o *oilsDriver) start() error {
 }
 
 func (o *oilsDriver) home() string {
-	for _, kv := range slices.Backward(o.with.env) {
-		if v, ok := strings.CutPrefix(kv, "HOME="); ok {
-			return v
-		}
-	}
-	return ""
+	home, _ := lookupEnv(o.with.env, "HOME")
+	return home
 }
 
 // histfile is the shell's history file.

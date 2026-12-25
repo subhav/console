@@ -116,12 +116,7 @@ func fishFiles(dir, script string) error {
 // which server.fish puts back as it was, in RAGGEDY_XDG_DATA_DIRS if it
 // was set.
 func fishEnv(env []string, dir string) []string {
-	dirs, set := "", false
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, "XDG_DATA_DIRS="); ok {
-			dirs, set = v, true
-		}
-	}
+	dirs, set := lookupEnv(env, "XDG_DATA_DIRS")
 	env = withoutVars(env, "XDG_DATA_DIRS", "RAGGEDY_XDG_DATA_DIRS")
 	if set {
 		env = append(env, "RAGGEDY_XDG_DATA_DIRS="+dirs)
