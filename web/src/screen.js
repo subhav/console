@@ -1,7 +1,7 @@
 /**
  * The screen of a program that uses the full screen (as vim, top and htop
- * do), drawn in its command's output by xterm.js,
- * which is loaded the first time one is needed.
+ * do), drawn in its command's output by xterm.js, which is loaded the first
+ * time one is needed.
  *
  * It draws, and answers for the terminal: its replies to the program's
  * queries, and the mouse, while the program asks for it, go to onData.
@@ -10,8 +10,7 @@
  * size is the scroller's to set (scroller.js): the terminal's, which is that
  * of the view, below the command's input, in the window last used.
  */
-
-import {fontSize, lineHeight, offAppearance, onAppearance, property} from "./appearance.js";
+import {fontSize, hex, lineHeight, offAppearance, onAppearance, property} from "./appearance.js";
 
 export class Screen {
     constructor() {
@@ -97,23 +96,15 @@ export class Screen {
     }
 }
 
-/**
- * A color, as it is over another: xterm.js takes few that can be seen through.
- * @param {string} color
- * @param {string} ground
- */
-function over(color, ground) {
-    const c = /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(1, 1).getContext("2d"));
-    for (c.fillStyle of [ground, color]) c.fillRect(0, 0, 1, 1);
-    const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-    return `rgb(${r}, ${g}, ${b})`;
-}
-
 /** The console's colors, for xterm.js. */
 function theme() {
     const v = property;
     /** @type {Record<string, string>} */
-    const t = {foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: over(v("--selection"), v("--bg"))};
+    const t = {
+        foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"),
+        // Over the background: xterm.js takes few colors that can be seen through.
+        selectionBackground: hex(v("--bg"), v("--selection")),
+    };
     ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].forEach((name, i) => {
         t[name] = v(`--ansi-${i}`);
         t[`bright${name[0].toUpperCase()}${name.slice(1)}`] = v(`--ansi-${i + 8}`);

@@ -43,17 +43,16 @@ export function colors() {
 }
 
 /**
- * A CSS color as #rrggbb, whatever way it's written: as the browser draws
- * it.
- * @param {string} color
+ * CSS colors, whatever way they're written, as #rrggbb: as the browser draws
+ * them, each over the last.
+ * @param {string[]} layers
  */
-function hex(color) {
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+export function hex(...layers) {
+    if (layers.length === 1 && /^#[0-9a-f]{6}$/i.test(layers[0])) return layers[0];
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const c = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
-    c.fillStyle = color;
-    c.fillRect(0, 0, 1, 1);
+    for (c.fillStyle of layers) c.fillRect(0, 0, 1, 1);
     const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
