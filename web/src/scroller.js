@@ -488,15 +488,14 @@ export class Scroller {
         const cells = this.cells;
         const probe = this.host.querySelector(".measure");
         if (!cells || !probe) return;
-        const {width, height} = probe.getBoundingClientRect();
-        const charWidth = width / 10;
-        const gutter = 32; // gutter column plus padding, from app.css
+        const {width, height, paddingLeft, paddingRight} = getComputedStyle(probe);
+        const room = cells.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
         // One column to spare: we wrap by width, not by column like a
         // terminal, so a line exactly as wide as the window would wrap on
         // a glyph a little wider than the font's, as a progress bar's
         // ▋ from another font is.
-        const cols = Math.max(20, Math.floor((cells.clientWidth - gutter) / charWidth) - 1);
-        let rows = Math.max(5, Math.floor(cells.clientHeight / height));
+        const cols = Math.max(20, Math.floor(room / parseFloat(width) * 10) - 1);
+        let rows = Math.max(5, Math.floor(cells.clientHeight / parseFloat(height)));
         // A program's full screen fills the view below its command's input. It
         // keeps the size it has till it's drawn, and can be measured: a guess
         // too small would lose what's at its top.

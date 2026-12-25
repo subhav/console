@@ -389,8 +389,9 @@ rag-picker:popover-open {
   &.stop:hover:not(:disabled) { color: var(--err-fg); }
 }
 
-/* Hidden ten-character sample used to measure the character width. */
+/* Ten characters, hidden, to measure one by, and the room beside a line of output. */
 .measure {
+  padding: 0 10px 0 var(--gutter);
   position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre;
   font: var(--mono-size)/1.45 var(--mono);
 }

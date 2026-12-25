@@ -182,6 +182,15 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     assert.deepEqual([after.tabs, after.scale], [before.tabs, before.scale]);
     assert.ok(Math.abs(after.end - before.end) < 2, `the end stays in view: ${after.end}, from ${before.end}`);
     assert.ok(await cols() < wide * 0.75, "programs are told how much fits");
+    // However large: the gutter is as much larger, too.
+    for (const size of ["30px", "32px", "34px", "19px"]) {
+        await page.evaluate((size) => document.documentElement.style.setProperty("--mono-size", size), size);
+        await page.waitForTimeout(100);
+        await w.run("printf '%*s' $(tput cols 2>/dev/tty) | tr ' ' x; echo; echo x");
+        const [long, short] = await w.front.locator(".command").last().locator(".cell.stdout .line", {hasText: "x"})
+            .evaluateAll((lines) => lines.map((el) => Math.round(el.getBoundingClientRect().height)));
+        assert.equal(long, short, `a line as long as programs are told fits, at ${size}`);
+    }
     // Scrolled up, what's in the middle stays there.
     await w.run("seq 1 3000");
     await page.locator(".cells").hover();
