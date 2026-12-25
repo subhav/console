@@ -44,7 +44,6 @@ func (h *hosts) relay(host string) (*Relay, error) {
 		r = &Relay{
 			Console: func() (*remote, error) { return remoteConsole(c) },
 			Args:    c.Args,
-			Origins: nativeOrigins,
 			Shown:   h.shown.has,
 		}
 		if h.relays == nil {

@@ -19,6 +19,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -60,9 +61,6 @@ type Config struct {
 	WSL bool
 	// Distro is the WSL distribution, or "" for the default.
 	Distro string
-	// WindowFile is where the window's place is kept, or "" for the
-	// user's config directory.
-	WindowFile string
 }
 
 // Run runs the app: a window, and a session for each page in it, and the
@@ -71,9 +69,6 @@ type Config struct {
 func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
-	if c.WindowFile == "" {
-		c.WindowFile = defaultWindowFile()
-	}
 	var native *native
 	if !c.Serve && hasDisplay() {
 		c.Client = desktopIcons(c.Client)
@@ -156,10 +151,7 @@ func exitOnSignal(sessions *hosts) {
 // to attach to.
 // The accent color, if launch has it, is as it is now.
 func pageFor(launch url.Values, asked string) url.Values {
-	page := url.Values{}
-	for name, value := range launch {
-		page[name] = value
-	}
+	page := maps.Clone(launch)
 	q, _ := url.ParseQuery(asked)
 	for _, name := range []string{"host", "to", "dir", "shell", "session"} {
 		if q.Has(name) {

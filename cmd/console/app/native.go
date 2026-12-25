@@ -76,7 +76,7 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 	maps.Copy(n.page, launch)
 	n.page.Set("server", server)
 	n.shown = shown
-	last, placed := loadWindow(n.config.WindowFile)
+	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
 	n.open(pageFor(n.page, n.config.attaching()), last, placed)
 	close(n.ready)
@@ -208,7 +208,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 				b.Maximized = placed
 			}
 		}
-		if err := saveWindow(n.config.WindowFile, b); err != nil {
+		if err := saveWindow(windowFile(), b); err != nil {
 			log.Println("keeping the window's place:", err)
 		}
 	})

@@ -125,9 +125,6 @@ func (p *pipes) Close() error {
 	return p.cmd.Process.Kill()
 }
 
-func (p *pipes) Read(b []byte) (int, error)  { return p.Reader.Read(b) }
-func (p *pipes) Write(b []byte) (int, error) { return p.Writer.Write(b) }
-
 // open asks for a session, and reads its first message.
 func (c *connection) open(ask map[string]any) (*session, error) {
 	go c.check()

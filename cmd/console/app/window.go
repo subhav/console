@@ -23,8 +23,8 @@ type Bounds struct {
 	Text      int  `json:"text,omitempty"`
 }
 
-// defaultWindowFile is where the last window's bounds are kept.
-func defaultWindowFile() string {
+// windowFile is where the last window's bounds are kept, or "" for nowhere.
+func windowFile() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""

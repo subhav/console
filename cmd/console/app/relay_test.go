@@ -155,7 +155,6 @@ func TestLost(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
 	r := &Relay{
 		Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil },
-		Origins: nativeOrigins,
 		Shown:   func(session string) bool { return session == "shown" },
 	}
 	defer r.Close()

@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,10 +38,6 @@ type Relay struct {
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
 	Args []string
-	// Origins are the pages, besides those the relay serves, that may
-	// connect. The origin check only keeps other web pages out; the token
-	// is what admits a page.
-	Origins []string
 	// Shown reports whether a window of the app's own shows a session.
 	Shown func(session string) bool
 
@@ -81,7 +79,7 @@ func (r *Relay) Start() {
 // as both last: the session it names (?session=), or a new one, in a
 // directory and with a shell it names (?dir=, ?shell=) or else as Args say.
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: r.Origins})
+	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: nativeOrigins})
 	if err != nil {
 		log.Println(err)
 		return
@@ -201,10 +199,7 @@ func (s *session) end() {
 // little for them to hear it, and closes the connection.
 func (r *Relay) Close() {
 	r.mu.Lock()
-	var all []*session
-	for s := range r.running {
-		all = append(all, s)
-	}
+	all := slices.Collect(maps.Keys(r.running))
 	if a := r.next; a != nil {
 		r.next = nil
 		go func() {
@@ -373,14 +368,9 @@ func checkVersion(msg []byte) error {
 }
 
 // tail keeps the last few lines written to it.
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-}
+type tail struct{ buf []byte }
 
 func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.buf = append(t.buf, p...)
 	if len(t.buf) > 4096 {
 		t.buf = t.buf[len(t.buf)-4096:]
@@ -390,8 +380,6 @@ func (t *tail) Write(p []byte) (int, error) {
 
 // String is the lines kept, after a colon, or "".
 func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	s := strings.TrimSpace(string(t.buf))
 	if s == "" {
 		return ""
