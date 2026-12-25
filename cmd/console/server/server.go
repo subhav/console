@@ -11,7 +11,6 @@
 package server
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,8 +21,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
-	"time"
+	"syscall"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
@@ -148,7 +146,9 @@ func startSession(c Config) (string, error) {
 	cmd.Dir = "/"
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.ExtraFiles = []*os.File{readyW}
-	detach(cmd)
+	// With no terminal, and so to outlive this process, and the ssh
+	// connection it may have come by.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()
 	readyW.Close()
 	if err != nil {
@@ -197,84 +197,4 @@ func helperCommand() string {
 		return ""
 	}
 	return exe
-}
-
-var errClosed = errors.New("the connection has closed")
-
-// A lineConn is a connection to a session's socket: its messages, a line
-// each, as JSON.
-type lineConn struct {
-	in   chan []byte // closed at the end of input
-	mu   sync.Mutex
-	conn net.Conn
-	done chan struct{}
-	once sync.Once
-}
-
-func newLineConn(conn net.Conn) *lineConn {
-	l := &lineConn{in: make(chan []byte), conn: conn, done: make(chan struct{})}
-	go func() {
-		defer close(l.in)
-		br := bufio.NewReader(conn)
-		for {
-			line, err := br.ReadBytes('\n')
-			if len(line) > 0 {
-				select {
-				case l.in <- line:
-				case <-l.done:
-					return
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	return l
-}
-
-// Read reads the client's next message, which an error ends.
-func (l *lineConn) Read() ([]byte, error) {
-	select {
-	case line, ok := <-l.in:
-		if !ok {
-			return nil, io.EOF
-		}
-		return line, nil
-	case <-l.done:
-		return nil, errClosed
-	}
-}
-
-// sendTimeout is how long an update may take to go. The session waits for it,
-// and so may the program whose output it is, so a client that reads nothing
-// (its computer asleep, say) can't have it wait for good. It's sent all it
-// missed if it attaches again.
-var sendTimeout = 10 * time.Second
-
-// Write sends the client an update. If it can't, the connection ends.
-func (l *lineConn) Write(u protocol.Update) error {
-	data, err := protocol.Encode(u)
-	if err != nil {
-		return err
-	}
-	return l.send(append(data, '\n'))
-}
-
-// send sends the client a message, a whole line.
-func (l *lineConn) send(line []byte) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.conn.SetWriteDeadline(time.Now().Add(sendTimeout))
-	_, err := l.conn.Write(line)
-	if err != nil {
-		l.Close()
-	}
-	return err
-}
-
-// Close ends the connection.
-func (l *lineConn) Close() {
-	l.once.Do(func() { close(l.done) })
-	l.conn.Close()
 }

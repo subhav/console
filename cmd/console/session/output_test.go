@@ -13,10 +13,7 @@ import (
 // A recorder is a client that keeps what it's sent.
 type recorder struct{ sent *[]protocol.Update }
 
-func (r *recorder) Write(u protocol.Update) error {
-	*r.sent = append(*r.sent, u)
-	return nil
-}
+func (r *recorder) Write(u protocol.Update) { *r.sent = append(*r.sent, u) }
 
 // testSession is a session without a shell, whose updates are kept in sent.
 func testSession(rows uint16) (*Session, *[]protocol.Update) {

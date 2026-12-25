@@ -115,14 +115,14 @@ func serveStream(s *yamux.Stream, c Config) {
 			say(s, protocol.Error{Message: notListening(ask.Port)})
 			return
 		}
-		io.WriteString(s, `{"type":"listening"}`+"\n")
+		io.WriteString(s, message("listening"))
 	case "connect":
 		conn, err := dialHere(ask.Port)
 		if err != nil {
 			say(s, protocol.Error{Message: err.Error()})
 			return
 		}
-		io.WriteString(s, `{"type":"connect"}`+"\n")
+		io.WriteString(s, message("connect"))
 		defer conn.Close()
 		go func() {
 			io.Copy(conn, in)

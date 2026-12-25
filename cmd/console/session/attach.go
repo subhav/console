@@ -15,7 +15,7 @@ import (
 // and colors, and it answers for it.
 
 // A Client is a connection to one.
-type Client interface{ Write(protocol.Update) error }
+type Client interface{ Write(protocol.Update) }
 
 // A view is what a client's window looks like.
 type view struct {

@@ -68,8 +68,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 	return s, nil
 }
 
-// forward sends the shell's events as updates. It keeps draining them
-// after a failed send, so the shell can always deliver its last, Closed.
+// forward sends the shell's events as updates, to its last, Closed.
 func (s *Session) forward() {
 	for e := range s.shell.Events() {
 		s.mu.Lock()

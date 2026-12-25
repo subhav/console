@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"syscall"
@@ -62,10 +61,4 @@ func dial(id string) (net.Conn, error) {
 		return nil, err
 	}
 	return net.Dial("unix", socketPath(dir, id))
-}
-
-// detach starts cmd in a session of its own, with no terminal: so it
-// outlives this process, and the ssh connection it may have come by.
-func detach(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }

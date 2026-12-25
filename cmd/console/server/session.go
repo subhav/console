@@ -96,10 +96,9 @@ func existing(dir string) string {
 type sessionServer struct {
 	s       *session.Session
 	ln      net.Listener
-	first   time.Duration
-	bye     time.Duration
-	exit    func() // but in tests, os.Exit(0)
-	log     string // the session's log, removed at its end
+	bye     time.Duration // byeWait, but in tests
+	exit    func()        // but in tests, os.Exit(0)
+	log     string        // the session's log, removed at its end
 	started time.Time
 
 	mu      sync.Mutex
@@ -111,13 +110,13 @@ type sessionServer struct {
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, first: firstWait, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
+	d := &sessionServer{s: s, ln: ln, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
 	d.since = d.started
-	d.wait(d.first)
+	d.wait(firstWait)
 	return d
 }
 
-// wait ends the session after d, unless a client attaches. d.mu is held,
+// wait ends the session after a time, unless a client attaches. d.mu is held,
 // or the server is new.
 func (d *sessionServer) wait(after time.Duration) {
 	if d.timer != nil {
@@ -238,7 +237,7 @@ func (d *sessionServer) attach(l *lineConn) {
 	if left { // now that it's listed as detached
 		l.Write(protocol.Gone{Message: "Detached: the session is still running."})
 	}
-	l.Close()
+	l.conn.Close()
 }
 
 func (d *sessionServer) setPrivate(private bool) {
