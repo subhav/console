@@ -46,14 +46,14 @@ const LEVEL_STARTS = "efwhnidpEFWHNIDP";
 const MONTH_STARTS = "JFMASOND";
 
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
-export const LINE_RECOGNIZERS = [
+const LINE_RECOGNIZERS = [
     {guard: {contains: "/server.fish"}, find: ourTrace},
     {guard: {contains: "__rc_"}, find: ourTrace},
     {guard: {starts: `${DIGITS}[`}, find: timestamped},
-    {guard: {starts: "["}, find: kernel},
+    {guard: {starts: "["}, find: (text) => marked(KERNEL.exec(text))},
     {guard: {starts: DIGITS}, find: goLog},
     {guard: {starts: "IWEF"}, find: klog},
-    {guard: {starts: MONTH_STARTS}, find: syslog},
+    {guard: {starts: MONTH_STARTS}, find: (text) => marked(SYSLOG.exec(text))},
     {guard: {contains: "level="}, find: logfmt},
     {guard: {starts: "{"}, find: logJSON},
     {guard: {contains: '] "'}, find: accessLog},
@@ -63,19 +63,16 @@ export const LINE_RECOGNIZERS = [
     {guard: {contains: "Exception"}, find: exception},
     {guard: {starts: "mgCPt"}, find: tool},
     // A compiler's diagnostic starts with the file it's about.
-    {guard: {contains: ": "}, find: located},
+    {guard: {contains: ": "}, find: (text) => marked(LOCATED.exec(text))},
 ];
 
 /** @type {RangeRecognizer[]} */
-export const RANGE_RECOGNIZERS = [
+const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
     {guard: {contains: ":"}, find: locations},
     {guard: {contains: " line "}, find: locations},
     {guard: {contains: 'File "'}, find: pythonFrame},
 ];
-
-/** See ourTrace. Nothing after the location: a message there is the error's. */
-const OUR_TRACE = /^in function '__rc_\w+'|^\s+called on line \d+ of file \S.*\/console-\d+\/server\.fish$|^\/\S*\/console-\d+\/server\.fish \(line \d+\):\s*$/;
 
 /** Longer lines aren't log records or diagnostics, or not worth the look. */
 const MAX_RECOGNIZED = 4096;
@@ -109,7 +106,7 @@ export function recognize(text, context = {}) {
             if ("contains" in r.guard && !text.includes(r.guard.contains)) continue;
             const kind = r.find(text);
             if (kind) {
-                found = {...kind, marks: [...kind.marks]};
+                found = kind;
                 break;
             }
         }
@@ -196,18 +193,45 @@ export function annotate(line, marks) {
     return out;
 }
 
+/** @type {Record<string, Level>} */
+const WORDS = {
+    log: "info", critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
+    error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
+    warning: "warn", warn: "warn",
+    hint: "info", note: "info", info: "info", notice: "info",
+    debug: "debug", trace: "debug",
+};
+
 /**
- * A slog level, which may be offset (INFO+2), as a Level: an offset level
- * counts as the named level at or below it.
- * @param {string} name e.g. "WARN" or "INFO+2"
+ * What a level's name says, or null if it isn't one. slog's may be offset
+ * ("INFO+2"), and then count as the named level at or below.
+ * @param {string} name in either case
  * @returns {Level | null}
  */
 function level(name) {
-    const m = /^(DEBUG|INFO|WARN|ERROR)([+-]\d+)?$/i.exec(name);
-    if (!m) return null;
+    const m = /^(DEBUG|INFO|WARN|ERROR)([+-]\d+)$/i.exec(name);
+    if (!m) return WORDS[name.toLowerCase()] ?? null;
     const base = {debug: -4, info: 0, warn: 4, error: 8}[/** @type {Level} */ (m[1].toLowerCase())];
-    const n = base + Number(m[2] ?? 0);
+    const n = base + Number(m[2]);
     return n >= 8 ? "error" : n >= 4 ? "warn" : n >= 0 ? "info" : "debug";
+}
+
+/**
+ * What a pattern matched of a line, by its groups' names: the level, and
+ * the parts to mark.
+ * @param {RegExpExecArray | null} m
+ * @returns {Kind | null}
+ */
+function marked(m) {
+    if (!m) return null;
+    /** @type {Mark[]} */
+    const marks = [];
+    for (const part of /** @type {Part[]} */ (["time", "source", "level"])) {
+        const at = m.indices?.groups?.[part];
+        if (at) marks.push({start: at[0], end: at[1], part});
+    }
+    marks.sort((a, b) => a.start - b.start);
+    return {kind: "log", level: level(m.groups?.level ?? ""), marks};
 }
 
 // The log package's header: a date, a time or both (LstdFlags), with
@@ -223,18 +247,10 @@ const LOG_HEADER =
  */
 function goLog(text) {
     const m = LOG_HEADER.exec(text);
-    if (!m?.indices?.groups) return null;
-    const g = m.indices.groups;
-    /** @type {Mark[]} */
-    const marks = [];
-    for (const part of /** @type {Part[]} */ (["time", "source", "level"])) {
-        const at = g[part];
-        if (at) marks.push({start: at[0], end: at[1], part});
-    }
-    const lvl = m.groups?.level ? level(m.groups.level) : null;
+    const kind = marked(m);
     // slog's default handler: key=value pairs after the message.
-    if (lvl) marks.push(...keys(text, m[0].length, false));
-    return {kind: "log", level: lvl, marks};
+    if (m && kind?.level) kind.marks.push(...keys(text, m[0].length, false));
+    return kind;
 }
 
 // key=value, with the value quoted when it needs to be.
@@ -283,7 +299,7 @@ const LOGFMT = /^(?:[\w.]+=(?:"[^"]*"|[^\s"]+) ){0,3}level=(\w[\w+-]*)(?: |$)/;
  */
 function logfmt(text) {
     const m = LOGFMT.exec(text);
-    const lvl = m && (level(m[1]) ?? WORDS[m[1].toLowerCase()]);
+    const lvl = m && level(m[1]);
     if (!lvl) return null;
     const marks = keys(text, 0, true);
     for (const k of marks) {
@@ -315,7 +331,7 @@ function logJSON(text) {
     // pino's and bunyan's levels are numbers: 10 is trace, 60 fatal.
     const n = rec.level;
     const lvl = typeof n === "number" ? (n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug")
-        : typeof n === "string" ? level(n) ?? WORDS[n.toLowerCase()] : undefined;
+        : typeof n === "string" ? level(n) : null;
     return lvl ? {kind: "log", level: lvl, marks: []} : null;
 }
 
@@ -334,47 +350,12 @@ const PYTHON = /^(?<level>CRITICAL|ERROR|WARNING|INFO|DEBUG):(?<source>[\w.]+):/
 // itself: "ld: error: …".
 const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?|\\(\\d+,\\d+\\))?)(?::| -) ${LEVEL}`, "di");
 
-/** @type {Record<string, Level>} */
-const WORDS = {
-    log: "info", critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
-    error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
-    warning: "warn", warn: "warn",
-    hint: "info", note: "info", info: "info", notice: "info",
-    debug: "debug", trace: "debug",
-};
-
 /**
  * @param {string} text
  * @returns {Kind | null}
  */
 function levelled(text) {
     return marked(LEVELLED.exec(text) ?? NPM.exec(text) ?? BRACKETED.exec(text) ?? PYTHON.exec(text));
-}
-
-/**
- * @param {string} text
- * @returns {Kind | null}
- */
-function located(text) {
-    return marked(LOCATED.exec(text));
-}
-
-/**
- * What a pattern matched of a line, by its groups' names: the level, and
- * the parts to mark.
- * @param {RegExpExecArray | null} m
- * @returns {Kind | null}
- */
-function marked(m) {
-    if (!m) return null;
-    /** @type {Mark[]} */
-    const marks = [];
-    for (const part of /** @type {Part[]} */ (["time", "source", "level", "pass"])) {
-        const at = m.indices?.groups?.[part];
-        if (at) marks.push({start: at[0], end: at[1], part});
-    }
-    marks.sort((a, b) => a.start - b.start);
-    return {kind: "log", level: WORDS[m.groups?.level?.toLowerCase() ?? ""] ?? null, marks};
 }
 
 // A date and time, or a time, then a level, in capitals or brackets, with at
@@ -401,7 +382,7 @@ function timestamped(text) {
     if (!at?.time || !lvl) return null;
     return {
         kind: "log",
-        level: WORDS[text.slice(...lvl).toLowerCase()],
+        level: level(text.slice(...lvl)),
         marks: [{start: at.time[0], end: at.time[1], part: "time"}, {start: lvl[0], end: lvl[1], part: "level"}],
     };
 }
@@ -424,22 +405,6 @@ const SYSLOG = /^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \
 
 // The kernel's, from dmesg: seconds since it started.
 const KERNEL = /^\[ *(?<time>\d+\.\d{6})\] /d;
-
-/**
- * @param {string} text
- * @returns {Kind | null}
- */
-function kernel(text) {
-    return marked(KERNEL.exec(text));
-}
-
-/**
- * @param {string} text
- * @returns {Kind | null}
- */
-function syslog(text) {
-    return marked(SYSLOG.exec(text));
-}
 
 // A web server's access log, as Apache, nginx and Python's http.server have
 // it: '127.0.0.1 - - [22/Dec/2026 10:00:00] "GET / HTTP/1.1" 200 -'.
@@ -549,7 +514,8 @@ function trimURL(url) {
 // (10:30:00) or a port (localhost:8080), the path has a slash in it or ends
 // in an extension, though not one that ends a host's name, or is a Makefile
 // or the like. tsc and MSVC write path(line,col), shells "path: line 3: ",
-// and Perl and PHP "path line 3", "path on line 3". It doesn't start in the middle of a word, path or URL.
+// and Perl and PHP "path line 3", "path on line 3". It doesn't start in the
+// middle of a word, path or URL.
 //
 // Found from each line number back to the path's start, so the cost is one look
 // at each number written so, not a regex tried at every position.
@@ -617,6 +583,9 @@ function pythonFrame(text, context) {
     }
     return marks;
 }
+
+// Nothing after the location: a message there is the error's.
+const OUR_TRACE = /^in function '__rc_\w+'|^\s+called on line \d+ of file \S.*\/console-\d+\/server\.fish$|^\/\S*\/console-\d+\/server\.fish \(line \d+\):\s*$/;
 
 /**
  * A line of fish's stack trace that's about the console's own code
