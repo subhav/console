@@ -353,8 +353,8 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
-     * Says something briefly: feedback for an action
-     * with nothing else to show for it.
+     * Says something briefly: feedback for an action with nothing else to
+     * show for it.
      * @param {string} text
      */
     note(text) {
@@ -518,20 +518,21 @@ export class ConsoleElement extends LitElement {
             clearInterval(this.ticker);
             this.ticker = 0;
         }
-        // The input follows the mode: the password field while there is one,
-        // and the prompt when it goes, or when a program starts or stops
-        // reading. But not away from a selected command or the find bar.
-        const modeChanged = session.mode !== this.lastMode;
-        this.lastMode = session.mode;
-        const lost = this.hadSecret && !session.secret;
-        this.hadSecret = session.secret;
         // A program reading keys shows its own cursor, in its output.
         const cursorIn = session.raw ? session.running?.output ?? null : null;
         if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
         cursorIn?.setCursor(true);
         this.cursorIn = cursorIn;
-        // A program's full screen takes the view, held at its top, until the
-        // user scrolls away; and the size, once xterm.js can measure it.
+        this.followScreen();
+        this.followMode();
+    }
+
+    /**
+     * A program's full screen takes the view, held at its top, until the
+     * user scrolls away; and the size, once xterm.js can measure it.
+     */
+    followScreen() {
+        const session = this.session;
         const screen = session.running?.output.screen ?? null;
         if (screen !== this.screen) {
             this.screen = screen;
@@ -562,6 +563,20 @@ export class ConsoleElement extends LitElement {
             this.sizedFor = sizedFor;
             this.scroller.sendSize();
         }
+    }
+
+    /**
+     * The input follows the mode: the password field while there is one,
+     * and the prompt when it goes, or when a program starts or stops
+     * reading. But not away from a selected command or the find bar.
+     */
+    followMode() {
+        const session = this.session;
+        const modeChanged = session.mode !== this.lastMode;
+        this.lastMode = session.mode;
+        const lost = this.hadSecret && !session.secret;
+        this.hadSecret = session.secret;
+        const reading = this.selection.selected || this.finder.open || elsewhere();
         if (session.raw && modeChanged) {
             // What was typed before the program started reading keys, it
             // gets now, as a terminal would have sent it.
@@ -572,10 +587,10 @@ export class ConsoleElement extends LitElement {
             }
         }
         if (session.raw) {
-            if (modeChanged && !this.selection.selected && !this.finder.open && !elsewhere()) this.focusInput();
+            if (modeChanged && !reading) this.focusInput();
         } else if (session.secret) {
             if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
-        } else if (lost || modeChanged && !this.prompt.hasFocus && !this.selection.selected && !this.finder.open && !elsewhere()) {
+        } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
             this.prompt.focus();
         }
     }
