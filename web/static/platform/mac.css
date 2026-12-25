@@ -88,7 +88,6 @@
     & rag-picker:popover-open, & .dialog { animation: float-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
     & .find { animation: find-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
   }
-  .mac.glass rag-nav > .tool, .mac.glass rag-nav .tools { transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); &:active { scale: 1.08; } }
 }
 @keyframes float-in { from { scale: 0.85; opacity: 0; } }
 @keyframes find-in { from { translate: 0 -10px; opacity: 0; } }
@@ -102,8 +101,8 @@
   --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;
   --symbol: #494949; --symbol-off: #bababa;
-  --glass: #f2f2f2; --glass-edge: rgb(255 255 255 / 85%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 8%);
-  --track: rgb(0 0 0 / 20%); --raised: #f1f1f1; --raised-edge: #fbfbfb;
+  --glass: #fefefe; --glass-edge: rgb(255 255 255 / 85%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 8%);
+  --track: rgb(0 0 0 / 10.5%); --raised: #f7f7f7; --raised-edge: #fff;
 
   & rag-nav {
     position: relative; z-index: 8; /* its shadow falls on what's under it */
@@ -148,8 +147,8 @@
   .mac.glass {
     --panel: #262626;
     --symbol: #e7e7e7; --symbol-off: #555;
-    --glass: #141414; --glass-edge: rgb(255 255 255 / 11%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 15%);
-    --track: rgb(255 255 255 / 14%); --raised: #4f4f4f; --raised-edge: #707070;
+    --glass: #292929; --glass-edge: rgb(255 255 255 / 11%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 15%);
+    --track: rgb(255 255 255 / 6%); --raised: #494949; --raised-edge: #606060;
   }
 }
 /* The real thing, which WebKit has for pages that are to look like the system
@@ -164,4 +163,6 @@
     /* Under what's in it: its list is of glass too, which can't be in glass. */
     & rag-nav .address { z-index: 10; background: none; box-shadow: none; &::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; } }
   }
+  /* A toolbar's is lighter than what floats. */
+  @media (prefers-color-scheme: dark) { .mac.glass :is(rag-nav > .tool, rag-nav .tools, rag-nav .address::before) { background-color: rgb(255 255 255 / 6%); } }
 }

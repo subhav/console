@@ -66,7 +66,7 @@ picture command
 touch "/tmp/try it.sh"; chmod +x "/tmp/try it.sh"
 for i in 1 2 3 4 5 6 7 8 9; do printf '\e]8;;file:///tmp/try%%20it.sh\a%s a link to a program, to click\e]8;;\a\n' $i; done >/tmp/links
 type "cat /tmp/links"; enter; sleep 1
-click 200 235
+film film-dialog click 200 235
 picture dialog
 escape
 type t command; sleep 2
@@ -94,8 +94,6 @@ escape
 film film-sessions click 177 95
 escape
 film film-find type f command
-escape
-film film-dialog click 200 235
 escape
 hold() { # a click that takes a second
 	osascript -l JavaScript -e "ObjC.import('CoreGraphics')

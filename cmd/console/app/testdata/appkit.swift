@@ -48,10 +48,11 @@ final class Bar: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: id)
         item.image = NSImage(systemSymbolName: ["a": "square.on.square", "b": "plus", "c": "magnifyingglass", "d": "ellipsis"][id.rawValue]!, accessibilityDescription: nil)
         item.isBordered = true
-        item.target = app
-        item.action = #selector(NSApplication.hide(_:))
+        item.target = self
+        item.action = #selector(nothing)
         return item
     }
+    @objc func nothing() {}
 }
 let bar = Bar()
 func native(_ title: String) -> NSWindow {
@@ -85,7 +86,7 @@ film("press") {
     wait(0.5)
     // The button has this thread to itself until it's let go of.
     DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
-        mouse(.leftMouseUp, NSPoint(x: plus.x, y: plus.y - 200)) // elsewhere, so it does nothing
+        mouse(.leftMouseUp, plus)
     }
     mouse(.leftMouseDown, plus)
 }
