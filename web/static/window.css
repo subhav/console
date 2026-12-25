@@ -72,6 +72,8 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 .tool { width: var(--tool-width); height: var(--tool-height); }
+/* Some that a platform may draw as one. */
+.tools { display: contents; }
 /* With how many are detached beside its icon, if any are. It stays pressed as long as its list is open. */
 .sessions { gap: 6px; width: auto; min-width: var(--tool-width); padding: 0 8px; }
 :root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }

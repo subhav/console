@@ -80,8 +80,8 @@ func drawSymbols() map[string][]byte {
 	pool := class("NSAutoreleasePool").Send(sel("alloc")).Send(sel("init"))
 	defer pool.Send(sel("drain"))
 
-	const mediumWeight, mediumScale = 0.23, 2
-	look := class("NSImageSymbolConfiguration").Send(sel("configurationWithPointSize:weight:scale:"), float64(symbolSize), float64(mediumWeight), mediumScale)
+	const regularWeight, mediumScale = 0, 2
+	look := class("NSImageSymbolConfiguration").Send(sel("configurationWithPointSize:weight:scale:"), float64(symbolSize), float64(regularWeight), mediumScale)
 	drawn := map[string][]byte{}
 	for file, name := range symbolNames {
 		image := class("NSImage").Send(sel("imageWithSystemSymbolName:accessibilityDescription:"), nsString(name), objc.ID(0))

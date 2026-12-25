@@ -55,6 +55,12 @@ window.title = "Lab"
 for system in [false, true] {
     let view = WKWebView(frame: window.contentView!.bounds)
     if system {
+        UserDefaults.standard.register(defaults: ["WebKitDebugUseSystemAppearance": "YES"])
+        let probe = WKWebView(frame: .zero)
+        probe.loadHTMLString("", baseURL: nil)
+        wait(2)
+        probe.evaluateJavaScript("[CSS.supports('-apple-visual-effect', '-apple-system-blur-material'), CSS.supports('color', 'oklch(from -apple-system-control-accent l c h)')].join()") { r, _ in print("== by a default:", r ?? "") }
+        wait(0.5)
         let set = Selector(("_setUseSystemAppearance:"))
         print("_setUseSystemAppearance:", view.responds(to: set))
         typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
@@ -68,7 +74,7 @@ for system in [false, true] {
     for dark in [false, true] {
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         view.loadHTMLString(html, baseURL: nil)
-        wait(1.5)
+        wait(3)
         let name = (system ? "system" : "plain") + (dark ? "-dark" : "")
         shot(name)
         view.evaluateJavaScript(ask) { r, e in print("==", name, r ?? e ?? "") }
@@ -134,6 +140,17 @@ for dark in [false, true] {
     wait(0.5)
 }
 app.appearance = NSAppearance(named: .aqua)
+alert.beginSheetModal(for: one) { _ in }
+wait(1.5); shot("native-sheet")
+one.endSheet(alert.window)
+let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+other.makeKeyAndOrderFront(nil)
+wait(1); shot("native-unfocused")
+app.appearance = NSAppearance(named: .darkAqua)
+wait(1); shot("native-unfocused-dark")
+app.appearance = NSAppearance(named: .aqua)
+other.orderOut(nil)
+one.makeKeyAndOrderFront(nil)
 let menu = NSMenu()
 for (t, k) in [("New Tab", "t"), ("New Window", "n"), ("", ""), ("Find…", "f"), ("Show Variables", "")] {
     if t == "" { menu.addItem(.separator()); continue }

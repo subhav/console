@@ -5,13 +5,13 @@
 .mac {
   --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
   --title-bar: var(--window-bg); --window-bg: #f6f6f6; --chrome: var(--window-bg);
-  --panel: #f0f0f0; --menu: #f3f3f3;
+  --panel: #f0f0f0; --menu: rgb(246 246 246 / 72%);
   --text: rgb(0 0 0 / 85%); --text-2: rgb(0 0 0 / 50%); --text-off: rgb(0 0 0 / 25%); /* labelColor, secondary, tertiary */
   --field: rgb(0 0 0 / 5%);
   --hover-fill: rgb(0 0 0 / 5%); --press-fill: rgb(0 0 0 / 11%);
   --line: rgb(0 0 0 / 10%); --stroke: rgb(0 0 0 / 12%); /* separatorColor */
   --radius: 6px; --float-radius: 8px;
-  --float-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+  --float-shadow: 0 6px 20px rgb(0 0 0 / 22%); --material: blur(30px) saturate(1.8);
   --bar-height: 52px; --bar-padding: 0 10px;
   --tool-width: 32px; --tool-height: 28px;
   --strip-height: 28px;
@@ -20,7 +20,7 @@
 }
 @media (prefers-color-scheme: dark) {
   .mac {
-    --window-bg: #323232; --panel: #2a2a2a; --menu: #303030;
+    --window-bg: #323232; --panel: #2a2a2a; --menu: rgb(40 40 40 / 72%);
     --text: rgb(255 255 255 / 85%); --text-2: rgb(255 255 255 / 55%); --text-off: rgb(255 255 255 / 25%);
     --field: rgb(255 255 255 / 8%); --hover-fill: rgb(255 255 255 / 7%); --press-fill: rgb(255 255 255 / 14%);
     --line: rgb(255 255 255 / 10%); --stroke: rgb(255 255 255 / 14%); --float-shadow: 0 6px 20px rgb(0 0 0 / 45%);
@@ -33,7 +33,7 @@
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; border-bottom: 1px solid var(--line);
     & .address { max-width: 760px; margin: 0 auto; }
-    & :is(.new, .more) { order: 1; } /* what makes a new one is at the end */
+    & .tool .symbol { width: 21px; height: 21px; }
     & .states { font-size: 11px; }
     & .host .symbol { width: 14px; height: 14px; }
   }
@@ -54,6 +54,10 @@
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }
   /* The focus is a ring around it. */
   & .address:focus-within, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
+  /* What floats is of a material that what's under it shows through. */
+  & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog {
+    -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
+  }
   /* An NSAlert: the app's icon over it. */
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px;
@@ -70,49 +74,66 @@
 }
 
 /* macOS 26's look, Liquid Glass: the toolbar is the window's own color, and
-   its buttons are drops of glass on it. Sizes are from the pictures in Apple's
-   guidelines, at the scale that makes the window's buttons 14px. What they
-   have no picture of is a guess: the tabs, and all of it in the dark. */
+   its buttons are drops of glass on it. Sizes and colors are those of a window
+   of AppKit's own beside it (app/testdata/lab.swift). */
 .mac.glass {
-  --window-bg: var(--bg); --panel: #f7f7f7; --menu: #f8f8f8;
-  --float-radius: 12px; --item-padding: 4px 10px; --radius: 7px;
-  --bar-padding: 0 8px; --tool-width: 36px; --tool-height: 36px;
+  --window-bg: var(--bg); --panel: #f7f7f7;
+  --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;
+  --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;
-  --glass: rgb(0 0 0 / 7%); --glass-edge: rgb(0 0 0 / 13%); --glass-shine: rgb(255 255 255 / 85%); --glass-shadow: rgb(0 0 0 / 5%);
+  --glass: #f2f2f2; --glass-edge: rgb(255 255 255 / 85%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 8%);
+  --track: rgb(0 0 0 / 20%); --raised: #f1f1f1; --raised-edge: #fbfbfb;
 
   & rag-nav {
     --radius: 18px; gap: 8px; border: 0;
-    & :is(.tool, .address) {
-      background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: inset 0 0 7px var(--glass-shine), 0 3px 8px var(--glass-shadow);
-    }
-    & .tool:is(:hover, :active, [aria-expanded=true]) { background: linear-gradient(var(--hover-fill), var(--hover-fill)) var(--glass); }
-    & .sessions { padding: 0 10px; }
+    & > .tool, & .tools, & .address { background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); }
+    & .tools { display: flex; border-radius: var(--radius); }
+    & .tool:is(:hover, :active, [aria-expanded=true]) { background-image: linear-gradient(var(--hover-fill), var(--hover-fill)); }
+    & .sessions { padding: 0 8px; }
     & .host { margin-left: 3px; padding: 0 8px; }
-    & .address:focus-within { background: var(--field); box-shadow: none; }
     & .offered { --radius: 7px; }
   }
-  &.own:not(.fullscreen) rag-nav { padding-left: 92px; }
+  &.own:not(.fullscreen) rag-nav { padding-left: 96px; }
   /* A track, with the tab in front raised on it. */
   & rag-tabs {
-    padding: 0 8px 8px; background: var(--window-bg);
-    & .strip { border-radius: 14px; background: var(--glass); }
+    padding: 0 8px 8px; border: 0; background: var(--window-bg);
+    & .strip { border-radius: 14px; background: var(--track); }
     & .tab {
-      border-radius: 14px; & + & { border-left: 0; }
-      &.front { background: var(--raised, #fff); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 4px var(--glass-shadow); }
+      border: 2px solid transparent; border-radius: 14px; background-clip: padding-box;
+      & + & { border-left-color: transparent; }
+      &.front { background-color: var(--raised); box-shadow: inset 0 0 0 1px var(--raised-edge); }
     }
-    & .tab .close { left: 7px; top: 6px; border-radius: 50%; }
+    & .tab:not(.front) + .tab:not(.front)::before { content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
+    & .tab .close { left: 5px; top: 4px; border-radius: 50%; }
   }
-  &.unfocused rag-nav :is(.tool, .address) { box-shadow: none; }
+  &.unfocused rag-nav :is(.tool, .tools, .address) { box-shadow: none; }
   & .alert {
     padding: 20px 16px 16px; border-radius: 26px; text-align: left; text-wrap: wrap;
-    &::before { width: 48px; height: 48px; margin: 0 6px 12px; }
+    &::before { width: 64px; height: 64px; margin: 0 4px 16px; }
     & :is(h1, p) { margin-inline: 6px; }
+    & h1 { margin-bottom: 16px; }
+    & p { font-size: 13px; line-height: 16px; }
+    & .buttons { margin-top: 16px; }
     & .buttons button { border-radius: 14px; }
   }
 }
 @media (prefers-color-scheme: dark) {
   .mac.glass {
-    --panel: #262626; --menu: #2c2c2c; --raised: #4a4a4a;
-    --glass: rgb(255 255 255 / 9%); --glass-edge: rgb(255 255 255 / 14%); --glass-shine: rgb(255 255 255 / 6%); --glass-shadow: rgb(0 0 0 / 25%);
+    --panel: #262626;
+    --glass: #141414; --glass-edge: rgb(255 255 255 / 11%); --glass-shadow: 0 2px 14px rgb(0 0 0 / 15%);
+    --track: rgb(255 255 255 / 14%); --raised: #4f4f4f; --raised-edge: #707070;
+  }
+}
+/* The real thing, which WebKit has for pages that are to look like the system
+   (native_darwin.go). */
+@supports (-apple-visual-effect: -apple-system-glass-material) {
+  .mac.glass {
+    & rag-nav > .tool, & rag-nav .tools, & rag-nav .address::before,
+    & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog, & .find {
+      -apple-visual-effect: -apple-system-glass-material;
+      border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    /* Under what's in it: its list is of glass too, which can't be in glass. */
+    & rag-nav .address { z-index: 10; background: none; box-shadow: none; &::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; } }
   }
 }

@@ -20,6 +20,13 @@ sleep 12
 picture start
 type "ls /"; enter
 picture command
+type "ls -l /usr/bin"; enter; sleep 1
+type f command; type "root"
+picture find
+osascript -e 'tell application "System Events" to key code 53'
+osascript -e 'tell application "System Events" to keystroke "p" using {command down, shift down}'
+picture palette
+osascript -e 'tell application "System Events" to key code 53'
 type t command; sleep 2
 type "git --version; seq 5"; enter
 picture tabs

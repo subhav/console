@@ -18,9 +18,19 @@ func noWebView() error { return nil }
 
 func platformApp(opts *application.Options, page url.Values) {
 	opts.Mac.ApplicationShouldTerminateAfterLastWindowClosed = true
+	useSystemLook()
 	if version, err := syscall.Sysctl("kern.osproductversion"); err == nil && hasGlass(version) {
 		page.Set("material", "glass")
 	}
+}
+
+// useSystemLook has WebKit let the page use the system's glass, and the colors
+// the user chose, which it keeps from sites. There's no API for that: it's a
+// setting it reads as it starts, given for only as long as this runs. A WebKit
+// that doesn't know it leaves the page as the page draws itself.
+func useSystemLook() {
+	on := class("NSDictionary").Send(sel("dictionaryWithObject:forKey:"), nsString("YES"), nsString("WebKitDebugUseSystemAppearance"))
+	class("NSUserDefaults").Send(sel("standardUserDefaults")).Send(sel("registerDefaults:"), on)
 }
 
 // hasGlass is whether windows are macOS 26's, by the version it tells this

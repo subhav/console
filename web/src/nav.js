@@ -21,7 +21,7 @@ import {newTabButton, portsButton, sessionsButton} from "./buttons.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
-import {tip} from "./platform.js";
+import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 import {keepFocus} from "./toast.js";
 
@@ -340,10 +340,11 @@ export class NavElement extends LitElement {
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
         const lost = s.state.is === "lost";
+        const newTab = newTabButton(this.on.newTab, this.on.newMenu);
         return html`
             ${windowButtons(this.frame, "left")}
             ${sessionsButton(this.places, this.sessions)}
-            ${newTabButton(this.on.newTab, this.on.newMenu)}
+            ${platform === "mac" ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy || lost ? s.why : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
@@ -367,10 +368,13 @@ export class NavElement extends LitElement {
                 </div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
+            <span class="tools">
             <button type="button" class="tool search" title=${tip("Find", keyFor("find"))} aria-label="Find"
                 @mousedown=${keepFocus} @click=${this.on.find}>${symbol("search")}</button>
+            ${platform === "mac" ? newTab : nothing /* what makes a new one is at the end there */}
             <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}
                 @mousedown=${keepFocus}>${symbol("more")}</button>
+            </span>
             ${windowButtons(this.frame, "right")}`;
     }
 }
