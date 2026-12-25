@@ -131,7 +131,7 @@ func TestPrivate(t *testing.T) {
 		return ours
 	}
 	c := ask("attach")
-	if line, err := bufio.NewReader(c).ReadBytes('\n'); err != nil || messageType(line) != "hello" {
+	if line, err := bufio.NewReader(c).ReadBytes('\n'); err != nil || messageType(line) != "private" {
 		t.Fatalf("%s, %v", line, err)
 	}
 	line, err := bufio.NewReader(ask("info")).ReadBytes('\n')
@@ -144,5 +144,55 @@ func TestPrivate(t *testing.T) {
 	case <-s.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("still running after its client was lost")
+	}
+}
+
+// One to keep stays, as one detached from does; till it's private again.
+func TestKeep(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	d := newSessionServer(s, nil)
+	d.private, d.bye = true, 200*time.Millisecond
+	// tell attaches, says what, until it's answered with want, and is lost.
+	tell := func(what, want string) {
+		t.Helper()
+		ours, its := net.Pipe()
+		defer ours.Close()
+		go d.serve(its)
+		ours.SetDeadline(time.Now().Add(10 * time.Second))
+		io.WriteString(ours, message("attach"))
+		go io.WriteString(ours, message(what))
+		for r := bufio.NewReader(ours); ; {
+			line, err := r.ReadBytes('\n')
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", want, err)
+			}
+			if messageType(line) == want {
+				return
+			}
+		}
+	}
+	stays := func(after string) {
+		t.Helper()
+		select {
+		case <-s.Done():
+			t.Fatalf("ended after %s", after)
+		case <-time.After(time.Second):
+		}
+	}
+	tell("keep", "keep")
+	stays("keep")
+	d.setPrivate(true)
+	tell("detach", "gone")
+	stays("detach")
+	tell("private", "private")
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("still running after it was private again")
 	}
 }

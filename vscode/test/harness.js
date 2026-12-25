@@ -84,7 +84,9 @@ export async function launch(at, {extension = [`--extensionDevelopmentPath=${roo
 export async function until(what, check, ok = Boolean) {
     let last;
     for (let i = 0; i < 100; i++) {
-        last = await check().catch((e) => e);
+        // A page asked as it goes away may never answer.
+        const late = new Promise((r) => setTimeout(r, 5000, new Error("no answer")));
+        last = await Promise.race([check().catch((e) => e), late]);
         if (!(last instanceof Error) && ok(last)) return last;
         await new Promise((r) => setTimeout(r, 100));
     }
@@ -108,8 +110,10 @@ export class Code {
      * Runs a command, by its title in the palette: again until it's there,
      * as VS Code starts.
      * @param {string} title
+     * @param {{stays?: boolean}} [opts] stays: don't wait for the palette
+     *     to close, as it asks for something next, or the window reloads
      */
-    async command(title) {
+    async command(title, {stays = false} = {}) {
         const widget = this.page.locator(".quick-input-widget");
         const row = widget.locator(".monaco-list-row", {hasText: title}).first();
         for (let tries = 0; ; tries++) {
@@ -120,7 +124,7 @@ export class Code {
             await this.page.keyboard.press("Escape");
         }
         await this.page.keyboard.press("Enter");
-        await widget.waitFor({state: "hidden"});
+        if (!stays) await widget.waitFor({state: "hidden"});
     }
 
     /** The frames that show consoles, once there are count of them. */

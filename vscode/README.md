@@ -12,7 +12,13 @@ zsh, fish and Oils. Programs that need a terminal, such as vim, get one.
 
 A file and line in output (`main.go:12`) opens in the editor. Consoles come
 back as the window reloads, with their shells still running; VS Code closed,
-they end after a minute.
+they end after a minute. To have one stay:
+
+- *Detach Session* closes it here, and leaves it running.
+- *Keep Session When VS Code Closes* is for one you go on using. It also stays
+  if you lose the connection for so long that VS Code gives up on it.
+
+*Attach to Session...* goes back to either, and so does the console's own app.
 
 The console's keys are the shell's and the text's: `Ctrl+C`, `Ctrl+R`,
 `Ctrl+F`, `Ctrl+L`, and `Ctrl+K` and `Ctrl+J` to go between commands. VS

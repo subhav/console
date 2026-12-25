@@ -65,6 +65,7 @@ view.addEventListener("selected", showStatus);
 
 addEventListener("message", (/** @type {MessageEvent<import("../messages.d.ts").ToPage>} */ e) => {
     if (e.data.type === "find") view.finder.show();
+    else if (e.data.type === "detach") session.detach();
 });
 
 // Whether the console has the focus, for VS Code's keybindings; and once

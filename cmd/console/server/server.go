@@ -39,7 +39,7 @@ type Config struct {
 	Attach string
 	// Private is for a session that's its client's alone, as an editor's: the
 	// app doesn't list it, and it ends soon after its client goes, however
-	// that was.
+	// that was. It is until a client says to keep it, or detaches.
 	Private bool
 }
 
@@ -75,7 +75,10 @@ func say(out io.Writer, u session.Update) {
 // session's socket says what it's for: "attach", to be a client; "info",
 // to be told what the session is doing (an Info); or "kill", to end it.
 // "bye", from the app, says the client is going on purpose; and "detach",
-// from the client, that it is, and to leave the session running.
+// from the client, that it is, and to leave the session running. "private"
+// and "keep", from an editor's extension, make the session private, or not
+// (see Config); it answers with the same. A client of a private one is told so,
+// by "private", as it attaches.
 
 // message is a message of the server's own, of type t.
 func message(t string) string { return `{"type":"` + t + `"}` + "\n" }
@@ -249,10 +252,16 @@ func (l *lines) Write(u session.Update) error {
 	if err != nil {
 		return err
 	}
+	return l.send(append(data, '\n'))
+}
+
+// send sends the client a message, a whole line.
+func (l *lines) send(line []byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.conn.SetWriteDeadline(time.Now().Add(sendTimeout))
-	if _, err = l.conn.Write(append(data, '\n')); err != nil {
+	_, err := l.conn.Write(line)
+	if err != nil {
 		l.Close()
 	}
 	return err

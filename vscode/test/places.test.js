@@ -2,6 +2,7 @@
 // in VS Code.
 import {test, after} from "node:test";
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 import {launch, setUp, skip, until} from "./harness.js";
 
 /** @param {import("./harness.js").Console} c */
@@ -120,9 +121,7 @@ test("where consoles are", {skip}, async (t) => {
         await c.page.keyboard.press("Enter");
         await until("open", () => c.tabs(), (all) => all.includes("main.py*"));
         const loaded = c.page.waitForEvent("load");
-        await c.page.keyboard.press("F1");
-        await c.page.locator(".quick-input-widget input[type=text]").fill(">Developer: Reload Window");
-        await c.page.keyboard.press("Enter");
+        await c.command("Developer: Reload Window", {stays: true});
         await loaded;
         p = (await c.consoles(1))[0]; // the other's tab is hidden: not loaded till it's shown
         assert.deepEqual(await commands(p), ["cd src", "echo panel"]);
@@ -168,5 +167,54 @@ test("where consoles are", {skip}, async (t) => {
         await until("says why", () => next.frame.locator(".cell.info").last().innerText(), (s) => s === "Shell exited (3).");
         await c.command("Console: Start a New Shell");
         await until("another", async () => commands((await c.consoles(1))[0]), (all) => all.length === 0);
+    });
+});
+
+test("a session to keep, or detach from", {skip}, async (t) => {
+    const at = setUp();
+    let c = await launch(at);
+    after(() => c.close());
+    const env = {...process.env, HOME: at.home, XDG_RUNTIME_DIR: at.runtime};
+    /** Each session's folder, and what it's to do. */
+    const sessions = async () => JSON.parse(execFileSync(new URL("../bin/console", import.meta.url).pathname, ["sessions", "-json"], {env, encoding: "utf8"}))
+        .map((/** @type {any} */ s) => `${s.dir.split("/").pop()}: ${s.attached ? "attached" : s.closing ? "closing" : "detached"}${s.private ? ", private" : ""}`)
+        .sort().join("; ");
+    const p = await c.panel();
+    await p.run("cd src");
+    await c.command("Console: New Console in Editor Area");
+    const e = (await c.consoles(2)).find((x) => x.frame !== p.frame);
+    if (!e) throw new Error("no console in an editor tab");
+    await e.run("cd /tmp");
+
+    await t.test("is private, till it's to be kept, and again after", async () => {
+        await until("private", sessions, (s) => s === "src: attached, private; tmp: attached, private");
+        await c.command("Console: Keep Session When VS Code Closes");
+        await until("kept", sessions, (s) => s === "src: attached, private; tmp: attached");
+        await c.command("Console: End Session When VS Code Closes");
+        await until("private", sessions, (s) => s === "src: attached, private; tmp: attached, private");
+        await c.command("Console: Keep Session When VS Code Closes");
+        await until("kept", sessions, (s) => s === "src: attached, private; tmp: attached");
+    });
+
+    await t.test("stays, as VS Code closes, and is there when it's back", async () => {
+        await c.close();
+        await until("left", sessions, (s) => s === "src: closing, private; tmp: detached");
+        c = await launch(at);
+        await until("back", sessions, (s) => s === "src: attached, private; tmp: attached");
+    });
+
+    await t.test("stays, detached from, and its place closes", async () => {
+        await c.page.locator(".part.panel").getByRole("button", {name: /More Actions|Views and More Actions/}).first().click();
+        await c.page.locator(".monaco-menu .action-label", {hasText: "Detach Session"}).click();
+        await until("closed", () => c.shows("panel"), (v) => !v);
+        await until("detached", sessions, (s) => s === "src: detached; tmp: attached");
+        await c.command("Console: Attach to Session...", {stays: true});
+        await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "src"}).click();
+        await until("attached", sessions, (s) => s === "src: attached; tmp: attached");
+    });
+
+    await t.test("ends as its tab closes, though it was to be kept", async () => {
+        await c.page.keyboard.press("Control+w");
+        await until("closing", sessions, (s) => s === "src: closing; tmp: attached");
     });
 });

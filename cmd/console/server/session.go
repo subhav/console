@@ -95,7 +95,6 @@ func existing(dir string) string {
 type sessionServer struct {
 	s       *session.Session
 	ln      net.Listener
-	private bool // see Config
 	first   time.Duration
 	bye     time.Duration
 	exit    func() // but in tests, os.Exit(0)
@@ -103,6 +102,7 @@ type sessionServer struct {
 	started time.Time
 
 	mu      sync.Mutex
+	private bool // see Config
 	clients int  // attached
 	closing bool // the last said goodbye, or there's been none
 	since   time.Time
@@ -189,7 +189,11 @@ func (d *sessionServer) attach(l *lines) {
 	d.mu.Lock()
 	d.clients++
 	d.timer.Stop()
+	private := d.private
 	d.mu.Unlock()
+	if private {
+		l.send([]byte(message("private")))
+	}
 	d.s.Join(l)
 	bye, left := false, false // it said it's going on purpose; or to leave the session running
 	for !left {
@@ -197,12 +201,17 @@ func (d *sessionServer) attach(l *lines) {
 		if err != nil {
 			break
 		}
-		switch messageType(line) {
+		switch t := messageType(line); t {
 		case "bye":
 			bye = true
 			continue
 		case "detach":
+			d.setPrivate(false)
 			left = true
+			continue
+		case "private", "keep":
+			d.setPrivate(t == "private")
+			l.send([]byte(message(t)))
 			continue
 		}
 		req, err := session.DecodeRequest(line)
@@ -229,6 +238,12 @@ func (d *sessionServer) attach(l *lines) {
 		l.Write(session.Gone{Message: "Detached: the session is still running."})
 	}
 	l.Close()
+}
+
+func (d *sessionServer) setPrivate(private bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.private = private
 }
 
 // end ends the session, closing its shell and its socket, and exits, which

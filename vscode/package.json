@@ -33,13 +33,22 @@
       {"command": "raggedyConsole.sessions", "category": "Console", "title": "Attach to Session..."},
       {"command": "raggedyConsole.restart", "category": "Console", "title": "Start a New Shell"},
       {"command": "raggedyConsole.panel.restart", "category": "Console", "title": "Start a New Shell"},
+      {"command": "raggedyConsole.detach", "category": "Console", "title": "Detach Session"},
+      {"command": "raggedyConsole.panel.detach", "category": "Console", "title": "Detach Session"},
+      {"command": "raggedyConsole.keep", "category": "Console", "title": "Keep Session When VS Code Closes"},
+      {"command": "raggedyConsole.panel.keep", "category": "Console", "title": "Keep Session When VS Code Closes"},
+      {"command": "raggedyConsole.dontKeep", "category": "Console", "title": "End Session When VS Code Closes"},
+      {"command": "raggedyConsole.panel.dontKeep", "category": "Console", "title": "End Session When VS Code Closes"},
       {"command": "raggedyConsole.showLog", "category": "Console", "title": "Show Log"}
     ],
     "menus": {
       "view/title": [
         {"command": "raggedyConsole.new", "when": "view == raggedyConsole.panel", "group": "navigation@1"},
         {"command": "raggedyConsole.sessions", "when": "view == raggedyConsole.panel", "group": "1_console@2"},
-        {"command": "raggedyConsole.panel.restart", "when": "view == raggedyConsole.panel", "group": "1_console@3"}
+        {"command": "raggedyConsole.panel.detach", "when": "view == raggedyConsole.panel", "group": "1_console@3"},
+        {"command": "raggedyConsole.panel.keep", "when": "view == raggedyConsole.panel && !raggedyConsole.panelKept", "group": "1_console@4"},
+        {"command": "raggedyConsole.panel.dontKeep", "when": "view == raggedyConsole.panel && raggedyConsole.panelKept", "group": "1_console@4"},
+        {"command": "raggedyConsole.panel.restart", "when": "view == raggedyConsole.panel", "group": "1_console@5"}
       ],
       "explorer/context": [
         {"command": "raggedyConsole.openHere", "when": "resourceScheme == file || resourceScheme == vscode-remote", "group": "navigation@30"}
@@ -47,6 +56,12 @@
       "commandPalette": [
         {"command": "raggedyConsole.openHere", "when": "false"},
         {"command": "raggedyConsole.panel.restart", "when": "false"},
+        {"command": "raggedyConsole.panel.detach", "when": "false"},
+        {"command": "raggedyConsole.panel.keep", "when": "false"},
+        {"command": "raggedyConsole.panel.dontKeep", "when": "false"},
+        {"command": "raggedyConsole.detach", "when": "raggedyConsole.open"},
+        {"command": "raggedyConsole.keep", "when": "raggedyConsole.open && !raggedyConsole.kept"},
+        {"command": "raggedyConsole.dontKeep", "when": "raggedyConsole.open && raggedyConsole.kept"},
         {"command": "raggedyConsole.find", "when": "raggedyConsole.open"},
         {"command": "raggedyConsole.restart", "when": "raggedyConsole.open"}
       ]

@@ -35,6 +35,8 @@ export function activate(ctx) {
 
     /** Shows the current console's status, while it can be seen. */
     const showStatus = () => {
+        setContext("raggedyConsole.kept", !!current?.kept);
+        setContext("raggedyConsole.panelKept", !!panel?.kept);
         const s = current?.holder.visible && current.status;
         if (!current || !s) return status.hide();
         status.text = statusText(s, current.note);
@@ -150,12 +152,20 @@ export function activate(ctx) {
             else current.holder.show();
             current.post({type: "find"});
         }),
-        command("restart", () => current?.restart()),
-        command("panel.restart", () => panel?.restart()),
+        // For the current console, and in the panel's menu, for its.
+        ...Object.entries({
+            restart: (/** @type {Console} */ c) => c.restart(),
+            detach: (/** @type {Console} */ c) => c.post({type: "detach"}),
+            keep: (/** @type {Console} */ c) => c.server?.keep(true),
+            dontKeep: (/** @type {Console} */ c) => c.server?.keep(false),
+        }).flatMap(([name, run]) => [
+            command(name, () => current && run(current)),
+            command(`panel.${name}`, () => panel && run(panel)),
+        ]),
         command("showLog", () => log.show()),
         command("sessions", async () => {
             const pick = await vscode.window.showQuickPick(otherSessions(program(ctx.extensionUri)), {
-                placeHolder: "A session to attach to, started in the console's own app",
+                placeHolder: "A session to attach to",
             });
             if (pick?.id) open({session: pick.id});
         }),
@@ -177,10 +187,6 @@ async function otherSessions(path) {
         detail: s.attached ? "Open in another window" : undefined,
         id: s.id,
     }));
-}
-
-export function deactivate() {
-    for (const c of consoles) c.leave();
 }
 
 /**

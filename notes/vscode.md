@@ -63,14 +63,31 @@ Sessions
 The page keeps its session's ID and folder in VS Code's state for it. A page
 that loads again (the window reloaded, its tab moved to another window, VS
 Code started again) attaches to its session, if that hasn't ended, or else
-starts a shell in the folder. The extension says goodbye (`bye`) as VS Code
-closes, so a session waits a minute for it, as the app's do.
+starts a shell in the folder. As its tab closes, the
+extension says goodbye (`bye`), so the session waits a minute, as the app's do.
+As VS Code closes, it says nothing: whether the session stays is its own to know.
 
 Its sessions are its own (`console server -private`): the app doesn't list them,
 and one ends a minute after its page goes even with no goodbye, as when VS Code
-is killed. That's not when a remote window loses its connection: the extension
-runs on that machine, and VS Code keeps it going there for the window to come
-back to. It can attach to one of the app's.
+closes, or is killed. It can attach to one of the app's.
+
+Private is the running session's state, and two commands change it. *Keep
+Session When VS Code Closes* (`keep`) makes it one like the app's, which others
+can attach to and which stays when its client is lost; *End Session When VS Code
+Closes* (`private`) undoes that. *Detach Session* leaves it running and closes its
+place, and it isn't private after.
+
+What becomes of a remote window's, tried with VS Code's own server (1.151):
+
+| | The extension | A private session | One kept |
+|---|---|---|---|
+| The connection is lost, and comes back in time | Runs on, there | Stays | Stays |
+| It's lost for longer than VS Code waits (3 hours, unless `--reconnection-grace-time` says) | Ends | Ends a minute after | Stays |
+| VS Code's server dies or is killed | Ends | Ends a minute after | Stays |
+
+In the last two, the window has to be reloaded, and attaches again to the
+sessions still there. But after its server has died, VS Code doesn't bring back
+editor tabs, only the panel: *Attach to Session...* lists what was in them.
 
 Not done
 --------

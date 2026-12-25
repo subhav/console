@@ -44,6 +44,8 @@ export class Console {
         /** The session it shows, once there's one. */
         this.session = "";
         this.dir = start.dir ?? "";
+        /** Whether the session stays running as VS Code closes. */
+        this.kept = false;
         this.focused = false;
         /** Whether to start a new shell, whatever session the page had. */
         this.fresh = false;
@@ -103,6 +105,11 @@ export class Console {
             return;
         }
         const server = new Server(path, what, {
+            kept: (yes) => {
+                if (this.server !== server) return;
+                this.kept = yes;
+                this.on("change");
+            },
             update: (update) => {
                 if (this.server !== server) return;
                 if (update.type === "hello") {
@@ -123,6 +130,7 @@ export class Console {
             log: (line) => this.log.info(line),
         });
         this.server = server;
+        this.kept = true; // unless it says
         this.post({type: "open"});
     }
 

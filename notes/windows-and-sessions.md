@@ -177,7 +177,8 @@ though it's on one machine: Chromium closes them all as the computer sleeps. ^C 
 going on purpose too: ssh, which has the same terminal, is started ignoring them
 (`uninterrupted`), so that the goodbye gets there. It ends at once with its shell.
 A private one, as VS Code's ([vscode.md](vscode.md#sessions)), never stays: it ends
-a minute after its last client goes, however that was, and no app lists it.
+a minute after its last client goes, however that was, and no app lists it. That's
+till it's detached from, or its client says to keep it.
 `console sessions` lists them, there (with `-ssh`, on that host), and
 `-kill id` ends one.
 

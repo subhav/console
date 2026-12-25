@@ -29,7 +29,7 @@ export type ToPage =
   /** The server ended. */
   | {type: "closed"}
   /** The user asked for it, by a command. */
-  | {type: "find"};
+  | {type: "find" | "detach"};
 
 /** What the status bar says of a console. */
 export interface Status {

@@ -35,6 +35,9 @@ export class Server {
      *     session to attach to; or for a new one, where, and which shell
      * @param {object} on
      * @param {(u: Update) => void} on.update
+     * @param {(yes: boolean) => void} on.kept whether the session stays
+     *     running without a client, and others may attach to it: said as it
+     *     changes, and first if it doesn't
      * @param {() => void} on.end it ended, for whatever reason
      * @param {(line: string) => void} on.log
      */
@@ -53,8 +56,10 @@ export class Server {
         const lines = createInterface({input: this.child.stdout});
         lines.on("line", (line) => {
             if (!line.startsWith("{")) return on.log(line);
+            const m = JSON.parse(line);
+            if (m.type === "private" || m.type === "keep") return on.kept(m.type === "keep");
             /** @type {Update} */
-            const u = JSON.parse(line);
+            const u = m;
             if (u.type === "hello" && u.version !== VERSION) {
                 on.update({type: "error", message: `${program} speaks version ${u.version} of the console's protocol, and this extension ${VERSION}: update the older.`});
                 return this.child.kill();
@@ -68,6 +73,15 @@ export class Server {
     /** @param {Request} r */
     send(r) {
         this.child.stdin.write(`${JSON.stringify(r)}\n`);
+    }
+
+    /**
+     * Has the session stay running without a client, for others to attach to
+     * too; or not. It answers (see on.kept).
+     * @param {boolean} yes
+     */
+    keep(yes) {
+        this.child.stdin.write(`{"type":"${yes ? "keep" : "private"}"}\n`);
     }
 
     /**
