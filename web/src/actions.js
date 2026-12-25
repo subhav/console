@@ -87,14 +87,15 @@ export class Actions {
         this.doings = doings;
     }
 
-    /**
-     * Does one, if it can be done.
-     * @param {ActionName} name
-     * @param {T} on
-     */
-    run(name, on) {
+    /** Whether it can be done now. @param {ActionName} name @param {T} on */
+    can(name, on) {
         const doing = this.doings[name];
-        if (doing && (doing.can?.(on) ?? true)) doing.run(on);
+        return doing !== undefined && (doing.can?.(on) ?? true);
+    }
+
+    /** Does one, if it can be done. @param {ActionName} name @param {T} on */
+    run(name, on) {
+        if (this.can(name, on)) this.doings[name]?.run(on);
     }
 
     /**
@@ -107,7 +108,7 @@ export class Actions {
         return groups.flatMap((names, i) => [...i ? [null] : [], ...names.map((name) => ({
             text: this.title(name, on),
             key: firstKey(name),
-            disabled: !(this.doings[name]?.can?.(on) ?? true),
+            disabled: !this.can(name, on),
             run: () => this.run(name, on),
         }))]);
     }
@@ -119,7 +120,7 @@ export class Actions {
      */
     choices(on) {
         const names = /** @type {ActionName[]} */ (Object.keys(ACTIONS));
-        return names.filter((name) => name !== "palette" && this.doings[name] && (this.doings[name].can?.(on) ?? true)).map((name) => {
+        return names.filter((name) => name !== "palette" && this.can(name, on)).map((name) => {
             const {about} = /** @type {{about?: string}} */ (ACTIONS[name]);
             return {text: menuText(this.title(name, on)), detail: keyFor(name) || about, run: () => this.run(name, on)};
         });
