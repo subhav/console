@@ -258,11 +258,11 @@ func (d *sessionServer) end() {
 }
 
 // handleSignals makes SIGINT, SIGTERM and SIGHUP call end, so the shell
-// doesn't outlive the session, and keeps SIGPIPE from killing it first. A
-// signal the process was started with ignored stays ignored by it. Handled,
-// not ignored, so that shells and their programs don't inherit it ignored:
-// ignored signals stay ignored across exec, and every program would ignore
-// ^C.
+// doesn't outlive the session, and keeps SIGPIPE from killing it first.
+//
+// What's to be ignored is handled instead, by doing nothing: a process that's
+// started inherits what's ignored, so every program would ignore ^C. That goes
+// too for signals this process was started with ignored.
 func handleSignals(end func()) {
 	quit := make(chan os.Signal, 1)
 	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
@@ -272,8 +272,7 @@ func handleSignals(end func()) {
 			signal.Notify(quit, sig)
 		}
 	}
-	// A write to a client gone is then an error (EPIPE), not death by
-	// SIGPIPE. Handled, not ignored, for the same reason as above.
+	// A write to a client that's gone is then only an error (EPIPE).
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	go func() {
 		sig := <-quit
