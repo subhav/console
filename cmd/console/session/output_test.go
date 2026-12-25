@@ -20,7 +20,7 @@ func (r *recorder) Write(u Update) error {
 // testSession is a session without a shell, whose updates are kept in sent.
 func testSession(rows uint16) (*Session, *[]Update) {
 	var sent []Update
-	s := &Session{shell: &shell.Session{}, clients: map[Client]*view{}, outputs: map[int]*output{}, rows: rows, delay: flushDelay}
+	s := &Session{shell: &shell.Session{}, clients: map[Client]*view{}, rows: rows, delay: flushDelay}
 	c := &recorder{&sent}
 	s.Join(c)
 	s.active = c
@@ -31,6 +31,9 @@ func (s *Session) events(es ...shell.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, e := range es {
+		if e.ID != 0 && s.command(e.ID) == nil {
+			s.add(newCommand(e.ID, "", ""))
+		}
 		s.event(e)
 	}
 	s.flush()
@@ -110,8 +113,8 @@ exit
 func TestClear(t *testing.T) {
 	s, sent := testSession(2)
 	s.events(out("stdout", "a\n\x1b[H\x1b[2J\x1b[3Jb\n"), shell.Event{Kind: shell.Exit, ID: 1})
-	want := `cell 0 stdout
-clear
+	want := `clear
+cell 0 stdout
 lines 0 0: a|b
 live 0:  @[0 0]
 exit
@@ -172,7 +175,7 @@ func TestPagedAfterExit(t *testing.T) {
 	if len(cells) != 1 {
 		t.Errorf("cells %q, want one", cells)
 	}
-	if o := s.outputs[1]; o.last() != nil {
+	if s.command(1).last() != nil {
 		t.Error("open once the pager ended")
 	}
 }
@@ -184,13 +187,11 @@ func TestInteractive(t *testing.T) {
 	}
 	s.events(out("stdout", "Reading\nContinue? "), mode(true), out("stdout", "y\n"), mode(false), out("stdout", "done\n"))
 	want := `cell 0 stdout
-live 0: Reading|Continue?  @[1 10]
 lines 0 0: Reading
 live 0:  @[0 0]
 cell 1 stdout interactive
 live 1: Continue?  @[0 10]
 mode
-live 1: Continue? y @[1 0]
 lines 1 0: Continue? y
 live 1:  @[0 0]
 cell 2 stdout
@@ -219,7 +220,7 @@ func TestFlood(t *testing.T) {
 	if s.delay != floodDelay {
 		t.Errorf("next flush in %v", s.delay)
 	}
-	got, ok := s.lineRange(1, 0, 10, 13)
+	got, ok := s.lineRange(CellOf{ID: 1}, 10, 13)
 	if !ok || texts(got) != "10|11|12" {
 		t.Errorf("range %q %v", texts(got), ok)
 	}
@@ -231,16 +232,13 @@ func TestEvict(t *testing.T) {
 	line := strings.Repeat("x", 1000) + "\n"
 	s.events(out("stdout", strings.Repeat(line, 100)), shell.Event{Kind: shell.Exit, ID: 1})
 	s.events(shell.Event{Kind: shell.Output, ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
-	if _, ok := s.lineRange(1, 0, 0, 1); ok {
+	if _, ok := s.lineRange(CellOf{ID: 1}, 0, 1); ok {
 		t.Error("the first command's lines are kept")
 	}
-	if s.outputs[1] != nil {
-		t.Error("the first command is remembered")
-	}
-	if _, ok := s.lineRange(2, 0, 0, 1); ok {
+	if _, ok := s.lineRange(CellOf{ID: 2}, 0, 1); ok {
 		t.Error("the second's first line is kept")
 	}
-	if got, ok := s.lineRange(2, 0, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
+	if got, ok := s.lineRange(CellOf{ID: 2}, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
 		t.Errorf("the second's last lines aren't kept: %d", len(got))
 	}
 	if size := s.kept(); size > keptLimit {

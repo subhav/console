@@ -76,6 +76,38 @@ mode
 	if got := b.String(); got != want {
 		t.Errorf("sent\n%s\nwant\n%s", got, want)
 	}
+	// The shell's cells are numbered on from one command to the next.
+	if got, ok := s.lineRange(CellOf{Cell: 1}, 0, 1); !ok || texts(got) != "between" {
+		t.Errorf("the shell's second cell is %q", texts(got))
+	}
+}
+
+// A client that joins as the shell starts is sent what it has written.
+func TestAttachEarly(t *testing.T) {
+	s, _ := testSession(2)
+	s.events(shell.Event{Kind: shell.Output, ID: 0, Stream: "stdout", Data: "welcome\n"})
+	var sent []Update
+	s.Join(&recorder{&sent})
+	s.events(shell.Event{Kind: shell.Ready, Dir: t.TempDir()})
+	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\nstatus\n"
+	if got := summary(sent); got != want {
+		t.Errorf("sent\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The oldest commands are forgotten, and what's still said of them ignored.
+func TestForget(t *testing.T) {
+	s, _ := testSession(2)
+	for id := range maxCommands + 1 {
+		s.started(s.active, id+1, "less")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n := len(s.commands); n != maxCommands || s.command(1) != nil {
+		t.Errorf("%d commands kept", n)
+	}
+	s.event(out("pager", "a"))
+	s.event(shell.Event{Kind: shell.Pager, ID: 1, State: "closed"})
 }
 
 // Clients are sent the same, with the commands others run. The terminal has

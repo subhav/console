@@ -8,20 +8,25 @@ import (
 	"strings"
 )
 
-// dir is the folder the shell's in.
+// dir is the folder the shell's in, once it has started. Callers hold mu.
 func (s *Session) dir() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.hello == nil {
 		return ""
 	}
 	return s.hello.Dir
 }
 
+// from is dir, for a path the user typed.
+func (s *Session) from() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dir()
+}
+
 // folder is the full path of a folder as the user typed it, if there's one:
 // from the one the shell's in, or home (~).
 func (s *Session) folder(typed string) (string, error) {
-	path := fullPath(s.dir(), typed)
+	path := fullPath(s.from(), typed)
 	info, err := os.Stat(path)
 	switch {
 	case os.IsNotExist(err):

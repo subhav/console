@@ -2,7 +2,7 @@
  * The output of one command, as DOM that it updates itself.
  *
  * The server renders output into cells of lines (see
- * cmd/console/session/output.go): final lines, sent once, and the few live
+ * cmd/console/session/command.go): final lines, sent once, and the few live
  * lines at the end of the last cell, with the program's cursor, sent as
  * they change. This draws them: final lines in blocks, only those near the
  * view (asking the server for those it didn't send, or that went), and live

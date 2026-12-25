@@ -383,19 +383,6 @@ func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }
 
-// A commandState is an update of a command's state, of which a client that
-// attaches is sent the last of each type (see attach.go).
-type commandState interface {
-	Update
-	commandID() int
-}
-
-func (u Mode) commandID() int   { return u.ID }
-func (u Screen) commandID() int { return u.ID }
-func (u Keys) commandID() int   { return u.ID }
-func (u Job) commandID() int    { return u.ID }
-func (u Pager) commandID() int  { return u.ID }
-
 // Type is an update's type, as it's sent.
 func Type(u Update) string { return u.updateType() }
 

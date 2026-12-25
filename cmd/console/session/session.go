@@ -29,18 +29,17 @@ type Session struct {
 	name  string        // the shell's, as hello says
 	done  chan struct{} // closed once the shell has exited
 
-	// mu guards commands' output (see output.go), and orders the updates
-	// sent from it.
-	mu      sync.Mutex
-	clients map[Client]*view
-	active  Client // one of them, or nil
-	outputs map[int]*output
-	order   []int  // of outputs, oldest first
-	cols    uint16 // the terminal's
-	rows    uint16
-	timer   *time.Timer
-	delay   time.Duration // until changes are sent
-	flooded bool          // more came than is to be sent at once, or often
+	// mu guards what follows, and orders the updates sent.
+	mu         sync.Mutex
+	hello      *Hello // once the shell has started, with its folder now
+	commands   []*command
+	shellCells int // how many of the shell's own output, but the last command's
+	clients    map[Client]*view
+	active     Client // one of them, or nil
+	cols       uint16 // the terminal's
+	rows       uint16
+	timer      *time.Timer
+	delay      time.Duration // until changes are sent
 
 	// What's shown of the shell's state: from its variables, and the repo
 	// it's in; and what was last sent of it.
@@ -51,11 +50,6 @@ type Session struct {
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
 	statusSent *Status
-
-	// What a client that attaches is told (see attach.go).
-	hello   *Hello // once the shell has started, with its folder now
-	records []*record
-	seq     int
 }
 
 // Start starts a session's shell; id is the session's, which hello says.
@@ -67,7 +61,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
-		clients: map[Client]*view{}, outputs: map[int]*output{}, cols: 80, rows: 24, delay: flushDelay}
+		clients: map[Client]*view{}, cols: 80, rows: 24, delay: flushDelay}
 	go editorName() // for when the shell is ready
 	go s.forward()
 	return s, nil
@@ -112,45 +106,28 @@ func (s *Session) event(e shell.Event) {
 			}
 		}
 	}
-	switch e.Kind {
-	case shell.Screen:
-		if o := s.output(e.ID); e.Alternate && !o.alt {
-			s.closeCell(e.ID, o, false)
-			o.alt = true
-		} else {
-			o.alt = e.Alternate
-		}
-	case shell.Mode:
-		s.setInteractive(e.ID, !e.Canonical && !e.LineEditor && !e.Echo)
-	case shell.Exit:
-		o := s.output(e.ID)
-		o.done = true
-		if !o.paging {
-			s.end(e.ID, o)
-		}
-	case shell.Pager:
-		// Paged output is read as far as asked, which may go on after the
-		// command exits.
-		o := s.output(e.ID)
-		switch e.State {
-		case "open":
-			o.paging = true
-		case "end", "closed":
-			o.paging = false
-			if o.done {
-				s.end(e.ID, o)
-			}
-		}
+	c := s.command(e.ID)
+	if c != nil {
+		c.event(e)
 	}
 	s.flush()
 	u := s.toUpdate(e)
 	s.emit(u)
-	s.keep(u)
-	switch {
-	case e.Kind == shell.Ready:
+	switch u := u.(type) {
+	case Hello:
+		s.hello = &u
 		s.status()
-	case e.Kind == shell.Screen && e.Alternate:
-		s.emitModes(e.ID)
+	case Exit, Dir:
+		if s.hello != nil {
+			s.hello.Dir = e.Dir
+		}
+	case Screen, Mode, Keys, Job, Pager:
+		if c != nil && e.State != "found" && e.State != "notfound" {
+			c.state[u.updateType()] = u
+		}
+		if c != nil && e.Alternate {
+			s.emit(c.setsModes())
+		}
 	}
 }
 
@@ -192,9 +169,8 @@ func (s *Session) Handle(c Client, req Request) {
 		}
 		if err := sess.Run(r.ID, r.Command); err != nil {
 			s.mu.Lock()
-			u := Error{ID: r.ID, Message: err.Error()}
-			s.emit(u)
-			s.keep(u)
+			s.command(r.ID).exit(-1)
+			s.emit(Error{ID: r.ID, Message: err.Error()})
 			s.mu.Unlock()
 		}
 	case *Input:
@@ -246,7 +222,7 @@ func (s *Session) Handle(c Client, req Request) {
 			send(Error{Message: err.Error()})
 		}
 	case *AskFolders:
-		go func() { send(Folders{Answers: Answers{r.Req}, Folders: folders(s.dir(), r.Path)}) }()
+		go func() { send(Folders{Answers: Answers{r.Req}, Folders: folders(s.from(), r.Path)}) }()
 	case *AskVariables:
 		// The client asks again after a command.
 		if err := sess.Variables(); err != nil && err != shell.ErrBusy {
@@ -287,7 +263,7 @@ func (s *Session) Handle(c Client, req Request) {
 	case *AskLines:
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if lines, ok := s.lineRange(r.ID, r.Cell, r.From, r.To); ok {
+		if lines, ok := s.lineRange(r.CellOf, r.From, r.To); ok {
 			c.Write(Range{Answers: Answers{r.Req}, Content: lines})
 		} else {
 			c.Write(Range{Answers: Answers{r.Req}, Message: "These lines are no longer kept."})

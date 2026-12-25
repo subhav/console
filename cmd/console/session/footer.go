@@ -64,11 +64,11 @@ func (f *footer) render(found vt.Found, p []byte, seq *vt.Sequence) bool {
 	return true
 }
 
-// setRegion has the screen's rows from top to bottom scroll: a footer is the
+// setRegion has a screen's rows from top to bottom scroll: a footer is the
 // rows under them, if there are any, and none above.
-func (s *Session) setRegion(id int, o *output, top, bottom int) {
-	f := &o.footer
-	rows := int(s.rows) - bottom
+func (c *command) setRegion(top, bottom, screen int) {
+	f := &c.footer
+	rows := screen - bottom
 	if top == 1 && rows > 0 {
 		if f.r == nil || f.top != bottom+1 || f.rows != rows {
 			*f = footer{r: lines.New(rows), top: bottom + 1, rows: rows, changed: true}
@@ -77,7 +77,7 @@ func (s *Session) setRegion(id int, o *output, top, bottom int) {
 		return
 	}
 	if f.r != nil {
-		s.cellFor(id, o, "stdout").r.Append(f.r)
+		c.cellFor("stdout", screen).r.Append(f.r)
 		*f = footer{changed: true}
 	}
 }

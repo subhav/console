@@ -10,8 +10,9 @@ again after a reload or a lost connection.
 How it works
 ------------
 
-- A command's output is a list of cells, each a run of output from one stream
-  (`cmd/console/session/output.go`). Escapes, `\r`, backspaces and cursor
+- A session is a list of commands, among them what the shell itself wrote between
+  two, as the page has them. A command's output is a list of cells, each a run of
+  output from one stream (`cmd/console/session/command.go`). Escapes, `\r`, backspaces and cursor
   movement are interpreted once, as it comes, so both sides agree on the text
   and on places in it.
 - A line is final once the program can't change it. Till then it's one of the
@@ -26,6 +27,8 @@ How it works
 - Finding is a request to the session, which has every line. It answers with the
   lines that match and how often, up to 10,000 matches. The page marks those it
   has.
+- A command knows nothing of pages: it says what changed since it was last asked,
+  which the session sends to all of them, or for one that attaches, all it is.
 - A page that attaches is sent the last 1000 commands, with the last 100 lines
   of each cell.
 - Rows a program keeps at the bottom of the screen, as `apt` does for its

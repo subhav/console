@@ -61,7 +61,7 @@ func TestFooter(t *testing.T) {
 				t.Errorf("footer %q, want %q", footer, test.footer)
 			}
 			var cells []string
-			for _, c := range s.outputs[1].cells {
+			for _, c := range s.command(1).cells {
 				if ls := c.final.Lines(0, c.final.Len()); len(ls) > 0 {
 					cells = append(cells, texts(ls))
 				}
