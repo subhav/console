@@ -17,13 +17,12 @@
  * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {newTabButton, portsButton, sessionsButton} from "./buttons.js";
+import {keepFocus, newTabButton, portsButton, sessionsButton} from "./buttons.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceRows, matching, nextChoice, sameChoice} from "./picker.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
-import {keepFocus} from "./toast.js";
 
 /** How many of the folders the shell has been in are offered. */
 const RECENT = 6;

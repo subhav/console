@@ -12,12 +12,11 @@
  *     one not in front, a command that has ended since it was
  */
 import {LitElement, html, nothing} from "lit";
-import {newTabButton, sessionsButton} from "./buttons.js";
+import {keepFocus, newTabButton, sessionsButton} from "./buttons.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
-import {keepFocus} from "./toast.js";
 
 /** How far a pressed pointer moves, in px, before it drags. */
 const DRAG = 5;

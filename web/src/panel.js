@@ -6,10 +6,10 @@
  * it is, and its size there, hold for the next.
  */
 import {LitElement, html, nothing} from "lit";
-import {MenuElement} from "./menu.js";
+import {keepFocus} from "./buttons.js";
 import {symbol} from "./icons.js";
+import {MenuElement} from "./menu.js";
 import {menuText, tip} from "./platform.js";
-import {keepFocus} from "./toast.js";
 
 /** @typedef {"left" | "right" | "bottom"} Side */
 

@@ -6,7 +6,6 @@ import {html} from "lit";
 import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
-import {keepFocus} from "./toast.js";
 
 /**
  * Opens a tab; right-clicked, a menu of what else it could open.
@@ -50,4 +49,13 @@ export function portsButton(places, list) {
                 places.listPorts();
                 list.under(/** @type {HTMLElement} */ (e.currentTarget));
             }}>${symbol("ports")}</button>`;
+}
+
+/**
+ * For a button's mousedown: clicking it leaves the focus where the user
+ * types, as the platform's toolbars do.
+ * @param {Event} e
+ */
+export function keepFocus(e) {
+    e.preventDefault();
 }

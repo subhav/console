@@ -4,8 +4,8 @@
  * platform's style sheet's to say, so both have the buttons.
  */
 import {html, nothing} from "lit";
+import {keepFocus} from "./buttons.js";
 import {symbol} from "./icons.js";
-import {keepFocus} from "./toast.js";
 
 /** @typedef {import("./window.js").Frame} Frame */
 

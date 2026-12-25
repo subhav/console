@@ -4,6 +4,7 @@
  * perhaps with a button to undo it.
  */
 import {LitElement, html, nothing} from "lit";
+import {keepFocus} from "./buttons.js";
 
 /** How long a note shows; and one with a button, which takes longer to reach. */
 const NOTE_MS = 2500;
@@ -55,15 +56,6 @@ export class ToastElement extends LitElement {
             action.run();
         }}>${action.text}</button>` : nothing}`;
     }
-}
-
-/**
- * For a button's mousedown: clicking it leaves the focus where the user
- * types, as the platform's toolbars do.
- * @param {Event} e
- */
-export function keepFocus(e) {
-    e.preventDefault();
 }
 
 customElements.define("rag-toast", ToastElement);
