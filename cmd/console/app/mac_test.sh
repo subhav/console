@@ -72,7 +72,7 @@ picture menu
 escape
 type l command; type "/"
 picture address
-escape
+escape; escape
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
 tell 'set frontmost of process "console" to true'
