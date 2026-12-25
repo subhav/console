@@ -18,6 +18,11 @@ palette() { osascript -e 'tell application "System Events" to keystroke "p" usin
 click() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); for (const e of [\$.kCGEventMouseMoved, \$.kCGEventLeftMouseDown, \$.kCGEventLeftMouseUp]) { \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y: $2}, \$.kCGMouseButtonLeft)); delay(0.1) }"; }
 picture() { sleep 2; screencapture -x "pictures/$1.png"; }
 
+swift cmd/console/app/testdata/retina.swift >pictures/retina.txt 2>&1 &
+retina=$!
+sleep 15
+cat pictures/retina.txt
+
 # Colors behind the window, and in it, for glass to show.
 perl -e 'binmode STDOUT; print "P6 1024 768 255\n"; for $y (0..767) { for $x (0..1023) { print pack "C3", 127+127*sin($x/60), 127+127*sin($y/50+2), 127+127*sin(($x+$y)/80+4) } }' >/tmp/colors.ppm
 sips -s format png /tmp/colors.ppm --out /tmp/colors.png
@@ -93,6 +98,8 @@ kill $!
 cat pictures/app.log
 
 swift cmd/console/app/testdata/lab.swift pictures 2>&1 | tee pictures/lab.txt
+
+kill $retina
 
 # Theirs is bash's, which has to be a newer one than a Mac's.
 HOMEBREW_NO_AUTO_UPDATE=1 brew install -q bash fish

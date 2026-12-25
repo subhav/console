@@ -5,13 +5,13 @@
 .mac {
   --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
   --title-bar: var(--window-bg); --window-bg: #f6f6f6; --chrome: var(--window-bg);
-  --panel: #f0f0f0; --menu: rgb(246 246 246 / 72%);
+  --panel: #f0f0f0; --menu: rgb(240 240 240 / 90%);
   --text: rgb(0 0 0 / 85%); --text-2: rgb(0 0 0 / 50%); --text-off: rgb(0 0 0 / 25%); /* labelColor, secondary, tertiary */
   --field: rgb(0 0 0 / 5%);
   --hover-fill: rgb(0 0 0 / 5%); --press-fill: rgb(0 0 0 / 11%);
   --line: rgb(0 0 0 / 10%); --stroke: rgb(0 0 0 / 12%); /* separatorColor */
   --radius: 6px; --float-radius: 8px;
-  --float-shadow: 0 6px 20px rgb(0 0 0 / 22%); --material: blur(30px) saturate(1.8);
+  --float-shadow: 0 6px 20px rgb(0 0 0 / 22%); --material: blur(30px);
   --bar-height: 52px; --bar-padding: 0 10px;
   --tool-width: 32px; --tool-height: 28px;
   --strip-height: 28px;
@@ -20,7 +20,7 @@
 }
 @media (prefers-color-scheme: dark) {
   .mac {
-    --window-bg: #323232; --panel: #2a2a2a; --menu: rgb(40 40 40 / 72%);
+    --window-bg: #323232; --panel: #2a2a2a; --menu: rgb(44 44 44 / 90%);
     --text: rgb(255 255 255 / 85%); --text-2: rgb(255 255 255 / 55%); --text-off: rgb(255 255 255 / 25%);
     --field: rgb(255 255 255 / 8%); --hover-fill: rgb(255 255 255 / 7%); --press-fill: rgb(255 255 255 / 14%);
     --line: rgb(255 255 255 / 10%); --stroke: rgb(255 255 255 / 14%); --float-shadow: 0 6px 20px rgb(0 0 0 / 45%);
