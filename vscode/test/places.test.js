@@ -2,8 +2,7 @@
 // in VS Code.
 import {test, after} from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
-import {launch, setUp, skip, until} from "./harness.js";
+import {launch, sessions as list, setUp, skip, until} from "./harness.js";
 
 /** @param {import("./harness.js").Console} c */
 const commands = (c) => c.eval((el) => el.session.commandList.map((/** @type {any} */ x) => x.input));
@@ -116,7 +115,7 @@ test("where consoles are", {skip}, async (t) => {
     await t.test("comes back as the window reloads, leaving the focus be", async () => {
         await p.run("echo panel");
         await c.page.keyboard.press("Control+p");
-        await c.page.keyboard.type("main.py");
+        await c.page.locator(".quick-input-widget input[type=text]").fill("main.py");
         await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "main.py"}).first().waitFor();
         await c.page.keyboard.press("Enter");
         await until("open", () => c.tabs(), (all) => all.includes("main.py*"));
@@ -174,9 +173,8 @@ test("a session to keep, or detach from", {skip}, async (t) => {
     const at = setUp();
     let c = await launch(at);
     after(() => c.close());
-    const env = {...process.env, HOME: at.home, XDG_RUNTIME_DIR: at.runtime};
     /** Each session's folder, and what it's to do. */
-    const sessions = async () => JSON.parse(execFileSync(new URL("../bin/console", import.meta.url).pathname, ["sessions", "-json"], {env, encoding: "utf8"}))
+    const sessions = async () => JSON.parse(list(at))
         .map((/** @type {any} */ s) => `${s.dir.split("/").pop()}: ${s.attached ? "attached" : s.closing ? "closing" : "detached"}${s.private ? ", private" : ""}`)
         .sort().join("; ");
     const p = await c.panel();
@@ -209,12 +207,23 @@ test("a session to keep, or detach from", {skip}, async (t) => {
         await until("closed", () => c.shows("panel"), (v) => !v);
         await until("detached", sessions, (s) => s === "src: detached; tmp: attached");
         await c.command("Console: Attach to Session...", {stays: true});
-        await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "src"}).click();
+        await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "src"}).waitFor();
+        await c.page.keyboard.press("Enter");
         await until("attached", sessions, (s) => s === "src: attached; tmp: attached");
     });
 
     await t.test("ends as its tab closes, though it was to be kept", async () => {
-        await c.page.keyboard.press("Control+w");
+        await c.page.locator(".tab.active").click({button: "middle"});
         await until("closing", sessions, (s) => s === "src: closing; tmp: attached");
+    });
+
+    await t.test("is kept from the start, by the setting", async () => {
+        c.set({"raggedyConsole.keepSessions": "always"});
+        // Again, if VS Code hadn't read the setting yet.
+        await until("kept", async () => {
+            await c.command("Console: Start a New Shell");
+            await c.page.waitForTimeout(500);
+            return sessions();
+        }, (s) => s.includes("attached") && !s.includes("private"));
     });
 });

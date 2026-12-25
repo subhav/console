@@ -2,7 +2,7 @@
 // web/e2e. VSCODE names its program (code, in a folder unpacked from
 // code.visualstudio.com); without it, the tests are skipped.
 import {execFileSync} from "node:child_process";
-import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -22,7 +22,17 @@ const playwright = (() => {
 export const skip = !code ? "VSCODE isn't set, to VS Code's program" : playwright ? false : "Playwright isn't installed";
 
 /**
- * A home, a workspace in it, and VS Code's settings, for launch.
+ * The sessions running, as console sessions lists them.
+ * @param {{home: string, runtime: string}} at
+ * @param {string[]} args for it
+ */
+export function sessions({home, runtime}, args = ["-json"]) {
+    return execFileSync(join(root, "bin", "console"), ["sessions", ...args], {env: {...process.env, HOME: home, XDG_RUNTIME_DIR: runtime}, encoding: "utf8"});
+}
+
+/**
+ * A home, a workspace in it, and VS Code's settings, for launch. It goes
+ * at the end, with its sessions, which may be ones to keep.
  * @param {Record<string, unknown>} [settings]
  */
 export function setUp(settings = {}) {
@@ -49,7 +59,16 @@ export function setUp(settings = {}) {
     }));
     const runtime = join(home, "run");
     mkdirSync(runtime, {mode: 0o700});
-    return {home, folder, runtime};
+    const at = {home, folder, runtime};
+    process.on("exit", () => {
+        for (const {id} of JSON.parse(sessions(at))) {
+            try {
+                sessions(at, ["-kill", id]);
+            } catch {} // it has just ended
+        }
+        rmSync(home, {recursive: true, force: true, maxRetries: 5});
+    });
+    return at;
 }
 
 /**

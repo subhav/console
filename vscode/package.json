@@ -80,6 +80,17 @@
           "scope": "machine-overridable",
           "markdownDescription": "The shell to run: `bash`, `zsh`, `fish`, `osh` or `ysh`, or a path to one. If empty, yours, if it's one of those, or else bash."
         },
+        "raggedyConsole.keepSessions": {
+          "type": "string",
+          "enum": ["never", "remote", "always"],
+          "enumDescriptions": [
+            "They end a minute after.",
+            "Keep those on another computer, over SSH or a tunnel. Not in WSL.",
+            "Keep them everywhere."
+          ],
+          "default": "never",
+          "markdownDescription": "Whether new sessions stay running when VS Code closes, or loses its connection for good. The console's own app can attach to those that do. Closing a console still ends its session: to leave one running, use *Detach Session*."
+        },
         "raggedyConsole.server": {
           "type": "string",
           "default": "",

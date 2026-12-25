@@ -27,12 +27,24 @@ export function shellEnv(env) {
     return Object.fromEntries(Object.entries(env).filter(([name]) => keep.includes(name) || !own.test(name)));
 }
 
+/**
+ * Whether new sessions are to be kept.
+ * @param {string} setting raggedyConsole.keepSessions
+ * @param {string | undefined} remote what VS Code calls the kind of remote
+ *     it's connected to ("ssh-remote", "tunnel"), if it is. WSL is one to it,
+ *     but is on the user's own computer.
+ */
+export function keeps(setting, remote) {
+    return setting === "always" || setting === "remote" && !!remote && remote !== "wsl";
+}
+
 /** A server: a connection to one session. */
 export class Server {
     /**
      * @param {string} program the console
-     * @param {{session?: string, dir?: string, shell?: string}} what the
-     *     session to attach to; or for a new one, where, and which shell
+     * @param {{session?: string, dir?: string, shell?: string, keep?: boolean}} what
+     *     the session to attach to; or for a new one, where, which shell, and
+     *     whether to keep it
      * @param {object} on
      * @param {(u: Update) => void} on.update
      * @param {(yes: boolean) => void} on.kept whether the session stays
@@ -41,8 +53,9 @@ export class Server {
      * @param {() => void} on.end it ended, for whatever reason
      * @param {(line: string) => void} on.log
      */
-    constructor(program, {session, dir, shell}, on) {
-        const args = ["server", "-private"];
+    constructor(program, {session, dir, shell, keep}, on) {
+        const args = ["server"];
+        if (!keep) args.push("-private");
         if (session) args.push(`-attach=${session}`);
         if (dir) args.push(`-dir=${dir}`);
         if (shell) args.push(`-shell=${shell}`);

@@ -6,7 +6,7 @@
 import {existsSync} from "node:fs";
 import * as vscode from "vscode";
 import {pageHTML, pageOptions} from "./page.js";
-import {Server} from "./server.js";
+import {keeps, Server} from "./server.js";
 
 /**
  * @typedef {import("./messages.d.ts").FromPage} FromPage
@@ -92,12 +92,14 @@ export class Console {
      */
     connect({session, dir}) {
         this.leave();
-        const shell = vscode.workspace.getConfiguration("raggedyConsole").get("shell", "");
+        const settings = vscode.workspace.getConfiguration("raggedyConsole");
+        const shell = settings.get("shell", "");
+        const keep = keeps(settings.get("keepSessions", ""), vscode.env.remoteName);
         // The start is for the first page only: loaded again, it says.
         const {start, fresh} = this;
         this.start = {};
         this.fresh = false;
-        const what = {session: fresh ? "" : session || start.session, dir: dir || start.dir || defaultFolder(), shell};
+        const what = {session: fresh ? "" : session || start.session, dir: dir || start.dir || defaultFolder(), shell, keep};
         const path = program(this.extension);
         if (process.platform === "win32" || !existsSync(path)) {
             this.post({type: "update", update: {type: "error", message: missing(path)}});

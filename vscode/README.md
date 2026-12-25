@@ -18,6 +18,9 @@ they end after a minute. To have one stay:
 - *Keep Session When VS Code Closes* is for one you go on using. It also stays
   if you lose the connection for so long that VS Code gives up on it.
 
+The setting `raggedyConsole.keepSessions` keeps all new ones: on `remote` hosts,
+or `always`.
+
 *Attach to Session...* goes back to either, and so does the console's own app.
 
 The console's keys are the shell's and the text's: `Ctrl+C`, `Ctrl+R`,

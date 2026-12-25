@@ -77,6 +77,10 @@ can attach to and which stays when its client is lost; *End Session When VS Code
 Closes* (`private`) undoes that. *Detach Session* leaves it running and closes its
 place, and it isn't private after.
 
+The setting `raggedyConsole.keepSessions` says which new ones start: `never` kept,
+kept if `remote`, or `always`. Remote is what VS Code says is (`env.remoteName`),
+SSH and tunnels alike, but for WSL, which is on the user's own computer.
+
 What becomes of a remote window's, tried with VS Code's own server (1.151):
 
 | | The extension | A private session | One kept |

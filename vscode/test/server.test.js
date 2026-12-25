@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {VERSION, shellEnv} from "../server.js";
+import {VERSION, keeps, shellEnv} from "../server.js";
 
 const read = (/** @type {string} */ path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -14,6 +14,13 @@ test("shells don't get VS Code's own environment", () => {
         shellEnv({PATH: "/bin", ELECTRON_RUN_AS_NODE: "1", VSCODE_PID: "1", VSCODE_IPC_HOOK_CLI: "/s", EDITOR: "vi"}),
         {PATH: "/bin", VSCODE_IPC_HOOK_CLI: "/s", EDITOR: "vi"},
     );
+});
+
+test("keeps sessions where it's set to", () => {
+    const where = [undefined, "wsl", "ssh-remote", "tunnel"];
+    assert.deepEqual(where.map((w) => keeps("never", w)), [false, false, false, false]);
+    assert.deepEqual(where.map((w) => keeps("remote", w)), [false, false, true, true]);
+    assert.deepEqual(where.map((w) => keeps("always", w)), [true, true, true, true]);
 });
 
 test("the page uses the client, and none of its app", () => {
