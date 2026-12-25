@@ -98,6 +98,7 @@ export class AppWindow extends Page {
         const {win} = this;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
+        if (material()) root.add(material());
         if (platform === "gnome" && gtk3()) {
             root.add("gtk3");
             this.sheet.rel = "stylesheet";
@@ -142,7 +143,6 @@ export class AppWindow extends Page {
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
             root.add("own");
-            if (material()) root.add(material());
             frame.onState(() => {
                 root.toggle("maximized", Boolean(frame.state.maximized));
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));

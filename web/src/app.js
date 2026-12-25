@@ -33,7 +33,8 @@ export const ALL = "all";
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
- * system draws behind the page where it's transparent ("mica"). #text= is the
+ * system draws behind the page where it's transparent ("mica"), or has its
+ * toolbars' buttons made of ("glass"). #text= is the
  * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
  * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css), and #contrast
  * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
@@ -76,7 +77,7 @@ export function accentColor() {
     return launch().accent;
 }
 
-/** What's behind the page, if the system draws anything there. */
+/** What the system's windows are made of, if not a plain color: "mica", "glass" or "". */
 export function material() {
     return launch().material;
 }

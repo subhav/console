@@ -128,7 +128,7 @@ panel, for the shell's variables, are the window's. The rest is the browser's:
 
 `console web -app` shows the app's window in a browser's tab, to work on it;
 so does `&app=tab` at the end of the link `console web` prints. With
-`&platform=mac`, say, it looks as it does there.
+`&platform=mac`, say, it looks as it does there; with `&material=glass` too, as on macOS 26.
 
 Looking native
 --------------
@@ -144,7 +144,7 @@ Each platform has its own arrangement, not only its own colors:
 | Icons | Segoe Fluent Icons, Windows' own font | the user's icon theme's, or Adwaita's symbolic ones, in the page | drawn like SF Symbols, which can't be shipped |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
-| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, and AppKit's named colors |
+| Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | the Human Interface Guidelines, their pictures, and AppKit's named colors |
 
 It's in layers, so a platform can be changed without the others:
 
@@ -240,7 +240,19 @@ off: the parts didn't move.
   rectangle.)
 - Mac: the system's title bar, transparent, with the page under it. The menu
   bar has what the window's menu does, and Edit, without which a Mac's app
-  can't copy or paste.
+  can't copy or paste. The page has one of two looks to go with it: that of
+  macOS 11 to 15, or Liquid Glass, 26's, at the end of `mac.css`. The system
+  gives a program the windows that were usual with the SDK it says it was
+  built with, which for Go is the linker's to say: 26 since Go 1.27, and 12
+  before, so that a build with Go 1.26 looks as on macOS 15 anywhere. It says
+  which by the version it tells the program (`hasGlass`). To choose, with Go
+  1.27: `-ldflags=-macsdk=15.0`. The accent color is asked of AppKit, as WebKit
+  tells pages it's blue.
+  The glass is drawn, not real. Wails' own (`MacBackdropLiquidGlass`) is one
+  sheet behind the whole page, which Apple's guidelines say not to have behind
+  content. WebKit has real glass for one element,
+  `-apple-visual-effect: -apple-system-glass-material`, for a web view with the
+  private preference `useSystemAppearance`: to try, with a Mac.
 
 A browser's app window has the browser's title bar, and the strip of tabs once
 there are two.
@@ -264,7 +276,8 @@ What they don't have:
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
 driven, on X11. Windows' is by WinUI's values, in Chromium, compared with the
 pictures in Microsoft's documentation that are at 100%. The Mac's has
-only been built, and looked at in Chromium.
+only been built, and looked at in Chromium, beside the pictures in Apple's
+guidelines; those have none of tabs, or of the dark, which are guesses.
 
 Why not a framework
 -------------------

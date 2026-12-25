@@ -6,6 +6,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/url"
+	"strconv"
+	"strings"
+	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -15,6 +18,20 @@ func noWebView() error { return nil }
 
 func platformApp(opts *application.Options, page url.Values) {
 	opts.Mac.ApplicationShouldTerminateAfterLastWindowClosed = true
+	if version, err := syscall.Sysctl("kern.osproductversion"); err == nil && hasGlass(version) {
+		page.Set("material", "glass")
+	}
+}
+
+// hasGlass is whether windows are macOS 26's, by the version it tells this
+// program: the page's bar is then as its toolbars are. It gives a program the
+// windows, and the version, that were usual with the SDK it says it was built
+// with. Go's linker says: 26 since Go 1.27, whose -ldflags=-macsdk=15.0 has it
+// say another; and 12 before, to which macOS 26 says it's 16.
+func hasGlass(version string) bool {
+	major, _, _ := strings.Cut(version, ".")
+	n, err := strconv.Atoi(major)
+	return err == nil && n >= 26
 }
 
 // platformHandOff has nothing to do: see native_windows.go.

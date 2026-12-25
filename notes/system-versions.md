@@ -45,7 +45,8 @@ fallbacks. Windows 10's own `wsl.exe` may have no `--cd`, so it isn't used.
 
 ## macOS
 
-By reading only. Go 1.26 needs macOS 12, and 1.27 needs 13. The web view is the
+By reading only. Go 1.26 needs macOS 12, and 1.27 needs 13. The version of Go
+also decides which look the app has on macOS 26: see [window.md](window.md). The web view is the
 system's Safari, so 12 to 14 can be older than the
 [baseline](window.md): what's known to be missing before Safari 26 is
 `anchor()`, which has a fallback.

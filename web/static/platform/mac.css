@@ -1,9 +1,8 @@
 /* A Mac's look: a window with its toolbar in its title bar, and tabs under
    it, as Safari, Finder and Terminal have. The system draws the window's
-   buttons. Colors are those AppKit names, and the accent color is the
-   user's: WebKit has both in CSS. */
+   buttons. Colors are those AppKit names. This is the look from macOS 11 to
+   15; 26's is at the end. */
 .mac {
-  --selection: Highlight;                    /* selectedTextBackgroundColor, which text keeps its color on */
   --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
   --title-bar: var(--window-bg); --window-bg: #f6f6f6; --chrome: var(--window-bg);
   --panel: #f0f0f0; --menu: #f3f3f3;
@@ -28,9 +27,6 @@
     --vcs: #30d158;
   }
 }
-/* The user's accent color, in a window of the app's own. */
-@supports (color: AccentColor) { .mac.own { --accent: oklch(from AccentColor min(l, 0.55) c h); } @media (prefers-color-scheme: dark) { .mac.own { --accent: oklch(from AccentColor max(l, 0.7) c h); } } }
-
 .mac {
   & rag-nav {
     /* The title bar: even its buttons move the window. */
@@ -58,7 +54,6 @@
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); & > * { opacity: 0.7; } }
   /* The focus is a ring around it. */
   & .address:focus-within, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
-  /* What's chosen in a menu is in the accent color. */
   /* An NSAlert: the app's icon over it. */
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px;
@@ -67,5 +62,57 @@
     & p { font-size: 11px; line-height: 14px; }
     & .buttons button { height: 28px; padding: 0; border: 0; }
   }
-  & rag-menu:popover-open { padding: 5px; & .item:focus { background: var(--accent); color: #fff; & .key { color: inherit; } } & .line { margin: 5px 10px; } }
+  /* What's chosen in a menu, or a list, is in the accent color. */
+  & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
+  & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker.under) .choice[aria-selected=true]:not([aria-disabled=true]) {
+    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .action, .close) { color: inherit; }
+  }
+}
+
+/* macOS 26's look, Liquid Glass: the toolbar is the window's own color, and
+   its buttons are drops of glass on it. Sizes are from the pictures in Apple's
+   guidelines, at the scale that makes the window's buttons 14px. What they
+   have no picture of is a guess: the tabs, and all of it in the dark. */
+.mac.glass {
+  --window-bg: var(--bg); --panel: #f7f7f7; --menu: #f8f8f8;
+  --float-radius: 12px; --item-padding: 4px 10px; --radius: 7px;
+  --bar-padding: 0 8px; --tool-width: 36px; --tool-height: 36px;
+  --strip-height: 36px;
+  --glass: rgb(0 0 0 / 7%); --glass-edge: rgb(0 0 0 / 13%); --glass-shine: rgb(255 255 255 / 85%); --glass-shadow: rgb(0 0 0 / 5%);
+
+  & rag-nav {
+    --radius: 18px; gap: 8px; border: 0;
+    & :is(.tool, .address) {
+      background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: inset 0 0 7px var(--glass-shine), 0 3px 8px var(--glass-shadow);
+    }
+    & .tool:is(:hover, :active, [aria-expanded=true]) { background: linear-gradient(var(--hover-fill), var(--hover-fill)) var(--glass); }
+    & .sessions { padding: 0 10px; }
+    & .host { margin-left: 3px; padding: 0 8px; }
+    & .address:focus-within { background: var(--field); box-shadow: none; }
+    & .offered { --radius: 7px; }
+  }
+  &.own:not(.fullscreen) rag-nav { padding-left: 92px; }
+  /* A track, with the tab in front raised on it. */
+  & rag-tabs {
+    padding: 0 8px 8px; background: var(--window-bg);
+    & .strip { border-radius: 14px; background: var(--glass); }
+    & .tab {
+      border-radius: 14px; & + & { border-left: 0; }
+      &.front { background: var(--raised, #fff); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 4px var(--glass-shadow); }
+    }
+    & .tab .close { left: 7px; top: 6px; border-radius: 50%; }
+  }
+  &.unfocused rag-nav :is(.tool, .address) { box-shadow: none; }
+  & .alert {
+    padding: 20px 16px 16px; border-radius: 26px; text-align: left; text-wrap: wrap;
+    &::before { width: 48px; height: 48px; margin: 0 6px 12px; }
+    & :is(h1, p) { margin-inline: 6px; }
+    & .buttons button { border-radius: 14px; }
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .mac.glass {
+    --panel: #262626; --menu: #2c2c2c; --raised: #4a4a4a;
+    --glass: rgb(255 255 255 / 9%); --glass-edge: rgb(255 255 255 / 14%); --glass-shine: rgb(255 255 255 / 6%); --glass-shadow: rgb(0 0 0 / 25%);
+  }
 }
