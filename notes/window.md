@@ -286,7 +286,13 @@ measured beside a window of AppKit's own on macOS 26
 seen only in pictures of it, on GitHub's machines with 15 and 26:
 `cmd/console/app/mac_test.sh`, which its Mac test workflow runs when asked to.
 They have no Retina screen, so it makes a virtual one (`testdata/retina.m`),
-and it puts bright colors behind the window and in it, for the glass to show.
+puts bright colors behind the window and in it, for the glass to show, and turns
+off Reduce Motion and Reduce Transparency, which GitHub has on. It films what
+moves, and AppKit's own beside it, whose moves `mac.css` has: a list grows out of
+its button as an NSPopover does, and an alert as an NSAlert. A toolbar's button
+only darkens as it's pressed there, and has no other motion. AppKit's also shrink
+or fade as they close; ours just go, as WebKit takes a popover off the top at
+once. How the find bar comes is our own guess. The menus are the system's.
 
 On macOS 15, where scrollbars always show (with a mouse, say), WebKit draws a
 second, small thumb at the top of a list's. It does in a bare page too, whatever
