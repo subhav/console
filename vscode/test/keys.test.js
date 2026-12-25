@@ -57,7 +57,7 @@ test("in the panel", {skip}, async (t) => {
         await p.run("cd src");
         await p.run("cd ..");
         await p.press("Alt+ArrowLeft");
-        await until("in src", () => c.status(), (s) => s.endsWith("~/project/src"));
+        await until("in src", () => p.dir(), (d) => !!d?.endsWith("/project/src"));
         await p.press("Alt+ArrowRight");
     });
 

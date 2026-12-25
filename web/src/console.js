@@ -21,7 +21,7 @@ import {paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {inputIcon, pausedIcon} from "./icons.js";
+import {inputIcon, pausedIcon, stateIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -109,6 +109,12 @@ export class ConsoleElement extends LitElement {
          * @type {(back: boolean) => void}
          */
         this.move = (back) => session.move(back);
+        /**
+         * What of the shell's state the prompt shows, by name ("git",
+         * "venv"; see session/status.go): what the console is in doesn't.
+         * @type {string[]}
+         */
+        this.promptShows = [];
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -725,8 +731,15 @@ export class ConsoleElement extends LitElement {
                 <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
-                    : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
+                    : command ? command.output.promptEl : nothing}${this.prompt.dom}${running ? nothing : this.renderState()}</div>
             </div>`;
+    }
+
+    /** The shell's state, at the right of its prompt. */
+    renderState() {
+        const shown = this.session.status.filter((st) => this.promptShows.includes(st.name));
+        if (!shown.length) return nothing;
+        return html`<span class="states">${shown.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`)}</span>`;
     }
 }
 

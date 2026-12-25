@@ -11,7 +11,6 @@ import {keeps, Server} from "./server.js";
 /**
  * @typedef {import("./messages.d.ts").FromPage} FromPage
  * @typedef {import("./messages.d.ts").ToPage} ToPage
- * @typedef {import("./messages.d.ts").Status} Status
  * @typedef {vscode.WebviewView | vscode.WebviewPanel} Holder
  *     the panel's view, or an editor tab
  */
@@ -29,7 +28,7 @@ export class Console {
      * @param {{session?: string, dir?: string}} start what a page with
      *     nothing saved shows: a session, or a new shell in dir
      * @param {(event: "change" | "focus" | "used" | "close" | "dispose") => void} on
-     *     its status changed; it has the focus, or lost it; the user
+     *     whether its session is kept changed; it has the focus, or lost it; the user
      *     typed or clicked in it; its shell exited, so its
      *     place closes; its place was closed
      */
@@ -49,11 +48,6 @@ export class Console {
         this.focused = false;
         /** Whether to start a new shell, whatever session the page had. */
         this.fresh = false;
-        /** @type {Status | null} */
-        this.status = null;
-        /** A note, like "Copied", while it's shown. */
-        this.note = "";
-        this.noteTimer = /** @type {NodeJS.Timeout | undefined} */ (undefined);
         holder.webview.options = pageOptions(extension);
         holder.webview.onDidReceiveMessage((/** @type {FromPage} */ m) => this.receive(m));
         holder.onDidDispose(() => {
@@ -80,6 +74,11 @@ export class Console {
         this.holder.webview.postMessage(m);
     }
 
+    /** Tells the page the settings that are its own. */
+    configure() {
+        this.post({type: "settings", prompt: vscode.workspace.getConfiguration("raggedyConsole").get("prompt", [])});
+    }
+
     /** Leaves its session, which ends soon, unless it's attached to again. */
     leave() {
         this.server?.leave();
@@ -92,6 +91,7 @@ export class Console {
      */
     connect({session, dir}) {
         this.leave();
+        this.configure();
         const settings = vscode.workspace.getConfiguration("raggedyConsole");
         const shell = settings.get("shell", "");
         const keep = keeps(settings.get("keepSessions", ""), vscode.env.remoteName);
@@ -148,17 +148,9 @@ export class Console {
             case "title":
                 if ("reveal" in this.holder) this.holder.title = m.title;
                 return;
-            case "status":
-                this.status = m.status;
-                return this.on("change");
             case "note":
-                this.note = m.text;
-                clearTimeout(this.noteTimer);
-                this.noteTimer = setTimeout(() => {
-                    this.note = "";
-                    this.on("change");
-                }, 2000);
-                return this.on("change");
+                // "$(" would start an icon.
+                return void vscode.window.setStatusBarMessage(m.text.replaceAll("$(", "$\u200b("), 3000);
             case "openURL":
                 return void vscode.env.openExternal(vscode.Uri.parse(m.url));
             case "openFile":

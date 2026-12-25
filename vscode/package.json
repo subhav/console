@@ -80,6 +80,13 @@
           "scope": "machine-overridable",
           "markdownDescription": "The shell to run: `bash`, `zsh`, `fish`, `osh` or `ysh`, or a path to one. If empty, yours, if it's one of those, or else bash."
         },
+        "raggedyConsole.prompt": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["git", "jj", "venv", "conda", "nix", "container"]},
+          "uniqueItems": true,
+          "default": ["venv", "conda", "nix", "container"],
+          "markdownDescription": "What the prompt shows of the shell's state, at its right, while there's any: the `git` branch or `jj` change, the Python `venv` or `conda` environment, a `nix` shell, or the `container` it's in."
+        },
         "raggedyConsole.keepSessions": {
           "type": "string",
           "enum": ["never", "remote", "always"],

@@ -24,7 +24,6 @@
   --strip-height: 34px;
   --item-padding: 4px 10px;         /* a menu's */
   --vcs: #107c41;
-  --icon-line: 1px;                 /* an icon's lines */
 }
 @media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
 
@@ -49,11 +48,6 @@
 .symbol-dock-left { mask-image: url(icons/dock-left.svg); }
 .symbol-dock-right { mask-image: url(icons/dock-right.svg); }
 .symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
-
-/* The shell's state (icons.js): the same on every platform, but for the thickness. */
-.state-icon {
-  overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
-}
 
 /* What's busy (icons.js): a tab, or the connection to its host. */
 .ring {

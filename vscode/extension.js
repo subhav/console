@@ -29,19 +29,10 @@ export function activate(ctx) {
     /** @type {Console | null} the panel's */
     let panel = null;
 
-    const status = vscode.window.createStatusBarItem("raggedyConsole.status", vscode.StatusBarAlignment.Left);
-    status.name = "Console";
-    status.command = "raggedyConsole.sessions";
-
-    /** Shows the current console's status, while it can be seen. */
-    const showStatus = () => {
+    /** For menus: whether a console's session is kept. */
+    const showKept = () => {
         setContext("raggedyConsole.kept", !!current?.kept);
         setContext("raggedyConsole.panelKept", !!panel?.kept);
-        const s = current?.holder.visible && current.status;
-        if (!current || !s) return status.hide();
-        status.text = statusText(s, current.note);
-        status.tooltip = s.problem || [`${s.where} (${s.shell})`, ...s.shown.map((x) => `${x.name}: ${x.text}`)].join("\n");
-        status.show();
     };
 
     /** For keybindings: VS Code knows which editor tab has the focus, but not a view in the panel. */
@@ -67,7 +58,7 @@ export function activate(ctx) {
                 setContext("raggedyConsole.open", consoles.size > 0);
                 showFocus();
             }
-            showStatus();
+            showKept();
         });
         consoles.add(c);
         current ??= c;
@@ -89,7 +80,7 @@ export function activate(ctx) {
         const c = add(tab, start, () => tab.dispose());
         const shown = () => {
             if (tab.active) current = c;
-            showStatus();
+            showKept();
         };
         tab.onDidChangeViewState(shown);
         shown();
@@ -102,7 +93,9 @@ export function activate(ctx) {
     const command = (name, f) => vscode.commands.registerCommand(`raggedyConsole.${name}`, f);
     ctx.subscriptions.push(
         log,
-        status,
+        vscode.workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration("raggedyConsole.prompt")) for (const c of consoles) c.configure();
+        }),
         vscode.window.registerWebviewViewProvider(VIEW, {
             resolveWebviewView(view) {
                 // As its shell exits, the panel closes, as the terminal's
@@ -130,7 +123,7 @@ export function activate(ctx) {
                         c.focused = false; // its page may not say
                         showFocus();
                     }
-                    showStatus();
+                    showKept();
                 });
             },
         }, {webviewOptions: {retainContextWhenHidden: true}}),
@@ -187,20 +180,4 @@ async function otherSessions(path) {
         detail: s.attached ? "Open in another window" : undefined,
         id: s.id,
     }));
-}
-
-/** VS Code's icons for the shell's state. It has none for nix. @type {{[kind: string]: string}} */
-const icons = {vcs: "$(git-branch)", python: "$(python)", container: "$(package)"};
-
-/**
- * @param {import("./messages.d.ts").Status} s
- * @param {string} note
- */
-function statusText(s, note) {
-    // "$(" would start an icon.
-    const plain = (/** @type {string} */ t) => t.replaceAll("$(", "$\u200b(");
-    if (note) return `$(terminal) ${plain(note)}`;
-    if (s.problem) return `$(warning) ${plain(s.problem.split("\n")[0])}`;
-    const shown = s.shown.map(({icon, text}) => `${icon && icons[icon] || ""} ${plain(text)}`.trim());
-    return ["$(terminal)", plain(s.where), ...shown, ...s.modes].join("  ");
 }

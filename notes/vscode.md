@@ -24,11 +24,21 @@ What the platform has, the extension uses, and the page leaves out:
 | In the app | In VS Code |
 |---|---|
 | Windows | The panel, and editor tabs, which split and move to other windows |
-| The status bar | An item in VS Code's, for the console last used |
+| The status bar | The prompt says what VS Code can't (see below); a note, like "Copied", is one of VS Code's own in its status bar |
 | The session picker | A quick pick |
 | Light and dark, the accent, the fonts | The theme's colors and the editor's font (`webview/theme.css`); syntax, whose colors a page isn't given, has the console's own, light or dark |
 | Opening files: the server, or a window to show one | An editor, at the line |
 | `$BROWSER` | VS Code's own way, which asks first |
+
+The shell's state
+-----------------
+
+There's no item in the status bar: there may be several consoles, and it could
+only speak for one. Each console has its own state at the right of its prompt
+(`promptShows`, in `web/src/console.js`): the environments its shell is in. The
+folder is there already, and the branch is VS Code's to show, unless the setting
+`raggedyConsole.prompt` says otherwise. In the app and a browser's tab the prompt
+shows none, as it's in their bars.
 
 Keys
 ----

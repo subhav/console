@@ -3,6 +3,7 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --mono-size: 13px;
   --ui: system-ui, sans-serif;
+  --icon-line: 1px;         /* a state icon's lines */
 }
 
 /* Colors follow the system's light or dark appearance. Every color is one of
@@ -323,10 +324,22 @@ rag-picker:popover-open {
   font-family: var(--ui); font-weight: 600; line-height: 1;
   overflow-x: clip; text-overflow: ellipsis; direction: rtl;
 }
-.cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; }
+.cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* The shell's state (icons.js): the same on every platform, but for the thickness. */
+.state-icon {
+  overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* At the right of the prompt; below the command, if there's no room beside it. */
+.cell.current .states {
+  display: flex; gap: 1em; margin-left: auto; padding-left: 1em; box-sizing: border-box; max-width: 100%;
+  font: calc(var(--mono-size) * 12 / 13)/1 var(--ui); color: var(--muted); white-space: nowrap; -webkit-user-select: none;
+  & > span { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+  & .state-icon { --size: round(var(--mono-size) * 14 / 13, 1px); width: var(--size); height: var(--size); margin-right: 4px; vertical-align: -.2em; }
+}
 /* A program reading keys: its cursor is in its output, and the input row,
    unseen, only takes the keys. */
 .cell.current.raw { display: block; height: 0; padding: 0; overflow: hidden; }

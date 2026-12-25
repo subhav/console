@@ -29,7 +29,8 @@ type Source struct {
 	Hide []string `json:"hide,omitempty"` // values not worth showing
 }
 
-// Statuses are the ones shown.
+// Statuses are the ones shown. VS Code's setting for the prompt has their
+// names (vscode/package.json).
 var Statuses = []Source{
 	{Name: "git", Icon: "vcs", VCS: "git", Builtin: "git-branch"},
 	// Not snapshotting the working copy, as other jj commands do: that's

@@ -1,6 +1,6 @@
 /**
  * The console's page in VS Code: the console, which VS Code surrounds with
- * its own tab, status bar and commands.
+ * its own tab and commands.
  *
  * @license GPL-3.0
  */
@@ -43,29 +43,15 @@ document.addEventListener("keydown", (e) => {
     if (e.defaultPrevented) e.stopPropagation();
 });
 
-// The status bar, which VS Code draws.
-let shown = "";
-const showStatus = () => {
-    const {state} = session;
-    const status = {
-        where: session.short(session.dir),
-        shown: session.status,
-        modes: client.modes,
-        shell: session.shellName,
-        problem: "problem" in state && state.problem || (session.ended || state.is === "away" ? "Disconnected" : ""),
-    };
-    if (JSON.stringify(status) === shown) return;
-    shown = JSON.stringify(status);
-    post({type: "status", status});
-};
 session.on("change", () => {
     if (session.dir) save({dir: session.dir});
-    showStatus();
 });
-view.addEventListener("selected", showStatus);
 
 addEventListener("message", (/** @type {MessageEvent<import("../messages.d.ts").ToPage>} */ e) => {
-    if (e.data.type === "find") view.finder.show();
+    if (e.data.type === "settings") {
+        view.promptShows = e.data.prompt;
+        view.requestUpdate();
+    } else if (e.data.type === "find") view.finder.show();
     else if (e.data.type === "detach") session.detach();
 });
 

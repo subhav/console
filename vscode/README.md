@@ -10,6 +10,10 @@ zsh, fish and Oils. Programs that need a terminal, such as vim, get one.
   split, move and go to other windows as files do.
 - **From the Explorer:** *Open in Console*, on a folder.
 
+The prompt shows, at its right, what VS Code doesn't know of the shell: an active
+venv or conda environment, a nix shell, a container. The setting
+`raggedyConsole.prompt` says which, and can add the `git` branch or `jj` change.
+
 A file and line in output (`main.go:12`) opens in the editor. Consoles come
 back as the window reloads, with their shells still running; VS Code closed,
 they end after a minute. To have one stay:

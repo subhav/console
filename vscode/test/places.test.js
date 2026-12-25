@@ -49,9 +49,11 @@ test("what consoles open", {skip}, async (t) => {
     await t.test("a folder, from the Explorer, in a console", async () => {
         await c.page.locator(".explorer-viewlet .monaco-list-row", {hasText: "src"}).first().click({button: "right"});
         const item = c.page.locator(".monaco-menu .action-label", {hasText: "Open in Console"});
-        await item.hover();
-        await item.click();
-        await until("there", () => c.tabs(), (all) => all.some((name) => name.startsWith("src - ")));
+        await until("there", async () => {
+            // Again, if the menu didn't take it, and stays.
+            if (await item.isVisible()) await item.click();
+            return c.tabs();
+        }, (all) => all.some((name) => name.startsWith("src - ")));
     });
 
     await t.test("follows the theme", async () => {
@@ -69,7 +71,9 @@ test("what consoles open", {skip}, async (t) => {
         await until("said", async () => {
             await c.command("Console: Start a New Shell");
             await c.page.waitForTimeout(500);
-            return c.status();
+            // In a new page: a new shell's.
+            const said = await Promise.all(c.page.frames().map((f) => f.locator("rag-console").allInnerTexts().catch(() => [])));
+            return said.flat().join("\n");
         }, (s) => s.includes("no console at /nope/console"));
     });
 });
@@ -96,9 +100,20 @@ test("where consoles are", {skip}, async (t) => {
         await e.run("cd ..; sleep 2", {wait: false});
         await until("named", () => c.tabs(), (all) => all[0] === "src - sleep*");
         await e.idle();
-        await until("its status", () => c.status(), (s) => s.endsWith("~/project"));
-        await p.prompt.click();
-        await until("the other's", () => c.status(), (s) => s.endsWith("~/project/src"));
+    });
+
+    await t.test("each prompt has its shell's state, but what VS Code shows, unless the setting says", async () => {
+        const e = await editor();
+        await e.run("mkdir .git; echo 'ref: refs/heads/main' > .git/HEAD; export CONDA_DEFAULT_ENV=ml");
+        await p.run("export VIRTUAL_ENV=$HOME/app/.venv");
+        await until("conda's", () => e.state(), (s) => s.join() === "ml");
+        await until("the venv", () => p.state(), (s) => s.join() === "app");
+        c.set({"raggedyConsole.prompt": ["git"]});
+        await until("the branch", () => e.state(), (s) => s.join() === "main");
+        c.set({"raggedyConsole.prompt": []});
+        await until("nothing", () => e.state(), (s) => !s.length);
+        await e.run("rm -r .git; unset CONDA_DEFAULT_ENV");
+        await p.run("unset VIRTUAL_ENV");
     });
 
     await t.test("goes on while hidden", async () => {
@@ -114,6 +129,7 @@ test("where consoles are", {skip}, async (t) => {
 
     await t.test("comes back as the window reloads, leaving the focus be", async () => {
         await p.run("echo panel");
+        const before = await commands(p);
         await c.page.keyboard.press("Control+p");
         await c.page.locator(".quick-input-widget input[type=text]").fill("main.py");
         await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "main.py"}).first().waitFor();
@@ -123,7 +139,7 @@ test("where consoles are", {skip}, async (t) => {
         await c.command("Developer: Reload Window", {stays: true});
         await loaded;
         p = (await c.consoles(1))[0]; // the other's tab is hidden: not loaded till it's shown
-        assert.deepEqual(await commands(p), ["cd src", "echo panel"]);
+        assert.deepEqual(await commands(p), before);
         assert.ok(!await p.focused());
     });
 

@@ -191,7 +191,7 @@ export class Code {
     }
 
     status() {
-        return this.page.locator("[id$='raggedyConsole.status']").innerText();
+        return this.page.locator(".statusbar").innerText();
     }
 
     close() {
@@ -226,7 +226,11 @@ export class Console {
     }
 
     async run(command, {wait = true} = {}) {
-        await this.prompt.click();
+        // Again, if VS Code gives the focus to something else as it's clicked.
+        await until("focused", async () => {
+            await this.prompt.click();
+            return this.focused();
+        });
         await this.page.keyboard.type(command);
         await this.page.keyboard.press("Enter");
         if (wait) await this.idle();
@@ -235,6 +239,16 @@ export class Console {
     /** Waits until no command runs. Asked from here: a hidden page draws no frames, which Playwright's waiting takes. */
     idle() {
         return until("idle", () => this.eval((el) => el.session.commandList.length > 0 && !el.session.running));
+    }
+
+    /** The shell's folder, as the prompt's tooltip has it. */
+    dir() {
+        return this.frame.locator(".current .dir").getAttribute("title");
+    }
+
+    /** What the prompt shows of the shell's state. */
+    state() {
+        return this.frame.locator(".current .states > span").allInnerTexts();
     }
 
     doc() {

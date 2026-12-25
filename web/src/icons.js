@@ -53,7 +53,7 @@ const shapes = {
 /**
  * What a part of the shell's state is of. No platform has icons for these, so
  * they're the same on all, with lines as thick as those of the platform's own
- * (--icon-line, in static/window.css). They're drawn at the size they show at,
+ * (--icon-line). They're drawn at the size they show at,
  * 14 by 14, and fitted to its pixels, as the gutter's are.
  * @param {import("./protocol.js").Shown} shown
  */

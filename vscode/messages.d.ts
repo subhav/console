@@ -1,4 +1,4 @@
-import type {Request, Shown, Update} from "../web/src/protocol.d.ts";
+import type {Request, Update} from "../web/src/protocol.d.ts";
 
 // What a console's page (webview/) and the extension say to each other, by
 // postMessage.
@@ -12,7 +12,6 @@ export type FromPage =
   /** The shell exited, or the session was left: close its place. */
   | {type: "close"}
   | {type: "title"; title: string}
-  | {type: "status"; status: Status}
   | {type: "note"; text: string}
   | {type: "openURL"; url: string}
   | {type: "openFile"; uri: string}
@@ -28,20 +27,10 @@ export type ToPage =
   | {type: "update"; update: Update}
   /** The server ended. */
   | {type: "closed"}
+  /** What of the shell's state its prompt shows: as the page loads, and the setting changes. */
+  | {type: "settings"; prompt: string[]}
   /** The user asked for it, by a command. */
   | {type: "find" | "detach"};
-
-/** What the status bar says of a console. */
-export interface Status {
-  /** Where the shell is, as short as it goes. */
-  where: string;
-  /** Its state worth showing: the branch, the venv. */
-  shown: Shown[];
-  /** What changes what keys do. */
-  modes: string[];
-  shell: string;
-  problem: string;
-}
 
 /** What a page keeps for when it's loaded again. */
 export interface Saved {
