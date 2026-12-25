@@ -142,6 +142,7 @@ Each platform has its own arrangement, not only its own colors:
 | Its buttons | the page's, as tall as the bar | the page's, those the user has, at the side they have them | the system's |
 | Behind it | Mica Alt | the window's color | the window's color |
 | Icons | Segoe Fluent Icons, Windows' own font | the user's icon theme's, or Adwaita's symbolic ones, in the page | SF Symbols, which the app has the system draw, as they can't be shipped; in a browser, ours, drawn like them |
+| The shell's state's (a branch, a venv) | ours, 1px lines | ours, 1.5px | ours, 1.1px |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
 | Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | a window of AppKit's own, and the Human Interface Guidelines |

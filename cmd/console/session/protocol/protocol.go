@@ -354,7 +354,7 @@ type (
 type Shown struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
-	Icon string `json:"icon,omitempty"` // "vcs", for version control's
+	Icon string `json:"icon,omitempty"` // what it's of: "vcs", "python", "nix" or "container"
 }
 
 // Found is a line with what was looked for in it, count times: final line

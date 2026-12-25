@@ -18,6 +18,7 @@
   --strip-height: 28px;
   --item-padding: 3px 10px;
   --vcs: #248a3d;                            /* systemGreen, for text */
+  --icon-line: 1.1px;                        /* SF Symbols', at this size */
 }
 @media (prefers-color-scheme: dark) {
   .mac {

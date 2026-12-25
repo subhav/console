@@ -21,6 +21,7 @@
   --strip-height: 40px;
   --item-padding: 6px 12px;
   --vcs: #1b8553;
+  --icon-line: 1.5px;
 }
 .gnome.own { --chrome-font: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
 @media (prefers-color-scheme: dark) {
@@ -57,7 +58,6 @@
   & .symbol-dock-left { mask-image: url(gnome/dock-left.svg); } /* sidebar-show */
   & .symbol-dock-right { mask-image: url(gnome/dock-right.svg); } /* sidebar-show-right */
   & .symbol-dock-bottom { mask-image: url(gnome/dock-bottom.svg); } /* the theme has none: sidebar-show, on its side */
-  & .symbol-vcs { mask-image: url(gnome/vcs.svg); } /* nor of a branch */
 
   & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
   @media (prefers-reduced-motion: reduce) { & *, & ::before, & ::after { transition: none !important; } } /* gtk-enable-animations: off, nothing fades */

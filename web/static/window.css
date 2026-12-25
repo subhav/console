@@ -24,6 +24,7 @@
   --strip-height: 34px;
   --item-padding: 4px 10px;         /* a menu's */
   --vcs: #107c41;
+  --icon-line: 1px;                 /* an icon's lines */
 }
 @media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
 
@@ -35,7 +36,6 @@
   background: currentColor; mask: center / contain no-repeat; forced-color-adjust: none;
 }
 .symbol-close, .symbol-chevron { width: 12px; height: 12px; }
-.symbol-vcs { width: 13px; height: 13px; }
 .symbol-sessions { mask-image: url(icons/sessions.svg); }
 .symbol-ports { mask-image: url(icons/ports.svg); }
 .symbol-search { mask-image: url(icons/search.svg); }
@@ -46,10 +46,14 @@
 .symbol-console { mask-image: url(icons/console.svg); }
 .symbol-host { mask-image: url(icons/host.svg); }
 .symbol-disconnected { mask-image: url(icons/disconnected.svg); }
-.symbol-vcs { mask-image: url(icons/vcs.svg); }
 .symbol-dock-left { mask-image: url(icons/dock-left.svg); }
 .symbol-dock-right { mask-image: url(icons/dock-right.svg); }
 .symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
+
+/* The shell's state (icons.js): the same on every platform, but for the thickness. */
+.state-icon {
+  overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
+}
 
 /* What's busy (icons.js): a tab, or the connection to its host. */
 .ring {
@@ -124,7 +128,7 @@ rag-nav {
   & .states {
     display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
     & > span { overflow: hidden; text-overflow: ellipsis; }
-    & .symbol { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+    & .state-icon { margin-right: 4px; vertical-align: -2px; }
     & .vcs { color: var(--vcs); }
   }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }

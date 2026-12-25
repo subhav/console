@@ -189,6 +189,9 @@ async function otherSessions(path) {
     }));
 }
 
+/** VS Code's icons for the shell's state. It has none for nix. @type {{[kind: string]: string}} */
+const icons = {vcs: "$(git-branch)", python: "$(python)", container: "$(package)"};
+
 /**
  * @param {import("./messages.d.ts").Status} s
  * @param {string} note
@@ -198,5 +201,6 @@ function statusText(s, note) {
     const plain = (/** @type {string} */ t) => t.replaceAll("$(", "$\u200b(");
     if (note) return `$(terminal) ${plain(note)}`;
     if (s.problem) return `$(warning) ${plain(s.problem.split("\n")[0])}`;
-    return ["$(terminal)", plain(s.where), ...s.shown.map((x) => `${x.icon === "vcs" ? "$(git-branch) " : ""}${plain(x.text)}`), ...s.modes].join("  ");
+    const shown = s.shown.map(({icon, text}) => `${icon && icons[icon] || ""} ${plain(text)}`.trim());
+    return ["$(terminal)", plain(s.where), ...shown, ...s.modes].join("  ");
 }

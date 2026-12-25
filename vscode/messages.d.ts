@@ -1,4 +1,4 @@
-import type {Request, Update} from "../web/src/protocol.d.ts";
+import type {Request, Shown, Update} from "../web/src/protocol.d.ts";
 
 // What a console's page (webview/) and the extension say to each other, by
 // postMessage.
@@ -36,7 +36,7 @@ export interface Status {
   /** Where the shell is, as short as it goes. */
   where: string;
   /** Its state worth showing: the branch, the venv. */
-  shown: {name: string; text: string; icon?: "vcs"}[];
+  shown: Shown[];
   /** What changes what keys do. */
   modes: string[];
   shell: string;

@@ -46,10 +46,10 @@
   & .symbol {
     display: inline; width: auto; height: auto; background: none; mask: none;
     font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; -webkit-font-smoothing: antialiased; forced-color-adjust: auto;
-    &:is(.symbol-new-tab, .symbol-close, .symbol-chevron, .symbol-vcs) { font-size: 12px; }
+    &:is(.symbol-new-tab, .symbol-close, .symbol-chevron) { font-size: 12px; }
     &:is(.symbol-minimize, .symbol-maximize, .symbol-restore, .symbol-close-window) { font-size: 10px; }
   }
-  & rag-nav .symbol { font-size: 14px; &.symbol-chevron, &.symbol-vcs { font-size: 12px; } }
+  & rag-nav .symbol { font-size: 14px; &.symbol-chevron { font-size: 12px; } }
   & .symbol-sessions::before { content: "\E7C4"; } /* TaskView */
   & .symbol-ports::before { content: "\E8AB"; } /* Switch */
   & .symbol-search::before { content: "\E721"; } /* Search */
@@ -63,7 +63,6 @@
   & .symbol-new-tab::before { content: "\E710"; } /* Add */
   & .symbol-close::before { content: "\E711"; } /* Cancel */
   & .symbol-chevron::before { content: "\E70D"; } /* ChevronDown */
-  & .symbol-vcs::before { content: "\EA3C"; } /* MergeCall */
   & .symbol-minimize::before { content: "\E921"; } /* ChromeMinimize */
   & .symbol-maximize::before { content: "\E922"; } /* ChromeMaximize */
   & .symbol-restore::before { content: "\E923"; } /* ChromeRestore */

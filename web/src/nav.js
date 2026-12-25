@@ -18,7 +18,7 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {newTabButton, portsButton, sessionsButton} from "./buttons.js";
-import {ring, symbol} from "./icons.js";
+import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {choiceParts, matching, sameChoice} from "./picker.js";
 import {platform, tip} from "./platform.js";
@@ -356,7 +356,7 @@ export class NavElement extends LitElement {
                     @mousedown=${() => (this.clicked = !this.editing)}>
                 <span class="states" @mousedown=${keepFocus}>
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
-                    ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${st.icon === "vcs" ? symbol("vcs") : nothing}${st.text}</span>`)}
+                    ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @mousedown=${keepFocus} @click=${() => this.toggle("path")}>${symbol("chevron")}</button>

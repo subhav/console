@@ -7,7 +7,7 @@
  * say), and the shell.
  */
 import {LitElement, html, nothing} from "lit";
-import {disconnectedIcon, hostIcon, ring, vcsIcon} from "./icons.js";
+import {disconnectedIcon, hostIcon, ring, stateIcon} from "./icons.js";
 import {keyFor} from "./keymap.js";
 
 export class StatusElement extends LitElement {
@@ -39,7 +39,7 @@ export class StatusElement extends LitElement {
             : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
         const right = [
             ...client.modes.map((m) => html`${m}`),
-            ...s.status.map((st) => html`<span title=${st.name}>${st.icon === "vcs" ? vcsIcon : nothing}${st.text}</span>`),
+            ...s.status.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`),
         ];
         if (s.shellName) right.push(html`<span class="shell">${s.shellName}</span>`);
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");

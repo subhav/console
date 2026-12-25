@@ -309,8 +309,8 @@ export interface Error {type: "error"; id?: number; message: string}
 export interface Shown {
   name: string;
   text: string;
-  /** "vcs": a version control item, shown with a branch icon. */
-  icon?: "vcs";
+  /** What it's of. */
+  icon?: "vcs" | "python" | "nix" | "container";
 }
 
 export interface Variable {

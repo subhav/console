@@ -12,7 +12,8 @@ import (
 // folder, while it's so: the git branch, or the venv or conda environment a
 // command activated, say. It's data, so the list could also come from a file.
 type Source struct {
-	Name string `json:"name"` // what it is, shown on hover
+	Name string `json:"name"`           // what it is, shown on hover
+	Icon string `json:"icon,omitempty"` // as protocol.Shown's
 	// Where it comes from, one of:
 	Env     string `json:"env,omitempty"`     // a variable, as the shell has it
 	Builtin string `json:"builtin,omitempty"` // a built-in: "git-branch" (see findRepo)
@@ -30,15 +31,15 @@ type Source struct {
 
 // Statuses are the ones shown.
 var Statuses = []Source{
-	{Name: "git", VCS: "git", Builtin: "git-branch"},
+	{Name: "git", Icon: "vcs", VCS: "git", Builtin: "git-branch"},
 	// Not snapshotting the working copy, as other jj commands do: that's
 	// slow, and writes.
-	{Name: "jj", VCS: "jj", Run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
-	{Name: "venv", Env: "VIRTUAL_ENV", Show: "base"},
+	{Name: "jj", Icon: "vcs", VCS: "jj", Run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
+	{Name: "venv", Icon: "python", Env: "VIRTUAL_ENV", Show: "base"},
 	// conda may start every shell in base.
-	{Name: "conda", Env: "CONDA_DEFAULT_ENV", Hide: []string{"base"}},
-	{Name: "nix", Env: "IN_NIX_SHELL", Show: "name"}, // nix-shell, nix develop
-	{Name: "container", Env: "CONTAINER_ID"},         // toolbox, distrobox
+	{Name: "conda", Icon: "python", Env: "CONDA_DEFAULT_ENV", Hide: []string{"base"}},
+	{Name: "nix", Icon: "nix", Env: "IN_NIX_SHELL", Show: "name"}, // nix-shell, nix develop
+	{Name: "container", Icon: "container", Env: "CONTAINER_ID"},   // toolbox, distrobox
 }
 
 // statusVars are the variables the shell reports: for Statuses, and PATH,
@@ -80,11 +81,7 @@ func shown(vars map[string]string, r repo, ran map[string]string) []protocol.Sho
 		case "name":
 			v = st.Name
 		}
-		sh := protocol.Shown{Name: st.Name, Text: v}
-		if st.VCS != "" {
-			sh.Icon = "vcs"
-		}
-		out = append(out, sh)
+		out = append(out, protocol.Shown{Name: st.Name, Text: v, Icon: st.Icon})
 	}
 	return out
 }
