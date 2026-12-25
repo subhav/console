@@ -11,9 +11,9 @@ import (
 )
 
 func TestRunStatuses(t *testing.T) {
-	saved := Statuses
-	t.Cleanup(func() { Statuses = saved })
-	Statuses = []Source{{Name: "tool", VCS: "jj", Run: "mytool; echo second line"}}
+	saved := statuses
+	t.Cleanup(func() { statuses = saved })
+	statuses = []source{{name: "tool", vcs: "jj", run: "mytool; echo second line"}}
 
 	top := t.TempDir()
 	bin := filepath.Join(top, "bin")
