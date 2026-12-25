@@ -7,17 +7,12 @@ sw_vers
 PS4='+ ${SECONDS}s '
 set -x
 
-# GitHub's have it look its plainest: with no glass, and nothing that moves.
-for less in reduceMotion reduceTransparency; do defaults write com.apple.universalaccess $less -bool false; done
-killall Dock SystemUIServer ControlCenter
-osascript -l JavaScript -e 'ObjC.import("AppKit"); const w = $.NSWorkspace.sharedWorkspace
-	"reduced: motion " + w.accessibilityDisplayShouldReduceMotion + ", transparency " + w.accessibilityDisplayShouldReduceTransparency'
-
 go build -tags purego -o console ./cmd/console || exit
 
-# A script waits for as long as the system asks whether it may, and there's
-# no one to say.
-osascript() { perl -e 'alarm 10; exec @ARGV' /usr/bin/osascript "$@"; }
+# What waits for as long as the system asks whether it may, and there's no one
+# to say.
+within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+osascript() { within 10 /usr/bin/osascript "$@"; }
 tell() { osascript -e "tell application \"System Events\" to $1"; }
 type() { tell "keystroke \"$1\"${2:+ using command down}"; }
 enter() { tell 'key code 36'; }
@@ -34,12 +29,17 @@ picture() { sleep 2; screencapture -x "pictures/$1.png"; }
 # Films what's done after its name, and three seconds from there on: what moves.
 film() {
 	local name=$1; shift
-	screencapture -x -v -V 5 "pictures/$name.mov" &
+	within 15 screencapture -x -v -V 5 "pictures/$name.mov" &
 	local filming=$!
 	sleep 2
 	"$@"
 	wait $filming
 }
+
+# GitHub's have it look its plainest: with no glass, and nothing that moves.
+for less in reduceMotion reduceTransparency; do within 10 defaults write com.apple.universalaccess $less -bool false; done
+osascript -l JavaScript -e 'ObjC.import("AppKit"); const w = $.NSWorkspace.sharedWorkspace
+	"reduced: motion " + w.accessibilityDisplayShouldReduceMotion + ", transparency " + w.accessibilityDisplayShouldReduceTransparency'
 
 clang -fobjc-arc -framework AppKit -o /tmp/retina cmd/console/app/testdata/retina.m
 /tmp/retina &
@@ -98,7 +98,7 @@ escape
 film film-dialog click 200 235
 escape
 hold() { # a click that takes a second
-	/usr/bin/osascript -l JavaScript -e "ObjC.import('CoreGraphics')
+	osascript -l JavaScript -e "ObjC.import('CoreGraphics')
 		const post = (e, y) => \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y}, \$.kCGMouseButtonLeft))
 		post(\$.kCGEventMouseMoved, $2); delay(0.5)
 		post(\$.kCGEventLeftMouseDown, $2); delay(1)
