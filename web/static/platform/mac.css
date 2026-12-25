@@ -58,6 +58,7 @@
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
+  & .dialog::backdrop { background: rgb(0 0 0 / 20%); }
   /* An NSAlert: the app's icon over it. */
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px;
@@ -106,10 +107,18 @@
     & .tab:not(.front) + .tab:not(.front)::before { content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
     & .tab .close { left: 5px; top: 4px; border-radius: 50%; }
   }
-  &.unfocused rag-nav :is(.tool, .tools, .address) { box-shadow: none; }
+  /* The glass stays: what's on it is grayed. */
+  &.unfocused rag-nav > * { opacity: 1; & :is(.symbol, input) { opacity: 0.6; } }
+  & .find {
+    top: 8px; right: 12px; gap: 6px; padding: 6px 10px 6px 6px; border-radius: 18px;
+    & input { padding: 4px 10px; border: 0; border-radius: 12px; background: var(--hover-fill); }
+    & .find-scope { border-radius: 12px; border-color: transparent; background: var(--hover-fill); padding-left: 10px; }
+    & .icon { border-radius: 10px; }
+  }
+  /* As one that's a sheet, which has no icon. */
   & .alert {
-    padding: 20px 16px 16px; border-radius: 26px; text-align: left; text-wrap: wrap;
-    &::before { width: 64px; height: 64px; margin: 0 4px 16px; }
+    padding: 20px 16px 16px; border-radius: 22px; text-align: left; text-wrap: wrap;
+    &::before { display: none; }
     & :is(h1, p) { margin-inline: 6px; }
     & h1 { margin-bottom: 16px; }
     & p { font-size: 13px; line-height: 16px; }

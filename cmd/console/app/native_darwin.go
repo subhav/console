@@ -5,11 +5,13 @@ package app
 import (
 	_ "embed"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"syscall"
 
+	"github.com/ebitengine/purego/objc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -18,19 +20,38 @@ func noWebView() error { return nil }
 
 func platformApp(opts *application.Options, page url.Values) {
 	opts.Mac.ApplicationShouldTerminateAfterLastWindowClosed = true
-	useSystemLook()
+	// Before a page has any of its files, as it's too late for a style sheet
+	// that's been read; and Wails has the web view only once it's loading.
+	opts.Assets.Middleware = func(files http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/" {
+				application.InvokeSync(useSystemLook)
+			}
+			files.ServeHTTP(w, r)
+		})
+	}
 	if version, err := syscall.Sysctl("kern.osproductversion"); err == nil && hasGlass(version) {
 		page.Set("material", "glass")
 	}
 }
 
-// useSystemLook has WebKit let the page use the system's glass, and the colors
-// the user chose, which it keeps from sites. There's no API for that: it's a
-// setting it reads as it starts, given for only as long as this runs. A WebKit
-// that doesn't know it leaves the page as the page draws itself.
+// useSystemLook lets pages use the system's glass, and other materials, which
+// WebKit keeps from sites: it has no public way to say so. A WebKit without
+// this one leaves a page as it draws itself.
 func useSystemLook() {
-	on := class("NSDictionary").Send(sel("dictionaryWithObject:forKey:"), nsString("YES"), nsString("WebKitDebugUseSystemAppearance"))
-	class("NSUserDefaults").Send(sel("standardUserDefaults")).Send(sel("registerDefaults:"), on)
+	use := sel("_setUseSystemAppearance:")
+	each := func(array objc.ID, do func(objc.ID)) {
+		for i := range objc.Send[uint](array, sel("count")) {
+			do(array.Send(sel("objectAtIndex:"), i))
+		}
+	}
+	each(class("NSApplication").Send(sel("sharedApplication")).Send(sel("windows")), func(window objc.ID) {
+		each(window.Send(sel("contentView")).Send(sel("subviews")), func(view objc.ID) {
+			if objc.Send[bool](view, sel("respondsToSelector:"), use) {
+				view.Send(use, true)
+			}
+		})
+	})
 }
 
 // hasGlass is whether windows are macOS 26's, by the version it tells this

@@ -20,6 +20,12 @@ sleep 12
 picture start
 type "ls /"; enter
 picture command
+touch "/tmp/try it.sh"; chmod +x "/tmp/try it.sh"
+for i in 1 2 3 4 5 6 7 8 9; do printf '\e]8;;file:///tmp/try%%20it.sh\a%s a link to a program, to click\e]8;;\a\n' $i; done >/tmp/links
+type "cat /tmp/links"; enter; sleep 1
+osascript -e 'tell application "System Events" to click at {250, 400}'
+picture dialog
+osascript -e 'tell application "System Events" to key code 53'
 type "ls -l /usr/bin"; enter; sleep 1
 type f command; type "root"
 picture find
