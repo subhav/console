@@ -23,7 +23,7 @@
 # Ctrl-C while fish itself runs something (a loop, a function) cancels all
 # that fish is running, this loop too, back to its line editor, which can't
 # be prevented. The line editor then draws its prompt, which has Go type the
-# key that serves again (__rc_prompt), first finishing the command that was
+# key that serves again (fish_prompt), first finishing the command that was
 # canceled; and a queued execute brings the line editor round to the next
 # prompt, should that be canceled too.
 #
@@ -50,29 +50,20 @@
 #   variables NUL
 #
 # Responses:
-#   ready NUL <pwd> NUL
+#   ready, done, dir, vars, variables   as for bash
 #   modes NUL      Go saves the terminal's modes, then answers: NUL
 #   latemodes NUL  the same, from the line editor's modes (see the end)
-#   key NUL <key> NUL  Go types the key, which serves (see __rc_prompt)
+#   key NUL <key> NUL  Go types the key, which serves (see fish_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
 #   elapsed NUL    Go answers the milliseconds since the run request: <ms> NUL
-#   done NUL <id> NUL <status> NUL <pwd> NUL
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
 #       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
-#   dir NUL <pwd> NUL
-#   vars NUL <back> NUL <forward> NUL <value> NUL ...   after ready, done and
-#       dir: whether prevd and nextd have where to go (or ""), then the
-#       variables RAGGEDY_VARS names, in its order, "" if unset
-#   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
-#       x: exported
 #
 # Each command's output is bracketed by markers written to the pty and to the
-# stderr pipe, as for bash:
-#   ESC ] 6973 ; start ; <nonce> ; <id> BEL
-#   ESC ] 6973 ; done ; <nonce> ; <id> BEL
+# stderr pipe, as for bash.
 
 if string match -q -r -- '^([0-2]|3\.0)\.' $version
     echo "The console needs fish 3.1 or later, and this is $version: install a newer one, or use bash or zsh (-shell)."
@@ -108,7 +99,7 @@ set -g __rc_pipestatus 0
 
 if string match -q -r -- '^[0-3]\.' $version
     set -g __rc_fish3
-    # The key that serves (see __rc_prompt): fish 3.1 reads only ASCII where
+    # The key that serves (see fish_prompt): fish 3.1 reads only ASCII where
     # the locale isn't UTF-8.
     set -g __rc_key \e'[6973~'
     # __rc_input <line> <option>...: commandline's answer, with options, for
@@ -477,8 +468,6 @@ function fish_mode_prompt
 end
 set -g fish_greeting
 set -g fish_autosuggestion_enabled 0
-function fish_prompt
-end
 
 # __rc_quiet: fish's own handlers of fish_preexec and fish_postexec, which
 # set the terminal up for the line editor (the cursor's shape in vi mode,
@@ -502,7 +491,7 @@ end
 # In a binding, whose key Go types, once, as the prompt is drawn: by then
 # the user's bindings and fish's handlers are set. Not in fish_prompt's
 # event: fish gives the terminal to no command run in an event handler.
-function __rc_prompt
+function fish_prompt
     __rc_quiet
     bind $__rc_key __rc_serve_line
     # Vi mode's insert mode, too.
@@ -510,9 +499,6 @@ function __rc_prompt
     set -q __rc_keyed; and return
     set -g __rc_keyed
     __rc_send key $__rc_key
-end
-function fish_prompt
-    __rc_prompt
 end
 
 # The terminal's modes as config.fish left them, for each command to start

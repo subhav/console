@@ -215,15 +215,6 @@ __rc_moved_by() {
 # a command (direnv's, say): the directory is one a command will run in.
 __rc_dir() {
 	local from=$PWD d n
-	if [[ $1 == /* ]]; then
-		if builtin cd -- "$1" 2>/dev/null; then
-			__rc_moved_by "$from"
-			__rc_moved=1
-		fi
-		__rc_send dir "$PWD"
-		__rc_send_vars
-		return "$__rc_status"
-	fi
 	case $1 in
 	prev)
 		while ((n = ${#__rc_dirprev[@]})); do
@@ -235,6 +226,7 @@ __rc_dir() {
 			d=${__rc_dirnext[n - 1]} __rc_dirnext=("${__rc_dirnext[@]:0:n - 1}")
 			if builtin cd -- "$d" 2>/dev/null; then __rc_dirprev+=("$from") __rc_moved=1; break; fi
 		done ;;
+	*) if builtin cd -- "$1" 2>/dev/null; then __rc_moved_by "$from"; __rc_moved=1; fi ;;
 	esac
 	__rc_pwd=$PWD
 	__rc_send dir "$PWD"
