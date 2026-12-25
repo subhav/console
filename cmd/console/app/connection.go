@@ -25,25 +25,25 @@ const MuxVersion = 1
 const (
 	// How long a connection is kept with no session on it: a page that
 	// reloads, or a window opened after the last closed, needn't wait.
-	hostLinger = time.Minute
+	linger = time.Minute
 	// How long a connection has to answer, when a session is wanted, before
 	// it's given up for another: a computer that slept may have a dead one.
-	hostAnswer = 10 * time.Second
+	answerWithin = 10 * time.Second
 )
 
-// A host is a child, console server -mux, that runs sessions where it is, each
-// on a stream of the connection that its stdin and stdout are.
-type host struct {
+// A connection to a host is a child, console server -mux, that runs sessions
+// there: its stdin and stdout, which carry a stream for each.
+type connection struct {
 	mux *yamux.Session
 }
 
-// errLost is a host's that went before it answered.
+// errLost is a connection's that went before it answered.
 var errLost = errors.New("the connection was lost")
 
-// connect runs a host, and waits for it to say it's ready, sending the console
+// connect connects to a host, and waits for it to say it's ready, sending the console
 // first if it's not there; or if it ends before that, returns what went wrong.
 // It gives the child to started.
-func connect(console *remote, args []string, started func(*os.Process)) (*host, error) {
+func connect(console *remote, args []string, started func(*os.Process)) (*connection, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	quiet(cmd)
 	uninterrupted(cmd)
@@ -107,7 +107,7 @@ func connect(console *remote, args []string, started func(*os.Process)) (*host, 
 		<-mux.CloseChan()
 		cmd.Wait()
 	}()
-	return &host{mux}, nil
+	return &connection{mux}, nil
 }
 
 // pipes are a child's stdin and stdout, as a connection.
@@ -129,9 +129,9 @@ func (p *pipes) Read(b []byte) (int, error)  { return p.Reader.Read(b) }
 func (p *pipes) Write(b []byte) (int, error) { return p.Writer.Write(b) }
 
 // open asks for a session, and reads its first message.
-func (h *host) open(ask map[string]any) (*session, error) {
-	go h.check()
-	stream, err := h.mux.OpenStream()
+func (c *connection) open(ask map[string]any) (*session, error) {
+	go c.check()
+	stream, err := c.mux.OpenStream()
 	if err != nil {
 		return nil, errLost
 	}
@@ -146,26 +146,26 @@ func (h *host) open(ask map[string]any) (*session, error) {
 }
 
 // check closes the connection if it doesn't answer.
-func (h *host) check() {
+func (c *connection) check() {
 	answered := make(chan struct{})
 	go func() {
-		h.mux.Ping()
+		c.mux.Ping()
 		close(answered)
 	}()
 	select {
 	case <-answered:
-	case <-time.After(hostAnswer):
-		log.Printf("no answer in %v: connecting again", hostAnswer)
-		h.mux.Close()
+	case <-time.After(answerWithin):
+		log.Printf("no answer in %v: connecting again", answerWithin)
+		c.mux.Close()
 	}
 }
 
 // release closes the connection, if nothing comes to need it.
-func (h *host) release() {
-	if h.mux.NumStreams() == 0 {
-		time.AfterFunc(hostLinger, func() {
-			if h.mux.NumStreams() == 0 {
-				h.mux.Close()
+func (c *connection) release() {
+	if c.mux.NumStreams() == 0 {
+		time.AfterFunc(linger, func() {
+			if c.mux.NumStreams() == 0 {
+				c.mux.Close()
 			}
 		})
 	}

@@ -127,14 +127,14 @@ export function consoleWindow() {
 /**
  * A window of the app's own, which it asks things of as a browser's
  * page does with window.close() and document.title.
- * @param {{postMessage(message: string): void}} host
+ * @param {{postMessage(message: string): void}} app
  * @param {Pick<Frame, "resize" | "drag">} grip what it takes to move and size it here, as Wails has it
  * @returns {ConsoleWindow}
  */
-function ownWindow(host, grip) {
+function ownWindow(app, grip) {
     // Wails runs no script in a page, such as to say the accent color has
     // changed (see onAccent), until its own there says this.
-    host.postMessage("wails:runtime:ready");
+    app.postMessage("wails:runtime:ready");
     // A web link opens in the user's browser, not in another window of the
     // app's (which WebView2 would open for target=_blank).
     /** @param {MouseEvent} e */
@@ -142,7 +142,7 @@ function ownWindow(host, grip) {
         const a = /** @type {Element} */ (e.target).closest?.("a.link.web");
         if (e.defaultPrevented || !(a instanceof HTMLAnchorElement) || (e.button !== 0 && e.button !== 1)) return;
         e.preventDefault();
-        host.postMessage(`open:${a.href}`);
+        app.postMessage(`open:${a.href}`);
     };
     addEventListener("click", openLink);
     addEventListener("auxclick", openLink);
@@ -151,16 +151,16 @@ function ownWindow(host, grip) {
     addEventListener("keydown", (e) => {
         if (e.defaultPrevented) return;
         dispatch(e, bindings("browser", {
-            fullScreen: () => host.postMessage("fullscreen"),
+            fullScreen: () => app.postMessage("fullscreen"),
             reload: () => location.reload(),
         }));
     });
     /** @type {Frame} */
     const frame = {
-        minimize: () => host.postMessage("minimize"),
-        maximize: () => host.postMessage("maximize"),
-        titleClick: (click) => host.postMessage(`title-click:${click}`),
-        close: () => host.postMessage("close"),
+        minimize: () => app.postMessage("minimize"),
+        maximize: () => app.postMessage("maximize"),
+        titleClick: (click) => app.postMessage(`title-click:${click}`),
+        close: () => app.postMessage("close"),
         ...grip,
         state: {},
         onState: (changed) => addEventListener("frame", (e) => {
@@ -171,31 +171,31 @@ function ownWindow(host, grip) {
     return {
         setTitle(title) {
             document.title = title;
-            host.postMessage(`title:${title}`);
+            app.postMessage(`title:${title}`);
         },
-        close: () => host.postMessage("close"),
+        close: () => app.postMessage("close"),
         app: true,
-        showing: (ids) => host.postMessage(`sessions:${ids.join(",")}`),
+        showing: (ids) => app.postMessage(`sessions:${ids.join(",")}`),
         onShow: (show) => addEventListener("show", (e) => show(/** @type {CustomEvent<string>} */ (e).detail)),
         frame,
-        dropAt: (place, x, y) => host.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
-        keepTextSize: (size) => host.postMessage(`text:${size}`),
+        dropAt: (place, x, y) => app.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
+        keepTextSize: (size) => app.postMessage(`text:${size}`),
         onAction: (run) => addEventListener("action", (e) => run(/** @type {CustomEvent<string>} */ (e).detail)),
         onTake: (take) => addEventListener("take", (e) => take(placeOf(/** @type {CustomEvent<string>} */ (e).detail))),
-        open: (place) => host.postMessage(`new:${placeQuery(place)}`),
+        open: (place) => app.postMessage(`new:${placeQuery(place)}`),
         onAccent: (changed) => addEventListener("accent", (e) => changed(/** @type {CustomEvent<string>} */ (e).detail)),
-        openURL: (url) => host.postMessage(`open:${url}`),
-        copy: (text) => host.postMessage(`copy:${text}`),
+        openURL: (url) => app.postMessage(`open:${url}`),
+        copy: (text) => app.postMessage(`copy:${text}`),
     };
 }
 
 /**
  * The system's menus, which the app shows. It says which item was chosen, if
  * one was, and (null) that it's closed.
- * @param {{postMessage(message: string): void}} host
+ * @param {{postMessage(message: string): void}} app
  * @returns {NonNullable<ConsoleWindow["popup"]>}
  */
-function popups(host) {
+function popups(app) {
     /** @type {(import("./menu.js").MenuItem | null)[]} the last one's */
     let shown = [];
     let closed = () => {};
@@ -207,7 +207,7 @@ function popups(host) {
     return (items, {x, y, width, height}) => {
         closed(); // the one before, as this takes its place
         shown = items;
-        host.postMessage(`menu:${JSON.stringify({
+        app.postMessage(`menu:${JSON.stringify({
             x, y, width, height,
             items: items.map((item) => item && {
                 text: menuText(item.text), key: item.key && nativeKey(item.key), disabled: item.disabled, checked: item.checked,

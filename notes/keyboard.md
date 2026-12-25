@@ -114,8 +114,8 @@ Keys
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |
-| On an empty line, back to the last directory (fish's prevd); otherwise, a word left | `Alt-←` | `Option-←` |
-| On an empty line, forward a directory again (nextd); otherwise, a word right, accepting the suggestion's next word at the end | `Alt-→` | `Option-→` |
+| On an empty line, back to the last folder (fish's prevd); otherwise, a word left | `Alt-←` | `Option-←` |
+| On an empty line, forward a folder again (nextd); otherwise, a word right, accepting the suggestion's next word at the end | `Alt-→` | `Option-→` |
 | The platform's own editing keys | `Ctrl-A`, `Home`, `Ctrl-←`, `Ctrl-Backspace`, `Ctrl-Delete`, `Ctrl-Y` | `Cmd-A`, `Ctrl-A`, `Ctrl-B`, `Ctrl-T`, `Cmd-Backspace`, `Cmd-Z`, `Cmd-Shift-Z` |
 
 ### In a running program that reads keys (a REPL, a menu, fzf)

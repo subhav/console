@@ -2,7 +2,7 @@
  * A console: a session, what draws it, and its connection to the server,
  * joined. Where it is (a tab of the page, tab.js; or an editor's, the VS Code
  * extension's webview) gives it the connection, and does for it what only that
- * place can: see Place.
+ * place can: see Embedder.
  */
 import {Session} from "./session.js";
 import {ConsoleElement} from "./console.js";
@@ -19,10 +19,10 @@ import {colors, offAppearance, onAppearance} from "./appearance.js";
  */
 
 /**
- * What a console asks of the place it's in.
- * @typedef {object} Place
+ * What a console asks of what it's embedded in.
+ * @typedef {object} Embedder
  * @property {(id: string) => void} showing the session it shows, to attach
- *     to again if the place reloads, or "" if none
+ *     to again if that reloads, or "" if none
  * @property {() => void} close as the shell exits, or the session is left
  * @property {(parts: string[]) => void} title what to call it: where
  *     commands run, and what has the terminal
@@ -36,9 +36,9 @@ import {colors, offAppearance, onAppearance} from "./appearance.js";
 export class Client {
     /**
      * @param {Connection} conn
-     * @param {Place} place
+     * @param {Embedder} embedder
      */
-    constructor(conn, place) {
+    constructor(conn, embedder) {
         this.conn = conn;
         /** @type {Session<import("./output.js").OutputView>} */
         const session = new Session((r) => conn.send(r), (id, dir) => view.newOutput(id, dir));
@@ -58,10 +58,10 @@ export class Client {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
             // The session there was, before a reload, has ended: it starts
             // another.
-            if (u.type === "gone" && session.state.is === "starting") return place.showing("");
+            if (u.type === "gone" && session.state.is === "starting") return embedder.showing("");
             session.apply(u);
-            if (u.type === "hello" || u.type === "gone" || u.type === "closed") place.showing(session.id);
-            if (u.type === "gone" && session.leaving === "detach") place.close();
+            if (u.type === "hello" || u.type === "gone" || u.type === "closed") embedder.showing(session.id);
+            if (u.type === "gone" && session.leaving === "detach") embedder.close();
         });
 
         // As a terminal's window does, it closes as its shell exits: on
@@ -69,20 +69,20 @@ export class Client {
         // why.
         session.on("exited", () => {
             const {state, leaving} = session;
-            if (leaving === "end" || state.is === "exited" && state.code === 0) place.close();
+            if (leaving === "end" || state.is === "exited" && state.code === 0) embedder.close();
         });
         // The command notes the page it opened, with the link.
         session.on("browse", ({command, url}) => {
             if (!session.active || !/^https?:/i.test(url)) return;
-            place.openURL(url);
-            if (!command) place.note(`Opened ${url}`);
+            embedder.openURL(url);
+            if (!command) embedder.note(`Opened ${url}`);
         });
         session.on("note", (text) => {
             console.warn("server:", text);
-            place.note(text);
+            embedder.note(text);
         });
-        view.addEventListener("note", (e) => place.note(/** @type {CustomEvent<string>} */ (e).detail));
-        view.addEventListener("openfile", (e) => place.openFile(/** @type {CustomEvent<string>} */ (e).detail));
+        view.addEventListener("note", (e) => embedder.note(/** @type {CustomEvent<string>} */ (e).detail));
+        view.addEventListener("openfile", (e) => embedder.openFile(/** @type {CustomEvent<string>} */ (e).detail));
 
         let title = "";
         session.on("change", () => {
@@ -90,7 +90,7 @@ export class Client {
             const parts = [session.where(true), session.ready ? session.foreground : ""].filter(Boolean);
             if (parts.join("\n") === title) return;
             title = parts.join("\n");
-            place.title(parts);
+            embedder.title(parts);
         });
 
         // For programs that ask the terminal (to pick light or dark colors
@@ -103,7 +103,7 @@ export class Client {
         onAppearance(this.setColors);
     }
 
-    /** It's gone, for good, as its place goes on without it. */
+    /** It's gone, for good, as what it was in goes on without it. */
     dispose() {
         this.conn.stop();
         offAppearance(this.setColors);

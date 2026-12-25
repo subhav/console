@@ -67,7 +67,7 @@ export class Page {
      * @abstract
      * @param {Tab} tab
      * @param {string} uri
-     * @param {Promise<import("./view.js").File>} file
+     * @param {Promise<import("./file-tab.js").File>} file
      */
     showFile(tab, uri, file) {}
 

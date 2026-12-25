@@ -1,5 +1,5 @@
 /**
- * <rag-console>: the list of command cells plus the prompt.
+ * <rag-console>: the commands, each in its cells, and the prompt.
  *
  * The shell session's state is in a Session (session.js), which renders
  * nothing; this element draws its commands. What's only the view's is in

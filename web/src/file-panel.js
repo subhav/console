@@ -9,7 +9,7 @@ import {fileAt} from "./opening.js";
 export class FileElement extends HTMLElement {
     /**
      * @param {string} uri a file:// link
-     * @param {Promise<import("./view.js").File>} file
+     * @param {Promise<import("./file-tab.js").File>} file
      */
     constructor(uri, file) {
         super();
@@ -22,7 +22,7 @@ export class FileElement extends HTMLElement {
     }
 
     /**
-     * @param {Promise<import("./view.js").File>} file
+     * @param {Promise<import("./file-tab.js").File>} file
      * @param {number} line
      * @param {number} col
      */

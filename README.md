@@ -5,8 +5,8 @@
 
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. Each command is a cell, with its
-input, its output, its exit status and how long it took. You can fold, search,
+A shell with a GUI, not a terminal emulator. It's a notebook of commands, each
+with its input, its output, its exit status and how long it took. You can fold, search,
 select and copy output like any other text.
 
 <picture>
@@ -23,8 +23,8 @@ select and copy output like any other text.
 - Uses your platform's keyboard shortcuts first, and a terminal's where they
   don't clash. See [keyboard.md](notes/keyboard.md).
 
-Full-screen programs such as `vim` and `top` run in a terminal inside their
-cell. This is still basic.
+Full-screen programs such as `vim` and `top` run in a terminal in place of
+their output. This is still basic.
 
 ## Quick start
 
@@ -55,8 +55,8 @@ in your default browser if you have none of them.
 ### With a native window
 
 On Linux this uses GTK 4 and WebKitGTK 6.0, and a browser if they aren't
-installed. It runs on macOS too, but has hardly been
-tested there.
+installed. It runs on macOS too, but has only been tested on GitHub's Macs,
+not by hand.
 
 ```bash
 CGO_ENABLED=0 go build -tags purego ./cmd/console
@@ -181,6 +181,7 @@ The app and the server are one binary. The app shows the window and runs
 | `internal/pager` | The `$PAGER` that commands get |
 | `internal/browse` | The `$BROWSER` that commands get |
 | `internal/readline` | Completion inside programs such as `python` |
+| `internal/termios` | Gets and sets a terminal's modes |
 | `web` | The client, with no build step. See [web/README.md](web/README.md) |
 | `vscode` | The VS Code extension |
 

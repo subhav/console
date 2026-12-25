@@ -157,7 +157,7 @@ type Info struct {
 // serve serves a connection, whose first message says what it's for (see
 // message).
 func (d *sessionServer) serve(conn net.Conn) {
-	l := newLines(conn)
+	l := newLineConn(conn)
 	first, err := l.Read()
 	if err != nil {
 		conn.Close()
@@ -186,7 +186,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 
 // attach makes a connection one of the session's clients, and relays its
 // requests to the session until it goes.
-func (d *sessionServer) attach(l *lines) {
+func (d *sessionServer) attach(l *lineConn) {
 	d.mu.Lock()
 	d.clients++
 	d.timer.Stop()

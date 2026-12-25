@@ -310,7 +310,7 @@ again.
 Left out, for later
 -------------------
 
-- Consoles side by side, and a command's cell, or a program's full screen, in a
+- Consoles side by side, and a command's output, or a program's full screen, in a
   tab of its own.
 - A tree of files. The address offers folders as it's typed.
 - Jobs: the console doesn't handle them enough yet to list them.

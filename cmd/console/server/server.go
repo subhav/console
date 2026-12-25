@@ -201,9 +201,9 @@ func helperCommand() string {
 
 var errClosed = errors.New("the connection has closed")
 
-// lines is a connection to a session's socket: its messages, a line
+// A lineConn is a connection to a session's socket: its messages, a line
 // each, as JSON.
-type lines struct {
+type lineConn struct {
 	in   chan []byte // closed at the end of input
 	mu   sync.Mutex
 	conn net.Conn
@@ -211,8 +211,8 @@ type lines struct {
 	once sync.Once
 }
 
-func newLines(conn net.Conn) *lines {
-	l := &lines{in: make(chan []byte), conn: conn, done: make(chan struct{})}
+func newLineConn(conn net.Conn) *lineConn {
+	l := &lineConn{in: make(chan []byte), conn: conn, done: make(chan struct{})}
 	go func() {
 		defer close(l.in)
 		br := bufio.NewReader(conn)
@@ -234,7 +234,7 @@ func newLines(conn net.Conn) *lines {
 }
 
 // Read reads the client's next message, which an error ends.
-func (l *lines) Read() ([]byte, error) {
+func (l *lineConn) Read() ([]byte, error) {
 	select {
 	case line, ok := <-l.in:
 		if !ok {
@@ -253,7 +253,7 @@ func (l *lines) Read() ([]byte, error) {
 var sendTimeout = 10 * time.Second
 
 // Write sends the client an update. If it can't, the connection ends.
-func (l *lines) Write(u protocol.Update) error {
+func (l *lineConn) Write(u protocol.Update) error {
 	data, err := protocol.Encode(u)
 	if err != nil {
 		return err
@@ -262,7 +262,7 @@ func (l *lines) Write(u protocol.Update) error {
 }
 
 // send sends the client a message, a whole line.
-func (l *lines) send(line []byte) error {
+func (l *lineConn) send(line []byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.conn.SetWriteDeadline(time.Now().Add(sendTimeout))
@@ -274,7 +274,7 @@ func (l *lines) send(line []byte) error {
 }
 
 // Close ends the connection.
-func (l *lines) Close() {
+func (l *lineConn) Close() {
 	l.once.Do(func() { close(l.done) })
 	l.conn.Close()
 }

@@ -94,5 +94,5 @@ display), the server reads the file instead, and the page shows it: in the side 
 from a browser's tab, in another.
 
 So a link says what it points to, a file and a position or a URL, and where
-the console is decides how to open it (`client.js`'s `Place`): the app, by
+the console is decides how to open it (`client.js`'s `Embedder`): the app, by
 the server; the VS Code extension, in VS Code, at the line.

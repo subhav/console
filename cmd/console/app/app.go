@@ -235,9 +235,10 @@ func hasDisplay() bool {
 	return false
 }
 
-// A remote is the console where sessions run.
+// A remote is the console where sessions run, over ssh, in WSL or here, and
+// how to run it.
 type remote struct {
-	run    Command
+	run    Runner
 	advice string // what to do if it's too old
 	// send, if it's set, sends the console to one that says, when run, that
 	// it's absent; or has it run another, and returns the advice for that.

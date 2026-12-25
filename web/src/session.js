@@ -733,7 +733,7 @@ export class Session extends EventTarget {
             case "footer":
             case "output":
                 if (u.id === 0) {
-                    // A new cell after a command is in a new block.
+                    // A new cell after a command is a new Command's (id 0).
                     (u.type === "cell" ? this.shellOutput() : this.commands.findLast((c) => c.id === 0)?.output)?.apply(u);
                 } else {
                     this.find(u.id)?.output.apply(u);
@@ -874,7 +874,7 @@ export class Session extends EventTarget {
     }
 
     /**
-     * Output of the shell itself, between commands: the current shell block,
+     * Output of the shell itself, between commands: the last Command's,
      * or a new one if a command ran since the last.
      */
     shellOutput() {

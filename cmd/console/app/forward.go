@@ -79,11 +79,11 @@ func (r *Relay) Forward(port int) (Port, error) {
 func (r *Relay) askOf(what string, port int) (*session, error) {
 	// Only while there's a connection: a page left open in a browser, which
 	// asks again and again, isn't to have ssh log in for it.
-	h := r.connected()
-	if h == nil {
+	c := r.connected()
+	if c == nil {
 		return nil, errLost
 	}
-	s, err := h.open(map[string]any{"type": what, "port": port})
+	s, err := c.open(map[string]any{"type": what, "port": port})
 	if err != nil {
 		return nil, err
 	}

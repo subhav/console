@@ -16,6 +16,12 @@ transpiler in the loop for our own code.
 
 ## Layout
 
+What words mean here is in `notes/glossary.md`. A console needs only the first of
+these, which know nothing of the app; VS Code's extension starts from `client.js`.
+
+**A console**
+
+- `client.js` joins the next two with a connection to the server.
 - `session.js`: the shell session as the client knows it (commands, mode,
   history, pagers, when a command waits for input). No DOM, so it's tested
   with `node --test` and mock timers (`test/session.test.js`).
@@ -24,16 +30,31 @@ transpiler in the loop for our own code.
   reading on through paged output), `selection.js` (the selected command and
   its keys) and `find-bar.js` (Ctrl-F).
 - `output.js` draws one command's output, updating its own DOM as it
-  arrives: lines of styled spans (`style.js`), which the server renders
-  (`internal/lines`). `editor.js` is the prompt (CodeMirror). `file-panel.js`
-  shows a file a link names, where the server can't open it (`view.js`, from a
-  browser's tab).
-- The elements all render into light DOM, so the page's style sheets apply to
-  them directly.
-- `platform.js`, with `static/platform/`, is what the app's
-  window has from each platform: see `notes/window.md`.
-- `keymap.js` is every key binding, in one table; `npm run keymap` writes it
-  into `notes/keyboard.md`.
+  arrives: lines of styled spans (`style.js`, `line.js`), which the server
+  renders (`internal/lines`), with what's found in them (`recognize.js`).
+  `screen.js` is a program's full screen (xterm.js).
+- `editor.js` is the prompt (CodeMirror).
+- `keymap.js` is every key binding, in one table, the app's too; `npm run keymap`
+  writes it into `notes/keyboard.md`. `termkeys.js` is what a program gets for a
+  key.
+
+**The app's pages**
+
+- `main.js` starts one, of two kinds of `page.js`: `app-window.js`, and
+  `browser-tab.js`, which has less. Each console in one is a `tab.js`.
+- `app.js` is what the page asks of the app; `connection.js`, a session's
+  WebSocket; `window.js`, what it can do with the window it's in.
+- `actions.js` is what the user can have the UI do, which its menus (`menu.js`)
+  and its palette (`picker.js`) are made of.
+- `tab-strip.js` and `nav.js` are the window's bars, `status.js` a browser's
+  tab's, and `places.js` what they say of the host. `panel.js` is at the side of
+  a console, with a file (`file-panel.js`) or the shell's variables
+  (`variables.js`); a browser's tab shows a file in another (`file-tab.js`).
+- `platform.js`, with `static/platform/`, is what the app's window has from each
+  platform: see `notes/window.md`.
+
+The elements all render into light DOM, so the page's style sheets apply to them
+directly.
 
 ## Develop
 

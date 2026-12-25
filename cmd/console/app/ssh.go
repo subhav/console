@@ -23,7 +23,7 @@ import (
 // is beside a console.exe. If it's not there yet it says so (see absent), and
 // is to be sent.
 func sshCommand(c Config) *remote {
-	over := func(line string) Command {
+	over := func(line string) Runner {
 		return func(args ...string) *exec.Cmd {
 			return exec.Command("ssh", c.SSH, line+" "+strings.Join(quoteAll(args), " "))
 		}

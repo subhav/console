@@ -40,7 +40,7 @@ func TestRunCopy(t *testing.T) {
 			os.MkdirAll(filepath.Dir(there), 0o755)
 			os.WriteFile(there, []byte("#!/bin/sh\necho ran \"$@\"\n"), 0o755)
 			command := runCopy(map[string]string{"linux/amd64": "abc", "linux/arm64": "abc", "darwin/arm64": "abc", "darwin/amd64": "abc"})
-			const ran = "ran host -dir=it's here"
+			const ran = "ran server -dir=it's here"
 			for xdg, want := range map[string]string{
 				"":                       ran,
 				"relative":               ran, // not a path, so ignored
@@ -61,7 +61,7 @@ func TestRunCopy(t *testing.T) {
 				default:
 					env = append(env, "XDG_CACHE_HOME="+xdg)
 				}
-				got := strings.TrimSpace(asLoginShell(t, shell, command+" host "+shellQuote("-dir=it's here"), env, ""))
+				got := strings.TrimSpace(asLoginShell(t, shell, command+" server "+shellQuote("-dir=it's here"), env, ""))
 				if want != ran {
 					var a absent
 					if err := json.Unmarshal([]byte(got), &a); err != nil || !isAbsent([]byte(got)) || a.os() != runtime.GOOS || a.arch() != runtime.GOARCH {
@@ -94,7 +94,7 @@ func TestSendConsole(t *testing.T) {
 			there := filepath.Join(cache, "raggedy-console", key, "console")
 			// more is sent once it runs, as the app does: a Mac's head reads past its end.
 			run := func(stdin, more string) (string, error) {
-				cmd := exec.Command(shell, "-c", runCopy(nil)+" host")
+				cmd := exec.Command(shell, "-c", runCopy(nil)+" server")
 				cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir, "XDG_CACHE_HOME=" + cache, "s=1", "k=2", "d=3", "n=4", "c=5"}
 				in, _ := cmd.StdinPipe()
 				pipe, _ := cmd.StdoutPipe()
@@ -126,7 +126,7 @@ func TestSendConsole(t *testing.T) {
 			if left, _ := filepath.Glob(filepath.Dir(there) + "/*"); len(left) != 0 {
 				t.Errorf("half of it left %q", left)
 			}
-			if out, err := run(sent.String(), "and more"); err != nil || out != "ran host 12345\nand more" {
+			if out, err := run(sent.String(), "and more"); err != nil || out != "ran server 12345\nand more" {
 				t.Errorf("%q %v", out, err)
 			}
 			if fi, err := os.Stat(there); err != nil || fi.Mode()&0o100 == 0 {
@@ -134,7 +134,7 @@ func TestSendConsole(t *testing.T) {
 			}
 			// Or the one on its PATH.
 			os.WriteFile(filepath.Join(dir, "console"), []byte("#!/bin/sh\necho installed \"$@\"\n"), 0o755)
-			if out, err := run("0 -\n", ""); err != nil || out != "installed host\n" {
+			if out, err := run("0 -\n", ""); err != nil || out != "installed server\n" {
 				t.Errorf("%q %v", out, err)
 			}
 		})
@@ -176,7 +176,7 @@ func TestSendConsoleElsewhere(t *testing.T) {
 				if tools == "busybox" {
 					sh = filepath.Join(path, "sh")
 				}
-				cmd := exec.Command(sh, "-c", runCopy(map[string]string{"linux/amd64": key, "linux/arm64": key, "darwin/arm64": key})+" host")
+				cmd := exec.Command(sh, "-c", runCopy(map[string]string{"linux/amd64": key, "linux/arm64": key, "darwin/arm64": key})+" server")
 				// A file, where the cache folder would be, can't be one.
 				cmd.Env = []string{"PATH=" + path, "HOME=" + dir, "XDG_CACHE_HOME=" + bin, "TMPDIR=" + tmp}
 				in, _ := cmd.StdinPipe()
@@ -206,13 +206,13 @@ func TestSendConsoleElsewhere(t *testing.T) {
 				t.Errorf("through a link: %q", out)
 			}
 			os.Remove(ours)
-			if asked, out, err := run(); err != nil || asked != 2 || out != "ran host\nmore" {
+			if asked, out, err := run(); err != nil || asked != 2 || out != "ran server\nmore" {
 				t.Errorf("asked %d, %q %v", asked, out, err)
 			}
 			if fi, err := os.Stat(ours); err != nil || fi.Mode().Perm() != 0o700 {
 				t.Errorf("%v %v", fi, err)
 			}
-			if asked, out, err := run(); err != nil || asked != 0 || out != "ran host\nmore" {
+			if asked, out, err := run(); err != nil || asked != 0 || out != "ran server\nmore" {
 				t.Errorf("again: asked %d, %q %v", asked, out, err)
 			}
 		})

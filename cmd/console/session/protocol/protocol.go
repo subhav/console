@@ -1,7 +1,8 @@
 // Package protocol is what's said in a session, between a client and the
 // server: JSON objects, each with its type, a line each over the server's
 // stdio, and a message each over the app's WebSocket. Keep in sync with
-// web/src/protocol.d.ts, which says what each means.
+// web/src/protocol.d.ts, which says what each means. (Detach is only there: it
+// ends a connection, so console server takes it, not the session.)
 //
 // Each message is a struct of its own, of the Request or Update union,
 // named as in protocol.d.ts, its type on the wire said by its type method;

@@ -1,7 +1,7 @@
 {
   "name": "raggedy-console",
   "displayName": "Raggedy Console",
-  "description": "A shell with notebook-like command cells, in a panel or an editor tab.",
+  "description": "A shell that's a notebook of commands, in the panel or an editor tab.",
   "version": "0.1.0",
   "publisher": "raggedy",
   "license": "GPL-3.0",

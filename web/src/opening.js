@@ -27,7 +27,7 @@ export function clickOpens({desktop, editor, scripts}, uri) {
  * @param {import("./session.js").Session<any>} session
  * @param {string} uri
  * @param {Opener} opener
- * @param {(uri: string, file: Promise<import("./view.js").File>) => void} show
+ * @param {(uri: string, file: Promise<import("./file-tab.js").File>) => void} show
  * @returns {string} what to say of it, if anything
  */
 export function openFile(session, uri, opener, show) {

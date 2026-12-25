@@ -19,7 +19,7 @@ func (c Config) inWSL() bool { return c.WSL || runtime.GOOS == "windows" }
 // arguments reach Linux as they are, with no shell between to read them
 // again. They start in the home folder; by cd, as an older wsl.exe has no
 // --cd.
-func wslCommand(distro, exe string) (command Command, advice string) {
+func wslCommand(distro, exe string) (run Runner, advice string) {
 	wsl := []string{"-e", "sh"}
 	if distro != "" {
 		wsl = append([]string{"-d", distro}, wsl...)

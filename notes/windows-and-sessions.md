@@ -7,10 +7,10 @@ rests on, and what's left.
 The pieces
 ----------
 
-Two, joined by a pipe:
+Two, joined by a pipe, with a session's own process beyond the second:
 
 ```
- app (window or web; the relay)  ──stdio──▶  server (a session: a shell)
+ page ──WebSocket──▶ app ──stdio──▶ server ──socket──▶ session: a shell
 ```
 
 They're one binary, but share no code: the app imports nothing of the
@@ -251,8 +251,7 @@ What's left
 - **Logging.** Only `console.exe` without a terminal logs to a file
   (`app.log`); sessions' lines go through it unchanged.
 - **Untested pieces.** The WebView2 window runs only on Windows, by hand.
-- **macOS** builds, and what its terminals do differently is handled, but
-  from reading its kernel's source: it hasn't run on a Mac.
+- **macOS** is tested only on GitHub's Macs. What its terminals do differently:
   - Only `TIOCEXT` turns `EXTPROC` on; setting modes leaves it as it was.
   - Setting modes or signaling (`TIOCSIG`) through a pty's master discards
     output not yet read, so modes are set by the terminal and ^C is a

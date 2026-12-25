@@ -19,7 +19,7 @@ on a line, past whatever the host's startup files say. From then on its stdin
 and stdout are a connection of [yamux](https://github.com/hashicorp/yamux)'s,
 which carries streams, each with its own flow control: one that isn't read
 holds up only itself. The version is of what's here, not of the session
-protocol, which is unchanged, and which the host relays without reading.
+protocol, which is unchanged, and which this relays without reading.
 
 Over ssh, what it runs is a line of sh that runs the copy of the console there,
 or if there's none, says so, with what the host is: `{"type":"absent",…}`
@@ -28,7 +28,7 @@ the same connection, which puts it in place and runs it. So a first connection
 is one login, always, which on a real host is most of the wait: 1.6 s of 1.9.
 
 The copy goes in the user's cache folder. Where that can't be written, is full,
-or can't have programs run from it, the host asks once more, for one in the
+or can't have programs run from it, that line of sh asks once more, for one in the
 temporary folder, in `raggedy-console-<uid>`, if that's the user's own. All it
 takes there is what BusyBox has. A build that's linked to the C library won't
 run where there's another (Alpine), or an older one, and the app says to build
@@ -81,7 +81,7 @@ for again, or to say as ssh starts, as `ssh -L` would need.
   query (`redirect_uri=`), so that port has to be the same.
 - Only what's opened is forwarded: no host is scanned for ports.
 - Something has to be listening there, or the user is told that there isn't. The
-  host tries to take the port to see, and doesn't connect: some programs that
+  mux tries to take the port to see, and doesn't connect: some programs that
   wait for a browser to come back from signing in take only one connection. It
   also keeps a port of this same machine's (ssh to itself) from leading to itself.
 - They last until the host has had no session for a minute, so through a lost
@@ -115,7 +115,7 @@ Next
   but some only as long as a connection does: `SSH_AUTH_SOCK`, with an agent
   forwarded, `SSH_CONNECTION`, `DISPLAY`. A session that's attached to over
   another connection has the old. tmux has the same trouble, and gives the new
-  to new shells only, as it can't reach into those running. We can: the host
+  to new shells only, as it can't reach into those running. We can: the mux
   could say the new ones as it attaches, for the shell to set before its next
   command, unless the user has set them since. A program that's running still
   has the old; for the agent, a path that stays the same, and links to the

@@ -243,7 +243,7 @@ export class AppWindow extends Page {
      * Beside its console.
      * @param {Tab} tab
      * @param {string} uri
-     * @param {Promise<import("./view.js").File>} file
+     * @param {Promise<import("./file-tab.js").File>} file
      */
     showFile(tab, uri, file) {
         tab.openPanel(new FileElement(uri, file), false);

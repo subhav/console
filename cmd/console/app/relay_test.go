@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 // fakeHost is a console server -mux whose sessions say hello, with what they were
 // asked for, and then what they're told; and which adds a line to the file
 // started, if it's given, as it starts.
-func fakeHost(started string) Command {
+func fakeHost(started string) Runner {
 	return func(args ...string) *exec.Cmd {
 		cmd := exec.Command(os.Args[0])
 		cmd.Env = append(os.Environ(), "CONSOLE_TEST_HOST=1", "CONSOLE_TEST_STARTED="+started)
@@ -144,7 +144,7 @@ func TestOpen(t *testing.T) {
 	}
 	go c.end()
 	r.Close()
-	if !r.host.mux.IsClosed() {
+	if !r.conn.mux.IsClosed() {
 		t.Error("the connection is open after Close")
 	}
 }

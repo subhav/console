@@ -22,12 +22,12 @@ import (
 	"github.com/hashicorp/yamux"
 )
 
-// Version is the version of the session protocol (session.Version) that
+// Version is the version of the session protocol (protocol.Version) that
 // the client speaks.
 const Version = 3
 
-// A Command runs the console, with args, where sessions run.
-type Command func(args ...string) *exec.Cmd
+// A Runner runs the console, with args, where sessions run.
+type Runner func(args ...string) *exec.Cmd
 
 // A Relay relays a session to each page's WebSocket: a new one, or the one
 // the page names, which it had before (reloaded, or reconnecting).
@@ -45,7 +45,7 @@ type Relay struct {
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
-	host       *host                      // nil at first
+	conn       *connection                // nil at first
 	child      atomic.Pointer[os.Process] // the last run to connect
 	mu         sync.Mutex
 	next       *ahead // started ahead, for the next page
@@ -233,8 +233,8 @@ func (r *Relay) Close() {
 	}
 	if r.connecting.TryLock() {
 		defer r.connecting.Unlock()
-		if r.host != nil {
-			r.host.mux.Close()
+		if r.conn != nil {
+			r.conn.mux.Close()
 		}
 	} else if p := r.child.Load(); p != nil {
 		// Still connecting: asked to end, as ssh may be asking for a
@@ -247,25 +247,25 @@ func (r *Relay) Close() {
 
 // ask opens a stream on the host's connection, for what ask says. It connects
 // first, if it must, and again if that turns out to have been lost.
-func (r *Relay) ask(ask map[string]any) (*host, *session, error) {
-	h, fresh, err := r.connection()
+func (r *Relay) ask(ask map[string]any) (*connection, *session, error) {
+	c, fresh, err := r.connection()
 	if err != nil {
 		return nil, nil, err
 	}
-	s, err := h.open(ask)
+	s, err := c.open(ask)
 	if err != nil && !fresh {
-		if h, _, err = r.connection(); err != nil {
+		if c, _, err = r.connection(); err != nil {
 			return nil, nil, err
 		}
-		s, err = h.open(ask)
+		s, err = c.open(ask)
 	}
-	return h, s, err
+	return c, s, err
 }
 
 // open opens a session, as ask says: a new one, or one to attach to.
 func (r *Relay) open(ask map[string]any) (*session, error) {
 	began := time.Now()
-	h, s, err := r.ask(ask)
+	c, s, err := r.ask(ask)
 	if err == nil {
 		err = checkVersion(s.first)
 	}
@@ -288,57 +288,57 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 		r.mu.Lock()
 		delete(r.running, s)
 		r.mu.Unlock()
-		r.rest(h)
+		r.rest(c)
 	}()
 	return s, nil
 }
 
 // rest stops what goes on with no session, if there's none again for a while:
 // ports forwarded, and the connection.
-func (r *Relay) rest(h *host) {
-	h.release()
-	time.AfterFunc(hostLinger, func() {
+func (r *Relay) rest(c *connection) {
+	c.release()
+	time.AfterFunc(linger, func() {
 		r.mu.Lock()
 		idle := len(r.running) == 0
 		r.mu.Unlock()
 		if idle {
 			r.forwards.stopAll() // which may have kept it
-			h.release()
+			c.release()
 		}
 	})
 }
 
 // connected is the connection to the host, if there's one; or once there is, if
 // it's connecting.
-func (r *Relay) connected() *host {
+func (r *Relay) connected() *connection {
 	r.connecting.Lock()
 	defer r.connecting.Unlock()
-	if r.host == nil || r.host.mux.IsClosed() {
+	if r.conn == nil || r.conn.mux.IsClosed() {
 		return nil
 	}
-	return r.host
+	return r.conn
 }
 
 // connection is the connection to the host, and whether it's new. The first may
 // have to copy the console there, which can take a while: it's made with the
 // window open, which says it's connecting. What fails is tried again for the
 // next page.
-func (r *Relay) connection() (h *host, fresh bool, err error) {
+func (r *Relay) connection() (c *connection, fresh bool, err error) {
 	r.connecting.Lock()
 	defer r.connecting.Unlock()
-	if r.host != nil && !r.host.mux.IsClosed() {
-		return r.host, false, nil
+	if r.conn != nil && !r.conn.mux.IsClosed() {
+		return r.conn, false, nil
 	}
 	if r.console == nil {
 		if r.console, err = r.Console(); err != nil {
 			return nil, false, err
 		}
 	}
-	if h, err = connect(r.console, r.Args, r.child.Store); err != nil {
+	if c, err = connect(r.console, r.Args, r.child.Store); err != nil {
 		return nil, false, err
 	}
-	r.host = h
-	return h, true, nil
+	r.conn = c
+	return c, true, nil
 }
 
 // readMessage reads the next message. Other lines are logged and skipped:

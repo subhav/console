@@ -5,6 +5,7 @@ they're that way, and what was tried. They're for whoever changes the code
 next, a person or an agent. They aren't a guide to using it, and may be behind
 the code.
 
+- [Glossary](glossary.md): what words mean here
 - [The app's window](window.md)
 - [Windows, apps and sessions](windows-and-sessions.md)
 - [Keyboard](keyboard.md)
