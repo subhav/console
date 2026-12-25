@@ -187,9 +187,8 @@ class Cell {
 
     /** @param {boolean} collapsed */
     setCollapsed(collapsed) {
-        if (collapsed && !this.foldable) return;
+        if (!this.expand || !this.foldable) return;
         this.el.classList.toggle("collapsed", collapsed);
-        if (!this.expand) return;
         if (collapsed) {
             const lines = this.total + this.liveLines.length;
             this.expand.title = `Show ${lines.toLocaleString()} line${lines === 1 ? "" : "s"}`;
@@ -230,6 +229,7 @@ class Cell {
         return Math.min(this.total, (b + 1) * BLOCK_LINES);
     }
 
+    /** Which blocks are near the view. */
     near() {
         return this.el.hidden || this.el.classList.contains("collapsed") ? [] : nearView(this.blocks, this.first);
     }
@@ -404,23 +404,26 @@ const elText = (el) => el.textContent + (el.classList.contains("continues") ? ""
 export class OutputView {
     /**
      * @param {object} opts
-     * @param {boolean} [opts.isShell] output of the shell, between commands
-     * @param {() => void} [opts.onRender] called after the output changes
-     * @param {() => void} [opts.onLoad] called after lines load, as they're scrolled to
-     * @param {() => void} [opts.onFold] called when the user folds or unfolds a cell
-     * @param {() => void} [opts.onPrompt] called when there's a line in front of the input, or no longer
-     * @param {string} [opts.dir] the directory it ran in, for relative paths in it
-     * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} [opts.range]
+     * @param {boolean} opts.isShell output of the shell, between commands
+     * @param {string} opts.dir the directory it ran in, for relative paths in it
+     * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} opts.range
      *     a cell's final lines, from the server; or why not
+     * @param {() => void} opts.onRender called after the output changes
+     * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
+     * @param {() => void} opts.onFold called when the user folds or unfolds a cell
+     * @param {() => void} opts.onPrompt called when there's a line in front of the input, or no longer
      */
-    constructor({isShell = false, onRender = () => {}, onLoad = () => {}, onFold = () => {}, onPrompt = () => {}, dir = "", range = async () => "No lines are kept."} = {}) {
-        this.onLoad = onLoad;
+    constructor({isShell, dir, range, onRender, onLoad, onFold, onPrompt}) {
         this.isShell = isShell;
         this.context = {dir};
-        this.onRender = onRender;
-        this.onFold = onFold;
-        this.onPrompt = onPrompt;
         this.range = range;
+        this.onRender = onRender;
+        this.onLoad = onLoad;
+        this.onFold = () => {
+            onFold();
+            checkAll();
+        };
+        this.onPrompt = onPrompt;
         this.el = document.createElement("div");
         this.el.className = "output";
         /** @type {Cell[]} */
@@ -443,8 +446,6 @@ export class OutputView {
         this.promptEl.className = "prompt-text";
         this.inline = false;
         this.cursor = false;
-        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
-        this.near = [];
         this.loading = false;
         this.checkFrame = 0;
         views.set(this.el, this);
@@ -466,32 +467,29 @@ export class OutputView {
         // What came since it was drawn may show a cell that had nothing to.
         if (this.dirty.size) this.flush();
         const shown = this.el.isConnected && nearView([this.el]).length > 0;
-        this.near = [];
+        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
+        const blocks = [];
         for (const cell of this.cells) {
             const near = shown ? cell.near() : [];
             for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
-            for (const b of near) this.near.push([cell, b]);
+            for (const b of near) blocks.push([cell, b]);
         }
-        this.load();
-    }
-
-    /** The line in front of the input, while there is one. */
-    promptText() {
-        return this.promptEl.textContent ?? "";
+        this.load(blocks);
     }
 
     /**
      * Loads the block near the view that's nearest its middle, of those that
      * aren't loaded; then, as that moved the others, finds which are near
      * again, and so on.
+     * @param {[Cell, number][]} near
      */
-    async load() {
+    async load(near) {
         if (this.loading) return;
         const middle = innerHeight / 2;
         /** @type {[Cell, number] | null} */
         let next = null;
         let distance = Infinity;
-        for (const [cell, b] of this.near) {
+        for (const [cell, b] of near) {
             if (!cell.loadable(b)) continue;
             const box = cell.blocks[b].getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
@@ -549,7 +547,7 @@ export class OutputView {
      * @returns {{el: Element, loaded: boolean} | null} null if there's no such cell
      */
     locate(n, line) {
-        const cell = this.cells.find((c) => c.n === n);
+        const cell = this.cell(n);
         if (!cell) return null;
         const el = line < cell.total ? cell.line(line) : cell.live.children[line - cell.total] ?? null;
         if (el) return {el, loaded: true};
@@ -557,12 +555,9 @@ export class OutputView {
         return {el: cell.blocks[Math.floor(line / BLOCK_LINES)] ?? cell.el, loaded: false};
     }
 
-    /**
-     * Whether it has cell n.
-     * @param {number} n
-     */
-    has(n) {
-        return this.cells.some((c) => c.n === n);
+    /** @param {number} n its number */
+    cell(n) {
+        return this.cells.find((c) => c.n === n);
     }
 
     get empty() {
@@ -626,7 +621,7 @@ export class OutputView {
             return;
         }
         if (u.type === "cell") {
-            const known = this.cells.find((c) => c.n === u.cell);
+            const known = this.cell(u.cell);
             if (known) {
                 if (u.interactive) known.markInteractive();
                 return;
@@ -641,7 +636,7 @@ export class OutputView {
             }
             return;
         }
-        const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cells.find((c) => c.n === u.cell);
+        const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cell(u.cell);
         if (!cell) return;
         if (u.type === "footer") {
             cell.liveLines = u.content ?? [];
@@ -671,10 +666,7 @@ export class OutputView {
             last.inline = last.showCursor = false;
             this.dirty.add(last);
         }
-        const cell = new Cell(n, stream, this.isShell, () => {
-            this.onFold();
-            checkAll();
-        }, this.context);
+        const cell = new Cell(n, stream, this.isShell, this.onFold, this.context);
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
@@ -684,7 +676,7 @@ export class OutputView {
     }
 
     addFooter() {
-        const cell = new Cell(-1, "stdout", this.isShell, () => this.onFold(), this.context);
+        const cell = new Cell(-1, "stdout", this.isShell, this.onFold, this.context);
         cell.el.classList.add("footer");
         this.el.appendChild(cell.el);
         return cell;
@@ -734,6 +726,12 @@ export class OutputView {
         this.onRender();
     }
 
+    /** The line in front of the input, while there is one. */
+    promptText() {
+        return this.promptEl.textContent ?? "";
+    }
+
+    /** Draws what changed, now. */
     flush() {
         cancelAnimationFrame(this.frame);
         this.frame = 0;

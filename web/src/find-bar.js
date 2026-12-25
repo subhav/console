@@ -203,7 +203,7 @@ export class Finder {
             for (let k = 0; k < inInput; k++) matches.push({command, cell: -1, line: 0, k});
             for (const f of found) {
                 // The shell's output, id 0, is in several Commands, between the others.
-                if (f.id !== command.id || command.id === 0 && !command.output.has(f.cell)) continue;
+                if (f.id !== command.id || command.id === 0 && !command.output.cell(f.cell)) continue;
                 for (let k = 0; k < f.count; k++) matches.push({command, cell: f.cell, line: f.line, k});
             }
         }
