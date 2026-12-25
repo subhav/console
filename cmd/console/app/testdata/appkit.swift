@@ -79,7 +79,7 @@ front.makeKeyAndOrderFront(nil)
 pictures("tabs")
 
 // The window's second button, held for a while; and a popover from it.
-let plus = NSPoint(x: front.frame.minX + 143, y: front.frame.maxY - 26)
+let plus = NSPoint(x: front.frame.minX + 167, y: front.frame.maxY - 26)
 film("press") {
     mouse(.mouseMoved, plus)
     wait(0.5)
