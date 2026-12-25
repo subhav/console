@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -170,10 +171,15 @@ const sessionEnv = "RAGGEDY_CONSOLE_SESSION"
 
 // defaultShell is the user's shell if sessions can run it, and bash
 // otherwise, or on a system without it, sh. Not sh if that's the user's shell
-// and there's bash: it does more.
+// and there's bash: it does more. On a Mac it's zsh in place of bash, whose own
+// is 3.2: too old, and never to be newer.
 func defaultShell() string {
-	if sh := os.Getenv("SHELL"); slices.Contains(shell.Kinds, shell.Kind(sh)) {
+	mac := runtime.GOOS == "darwin"
+	if sh := os.Getenv("SHELL"); slices.Contains(shell.Kinds, shell.Kind(sh)) && !(mac && sh == "/bin/bash") {
 		return sh
+	}
+	if mac {
+		return "zsh"
 	}
 	if _, err := exec.LookPath("bash"); err != nil {
 		return "sh"

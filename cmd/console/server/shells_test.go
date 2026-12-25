@@ -3,6 +3,7 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -31,6 +32,15 @@ func TestOtherShells(t *testing.T) {
 }
 
 func TestDefaultShell(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		for user, want := range map[string]string{"/bin/bash": "zsh", "/bin/sh": "zsh", "": "zsh", "/opt/homebrew/bin/bash": "/opt/homebrew/bin/bash", "/bin/zsh": "/bin/zsh"} {
+			t.Setenv("SHELL", user)
+			if got := defaultShell(); got != want {
+				t.Errorf("SHELL=%s: %q, want %q", user, got, want)
+			}
+		}
+		return
+	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	for _, c := range []struct{ user, want string }{{"/bin/zsh", "/bin/zsh"}, {"/bin/sh", "sh"}, {"/bin/tcsh", "sh"}, {"", "sh"}} {

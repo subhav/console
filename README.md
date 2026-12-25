@@ -97,7 +97,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | Flag | |
 | --- | --- |
 | `-dir` | Folder to start in. Default: your home folder |
-| `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash, or `sh` if there's none. To open one tab with another, right-click the new tab button |
+| `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash (on a Mac, zsh), or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
 | `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
