@@ -18,6 +18,12 @@ palette() { osascript -e 'tell application "System Events" to keystroke "p" usin
 click() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); for (const e of [\$.kCGEventMouseMoved, \$.kCGEventLeftMouseDown, \$.kCGEventLeftMouseUp]) { \$.CGEventPost(\$.kCGHIDEventTap, \$.CGEventCreateMouseEvent(null, e, {x: $1, y: $2}, \$.kCGMouseButtonLeft)); delay(0.1) }"; }
 picture() { sleep 2; screencapture -x "pictures/$1.png"; }
 
+# Colors behind the window, and in it, for glass to show.
+perl -e 'binmode STDOUT; print "P6 1024 768 255\n"; for $y (0..767) { for $x (0..1023) { print pack "C3", 127+127*sin($x/60), 127+127*sin($y/50+2), 127+127*sin(($x+$y)/80+4) } }' >/tmp/colors.ppm
+sips -s format png /tmp/colors.ppm --out /tmp/colors.png
+osascript -e 'tell application "System Events" to set picture of every desktop to "/tmp/colors.png"'
+perl -e 'for $y (0..39) { print "\e[48;5;", 16+($y*7+int($_/6)*5)%216, "m", chr(97+($_+$y)%26) for 0..107; print "\e[m\n" }' >/tmp/colors
+
 ./console >pictures/app.log 2>&1 &
 sleep 12
 picture start
@@ -49,15 +55,23 @@ picture unfocused
 click 500 95
 escape; escape
 type t command; sleep 2
-type "git --version; seq 5"; enter
+type "cat /tmp/colors"; enter
 picture tabs
+type f command; type "abc"
+picture color-find
+escape
+palette
+picture color-palette
+escape
+click 932 95
+picture color-menu
+escape
 type l command; type "/"
 picture address
 escape
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 picture dark
-type "cat /tmp/links"; enter; sleep 1
-type f command; type "link"
+type f command; type "abc"
 picture dark-find
 escape
 palette
