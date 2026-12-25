@@ -632,7 +632,7 @@ export class ConsoleElement extends LitElement {
                 ${this.renderMarkers(c)}
             </div>
             ${c.output.el}
-            ${this.renderPagerNote(c)}
+            ${c.pager?.state === "closed" ? infoRow(`Stopped reading after ${c.pager.lines.toLocaleString()} lines`) : nothing}
             ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
             ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(endedHow(c.exitCode)) : nothing}
         </div>`;
@@ -671,14 +671,6 @@ export class ConsoleElement extends LitElement {
             <button class="icon" title="Copy command and output" aria-label="Copy command and output"
                 @click=${() => this.copy(c)}>${copyIcon}</button>
         </span>`;
-    }
-
-    /** @param {Command} c */
-    renderPagerNote(c) {
-        const state = c.pager?.state;
-        if (state === "paused" || state === "reading") return infoRow("More below…");
-        if (state === "closed") return infoRow(`Stopped reading after ${c.pager?.lines.toLocaleString()} lines`);
-        return nothing;
     }
 
     renderPrompt() {
