@@ -85,30 +85,26 @@ function withCaret(pieces, col) {
 function appendSpan(span, parent) {
     const css = styleToCSS(span.style);
     const link = span.style?.link;
-    if (link) {
-        // A web link opens in a new tab; a file link, through the server
-        // (see ConsoleElement.clickLink). Any other still shows where it goes.
-        const target = linkTarget(link);
-        const el = document.createElement(target ? "a" : "span");
-        el.className = target ? `link ${target.kind}` : "link dead";
-        if (target) {
-            const a = /** @type {HTMLAnchorElement} */ (el);
-            a.href = target.href;
-            if (target.kind === "web") {
-                a.target = "_blank";
-                a.rel = "noopener noreferrer";
-            }
-        }
-        el.title = link;
-        el.style.cssText = css;
-        el.textContent = span.text;
-        parent.appendChild(el);
-    } else if (css) {
-        const el = document.createElement("span");
-        el.style.cssText = css;
-        el.textContent = span.text;
-        parent.appendChild(el);
-    } else {
+    if (!css && !link) {
         parent.appendChild(document.createTextNode(span.text));
+        return;
     }
+    const target = link ? linkTarget(link) : null;
+    const el = document.createElement(target ? "a" : "span");
+    if (link) {
+        el.className = `link ${target?.kind ?? "dead"}`;
+        el.title = link; // so one that doesn't open still shows where it goes
+    }
+    // A web link opens in a new tab; a file link, through the server (see
+    // ConsoleElement.clickLink).
+    if (target && el instanceof HTMLAnchorElement) {
+        el.href = target.href;
+        if (target.kind === "web") {
+            el.target = "_blank";
+            el.rel = "noopener noreferrer";
+        }
+    }
+    if (css) el.style.cssText = css;
+    el.textContent = span.text;
+    parent.appendChild(el);
 }
