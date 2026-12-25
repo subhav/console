@@ -2,6 +2,7 @@ package shell
 
 import (
 	_ "embed"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,7 +78,7 @@ end
 // command, run after the user's config files; its hook, a file in dir, has
 // fish load it again should a config exec fish.
 func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
-	if err := fishFiles(l.dir, fishScript); err != nil {
+	if err := writeFishHook(l); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(l.path, "--login", "--init-command", fishScript)
@@ -89,19 +90,19 @@ func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
 	return cmd, f.send(l.nonce)
 }
 
-// fishFiles writes script, the server, and the hook for it into dir, for
-// fishEnv.
-func fishFiles(dir, script string) error {
-	confd := filepath.Join(dir, "fish", "vendor_conf.d")
-	if err := os.MkdirAll(confd, 0o700); err != nil {
+// writeFishHook writes the hook, and server.fish for it to load, where fishEnv
+// has fish look.
+func writeFishHook(l launch) error {
+	script, err := l.writeFile("server.fish", fishScript)
+	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "server.fish")
-	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+	const confd = "fish/vendor_conf.d"
+	if err := os.MkdirAll(filepath.Join(l.dir, confd), 0o700); err != nil {
 		return err
 	}
-	hook := strings.Replace(fishHook, "%s", fishQuote(path), 1)
-	return os.WriteFile(filepath.Join(confd, "raggedy-console.fish"), []byte(hook), 0o600)
+	_, err = l.writeFile(confd+"/raggedy-console.fish", fmt.Sprintf(fishHook, fishQuote(script)))
+	return err
 }
 
 // fishEnv has fish find the hook in dir: dir comes first in XDG_DATA_DIRS,
