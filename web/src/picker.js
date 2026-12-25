@@ -69,11 +69,12 @@ export class PickerElement extends LitElement {
      * @param {HTMLElement} button
      */
     under(button) {
-        const {left, right, bottom} = button.getBoundingClientRect();
+        const {left, right, bottom, width} = button.getBoundingClientRect();
         const {clientWidth} = document.documentElement;
         this.classList.add("under");
         Object.assign(this.style, {top: `${bottom}px`}, left < clientWidth / 2
-            ? {left: `${left}px`, right: "auto"} : {left: "auto", right: `${clientWidth - right}px`});
+            ? {left: `${left}px`, right: "auto", transformOrigin: `${width / 2}px 0`}
+            : {left: "auto", right: `${clientWidth - right}px`, transformOrigin: `calc(100% - ${width / 2}px) 0`});
     }
 
     /** @param {KeyboardEvent} e */

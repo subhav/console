@@ -82,6 +82,17 @@
   }
 }
 
+/* A list grows out of its button, and an alert to its size. */
+@media (prefers-reduced-motion: no-preference) {
+  .mac {
+    & rag-picker:popover-open, & .dialog { animation: float-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
+    & .find { animation: find-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  }
+  .mac.glass rag-nav > .tool, .mac.glass rag-nav .tools { transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); &:active { scale: 1.08; } }
+}
+@keyframes float-in { from { scale: 0.85; opacity: 0; } }
+@keyframes find-in { from { translate: 0 -10px; opacity: 0; } }
+
 /* macOS 26's look, Liquid Glass: the toolbar is the window's own color, and
    its buttons are drops of glass on it. Sizes and colors are those of a window
    of AppKit's own beside it (app/testdata/appkit.swift). */

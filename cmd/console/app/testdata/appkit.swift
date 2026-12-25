@@ -17,6 +17,20 @@ func picture(_ name: String) {
     try! p.run()
     p.waitUntilExit()
 }
+// Films what do does, and what comes of it.
+func film(_ name: String, _ act: () -> Void) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    p.arguments = ["-x", "-v", "-V", "5", "\(CommandLine.arguments[1])/appkit-film-\(name).mov"]
+    try! p.run()
+    wait(2)
+    act()
+    while p.isRunning { wait(0.1) }
+}
+func mouse(_ type: CGEventType, _ at: NSPoint) {
+    let y = NSScreen.screens[0].frame.height - at.y
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: at.x, y: y), mouseButton: .left)!.post(tap: .cghidEventTap)
+}
 func pictures(_ name: String) {
     for (look, suffix) in [(NSAppearance.Name.darkAqua, "-dark"), (.aqua, "")] {
         app.appearance = NSAppearance(named: look)
@@ -64,15 +78,33 @@ front.addTabbedWindow(native("notes - fish"), ordered: .above)
 front.makeKeyAndOrderFront(nil)
 pictures("tabs")
 
+// The window's second button, held for a while; and a popover from it.
+let plus = NSPoint(x: front.frame.minX + 143, y: front.frame.maxY - 26)
+film("press") {
+    mouse(.mouseMoved, plus)
+    wait(0.5)
+    mouse(.leftMouseDown, plus)
+    wait(0.8)
+    mouse(.leftMouseUp, NSPoint(x: plus.x, y: plus.y - 200)) // elsewhere, so it does nothing
+}
+let popover = NSPopover()
+popover.behavior = .transient
+popover.contentViewController = NSViewController()
+popover.contentViewController!.view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 160))
+film("popover") {
+    if #available(macOS 14, *) { popover.show(relativeTo: front.toolbar!.items[2]) }
+}
+film("popover-close") { popover.close() }
+
 let alert = NSAlert()
 alert.alertStyle = .warning
 alert.messageText = "Open “deploy.sh”?"
 alert.informativeText = "This is a program, and opening it could run it.\n\n/home/me/project/deploy.sh"
 alert.addButton(withTitle: "Cancel")
 alert.addButton(withTitle: "Open")
-alert.beginSheetModal(for: front)
+film("dialog") { alert.beginSheetModal(for: front) }
 pictures("dialog")
-front.endSheet(alert.window)
+film("dialog-close") { front.endSheet(alert.window) }
 
 let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
 other.makeKeyAndOrderFront(nil)

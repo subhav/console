@@ -24,6 +24,15 @@ click() {
 		}"
 }
 picture() { sleep 2; screencapture -x "pictures/$1.png"; }
+# Films what's done after its name, and three seconds from there on: what moves.
+film() {
+	local name=$1; shift
+	screencapture -x -v -V 5 "pictures/$name.mov" &
+	local filming=$!
+	sleep 2
+	"$@"
+	wait $filming
+}
 
 clang -fobjc-arc -framework AppKit -o /tmp/retina cmd/console/app/testdata/retina.m
 /tmp/retina &
@@ -73,6 +82,15 @@ escape
 type l command; type "/"
 picture address
 escape; escape
+film film-palette palette
+escape
+film film-sessions click 177 95
+escape
+film film-find type f command
+escape
+film film-dialog click 200 235
+escape
+film film-press click 143 95
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
 tell 'set frontmost of process "console" to true'
