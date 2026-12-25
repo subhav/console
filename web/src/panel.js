@@ -16,14 +16,10 @@ import {menuText, tip} from "./platform.js";
 /** @type {Side[]} */
 const SIDES = ["left", "bottom", "right"];
 const SIDE = "panel-side";
-/** Its size at a side: beside the console, its width; under it, its height. */
-const SIZES = {
-    left: {key: "panel-width", usual: 380, least: 200},
-    right: {key: "panel-width", usual: 380, least: 200},
-    bottom: {key: "panel-height", usual: 240, least: 100},
-};
-/** The least of the console it leaves; with no room for both, it's over it. */
-const CONSOLE = {left: 260, right: 260, bottom: 100};
+/** Its width beside the console, and the least of that it leaves: with no room for both, it's over it. */
+const WIDTH = {key: "panel-width", usual: 380, least: 200, leaves: 260};
+/** Its size at each side: under the console, its height. */
+const SIZES = {left: WIDTH, right: WIDTH, bottom: {key: "panel-height", usual: 240, least: 100, leaves: 100}};
 /** How far its header is pressed and moved, in px, before it drags. */
 const DRAG = 6;
 
@@ -46,8 +42,8 @@ export class PanelElement extends LitElement {
         const side = /** @type {Side} */ (localStorage.getItem(SIDE));
         /** @type {Side} */
         this.side = SIDES.includes(side) ? side : "right";
-        /** Its size, if there's room. */
-        this.size = 0;
+        /** Its size, if there's room; and as it's shown. */
+        this.size = this.shown = 0;
         this.role = "complementary";
         this.menu = new MenuElement(() => SIDES.map((side) => ({
             text: `Dock ${side === "bottom" ? "at the bottom" : side}`, checked: side === this.side, run: () => this.dock(side),
@@ -130,12 +126,11 @@ export class PanelElement extends LitElement {
     fit() {
         const {side, room} = this;
         if (!room) return; // not laid out
-        const {least} = SIZES[side];
-        const over = side !== "bottom" && room < least + CONSOLE[side];
-        const shown = Math.round(Math.max(Math.min(least, room), Math.min(this.size, room - (over ? 40 : CONSOLE[side]))));
+        const {least, leaves} = SIZES[side];
+        const over = side !== "bottom" && room < least + leaves;
+        this.shown = Math.round(Math.max(Math.min(least, room), Math.min(this.size, room - (over ? 40 : leaves))));
         this.classList.toggle("over", over);
-        Object.assign(this.style, side === "bottom" ? {width: "", height: `${shown}px`} : {width: `${shown}px`, height: ""});
-        this.shown = shown;
+        Object.assign(this.style, side === "bottom" ? {width: "", height: `${this.shown}px`} : {width: `${this.shown}px`, height: ""});
         this.requestUpdate();
     }
 
@@ -143,7 +138,7 @@ export class PanelElement extends LitElement {
     resize(size) {
         this.size = Math.max(SIZES[this.side].least, size);
         this.fit();
-        this.size = this.shown ?? this.size;
+        this.size = this.shown;
         localStorage.setItem(SIZES[this.side].key, String(this.size));
     }
 
@@ -156,7 +151,7 @@ export class PanelElement extends LitElement {
         if (e.button !== 0) return;
         const edge = /** @type {HTMLElement} */ (e.currentTarget);
         const at = (/** @type {PointerEvent} */ e) => ({left: e.clientX, right: -e.clientX, bottom: -e.clientY})[this.side];
-        const from = (this.shown ?? 0) - at(e);
+        const from = this.shown - at(e);
         e.preventDefault(); // selecting text, and taking the focus
         edge.setPointerCapture(e.pointerId);
         edge.onpointermove = (e) => {
@@ -176,7 +171,7 @@ export class PanelElement extends LitElement {
         const [more, less] = {left: ["ArrowRight", "ArrowLeft"], right: ["ArrowLeft", "ArrowRight"], bottom: ["ArrowUp", "ArrowDown"]}[this.side];
         if (e.key !== more && e.key !== less) return;
         e.preventDefault();
-        this.resize((this.shown ?? 0) + (e.key === more ? 16 : -16));
+        this.resize(this.shown + (e.key === more ? 16 : -16));
     }
 
     /** Its header is pressed: dragged, it goes to the side it's let go at. @param {PointerEvent} e */
@@ -217,7 +212,7 @@ export class PanelElement extends LitElement {
         this.ariaLabel = front.heading;
         return html`
             <div class="edge" role="separator" aria-orientation=${side === "bottom" ? "horizontal" : "vertical"} aria-label="Panel's edge"
-                aria-valuenow=${this.shown ?? 0} tabindex="0"
+                aria-valuenow=${this.shown} tabindex="0"
                 @pointerdown=${this.press} @keydown=${this.key} @dblclick=${() => this.resize(SIZES[side].usual)}></div>
             <header @pointerdown=${this.pressHeader} @mousedown=${keepFocus}>
                 ${contents.length === 1 ? html`<h2 title=${front.description ?? ""}>${front.heading}</h2>`
