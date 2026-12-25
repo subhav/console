@@ -700,7 +700,7 @@ export class ConsoleElement extends LitElement {
     renderPrompt() {
         const session = this.session;
         if (session.ended || session.state.is === "away") {
-            return infoRow(html`<span class="why">${session.why}</span>`);
+            return infoRow(session.why);
         }
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;

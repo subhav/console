@@ -96,17 +96,15 @@
 .tok-strong { font-weight: bold; }
 .tok-emphasis { font-style: italic; }
 
-html, body { margin: 0; height: 100%; }
 /* Only the list of commands scrolls: a trackpad's overscroll bounces it, not
    the whole page with the status bar (Edge, and Chrome on a Mac). */
-html, body { overscroll-behavior: none; }
-body { display: flex; flex-direction: column; }
+html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 /* Keep the hidden attribute working on elements that set display. */
 [hidden] { display: none !important; }
 /* What isn't to be selected, below, is by -webkit-user-select: WebKit knows it by
    no other name, and other browsers by that one too. */
 ::selection { background: var(--selection); }
-body { font: 13px/1.45 var(--ui); color: var(--fg); background: var(--bg); }
 
 rag-console {
   /* The gutter's icon, and the room on each side of it: 10px and 6px at the
@@ -119,7 +117,7 @@ rag-console {
   flex: 1;
   min-height: 0;
 
-  & .cells { flex: 1; overflow-y: auto; overscroll-behavior-y: contain; }
+  & .cells { position: relative; flex: 1; overflow-y: auto; overscroll-behavior-y: contain; }
 }
 
 rag-status {
@@ -155,11 +153,11 @@ rag-left {
   :root.user-accent { --accent: oklch(from var(--user-accent) max(l, 0.72) c h); }
 }
 
-/* A palette, as the platform's apps draw them: one surface, floating at the
-   top, so the box stays put as the list under it changes. */
 /* What a row does, said of the one selected, or pointed at. */
 .choice:not([aria-selected=true], :hover) > .action { display: none; }
 
+/* A palette, as the platform's apps draw them: one surface, floating at the
+   top, so the box stays put as the list under it changes. */
 rag-picker:popover-open {
   position: fixed; inset: 8px auto auto 50%; translate: -50%;
   box-sizing: border-box; width: min(560px, 100vw - 16px); max-height: min(420px, 100vh - 48px);
@@ -208,7 +206,6 @@ rag-picker:popover-open {
   /* Red text marks the stream, with no background: plenty of stderr isn't an
      error (progress, warnings, logs), and the exit status says if it failed. */
   &.stderr { color: var(--stderr-fg); }
-  &.info .why { white-space: pre-wrap; }
   /* Output is dense, like a terminal's; the rows you type in get room. */
   &.current { border-bottom: 0; padding: 5px 0; }
   &.current > .gutter { color: var(--accent); }
@@ -219,7 +216,6 @@ rag-picker:popover-open {
   /* No CodeMirror padding, so command text lines up with its output. */
   & .cm-content, & .cm-line { padding: 0; }
 }
-
 
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
@@ -275,8 +271,8 @@ rag-picker:popover-open {
 }
 
 .cell.shell { color: var(--muted); }
-/* Highlighted only when the command seems to ask for something. */
-/* Off only after a moment, as another prompt often follows an answer. */
+/* Highlighted only when the command seems to ask for something; and off only
+   after a moment, as another prompt often follows an answer. */
 .cell.current.stdin { transition: background-color 0s .1s; }
 .cell.current.prompting { background: var(--prompting); transition: none; }
 /* Scrolled up past it, the shell's prompt stays in view at the bottom.
@@ -327,6 +323,9 @@ rag-picker:popover-open {
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
+.cell .secret-input {
+  font: inherit; color: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
+}
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 /* The shell's state (icons.js): the same on every platform, but for the thickness. */
 .state-icon {
@@ -389,16 +388,12 @@ rag-picker:popover-open {
   &:disabled { cursor: default; opacity: .5; }
   &.stop:hover:not(:disabled) { color: var(--err-fg); }
 }
-.cell .secret-input {
-  font: inherit; color: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
-}
 
 /* Hidden ten-character sample used to measure the character width. */
 .measure {
   position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre;
   font: var(--mono-size)/1.45 var(--mono);
 }
-rag-console .cells { position: relative; }
 /* Being pinched (text-size.js): drawn once, and scaled by the compositor. */
 rag-console.magnified { overflow: clip; & .cells { will-change: transform; } }
 
