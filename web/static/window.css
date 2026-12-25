@@ -6,7 +6,6 @@
 :root {
   /* What a platform sets. As they are here, they're the console's own. */
   --chrome-font: 13px/20px var(--ui);
-  --title-bar: var(--bar);          /* the bar at the window's top */
   --chrome: var(--bar);             /* the bar of the address, and a tab in front */
   --panel: var(--bar);
   --menu: var(--surface);
@@ -23,9 +22,8 @@
   --tool-width: 32px; --tool-height: 30px;
   --strip-height: 34px;
   --item-padding: 4px 10px;         /* a menu's */
-  --vcs: #107c41;
+  --vcs: light-dark(#107c41, #6ccb8f);
 }
-@media (prefers-color-scheme: dark) { :root { --vcs: #6ccb8f; } }
 
 /* The icons of the window's own buttons (icons.js), in the text's color. These
    are ours, drawn in the manner of SF Symbols, which can't be shipped; the
@@ -57,7 +55,7 @@
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
-.app-window body { background: var(--bg); overflow: hidden; }
+.app-window body { overflow: hidden; }
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 
 /* Buttons in the window's own parts, flat until pointed at. */
@@ -175,8 +173,7 @@ rag-menu:popover-open {
 rag-picker.under:popover-open { translate: none; margin-top: 4px; width: min(430px, 100vw - 16px); }
 #ports:popover-open { width: min(340px, 100vw - 16px); }
 
-/* About the app (about.js). What closes it is a button at its foot, or one
-   as a window has, by the platform. */
+/* What's about the app (about.js), or asks (confirm.js). */
 .dialog {
   box-sizing: border-box; padding: 24px; font: var(--chrome-font); overflow-wrap: anywhere;
   border: 1px solid var(--stroke); border-radius: var(--float-radius); background: var(--menu); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
@@ -192,14 +189,15 @@ rag-picker.under:popover-open { translate: none; margin-top: 4px; width: min(430
     &:focus-visible { outline: 2px solid var(--accent); }
   }
 }
+/* What closes it is a button at its foot, or one as a window has, by the platform. */
 .about {
   width: 360px; text-align: center; text-wrap: balance;
-  & .logo { height: 150px; background: url(balloon.svg) center / contain no-repeat; }
+  & .logo { height: 150px; background: url(balloon.svg) center / contain no-repeat; @media (prefers-color-scheme: dark) { background-image: url(balloon-dark.svg); } }
   & h1 { margin: 14px 0 2px; }
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
 }
-/* One that asks (confirm.js): what it's about, over a button for each answer. */
+/* What it asks about, over a button for each answer. */
 .alert {
   width: 340px; text-align: center; text-wrap: balance;
   & h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 8px; font-size: 1.15em; }
@@ -207,7 +205,6 @@ rag-picker.under:popover-open { translate: none; margin-top: 4px; width: min(430
   & .buttons { gap: 8px; }
   & .buttons button { flex: 1; min-width: 0; }
 }
-@media (prefers-color-scheme: dark) { .about .logo { background-image: url(balloon-dark.svg); } }
 
 /* The balloon, let loose (balloon.js): over the console, but not in the way. */
 .balloon {
@@ -296,9 +293,7 @@ rag-file {
   &.message { padding: 12px; color: var(--text-2); }
   & .cm-editor { height: 100%; font: var(--mono-size)/1.45 var(--mono); outline: none !important; }
   & .cm-editor .cm-scroller { font: inherit; }
-  & .cm-editor .cm-content { padding: 4px 0; }
   & .cm-editor .cm-gutters { background: var(--bg); color: var(--muted); border: 0; }
-  & .cm-editor .cm-gutterElement { padding: 0 8px 0 12px; }
   & .cm-editor .cm-activeLine, & .cm-editor .cm-activeLineGutter { background: var(--selected); }
   & .cm-editor .cm-activeLineGutter { color: var(--fg); }
 }

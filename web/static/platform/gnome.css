@@ -5,7 +5,7 @@
   --ui: -webkit-system-font, system-ui, sans-serif; /* the desktop's font: in WebKitGTK the first is, in browsers the second */
   --chrome-font: 11pt var(--ui);             /* GNOME's own size, as browsers don't say the user's */
   --window-bg: #fafafb;
-  --title-bar: var(--window-bg); --chrome: var(--window-bg); /* a flat header bar's */
+  --chrome: var(--window-bg);                /* a flat header bar's */
   --panel: #ebebed;                          /* sidebar-bg-color */
   --menu: #fff;                              /* popover-bg-color */
   --text: rgb(0 0 6 / 80%); --text-2: color-mix(in srgb, var(--text) 55%, transparent); --text-off: color-mix(in srgb, var(--text) 25%, transparent);
@@ -27,7 +27,7 @@
 @media (prefers-color-scheme: dark) {
   .gnome {
     --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
-    --line: rgb(0 0 6 / 25%); --stroke: rgb(0 0 0 / 5%);
+    --line: rgb(0 0 6 / 25%);
     --vcs: #78e9ab;
     /* What the console shows goes with it. In the light, it's as ever: libadwaita's
        gray is faint at this size, as WebKitGTK draws text. */
@@ -124,7 +124,7 @@
   }
   /* An AdwAboutDialog: closed as a window is. */
   & .dialog {
-    position: fixed; border: 0; border-radius: 15px; background: var(--window-bg);
+    border: 0; border-radius: 15px; background: var(--window-bg);
     box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
     &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
   }
