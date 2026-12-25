@@ -4,8 +4,13 @@
 export CGO_ENABLED=0
 mkdir -p pictures
 sw_vers
+PS4='+ ${SECONDS}s '
+set -x
 go build -tags purego -o console ./cmd/console || exit
 
+# A script waits for as long as the system asks whether it may, and there's
+# no one to say.
+osascript() { perl -e 'alarm 10; exec @ARGV' /usr/bin/osascript "$@"; }
 type() { osascript -e "tell application \"System Events\" to keystroke \"$1\"${2:+ using command down}"; }
 enter() { osascript -e 'tell application "System Events" to key code 36'; }
 picture() { sleep 2; screencapture -x "pictures/$1.png"; }
@@ -30,4 +35,4 @@ picture accent
 kill %1
 cat pictures/app.log
 
-go test -tags purego ./...
+go test -timeout 4m -tags purego ./...
