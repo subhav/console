@@ -17,7 +17,7 @@ import {OutputView} from "./output.js";
 import {dispatch, matches, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
 import {bindings, KEYMAP, keysFor} from "./keymap.js";
-import {paging} from "./session.js";
+import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
@@ -32,14 +32,6 @@ import {inputIcon, pausedIcon, stateIcon} from "./icons.js";
 function textSelected(e) {
     const t = e.target;
     return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
-}
-
-/**
- * The last part of a directory's path, as the prompt shows it.
- * @param {string} dir
- */
-function stem(dir) {
-    return dir && (dir.split("/").at(-1) || "/");
 }
 
 /** When a command ran, briefly and in full. (Making one takes a while, and every command has both.) */
@@ -663,7 +655,7 @@ export class ConsoleElement extends LitElement {
      */
     renderMarkers(c) {
         const started = new Date(c.startedAt);
-        const time = html`<span class="dir" title=${c.dir}>${stem(c.dir)}</span>
+        const time = html`<span class="dir" title=${c.dir}>${baseName(c.dir)}</span>
             <span class="time" title=${DATE_TIME.format(started)}>${TIME.format(started)}</span>`;
         if (!c.done) {
             return html`<span class="markers">

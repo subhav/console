@@ -103,6 +103,14 @@ export class Command {
 }
 
 /**
+ * A folder's name, the last part of its path; "" for none.
+ * @param {string} path
+ */
+export function baseName(path) {
+    return path && (path.split("/").at(-1) || "/");
+}
+
+/**
  * @param {Command<any>} c
  * @returns {boolean} whether its pager may still read more
  */
@@ -328,8 +336,7 @@ export class Session extends EventTarget {
      * @param {boolean} [short]
      */
     where(short = false) {
-        let dir = this.short(this.dir);
-        if (short) dir = dir.split("/").at(-1) || "/";
+        const dir = short ? baseName(this.short(this.dir)) : this.short(this.dir);
         return this.host ? `${this.host}:${dir}` : dir;
     }
 
@@ -339,10 +346,8 @@ export class Session extends EventTarget {
      */
     get folder() {
         const {dir, root} = this;
-        const name = (/** @type {string} */ path) => path.split("/").at(-1) || "/";
-        if (!dir) return "";
-        if (root && (dir === root || dir.startsWith(`${root}/`))) return name(root) + dir.slice(root.length);
-        return name(dir);
+        if (root && (dir === root || dir.startsWith(`${root}/`))) return baseName(root) + dir.slice(root.length);
+        return baseName(dir);
     }
 
     /** Who has the terminal: the running program, or the shell. */
@@ -364,12 +369,13 @@ export class Session extends EventTarget {
      */
     setConnected(on) {
         this.connected = on;
-        if (on && this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
-        if (on && this.colors) this.send({type: "colors", ...this.colors});
-        if (!on) this.answerAll();
-        if (!on && this.ready) {
-            if (this.id) this.state = {is: "away", problem: ""};
-            else this.lose("The connection was lost, and the shell with it.");
+        if (on) {
+            if (this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
+            if (this.colors) this.send({type: "colors", ...this.colors});
+        } else {
+            this.answerAll();
+            if (this.ready && this.id) this.state = {is: "away", problem: ""};
+            else if (this.ready) this.lose("The connection was lost, and the shell with it.");
         }
         this.emit("change");
     }
@@ -387,7 +393,6 @@ export class Session extends EventTarget {
     /** Forgets the commands, and what was typed, for the session as it is now. */
     reset() {
         clearTimeout(this.slowTimer);
-        this.slowTimer = 0;
         this.inline = undefined;
         this.commands = [];
         this.history = [];
@@ -466,7 +471,6 @@ export class Session extends EventTarget {
         // The server closes earlier pagers before running it.
         for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
         this.slowTimer = setTimeout(() => {
-            this.slowTimer = 0;
             c.slow = true;
             this.emit("change");
         }, SLOW_MS);
@@ -817,7 +821,7 @@ export class Session extends EventTarget {
             case "mode": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
-                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: Boolean(u.lineEditor), waiting: u.waiting ?? true};
+                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: u.lineEditor, waiting: u.waiting};
                 this.askHistory(c);
                 this.placePrompt();
                 break;
@@ -867,7 +871,6 @@ export class Session extends EventTarget {
         c.output.setFullScreen(false);
         c.output.flush();
         clearTimeout(this.slowTimer);
-        this.slowTimer = 0;
         this.placePrompt();
         this.emit("change");
         if (c.cleared) this.emit("clear", c);
