@@ -4,20 +4,17 @@ import assert from "node:assert/strict";
 import {Session, SLOW_MS, paging} from "../src/session.js";
 
 /** An output that keeps what it's given. */
-function fakeOutput(isShell) {
+function fakeOutput() {
     return {
-        isShell,
         text: "",
         prompt: "",
         inline: false,
-        fullScreen: false,
-        flushed: 0,
         apply(u) {
             if (u.type === "lines") this.text += (u.content ?? []).map((l) => `${l.map((sp) => sp.text).join("")}\n`).join("");
         },
         note(text) { this.text += `${text}\n`; },
-        flush() { this.flushed++; },
-        setFullScreen(on) { this.fullScreen = on; },
+        flush() {},
+        setFullScreen() {},
         setInlinePrompt(on) { this.inline = on; },
         promptText() { return this.inline ? this.prompt : ""; },
     };

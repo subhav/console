@@ -5,8 +5,9 @@ import {encodeKey} from "../src/termkeys.js";
 /**
  * @param {string} key
  * @param {{ctrl?: boolean, alt?: boolean, shift?: boolean, meta?: boolean}} [m]
+ * @param {{appCursor?: boolean, mac?: boolean}} [modes]
  */
-const enc = (key, m = {}) => encodeKey({key, ctrlKey: !!m.ctrl, altKey: !!m.alt, shiftKey: !!m.shift, metaKey: !!m.meta});
+const enc = (key, m = {}, modes) => encodeKey({key, ctrlKey: !!m.ctrl, altKey: !!m.alt, shiftKey: !!m.shift, metaKey: !!m.meta}, modes);
 
 test("keys as a terminal sends them", () => {
     assert.equal(enc("a"), null, "text comes from input events");
@@ -18,8 +19,8 @@ test("keys as a terminal sends them", () => {
     assert.equal(enc("Tab", {shift: true}), "\x1b[Z");
     assert.equal(enc("Escape"), "\x1b");
     assert.equal(enc("ArrowUp"), "\x1b[A");
-    assert.equal(encodeKey({key: "ArrowUp", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false}, {appCursor: true}), "\x1bOA");
-    assert.equal(encodeKey({key: "End", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false}, {appCursor: true}), "\x1bOF");
+    assert.equal(enc("ArrowUp", {}, {appCursor: true}), "\x1bOA");
+    assert.equal(enc("End", {}, {appCursor: true}), "\x1bOF");
     assert.equal(enc("ArrowLeft", {ctrl: true}), "\x1b[1;5D");
     assert.equal(enc("Home"), "\x1b[H");
     assert.equal(enc("Delete"), "\x1b[3~");
@@ -31,7 +32,7 @@ test("keys as a terminal sends them", () => {
     assert.equal(enc(" ", {ctrl: true}), "\x00");
     assert.equal(enc("[", {ctrl: true}), "\x1b");
     assert.equal(enc("b", {alt: true}), "\x1bb");
-    const mac = (key, m = {}) => encodeKey({key, ctrlKey: !!m.ctrl, altKey: !!m.alt, shiftKey: !!m.shift, metaKey: false}, {mac: true});
+    const mac = (key, m) => enc(key, m, {mac: true});
     assert.equal(mac("ƒ", {alt: true}), null, "Option types ƒ on a Mac");
     assert.equal(mac("ArrowLeft", {alt: true}), "\x1b[1;3D", "but Option-Left is still a key");
     assert.equal(mac("Backspace", {alt: true}), "\x1b\x7f");
