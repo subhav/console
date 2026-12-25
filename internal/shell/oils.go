@@ -204,8 +204,7 @@ func (o *oilsDriver) histfile() string {
 func (o *oilsDriver) respond(fields ...string) error {
 	last := func(dirs []string) string { return strings.Join(dirs[max(0, len(dirs)-1):], "") }
 	fields = append(append(fields, "vars", last(o.prev), last(o.next)), o.state.vars...)
-	_, err := io.WriteString(o.with.responses, strings.Join(fields, "\x00")+"\x00")
-	return err
+	return writeFields(o.with.responses, fields...)
 }
 
 // command runs command id.
@@ -562,9 +561,7 @@ func (o *oilsDriver) reply() error {
 
 // send writes a request: a count, and its fields.
 func (o *oilsDriver) send(fields ...string) error {
-	request := append([]string{strconv.Itoa(len(fields))}, fields...)
-	_, err := io.WriteString(o.s.req, strings.Join(request, "\x00")+"\x00")
-	return err
+	return writeFields(o.s.req, append([]string{strconv.Itoa(len(fields))}, fields...)...)
 }
 
 // run asks for a command to run. s.mu is held.

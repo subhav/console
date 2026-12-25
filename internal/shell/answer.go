@@ -98,9 +98,7 @@ func (s *Session) answerQueries() {
 	for {
 		select {
 		case a := <-s.answers:
-			s.ptyMu.Lock()
-			s.ptmx.WriteString(a)
-			s.ptyMu.Unlock()
+			s.typeText(a)
 		case <-s.stop:
 			return
 		}

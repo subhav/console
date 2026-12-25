@@ -53,26 +53,13 @@ func startupFile(path string) string {
 	return "if [ -r " + path + " ]; then command . " + path + " <&9 7>&- 8>&-; fi; __rc_prompt"
 }
 
-func (sh *shDriver) send(fields ...string) error {
-	return sh.sendLine("{ " + shCall(fields...) + "; } </dev/null >/dev/null 2>&1")
-}
-
-// shCall is a request, as a line, or more, in its quotes.
-func shCall(fields ...string) string {
-	call := "__rc_" + fields[0]
-	for _, f := range fields[1:] {
-		call += " " + shellWord(f)
-	}
-	return call
-}
-
 // run asks sh to run a command. s.mu is held.
 func (sh *shDriver) run(id int, command string) error {
 	do := " && { __rc_return; "
 	if !onlyComments(command) { // which leave $? be
 		do += `eval "$__rc_cmd"; `
 	}
-	return sh.sendLine("{ " + shCall("start", strconv.Itoa(id), command, sh.path) + do +
+	return sh.sendLine("{ " + sh.call("start", strconv.Itoa(id), command, sh.path) + do +
 		"} <&9 >&9 2>&8 7>&- 8>&- 9>&-; __rc_prompt $?; } 2>/dev/null")
 }
 

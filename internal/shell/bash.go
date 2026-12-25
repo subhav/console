@@ -2,7 +2,6 @@ package shell
 
 import (
 	_ "embed"
-	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
@@ -34,15 +33,9 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 	return cmd, sh.sendLine(l.nonce)
 }
 
-// send has a request read nothing, and discards its output: completion
-// functions can't read requests, then.
-func (sh *bashDriver) send(fields ...string) error {
-	return sh.sendLine("{ " + call(fields) + "; } </dev/null >/dev/null 2>&1")
-}
-
 // run asks bash to run a command. s.mu is held.
 func (sh *bashDriver) run(id int, command string) error {
-	line := fmt.Sprintf("{ __rc_start %d %s; ", id, ansiCQuote(command))
+	line := "{ " + sh.call("start", strconv.Itoa(id), command) + "; "
 	if !onlyComments(command) {
 		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; { __rc_adopt_hooks; } 2>/dev/null; }; `
 	}

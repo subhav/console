@@ -86,8 +86,7 @@ func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
 	if err := f.givePipes(cmd, l); err != nil {
 		return nil, err
 	}
-	_, err := f.s.req.WriteString(l.nonce + "\x00")
-	return cmd, err
+	return cmd, f.send(l.nonce)
 }
 
 // fishFiles writes script, the server, and the hook for it into dir, for
@@ -156,16 +155,7 @@ func (f *fishDriver) exitCode() (int, bool) {
 	return *f.exitStatus, true
 }
 
-// send sends fish a request, as fields. s.mu is held.
-func (f *fishDriver) send(fields ...string) error {
-	var b strings.Builder
-	for _, field := range fields {
-		b.WriteString(field)
-		b.WriteByte(0)
-	}
-	_, err := f.s.req.WriteString(b.String())
-	return err
-}
+func (f *fishDriver) send(fields ...string) error { return writeFields(f.s.req, fields...) }
 
 // run asks fish to run a command, once it has dropped what it was
 // asked, if anything. f.s.mu is held.
@@ -299,13 +289,6 @@ func fishCompletions(fields []string) []Completion {
 	return items
 }
 
-// typeKey types key at the terminal, for fish's line editor.
-func (f *fishDriver) typeKey(key string) {
-	f.s.ptyMu.Lock()
-	f.s.ptmx.WriteString(key)
-	f.s.ptyMu.Unlock()
-}
-
 // control handles fish's own responses: as its server loads, after it's
 // interrupted, from its line editor, and its answers.
 func (f *fishDriver) control(kind string, in *responses) Event {
@@ -317,7 +300,7 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 		if kind == "latemodes" {
 			s.modes = externalModes(s.modes)
 		}
-		s.req.Write([]byte{0})
+		f.send("")
 		s.mu.Unlock()
 	case "interrupted": // serving again after SIGINT
 		s.resetModes()
@@ -330,7 +313,7 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 		f.askedDropped()
 	case "key": // at its line editor's prompt: to serve
 		if key := in.field(); in.err == nil {
-			f.typeKey(key)
+			s.typeText(key)
 		}
 	case "exit": // fish 3, exiting
 		code := in.number()

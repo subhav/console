@@ -129,17 +129,19 @@ func Kind(shell string) string {
 // isn't known.
 func newDriver(kind string, s *Session) driver {
 	base := baseDriver{s}
+	lines := lineDriver{base, ansiCQuote, map[int]word{}}
 	switch kind {
 	case "zsh":
-		return &zshDriver{newLineDriver(base)}
+		return &zshDriver{lines}
 	case "fish":
 		return &fishDriver{baseDriver: base}
 	case "osh", "ysh":
 		return &oilsDriver{baseDriver: base, kind: kind}
 	case "sh":
-		return &shDriver{lineDriver: newLineDriver(base)}
+		lines.quote = shellWord
+		return &shDriver{lineDriver: lines}
 	}
-	return &bashDriver{newLineDriver(base)}
+	return &bashDriver{lines}
 }
 
 // baseDriver is what a driver does, unless its shell differs.
@@ -164,6 +166,13 @@ func (baseDriver) exitCode() (int, bool) { return 0, false }
 func (baseDriver) quiet() bool { return false }
 
 func (baseDriver) jobControl() bool { return true }
+
+// writeFields writes fields to a pipe, each ended by a NUL, as responses reads
+// them.
+func writeFields(pipe *os.File, fields ...string) error {
+	_, err := pipe.WriteString(strings.Join(fields, "\x00") + "\x00")
+	return err
+}
 
 // responses reads what the shell answers: NUL-terminated fields. After an
 // error, err, they're empty.

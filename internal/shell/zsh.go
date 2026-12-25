@@ -2,9 +2,9 @@ package shell
 
 import (
 	_ "embed"
-	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -32,10 +32,14 @@ func (z *zshDriver) launch(l launch) (*exec.Cmd, error) {
 	return cmd, z.sendLine(l.nonce)
 }
 
+// send leaves a request the terminal: zsh's line editor, which completes, needs
+// it.
+func (z *zshDriver) send(fields ...string) error { return z.sendLine(z.call(fields...)) }
+
 // run asks zsh to run a command. eval parses all of it before running any.
 // s.mu is held.
 func (z *zshDriver) run(id int, command string) error {
-	line := fmt.Sprintf("__rc_start %d %s; {", id, ansiCQuote(command))
+	line := z.call("start", strconv.Itoa(id), command) + "; {"
 	if onlyComments(command) {
 		line += " __rc_return $__rc_status"
 	} else {

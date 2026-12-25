@@ -9,27 +9,26 @@ import (
 
 // lineDriver is what bash, zsh and sh have in common: each request is a line of
 // the shell's language, a call of the function that serves it in server.bash
-// or its like, __rc_ and its kind, with $'...' to quote its arguments (sh has
-// only '...').
+// or its like, __rc_ and its kind, with its arguments quoted.
 type lineDriver struct {
 	baseDriver
-	words map[int]word // completion requests: the word each completes
+	quote func(string) string // ansiCQuote, or shellWord for sh, which has no $'...'
+	words map[int]word        // completion requests: the word each completes
 }
 
-func newLineDriver(base baseDriver) lineDriver {
-	return lineDriver{base, map[int]word{}}
+// send has a request read nothing, and discards its output: completion
+// functions can't read requests, then.
+func (d lineDriver) send(fields ...string) error {
+	return d.sendLine("{ " + d.call(fields...) + "; } </dev/null >/dev/null 2>&1")
 }
 
-func (d lineDriver) send(fields ...string) error { return d.sendLine(call(fields)) }
-
-// call is a request, of fields, as a line.
-func call(fields []string) string {
-	var b strings.Builder
-	b.WriteString("__rc_" + fields[0])
+// call is a request, of fields, as shell code.
+func (d lineDriver) call(fields ...string) string {
+	call := "__rc_" + fields[0]
 	for _, f := range fields[1:] {
-		b.WriteString(" " + ansiCQuote(f))
+		call += " " + d.quote(f)
 	}
-	return b.String()
+	return call
 }
 
 func (d lineDriver) sendLine(line string) error {
