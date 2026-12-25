@@ -210,6 +210,20 @@ func TestInterrupted(t *testing.T) {
 	}
 }
 
+// next is the next update of a type, past any others.
+func next(t *testing.T, updates *json.Decoder, want string) update {
+	t.Helper()
+	for {
+		var u update
+		if err := updates.Decode(&u); err != nil {
+			t.Fatalf("waiting for %s: %v", want, err)
+		}
+		if u.Type == want {
+			return u
+		}
+	}
+}
+
 // A session ends with its shell, saying so.
 func TestSession(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "server", "-shell", "bash")
@@ -220,28 +234,16 @@ func TestSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	updates := json.NewDecoder(stdout)
-	next := func(want string) update {
-		t.Helper()
-		for {
-			var u update
-			if err := updates.Decode(&u); err != nil {
-				t.Fatalf("waiting for %s: %v", want, err)
-			}
-			if u.Type == want {
-				return u
-			}
-		}
-	}
-	next("hello")
+	next(t, updates, "hello")
 	io.WriteString(stdin, "not JSON\n")
-	next("error")
+	next(t, updates, "error")
 	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
-	if u := next("lines"); len(u.Content) != 1 || u.Content[0].Text() != "hi" {
+	if u := next(t, updates, "lines"); len(u.Content) != 1 || u.Content[0].Text() != "hi" {
 		t.Errorf("lines %+v", u.Content)
 	}
-	next("exit")
+	next(t, updates, "exit")
 	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
-	if u := next("closed"); *u.Code != 3 {
+	if u := next(t, updates, "closed"); *u.Code != 3 {
 		t.Errorf("closed %d", *u.Code)
 	}
 	if err := cmd.Wait(); err != nil {
@@ -265,26 +267,14 @@ func TestSessionOutlivesConnection(t *testing.T) {
 		}
 		return cmd, stdin, json.NewDecoder(stdout), stdout, stderr
 	}
-	next := func(updates *json.Decoder, want string) update {
-		t.Helper()
-		for {
-			var u update
-			if err := updates.Decode(&u); err != nil {
-				t.Fatalf("waiting for %s: %v", want, err)
-			}
-			if u.Type == want {
-				return u
-			}
-		}
-	}
 
 	cmd, stdin, updates, stdout, stderr := start("-shell", "bash")
-	hello := next(updates, "hello")
+	hello := next(t, updates, "hello")
 	if hello.Session == "" || hello.Attached {
 		t.Fatalf("%+v", hello)
 	}
 	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
-	next(updates, "exit")
+	next(t, updates, "exit")
 	if dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*")); len(dirs) == 0 {
 		t.Fatal("no session files")
 	}
@@ -299,17 +289,17 @@ func TestSessionOutlivesConnection(t *testing.T) {
 	}
 
 	cmd, stdin, updates, _, _ = start("-attach", hello.Session)
-	if again := next(updates, "hello"); !again.Attached {
+	if again := next(t, updates, "hello"); !again.Attached {
 		t.Errorf("%+v", again)
 	}
-	if u := next(updates, "command"); u.Command != "echo hi" || *u.Code != 0 {
+	if u := next(t, updates, "command"); u.Command != "echo hi" || *u.Code != 0 {
 		t.Errorf("%+v", u)
 	}
-	if u := next(updates, "lines"); u.Content[0].Text() != "hi" {
+	if u := next(t, updates, "lines"); u.Content[0].Text() != "hi" {
 		t.Errorf("%+v", u)
 	}
 	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
-	if u := next(updates, "closed"); *u.Code != 3 {
+	if u := next(t, updates, "closed"); *u.Code != 3 {
 		t.Errorf("closed %d", *u.Code)
 	}
 	if err := cmd.Wait(); err != nil {
@@ -329,5 +319,5 @@ func TestSessionOutlivesConnection(t *testing.T) {
 
 	// A session that's gone says so.
 	_, _, updates, _, _ = start("-attach", hello.Session)
-	next(updates, "gone")
+	next(t, updates, "gone")
 }
