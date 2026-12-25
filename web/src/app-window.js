@@ -1,8 +1,8 @@
 /**
- * The app's window: tabs of consoles, all on one host, under a strip of them and a bar about
- * the one in front. In a window of the app's own, the one of those that's on
- * top, as the platform has it, is its title bar, which the page draws. A browser's
- * app window has one already.
+ * The app's window: tabs of consoles, all on one host, under a strip of them
+ * and a bar about the one in front. In a window of the app's own, whichever of
+ * those the platform has on top is its title bar, which the page draws. A
+ * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
@@ -96,7 +96,7 @@ export class AppWindow extends Page {
     }
 
     start() {
-        const {win} = this;
+        const {popup, frame} = this.win;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
         if (material()) root.add(material());
@@ -109,18 +109,7 @@ export class AppWindow extends Page {
         }
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
-        // Elsewhere there's the window's own menu, or none; and a link in a
-        // console has one, as the browser would open it here, or can't.
-        addEventListener("contextmenu", (e) => {
-            const target = /** @type {Element} */ (e.target);
-            const link = target.closest("rag-console a.link");
-            if (link instanceof HTMLAnchorElement && !selected(link)) {
-                e.preventDefault();
-                this.link = link.href;
-                this.linkMenu.showAt(e.clientX, e.clientY);
-            } else if (!target.closest(TEXT)) e.preventDefault();
-        });
-        const {popup, frame} = win;
+        addEventListener("contextmenu", (e) => this.contextMenu(e));
         // The page is without the keyboard as a menu of the system's is
         // open, or the window's being moved, though the window is still the
         // one in use: which its own state says, where the app tells it.
@@ -128,18 +117,7 @@ export class AppWindow extends Page {
         addEventListener("focus", seen);
         addEventListener("blur", seen);
         MenuElement.system = popup;
-        // A border is a whole number of the screen's pixels, which nothing
-        // else in CSS is, or can tell: for what's drawn to meet one. And
-        // pictures are for how many there are (gtk3-theme.css), which a media
-        // query misses larger text in: WebKitGTK magnifies the page for that.
-        const measure = () => {
-            document.documentElement.style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
-            root.toggle("low-dpi", devicePixelRatio === 1);
-        };
-        measure();
-        addEventListener("resize", measure);
-        // On a screen of another scale it's the same size, so there's no such event.
-        for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) matchMedia(`(resolution: ${scale}dppx)`).addEventListener("change", measure);
+        followScale();
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
@@ -176,6 +154,22 @@ export class AppWindow extends Page {
         // The first is the one the page has loaded with.
         if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
         this.theme = theme ?? 0;
+    }
+
+    /**
+     * The browser's own menu is only for text. Elsewhere there's the window's,
+     * or none; and a link in a console has one, as the browser would open it
+     * here, or can't.
+     * @param {MouseEvent} e
+     */
+    contextMenu(e) {
+        const target = /** @type {Element} */ (e.target);
+        const link = target.closest("rag-console a.link");
+        if (link instanceof HTMLAnchorElement && !selected(link)) {
+            e.preventDefault();
+            this.link = link.href;
+            this.linkMenu.showAt(e.clientX, e.clientY);
+        } else if (!target.closest(TEXT)) e.preventDefault();
     }
 
     /**
@@ -406,6 +400,24 @@ function attached({session}) {
 function selected(el) {
     const selection = getSelection();
     return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
+}
+
+/**
+ * Tells the style sheets of the screen's pixels. A border is a whole number of
+ * them, which nothing else in CSS is, or can tell: for what's drawn to meet one.
+ * And pictures are for how many there are (gtk3-theme.css), which a media query
+ * misses larger text in: WebKitGTK magnifies the page for that.
+ */
+function followScale() {
+    const measure = () => {
+        const {classList, style} = document.documentElement;
+        style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+        classList.toggle("low-dpi", devicePixelRatio === 1);
+    };
+    measure();
+    addEventListener("resize", measure);
+    // On a screen of another scale it's the same size, so there's no such event.
+    for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) matchMedia(`(resolution: ${scale}dppx)`).addEventListener("change", measure);
 }
 
 /**
