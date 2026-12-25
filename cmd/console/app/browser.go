@@ -30,23 +30,18 @@ var linuxBrowsers = []string{
 // straight from its binary, the browser hands the window to its running
 // instance if there is one, so it opens fast and uses the user's profile.
 // With none of those browsers, the default browser opens it in a tab.
-func appCommand(url, goos string, exists func(string) bool, lookPath func(string) (string, error)) *exec.Cmd {
-	var found string
-	switch {
-	case goos == "windows":
-		found = first(windowsBrowsers(), exists)
-	case goos == "darwin":
-		found = first(macBrowsers, exists)
-	default:
-		for _, name := range linuxBrowsers {
-			if path, err := lookPath(name); err == nil {
-				found = path
-				break
-			}
-		}
+func appCommand(url, goos string, lookPath func(string) (string, error)) *exec.Cmd {
+	browsers := linuxBrowsers
+	switch goos {
+	case "windows":
+		browsers = windowsBrowsers()
+	case "darwin":
+		browsers = macBrowsers
 	}
-	if found != "" {
-		return exec.Command(found, "--app="+url)
+	for _, name := range browsers {
+		if path, err := lookPath(name); err == nil {
+			return exec.Command(path, "--app="+url)
+		}
 	}
 	return browserCommand(url, goos)
 }
@@ -75,15 +70,6 @@ func windowsBrowsers() []string {
 	return paths
 }
 
-func first(paths []string, exists func(string) bool) string {
-	for _, p := range paths {
-		if exists(p) {
-			return p
-		}
-	}
-	return ""
-}
-
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
@@ -91,7 +77,7 @@ func fileExists(path string) bool {
 
 // openWindow opens url as an app: see appCommand.
 func openWindow(url string) bool {
-	if err := start(appCommand(url, runtime.GOOS, fileExists, exec.LookPath)); err != nil {
+	if err := start(appCommand(url, runtime.GOOS, exec.LookPath)); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)
 		return false
 	}

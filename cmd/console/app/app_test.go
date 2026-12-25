@@ -12,32 +12,33 @@ import (
 
 func TestAppCommand(t *testing.T) {
 	const url = "http://127.0.0.1:1/#token=x"
-	none := func(string) bool { return false }
-	notFound := func(string) (string, error) { return "", errors.New("not found") }
-	only := func(path string) func(string) bool { return func(p string) bool { return p == path } }
+	// only has just the one browser there, by its name or path.
+	only := func(there, path string) func(string) (string, error) {
+		return func(name string) (string, error) {
+			if name == there {
+				return path, nil
+			}
+			return "", errors.New("not found")
+		}
+	}
+	none := only("", "")
 
 	// On Windows, Edge, and with no Chromium browser, the default.
 	t.Setenv("ProgramFiles(x86)", `C:\Program Files (x86)`)
 	edge := `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
-	if got := appCommand(url, "windows", only(edge), notFound).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
+	if got := appCommand(url, "windows", only(edge, edge)).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
 		t.Errorf("Windows: %q", got)
 	}
-	if got := appCommand(url, "windows", none, notFound).Args; !slices.Equal(got, []string{"rundll32", "url.dll,FileProtocolHandler", url}) {
+	if got := appCommand(url, "windows", none).Args; !slices.Equal(got, []string{"rundll32", "url.dll,FileProtocolHandler", url}) {
 		t.Errorf("Windows without Edge or Chrome: %q", got)
 	}
 	if runtime.GOOS != "linux" {
 		return
 	}
-	chromium := func(name string) (string, error) {
-		if name == "chromium" {
-			return "/usr/bin/chromium", nil
-		}
-		return "", errors.New("not found")
-	}
-	if got := appCommand(url, "linux", none, chromium).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
+	if got := appCommand(url, "linux", only("chromium", "/usr/bin/chromium")).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
 		t.Errorf("Linux: %q", got)
 	}
-	if got := appCommand(url, "linux", none, notFound).Args; !slices.Equal(got, []string{"xdg-open", url}) {
+	if got := appCommand(url, "linux", none).Args; !slices.Equal(got, []string{"xdg-open", url}) {
 		t.Errorf("Linux without a Chromium browser: %q", got)
 	}
 }
