@@ -11,6 +11,15 @@
 // 0x80 and above are always text.
 package vt
 
+// Control characters that the parser itself acts on.
+const (
+	bel = 0x07
+	can = 0x18
+	sub = 0x1a
+	esc = 0x1b
+	del = 0x7f
+)
+
 type state uint8
 
 const (
@@ -19,27 +28,23 @@ const (
 	escapeIntermediate
 	csi
 	csiIgnore // malformed CSI: consume until the final byte
-	oscString
-	ignoreString // DCS, SOS, PM, APC
-	stringEsc    // ESC inside a string: ST if followed by '\'
+	str       // OSC and DCS, which Seq.Kind says
+	strEscape // ESC inside a string: ST if followed by '\'
 )
 
 const (
-	maxParams = 64
-	maxData   = 8192 // for a long URL, in an OSC 8 link or a browse marker
+	maxParams        = 64
+	maxIntermediates = 4
+	maxData          = 8192 // for a long URL, in an OSC 8 link or a browse marker
 )
 
-// Scanner is fed one byte at a time. The zero value is ready to use.
+// Scanner finds what's in output, given to it in parts that may end anywhere.
+// The zero value is ready to use.
 type Scanner struct {
-	Seq Sequence
+	Seq Sequence // the last sequence found
 
-	pos        int64 // offset of the next byte
-	state      state
-	stringKind Kind // OSC or DCS, while in a string state
-
-	params        [maxParams]byte
-	intermediates [4]byte
-	data          [maxData]byte
+	pos   int64 // offset of the next byte
+	state state
 }
 
 // Found is what Next found.
@@ -58,7 +63,7 @@ const (
 // end in the middle of a UTF-8 character, which the next Text continues.
 func (s *Scanner) Next(p []byte) (n int, found Found) {
 	if s.state == ground {
-		for n < len(p) && p[n] >= 0x20 && p[n] != 0x7f {
+		for n < len(p) && p[n] >= 0x20 && p[n] != del {
 			n++
 		}
 		if n > 0 {
@@ -67,11 +72,9 @@ func (s *Scanner) Next(p []byte) (n int, found Found) {
 		}
 	}
 	for i, c := range p {
-		// Inside a sequence, but for a string, C0 controls are executed;
-		// CAN and SUB, anywhere, also end it.
-		inString := s.state == oscString || s.state == ignoreString
-		control := c < 0x20 && c != 0x1b && (!inString || c == 0x18 || c == 0x1a) ||
-			c == 0x7f && s.state == ground
+		// A string's C0 controls are part of it, but for CAN and SUB.
+		control := c < 0x20 && c != esc && (s.state != str || c == can || c == sub) ||
+			c == del && s.state == ground
 		if s.Step(c) {
 			return i + 1, Seq
 		}
@@ -91,68 +94,54 @@ func (s *Scanner) Step(c byte) bool {
 	pos := s.pos
 	s.pos++
 
-	// CAN and SUB abort any sequence; ESC starts a new one, except inside
-	// a string, where it may begin the terminator.
+	inString := s.state == str || s.state == strEscape
 	switch {
-	case c == 0x18 || c == 0x1a:
+	case c == can || c == sub: // end any sequence
 		s.state = ground
 		return false
-	case c == 0x1b && s.state != oscString && s.state != ignoreString:
+	case c == esc && !inString: // starts a new one, whatever came before
 		s.begin(pos)
 		return false
+	case (c < 0x20 || c == del) && !inString:
+		return false // executed by a terminal, even within a sequence, which goes on
 	}
 
 	switch s.state {
-	case ground:
-		return false
-
-	case escape:
+	case escape, escapeIntermediate:
 		switch {
-		case c < 0x20, c == 0x7f:
-			return false // controls are executed and don't affect the sequence
 		case c <= 0x2f:
-			s.collectIntermediate(c)
+			s.keep(&s.Seq.Intermediates, c, maxIntermediates)
 			s.state = escapeIntermediate
+		case s.state == escapeIntermediate:
+			return s.found(ESC, c)
 		case c == '[':
 			s.state = csi
 		case c == ']':
-			s.state, s.stringKind = oscString, OSC
+			s.state, s.Seq.Kind = str, OSC
 		case c == 'P', c == 'X', c == '^', c == '_':
-			s.state, s.stringKind = ignoreString, DCS
+			s.state, s.Seq.Kind = str, DCS
 		default:
-			return s.dispatch(ESC, c)
-		}
-
-	case escapeIntermediate:
-		switch {
-		case c < 0x20, c == 0x7f:
-		case c <= 0x2f:
-			s.collectIntermediate(c)
-		default:
-			return s.dispatch(ESC, c)
+			return s.found(ESC, c)
 		}
 
 	case csi:
 		switch {
-		case c < 0x20, c == 0x7f:
-		case c >= 0x3c && c <= 0x3f: // private marker: only valid first
+		case c <= 0x2f:
+			s.keep(&s.Seq.Intermediates, c, maxIntermediates)
+		case c <= 0x3b: // digits, ':' and ';'
+			if len(s.Seq.Intermediates) > 0 {
+				s.state = csiIgnore
+			} else {
+				s.keep(&s.Seq.Params, c, maxParams)
+			}
+		case c <= 0x3f: // private marker: only valid first
 			if len(s.Seq.Params) == 0 && s.Seq.Private == 0 && len(s.Seq.Intermediates) == 0 {
 				s.Seq.Private = c
 			} else {
 				s.state = csiIgnore
 			}
-		case c >= 0x30 && c <= 0x3b: // digits, ':' and ';'
-			if len(s.Seq.Intermediates) > 0 {
-				s.state = csiIgnore
-			} else if len(s.Seq.Params) < maxParams {
-				s.Seq.Params = append(s.Seq.Params, c)
-			} else {
-				s.Seq.Truncated = true
-			}
-		case c <= 0x2f:
-			s.collectIntermediate(c)
 		default:
-			return s.dispatch(CSI, c)
+			return s.found(CSI, c)
 		}
 
 	case csiIgnore:
@@ -160,25 +149,19 @@ func (s *Scanner) Step(c byte) bool {
 			s.state = ground
 		}
 
-	case oscString, ignoreString:
-		switch c {
-		case 0x07: // BEL, which xterm accepts in place of ST
-			return s.dispatch(s.stringKind, 0)
-		case 0x1b:
-			s.state = stringEsc
-		default:
-			if s.stringKind == OSC && c >= 0x20 {
-				if len(s.Seq.Data) < maxData {
-					s.Seq.Data = append(s.Seq.Data, c)
-				} else {
-					s.Seq.Truncated = true
-				}
-			}
+	case str:
+		switch {
+		case c == bel: // which xterm accepts in place of ST
+			return s.found(s.Seq.Kind, 0)
+		case c == esc:
+			s.state = strEscape
+		case c >= 0x20 && s.Seq.Kind == OSC:
+			s.keep(&s.Seq.Data, c, maxData)
 		}
 
-	case stringEsc:
+	case strEscape:
 		if c == '\\' {
-			return s.dispatch(s.stringKind, 0)
+			return s.found(s.Seq.Kind, 0)
 		}
 		// Not ST: the string is abandoned, and the ESC starts a new
 		// sequence with this byte as its second.
@@ -197,25 +180,28 @@ func (s *Scanner) Pending() (start int64, ok bool) {
 	return s.Seq.Start, true
 }
 
+// begin starts a sequence at an ESC, reusing the last one's memory.
 func (s *Scanner) begin(pos int64) {
 	s.state = escape
 	s.Seq = Sequence{
 		Start:         pos,
-		Params:        s.params[:0],
-		Intermediates: s.intermediates[:0],
-		Data:          s.data[:0],
+		Params:        s.Seq.Params[:0],
+		Intermediates: s.Seq.Intermediates[:0],
+		Data:          s.Seq.Data[:0],
 	}
 }
 
-func (s *Scanner) collectIntermediate(c byte) {
-	if len(s.Seq.Intermediates) < len(s.intermediates) {
-		s.Seq.Intermediates = append(s.Seq.Intermediates, c)
+// keep appends a byte of the sequence to part, up to max of them.
+func (s *Scanner) keep(part *[]byte, c byte, max int) {
+	if len(*part) < max {
+		*part = append(*part, c)
 	} else {
 		s.Seq.Truncated = true
 	}
 }
 
-func (s *Scanner) dispatch(k Kind, final byte) bool {
+// found ends the sequence.
+func (s *Scanner) found(k Kind, final byte) bool {
 	s.state = ground
 	s.Seq.Kind = k
 	s.Seq.Final = final
