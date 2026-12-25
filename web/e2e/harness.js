@@ -5,7 +5,7 @@ import {spawn, execFileSync} from "node:child_process";
 import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
-import {dirname, join} from "node:path";
+import {join} from "node:path";
 import {after} from "node:test";
 
 const root = new URL("../..", import.meta.url).pathname;
@@ -23,13 +23,25 @@ export const playwright = (() => {
 export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
 
 let built = "";
-after(() => built && rmSync(dirname(built), {recursive: true}));
 export function build() {
     if (!built) {
-        built = join(mkdtempSync(join(tmpdir(), "console-e2e-")), "console");
+        built = join(tempDir("build"), "console");
         execFileSync("go", ["build", "-o", built, "./cmd/console"], {cwd: root, stdio: "inherit"});
     }
     return built;
+}
+
+/** @type {string[]} */
+const temporary = [];
+process.on("exit", () => {
+    for (const dir of temporary) rmSync(dir, {recursive: true, force: true, maxRetries: 3});
+});
+
+/** A new directory, till the test file ends. @param {string} what it's for */
+export function tempDir(what) {
+    const dir = mkdtempSync(join(tmpdir(), `console-e2e-${what}-`));
+    temporary.push(dir);
+    return dir;
 }
 
 /**
@@ -55,7 +67,7 @@ export function sessions(env) {
  *     bin: a directory with other programs for it to find, such as fakeSSH's
  */
 export async function startServer({env = {}, command = ["web", "-addr", "127.0.0.1:0"], args = [], bin} = {}) {
-    const home = mkdtempSync(join(tmpdir(), "console-e2e-home-"));
+    const home = tempDir("home");
     const dir = join(home, "project");
     mkdirSync(dir);
     // Sessions' sockets, of these tests' own; and the sessions, which
@@ -93,7 +105,7 @@ export async function startServer({env = {}, command = ["web", "-addr", "127.0.0
  * would there; or fails, as a network does, while there's a file fail.
  */
 export function fakeSSH() {
-    const bin = mkdtempSync(join(tmpdir(), "console-e2e-ssh-"));
+    const bin = tempDir("ssh");
     const fail = join(bin, "fail");
     writeFileSync(join(bin, "ssh"), `#!/bin/sh
 if [ -e ${fail} ]; then sleep 0.5; echo 'client_loop: send disconnect: Connection reset' >&2; exit 255; fi
@@ -108,12 +120,12 @@ cd && eval "exec $2"
  * it was asked to open one; closed after the test file.
  * @param {{env?: Record<string, string>, args?: string[], bin?: string}} [opts]
  */
-export async function startApp({env = {}, args = [], bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"))} = {}) {
+export async function startApp({env = {}, args = [], bin = tempDir("bin")} = {}) {
     const asked = join(bin, "asked");
     writeFileSync(join(bin, "google-chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${asked}\n`, {mode: 0o755});
     // What the app opens in the default browser, it says in bin/opened.
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${join(bin, "opened")}\n`, {mode: 0o755});
-    const config = mkdtempSync(join(tmpdir(), "console-e2e-config-"));
+    const config = tempDir("config");
     const server = await startServer({env: {WSL_DISTRO_NAME: "", XDG_CONFIG_HOME: config, DISPLAY: ":0", ...env}, command: [], args, bin});
     await until(() => existsSync(asked));
     const asks = readFileSync(asked, "utf8").trim().split("\n");

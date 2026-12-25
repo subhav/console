@@ -1,14 +1,13 @@
 // Output rendering: links, folding, the appearance.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
+import {readFileSync, writeFileSync, existsSync, rmSync} from "node:fs";
 import {join} from "node:path";
-import {tmpdir} from "node:os";
-import {startServer, open, until, skip} from "./harness.js";
+import {startServer, open, tempDir, until, skip} from "./harness.js";
 
 test("output", {skip}, async (t) => {
     // A stand-in for xdg-open, which writes down what it was asked to open.
-    const bin = mkdtempSync(join(tmpdir(), "console-e2e-bin-"));
+    const bin = tempDir("bin");
     const opened = join(bin, "opened");
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$@" >> '${opened}'\n`, {mode: 0o755});
     // A display, so the server opens files rather than having them shown.
