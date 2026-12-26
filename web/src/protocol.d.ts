@@ -21,6 +21,16 @@ export type Update =
   | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode
   | Dir | Closed | Gone | Error;
 
+/** In a request answered by an update with the same req. */
+export interface Asks {
+  req: number;
+}
+
+/** In an update that answers a request (see Asks). */
+export interface Answers {
+  req: number;
+}
+
 /**
  * A cell of a command's output (id 0: the shell's, outside any command, e.g.
  * from startup files), numbered from 0 in it: see "cell".
@@ -51,12 +61,50 @@ export interface Stop {type: "stop"; id: number}
 /** The size of commands' terminals: the output area, in characters. */
 export interface Resize {type: "resize"; cols: number; rows: number}
 /**
+ * Final lines from to to of a cell of command id's output: answered by
+ * "range" with the same req.
+ */
+export interface AskLines extends Asks, CellOf {type: "lines"; from: number; to: number}
+/**
+ * Find query in all the output kept, ignoring case unless it has a capital
+ * letter: answered by "found" with the same req.
+ */
+export interface Find extends Asks {type: "find"; query: string}
+/**
+ * Ask for the shell's history, answered between commands; or with id, the
+ * history of the program command id runs: its history file, where it keeps
+ * one, and the lines given to a program of its name since the server
+ * started.
+ */
+export interface AskHistory {type: "history"; id?: number}
+/**
+ * Ask for completions of the last word of command, the text before the
+ * cursor: a command line, from the shell; or with id, a line typed to
+ * command id, from its program if it's waiting for a line in GNU readline.
+ * Always answered with "completions" and the same req, with no items if
+ * there's nothing to ask.
+ */
+export interface Complete extends Asks {type: "complete"; command: string; id?: number}
+/**
+ * What to suggest for command, being typed with the cursor at its end, as
+ * fish's autosuggestions do. Always answered with "suggestion" and the
+ * same req.
+ */
+export interface Suggest extends Asks {type: "suggest"; command: string}
+/** The folders a path being typed may go on to. Answered by "folders". */
+export interface AskFolders extends Asks {type: "folders"; path: string}
+/** Answered by "variables", unless a command is running: ask again after it. */
+export interface AskVariables {type: "variables"}
+/**
  * End the shell's input, as Ctrl-D does at a prompt: it exits, with the
  * last command's status ("closed" follows). Not while a command runs.
  */
 export interface EOF {type: "eof"}
 /** Go, leaving the session running, however long: it answers gone. */
 export interface Detach {type: "detach"}
+/** Read a text file a file:// link names, to show it. Answered by "file". */
+export interface Read extends Asks {type: "read"; uri: string}
+
 // Updates.
 
 /**
@@ -136,8 +184,31 @@ export interface Clear {type: "clear"; id: number}
  * line, rather than working on something.
  */
 export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean; waiting: boolean}
+/** The shell's history, oldest first; with id, that command's program's. */
+export interface History {type: "history"; id?: number; entries?: string[]}
+/** Completions replace word, the end of the text before the cursor. */
+export interface Completions extends Answers {type: "completions"; word?: string; items?: Completion[]}
+/** A command line that starts with the one asked about, or none. */
+export interface Suggestion extends Answers {type: "suggestion"; data?: string}
 /** The shell is in dir, having answered a "dir" request. */
 export interface Dir {type: "dir"; dir: string}
+/** Folders, as path was typed: "~/src", "../src". */
+export interface Folders extends Answers {type: "folders"; folders?: string[]}
+/** The shell's variables, by name: those exported, and those set since it started. */
+export interface Variables {type: "variables"; variables?: Variable[]}
+/**
+ * The lines asked for; or, if the server no longer keeps them, a message
+ * saying so. It keeps recent lines, to a limit.
+ */
+export interface Range extends Answers {type: "range"; content?: Line[]; message?: string}
+/**
+ * The lines found, in order, each with how many times: a cell's final
+ * line, or after them, its live line line - (final lines). At most 10,000
+ * matches.
+ */
+export interface FoundIn extends Answers {type: "found"; found?: Found[]}
+/** The text of the file asked for (data), or why it can't be (message). */
+export interface File extends Answers {type: "file"; data?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
 /** The session can't be attached to, or no longer is: it has ended, say. Nothing follows. */
@@ -147,6 +218,21 @@ export interface Error {type: "error"; id?: number; message: string}
 
 // What messages hold.
 
+export interface Variable {
+  name: string;
+  /** An array's is as the shell would write it. */
+  value: string;
+  exported?: boolean;
+}
+
+/** A line found: see "found". */
+export interface Found {
+  id: number;
+  cell: number;
+  line: number;
+  count: number;
+}
+
 /**
  * stdin is what was typed to the command, where the server received it among
  * the output, when the command's terminal has echo on: the terminal itself
@@ -154,3 +240,14 @@ export interface Error {type: "error"; id?: number; message: string}
  * reading keys) has that as its output.
  */
 export type Stream = "stdout" | "stderr" | "pager" | "stdin";
+
+export interface Completion {
+  /** As shown: a file's name without its directory, a command. */
+  label: string;
+  /** Replaces the word, quoted as needed. */
+  insert: string;
+  /** Don't add a space after it, e.g. a directory. */
+  nospace?: boolean;
+  /** What it is, if the shell says: fish and zsh describe options and commands. */
+  detail?: string;
+}
