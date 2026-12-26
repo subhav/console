@@ -7,6 +7,7 @@ import {Client} from "./client.js";
 import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
+import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
 
@@ -107,6 +108,15 @@ export class Tab {
         this.panel?.remove();
         this.panel = null;
         this.owner.changed();
+    }
+
+    get variables() {
+        return this.panel?.contents.find((c) => c instanceof VariablesElement);
+    }
+
+    toggleVariables() {
+        if (this.variables) this.panel?.take(this.variables);
+        else this.openPanel(new VariablesElement(this.session), true);
     }
 
     /** It's gone; its session is left, and ends soon unless something attaches to it. */

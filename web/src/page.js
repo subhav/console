@@ -216,6 +216,11 @@ export class Page {
         detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready},
         find: {run: (tab) => tab.view.finder.show()},
         stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
+        variables: {
+            run: (tab) => tab.toggleVariables(),
+            can: (tab) => !tab.session.ended,
+            title: (tab) => tab.variables ? "Hide variables" : "Show variables",
+        },
         palette: {run: () => this.showPalette()},
     });
 
