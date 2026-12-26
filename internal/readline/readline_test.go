@@ -1,13 +1,14 @@
 package readline
 
 import (
-	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Output captured from real programs answering Request.

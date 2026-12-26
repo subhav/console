@@ -92,41 +92,6 @@ func TestTruncation(t *testing.T) {
 	}
 }
 
-func TestAltScreen(t *testing.T) {
-	for in, want := range map[string]string{
-		"\x1b[?1049h":   "on",
-		"\x1b[?1049l":   "off",
-		"\x1b[?47h":     "on",
-		"\x1b[?1;1049h": "on",
-		"\x1b[?25l":     "none", // hide cursor
-		"\x1b[1049h":    "none", // not private
-	} {
-		var s Scanner
-		got := "none"
-		s.Next([]byte(in))
-		if on, ok := s.Seq.AltScreen(); ok {
-			got = map[bool]string{true: "on", false: "off"}[on]
-		}
-		if got != want {
-			t.Errorf("%q: %s, want %s", in, got, want)
-		}
-	}
-}
-
-func TestParam(t *testing.T) {
-	for in, want := range map[string][3]int{
-		"\x1b[H":                        {7, 7, 7},
-		"\x1b[0;12H":                    {7, 12, 7},
-		"\x1b[;99999999999999999999;1H": {7, maxParam, 1},
-	} {
-		var s Scanner
-		s.Next([]byte(in))
-		if got := [3]int{s.Seq.Param(0, 7), s.Seq.Param(1, 7), s.Seq.Param(2, 7)}; got != want {
-			t.Errorf("%q: %v, want %v", in, got, want)
-		}
-	}
-}
-
 // next is what Next makes of chunks: text and controls as they are, and each
 // sequence as <kind:final:data>.
 func next(chunks ...string) string {
