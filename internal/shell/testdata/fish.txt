@@ -64,6 +64,24 @@ wait secret
 type secret\r
 < got secret
 
+== Completion, with fish's descriptions
+write my dir/x
+write my file
+complete ls [my]
+  my dir/ => my\ dir/ +...
+  my file => my\ file...
+complete ls ['my f]
+  my file => 'my file...
+complete string [spl]
+  split...
+  ...
+$ complete -c ls -l colorful -d 'In color'
+complete ls [--colorf]
+  --colorful -- In color
+# The command line was left empty.
+$ echo alive
+< alive
+
 == A config's vi mode, or prompt, changes nothing
 rc
   fish_vi_key_bindings

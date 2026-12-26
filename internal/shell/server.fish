@@ -42,6 +42,9 @@
 #   <nonce> NUL    the first, of our markers, as for bash
 #   run NUL <id> NUL <command> NUL
 #   history NUL
+#   complete NUL <request id> NUL <command line up to the cursor> NUL
+#   resume NUL     the answer to interrupted (see __rc_serve)
+#   wake NUL       after SIGINT: nothing (see interruptAsked in fish.go)
 #   dir NUL prev|next|/<folder> NUL
 #   variables NUL
 #
@@ -49,9 +52,12 @@
 #   ready, done, dir, vars, variables   as for bash
 #   modes NUL      Go saves the terminal's modes, then answers: NUL
 #   key NUL <key> NUL  Go types the key, which serves (see fish_prompt)
+#   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
 #   elapsed NUL    Go answers the milliseconds since the run request: <ms> NUL
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
+#   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
+#       <candidate> NUL ... <insert> NUL ... <description> NUL ...
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash.
@@ -169,6 +175,13 @@ function __rc_answer
 end
 
 function __rc_serve -S
+    # Go interrupts what fish works out for it (a completion, say) as a
+    # command is run: it sends the command once it knows. Completions asked
+    # for until then Go has answered.
+    if set -q __rc_ready
+        __rc_send interrupted
+        set -g __rc_skipping
+    end
     # Canceled while it ran (see above).
     if set -q __rc_id
         set -g __rc_status 130
@@ -192,13 +205,21 @@ function __rc_serve -S
             # with the last command's status, as at a prompt.
             read -z -g __rc_kind; or exit $__rc_status
             switch $__rc_kind
-                case run
+                case run complete
                     read -z -g __rc_id_arg
                     read -z -g __rc_text
                 case dir
                     read -z -g __rc_text
             end
         end <$__rc_requests
+        if set -q __rc_skipping
+            switch $__rc_kind
+                case complete
+                    continue
+                case resume run
+                    set -e __rc_skipping
+            end
+        end
         switch $__rc_kind
             case run
                 __rc_run
@@ -210,6 +231,8 @@ function __rc_serve -S
                 set -g __rc_entries (history search --null | string split0)
                 __rc_send fishhistory (count $__rc_entries) $__rc_entries
                 set -e __rc_entries
+            case complete
+                __rc_complete $__rc_id_arg $__rc_text 2>/dev/null
         end
     end
 end
@@ -321,6 +344,47 @@ function __rc_finish
     __rc_send done $__rc_id $__rc_status $PWD
     __rc_send_vars
     set -e __rc_id
+end
+
+# __rc_complete <request id> <line>: complete the last word of line, as Tab
+# would at the end of it. The candidates are whole words; each is also sent
+# quoted for the command line, where word is the word as typed, and with its
+# description. A list at a time: a function called for each of thousands of
+# commands (Tab on an empty line) takes many times as long as completing.
+function __rc_complete
+    set -l word (__rc_input $argv[2] -ct)
+    set -l found (complete --do-complete=$argv[2])
+    set -l candidates (string replace -r '\t.*' '' -- $found)
+    set -l details (string replace -r '^[^\t]*\t?' '' -- $found)
+    __rc_send candidates $argv[1] "$word" (math 3 \* (count $found)) \
+        $candidates (__rc_quote $word $candidates) $details
+end
+
+# __rc_quote <word> <candidate>...: each candidate quoted as it would be put
+# in place of word, a line each: in the word's open quote, if it has one, or
+# else escaped; but for a leading ~, or a leading variable typed as one. The
+# rest is a file's name, which may be anything: (rm -r ~), say.
+function __rc_quote
+    set -l word $argv[1]
+    set -l c $argv[2..-1]
+    set -q c[1]; or return
+    switch $word
+        case '$*'
+            string escape --no-quoted -- $c | string replace -r '^\\\\(\$\w)' '$1'
+        case "'*"
+            string replace -a '\\' '\\\\' -- $c | string replace -a "'" "\\'" | string replace -r '^' "'"
+        case '"$*'
+            __rc_in_double $c | string replace -r '^(\\\\(?=\$\w))?' '"'
+        case '"*'
+            __rc_in_double $c | string replace -r '^' '"'
+        case '*'
+            string escape --no-quoted -- $c | string replace -r '^\\\\~' '~'
+    end
+end
+
+# Not by a regex: what a backslash in its replacement means has changed.
+function __rc_in_double
+    string replace -a '\\' '\\\\' -- $argv | string replace -a '"' '\\"' | string replace -a '$' '\\$'
 end
 
 # The line editor runs only after a cancel, or for fish 3; what it draws then

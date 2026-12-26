@@ -36,6 +36,9 @@ func TestCompletedNamesAreInert(t *testing.T) {
 				}
 				found++
 				line := "cat " + item.Insert
+				if sh == "fish" && strings.ContainsAny(typed, `'"`) {
+					line += typed[:1] // which fish leaves open
+				}
 				if got := h.run(line).stdout; got != names[i] {
 					t.Errorf("%q, %q: %s wrote %q", typed, item.Label, line, got)
 				}
@@ -45,5 +48,5 @@ func TestCompletedNamesAreInert(t *testing.T) {
 			}
 			t.Logf("%q: %d files", typed, found)
 		}
-	}, "bash", "zsh")
+	}, "bash", "zsh", "fish")
 }

@@ -29,12 +29,19 @@ _probe() { sh ~/probe ~/completion }
 compdef _probe probed
 setopt allexport
 `
+	const fishrc = `
+sh ~/probe ~/startup
+function __pre --on-event fish_preexec; sh ~/probe ~/prehook; end
+function __hook --on-event fish_postexec; sh ~/probe ~/hook; end
+complete -c probed -f -a '(sh ~/probe ~/completion)'
+`
 	for _, c := range []struct {
 		shell, rc string
 		places    []string
 	}{
 		{"bash", bashrc, []string{"startup", "command", "job", "hook", "completion", "completer"}},
 		{"zsh", zshrc, []string{"startup", "command", "job", "hook", "completion"}},
+		{"fish", fishrc, []string{"startup", "command", "job", "substitution", "prehook", "hook", "completion"}},
 	} {
 		t.Run(c.shell, func(t *testing.T) {
 			h := startIn(t, c.shell, newHome(t, files{
@@ -43,6 +50,9 @@ setopt allexport
 			}))
 
 			h.run("sh ~/probe ~/command")
+			if c.shell == "fish" { // whose own descriptors go to these, whatever the command's are
+				h.run("echo (sh ~/probe ~/substitution)")
+			}
 			h.run("sh ~/probe ~/job & wait")
 			h.complete("probed ")
 			h.complete("probed2 ")
