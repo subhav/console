@@ -18,6 +18,7 @@ var gtk struct {
 	setOverflow       func(widget uintptr, overflow int32)             `c:"gtk_widget_set_overflow"`
 	getStateFlags     func(widget uintptr) uint32                      `c:"gtk_widget_get_state_flags"`
 	setTitlebar       func(window, titlebar uintptr)                   `c:"gtk_window_set_titlebar"`
+	initCheck         func() bool                                      `c:"gtk_init_check"`
 	settingsDefault   func() uintptr                                   `c:"gtk_settings_get_default"`
 	objectGetProperty func(object uintptr, name string, value *gvalue) `c:"g_object_get_property"`
 	valueInit         func(value *gvalue, gtype uintptr) *gvalue       `c:"g_value_init"`
@@ -28,6 +29,42 @@ var gtk struct {
 	cssProviderNew        func() uintptr                                   `c:"gtk_css_provider_new"`
 	cssProviderLoad       func(provider uintptr, css string, length int)   `c:"gtk_css_provider_load_from_data"`
 	addProviderForDisplay func(display, provider uintptr, priority uint32) `c:"gtk_style_context_add_provider_for_display"`
+
+	// For drawing the theme, with those of Pango's and Cairo's that takes.
+	setenv         func(name, value string, overwrite int32) int32                                                                 `c:"setenv"`
+	objectNew      func(gtype uintptr, property, value string, end uintptr) uintptr                                                `c:"g_object_new"`
+	objectRefSink  func(object uintptr) uintptr                                                                                    `c:"g_object_ref_sink"`
+	boxType        func() uintptr                                                                                                  `c:"gtk_box_get_type"`
+	addClass       func(widget uintptr, class string)                                                                              `c:"gtk_widget_add_css_class"`
+	setStateFlags  func(widget uintptr, flags uint32, clear bool)                                                                  `c:"gtk_widget_set_state_flags"`
+	setSizeRequest func(widget uintptr, width, height int32)                                                                       `c:"gtk_widget_set_size_request"`
+	measure        func(widget uintptr, orientation, forSize int32, least, natural *int32, leastBaseline, naturalBaseline uintptr) `c:"gtk_widget_measure"`
+
+	styleContext     func(widget uintptr) uintptr                             `c:"gtk_widget_get_style_context"`
+	styleSetScale    func(style uintptr, scale int32)                         `c:"gtk_style_context_set_scale"`
+	styleColor       func(style uintptr, color *[4]float32)                   `c:"gtk_style_context_get_color"`
+	styleBorder      func(style uintptr, border *[4]int16)                    `c:"gtk_style_context_get_border"`
+	stylePadding     func(style uintptr, border *[4]int16)                    `c:"gtk_style_context_get_padding"`
+	styleMargin      func(style uintptr, border *[4]int16)                    `c:"gtk_style_context_get_margin"`
+	styleLookupColor func(style uintptr, name string, color *[4]float32) bool `c:"gtk_style_context_lookup_color"`
+	styleString      func(style uintptr, flags uint32) string                 `c:"gtk_style_context_to_string"`
+	renderBackground func(style, cr uintptr, x, y, width, height float64)     `c:"gtk_render_background"`
+	renderFrame      func(style, cr uintptr, x, y, width, height float64)     `c:"gtk_render_frame"`
+
+	pangoContext func(widget uintptr) uintptr                  `c:"gtk_widget_get_pango_context"`
+	pangoDPI     func(context uintptr) float64                 `c:"pango_cairo_context_get_resolution"`
+	pangoMetrics func(context, font, language uintptr) uintptr `c:"pango_context_get_metrics"`
+	metricsUnref func(metrics uintptr)                         `c:"pango_font_metrics_unref"`
+	fontAscent   func(metrics uintptr) int32                   `c:"pango_font_metrics_get_ascent"`
+	fontDescent  func(metrics uintptr) int32                   `c:"pango_font_metrics_get_descent"`
+
+	surfaceCreate   func(format, width, height int32) uintptr `c:"cairo_image_surface_create"`
+	surfaceSetScale func(surface uintptr, x, y float64)       `c:"cairo_surface_set_device_scale"`
+	surfaceFlush    func(surface uintptr)                     `c:"cairo_surface_flush"`
+	surfaceData     func(surface uintptr) *uint32             `c:"cairo_image_surface_get_data"`
+	surfaceDestroy  func(surface uintptr)                     `c:"cairo_surface_destroy"`
+	cairoCreate     func(surface uintptr) uintptr             `c:"cairo_create"`
+	cairoDestroy    func(cr uintptr)                          `c:"cairo_destroy"`
 
 	// For the title bar's clicks.
 	gestureClickNew     func() uintptr                        `c:"gtk_gesture_click_new"`
