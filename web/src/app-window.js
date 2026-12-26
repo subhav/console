@@ -117,6 +117,7 @@ export class AppWindow extends Page {
         addEventListener("focus", seen);
         addEventListener("blur", seen);
         MenuElement.system = popup;
+        followScale();
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
@@ -399,6 +400,24 @@ function attached({session}) {
 function selected(el) {
     const selection = getSelection();
     return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
+}
+
+/**
+ * Tells the style sheets of the screen's pixels. A border is a whole number of
+ * them, which nothing else in CSS is, or can tell: for what's drawn to meet one.
+ * And pictures are for how many there are (gtk3-theme.css), which a media query
+ * misses larger text in: WebKitGTK magnifies the page for that.
+ */
+function followScale() {
+    const measure = () => {
+        const {classList, style} = document.documentElement;
+        style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
+        classList.toggle("low-dpi", devicePixelRatio === 1);
+    };
+    measure();
+    addEventListener("resize", measure);
+    // On a screen of another scale it's the same size, so there's no such event.
+    for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) matchMedia(`(resolution: ${scale}dppx)`).addEventListener("change", measure);
 }
 
 /**
