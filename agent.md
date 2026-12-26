@@ -85,7 +85,8 @@ How a tab starts, asks, and holds a long conversation:
 
 ## Making the tab feel at home
 
-After a first try of what's built. Only mocked up, by `mock-agent-long.mjs`.
+After a first try of what's built. Mocked up by `mock-agent-long.mjs`, and only the
+first of it is built.
 
 **A tab shows a conversation; it isn't the agent.** The agent keeps its
 conversations, and we keep none. Claude's adapter can read one, and follow it,
@@ -97,10 +98,9 @@ as its answer scrolls, as a command does. So it covers the answer:
 
 ![Now](images/agent-long-now.png)
 
-One of more than four lines would show its start, not in bold, and once it's
-scrolled past, a line:
+Decided, and built on `claude/acp`: it's shown whole, not folded, and once it's
+scrolled past, as a line:
 
-![A long question](images/agent-long.png)
 ![Scrolled past](images/agent-long-scrolled.png)
 
 **What nobody typed**, such as that a command in the background has finished, or
