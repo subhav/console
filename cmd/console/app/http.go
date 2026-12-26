@@ -35,6 +35,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
 		"/ws":           s.serveRelay,
+		"/agent":        s.serveAgent,
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /hosts":    s.sessions.serveHosts,
 		"GET /ports":    s.sessions.servePorts,
@@ -61,6 +62,15 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 	s.open.add()
 	defer s.open.remove()
 	relay.ServeHTTP(w, r)
+}
+
+func (s *server) serveAgent(w http.ResponseWriter, r *http.Request) {
+	relay, err := s.sessions.relay(r.URL.Query().Get("host"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	relay.serveAgent(w, r)
 }
 
 // serveRaise brings the window with a session to the front: only one of the

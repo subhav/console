@@ -5,6 +5,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -84,8 +85,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
 	sendError := func(err error) {
 		log.Print(err)
-		msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
-		conn.Write(ctx, websocket.MessageText, msg)
+		conn.Write(ctx, websocket.MessageText, errorMessage(err))
 	}
 
 	var s *session
@@ -121,30 +121,37 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		s.end()
 	}()
 	// The page's requests, to the session, a line each.
+	if err := fromPage(ctx, conn, s.stream); err != nil {
+		if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.shows(s) {
+			// The page went (closed, reloaded): the session needn't
+			// wait long for it. A window of the app's own may go
+			// without saying so, but then it no longer shows the
+			// session. If it does, the connection is lost, as when
+			// the computer sleeps: Chromium closes them all, even
+			// those on this machine. The page will be back for it.
+			s.bye()
+		}
+	}
+	s.stream.Close()
+}
+
+// fromPage writes a page's messages to a stream, a line each, until the page
+// goes, which it returns how; or the stream does.
+func fromPage(ctx context.Context, conn *websocket.Conn, stream io.Writer) error {
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.shows(s) {
-				// The page went (closed, reloaded): the session needn't
-				// wait long for it. A window of the app's own may go
-				// without saying so, but then it no longer shows the
-				// session. If it does, the connection is lost, as when
-				// the computer sleeps: Chromium closes them all, even
-				// those on this machine. The page will be back for it.
-				s.bye()
-			}
-			break
+			return err
 		}
 		var line bytes.Buffer
 		if json.Compact(&line, msg) != nil {
 			continue
 		}
 		line.WriteByte('\n')
-		if _, err := s.stream.Write(line.Bytes()); err != nil {
-			break
+		if _, err := stream.Write(line.Bytes()); err != nil {
+			return nil
 		}
 	}
-	s.stream.Close()
 }
 
 // take is a session for a new connection: the one started ahead, once it
@@ -350,6 +357,12 @@ func (r *Relay) connection() (c *connection, fresh bool, err error) {
 	}
 	r.conn = c
 	return c, true, nil
+}
+
+// errorMessage is an error, as a server says it.
+func errorMessage(err error) []byte {
+	msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
+	return msg
 }
 
 // readMessage reads the next message. Other lines are logged and skipped:

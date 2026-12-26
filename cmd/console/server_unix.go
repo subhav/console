@@ -23,7 +23,7 @@ func helperMain() (int, bool) {
 
 func runServer() {
 	if *mux {
-		server.Mux(server.Config{Dir: *startDir, Shell: *shellCmd})
+		server.Mux(server.Config{Dir: *startDir, Shell: *shellCmd, Agent: *agent})
 	}
 	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach, Private: *private})
 }

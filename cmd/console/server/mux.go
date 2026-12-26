@@ -36,7 +36,8 @@ const MuxVersion = 1
 // with shell if they're given; or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
 // those running, and the shells that others could run, besides the usual; or
-// of a port, whether a program here is "listening", or to "connect" to it.
+// of a port, whether a program here is "listening", or to "connect" to it; or it
+// asks for an "agent", in dir (see serveAgent).
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal, or its closing, is for the app, which says
@@ -98,6 +99,8 @@ func serveStream(s *yamux.Stream, c Config) {
 		relay(id, in, s)
 	case "attach":
 		relay(ask.Session, in, s)
+	case "agent":
+		serveAgent(c.Agent, cmp.Or(ask.Dir, c.Dir), in, s)
 	case "sessions":
 		dir, err := socketDir()
 		if err != nil {

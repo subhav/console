@@ -34,6 +34,8 @@ type Config struct {
 	// Shell is the shell to run: bash, zsh, fish, osh, ysh or sh, or a path to
 	// one; "" for defaultShell.
 	Shell string
+	// Agent is the command that starts a coding agent; "" for defaultAgent.
+	Agent string
 	// Attach is the session to attach to, or "" to start one.
 	Attach string
 	// Private is for a session that's its client's alone, as an editor's: the
