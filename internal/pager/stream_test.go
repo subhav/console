@@ -35,6 +35,7 @@ type reader struct {
 	mu     sync.Mutex
 	out    strings.Builder
 	paused chan int // after so many lines
+	found  chan int // the line a search ended at, or 0
 	done   chan end
 }
 
@@ -45,7 +46,7 @@ type end struct {
 }
 
 func read(s *Stream) *reader {
-	r := &reader{paused: make(chan int, 10), done: make(chan end, 1)}
+	r := &reader{paused: make(chan int, 10), found: make(chan int, 10), done: make(chan end, 1)}
 	go func() {
 		eof, lines := s.Run(Handler{
 			Out: func(b []byte) {
@@ -54,6 +55,12 @@ func read(s *Stream) *reader {
 				r.out.Write(b)
 			},
 			Paused: func(lines int) { r.paused <- lines },
+			Found: func(line int, ok bool) {
+				if !ok {
+					line = 0
+				}
+				r.found <- line
+			},
 		})
 		r.done <- end{eof, lines}
 	}()
@@ -148,5 +155,61 @@ func TestStreamWriteBlocksWhenFull(t *testing.T) {
 	next(t, wrote)
 	if got := next(t, r.done); got.eof {
 		t.Errorf("ended %v, want closed, not eof", got)
+	}
+}
+
+func TestSearchReadsOnToTheMatch(t *testing.T) {
+	s := NewStream(10)
+	// Colored, as git's is: the match must ignore the escapes.
+	go write(s, lines(500)+"\x1b[33mcommit\x1b[m Needle here\n"+lines(5000))
+	r := read(s)
+	next(t, r.paused)
+	s.Search("needle", 100000, 3)
+	if line := next(t, r.found); line != 501 {
+		t.Fatalf("found at line %d, want 501", line)
+	}
+	if got := next(t, r.paused); got != 504 {
+		t.Errorf("paused after %d lines, want the match and 3 more: 504", got)
+	}
+	if got := r.text(); !strings.HasSuffix(got, "Needle here\n1\n2\n3\n") {
+		t.Errorf("output ends %q", got[len(got)-40:])
+	}
+
+	// Case matters once the query has a capital.
+	s.Search("NEEDLE", 100, 0)
+	if line := next(t, r.found); line != 0 {
+		t.Errorf("found %q at line %d", "NEEDLE", line)
+	}
+	if got := next(t, r.paused); got != 604 {
+		t.Errorf("paused after %d lines, want the 100 searched: 604", got)
+	}
+	s.Close()
+}
+
+func TestSearchToTheEnd(t *testing.T) {
+	s := NewStream(5)
+	go write(s, lines(50)+"last line, no newline")
+	r := read(s)
+	next(t, r.paused)
+	s.Search("no newline", 1000, 10)
+	if line := next(t, r.found); line != 50 {
+		t.Errorf("found at line %d, want the partial line after line 50", line)
+	}
+	if got := next(t, r.done); !got.eof {
+		t.Errorf("ended %v, want the end", got)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		"\x1b[1;31mred\x1b[0m text":            "red text",
+		"N\bNA\bAM\bME\bE":                     "NAME",
+		"_\bu_\bl":                             "ul",
+		"a\tb\r":                               "a\tb",
+		"\x1b]8;;http://x\x07link\x1b]8;;\x07": "link",
+	} {
+		if got := plain([]byte(in)); got != want {
+			t.Errorf("plain(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
