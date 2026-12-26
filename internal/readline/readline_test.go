@@ -3,11 +3,80 @@ package readline
 import (
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+// Output captured from real programs answering Request.
+func TestMatches(t *testing.T) {
+	const m = "__rc_1234"
+	for _, c := range []struct {
+		name, out string
+		want      []string
+	}{
+		{"python", "os.pa\r\nos.pardir\r\nos.path\r\nos.pathconf(\r\n>>> os.pa" + m + "\b\b\x1b[K",
+			[]string{"os.pardir", "os.path", "os.pathconf("}},
+		{"bc, empty line, files", "\r\n.git/\r\nLICENSE\r\nbash/\r\n" + m,
+			[]string{".git/", "LICENSE", "bash/"}},
+		{"gdb draws columns", "\x1b[7minfo b\x1b[27m\b\b\b\b\b\binfo b\r\nbookmarks    breakpoints  \r\n(gdb) info b" + m,
+			[]string{"bookmarks", "breakpoints"}},
+		{"no matches", "xyz\a" + m, nil},
+	} {
+		c0 := NewCompletion(m)
+		// Arrives in pieces, splitting the marker.
+		half := len(c.out) - 4
+		c0.Write([]byte(c.out[:half]))
+		c0.Write([]byte(c.out[half:]))
+		if got := c0.Matches(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %q", c.name, got)
+		}
+	}
+}
+
+func TestDone(t *testing.T) {
+	c := NewCompletion("MARK")
+	c.Write([]byte("a\r\nab\r\n> aMA"))
+	select {
+	case <-c.Done():
+		t.Fatal("done before the marker")
+	default:
+	}
+	c.Write([]byte("RK\b\b\b\b\b\x1b[K"))
+	select {
+	case <-c.Done():
+	case <-time.After(time.Second):
+		t.Fatal("not done after the marker and the line's erasure")
+	}
+	// Without the erasure, done shortly after the marker.
+	c = NewCompletion("MARK")
+	c.Write([]byte("x\r\nMARK"))
+	select {
+	case <-c.Done():
+	case <-time.After(time.Second):
+		t.Fatal("not done after the marker")
+	}
+}
+
+func TestWord(t *testing.T) {
+	for _, c := range []struct {
+		before  string
+		matches []string
+		want    string
+	}{
+		{"print(os.pa", []string{"os.pardir", "os.path"}, "os.pa"},
+		{"open('notes/al", []string{"alpha.txt"}, "al"},
+		{"insert into t sel", []string{"SELECT "}, "sel"},
+		{"x = ", []string{"abs", "all"}, ""},
+	} {
+		if got := Word(c.before, c.matches); got != c.want {
+			t.Errorf("Word(%q) = %q; want %q", c.before, got, c.want)
+		}
+	}
+}
 
 func TestInputrc(t *testing.T) {
 	home := t.TempDir()
