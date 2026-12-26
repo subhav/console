@@ -8,6 +8,7 @@
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./protocol").Request} Request
  * @typedef {import("./protocol").Stream} Stream
+ * @typedef {{word: string, items: import("./protocol").Completion[]}} Completions
  */
 
 /** How long a command runs before it shows as running. */
@@ -56,6 +57,8 @@ export class Command {
         this.done = id === 0;
         /** @type {number | undefined} */
         this.exitCode = undefined;
+        /** @type {{pgid: number, name?: string} | null} foreground job, while running */
+        this.job = null;
         /** Set once the user asked to stop it. */
         this.stopping = false;
         /** When it was sent, and when its exit arrived, in ms (client clock). */
@@ -66,6 +69,15 @@ export class Command {
         this.slow = false;
         /** Its terminal's line discipline. Replaced, not changed. */
         this.mode = COOKED;
+        /**
+         * @type {string[]} its program's history, oldest first, from the
+         *     server, and the lines typed to it since
+         */
+        this.history = [];
+        /** What history was last asked for: the job, and whether it was in readline then. */
+        this.historyFor = "";
+        /** How many of history the server's answer replaces, or null if it isn't awaited. */
+        this.historyAnswers = /** @type {number | null} */ (null);
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -109,6 +121,8 @@ export function baseName(path) {
 /**
  * What answers each request that's answered by an update with the same req.
  * @typedef {object} Answered
+ * @property {import("./protocol").Completions} complete
+ * @property {import("./protocol").Suggestion} suggest
  * @property {import("./protocol").Range} lines
  * @property {import("./protocol").FoundIn} find
  * @property {import("./protocol").File} read
@@ -138,6 +152,8 @@ export class Session extends EventTarget {
         this.dir = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
+        /** @type {string[]} the shell's history, oldest first, plus commands run since */
+        this.history = [];
         /** @type {Command<O> | undefined} the command whose prompt is in front of the input */
         this.inline = undefined;
         /** Until the running command shows as running. */
@@ -151,6 +167,8 @@ export class Session extends EventTarget {
         // Clients of one session are sent each other's answers from the shell:
         // they start apart.
         this.nextRequest = Math.floor(Math.random() * 1e9);
+        /** How many of history the server's answer replaces, or null if it isn't awaited. */
+        this.historyAnswers = /** @type {number | null} */ (null);
     }
 
     /** The command that hasn't finished yet, if any. */
@@ -275,6 +293,7 @@ export class Session extends EventTarget {
         clearTimeout(this.slowTimer);
         this.inline = undefined;
         this.commands = [];
+        this.history = [];
         this.nextId = 1;
     }
 
@@ -321,6 +340,7 @@ export class Session extends EventTarget {
      * @param {string} dir
      */
     begin(id, text, startedAt, dir) {
+        if (this.history.at(-1) !== text) this.history.push(text);
         const c = this.add(id, text, startedAt, dir);
         this.slowTimer = setTimeout(() => {
             c.slow = true;
@@ -374,6 +394,35 @@ export class Session extends EventTarget {
         this.send({type: "detach"});
     }
 
+    /**
+     * A line typed to the running command, which joins its history.
+     * @param {string} text
+     */
+    line(text) {
+        const c = this.running;
+        if (!c || !this.input(text + "\n")) return false;
+        for (const line of text.split("\n")) {
+            if (line.trim() !== "" && c.history.at(-1) !== line) c.history.push(line);
+        }
+        return true;
+    }
+
+    /**
+     * Asks for the history of the program command c runs, once for each job
+     * and once more when it's found to read lines in a line editor, by when
+     * it has surely started.
+     * @param {Command<O>} c
+     */
+    askHistory(c) {
+        if (!c.job?.pgid) return;
+        const was = `${c.job.pgid} true`;
+        const key = c.historyFor === was ? was : `${c.job.pgid} ${c.mode.lineEditor}`;
+        if (c.historyFor === key) return;
+        c.historyFor = key;
+        c.historyAnswers = c.history.length;
+        this.send({type: "history", id: c.id});
+    }
+
     /** Ctrl-C to the running command, as typed. */
     interrupt() {
         const c = this.running;
@@ -398,6 +447,19 @@ export class Session extends EventTarget {
         this.send({type: "stop", id: c.id});
         this.emit("change");
         return true;
+    }
+
+    /**
+     * Completions for the end of before, the text before the cursor: from the
+     * shell, or from a running program that reads a line in readline.
+     * @param {string} before
+     * @returns {Promise<Completions | null>}
+     */
+    async complete(before) {
+        const running = this.running;
+        if (running && !running.mode.lineEditor) return null;
+        const u = await this.ask("complete", {command: before, id: running?.id});
+        return u && {word: u.word ?? "", items: u.items ?? []};
     }
 
     /**
@@ -434,6 +496,18 @@ export class Session extends EventTarget {
         return (await this.ask("find", {query}))?.found ?? [];
     }
 
+    /**
+     * What the shell suggests for a command line being typed, with the
+     * cursor at its end: a longer line, or "" for none. Only between
+     * commands.
+     * @param {string} line
+     * @returns {Promise<string>}
+     */
+    async suggest(line) {
+        if (this.running || !line) return "";
+        return (await this.ask("suggest", {command: line}))?.data ?? "";
+    }
+
     /** @param {Update} u */
     apply(u) {
         switch (u.type) {
@@ -442,7 +516,18 @@ export class Session extends EventTarget {
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
                 this.dir = u.dir;
+                this.historyAnswers = 0;
+                this.send({type: "history"});
                 break;
+            case "history": {
+                // The shell's, or a program's; with what was run, or typed to
+                // it, since asking.
+                const of = u.id === undefined ? this : this.find(u.id);
+                if (!of || of.historyAnswers === null) return;
+                of.history = [...(u.entries ?? []), ...of.history.slice(of.historyAnswers)];
+                of.historyAnswers = null;
+                return;
+            }
             case "completions":
             case "suggestion":
             case "range":
@@ -490,10 +575,18 @@ export class Session extends EventTarget {
             case "dir":
                 this.dir = u.dir;
                 break;
+            case "job": {
+                const c = this.find(u.id);
+                if (!c || c.done) return;
+                c.job = {pgid: u.pgid, name: u.name};
+                this.askHistory(c);
+                break;
+            }
             case "mode": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;
                 c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: u.lineEditor, waiting: u.waiting};
+                this.askHistory(c);
                 this.placePrompt();
                 break;
             }
@@ -531,6 +624,7 @@ export class Session extends EventTarget {
         c.done = true;
         c.exitCode = code;
         c.endedAt = Date.now();
+        c.job = null;
         c.output.flush();
         clearTimeout(this.slowTimer);
         this.placePrompt();

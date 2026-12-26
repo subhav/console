@@ -39,6 +39,16 @@ function setup(t) {
     return {s, clock, sent, view};
 }
 
+test("hello asks for history; commands run since follow it", (t) => {
+    const {s, sent} = setup(t);
+    s.apply({type: "hello", shell: "bash 5", dir: "/home/me"});
+    assert.deepEqual(sent, [{type: "history"}]);
+    assert.equal(s.dir, "/home/me");
+    s.run("ls");
+    s.apply({type: "history", entries: ["old", "older"]});
+    assert.deepEqual(s.history, ["old", "older", "ls"]);
+});
+
 test("run sends the command; only one runs at a time", (t) => {
     const {s, sent} = setup(t);
     const c = s.run("sleep 1");
@@ -107,6 +117,79 @@ test("no echo while waiting is a password", (t) => {
     assert.deepEqual(s.mode, {echo: true, canonical: true, lineEditor: false, waiting: false});
 });
 
+test("a program reading keys is never waiting for a line", async (t) => {
+    const {s} = setup(t);
+    s.run("vi");
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: false, waiting: false});
+    assert.equal(s.waiting, false);
+    assert.equal(s.raw, true);
+    // Its keys go to it, Tab too: nothing to complete here.
+    s.connected = true;
+    assert.equal(await s.complete("ab"), null);
+});
+
+test("a program reading a line in readline is given lines", (t) => {
+    const {s, sent} = setup(t);
+    s.run("python3");
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
+    assert.equal(s.raw, false);
+    assert.equal(s.waiting, true);
+    assert.equal(s.secret, false, "no echo, but not a password");
+    // Readline completes.
+    s.connected = true;
+    const done = s.complete("ab");
+    const {req} = sent.at(-1);
+    assert.deepEqual(sent.at(-1), {type: "complete", req, command: "ab", id: 1});
+    s.apply({type: "completions", req, word: "ab", items: [{value: "abc"}]});
+    return done.then((r) => assert.deepEqual(r, {word: "ab", items: [{value: "abc"}]}));
+});
+
+test("a running program has its own history", (t) => {
+    const {s, sent} = setup(t);
+    s.history = ["ls"];
+    const c = s.run("python3");
+    assert.ok(c);
+    assert.deepEqual(c.history, []);
+    s.apply({type: "job", id: 1, pgid: 42, name: "python3"});
+    assert.deepEqual(sent.at(-1), {type: "history", id: 1});
+    // Typed before the answer comes: after it.
+    assert.ok(s.line("1+1"));
+    s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});
+    assert.deepEqual(c.history, ["import os", "1+1", "1+1"]);
+    assert.deepEqual(s.history, ["ls", "python3"], "the shell's is apart");
+    // Asked again once it's found in readline, not for every mode.
+    const n = sent.length;
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
+    s.apply({type: "mode", id: 1, echo: true, canonical: true, lineEditor: false, waiting: false});
+    s.apply({type: "mode", id: 1, echo: false, canonical: false, lineEditor: true, waiting: true});
+    assert.equal(sent.length, n + 1);
+    s.line("x = 1\nx");
+    s.apply({type: "history", id: 1, entries: ["import os", "1+1"]});
+    assert.deepEqual(c.history, ["import os", "1+1", "x = 1", "x"]);
+});
+
+test("completion while a command reads lines asks nothing", async (t) => {
+    const {s, sent} = setup(t);
+    s.connected = true;
+    s.run("cat");
+    const n = sent.length;
+    assert.equal(await s.complete("x"), null);
+    assert.equal(sent.length, n);
+});
+
+test("closed ends everything and answers waiting completions", async (t) => {
+    const {s} = setup(t);
+    s.connected = true;
+    const done = s.complete("l");
+    const c = s.run("sleep 9");
+    assert.ok(c);
+    s.apply({type: "closed", code: 1});
+    assert.equal(await done, null);
+    assert.deepEqual(s.state, {is: "exited", code: 1});
+    assert.equal(s.running, undefined);
+    assert.equal(s.run("ls"), null);
+});
+
 test("the shell's own output goes in a block between commands", (t) => {
     const {s} = setup(t);
     s.apply({type: "cell", id: 0, cell: 0, stream: "stdout"});
@@ -141,6 +224,34 @@ test("stop, interrupt, and errors", (t) => {
     s.apply({type: "hello", shell: "bash", dir: "/"});
     s.apply({type: "error", message: "can't open"});
     assert.deepEqual(view.notes, ["can't open"]);
+});
+
+test("a job is shown only while its command runs", (t) => {
+    const {s} = setup(t);
+    const c = s.run("make");
+    s.apply({type: "job", id: c.id, pgid: 42, name: "cc"});
+    assert.deepEqual(c.job, {pgid: 42, name: "cc"});
+    s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
+    s.apply({type: "job", id: c.id, pgid: 43});
+    assert.equal(c.job, null);
+});
+
+test("a lost connection loses its shell, and ends the session", (t) => {
+    const {s} = setup(t);
+    s.setConnected(true);
+    s.apply({type: "hello", shell: "bash", dir: "/home/me"});
+    s.apply({type: "history", entries: ["old"]});
+    const asked = s.complete("ab"); // waiting on the shell
+    const c = s.run("sleep 100");
+    assert.ok(c);
+    s.setConnected(false);
+    assert.equal(c.done, true);
+    assert.equal(c.exitCode, -1);
+    assert.equal(s.state.is, "lost");
+    assert.match(s.why, /connection was lost/);
+    assert.equal(s.ended, true);
+    assert.equal(s.run("echo more"), null, "nothing more runs");
+    return asked.then((r) => assert.equal(r, null));
 });
 
 test("a lost connection waits to attach again, and then the session is as the server says", (t) => {
