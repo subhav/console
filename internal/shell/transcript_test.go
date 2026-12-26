@@ -45,6 +45,7 @@ import (
 //
 // Between commands, with the answer indented:
 //
+//	history
 //	read notes.txt
 //	^D, closed 1            ends the shell; its status as it has
 //
@@ -305,6 +306,13 @@ func (p *player) ask() string {
 	l := p.line
 	var got []string
 	switch l.word {
+	case "history":
+		if err := p.s.History(); err != nil {
+			p.t.Fatal(err)
+		}
+		for _, e := range until(p.harness, func(History) bool { return true }).Entries {
+			got = append(got, strings.ReplaceAll(e, "\n", `\n`))
+		}
 	case "read":
 		return p.shown(p.read(l.rest))
 	default:

@@ -4,7 +4,9 @@ import (
 	_ "embed"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 //go:embed server.bash
@@ -38,4 +40,30 @@ func (sh *bashDriver) run(id int, command string) error {
 		line += `__rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; { __rc_adopt_hooks; } 2>/dev/null; `
 	}
 	return sh.sendLine(line + "} 2>/dev/null")
+}
+
+// control handles bash's answers to history requests.
+func (sh *bashDriver) control(kind string, in *responses) Event {
+	switch kind {
+	case "history":
+		return History{Entries: parseHistory(in.field())}
+	}
+	return nil
+}
+
+// An entry's first line in `history` output: its number, "*" if modified,
+// and the time, which __rc_history sets to "\x1f" ("??" if it has none).
+var historyEntry = regexp.MustCompile(`^ *[0-9]+[* ] (?:\x1f|\?\?)`)
+
+// parseHistory splits the output of __rc_history into entries, oldest first.
+func parseHistory(text string) []string {
+	var entries []string
+	for _, line := range strings.Split(text, "\n") {
+		if m := historyEntry.FindString(line); m != "" {
+			entries = append(entries, line[len(m):])
+		} else if len(entries) > 0 {
+			entries[len(entries)-1] += "\n" + line
+		}
+	}
+	return entries
 }

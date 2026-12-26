@@ -187,6 +187,17 @@ func (h *harness) mode(id int, reads func(Mode) bool) {
 func readsKeys(e Mode) bool   { return !e.Canonical }
 func readsSecret(e Mode) bool { return !e.Echo && e.Canonical }
 
+// history checks the shell's history.
+func (h *harness) history(want ...string) {
+	h.t.Helper()
+	if err := h.s.History(); err != nil {
+		h.t.Fatal(err)
+	}
+	if got := until(h, func(History) bool { return true }).Entries; !slices.Equal(got, want) {
+		h.t.Errorf("history %q, want %q", got, want)
+	}
+}
+
 // read is what's in a file in the home.
 func (h *harness) read(name string) string {
 	b, _ := os.ReadFile(filepath.Join(h.home, name))

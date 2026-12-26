@@ -11,6 +11,11 @@ import (
 // arguments quoted.
 type lineDriver struct{ s *Shell }
 
+// send has a request read nothing, and discards its output.
+func (d lineDriver) send(fields ...string) error {
+	return d.sendLine("{ " + d.call(fields...) + "; } </dev/null >/dev/null 2>&1")
+}
+
 // call is a request, of fields, as shell code.
 func (d lineDriver) call(fields ...string) string {
 	call := "__rc_" + fields[0]

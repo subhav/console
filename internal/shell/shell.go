@@ -58,6 +58,9 @@ type Shell struct {
 	started int              // ID of the command the shell has actually started
 	typed   string           // what's been typed to the running command, and shown
 	pending map[int]*pending // commands waiting for all three "done" signals
+	// History was asked for while a command ran, to answer once it's done.
+	historyLater bool
+
 	// The terminal's modes once the shell's startup files have run, which
 	// each command starts with, whatever the last one left behind.
 	modes *unix.Termios

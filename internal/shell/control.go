@@ -44,7 +44,7 @@ func (s *Shell) control(kind string, in *responses) Event {
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
 	}
-	return nil
+	return s.driver.control(kind, in)
 }
 
 // saveModes records the terminal's modes for resetModes: those startup files
@@ -123,6 +123,11 @@ func (s *Shell) signal(id int, result *pending) {
 	if s.running == id {
 		s.running = 0
 	}
+	later := s.historyLater
+	s.historyLater = false
 	s.mu.Unlock()
 	s.emit(Exit{ID: id, Code: p.code, Dir: p.dir, Unread: p.unread})
+	if later {
+		s.History()
+	}
 }

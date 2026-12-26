@@ -67,6 +67,9 @@ type (
 		Pgid int
 		Name string // the group leader's command name, if known
 	}
+
+	// History: the shell's history, oldest first, answering History().
+	History struct{ Entries []string }
 )
 
 func (Ready) Command() int    { return 0 }
@@ -77,3 +80,4 @@ func (Closed) Command() int   { return 0 }
 func (e Screen) Command() int { return e.ID }
 func (e Keys) Command() int   { return e.ID }
 func (e Job) Command() int    { return e.ID }
+func (History) Command() int  { return 0 }

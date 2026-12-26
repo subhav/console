@@ -101,6 +101,22 @@ $ echo $FROM_PROFILE; false
   hook sees 1
 exit 1
 
+== The startup file moves the history file
+rc
+  HISTFILE=~/custom_history
+write custom_history
+  from last time
+$ echo one
+< one
+$ history | sed 's/^ *[0-9]* *//'
+< from last time
+  echo one
+  history | sed 's/^ *[0-9]* *//'
+read custom_history
+  from last time
+  echo one
+  history | sed 's/^ *[0-9]* *//'
+
 # Which runs ours itself, as starship's does.
 == A command can put its hook in place of ours
 $ old=$PROMPT_COMMAND; hook() { eval "$old"; echo hook; }; PROMPT_COMMAND=hook
@@ -120,3 +136,22 @@ $ echo hi
 < hi
   hook
   hook2
+
+== Asking for history neither changes $? nor runs hooks
+rc
+  HISTFILE=~/.hist
+  PROMPT_COMMAND='echo hook >> ~/hooks'
+write .hist
+  echo from file
+$ false
+exit 1
+$ echo 'multi
+  line' >/dev/null; false
+exit 1
+history
+  echo from file
+  false
+  echo 'multi\nline' >/dev/null; false
+$ echo "$?"; grep -c hook ~/hooks
+< 1
+  2

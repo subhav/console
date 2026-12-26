@@ -10,9 +10,12 @@
 #
 # Bash runs PROMPT_COMMAND each time it's back at the top level, whether the
 # command finished or ^C abandoned it, so that's where "done" is reported.
+# Other requests aren't commands: they leave $? alone, and the user's own
+# PROMPT_COMMAND hooks don't run after them.
 #
 # As it's the rcfile, none of this enters history, no prompt is printed until
-# it's done.
+# it's done, and bash loads history afterwards with whatever HISTFILE and
+# HISTSIZE the startup files set.
 #
 # File descriptors on entry:
 #   0     requests from Go, a line each
@@ -25,10 +28,13 @@
 #       environment, which other programs can read in /proc.
 #   { __rc_start <id> <command>; ... source <(__rc_text) ...; } 2>/dev/null
 #       (without the source if it's only comments, which leave $? be)
+#   { <one of these>; } </dev/null >/dev/null 2>&1
+#       __rc_history
 #
 # Responses:
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
+#   history NUL <output of `history`> NUL
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
 # writes it; commands and hooks get theirs back.
@@ -67,10 +73,11 @@ __rc_mark() {
 # What the last command left for the next: $?, $_ and PIPESTATUS.
 __rc_status=0 __rc_last= __rc_pipe=(0)
 
-# __rc_start <id> <command>: before the command.
+# __rc_start <id> <command>: before the command: its entry in history.
 __rc_start() {
 	__rc_id=$1 __rc_cmd=$2 __rc_state=
 	__rc_mark start "$1"
+	history -s -- "$__rc_cmd"
 	return "$__rc_status"
 }
 
@@ -139,6 +146,7 @@ __rc_finish() {
 	PS1= PS2= PS0=
 	[[ -v __rc_id && ! -v __rc_hook ]] || return 0
 	__rc_mark done "$__rc_id"
+	[[ -n $HISTFILE ]] && history -a
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	unset __rc_id __rc_cmd
 	return 0
@@ -159,6 +167,14 @@ __rc_adopt_hooks() {
 	return "$s"
 }
 
+# __rc_history: send the last 1000 history entries. The marker in place of a
+# timestamp ("??" for entries without one) tells Go where each entry starts,
+# since entries can span lines.
+__rc_history() {
+	__rc_send history "$(HISTTIMEFORMAT=$'\x1f' history 1000)"
+	return "$__rc_status"
+}
+
 # Startup files, as for a login shell. They run at the top level so their
 # declarations are global, with stdin on the terminal so nothing they run can
 # read our requests.
@@ -168,7 +184,7 @@ for __rc_f in ~/.bash_profile ~/.bash_login ~/.profile; do
 done <&"$__rc_tty" {__rc_resp}>&-
 unset __rc_f
 
-# Request lines aren't history.
+# Request lines aren't history; __rc_start adds the commands with `history -s`.
 set +o history
 PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks

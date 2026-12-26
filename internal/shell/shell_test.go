@@ -63,6 +63,15 @@ func TestRefused(t *testing.T) {
 	want("input to a command that's finished", h.s.Input(id, "x"), ErrNotRunning)
 }
 
+func TestHistoryDuringCommand(t *testing.T) {
+	h := start(t, "bash")
+	id := h.begin("sleep 0.3")
+	h.history("sleep 0.3")
+	if !seen(h, func(e Exit) bool { return e.ID == id }) {
+		t.Error("history came before the command finished")
+	}
+}
+
 // A program that takes the full screen is known to read keys by then, not up
 // to a poll later: a key typed as it shows is the program's.
 func TestModeBeforeScreen(t *testing.T) {
