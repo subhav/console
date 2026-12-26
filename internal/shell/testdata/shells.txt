@@ -59,3 +59,34 @@ wait sleep
 ^C
 < ...
 exit ...
+
+== Back and forward through folders
+write a/b/file
+$ cd a
+in ~/a
+$ cd b
+in ~/a/b
+back
+  ~/a
+back
+  ~
+# No further back.
+back
+  ~
+forward
+  ~/a
+$ pwd
+< ~/a
+in ~/a
+forward
+  ~/a/b
+forward
+  ~/a/b
+# A command that moves clears the way forward.
+back
+  ~/a
+$ cd /
+forward
+  /
+back
+  ~/a

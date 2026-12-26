@@ -1,6 +1,9 @@
 package shell
 
 import (
+	"errors"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +19,28 @@ func (s *Shell) History() error {
 		return nil
 	}
 	return err
+}
+
+// Move goes back (or forward) through the directories the shell has been
+// in, as fish's prevd and nextd (Alt-Left and Alt-Right) do, as no command:
+// none is run, or added to history. Answered by a Dir event, with the
+// directory it's in, moved or not. Not while a command runs.
+func (s *Shell) Move(back bool) error {
+	step := "next"
+	if back {
+		step = "prev"
+	}
+	return s.request("dir", step)
+}
+
+// GoTo goes to a folder, an absolute path, as cd does, but as no command, as
+// Move does, which can then go back from it. Answered by a Dir event, with
+// the directory the shell's in, moved or not. Not while a command runs.
+func (s *Shell) GoTo(dir string) error {
+	if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
+		return errors.New("not a folder's full path: " + strconv.Quote(dir))
+	}
+	return s.request("dir", dir)
 }
 
 // Variables asks for the shell's variables: those exported, and those set

@@ -52,6 +52,48 @@ func TestInterrupt(t *testing.T) {
 	})
 }
 
+// moved asks to move, and waits for where that leaves the shell.
+func (h *harness) moved(ask error, want string) {
+	h.t.Helper()
+	if ask != nil {
+		h.t.Fatal(ask)
+	}
+	if e := until(h, func(Dir) bool { return true }); e.Dir != want {
+		h.t.Errorf("in %q, want %q", e.Dir, want)
+	}
+}
+
+// To folders, as no command, and back.
+func TestGoTo(t *testing.T) {
+	each(t, func(t *testing.T, shell string) {
+		home := newHome(t, files{"a b/$c/": ""})
+		h := startIn(t, shell, home)
+		var ways struct{ back, forward bool }
+		can := func(back, forward bool) {
+			t.Helper()
+			if ways.back != back || ways.forward != forward {
+				e := until(h, func(Vars) bool { return true })
+				ways.back, ways.forward = e.Back, e.Forward
+			}
+			if ways.back != back || ways.forward != forward {
+				t.Errorf("can go %+v", ways)
+			}
+		}
+		h.moved(h.s.GoTo(home+"/a b/$c"), home+"/a b/$c")
+		can(true, false)
+		h.moved(h.s.GoTo(home+"/none"), home+"/a b/$c")
+		can(true, false)
+		h.moved(h.s.Move(true), home)
+		can(false, true)
+		h.moved(h.s.Move(false), home+"/a b/$c")
+		can(true, false)
+		h.check(step{cmd: "pwd", stdout: home + "/a b/$c\r\n"})
+		if err := h.s.GoTo("a"); err == nil {
+			t.Error("went to a relative path")
+		}
+	})
+}
+
 // The shell's variables: those exported, and those the user set. What each
 // should be has an x first if it's exported, and is "" if it's not listed.
 func TestVariables(t *testing.T) {

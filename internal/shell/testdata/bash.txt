@@ -151,6 +151,15 @@ $ echo hi
   hook
   hook2
 
+# As after a command: direnv's, say.
+== The user's prompt hooks run after a move
+$ cd /
+$ PROMPT_COMMAND+=('echo "$PWD" >~/hooked')
+back
+  ~
+$ cat hooked
+< ~
+
 == Completion
 rc
   complete -W 'start stop status' svc

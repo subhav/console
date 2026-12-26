@@ -11,7 +11,7 @@
 # Bash runs PROMPT_COMMAND each time it's back at the top level, whether the
 # command finished or ^C abandoned it, so that's where "done" is reported.
 # Other requests aren't commands: they leave $? alone, and the user's own
-# PROMPT_COMMAND hooks don't run after them.
+# PROMPT_COMMAND hooks don't run after them, but for __rc_dir.
 #
 # As it's the rcfile, none of this enters history, no prompt is printed until
 # it's done, and bash loads history afterwards with whatever HISTFILE and
@@ -30,6 +30,7 @@
 #       (without the source if it's only comments, which leave $? be)
 #   { <one of these>; } </dev/null >/dev/null 2>&1
 #       __rc_history
+#       __rc_dir prev|next|/<folder>
 #       __rc_variables
 #       __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>
 #
@@ -37,8 +38,10 @@
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
-#   vars NUL <value> NUL ...   after ready and done: the variables RAGGEDY_VARS
-#       names, in its order, "" if unset
+#   dir NUL <pwd> NUL
+#   vars NUL <back> NUL <forward> NUL <value> NUL ...   after ready, done and
+#       dir: whether __rc_dir has where to go (or ""), then the variables
+#       RAGGEDY_VARS names, in its order, "" if unset
 #   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
 #       x: exported
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
@@ -77,7 +80,7 @@ __rc_send() {
 __rc_send_vars() {
 	local __rc_name __rc_values=()
 	for __rc_name in "${__rc_vars[@]}"; do __rc_values+=("${!__rc_name-}"); done
-	__rc_send vars "${__rc_values[@]}"
+	__rc_send vars "${__rc_dirprev-}" "${__rc_dirnext-}" "${__rc_values[@]}"
 }
 
 __rc_mark() {
@@ -161,13 +164,15 @@ __rc_syntax_error() {
 # the PROMPT_COMMAND it found, ours, as starship's does: ours does nothing then.
 # (The [@]- is for set -u, before bash 4.4.)
 __rc_hooks=()
-__rc_run_hooks='{ if [[ ! -v __rc_hook && -v __rc_id ]]; then for __rc_h in "${__rc_hooks[@]-}"; do __rc_return "$__rc_status"; __rc_hook=1 eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
+__rc_run_hooks='{ if [[ ! -v __rc_hook && ( -v __rc_id || -v __rc_moved ) ]]; then for __rc_h in "${__rc_hooks[@]-}"; do __rc_return "$__rc_status"; __rc_hook=1 eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
+	unset __rc_moved
 	[[ -v __rc_id && ! -v __rc_hook ]] || return 0
+	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	[[ -n $HISTFILE ]] && history -a
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
@@ -189,6 +194,44 @@ __rc_adopt_hooks() {
 	done
 	PROMPT_COMMAND=("${ours[@]}")
 	return "$s"
+}
+
+# The directories commands left, for __rc_dir, as fish keeps them in dirprev
+# and dirnext: a command that changes directory clears the ones ahead.
+__rc_dirprev=() __rc_dirnext=() __rc_pwd=$PWD
+
+# __rc_moved_by <dir>: notes that a command left dir, if it did.
+__rc_moved_by() {
+	[[ $PWD == "$1" ]] && return
+	__rc_dirprev+=("$1")
+	((${#__rc_dirprev[@]} > 25)) && __rc_dirprev=("${__rc_dirprev[@]: -25}")
+	__rc_dirnext=()
+	__rc_pwd=$PWD
+}
+
+# __rc_dir prev|next|/<folder>: back to the directory the last left, or
+# forward again, as fish's prevd and nextd do; gone ones are passed over. Or to
+# a folder, as cd goes, if it can. The user's prompt hooks run after it as after
+# a command (direnv's, say): the directory is one a command will run in.
+__rc_dir() {
+	local from=$PWD d n
+	case $1 in
+	prev)
+		while ((n = ${#__rc_dirprev[@]})); do
+			d=${__rc_dirprev[n - 1]} __rc_dirprev=("${__rc_dirprev[@]:0:n - 1}")
+			if builtin cd -- "$d" 2>/dev/null; then __rc_dirnext+=("$from") __rc_moved=1; break; fi
+		done ;;
+	next)
+		while ((n = ${#__rc_dirnext[@]})); do
+			d=${__rc_dirnext[n - 1]} __rc_dirnext=("${__rc_dirnext[@]:0:n - 1}")
+			if builtin cd -- "$d" 2>/dev/null; then __rc_dirprev+=("$from") __rc_moved=1; break; fi
+		done ;;
+	*) if builtin cd -- "$1" 2>/dev/null; then __rc_moved_by "$from"; __rc_moved=1; fi ;;
+	esac
+	__rc_pwd=$PWD
+	__rc_send dir "$PWD"
+	__rc_send_vars
+	return "$__rc_status"
 }
 
 # __rc_variables: sends the variables exported, and those set since the

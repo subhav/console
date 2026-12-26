@@ -45,8 +45,10 @@ func (s *Shell) control(kind string, in *responses) Event {
 		s.resetModes()
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
+	case "dir":
+		return Dir{Dir: in.field()}
 	case "vars": // after each of these
-		e := Vars{Vars: map[string]string{}}
+		e := Vars{Vars: map[string]string{}, Back: in.field() != "", Forward: in.field() != ""}
 		for _, name := range s.vars {
 			e.Vars[name] = in.field()
 		}

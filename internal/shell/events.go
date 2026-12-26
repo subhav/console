@@ -80,9 +80,16 @@ type (
 		Items []Completion
 	}
 
-	// Vars: the shell's values of Options.Vars changed (or it started). Vars
-	// has each, "" if unset.
-	Vars struct{ Vars map[string]string }
+	// Dir: the shell went back or forward through the directories it's been
+	// in, or to another, answering Move or GoTo: it's now in Dir.
+	Dir struct{ Dir string }
+
+	// Vars: the shell's values of Options.Vars changed (or it started), or
+	// whether Move has directories to go to. Vars has each, "" if unset.
+	Vars struct {
+		Vars          map[string]string
+		Back, Forward bool
+	}
 
 	// Variables: the shell's variables, by name, answering Variables().
 	Variables struct{ Variables []Variable }
@@ -98,6 +105,7 @@ func (e Keys) Command() int      { return e.ID }
 func (e Job) Command() int       { return e.ID }
 func (History) Command() int     { return 0 }
 func (Completions) Command() int { return 0 }
+func (Dir) Command() int         { return 0 }
 func (Vars) Command() int        { return 0 }
 func (Variables) Command() int   { return 0 }
 

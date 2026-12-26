@@ -50,6 +50,7 @@ import (
 //	  my file               no space follows
 //	history
 //	read notes.txt
+//	back, forward           through the folders it has been in
 //	^D, closed 1            ends the shell; its status as it has
 //
 // In a cell, ... is anything in a line, or, alone, any lines, or no cell; \c at
@@ -309,6 +310,11 @@ func (p *player) ask() string {
 	l := p.line
 	var got []string
 	switch l.word {
+	case "back", "forward":
+		if err := p.s.Move(l.word == "back"); err != nil {
+			p.t.Fatal(err)
+		}
+		got = []string{until(p.harness, func(Dir) bool { return true }).Dir}
 	case "history":
 		if err := p.s.History(); err != nil {
 			p.t.Fatal(err)
