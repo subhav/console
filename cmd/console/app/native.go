@@ -1,4 +1,4 @@
-//go:build !nowails && (windows || (purego && linux))
+//go:build !nowails && (windows || (purego && (linux || darwin)))
 
 package app
 
@@ -23,7 +23,7 @@ import (
 )
 
 // native shows the console in windows of the app's own, each the
-// platform's web view (WebView2, WebKitGTK): one with no browser
+// platform's web view (WebView2, WebKitGTK, WKWebView): one with no browser
 // around it, so its keys are all the console's. Its page is the client
 // (Config.Client: the one built into this program), which Wails serves
 // in-process (from one of nativeOrigins), and which connects to the app.
@@ -31,8 +31,8 @@ import (
 // One app has all the windows: another that's launched has the one running
 // open its window (single.go).
 //
-// What's the platform's own is in native_windows.go and native_linux.go.
-// On Linux, Wails has this only with the build
+// What's the platform's own is in native_windows.go, native_linux.go and
+// native_darwin.go. On Linux and macOS, Wails has this only with the build
 // tag purego: it finds the system's libraries as it runs, with no C compiler
 // to build it. The tag nowails leaves it out, on any platform.
 type native struct {
