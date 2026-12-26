@@ -16,7 +16,7 @@ import (
 // what comes of it.
 //
 //	== A name, for a session with each of some shells
-//	shells zsh fish         those; before the first name, the file's; or all
+//	shells zsh ash          those; before the first name, the file's; or all
 //	write notes.txt         a file in its home, with the indented lines
 //	  its text
 //	rc                      the shell's startup file

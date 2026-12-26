@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-// lineDriver is what bash and zsh have in common: each request is a line of
+// lineDriver is what bash, zsh and sh have in common: each request is a line of
 // the shell's language, a call of the function that serves it in server.bash
 // or its like, __rc_ and its kind, with its arguments quoted.
 type lineDriver struct {
 	baseDriver
-	words map[int]word // completion requests: the word each completes
+	quote func(string) string // ansiCQuote, or shellWord for sh, which has no $'...'
+	words map[int]word        // completion requests: the word each completes
 }
 
 // send has a request read nothing, and discards its output: completion
@@ -25,7 +26,7 @@ func (d lineDriver) send(fields ...string) error {
 func (d lineDriver) call(fields ...string) string {
 	call := "__rc_" + fields[0]
 	for _, f := range fields[1:] {
-		call += " " + ansiCQuote(f)
+		call += " " + d.quote(f)
 	}
 	return call
 }

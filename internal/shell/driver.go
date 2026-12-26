@@ -12,11 +12,11 @@ import (
 // driver is how a kind of shell is made to serve: how it starts, and how it's
 // asked for what Shell needs of it (commands run, history,
 // completions, suggestions) and answers. Most of that is in the shell's own
-// language (server.bash, server.zsh, server.fish). What every shell shares, the terminal
-// and the commands run in it, is Shell's, as are the responses all give
-// (readControl).
+// language (server.bash, server.zsh, server.fish, server.sh). What every shell shares,
+// the terminal and the commands run in it, is Shell's, as are the responses all
+// give (readControl).
 //
-// baseDriver has what most do alike, and lineDriver more, for bash and zsh.
+// baseDriver has what most do alike, and lineDriver more, for bash, zsh and sh.
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
@@ -25,6 +25,8 @@ type driver interface {
 	ready()
 	// run asks the shell to run command id. s.mu is held.
 	run(id int, command string) error
+	// started: the shell has started the command.
+	started()
 	// send sends a request that isn't a command: its kind, then its
 	// arguments (see Shell.request). s.mu is held.
 	send(fields ...string) error
@@ -88,12 +90,17 @@ func (l launch) writeFile(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
-// Kinds are the shells there's a driver for.
+// Kinds are the shells there's a driver for, but for sh, which every system has
+// and is only for those with none of these.
 var Kinds = []string{"bash", "zsh", "fish"}
 
-// Kind is which of Kinds a shell's path or name (Options.Shell) is, or ""
-// for one that isn't known. Its name may go on, as fish-3.7's.
+// Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
+// "" for one that isn't known. Its name may go on, as fish-3.7's.
 func Kind(shell string) string {
+	switch filepath.Base(shell) {
+	case "sh", "ash", "dash":
+		return "sh"
+	}
 	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
 			return kind
@@ -106,12 +113,15 @@ func Kind(shell string) string {
 // isn't known.
 func newDriver(kind string, s *Shell) driver {
 	base := baseDriver{s}
-	lines := lineDriver{base, map[int]word{}}
+	lines := lineDriver{base, ansiCQuote, map[int]word{}}
 	switch kind {
 	case "zsh":
 		return &zshDriver{lines}
 	case "fish":
 		return &fishDriver{baseDriver: base}
+	case "sh":
+		lines.quote = shellWord
+		return &shDriver{lineDriver: lines}
 	}
 	return &bashDriver{lines}
 }
@@ -120,6 +130,8 @@ func newDriver(kind string, s *Shell) driver {
 type baseDriver struct{ s *Shell }
 
 func (d baseDriver) ready() { d.s.saveModes() }
+
+func (baseDriver) started() {}
 
 // suggest answers none: only fish suggests.
 func (d baseDriver) suggest(req int, _ string) error {

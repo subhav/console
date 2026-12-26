@@ -1,0 +1,103 @@
+# Raggedy Console command server for a plain sh: BusyBox's ash, or dash. It's
+# for systems that have nothing else, so it does without what they don't have:
+# there are no arrays here, nor $'...'.
+#
+# Go starts `ENV=<this file> sh -i` as the leader of a new session whose
+# controlling terminal is a pty. After this, sh itself is the loop, as bash is:
+# it reads requests from stdin, each a line of sh, as if typed at its prompt.
+#
+# It has no hook to run after each, as bash has, so a command is two requests:
+# one that runs it, and one that reports "done". That's sent only once the
+# command has started, as with an error sh drops what it has read. However the
+# command ends (an error or ^C abandons the line it's in), it's what sh reads
+# next.
+#
+# File descriptors on entry:
+#   0     requests from Go, a line each
+#   1     /dev/null: BusyBox introduces itself there
+#   2, 3  the pty
+#   4     responses to Go: NUL-terminated fields
+#   5     stderr of commands (a pipe, so it stays separate from stdout)
+#
+# Requests (Go quotes arguments with '...'):
+#   __rc_nonce=<nonce>     of our markers, as for bash
+#   if [ -r <startup file> ]; then command . <startup file> ...; fi; __rc_prompt
+#   __rc_ready
+#   { __rc_start <id> <command> <sh> && { __rc_return; eval "$__rc_cmd"; } ...; __rc_prompt $?; } 2>/dev/null
+#   { __rc_finish $?; } 2>/dev/null
+#   { <one of these>; } </dev/null >/dev/null 2>&1
+#       __rc_history
+#
+# Responses:
+#   ready, done   as for bash
+#   history NUL <the last of $HISTFILE> NUL
+#
+# Each command's output is bracketed by markers written to the pty and to the
+# stderr pipe, as for bash.
+
+if [ -n "${BASH_VERSION-}" ]; then
+	echo "The sh here is bash $BASH_VERSION: run it as that (-shell bash)."
+	exit 1
+fi
+
+# Ours, which commands don't get: 7 for responses, 8 for their stderr, and 9,
+# the terminal.
+exec 7>&4 8>&5 9>&3 1>&3 3>&- 4>&- 5>&-
+
+PS4='+ '
+# Without a history of its own, it has one while the session lasts. BusyBox's
+# sets this.
+: "${HISTFILE=${ENV%/*}/history}"
+unset ENV RAGGEDY_VARS
+
+__rc_status=0 __rc_id= __rc_cmd=
+
+# __rc_prompt [$?]: has no prompt written, whatever was set. (One is, after an
+# error, or ^C, in what set it.)
+__rc_prompt() {
+	PS1= PS2=
+	return "${1-0}"
+}
+__rc_prompt
+
+__rc_send() { printf '%s\0' "$@" >&7; }
+
+__rc_mark() {
+	printf '\033]6973;%s;%s;%s\007' "$1" "$__rc_nonce" "$2" >&9
+	printf '\033]6973;%s;%s;%s\007' "$1" "$__rc_nonce" "$2" >&8
+}
+
+__rc_ready() {
+	__rc_send ready "$PWD"
+}
+
+# __rc_start <id> <command> <sh>: before the command. All of it must parse
+# before any is run: eval runs each line as it's parsed, so <sh>, another one,
+# is asked first. It reads the command: older ones run what -c gives them, -n
+# or not.
+__rc_start() {
+	__rc_id=$1 __rc_cmd=$2
+	__rc_mark start "$1"
+	if [ -n "$2" ]; then
+		printf '%s\n' "$2" >>"$HISTFILE"
+		printf '%s\n' "$2" | "$3" -n >/dev/null 2>&8 7>&- 8>&- 9>&- || return 2
+	fi
+	return 0
+}
+
+__rc_return() { return "$__rc_status"; }
+
+# __rc_finish <$?>: after the command, however it ended.
+__rc_finish() {
+	__rc_prompt
+	__rc_status=$1
+	__rc_mark done "$__rc_id"
+	__rc_send done "$__rc_id" "$1" "$PWD"
+	return "$1"
+}
+
+__rc_history() {
+	__rc_send history "$(tail -n 1000 "$HISTFILE")"
+	return "$__rc_status"
+}
+

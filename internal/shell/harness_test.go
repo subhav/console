@@ -105,16 +105,29 @@ func open(t *testing.T, opts Options) *harness {
 	return &harness{t: t, s: s, home: opts.Dir, fish: fish, out: map[int]map[string]string{}}
 }
 
-// shellPath is a shell's path, or its name on $PATH: fish may be $FISH.
+// shellPath is a shell's path, or its name on $PATH: fish may be $FISH, and ash
+// is BusyBox by that name.
 func shellPath(t *testing.T, shell string) string {
 	t.Helper()
-	if shell == "fish" {
-		shell = cmp.Or(os.Getenv("FISH"), "fish")
+	program := shell
+	switch shell {
+	case "fish":
+		program = cmp.Or(os.Getenv("FISH"), "fish")
+	case "ash":
+		program = "busybox"
 	}
-	if _, err := exec.LookPath(shell); err != nil {
-		t.Skip("no " + shell)
+	path, err := exec.LookPath(program)
+	if err != nil {
+		t.Skip("no " + program)
 	}
-	return shell
+	if shell != "ash" {
+		return program
+	}
+	link := filepath.Join(t.TempDir(), "ash")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	return link
 }
 
 // next is a number for a command or request.

@@ -1,4 +1,4 @@
-// Package shell runs bash, zsh or fish headless: commands
+// Package shell runs bash, zsh, fish or a plain sh headless: commands
 // go in over a control channel, and their stdout and stderr come back separately
 // and attributed to the command that produced them.
 package shell

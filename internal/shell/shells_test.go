@@ -14,6 +14,8 @@ var rcfile = map[string]string{
 	"bash": ".profile",
 	"zsh":  ".zshrc",
 	"fish": ".config/fish/config.fish",
+	"ash":  ".profile",
+	"dash": ".profile",
 }
 
 // each runs a test with each of the shells, or with none given, all there are.
@@ -115,7 +117,7 @@ func TestSuspend(t *testing.T) {
 		if e := h.exit(id); e.Code != 0 || !strings.HasSuffix(e.stdout, "hello\r\n") {
 			t.Errorf("resumed: %+v", e)
 		}
-	}, "bash", "zsh")
+	}, "bash", "zsh", "ash", "dash")
 }
 
 // moved asks to move, and waits for where that leaves the shell.
@@ -157,7 +159,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	})
+	}, "bash", "zsh", "fish")
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -204,7 +206,7 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: echoStatus(shell), stdout: "1\r\n"}) // left alone
-	})
+	}, "bash", "zsh", "fish")
 }
 
 // The variables a session is asked to watch are reported as they change.
@@ -242,7 +244,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	})
+	}, "bash", "zsh", "fish")
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.
