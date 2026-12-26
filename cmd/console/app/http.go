@@ -19,13 +19,15 @@ type server struct {
 	// requires: any web page can send requests to localhost. (The Origin
 	// check that websocket.Accept does by default is besides.)
 	token string
+	open  windows // a browser's
 }
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
-		"/ws": s.serveRelay,
+		"/ws":       s.serveRelay,
+		"POST /bye": s.serveBye,
 	} {
 		mux.Handle(path, guard(s.token, handler))
 	}
@@ -33,7 +35,15 @@ func (s *server) handler() http.Handler {
 }
 
 func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
+	s.open.add()
+	defer s.open.remove()
 	s.sessions.ServeHTTP(w, r)
+}
+
+// serveBye is told by a browser's window that it's going (closed, reloaded).
+func (s *server) serveBye(w http.ResponseWriter, _ *http.Request) {
+	s.open.goodbye()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // guard admits requests that have the token (?token=) and name a loopback

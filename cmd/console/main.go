@@ -4,7 +4,8 @@
 // server; and the server (see package server), which runs a shell, here or
 // on another machine.
 //
-//	console web [flags]     serve the console to a browser
+//	console [flags]         open a window
+//	console web [flags]     serve the console to a browser, with no window
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running; -kill id ends one, -json lists them as JSON
 //
@@ -21,7 +22,7 @@ import (
 )
 
 var (
-	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on, host:port")
+	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
 	webDir   = flag.String("web_dir", "web", "Serve the client from this directory")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
@@ -30,11 +31,13 @@ var (
 	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
+	asApp    = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
 )
 
 func init() {
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
+  console [flags]      open a window: the console, as an app
   console web [flags]  serve it to a browser, at the URL it prints
   console sessions     list the sessions running; -kill id ends one
 
@@ -60,8 +63,10 @@ func main() {
 		os.Exit(2)
 	}
 	switch command {
+	case "":
+		os.Exit(app.Run(appConfig(false)))
 	case "web":
-		os.Exit(app.Run(appConfig()))
+		os.Exit(app.Run(appConfig(true)))
 	case "server":
 		runServer()
 	case "sessions":
@@ -87,6 +92,14 @@ func serverArgs() []string {
 	return args
 }
 
-func appConfig() app.Config {
-	return app.Config{Addr: *addr, Client: os.DirFS(*webDir), Args: serverArgs()}
+func appConfig(serve bool) app.Config {
+	where := *addr
+	switch {
+	case where != "":
+	case serve:
+		where = "127.0.0.1:14501"
+	default:
+		where = "127.0.0.1:0"
+	}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: os.DirFS(*webDir), Args: serverArgs()}
 }

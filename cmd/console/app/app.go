@@ -1,6 +1,9 @@
 // Package app is the console as an app: it serves the web client, and
 // relays each connection a page makes to a session of its own, through a
 // server (console server -mux, see package server) that it runs once.
+// It opens a window
+// onto itself and exits with it, or with Serve (console web), waits for a
+// browser.
 //
 // The app and the server share one binary but no code: the app speaks to a
 // server only through its stdin and stdout, and the server knows nothing of
@@ -9,6 +12,7 @@ package app
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -16,11 +20,17 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 )
 
 // Config says where to run sessions, and how.
 type Config struct {
+	// Serve is for no window (console web): serve the client until stopped, for a browser.
+	Serve bool
+	// AppWindow, with Serve, has the page in a browser's tab be as in a
+	// window of the app's, to work on that.
+	AppWindow bool
 	// Addr is where to listen, host:port.
 	Addr string
 	// Client is the web client's files.
@@ -29,10 +39,13 @@ type Config struct {
 	Args []string
 }
 
-// Run serves a browser's pages, with a session for each, until it's stopped. It
-// returns the exit status.
+// Run opens a window, with a session for each page in it, and returns once all
+// the app's windows have closed; or with c.Serve, serves a browser's pages until
+// stopped. It returns the exit status.
 func Run(c Config) int {
 	log.SetFlags(0)
+	logTo()
+	window := !c.Serve && hasDisplay()
 	sessions := &Relay{Console: func() (*remote, error) { return remoteConsole(c) }, Args: c.Args}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
@@ -46,10 +59,27 @@ func Run(c Config) int {
 	// What the page is launched with: see launch in web/src/app.js.
 	srv := &server{sessions: sessions, client: c.Client, token: rand.Text()}
 	launch := url.Values{"token": {srv.token}}
+	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 
-	log.Printf("Open http://%s/#%s", ln.Addr(), launch.Encode())
-	log.Print(http.Serve(ln, srv.handler()))
-	return 1
+	if !window {
+		if c.AppWindow {
+			launch.Set("app", "tab") // see launch in web/src/app.js
+		}
+		log.Printf("Open %s", link(launch))
+		log.Print(http.Serve(ln, srv.handler()))
+		return 1
+	}
+	go http.Serve(ln, srv.handler())
+	// A browser's window, which may reload, or lose its connection as the
+	// computer sleeps: the app exits once none is open.
+	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
+	page := link(launch) + "&app"
+	log.Printf("Open %s", page)
+	openWindow(page)
+	<-idle
+	log.Print("no window open: exiting")
+	sessions.Close()
+	return 0
 }
 
 func exitOnSignal(sessions *Relay) {
@@ -60,8 +90,25 @@ func exitOnSignal(sessions *Relay) {
 	os.Exit(0)
 }
 
-// failed reports an error, and returns the exit status.
+// hasDisplay reports whether there's a display to open a window on: not on
+// Linux with neither X nor Wayland, as over ssh.
+func hasDisplay() bool {
+	switch {
+	case runtime.GOOS == "windows",
+		runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") == "",
+		os.Getenv("DISPLAY") != "", os.Getenv("WAYLAND_DISPLAY") != "":
+		return true
+	}
+	log.Print("no display to open a window on: serving, for a browser")
+	return false
+}
+
+// failed reports an error, and returns the exit status. With no terminal
+// to say it in, as from a shortcut, it says it in a window.
 func failed(err error) int {
 	log.Print(err)
+	if !terminal(os.Stderr) {
+		showError(err.Error())
+	}
 	return 1
 }

@@ -3,17 +3,27 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+
+	"github.com/raggedy/console/cmd/console/app"
+	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 )
 
@@ -55,6 +65,92 @@ func console(env []string, args ...string) *exec.Cmd {
 	cmd := exec.Command(os.Args[0], args...)
 	cmd.Env = append(append(os.Environ(), "CONSOLE_TEST_MAIN=1"), env...)
 	return cmd
+}
+
+// The app opens a window, relays a session to its page, and exits once the
+// window has gone.
+func TestApp(t *testing.T) {
+	needBrowser(t)
+	testApp(t, t.TempDir(), app.Config{})
+}
+
+// needBrowser skips a test that finds the page's link by a browser of its own:
+// a Mac's are in /Applications, not on $PATH.
+func needBrowser(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "darwin" {
+		t.Skip("it would open the browser that's installed")
+	}
+}
+
+func testApp(t *testing.T, dir string, c app.Config) {
+	t.Setenv("CONSOLE_TEST_MAIN", "1")
+	// A browser that says where it was sent.
+	opened := filepath.Join(dir, "opened")
+	os.WriteFile(filepath.Join(dir, "google-chrome"), []byte("#!/bin/sh\necho \"$1\" > "+opened+".tmp && mv "+opened+".tmp "+opened+"\n"), 0o755)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("WSL_DISTRO_NAME", "")
+	t.Setenv("DISPLAY", ":0")
+
+	exited := make(chan int, 1)
+	c.Addr = "127.0.0.1:0"
+	c.Client = fstest.MapFS{"index.html": {Data: []byte("the client")}}
+	c.Args = []string{"-shell=bash", "-dir=" + dir}
+	go func() { exited <- app.Run(c) }()
+	var link string
+	for i := 0; link == ""; i++ {
+		if i == 100 {
+			t.Fatal("no window opened")
+		}
+		time.Sleep(50 * time.Millisecond)
+		data, _ := os.ReadFile(opened)
+		link = strings.TrimSpace(strings.TrimPrefix(string(data), "--app="))
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frag, _ := url.ParseQuery(u.Fragment)
+	token := frag.Get("token")
+	if res, err := http.Get("http://" + u.Host + "/"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("the page: %v %v", res, err)
+	}
+
+	// A session, relayed.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws://"+u.Host+"/ws?token="+token, &websocket.DialOptions{HTTPHeader: map[string][]string{"Origin": {"http://" + u.Host}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hello update
+	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != protocol.Version {
+		t.Fatalf("%+v %v", hello, err)
+	}
+	conn.Write(ctx, websocket.MessageText, []byte(`{"type":"run","id":1,"command":"echo hi"}`))
+	for {
+		var u update
+		if err := wsjson.Read(ctx, conn, &u); err != nil {
+			t.Fatal(err)
+		}
+		if (u.Type == "lines" || u.Type == "live") && len(u.Content) > 0 && u.Content[0].Text() == "hi" {
+			break
+		}
+	}
+
+	// The window goes, saying goodbye, and so does the app.
+	if _, err := http.Post("http://"+u.Host+"/bye?token="+token, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	conn.Close(websocket.StatusNormalClosure, "")
+	select {
+	case code := <-exited:
+		if code != 0 {
+			t.Errorf("exited %d", code)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the app didn't exit with its window")
+	}
 }
 
 // serving is a console server's process.
