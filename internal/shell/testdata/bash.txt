@@ -3,15 +3,15 @@ shells bash
 == What a command leaves for the next, though ours run between
 $ mkdir -p some/dir
 $ echo $_
-  some/dir
+< some/dir
 $ false | (exit 3) | true
 $ echo ${PIPESTATUS[@]} $?
-  1 3 0 0
+< 1 3 0 0
 $ echo ${PIPESTATUS[@]}
-  0
+< 0
 $ declare -A m=([a]=1); declare n=2
 $ echo "${m[a]} $n [$1] [$#]"
-  1 2 [] [0]
+< 1 2 [] [0]
 
 == With nothing to run, not even $? changes
 $ return 4
@@ -21,21 +21,21 @@ exit 4
 $ # just a comment
 exit 4
 $   # one
->
-> # two
+  \n
+  # two
 exit 4
 $ echo "$?"
-  4
+< 4
 
 # Shown first, as at bash's prompt.
 == History expansion
 $ echo one two
-  one two
+< one two
 $ echo sudo !!
-  sudo echo one two
+< sudo echo one two
 x echo sudo echo one two
 $ echo !$ 'a!b' wow!
-  two a!b wow!
+< two a!b wow!
 x echo two 'a!b' wow!
 $ !nope; echo no
 x bash: history: !nope; echo no: history expansion failed
@@ -44,63 +44,63 @@ exit 1
 == A trace is of the command alone
 $ set -x
 $ echo traced
-  traced
+< traced
 x ++ echo traced
 $ { set +x; } 2>/dev/null
 $ set -u; echo $nope
 x bash: nope: unbound variable
 exit 1
 $ echo fine
-  fine
+< fine
 
 == The session's own descriptors aren't the command's to lose
 $ exec >/dev/null 2>&1
 $ echo still here
-  still here
+< still here
 
 == Commands reach bash as they were typed, whole or not
 $ {
 x ...syntax error...
-x ...
+  ...
 exit 2
 $ }
 x ...syntax error...
-x ...
+  ...
 exit 2
 $ echo a; }; echo b; {
 x ...syntax error...
-x ...
+  ...
 exit 2
 $ echo 'unterminated
 x ...unexpected EOF...
-x ...
+  ...
 exit 2
 $ echo a \
 x ...unexpected end of file...
 exit 2
 $ cat <<EOF
-> unterminated
+  unterminated
 x ...here-document...
-x ...
+  ...
 exit 2
 # Nothing runs.
 $ echo first
-> if then
+  if then
 x ...line 2: syntax error...
-x ...
+  ...
 exit 2
 $ echo hi # comment
-  hi
+< hi
 $ echo $'\x7d'
-  }
+< }
 
 == The terminal is a command's stdin and stdout, not its stderr
 $ [ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi > /dev/tty
-  yes
+< yes
   hi
 # tmux needs it by its own name: a Mac's is /dev/ttys001.
 $ tty | sed 's,/dev/ttys,/dev/pts/,'
-  /dev/pts/...
+< /dev/pts/...
 
 == Startup files
 rc
@@ -111,7 +111,7 @@ rc
 startup
   profile loaded
 $ echo $FROM_PROFILE; false
-  yes
+< yes
   hook sees 1
 exit 1
 
@@ -121,9 +121,9 @@ rc
 write custom_history
   from last time
 $ echo one
-  one
+< one
 $ history | sed 's/^ *[0-9]* *//'
-  from last time
+< from last time
   echo one
   history | sed 's/^ *[0-9]* *//'
 read custom_history
@@ -134,20 +134,20 @@ read custom_history
 # Which runs ours itself, as starship's does.
 == A command can put its hook in place of ours
 $ old=$PROMPT_COMMAND; hook() { eval "$old"; echo hook; }; PROMPT_COMMAND=hook
-  hook
+< hook
 $ echo hi; false
-  hi
+< hi
   hook
 exit 1
 $ echo hi; false
-  hi
+< hi
   hook
 exit 1
 $ hook2() { echo hook2; }; PROMPT_COMMAND="$PROMPT_COMMAND; hook2"; set -u
-  hook
+< hook
   hook2
 $ echo hi
-  hi
+< hi
   hook
   hook2
 
@@ -158,7 +158,7 @@ $ PROMPT_COMMAND+=('echo "$PWD" >~/hooked')
 back
   ~
 $ cat hooked
-  ~
+< ~
 
 == Completion
 rc
@@ -222,7 +222,7 @@ write .hist
 $ false
 exit 1
 $ echo 'multi
-> line' >/dev/null; false
+  line' >/dev/null; false
 exit 1
 history
   echo from file
@@ -231,5 +231,5 @@ history
 complete [ech]
   echo
 $ echo "$?"; grep -c hook ~/hooks
-  1
+< 1
   2

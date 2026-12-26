@@ -6,21 +6,21 @@ exit 3
 $ # nothing to run
 exit 3
 $ echo $?
-  3
+< 3
 $ mkdir -p some/dir
 $ echo $_
-  some/dir
+< some/dir
 $ typeset foo=1; bar=2; hi() { echo hi }; alias yo='echo yo'; cd /
 $ echo $foo $bar $(hi) $PWD
-  1 2 hi /
+< 1 2 hi /
 $ yo
-> echo two
-  yo
+  echo two
+< yo
   two
 $ return 4
 exit 4
 $ echo $?
-  4
+< 4
 
 == Commands reach zsh as they were typed, whole or not
 $ echo no; (
@@ -33,36 +33,36 @@ $ break
 x ...not in while...
 exit 1
 $ echo 'a!!b' "$(printf 'é\\')"
-  a!!b é\
+< a!!b é\
 
 == Options stay as set
 $ setopt sh_word_split no_nomatch xtrace; unsetopt xtrace
 x +(eval):1> unsetopt xtrace
 $ x='a b'; print -l $x
-  a
+< a
   b
 $ set -u; echo $nope
 x (eval):1: nope: parameter not set
 exit 1
 $ echo fine
-  fine
+< fine
 
 == A trace is of the command alone
 $ set -x
 $ echo traced
-  traced
+< traced
 x +(eval):1> echo traced
 $ set +x
 x +(eval):1> set +x
 $ echo quiet
-  quiet
+< quiet
 
 == Go's pipes aren't the command's
 $ ls -d /dev/fd/{3..20} 2>/dev/null | cat
 
 == A password
 $ read -s "pw?pw: "; echo "got $pw"
-  pw: \c
+< pw: \c
 wait secret
 type secret\r
   got secret
@@ -80,7 +80,7 @@ rc
   pre() { echo "pre $1" >>~/log }
   precmd_functions+=(post) preexec_functions+=(pre)
 $ echo $RC; false
-  1
+< 1
 exit 1
 history
   echo $RC; false
@@ -105,12 +105,12 @@ rc
 write .zsh_history
   before
 $ echo one
-  one
+< one
 $  echo hidden
-  hidden
+< hidden
 $ echo two
-> echo three
-  two
+  echo three
+< two
   three
 history
   before
@@ -160,7 +160,7 @@ complete [compin]
   compinit
   ...
 $ echo alive
-  alive
+< alive
 
 # Nor does it ask the user to make some, or leave files behind.
 == With no startup files, it completes all the same
@@ -169,4 +169,4 @@ complete ls [f]
   file
 # But a history, which a Mac's /etc/zshrc asks for.
 $ ls -A | grep -v '^\.zsh_history$'
-  file
+< file

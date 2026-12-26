@@ -3,24 +3,24 @@ shells fish
 == What a command leaves for the next
 $ false | true
 $ echo $pipestatus $status
-  1 0 0
+< 1 0 0
 $ false
 exit 1
 $ echo $status
-  1
+< 1
 $ set foo 1; set -g bar 2; function hi; echo hi; end; cd /
 $ echo $foo $bar (hi) $PWD
-  1 2 hi /
+< 1 2 hi /
 $ for i in 1 2
->   echo line $i
-> end
-  line 1
+    echo line $i
+  end
+< line 1
   line 2
 $ sleep 0.3
 $ test $CMD_DURATION -ge 250; and echo long
-  long
+< long
 $ echo $argv
-  \n
+< \n
 # Go's pipes aren't the command's.
 $ command ls -d /dev/fd/{4,5,6,7,8,9,10,11,12} 2>/dev/null | cat
 
@@ -45,12 +45,12 @@ exit ...
 $ # a comment
 exit ...
 $ echo alive
-  alive
+< alive
 
 # fish's read is its own line editor, with the terminal in raw mode.
 == A password, read by fish
 $ read -s -P "pw: " pw; echo "got $pw"
-  ...\c
+< ...\c
 wait keys
 pause 100ms
 type secret\r
@@ -62,7 +62,7 @@ type secret\r
 $ sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'
 wait secret
 type secret\r
-  got secret
+< got secret
 
 == Completion, with fish's descriptions
 write my dir/x
@@ -80,15 +80,15 @@ complete ls [--colorf]
   --colorful -- In color
 # The command line was left empty.
 $ echo alive
-  alive
+< alive
 
 == Suggestions
 write somewhere/x
 write notes.txt
 $ echo first one
-  first one
+< first one
 $ echo second one
-  second one
+< second one
 $ nosuchprogram --flag
 x ...
 exit ...
@@ -116,16 +116,16 @@ suggest fish_add_p
 suggest echo 'f
 suggest
 $ echo alive
-  alive
+< alive
 
 == A config's vi mode, or prompt, changes nothing
 rc
   fish_vi_key_bindings
   function fish_prompt; echo 'my prompt> '; end
 $ echo alive
-  alive
+< alive
 $ echo alive
-  alive
+< alive
 
 # Once for each command. Those that start with a space aren't in history.
 == fish_preexec and fish_postexec, and history
@@ -133,17 +133,17 @@ rc
   function pre --on-event fish_preexec; echo "pre $argv" >> ~/log; end
   function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
 $ echo one
-  one
+< one
 $  echo hidden
-  hidden
+< hidden
 $ false
 exit 1
 $ echo (
 x ...
 exit ...
 $ echo two
-> echo three
-  two
+  echo three
+< two
   three
 read log
   pre echo one
@@ -164,14 +164,14 @@ history
 # As programs that read passwords (sudo) or draw progress (scp) check.
 == Commands get the terminal, after an interrupt too
 $ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
-  fg
+< fg
 $ while true; end
 pause 300ms
 ^C
-  ...\c
+< ...\c
 exit 130
 $ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
-  fg
+< fg
 
 # Which then hasn't got the init command, as some configs do. Commands start
 # with the modes fish gives them, not its line editor's.
@@ -185,13 +185,13 @@ rc
       FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
   end
 $ echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset
-  yes
+< yes
   unset
 $ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
-  on
+< on
 $ stty -a | string match -q '* echo *'
 $ stty raw
 $ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
-  on
+< on
 $ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
-  fg
+< fg

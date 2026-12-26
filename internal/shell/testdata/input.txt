@@ -4,37 +4,37 @@ shells bash
 
 == A line
 $ printf "Name: "; read n; echo "hi $n"
-  Name: \c
-< bob
-  hi bob
+< Name: \c
+> bob
+< hi bob
 
 == A password isn't shown at all
 $ read -s -p "pw: " pw; echo; echo "got $pw"
 x pw: \c
 wait secret
 type secret\n
-  \n
+< \n
   got secret
 
 == A key
 $ read -n1 k; echo " got $k"
 wait keys
-type y
-  \<y> got y
+> y\c
+<  got y
 
 # As the kernel's ICRNL would have made it.
 == Enter, sent as a terminal sends it, ends a line for a program reading keys
 $ IFS= read -rsn1 k; [ -z "$k" ] && echo enter
 wait keys
 type \r
-  enter
+< enter
 
 # As readline does in a shell run in ours.
 == ^C to a program reading keys that leaves signals on is SIGINT
 $ sh -c 'trap "echo caught; stty sane; exit 3" INT; stty -icanon -echo; while :; do sleep 0.05; done'
 wait keys
 type \x03
-  caught
+< caught
 exit 3
 
 == ^C to a program reading keys, with signals off, is the key
@@ -42,12 +42,12 @@ $ stty raw -echo; k=$(head -c1 | od -An -tx1); stty sane; echo "key" $k
 wait keys
 pause 50ms
 ^C
-  key 03
+< key 03
 
 # stty sane clears EXTPROC, so the kernel echoes for the rest of the command.
 == The next command has the terminal as it was
 $ stty sane
 $ read n; echo "hi $n"
 wait
-< bob
-  hi bob
+> bob
+< hi bob

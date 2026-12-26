@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,21 +23,26 @@ import (
 //	  PS1='> '
 //	startup                 what's written outside commands, if anything
 //
-//	$ read x; echo "hi $x"  runs a command; its further lines start with >
-//	  Name: \c              what it writes
-//	x a warning             and to stderr
+//	$ read x; echo "hi $x"  runs a command, with the indented lines, if any
+//	< Name: \c              a cell of its output
+//	> bob                   types a line, once what's above is written, and
+//	                        expects a cell that shows it
+//	< hi bob
+//	x a warning             a cell on stderr. When it comes, among the others,
+//	                        isn't checked: it's another pipe
 //	exit 1                  its status, if not 0; ... is any but 0
 //	in ~/src                where it leaves the shell
 //	unread ls               a line typed, but not read
 //
-// Once a command has written what's above, and while it runs:
+// A cell's further lines are indented. While a command runs, once it has
+// written what's above:
 //
 //	wait                    till it has started; or runs a program, by name;
 //	                        or reads keys, or a secret
 //	pause 200ms
-//	< bob                   types a line, that's shown
-//	type \x04               types, with Go's escapes, what isn't
+//	type \x04               types, with Go's escapes, what isn't shown
 //	^C, stop
+//	  got it                more of the cell above, if what's done starts none
 //
 // Between commands, with the answer indented:
 //
@@ -49,9 +55,8 @@ import (
 //	back, forward           through the folders it has been in
 //	^D, closed 1            ends the shell; its status as it has
 //
-// In what's written, ... is anything in a line, or, alone, any lines; \c at the
-// end is no newline; \n, alone, an empty line; \<y>, a key typed that the
-// console shows, as < has its line; and ~ the home.
+// In a cell, ... is anything in a line, or, alone, any lines, or no cell; \c at
+// the end is no newline; \n, alone, an empty line; and ~ the home.
 func TestTranscripts(t *testing.T) {
 	paths, _ := filepath.Glob("testdata/*.txt")
 	if len(paths) == 0 {
@@ -98,13 +103,11 @@ func readTranscripts(t *testing.T, path string) (cases []*transcript) {
 			cases = append(cases, c)
 		case l.word == "shells":
 			c.shells = strings.Fields(l.rest)
-		case c == all || (indented || l.word == ">") && len(c.lines) == 0:
+		case c == all || indented && len(c.lines) == 0:
 			t.Fatalf("%s: out of place", l.at)
 		case indented:
 			last := &c.lines[len(c.lines)-1]
 			last.under = append(last.under, under)
-		case l.word == ">":
-			c.lines[len(c.lines)-1].rest += "\n" + l.rest
 		default:
 			c.lines = append(c.lines, l)
 		}
@@ -126,9 +129,49 @@ type player struct {
 
 // expected is what a command should do, as far as its transcript has said.
 type expected struct {
-	out, err, unread string
-	code             int
-	dir              string // if said
+	cells       cells // but those on stderr
+	err, unread string
+	code        int
+	dir         string // if said
+}
+
+// cell is output, or what was typed, in a row.
+type cell struct {
+	mark string // < or >
+	text string
+}
+
+type cells []cell
+
+// String has cells as transcripts do.
+func (cs cells) String() string {
+	var b strings.Builder
+	for _, c := range cs {
+		mark, text := c.mark, c.text
+		if !strings.HasSuffix(text, "\n") {
+			text += "\\c\n"
+		}
+		for line := range strings.Lines(text) {
+			if line == "\n" {
+				line = "\\n\n"
+			}
+			b.WriteString(mark + " " + line)
+			mark = " "
+		}
+	}
+	return b.String()
+}
+
+// match reports whether got is as wanted.
+func (want cells) match(got cells) bool {
+	for _, w := range want {
+		if len(got) > 0 && got[0].mark == w.mark && matches(w.text, got[0].text) {
+			got = got[1:]
+		} else if !matches(w.text, "") {
+			return false
+		}
+	}
+	return len(got) == 0
 }
 
 func (c *transcript) play(t *testing.T, shell string) {
@@ -147,7 +190,7 @@ func (c *transcript) play(t *testing.T, shell string) {
 	played := false
 	defer func() {
 		if !played { // but gave up
-			t.Errorf("%s: so far: %s", p.line.at, differ(p.want.out, p.written(p.id)))
+			t.Errorf("%s: so far: %s", p.line.at, differ(p.want.cells, p.cells(p.id)))
 		}
 	}()
 	for _, p.line = range lines {
@@ -155,7 +198,7 @@ func (c *transcript) play(t *testing.T, shell string) {
 	}
 	p.finish()
 	played = true
-	if got := p.written(0) + p.errors(0); !matches(p.outside, got) {
+	if got := p.shown(p.out[0]["stdout"]) + p.errors(0); !matches(p.outside, got) {
 		t.Errorf("outside commands: %s", differ(p.outside, got))
 	}
 }
@@ -168,10 +211,12 @@ func (p *player) play() {
 		p.outside = wanted(l.under...)
 	case "$":
 		p.finish()
-		p.id, p.at = p.begin(l.rest), l.at
-		p.want = expected{out: wanted(l.under...)}
+		p.id, p.at = p.begin(strings.TrimSuffix(l.text(), "\n")), l.at
+		p.want = expected{}
+	case "<":
+		p.want.cells = append(p.want.cells, cell{"<", l.text()})
 	case "x":
-		p.want.err += wanted(l.rest)
+		p.want.err += l.text()
 	case "exit":
 		p.want.code = -1
 		if l.rest != "..." {
@@ -181,13 +226,12 @@ func (p *player) play() {
 		p.want.dir = l.rest
 	case "unread":
 		p.want.unread += l.rest + "\n"
-	case "wait", "pause", "<", "type", "^C", "stop":
+	case ">", "wait", "pause", "type", "^C", "stop":
 		if p.id == 0 {
 			p.t.Fatalf("%s: no command is running", l.at)
 		}
-		p.await(func() bool { return matches(p.want.out, p.written(p.id)) })
+		p.await(func() bool { return p.want.cells.match(p.cells(p.id)) })
 		p.act()
-		p.want.out = strings.ReplaceAll(p.want.out, `>\<`, "") + wanted(l.under...)
 	case "^D":
 		p.finish()
 		if err := p.s.EOF(); err != nil {
@@ -209,10 +253,13 @@ func (p *player) play() {
 // act does something to the command that runs.
 func (p *player) act() {
 	p.t.Helper()
-	switch what := p.line.rest; p.line.word {
-	case "<":
-		p.input(p.id, what+"\n")
-		p.want.out += `\<` + what + "\n>"
+	what := p.line.rest
+	if p.line.word == ">" {
+		p.input(p.id, p.line.text())
+		p.want.cells = append(p.want.cells, cell{">", p.line.text()})
+		return
+	}
+	switch p.line.word {
 	case "type":
 		s, err := strconv.Unquote(`"` + what + `"`)
 		if err != nil {
@@ -241,6 +288,12 @@ func (p *player) act() {
 				return job.ID == p.id && (what == "" || job.Name == what)
 			}
 		})
+	}
+	if more := wanted(p.line.under...); more != "" {
+		if len(p.want.cells) == 0 {
+			p.t.Fatalf("%s: more of no cell", p.line.at)
+		}
+		p.want.cells[len(p.want.cells)-1].text += more
 	}
 }
 
@@ -323,8 +376,10 @@ func (p *player) finish() {
 	if dir := p.shown(e.Dir); p.want.dir != "" && dir != p.want.dir {
 		p.t.Errorf("%s: left in %s, want %s", p.at, dir, p.want.dir)
 	}
+	if got := p.cells(p.id); !p.want.cells.match(got) {
+		p.t.Errorf("%s: %s", p.at, differ(p.want.cells, got))
+	}
 	for _, c := range []struct{ what, got, want string }{
-		{"wrote", p.written(p.id), p.want.out},
 		{"stderr", p.errors(p.id), p.want.err},
 		{"unread", e.Unread, p.want.unread},
 	} {
@@ -335,17 +390,23 @@ func (p *player) finish() {
 	p.id = 0
 }
 
-// written is what a command wrote to the terminal, with what was typed as \<this>.
-func (p *player) written(id int) string {
-	var b strings.Builder
+// cells is what there has been of a command, but for its stderr.
+func (p *player) cells(id int) (cs cells) {
+	marks := map[string]string{"stdout": "<", "stdin": ">"}
 	for _, e := range logged[Output](p.harness) {
-		if e.ID == id && e.Stream == "stdout" {
-			b.WriteString(e.Data)
-		} else if e.ID == id && e.Stream == "stdin" {
-			b.WriteString(`\<` + e.Data + ">")
+		mark := marks[e.Stream]
+		if e.ID != id || mark == "" {
+			continue
 		}
+		if len(cs) == 0 || cs[len(cs)-1].mark != mark {
+			cs = append(cs, cell{mark: mark})
+		}
+		cs[len(cs)-1].text += e.Data
 	}
-	return p.shown(strings.ReplaceAll(b.String(), `>\<`, ""))
+	for i := range cs {
+		cs[i].text = p.shown(cs[i].text)
+	}
+	return slices.DeleteFunc(cs, func(c cell) bool { return c.text == "" })
 }
 
 func (p *player) errors(id int) string { return p.shown(p.harness.out[id]["stderr"]) }
@@ -369,6 +430,9 @@ func (p *player) number(s string) int {
 	}
 	return n
 }
+
+// text is the line's, and of those under it, without its word.
+func (l line) text() string { return wanted(append([]string{l.rest}, l.under...)...) }
 
 // wanted is a transcript's lines as text.
 func wanted(lines ...string) (text string) {
@@ -399,7 +463,7 @@ func matches(want, got string) bool {
 	return regexp.MustCompile("^" + anyText.ReplaceAllString(re, ".*") + "$").MatchString(got)
 }
 
-func differ(want, got string) string { return fmt.Sprintf("got\n%s\nwant\n%s", got, want) }
+func differ(want, got any) string { return fmt.Sprintf("got\n%s\nwant\n%s", got, want) }
 
 func TestMatches(t *testing.T) {
 	for _, c := range []struct {

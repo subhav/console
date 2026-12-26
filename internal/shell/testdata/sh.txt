@@ -9,31 +9,31 @@ exit 1
 $ # nothing to run
 exit 1
 $ echo $?
-  1
+< 1
 $ foo=1; hi() { echo hi; }; alias yo='echo yo'; cd /; set -- a b
 $ echo $foo $(hi) $PWD $#
-  1 hi / 2
+< 1 hi / 2
 $ yo
-> echo two
-  yo
+  echo two
+< yo
   two
 $ break
 $ set -x; echo traced
-  traced
+< traced
 x + echo traced
 # After a few lines of ours.
 $ set +x
 x ...
-x + set +x
-x ...
+  + set +x
+  ...
 
 == The terminal is a command's stdin and stdout, not its stderr
 $ [ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi >/dev/tty
-  yes
+< yes
   hi
 $ exec >/dev/null 2>&1
 $ PS1='$ ' PS2='> '; echo still here
-  still here
+< still here
 # Our pipes aren't the command's.
 $ echo end >&7 || true
 x ...ad file descriptor...
@@ -41,7 +41,7 @@ x ...ad file descriptor...
 == An error doesn't end the shell
 # Nothing runs.
 $ echo no
-> if then
+  if then
 x ...yntax error...
 exit 2
 $ echo no; (
@@ -51,7 +51,7 @@ $ echo ${nope?gone}; echo no
 x ...nope: gone
 exit 2
 $ echo $?
-  2
+< 2
 $ readonly r=1; r=2
 x ...read only
 exit 2
@@ -70,7 +70,7 @@ startup
   loaded
   ...
 $ yo $FROM
-  yo profile
+< yo profile
 
 == History, and completion
 rc
@@ -81,7 +81,7 @@ write my dir/in/x
 write my file
 write .hidden
 $ echo hi
-  hi
+< hi
 history
   from last time
   echo hi
