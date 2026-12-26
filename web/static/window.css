@@ -55,6 +55,7 @@
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
+body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 rag-toast {
   position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 7px 14px;
@@ -65,4 +66,21 @@ rag-toast {
     flex: none; margin: -2px -8px -2px 0; padding: 2px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--accent); font: inherit; font-weight: 600;
     &:hover { background: var(--hover-fill); }
   }
+}
+
+/* ---- A tab's console, and its panel ---- */
+
+/* Over those of the others: they keep their size, and their place, unseen. */
+.tab-page {
+  position: absolute; inset: 0; display: flex;
+  &.dock-left { flex-direction: row-reverse; }
+  &.dock-bottom { flex-direction: column; }
+  /* Not in front, all it has stays laid out as it was. Were it inert, or not
+     visible, each element would change with it, both ways: slow, with much
+     in it. As it is, too, nothing there takes the focus, or is read out. */
+  &.behind { content-visibility: hidden; }
+  /* Even so, one behind is a box the size of the window, that the pointer
+     would find if it were over the one in front. */
+  &:not(.behind) { z-index: 1; }
+  & > rag-console { min-width: 0; }
 }
