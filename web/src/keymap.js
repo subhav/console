@@ -78,6 +78,18 @@ export const KEYMAP = {
         {keys: ["Escape"], does: "Close the list"},
     ],
     selection: [
+        {keys: ["ArrowDown", "j"], action: "lineDown", does: "Scroll the output down a few lines"},
+        {keys: ["ArrowUp", "k"], action: "lineUp", does: "Scroll the output up a few lines"},
+        {keys: ["Space", "PageDown"], action: "pageDown", does: "Scroll the output down a page; paged output reads on"},
+        {keys: ["Shift-Space", "PageUp"], action: "pageUp", does: "Scroll the output up a page"},
+        {keys: ["g"], action: "top", does: "Top of the output"},
+        {keys: ["G"], action: "bottom", does: "Bottom of the output"},
+        {keys: ["Home"], action: "first", does: "Select the first command"},
+        {keys: ["End"], action: "last", does: "Select the last command"},
+        {keys: ["ArrowLeft", "h"], action: "fold", does: "Fold the output"},
+        {keys: ["ArrowRight", "l"], action: "unfold", does: "Unfold the output"},
+        {keys: ["Shift-ArrowLeft"], action: "foldAll", does: "Fold every command's output"},
+        {keys: ["Shift-ArrowRight"], action: "unfoldAll", does: "Unfold every command's output"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
 };

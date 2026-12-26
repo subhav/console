@@ -13,6 +13,15 @@
  *     commandEl(c: Command): HTMLElement | null,
  * }} Host
  */
+import {lineHeight} from "./appearance.js";
+
+/** What a line's key scrolls (selection mode's j, k, Up, Down), in lines: a mouse wheel's notch. */
+const STEP = 3;
+
+/** How quickly within's glide closes in, in ms: about two thirds of the way in this time. */
+const GLIDE = 40;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Keys that scroll, outside what's edited. */
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
@@ -60,6 +69,8 @@ export class Scroller {
         this.promptStuck = false;
         /** When the user last did something that scrolls. */
         this.userAt = -Infinity;
+        /** @type {number | null} where within is gliding the view to */
+        this.goal = null;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
         this.gone = new AbortController();
@@ -98,6 +109,7 @@ export class Scroller {
         for (const type of ["wheel", "touchmove"]) {
             this.cells.addEventListener(type, () => {
                 this.userAt = performance.now();
+                this.goal = null;
             }, {capture: true, passive: true});
         }
         addEventListener("keydown", (e) => {
@@ -108,6 +120,7 @@ export class Scroller {
         // stays under the pointer.
         this.cells.addEventListener("pointerdown", () => {
             this.pressed = true;
+            this.goal = null;
         });
         const released = () => {
             if (!this.pressed) return;
@@ -197,6 +210,7 @@ export class Scroller {
     /** @param {number} top */
     scrollTo(top) {
         if (!this.cells) return;
+        this.goal = null;
         this.cells.scrollTop = top;
     }
 
@@ -230,6 +244,74 @@ export class Scroller {
     promptTop() {
         const {spacer} = this;
         return spacer ? spacer.offsetTop - (this.prompt?.offsetHeight ?? 0) : undefined;
+    }
+
+    /**
+     * Scrolls the view within a command's output: by a line or a page, or to
+     * its top or bottom. Paged output reads on as the view nears its end.
+     * @param {HTMLElement} el the command
+     * @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how
+     */
+    within(el, how) {
+        const cells = this.cells;
+        if (!cells) return;
+        // What covers the view: the command's input, stuck at the top, and
+        // the shell's prompt, stuck at the bottom.
+        const input = /** @type {HTMLElement | null} */ (el.querySelector(":scope > .cell.input"));
+        const view = this.viewHeight();
+        const min = el.offsetTop;
+        const max = Math.max(min, el.offsetTop + el.offsetHeight - view);
+        // A page keeps a line of the last in view.
+        const line = Math.round(lineHeight());
+        const page = Math.max(line, view - (input ? input.offsetHeight - beyond(input) : 0) - line);
+        // From where a glide is going, so keys pressed in a row, or held, add up.
+        let top = this.goal ?? cells.scrollTop;
+        if (how === "line+") top += STEP * line;
+        else if (how === "line-") top -= STEP * line;
+        else if (how === "page+") top += page;
+        else if (how === "page-") top -= page;
+        else if (how === "top") top = min;
+        else top = max;
+        this.release();
+        this.glide(Math.min(max, Math.max(min, top)));
+    }
+
+    /**
+     * Scrolls the view to top, quickly at first, then slowing into place:
+     * each frame covers a share of the rest of the way. A new goal while it
+     * glides (a key held down) only moves where it's going, so it keeps its
+     * speed, as the browser's own scrolling does. (The browser's smooth
+     * scrollTo starts again from rest each time.)
+     * @param {number} top
+     */
+    glide(top) {
+        const cells = /** @type {HTMLElement} */ (this.cells);
+        const gliding = this.goal !== null;
+        this.goal = top;
+        if (reducedMotion.matches) {
+            cells.scrollTop = top;
+            return;
+        }
+        if (gliding) return;
+        let last = performance.now();
+        /** @param {number} now */
+        const frame = (now) => {
+            if (this.goal === null) return; // there, or stopped by the user
+            const rest = this.goal - cells.scrollTop;
+            // Most of the way in about a tenth of a second, at any frame rate.
+            const share = 1 - Math.exp(-(now - last) / GLIDE);
+            last = now;
+            if (Math.abs(rest) < 1) {
+                cells.scrollTop = this.goal;
+                this.goal = null;
+                return;
+            }
+            const was = cells.scrollTop;
+            cells.scrollTop += Math.sign(rest) * Math.max(1, Math.abs(rest) * share);
+            if (cells.scrollTop === was) this.goal = null; // as far as it goes
+            else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
     }
 
     /** The view scrolled, by the user or by script. */

@@ -107,7 +107,31 @@ export class Selection {
         const c = this.selected;
         const el = c && host.commandEl(c);
         if (!c || !el || e.target !== el) return;
+        const commands = host.session.commandList;
+        /**
+         * @param {boolean} collapsed
+         * @param {boolean} all every command's output, not just c's
+         */
+        const fold = (collapsed, all) => {
+            for (const target of all ? commands : [c]) target.output.setCollapsed(collapsed);
+            host.requestUpdate();
+            host.scroller.toCommand(el, all ? "top" : "reveal");
+        };
+        /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
+        const read = (how) => () => host.scroller.within(el, how);
         const handled = dispatch(e, bindings("selection", {
+            lineDown: read("line+"),
+            lineUp: read("line-"),
+            pageDown: read("page+"),
+            pageUp: read("page-"),
+            top: read("top"),
+            bottom: read("bottom"),
+            first: () => this.select(/** @type {Command} */ (commands[0])),
+            last: () => this.select(/** @type {Command} */ (commands.at(-1))),
+            fold: () => fold(true, false),
+            unfold: () => fold(false, false),
+            foldAll: () => fold(true, true),
+            unfoldAll: () => fold(false, true),
             unselect: () => this.unselect(true),
         }));
         // Any other character is the start of something to type.
