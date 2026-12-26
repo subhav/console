@@ -106,6 +106,14 @@ export function baseName(path) {
  *     | {is: "exited", code: number} | {is: "lost", why: string, detached: string}} State
  */
 
+/**
+ * What answers each request that's answered by an update with the same req.
+ * @typedef {object} Answered
+ * @property {import("./protocol").Range} lines
+ * @property {import("./protocol").FoundIn} find
+ * @property {import("./protocol").File} read
+ */
+
 const LOST = "The connection was lost.";
 
 /** @template {Output} [O=Output] */
@@ -135,6 +143,14 @@ export class Session extends EventTarget {
         /** Until the running command shows as running. */
         this.slowTimer = 0;
         this.nextId = 1;
+        /**
+         * Requests waiting for their answers, by req; see ask.
+         * @type {Map<number, (answer: any) => void>}
+         */
+        this.asking = new Map();
+        // Clients of one session are sent each other's answers from the shell:
+        // they start apart.
+        this.nextRequest = Math.floor(Math.random() * 1e9);
     }
 
     /** The command that hasn't finished yet, if any. */
@@ -237,6 +253,7 @@ export class Session extends EventTarget {
         this.connected = on;
         if (on) {
         } else {
+            this.answerAll();
             if (this.ready && this.id) this.state = {is: "away", problem: ""};
             else if (this.ready) this.lose("The connection was lost, and the shell with it.");
         }
@@ -259,6 +276,28 @@ export class Session extends EventTarget {
         this.inline = undefined;
         this.commands = [];
         this.nextId = 1;
+    }
+
+    /**
+     * Sends a request that the server answers.
+     * @template {keyof Answered} T
+     * @param {T} type
+     * @param {Omit<Extract<Request, {type: T}>, "type" | "req">} fields
+     * @returns {Promise<Answered[T] | null>} null if the connection is lost first
+     */
+    ask(type, fields) {
+        if (!this.connected) return Promise.resolve(null);
+        const req = this.nextRequest++;
+        return new Promise((resolve) => {
+            this.asking.set(req, resolve);
+            this.send(/** @type {any} */ ({type, req, ...fields}));
+        });
+    }
+
+    /** Answers requests waiting for one with none. */
+    answerAll() {
+        for (const resolve of this.asking.values()) resolve(null);
+        this.asking.clear();
     }
 
     /**
@@ -361,6 +400,40 @@ export class Session extends EventTarget {
         return true;
     }
 
+    /**
+     * Final lines from to to of a cell of command id's output, as the
+     * server keeps them.
+     * @param {number} id
+     * @param {number} cell
+     * @param {number} from
+     * @param {number} to
+     * @returns {Promise<import("./style.js").Line[] | string>} or why it has none
+     */
+    async lines(id, cell, from, to) {
+        const u = await this.ask("lines", {id, cell, from, to});
+        return u ? u.message ?? u.content ?? [] : LOST;
+    }
+
+    /**
+     * The text of the file a file:// link names, or why it can't be shown.
+     * @param {string} uri
+     * @returns {Promise<{text: string} | {error: string}>}
+     */
+    async read(uri) {
+        const u = await this.ask("read", {uri});
+        const error = u ? u.message : LOST;
+        return error ? {error} : {text: u?.data ?? ""};
+    }
+
+    /**
+     * Finds query in all the output the server keeps.
+     * @param {string} query
+     * @returns {Promise<import("./protocol").Found[]>}
+     */
+    async findInOutput(query) {
+        return (await this.ask("find", {query}))?.found ?? [];
+    }
+
     /** @param {Update} u */
     apply(u) {
         switch (u.type) {
@@ -370,6 +443,14 @@ export class Session extends EventTarget {
                 this.state = {is: "ready"};
                 this.dir = u.dir;
                 break;
+            case "completions":
+            case "suggestion":
+            case "range":
+            case "found":
+            case "file":
+                this.asking.get(u.req)?.(u);
+                this.asking.delete(u.req);
+                return;
             case "cell":
             case "lines":
             case "dropped":
@@ -403,6 +484,7 @@ export class Session extends EventTarget {
                 break;
             }
             case "gone":
+                this.answerAll();
                 this.lose(u.message);
                 break;
             case "dir":
@@ -416,6 +498,7 @@ export class Session extends EventTarget {
                 break;
             }
             case "closed":
+                this.answerAll();
                 this.state = {is: "exited", code: u.code};
                 for (const c of this.commands) c.done = true;
                 this.placePrompt();

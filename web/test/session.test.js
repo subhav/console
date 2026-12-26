@@ -202,3 +202,19 @@ test("an error before hello says why there's no shell, until there is", (t) => {
     s.apply({type: "hello", shell: "fish", dir: "/"});
     assert.equal(s.why, "");
 });
+
+test("lines are asked for, and answered", async (t) => {
+    const {s, sent} = setup(t);
+    s.setConnected(true);
+    const got = s.lines(3, 1, 10, 12);
+    const {req} = sent.at(-1);
+    assert.deepEqual(sent.at(-1), {type: "lines", req, id: 3, cell: 1, from: 10, to: 12});
+    s.apply({type: "range", req, content: [[{text: "a"}], []]});
+    assert.deepEqual(await got, [[{text: "a"}], []]);
+    const gone = s.lines(1, 0, 0, 1);
+    s.apply({type: "range", req: req + 1, message: "no longer kept"});
+    assert.equal(await gone, "no longer kept");
+    const lost = s.lines(2, 0, 0, 1);
+    s.setConnected(false);
+    assert.equal(await lost, "The connection was lost.");
+});
