@@ -7,32 +7,41 @@ import (
 	"testing"
 )
 
-func TestFindRepo(t *testing.T) {
+// tree makes a folder of files, by name: a folder's ends with a slash. One
+// that starts with #! is a program.
+func tree(t *testing.T, files map[string]string) string {
+	t.Helper()
 	top := t.TempDir()
-	write := func(path, text string) {
-		t.Helper()
-		path = filepath.Join(top, path)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+	for name, text := range files {
+		path := filepath.Join(top, name)
+		if strings.HasSuffix(name, "/") {
+			os.MkdirAll(path, 0o755)
+			continue
 		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(text, "#!") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(path, []byte(text), mode); err != nil {
 			t.Fatal(err)
 		}
 	}
-	mkdir := func(path string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Join(top, path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("app/.git/HEAD", "ref: refs/heads/main\n")
-	mkdir("app/web/src")
-	write("detached/.git/HEAD", "0123456789abcdef0123456789abcdef01234567\n")
-	write("app/.git/worktrees/wt/HEAD", "ref: refs/heads/feature/x\n")
-	write("wt/.git", "gitdir: ../app/.git/worktrees/wt\n")
-	write("colocated/.git/HEAD", "0123456789abcdef0123456789abcdef01234567\n")
-	mkdir("colocated/.jj")
-	mkdir("plain")
+	return top
+}
+
+func TestFindRepo(t *testing.T) {
+	const commit = "0123456789abcdef0123456789abcdef01234567\n"
+	top := tree(t, map[string]string{
+		"app/.git/HEAD":              "ref: refs/heads/main\n",
+		"app/web/src/":               "",
+		"detached/.git/HEAD":         commit,
+		"app/.git/worktrees/wt/HEAD": "ref: refs/heads/feature/x\n",
+		"wt/.git":                    "gitdir: ../app/.git/worktrees/wt\n",
+		"colocated/.git/HEAD":        commit,
+		"colocated/.jj/":             "",
+		"plain/":                     "",
+	})
 
 	for dir, want := range map[string]repo{
 		"app/web/src": {root: "app", vcs: "git", branch: "main"},

@@ -54,7 +54,7 @@ func TestHosts(t *testing.T) {
 // They're asked for over the connection there is.
 func TestSessions(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
-	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
+	r := relayTo(&remote{run: fakeHost(started)})
 	defer r.Close()
 	for range 2 {
 		if got, err := r.Sessions(); err != nil || !strings.Contains(string(got), `"sessions":[{"id":"a"}]`) {

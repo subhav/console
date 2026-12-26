@@ -8,12 +8,8 @@ import (
 )
 
 func TestFolders(t *testing.T) {
-	home := t.TempDir()
+	home := tree(t, map[string]string{"src/web/": "", "src/Weird/": "", "src/.hidden/": "", "srv/": "", "src/wet": ""})
 	t.Setenv("HOME", home)
-	for _, d := range []string{"src/web", "src/Weird", "src/.hidden", "srv"} {
-		os.MkdirAll(filepath.Join(home, d), 0o755)
-	}
-	os.WriteFile(home+"/src/wet", nil, 0o644)
 	os.Symlink(home+"/srv", home+"/src/wear")
 	for _, tc := range []struct {
 		typed string

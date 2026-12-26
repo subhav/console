@@ -93,7 +93,12 @@ func runFakeHost() {
 	}
 }
 
-// hosts started, by their process ids.
+// relayTo is a relay to a console, once it's there.
+func relayTo(console *remote) *Relay {
+	return &Relay{Console: func() (*remote, error) { return console, nil }}
+}
+
+// lines are the hosts started, by their process ids.
 func lines(t *testing.T, name string) []string {
 	t.Helper()
 	data, err := os.ReadFile(name)
@@ -107,7 +112,7 @@ func lines(t *testing.T, name string) []string {
 // is made again; and each session's messages are its own.
 func TestOpen(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
-	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil }}
+	r := relayTo(&remote{run: fakeHost(started)})
 	open := func(id string) *session {
 		t.Helper()
 		s, err := r.open(map[string]any{"type": "attach", "session": id})
@@ -157,10 +162,8 @@ func TestOpen(t *testing.T) {
 // nothing; but not one whose connection is lost, as when the computer sleeps.
 func TestLost(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
-	r := &Relay{
-		Console: func() (*remote, error) { return &remote{run: fakeHost(started)}, nil },
-		Shown:   func(session string) bool { return session == "shown" || session == "starting" },
-	}
+	r := relayTo(&remote{run: fakeHost(started)})
+	r.Shown = func(session string) bool { return session == "shown" || session == "starting" }
 	defer r.Close()
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -197,9 +200,7 @@ func TestConnect(t *testing.T) {
 		`echo it broke >&2; exit 1`:                              "didn't start:\n\nit broke",
 		`echo "flag provided but not defined: -mux" >&2; exit 2`: "older than this one",
 	} {
-		r := &Relay{Console: func() (*remote, error) {
-			return &remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."}, nil
-		}}
+		r := relayTo(&remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."})
 		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
@@ -213,7 +214,7 @@ func TestConnectNotFound(t *testing.T) {
 		"Build one for it.": "none here that runs there. Build one for it.",
 		"":                  "CGO_ENABLED=0",
 	} {
-		console := &remote{
+		r := relayTo(&remote{
 			run: func(...string) *exec.Cmd {
 				return exec.Command("sh", "-c", `echo '{"type":"absent","system":"Linux armv7l","cache":"/c"}'; read -r said; exec /nosuch/console`)
 			},
@@ -224,8 +225,7 @@ func TestConnectNotFound(t *testing.T) {
 				_, err := io.WriteString(to, "0 -\n")
 				return advice, err
 			},
-		}
-		r := &Relay{Console: func() (*remote, error) { return console, nil }}
+		})
 		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("advice %q: %v, want %q", advice, err, want)
 		}
@@ -238,26 +238,24 @@ func TestConnectNotFound(t *testing.T) {
 func TestSend(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
 	tries := 0
-	r := &Relay{Console: func() (*remote, error) {
-		return &remote{
-			run: func(...string) *exec.Cmd {
-				cmd := fakeHost(started)()
-				cmd.Args = append([]string{"sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'; read -r said; test "$said" = sent || { echo no room >&2; exit 1; }; exec "$0"`}, cmd.Path)
-				cmd.Path = "/bin/sh"
-				return cmd
-			},
-			send: func(a absent, to io.Writer) (string, error) {
-				if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
-					t.Errorf("absent: %+v", a)
-				}
-				if tries++; tries == 1 {
-					return "", errors.New("the console can't be read")
-				}
-				_, err := io.WriteString(to, "sent\n")
-				return "", err
-			},
-		}, nil
-	}}
+	r := relayTo(&remote{
+		run: func(...string) *exec.Cmd {
+			cmd := fakeHost(started)()
+			cmd.Args = append([]string{"sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'; read -r said; test "$said" = sent || { echo no room >&2; exit 1; }; exec "$0"`}, cmd.Path)
+			cmd.Path = "/bin/sh"
+			return cmd
+		},
+		send: func(a absent, to io.Writer) (string, error) {
+			if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
+				t.Errorf("absent: %+v", a)
+			}
+			if tries++; tries == 1 {
+				return "", errors.New("the console can't be read")
+			}
+			_, err := io.WriteString(to, "sent\n")
+			return "", err
+		},
+	})
 	r.Start()
 	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Fatalf("took %v, want the error", err)

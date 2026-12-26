@@ -79,6 +79,13 @@ func summary(sent []protocol.Update) string {
 	return b.String()
 }
 
+func checkSent(t *testing.T, sent []protocol.Update, want string) {
+	t.Helper()
+	if got := summary(sent); got != want {
+		t.Errorf("sent\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestCells(t *testing.T) {
 	s, sent := testSession(2)
 	s.events(
@@ -102,9 +109,7 @@ lines 3 0: d
 live 3:  @[0 0]
 exit
 `
-	if got := summary(*sent); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
+	checkSent(t, *sent, want)
 }
 
 // A command that clears the scrollback, as clear does, says so.
@@ -117,9 +122,7 @@ lines 0 0: a|b
 live 0:  @[0 0]
 exit
 `
-	if got := summary(*sent); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
+	checkSent(t, *sent, want)
 }
 
 // Each stream is parsed on its own: a sequence it leaves unfinished is
@@ -143,9 +146,7 @@ lines 2 0: b
 live 2:  @[0 0]
 exit
 `
-	if got := summary(*sent); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
+	checkSent(t, *sent, want)
 	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
 	}
@@ -197,9 +198,7 @@ live 2:  @[0 0]
 mode
 live 2: done @[1 0]
 `
-	if got := summary(*sent); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
+	checkSent(t, *sent, want)
 }
 
 // Lines that come faster than they're sent are skipped, and can be asked
@@ -257,15 +256,13 @@ func TestEvict(t *testing.T) {
 func TestFind(t *testing.T) {
 	s, _ := testSession(2)
 	s.events(out("stdout", "Go go\nno\nGOGO\nlive go"))
-	got := fmt.Sprint(s.find("go"))
-	if want := "[{1 0 0 2} {1 0 2 2} {1 0 3 1}]"; got != want {
-		t.Errorf("go: %s, want %s", got, want)
-	}
-	got = fmt.Sprint(s.find("Go"))
-	if want := "[{1 0 0 1}]"; got != want {
-		t.Errorf("Go: %s, want %s", got, want)
-	}
-	if got := s.find(""); got != nil {
-		t.Errorf("nothing: %v", got)
+	for query, want := range map[string]string{
+		"go": "[{1 0 0 2} {1 0 2 2} {1 0 3 1}]",
+		"Go": "[{1 0 0 1}]",
+		"":   "[]",
+	} {
+		if got := fmt.Sprint(s.find(query)); got != want {
+			t.Errorf("%q: %s, want %s", query, got, want)
+		}
 	}
 }

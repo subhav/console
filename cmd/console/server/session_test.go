@@ -19,98 +19,117 @@ import (
 // Not as long as a client that takes nothing may really take.
 func init() { sendTimeout = time.Second }
 
-// A session stays without a client that was lost, and not long without one
-// that said goodbye, unless another is there.
-func TestAttaching(t *testing.T) {
+// serveBash serves a session with bash, which ends soon after a client says
+// goodbye, on a socket.
+func serveBash(t *testing.T) *sessionServer {
+	t.Helper()
 	t.Setenv("TMPDIR", t.TempDir())
 	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	path := filepath.Join(t.TempDir(), "t.sock")
-	ln, err := net.Listen("unix", path)
+	t.Cleanup(func() { s.Close() })
+	ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "t.sock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := newSessionServer(s, ln)
 	d.bye = 200 * time.Millisecond
+	d.exit = func() {}
+	go d.accept()
+	return d
+}
+
+// ended reports whether a session ends within a time.
+func (d *sessionServer) ended(within time.Duration) bool {
+	select {
+	case <-d.s.Done():
+		return true
+	case <-time.After(within):
+		return false
+	}
+}
+
+// client is a connection to a session.
+type client struct {
+	*net.UnixConn
+	t *testing.T
+	r *bufio.Reader
+}
+
+// ask connects to a session, asking for something.
+func ask(t *testing.T, d *sessionServer, what string) *client {
+	t.Helper()
+	conn, err := net.Dial("unix", d.ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	io.WriteString(conn, message(what))
+	return &client{conn.(*net.UnixConn), t, bufio.NewReader(conn)}
+}
+
+// next is the next message of a type, past any others.
+func (c *client) next(want string) []byte {
+	c.t.Helper()
+	c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	for {
+		line, err := c.r.ReadBytes('\n')
+		if err != nil {
+			c.t.Fatalf("waiting for %s: %v", want, err)
+		}
+		if messageType(line) == want {
+			return line
+		}
+	}
+}
+
+// attach attaches a client to a session.
+func attach(t *testing.T, d *sessionServer) *client {
+	t.Helper()
+	c := ask(t, d, "attach")
+	c.next("hello")
+	return c
+}
+
+// A session stays without a client that was lost, and not long without one
+// that said goodbye, unless another is there.
+func TestAttaching(t *testing.T) {
+	d := serveBash(t)
 	exited := make(chan bool, 1)
 	d.exit = func() { exited <- true }
-	go d.accept()
 
-	type conn struct {
-		net.Conn
-		r *bufio.Reader
-	}
-	attach := func() conn {
-		c, err := net.Dial("unix", path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		io.WriteString(c, message("attach"))
-		return conn{c, bufio.NewReader(c)}
-	}
-	next := func(c conn, want string) {
-		t.Helper()
-		c.SetReadDeadline(time.Now().Add(10 * time.Second))
-		for {
-			line, err := c.r.ReadBytes('\n')
-			if err != nil {
-				t.Fatalf("waiting for %s: %v", want, err)
-			}
-			if messageType(line) == want {
-				return
-			}
-		}
-	}
-	gone := func(after time.Duration) bool {
-		select {
-		case <-s.Done():
-			return true
-		case <-time.After(after):
-			return false
-		}
-	}
-
-	a := attach()
-	next(a, "hello")
-	a.Conn.(*net.UnixConn).CloseWrite()
-	if gone(time.Second) {
+	attach(t, d).CloseWrite()
+	if d.ended(time.Second) {
 		t.Fatal("ended with a client lost")
 	}
-	b := attach()
-	next(b, "hello")
-	c := attach()
-	next(c, "hello")
+	b, c := attach(t, d), attach(t, d)
 	io.WriteString(b, message("bye"))
-	b.Conn.(*net.UnixConn).CloseWrite()
-	if gone(time.Second) {
+	b.CloseWrite()
+	if d.ended(time.Second) {
 		t.Fatal("ended with a client still there")
 	}
 	// One that takes nothing, as a program floods it, doesn't keep it.
 	io.WriteString(c, `{"type":"run","id":1,"command":"printf '\\e[?1049h'; yes"}`+"\n")
-	next(c, "output")
+	c.next("output")
 	time.Sleep(500 * time.Millisecond)
 	began := time.Now()
-	c = attach()
-	next(c, "hello")
+	c = attach(t, d)
 	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("a client that takes nothing kept the session for %v", took)
 	}
 	io.WriteString(c, `{"type":"stop","id":1}`+"\n")
-	next(c, "exit")
+	c.next("exit")
 	// Detached from, it stays, whatever else its client says as it goes.
 	io.WriteString(c, message("detach")+message("bye"))
-	next(c, "gone")
-	if gone(time.Second) {
+	c.next("gone")
+	if d.ended(time.Second) {
 		t.Fatal("ended once detached from")
 	}
-	e := attach()
-	next(e, "hello")
+	e := attach(t, d)
 	io.WriteString(e, message("bye"))
-	e.Conn.(*net.UnixConn).CloseWrite()
-	if !gone(5 * time.Second) {
+	e.CloseWrite()
+	if !d.ended(5 * time.Second) {
 		t.Fatal("still running after its client said goodbye")
 	}
 	go d.end()
@@ -119,107 +138,53 @@ func TestAttaching(t *testing.T) {
 
 // A private one doesn't stay without its client, though that was only lost.
 func TestPrivate(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
-	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	d := newSessionServer(s, nil)
-	d.private, d.bye = true, 200*time.Millisecond
-	ask := func(what string) net.Conn {
-		ours, its := net.Pipe()
-		go d.serve(its)
-		io.WriteString(ours, message(what))
-		return ours
-	}
-	c := ask("attach")
-	if line, err := bufio.NewReader(c).ReadBytes('\n'); err != nil || messageType(line) != "private" {
-		t.Fatalf("%s, %v", line, err)
-	}
-	line, err := bufio.NewReader(ask("info")).ReadBytes('\n')
+	d := serveBash(t)
+	d.setPrivate(true)
+	c := ask(t, d, "attach")
+	c.next("private")
+	line, err := ask(t, d, "info").r.ReadBytes('\n')
 	var i Info
 	if json.Unmarshal(line, &i); err != nil || !i.Private {
 		t.Errorf("%s, %v: want it to say it's private", line, err)
 	}
 	c.Close()
-	select {
-	case <-s.Done():
-	case <-time.After(5 * time.Second):
+	if !d.ended(5 * time.Second) {
 		t.Fatal("still running after its client was lost")
 	}
 }
 
 // One to keep stays, as one detached from does; till it's private again.
 func TestKeep(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
-	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	d := newSessionServer(s, nil)
-	d.private, d.bye = true, 200*time.Millisecond
+	d := serveBash(t)
+	d.setPrivate(true)
 	// tell attaches, says what, until it's answered with want, and is lost.
 	tell := func(what, want string) {
 		t.Helper()
-		ours, its := net.Pipe()
-		defer ours.Close()
-		go d.serve(its)
-		ours.SetDeadline(time.Now().Add(10 * time.Second))
-		io.WriteString(ours, message("attach"))
-		go io.WriteString(ours, message(what))
-		for r := bufio.NewReader(ours); ; {
-			line, err := r.ReadBytes('\n')
-			if err != nil {
-				t.Fatalf("waiting for %s: %v", want, err)
-			}
-			if messageType(line) == want {
-				return
-			}
-		}
-	}
-	stays := func(after string) {
-		t.Helper()
-		select {
-		case <-s.Done():
-			t.Fatalf("ended after %s", after)
-		case <-time.After(time.Second):
-		}
+		c := attach(t, d)
+		io.WriteString(c, message(what))
+		c.next(want)
+		c.Close()
 	}
 	tell("keep", "keep")
-	stays("keep")
+	if d.ended(time.Second) {
+		t.Fatal("ended after keep")
+	}
 	d.setPrivate(true)
 	tell("detach", "gone")
-	stays("detach")
+	if d.ended(time.Second) {
+		t.Fatal("ended after detach")
+	}
 	tell("private", "private")
-	select {
-	case <-s.Done():
-	case <-time.After(5 * time.Second):
+	if !d.ended(5 * time.Second) {
 		t.Fatal("still running after it was private again")
 	}
 }
 
 // Whoever ends a session is kept waiting till its process has exited.
 func TestKill(t *testing.T) {
-	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "t.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := newSessionServer(s, ln)
-	d.exit = func() {}
-	go d.accept()
-	c, err := net.Dial("unix", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	io.WriteString(c, message("kill"))
-	<-s.Done()
+	d := serveBash(t)
+	c := ask(t, d, "kill")
+	<-d.s.Done()
 	time.Sleep(100 * time.Millisecond)
 	runtime.GC() // which closes a connection that nothing holds
 	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))

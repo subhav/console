@@ -25,21 +25,23 @@ func TestAppCommand(t *testing.T) {
 
 	// On Windows, Edge, and with no Chromium browser, the default.
 	t.Setenv("ProgramFiles(x86)", `C:\Program Files (x86)`)
-	edge := `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
-	if got := appCommand(url, "windows", only(edge, edge)).Args; !slices.Equal(got, []string{edge, "--app=" + url}) {
-		t.Errorf("Windows: %q", got)
-	}
-	if got := appCommand(url, "windows", none).Args; !slices.Equal(got, []string{"rundll32", "url.dll,FileProtocolHandler", url}) {
-		t.Errorf("Windows without Edge or Chrome: %q", got)
-	}
-	if runtime.GOOS != "linux" {
-		return
-	}
-	if got := appCommand(url, "linux", only("chromium", "/usr/bin/chromium")).Args; !slices.Equal(got, []string{"/usr/bin/chromium", "--app=" + url}) {
-		t.Errorf("Linux: %q", got)
-	}
-	if got := appCommand(url, "linux", none).Args; !slices.Equal(got, []string{"xdg-open", url}) {
-		t.Errorf("Linux without a Chromium browser: %q", got)
+	const edge = `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
+	for _, c := range []struct {
+		goos string
+		has  func(string) (string, error)
+		want []string
+	}{
+		{"windows", only(edge, edge), []string{edge, "--app=" + url}},
+		{"windows", none, []string{"rundll32", "url.dll,FileProtocolHandler", url}},
+		{"linux", only("chromium", "/usr/bin/chromium"), []string{"/usr/bin/chromium", "--app=" + url}},
+		{"linux", none, []string{"xdg-open", url}},
+	} {
+		if c.goos == "linux" && runtime.GOOS != "linux" {
+			continue
+		}
+		if got := appCommand(url, c.goos, c.has).Args; !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.goos, got, c.want)
+		}
 	}
 }
 
@@ -86,19 +88,18 @@ func TestShellQuote(t *testing.T) {
 // this one (console-linux-amd64 beside console.exe).
 func TestBinaryFor(t *testing.T) {
 	exe := filepath.Join("/opt", "console")
-	if got, ok := binaryFor(exe, runtime.GOOS, runtime.GOARCH, func(string) bool { return false }); !ok || got != exe {
-		t.Errorf("same OS and architecture: %q, %v", got, ok)
-	}
-	beside := filepath.Join("/opt", "console-plan9-mips")
+	other := filepath.Join("/opt", "console-plan9-mips")
 	own := filepath.Join("/opt", "console-"+runtime.GOOS+"-"+runtime.GOARCH)
-	if got, ok := binaryFor(exe, runtime.GOOS, runtime.GOARCH, func(string) bool { return true }); !ok || got != own {
-		t.Errorf("one beside it for the same: %q, %v", got, ok)
-	}
-	if got, ok := binaryFor(exe, "plan9", "mips", func(p string) bool { return p == beside }); !ok || got != beside {
-		t.Errorf("a build beside it: %q, %v", got, ok)
-	}
-	if _, ok := binaryFor(exe, "plan9", "mips", func(string) bool { return false }); ok {
-		t.Error("a build that isn't there")
+	for _, c := range []struct{ goos, goarch, there, want string }{
+		{runtime.GOOS, runtime.GOARCH, "", exe},
+		{runtime.GOOS, runtime.GOARCH, own, own},
+		{"plan9", "mips", other, other},
+		{"plan9", "mips", "", ""},
+	} {
+		got, ok := binaryFor(exe, c.goos, c.goarch, func(p string) bool { return p == c.there })
+		if ok != (c.want != "") || ok && got != c.want {
+			t.Errorf("for %s/%s with %q there: %q, %v, want %q", c.goos, c.goarch, c.there, got, ok, c.want)
+		}
 	}
 }
 

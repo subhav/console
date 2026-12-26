@@ -15,13 +15,11 @@ func TestRunStatuses(t *testing.T) {
 	t.Cleanup(func() { statuses = saved })
 	statuses = []source{{name: "tool", vcs: "jj", run: "mytool; echo second line"}}
 
-	top := t.TempDir()
-	bin := filepath.Join(top, "bin")
-	os.MkdirAll(filepath.Join(top, "proj", ".jj"), 0o755)
-	os.MkdirAll(filepath.Join(top, "proj", "sub"), 0o755)
-	os.MkdirAll(bin, 0o755)
-	// On the shell's PATH, not the server's.
-	os.WriteFile(filepath.Join(bin, "mytool"), []byte("#!/bin/sh\necho \"  in $(basename \"$PWD\")  \"\n"), 0o755)
+	top := tree(t, map[string]string{
+		"proj/.jj/": "", "proj/sub/": "",
+		"bin/mytool": "#!/bin/sh\necho \"  in $(basename \"$PWD\")  \"\n",
+	})
+	bin := filepath.Join(top, "bin") // on the shell's PATH, not the server's
 
 	s, sent := testSession(24)
 	shown := func() []protocol.Shown {

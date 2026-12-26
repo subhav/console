@@ -75,22 +75,17 @@ func TestOpenFile(t *testing.T) {
 
 // On WSL, Windows opens the file, by its Windows path.
 func TestWindowsOpener(t *testing.T) {
-	bin := t.TempDir()
-	log := filepath.Join(bin, "log")
-	fake := func(name, script string) {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	fake("wslpath", `printf '\\\\wsl.localhost\\Ubuntu%s' "$(printf %s "$2" | tr / '\\\\')"`)
-	fake("explorer.exe", `printf '%s\n' "$@" >> `+log+`; exit 1`)
+	bin := tree(t, map[string]string{
+		"wslpath":      "#!/bin/sh\n" + `printf '\\\\wsl.localhost\\Ubuntu%s' "$(printf %s "$2" | tr / '\\\\')"`,
+		"explorer.exe": "#!/bin/sh\n" + `printf '%s\n' "$@" >> "${0%/*}/log"; exit 1`,
+	})
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 
 	path := "/home/me/a b; $(rm -rf x).txt"
 	if err := windowsOpener(path).Run(); err != nil {
 		t.Fatalf("explorer.exe exits 1 even when it worked: %v", err)
 	}
-	got, _ := os.ReadFile(log)
+	got, _ := os.ReadFile(filepath.Join(bin, "log"))
 	if want := `\\wsl.localhost\Ubuntu\home\me\a b; $(rm -rf x).txt` + "\n"; string(got) != want {
 		t.Errorf("explorer.exe got %q, want %q", got, want)
 	}
@@ -106,13 +101,7 @@ func TestOpenFileWSL(t *testing.T) {
 		opened = filepath.Base(path)
 		return exec.Command("true")
 	}
-	dir := t.TempDir()
-	os.Mkdir(filepath.Join(dir, "next.js"), 0o755)
-	for _, name := range []string{"a.txt", "a.js", "A.HTA", "a.vbs.", "a.exe", "a.lnk", "a.desktop"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir := tree(t, map[string]string{"next.js/": "", "a.txt": "", "a.js": "", "A.HTA": "", "a.vbs.": "", "a.exe": "", "a.lnk": "", "a.desktop": ""})
 	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))
 	for name, program := range map[string]string{
 		"a.txt": "", "next.js": "",

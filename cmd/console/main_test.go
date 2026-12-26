@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -55,12 +56,17 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	socks, _ := filepath.Glob(filepath.Join(dir, "raggedy-console", "*.sock"))
 	for _, sock := range socks {
-		kill := exec.Command(os.Args[0], "sessions", "-kill", strings.TrimSuffix(filepath.Base(sock), ".sock"))
-		kill.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1")
-		kill.Run()
+		console(nil, "sessions", "-kill", strings.TrimSuffix(filepath.Base(sock), ".sock")).Run()
 	}
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// console is a console to run, with env besides the test's own.
+func console(env []string, args ...string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(append(os.Environ(), "CONSOLE_TEST_MAIN=1"), env...)
+	return cmd
 }
 
 // The app opens a window, relays a session to its page, and exits once the
@@ -183,9 +189,8 @@ func TestInterrupted(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer os.RemoveAll(run)
-		env := append(os.Environ(), "CONSOLE_TEST_MAIN=1", "PATH="+dir+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+run)
-		cmd := exec.Command(os.Args[0], "web", "-addr=127.0.0.1:0", "-ssh=host", "-ssh_console="+os.Args[0])
-		cmd.Env = env
+		env := []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "XDG_RUNTIME_DIR=" + run}
+		cmd := console(env, "web", "-addr=127.0.0.1:0", "-ssh=host", "-ssh_console="+os.Args[0])
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		stderr, _ := cmd.StderrPipe()
 		if err := cmd.Start(); err != nil {
@@ -196,27 +201,48 @@ func TestInterrupted(t *testing.T) {
 		go io.Copy(io.Discard, stderr)
 		syscall.Kill(-cmd.Process.Pid, sig)
 		cmd.Wait()
-		list := exec.Command(os.Args[0], "sessions")
-		list.Env = env
-		out, err := list.Output()
+		out, err := console(env, "sessions").Output()
 		if err != nil || !regexp.MustCompile(` +closing `).Match(out) {
 			t.Errorf("after %v: %v\n%s", sig, err, out)
 		}
 		for _, id := range regexp.MustCompile(`(?m)^[0-9a-f]{12}`).FindAllString(string(out), -1) {
-			kill := exec.Command(os.Args[0], "sessions", "-kill", id)
-			kill.Env = env
-			kill.Run()
+			console(env, "sessions", "-kill", id).Run()
 		}
 	}
 }
 
-// next is the next update of a type, past any others.
-func next(t *testing.T, updates *json.Decoder, want string) update {
+// serving is a console server's process.
+type serving struct {
+	*exec.Cmd
+	t       *testing.T
+	stdin   io.WriteCloser
+	updates *json.Decoder
+	lose    func() // closes its stdin, stdout and stderr, at once
+}
+
+func startServer(t *testing.T, env []string, args ...string) *serving {
 	t.Helper()
+	cmd := console(env, append([]string{"server"}, args...)...)
+	stdin, _ := cmd.StdinPipe()
+	stdout, _ := cmd.StdoutPipe()
+	stderr, _ := cmd.StderrPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return &serving{cmd, t, stdin, json.NewDecoder(stdout), func() {
+		stdout.Close()
+		stderr.Close()
+		stdin.Close()
+	}}
+}
+
+// next is the next update of a type, past any others.
+func (s *serving) next(want string) update {
+	s.t.Helper()
 	for {
 		var u update
-		if err := updates.Decode(&u); err != nil {
-			t.Fatalf("waiting for %s: %v", want, err)
+		if err := s.updates.Decode(&u); err != nil {
+			s.t.Fatalf("waiting for %s: %v", want, err)
 		}
 		if u.Type == want {
 			return u
@@ -224,31 +250,34 @@ func next(t *testing.T, updates *json.Decoder, want string) update {
 	}
 }
 
+func (s *serving) run(id int, command string) {
+	fmt.Fprintf(s.stdin, `{"type":"run","id":%d,"command":%q}`+"\n", id, command)
+}
+
+// exit has the session's shell exit, and with it the session and the server.
+func (s *serving) exit(id int) {
+	s.t.Helper()
+	s.run(id, "exit 3")
+	if u := s.next("closed"); *u.Code != 3 {
+		s.t.Errorf("closed %d", *u.Code)
+	}
+	if err := s.Wait(); err != nil {
+		s.t.Errorf("server: %v", err)
+	}
+}
+
 // A session ends with its shell, saying so.
 func TestSession(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "server", "-shell", "bash")
-	cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1")
-	stdin, _ := cmd.StdinPipe()
-	stdout, _ := cmd.StdoutPipe()
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	updates := json.NewDecoder(stdout)
-	next(t, updates, "hello")
-	io.WriteString(stdin, "not JSON\n")
-	next(t, updates, "error")
-	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
-	if u := next(t, updates, "lines"); len(u.Content) != 1 || u.Content[0].Text() != "hi" {
+	s := startServer(t, nil, "-shell", "bash")
+	s.next("hello")
+	io.WriteString(s.stdin, "not JSON\n")
+	s.next("error")
+	s.run(1, "echo hi")
+	if u := s.next("lines"); len(u.Content) != 1 || u.Content[0].Text() != "hi" {
 		t.Errorf("lines %+v", u.Content)
 	}
-	next(t, updates, "exit")
-	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
-	if u := next(t, updates, "closed"); *u.Code != 3 {
-		t.Errorf("closed %d", *u.Code)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Errorf("server: %v", err)
-	}
+	s.next("exit")
+	s.exit(2)
 }
 
 // A session outlives its connection (its app's ssh, say, lost with all of
@@ -256,55 +285,34 @@ func TestSession(t *testing.T) {
 // its shell exits, removes its files.
 func TestSessionOutlivesConnection(t *testing.T) {
 	tmp := t.TempDir()
-	start := func(args ...string) (*exec.Cmd, io.WriteCloser, *json.Decoder, io.Closer, io.Closer) {
-		cmd := exec.Command(os.Args[0], append([]string{"server"}, args...)...)
-		cmd.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
-		stdin, _ := cmd.StdinPipe()
-		stdout, _ := cmd.StdoutPipe()
-		stderr, _ := cmd.StderrPipe()
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		return cmd, stdin, json.NewDecoder(stdout), stdout, stderr
-	}
-
-	cmd, stdin, updates, stdout, stderr := start("-shell", "bash")
-	hello := next(t, updates, "hello")
+	env := []string{"TMPDIR=" + tmp}
+	s := startServer(t, env, "-shell", "bash")
+	hello := s.next("hello")
 	if hello.Session == "" || hello.Attached {
 		t.Fatalf("%+v", hello)
 	}
-	io.WriteString(stdin, `{"type":"run","id":1,"command":"echo hi"}`+"\n")
-	next(t, updates, "exit")
+	s.run(1, "echo hi")
+	s.next("exit")
 	if dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*")); len(dirs) == 0 {
 		t.Fatal("no session files")
 	}
-	stdout.Close()
-	stderr.Close()
-	stdin.Close()
-	cmd.Wait()
-	list := exec.Command(os.Args[0], "sessions")
-	list.Env = append(os.Environ(), "CONSOLE_TEST_MAIN=1", "TMPDIR="+tmp)
-	if out, err := list.Output(); err != nil || !regexp.MustCompile(hello.Session+` +detached `).Match(out) {
+	s.lose()
+	s.Wait()
+	if out, err := console(env, "sessions").Output(); err != nil || !regexp.MustCompile(hello.Session+` +detached `).Match(out) {
 		t.Errorf("listed %v:\n%s", err, out)
 	}
 
-	cmd, stdin, updates, _, _ = start("-attach", hello.Session)
-	if again := next(t, updates, "hello"); !again.Attached {
+	s = startServer(t, env, "-attach", hello.Session)
+	if again := s.next("hello"); !again.Attached {
 		t.Errorf("%+v", again)
 	}
-	if u := next(t, updates, "command"); u.Command != "echo hi" || *u.Code != 0 {
+	if u := s.next("command"); u.Command != "echo hi" || *u.Code != 0 {
 		t.Errorf("%+v", u)
 	}
-	if u := next(t, updates, "lines"); u.Content[0].Text() != "hi" {
+	if u := s.next("lines"); u.Content[0].Text() != "hi" {
 		t.Errorf("%+v", u)
 	}
-	io.WriteString(stdin, `{"type":"run","id":2,"command":"exit 3"}`+"\n")
-	if u := next(t, updates, "closed"); *u.Code != 3 {
-		t.Errorf("closed %d", *u.Code)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Errorf("server: %v", err)
-	}
+	s.exit(2)
 	for i := 0; ; i++ {
 		dirs, _ := filepath.Glob(filepath.Join(tmp, "console-*"))
 		socks, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "raggedy-console", hello.Session+".*"))
@@ -318,6 +326,5 @@ func TestSessionOutlivesConnection(t *testing.T) {
 	}
 
 	// A session that's gone says so.
-	_, _, updates, _, _ = start("-attach", hello.Session)
-	next(t, updates, "gone")
+	startServer(t, env, "-attach", hello.Session).next("gone")
 }

@@ -30,41 +30,59 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// run starts s.Run, collecting output, and reports pauses on a channel.
-func run(s *Stream) (*strings.Builder, *sync.Mutex, chan int, chan [2]int) {
-	out, mu, paused, _, done := runSearch(s)
-	return out, mu, paused, done
+// A reader runs a stream, keeping what it reads.
+type reader struct {
+	mu     sync.Mutex
+	out    strings.Builder
+	paused chan int // after so many lines
+	found  chan int // the line a search ended at, or 0
+	done   chan end
 }
 
-// runSearch is run, also reporting searches' ends: the line found, or 0.
-func runSearch(s *Stream) (*strings.Builder, *sync.Mutex, chan int, chan int, chan [2]int) {
-	var out strings.Builder
-	var mu sync.Mutex
-	paused := make(chan int, 10)
-	found := make(chan int, 10)
-	done := make(chan [2]int, 1)
+// end is how Run returned.
+type end struct {
+	eof   bool
+	lines int
+}
+
+func read(s *Stream) *reader {
+	r := &reader{paused: make(chan int, 10), found: make(chan int, 10), done: make(chan end, 1)}
 	go func() {
 		eof, lines := s.Run(Handler{
 			Out: func(b []byte) {
-				mu.Lock()
-				out.Write(b)
-				mu.Unlock()
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				r.out.Write(b)
 			},
-			Paused: func(lines int) { paused <- lines },
+			Paused: func(lines int) { r.paused <- lines },
 			Found: func(line int, ok bool) {
 				if !ok {
 					line = 0
 				}
-				found <- line
+				r.found <- line
 			},
 		})
-		e := 0
-		if eof {
-			e = 1
-		}
-		done <- [2]int{e, lines}
+		r.done <- end{eof, lines}
 	}()
-	return &out, &mu, paused, found, done
+	return r
+}
+
+// text is what's been read.
+func (r *reader) text() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.out.String()
+}
+
+// next is what comes next on one of a reader's channels.
+func next[T any](t *testing.T, c chan T) (v T) {
+	t.Helper()
+	select {
+	case v = <-c:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing came")
+	}
+	return v
 }
 
 func lines(n int) string {
@@ -86,59 +104,46 @@ func write(s *Stream, out string) {
 func TestStreamReadsAsWanted(t *testing.T) {
 	s := NewStream(10)
 	go write(s, lines(100))
-	out, mu, paused, done := run(s)
-	if got := <-paused; got != 10 {
-		t.Fatalf("paused at %d lines, want 10", got)
+	r := read(s)
+	if got := next(t, r.paused); got != 10 || r.text() != lines(10) {
+		t.Fatalf("paused at %d lines, want 10, with %q", got, r.text())
 	}
-	mu.Lock()
-	if out.String() != lines(10) {
-		t.Errorf("read %q, want 10 lines", out.String())
-	}
-	mu.Unlock()
 	s.More(5)
-	if got := <-paused; got != 15 {
+	if got := next(t, r.paused); got != 15 {
 		t.Fatalf("paused at %d lines, want 15", got)
 	}
 	s.More(1000)
-	select {
-	case d := <-done:
-		if d != [2]int{1, 100} {
-			t.Errorf("Run = %v, want eof after 100 lines", d)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run didn't reach the end")
-	}
-	if out.String() != lines(100) {
-		t.Error("output differs from what was written")
+	if got := next(t, r.done); got != (end{true, 100}) || r.text() != lines(100) {
+		t.Errorf("ended %v, want all 100 lines, with %q", got, r.text())
 	}
 }
 
 func TestStreamBuffers(t *testing.T) {
 	s := NewStream(10)
-	out, _, paused, done := run(s)
+	r := read(s)
 	// Output that fits in the buffer doesn't block its writer.
 	s.Write([]byte(lines(1000)))
 	s.EndInput()
-	<-paused
-	if out.String() != lines(10) {
-		t.Errorf("handed on %q, want 10 lines", out.String())
+	next(t, r.paused)
+	if got := r.text(); got != lines(10) {
+		t.Errorf("handed on %q, want 10 lines", got)
 	}
 	s.More(1000)
-	if d := <-done; d != [2]int{1, 1000} || out.String() != lines(1000) {
-		t.Errorf("Run = %v", d)
+	if got := next(t, r.done); got != (end{true, 1000}) || r.text() != lines(1000) {
+		t.Errorf("ended %v", got)
 	}
 }
 
 func TestStreamWriteBlocksWhenFull(t *testing.T) {
 	s := NewStream(0)
-	_, _, paused, done := run(s)
-	<-paused
-	wrote := make(chan struct{})
+	r := read(s)
+	next(t, r.paused)
+	wrote := make(chan bool, 1)
 	go func() {
 		for range 2 * bufferSize / 4096 {
 			s.Write(make([]byte, 4096))
 		}
-		close(wrote)
+		wrote <- true
 	}()
 	select {
 	case <-wrote:
@@ -147,13 +152,9 @@ func TestStreamWriteBlocksWhenFull(t *testing.T) {
 	}
 	// Closed, it discards writes.
 	s.Close()
-	select {
-	case <-wrote:
-	case <-time.After(5 * time.Second):
-		t.Fatal("writer still blocked after Close")
-	}
-	if d := <-done; d[0] != 0 {
-		t.Errorf("Run = %v, want closed, not eof", d)
+	next(t, wrote)
+	if got := next(t, r.done); got.eof {
+		t.Errorf("ended %v, want closed, not eof", got)
 	}
 }
 
@@ -161,27 +162,25 @@ func TestSearchReadsOnToTheMatch(t *testing.T) {
 	s := NewStream(10)
 	// Colored, as git's is: the match must ignore the escapes.
 	go write(s, lines(500)+"\x1b[33mcommit\x1b[m Needle here\n"+lines(5000))
-	out, mu, paused, found, _ := runSearch(s)
-	<-paused
+	r := read(s)
+	next(t, r.paused)
 	s.Search("needle", 100000, 3)
-	if line := <-found; line != 501 {
+	if line := next(t, r.found); line != 501 {
 		t.Fatalf("found at line %d, want 501", line)
 	}
-	if got := <-paused; got != 504 {
+	if got := next(t, r.paused); got != 504 {
 		t.Errorf("paused after %d lines, want the match and 3 more: 504", got)
 	}
-	mu.Lock()
-	if !strings.HasSuffix(out.String(), "Needle here\n1\n2\n3\n") {
-		t.Errorf("output ends %q", out.String()[out.Len()-40:])
+	if got := r.text(); !strings.HasSuffix(got, "Needle here\n1\n2\n3\n") {
+		t.Errorf("output ends %q", got[len(got)-40:])
 	}
-	mu.Unlock()
 
 	// Case matters once the query has a capital.
 	s.Search("NEEDLE", 100, 0)
-	if line := <-found; line != 0 {
+	if line := next(t, r.found); line != 0 {
 		t.Errorf("found %q at line %d", "NEEDLE", line)
 	}
-	if got := <-paused; got != 604 {
+	if got := next(t, r.paused); got != 604 {
 		t.Errorf("paused after %d lines, want the 100 searched: 604", got)
 	}
 	s.Close()
@@ -190,14 +189,14 @@ func TestSearchReadsOnToTheMatch(t *testing.T) {
 func TestSearchToTheEnd(t *testing.T) {
 	s := NewStream(5)
 	go write(s, lines(50)+"last line, no newline")
-	_, _, paused, found, done := runSearch(s)
-	<-paused
+	r := read(s)
+	next(t, r.paused)
 	s.Search("no newline", 1000, 10)
-	if line := <-found; line != 50 {
+	if line := next(t, r.found); line != 50 {
 		t.Errorf("found at line %d, want the partial line after line 50", line)
 	}
-	if d := <-done; d[0] != 1 {
-		t.Errorf("Run = %v, want the end", d)
+	if got := next(t, r.done); !got.eof {
+		t.Errorf("ended %v, want the end", got)
 	}
 }
 

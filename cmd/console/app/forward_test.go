@@ -10,7 +10,7 @@ import (
 // A port of the host's is the same here, or if that's taken, another; till it's
 // stopped, and what's connected with it.
 func TestForward(t *testing.T) {
-	r := &Relay{Console: func() (*remote, error) { return &remote{run: fakeHost("")}, nil }}
+	r := relayTo(&remote{run: fakeHost("")})
 	if _, err := r.Forward(5173); err != errLost {
 		t.Errorf("with no connection: %v", err)
 	}

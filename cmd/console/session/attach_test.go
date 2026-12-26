@@ -48,11 +48,11 @@ func TestAttach(t *testing.T) {
 			}
 			b.WriteString("\n")
 		case protocol.Cell:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+			fmt.Fprintf(&b, "%d %s", u.ID, summary([]protocol.Update{u}))
 		case protocol.Lines:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+			fmt.Fprintf(&b, "%d %s", u.ID, summary([]protocol.Update{u}))
 		case protocol.Live:
-			b.WriteString(fmt.Sprintf("%d ", u.ID) + summary([]protocol.Update{u}))
+			fmt.Fprintf(&b, "%d %s", u.ID, summary([]protocol.Update{u}))
 		case protocol.Output:
 			fmt.Fprintf(&b, "%d %q\n", u.ID, u.Data)
 		default:
@@ -91,9 +91,7 @@ func TestAttachEarly(t *testing.T) {
 	s.Join(&recorder{&sent})
 	s.events(shell.Ready{Dir: t.TempDir()})
 	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\nstatus\n"
-	if got := summary(sent); got != want {
-		t.Errorf("sent\n%s\nwant\n%s", got, want)
-	}
+	checkSent(t, sent, want)
 }
 
 // The oldest commands are forgotten, and what's still said of them ignored.
@@ -137,9 +135,7 @@ func TestTwoClients(t *testing.T) {
 		t.Error("two commands have one id")
 	}
 	all := "cell 0 stdout\nlive 0: a @[1 0]\nterminal\nlines 0 0: a\nlive 0:  @[0 0]\nexit\n"
-	if got := summary(*sent); got != all {
-		t.Errorf("one was sent\n%s\nwant\n%s", got, all)
-	}
+	checkSent(t, *sent, all)
 	want := "command\n" + all + "range\ncommand\nhello\n"
 	if got := summary(others); !strings.HasPrefix(got, want) {
 		t.Errorf("the other was sent\n%s\nwant\n%s", got, want)
