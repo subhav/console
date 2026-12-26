@@ -3,6 +3,7 @@ package shell
 import (
 	"bufio"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -138,6 +139,9 @@ func (o *oilsDriver) serve() {
 			}
 		case "variables":
 			err = o.variables()
+		case "complete":
+			req, _ := strconv.Atoi(request[1])
+			err = o.completions(req, request[2])
 		}
 		if err != nil {
 			return
@@ -294,6 +298,46 @@ func (o *oilsDriver) variables() error {
 	}
 	o.s.emit(Variables{Variables: sorted(vars)})
 	return nil
+}
+
+// completions answers a completion request with what compexport says: whole
+// lines, each a JSON string.
+func (o *oilsDriver) completions(req int, before string) error {
+	out, err := o.query("__rc_complete " + ansiCQuote(before))
+	if err != nil {
+		return err
+	}
+	_, cur, _ := splitWords(before)
+	o.s.emit(Completions{Req: req, Word: cur.raw, Items: oilsCompletions(cur, before, out)})
+	return nil
+}
+
+// oilsCompletions makes Completions of w, the last word of the line before,
+// of compexport's output.
+func oilsCompletions(w word, before, out string) []Completion {
+	kept := strings.TrimSuffix(before, w.raw)
+	var items []Completion
+	for _, l := range strings.Split(out, "\n") {
+		var line string
+		if json.Unmarshal([]byte(l), &line) != nil {
+			continue // a completion function's own output
+		}
+		insert, ok := strings.CutPrefix(line, kept)
+		if !ok || strings.TrimSpace(insert) == "" {
+			continue
+		}
+		c := Completion{Insert: strings.TrimSuffix(insert, " ")}
+		c.NoSpace = c.Insert == insert
+		_, whole, _ := splitWords(c.Insert)
+		c.Label = whole.value
+		if strings.Contains(w.raw, "/") {
+			c.Label = baseName(whole.value)
+		}
+		items = append(items, c)
+	}
+	slices.SortFunc(items, func(a, b Completion) int { return strings.Compare(a.Label, b.Label) })
+	items = slices.Compact(items)
+	return items[:min(len(items), maxItems)]
 }
 
 // Evaluating code.
@@ -497,8 +541,6 @@ func (o *oilsDriver) run(id int, command string) error {
 	return o.send("run", strconv.Itoa(id), command)
 }
 
-// complete isn't done yet: it has none.
-func (o *oilsDriver) complete(req int, _ string) error {
-	go o.s.emit(Completions{Req: req})
-	return nil
+func (o *oilsDriver) complete(req int, before string) error {
+	return o.s.request("complete", strconv.Itoa(req), before)
 }

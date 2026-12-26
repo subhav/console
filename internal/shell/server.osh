@@ -17,6 +17,7 @@
 #       last whole answer counts. (Why: see ask in oils.go.)
 # Between commands, with stdout a pipe for the answer:
 #   __rc_cd <folder>, then __rc_state as above
+#   __rc_complete <command line up to the cursor>     lines of JSON strings
 #   env -0
 
 # ^C: osh runs a trap between two commands. Its failing ends all that Go asked
@@ -44,5 +45,10 @@ __rc_state() {
 
 __rc_cd() {
 	builtin cd -- "$1"
+	return "$__rc_status"
+}
+
+__rc_complete() {
+	compexport -c "$1"
 	return "$__rc_status"
 }

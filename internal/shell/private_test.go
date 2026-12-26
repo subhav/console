@@ -42,6 +42,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 		{"bash", bashrc, []string{"startup", "command", "job", "hook", "completion", "completer"}},
 		{"zsh", zshrc, []string{"startup", "command", "job", "hook", "completion"}},
 		{"fish", fishrc, []string{"startup", "command", "job", "substitution", "prehook", "hook", "completion"}},
+		{"osh", "sh ~/probe ~/startup\n", []string{"startup", "command", "job"}},
 	} {
 		t.Run(c.shell, func(t *testing.T) {
 			h := startIn(t, c.shell, newHome(t, files{
@@ -64,7 +65,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 			h.run(`printf %s "$__rc_nonce" >~/nonce; true`)
 
 			nonce := h.read("nonce")
-			if nonce == "" {
+			if c.shell != "osh" && nonce == "" {
 				t.Error("no nonce")
 			}
 			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.cmd.Process.Pid))
@@ -72,7 +73,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 				t.Fatal(err)
 			}
 			hasNonce := func(env string) bool {
-				return strings.Contains(env, nonce)
+				return nonce != "" && strings.Contains(env, nonce)
 			}
 			if hasNonce(string(environ)) {
 				t.Error("the shell's environment has the nonce")

@@ -65,3 +65,22 @@ read .local/share/oils/osh_history
   echo one
   echo two
   echo three
+
+== Completion
+write my dir/sub/x
+write my file
+complete ls [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete ls [~/my]
+  ...
+  my file => ~/my\ file
+complete echo x; ls [my]
+  ...
+  my file => my\ file
+complete [compexpo]
+  compexport
+# After an open quote.
+complete ls [it's]
+$ echo alive
+< alive
