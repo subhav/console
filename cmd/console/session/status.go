@@ -16,6 +16,9 @@ type source struct {
 	// Where it comes from, one of:
 	env    string // a variable, as the shell has it
 	branch bool   // the branch findRepo found
+	// A command, run by sh in the shell's folder in the background, after
+	// each command and with the shell's PATH: the first line it writes.
+	run string
 	// Only in a repo of this kind (see findRepo): "jj" or "git".
 	vcs string
 	// How the value is shown: "" as it is; "base", its last path element
@@ -29,6 +32,9 @@ type source struct {
 // names (vscode/package.json).
 var statuses = []source{
 	{name: "git", icon: "vcs", vcs: "git", branch: true},
+	// Not snapshotting the working copy, as other jj commands do: that's
+	// slow, and writes.
+	{name: "jj", icon: "vcs", vcs: "jj", run: `jj log --ignore-working-copy --no-graph --color=never -r @ -T 'separate(" ", change_id.shortest(), bookmarks)'`},
 	{name: "venv", icon: "python", env: "VIRTUAL_ENV", show: "base"},
 	// conda may start every shell in base.
 	{name: "conda", icon: "python", env: "CONDA_DEFAULT_ENV", hide: "base"},
@@ -36,9 +42,10 @@ var statuses = []source{
 	{name: "container", icon: "container", env: "CONTAINER_ID"},   // toolbox, distrobox
 }
 
-// statusVars are the variables the shell reports, for statuses.
+// statusVars are the variables the shell reports: for statuses, and PATH,
+// for the commands they run.
 func statusVars() []string {
-	var vars []string
+	vars := []string{"PATH"}
 	for _, st := range statuses {
 		if st.env != "" {
 			vars = append(vars, st.env)
@@ -47,10 +54,10 @@ func statusVars() []string {
 	return vars
 }
 
-// shown says the statuses for the shell's variables and the repo it's
-// in, in statuses' order, leaving out those with
+// shown says the statuses for the shell's variables, the repo it's in and
+// what their commands said, in statuses' order, leaving out those with
 // nothing to say.
-func shown(vars map[string]string, r repo) []protocol.Shown {
+func shown(vars map[string]string, r repo, ran map[string]string) []protocol.Shown {
 	out := []protocol.Shown{}
 	for _, st := range statuses {
 		if st.vcs != "" && st.vcs != r.vcs {
@@ -62,6 +69,8 @@ func shown(vars map[string]string, r repo) []protocol.Shown {
 			v = vars[st.env]
 		case st.branch:
 			v = r.branch
+		case st.run != "":
+			v = ran[st.name]
 		}
 		if v == "" || v == st.hide {
 			continue
