@@ -33,6 +33,7 @@ type Session struct {
 	cols       uint16 // the terminal's
 	rows       uint16
 	timer      *time.Timer
+	delay      time.Duration // until changes are sent
 }
 
 // Start starts a session's shell. Its updates go to clients once
@@ -43,7 +44,7 @@ func Start(opts shell.Options) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{shell: sh, name: filepath.Base(opts.Shell), done: make(chan struct{}),
-		clients: map[Client]bool{}, cols: 80, rows: 24}
+		clients: map[Client]bool{}, cols: 80, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
 }
@@ -119,6 +120,14 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		defer s.mu.Unlock()
 		s.cols, s.rows = r.Cols, r.Rows
 		s.shell.Resize(s.cols, s.rows)
+	case *protocol.AskLines:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if lines, ok := s.lineRange(r.CellOf, r.From, r.To); ok {
+			c.Write(protocol.Range{Answers: protocol.Answers{Req: r.Req}, Content: lines})
+		} else {
+			c.Write(protocol.Range{Answers: protocol.Answers{Req: r.Req}, Message: "These lines are no longer kept."})
+		}
 	default:
 		send(protocol.Error{Message: fmt.Sprintf("unknown request %T", req)})
 	}

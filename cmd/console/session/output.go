@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/lines"
 )
 
 // Commands' output, rendered into lines here (see command), for the client
@@ -12,10 +13,21 @@ import (
 //
 // Clients are sent each new cell (a "cell" update), its final lines as
 // they come ("lines"), and its live lines as they change ("live"), at most
-// every flushDelay.
+// every flushDelay. When lines come faster than they could be drawn, only
+// the last of them are sent, less often; the client asks for others it
+// wants to show ("range").
 
-// flushDelay is how long changes wait to be sent, with any that follow.
-const flushDelay = 16 * time.Millisecond
+const (
+	// flushDelay is how long changes wait to be sent, with any that follow.
+	flushDelay = 16 * time.Millisecond
+	// maxSend and maxSendBytes are how many final lines are sent at once,
+	// and about how much text. Of more, only the last are. After as much as
+	// floodBytes, what follows waits floodDelay.
+	maxSend      = 1000
+	maxSendBytes = 256 << 10
+	floodBytes   = 16 << 10
+	floodDelay   = 250 * time.Millisecond
+)
 
 // emit sends every client an update. Callers hold mu.
 func (s *Session) emit(u protocol.Update) {
@@ -64,7 +76,7 @@ func (s *Session) write(id int, stream, data string) {
 		s.emit(protocol.Clear{ID: id})
 	}
 	if c.changed && s.timer == nil {
-		s.timer = time.AfterFunc(flushDelay, s.flushLater)
+		s.timer = time.AfterFunc(s.delay, s.flushLater)
 	}
 }
 
@@ -74,12 +86,17 @@ func (s *Session) flush() {
 		s.timer.Stop()
 		s.timer = nil
 	}
+	s.delay = flushDelay
 	for _, c := range s.commands {
 		if !c.changed {
 			continue
 		}
-		for _, u := range c.changes() {
+		updates, flood := c.changes()
+		for _, u := range updates {
 			s.emit(u)
+		}
+		if flood {
+			s.delay = floodDelay
 		}
 	}
 }
@@ -88,4 +105,21 @@ func (s *Session) flushLater() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.flush()
+}
+
+// lineRange is a cell's final lines from one up to another, if they're kept.
+func (s *Session) lineRange(of protocol.CellOf, from, to int) ([]lines.Line, bool) {
+	for _, c := range slices.Backward(s.commands) {
+		n := of.Cell - c.first
+		if c.id != of.ID || n < 0 || n >= len(c.cells) {
+			continue
+		}
+		final := c.cells[n].final
+		if from < final.Base() || from > to {
+			return nil, false
+		}
+		to = min(to, final.Len())
+		return final.Lines(min(from, to), to), true
+	}
+	return nil, false
 }

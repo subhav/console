@@ -28,6 +28,16 @@ type Request interface{ requestType() string }
 // Update is a server → client message.
 type Update interface{ updateType() string }
 
+// Asks is in a request answered by an update with the same Req.
+type Asks struct {
+	Req int `json:"req"`
+}
+
+// Answers is in an update that answers a request (see Asks).
+type Answers struct {
+	Req int `json:"req"`
+}
+
 // CellOf names a cell of a command's output.
 type CellOf struct {
 	ID   int `json:"id"`
@@ -59,7 +69,13 @@ type (
 		Cols uint16 `json:"cols"`
 		Rows uint16 `json:"rows"`
 	}
-	EOF struct{}
+	EOF      struct{}
+	AskLines struct {
+		Asks
+		CellOf
+		From int `json:"from"`
+		To   int `json:"to"`
+	}
 )
 
 func (Run) requestType() string       { return "run" }
@@ -69,10 +85,11 @@ func (Suspend) requestType() string   { return "suspend" }
 func (Stop) requestType() string      { return "stop" }
 func (Resize) requestType() string    { return "resize" }
 func (EOF) requestType() string       { return "eof" }
+func (AskLines) requestType() string  { return "lines" }
 
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
-	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{},
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -119,6 +136,11 @@ type (
 	Clear struct {
 		ID int `json:"id"`
 	}
+	Range struct {
+		Answers
+		Content []lines.Line `json:"content,omitempty"`
+		Message string       `json:"message,omitempty"` // why there are none
+	}
 	Closed struct {
 		Code int `json:"code"`
 	}
@@ -138,6 +160,7 @@ func (Lines) updateType() string  { return "lines" }
 func (Live) updateType() string   { return "live" }
 func (Exit) updateType() string   { return "exit" }
 func (Clear) updateType() string  { return "clear" }
+func (Range) updateType() string  { return "range" }
 func (Closed) updateType() string { return "closed" }
 func (Gone) updateType() string   { return "gone" }
 func (Error) updateType() string  { return "error" }

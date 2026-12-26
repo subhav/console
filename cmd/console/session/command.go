@@ -35,7 +35,7 @@ type cell struct {
 
 	// What clients were told, by changes.
 	begun bool // head, as it is
-	sent  int  // final lines
+	sent  int  // final lines, or skipped
 	live  bool // its live lines changed since
 }
 
@@ -131,30 +131,45 @@ func (c *command) closeCell(lead bool) lines.Line {
 	return prompt
 }
 
-// changes is what changed since it was last asked for.
-func (c *command) changes() (updates []protocol.Update) {
+// changes is what changed since it was last asked for; flood is if there was
+// more than is to be sent at once, or often.
+func (c *command) changes() (updates []protocol.Update, flood bool) {
 	for _, cell := range c.cells[c.told:] {
-		updates = append(updates, cell.changes()...)
+		u, more := cell.changes()
+		updates, flood = append(updates, u...), flood || more
 	}
 	c.told = max(0, len(c.cells)-1) // the last may still change
 	c.changed = false
-	return updates
+	return updates, flood
 }
 
-func (c *cell) changes() (updates []protocol.Update) {
+func (c *cell) changes() (updates []protocol.Update, flood bool) {
 	if !c.begun {
 		updates = append(updates, c.head)
 		c.begun = true
 	}
 	if total := c.final.Len(); total > c.sent {
-		updates = append(updates, c.lines(c.sent))
+		from, size := total, 0
+		for ; from > c.sent && total-from < maxSend && size < maxSendBytes; from-- {
+			size += len(c.final.Text(from - 1))
+		}
+		flood = size > floodBytes || from > c.sent
+		updates = append(updates, c.lines(from))
 		c.sent = total
 	}
 	if c.live {
-		updates = append(updates, c.liveLines())
+		live := c.liveLines()
+		size := 0
+		for _, l := range live.Content {
+			for _, sp := range l {
+				size += len(sp.Text)
+			}
+		}
+		flood = flood || size > floodBytes
+		updates = append(updates, live)
 		c.live = false
 	}
-	return updates
+	return updates, flood
 }
 
 // lines is its final lines from one on.

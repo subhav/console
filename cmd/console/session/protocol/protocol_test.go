@@ -38,8 +38,8 @@ type EOFAnswer struct{}
 func (EOFAnswer) updateType() string { return "eofanswer" }
 
 func TestDecodeRequest(t *testing.T) {
-	r, err := DecodeRequest([]byte(`{"type":"input","id":2,"data":"x"}`))
-	if got, ok := r.(*Input); err != nil || !ok || *got != (Input{2, "x"}) {
+	r, err := DecodeRequest([]byte(`{"type":"lines","req":4,"id":2,"cell":1,"from":10,"to":12}`))
+	if got, ok := r.(*AskLines); err != nil || !ok || *got != (AskLines{Asks{4}, CellOf{2, 1}, 10, 12}) {
 		t.Errorf("%+v %v", r, err)
 	}
 	if r, err := DecodeRequest([]byte(`{"type":"eof"}`)); err != nil || r.requestType() != "eof" {

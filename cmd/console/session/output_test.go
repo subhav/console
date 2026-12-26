@@ -18,7 +18,7 @@ func (r *recorder) Write(u protocol.Update) { *r.sent = append(*r.sent, u) }
 // testSession is a session without a shell, whose updates are kept in sent.
 func testSession(rows uint16) (*Session, *[]protocol.Update) {
 	var sent []protocol.Update
-	s := &Session{shell: &shell.Shell{}, clients: map[Client]bool{}, rows: rows}
+	s := &Session{shell: &shell.Shell{}, clients: map[Client]bool{}, rows: rows, delay: flushDelay}
 	s.Join(&recorder{&sent})
 	return s, &sent
 }
@@ -142,5 +142,27 @@ exit
 	checkSent(t, *sent, want)
 	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
+	}
+}
+
+// Lines that come faster than they're sent are skipped, and can be asked
+// for.
+func TestFlood(t *testing.T) {
+	s, sent := testSession(24)
+	var b strings.Builder
+	for i := range 5000 {
+		fmt.Fprintf(&b, "%d\n", i)
+	}
+	s.events(out("stdout", b.String()))
+	// The last 24 lines, the last empty, are live.
+	if u, ok := (*sent)[1].(protocol.Lines); !ok || u.From != 5001-24-maxSend || len(u.Content) != maxSend {
+		t.Fatalf("%+v", (*sent)[1])
+	}
+	if s.delay != floodDelay {
+		t.Errorf("next flush in %v", s.delay)
+	}
+	got, ok := s.lineRange(protocol.CellOf{ID: 1}, 10, 13)
+	if !ok || texts(got) != "10|11|12" {
+		t.Errorf("range %q %v", texts(got), ok)
 	}
 }
