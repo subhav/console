@@ -60,6 +60,10 @@ export class ConsoleElement extends LitElement {
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
         this.ticker = 0;
+        /** The mode at the last update, to tell when it changes. */
+        this.lastMode = session.mode;
+        /** Whether the password field was there at the last update. */
+        this.hadSecret = false;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         const {view, dispose} = createPrompt({
@@ -78,6 +82,7 @@ export class ConsoleElement extends LitElement {
         this.prompt = view;
         this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
+        session.on("unread", (text) => this.typeAhead(text));
     }
 
     // Render into light DOM so app.css applies directly.
@@ -131,7 +136,29 @@ export class ConsoleElement extends LitElement {
      * @param {FocusOptions} [options]
      */
     focusInput(options) {
-        this.prompt.focus();
+        const field = /** @type {HTMLElement | null} */ (this.querySelector(".secret-input, .raw-input"));
+        if (field) field.focus(options);
+        else this.prompt.focus();
+    }
+
+    /**
+     * Types text where the user types, as if typed there.
+     * @param {string} text
+     */
+    typeInput(text) {
+        if (this.session.raw) {
+            this.focusInput();
+            this.session.input(text);
+            return;
+        }
+        const secret = /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"));
+        if (secret) {
+            secret.focus();
+            secret.setRangeText(text, secret.selectionStart ?? secret.value.length, secret.selectionEnd ?? secret.value.length, "end");
+        } else {
+            this.prompt.focus();
+            this.prompt.dispatch(this.prompt.state.replaceSelection(text), {userEvent: "input.type", scrollIntoView: true});
+        }
     }
 
     /**
@@ -165,6 +192,25 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * What was typed ahead to a command that didn't read it: in the prompt,
+     * to run, as a terminal's shell would read it next.
+     * @param {string} text
+     */
+    typeAhead(text) {
+        const {doc} = this.prompt.state;
+        this.prompt.dispatch({changes: {from: 0, insert: doc.length ? text : text.trimEnd()}});
+        if (!doc.length) this.prompt.dispatch({selection: {anchor: this.prompt.state.doc.length}});
+    }
+
+    /** @param {SubmitEvent} e */
+    submitSecret(e) {
+        e.preventDefault();
+        const input = /** @type {HTMLInputElement} */ (this.querySelector(".secret-input"));
+        this.session.input(input.value + "\n");
+        input.value = "";
+    }
+
+    /**
      * Double-clicking a command's input folds or unfolds its output.
      * @param {MouseEvent} e
      * @param {Command} c
@@ -191,6 +237,26 @@ export class ConsoleElement extends LitElement {
         } else if (!session.running && this.ticker) {
             clearInterval(this.ticker);
             this.ticker = 0;
+        }
+        this.followMode();
+    }
+
+    /**
+     * The input follows the mode: the password field while there is one,
+     * and the prompt when it goes, or when a program starts or stops
+     * reading. But not away from a selected command or the find bar.
+     */
+    followMode() {
+        const session = this.session;
+        const modeChanged = session.mode !== this.lastMode;
+        this.lastMode = session.mode;
+        const lost = this.hadSecret && !session.secret;
+        this.hadSecret = session.secret;
+        const reading = elsewhere();
+        if (session.secret) {
+            if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
+        } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
+            this.prompt.focus();
         }
     }
 
@@ -238,7 +304,9 @@ export class ConsoleElement extends LitElement {
             this.inputViews.set(c, inputView);
         }
         const hasOutput = c.output.foldable.length > 0;
-        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${ending(c)}" data-id=${c.id}
+        // Its input row (renderPrompt) follows it, as part of it.
+        const feeding = !c.done && (c.slow || this.session.waiting);
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${ending(c)}" data-id=${c.id}
                 role="treeitem"
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
@@ -295,12 +363,23 @@ export class ConsoleElement extends LitElement {
         // Input to a command, until it's run a while, looks like the prompt.
         const command = session.running;
         const running = Boolean(command && (command.slow || session.waiting));
+        if (session.secret) {
+            return html`
+                <div class="cell current stdin prompting">
+                    <span class="gutter">${inputIcon}</span>
+                    <form class="body" @submit=${this.submitSecret}>
+                        ${command?.output.promptEl}
+                        <input class="secret-input" type="password" autocomplete="off" autofocus
+                            aria-label="Hidden input for the running command">
+                    </form>
+                </div>`;
+        }
         const dir = session.folder;
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${session.prompting ? "prompting" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF, Ctrl-Z suspends." : ""}>
                 <span class="gutter">${running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
-                <div class="body">${this.prompt.dom}</div>
+                <div class="body">${command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
 }

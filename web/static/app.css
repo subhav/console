@@ -156,6 +156,8 @@ rag-console {
    diff, test) aren't errors. One interrupted (^C, Stop) is just quieter. */
 .command.failed > .cell.input > .gutter { color: var(--err-fg); }
 .command.interrupted > .cell.input > .gutter { color: var(--muted); }
+/* A running command's input row, below it, is part of it: no line between. */
+.command.feeding { border-bottom: 0; }
 .command .cell { border-bottom: 0; }
 .command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
 /* What a program keeps at the bottom of the screen stays in view, too, and as
@@ -191,6 +193,10 @@ rag-console {
 }
 
 .cell.shell { color: var(--muted); }
+/* Highlighted only when the command seems to ask for something; and off only
+   after a moment, as another prompt often follows an answer. */
+.cell.current.stdin { transition: background-color 0s .1s; }
+.cell.current.prompting { background: var(--prompting); transition: none; }
 .cell.current.stdin > .gutter { color: var(--muted); transition: color 0s .1s; }
 /* What was typed to a running command, as it echoed it: input, in among
    the output. */
@@ -205,6 +211,10 @@ rag-console {
 .cell .log-level { font-weight: 600; }
 .cell .log.level-warn .log-level { color: var(--warn-fg); }
 .cell .log-time, .cell .log-source, .cell .log-key, .cell .log-pass { color: var(--muted); }
+/* Its prompt, such as "Name: ", is the program's output, so not dim. */
+.cell.stdin .lead { color: var(--fg); }
+.cell.stdin .lead.stderr { color: var(--stderr-fg); }
+.cell.current.prompting > .gutter { color: var(--prompting-fg); transition: none; }
 /* What the console says itself, among what programs do, is in the interface's
    font: how a command ended, that its output waits to be read, and why lines
    aren't there. */
@@ -230,6 +240,10 @@ rag-console {
 .cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 /* A long prompt wraps, and the input goes on below it if there's no room. */
 .cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
+.cell .secret-input {
+  font: inherit; color: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
+}
+.cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 
 /* A suggestion after the cursor (editor.js), as fish shows one. */
 .cm-suggestion { color: var(--muted); white-space: pre-wrap; }
