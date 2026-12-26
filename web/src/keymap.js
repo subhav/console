@@ -1,0 +1,97 @@
+/**
+ * Every key the console answers, in one table: the code binds from it,
+ * and notes/keyboard.md shows it (npm run keymap writes the doc's
+ * tables; a test checks they're current). See that doc for the rules a new
+ * key must follow.
+ *
+ * An entry with an action is bound here, by bindings(). One without
+ * describes what's done elsewhere (the browser, CodeMirror, or another
+ * context's action), so the table tells the whole story.
+ *
+ * @typedef {"everywhere" | "prompt"} Context
+ * @typedef {{
+ *     keys: string[],
+ *     mac?: string[],
+ *     action?: string,
+ *     does: string,
+ * }} Entry
+ *     keys, in keys.js's notation, for Windows and Linux, and for the Mac
+ *     too unless mac says otherwise.
+ */
+import {MAC, menuKey} from "./keys.js";
+
+/** @type {Record<Context, string>} */
+export const CONTEXTS = {
+    everywhere: "Everywhere",
+    prompt: "At the prompt, and in a running command's input",
+};
+
+/** @type {Record<Context, Entry[]>} */
+export const KEYMAP = {
+    everywhere: [
+        {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on this machine, in the same folder if the window is on it too. (In a browser's tab, the browser keeps these)"},
+        {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], action: "palette", does: "Command palette: what the window can do, and the sessions and hosts to go to"},
+        {keys: ["Ctrl-c"], action: "interrupt", does: "Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the selected command, or else clears the prompt (Ctrl-Z brings it back)"},
+        {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], action: "copy", does: "Copy the selected text, or else the focused command and its output"},
+        {keys: ["Ctrl-v", "Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste"},
+        {keys: ["Ctrl-\\"], action: "stop", does: "Stop the running command: SIGINT, then SIGTERM, then SIGKILL"},
+    ],
+    prompt: [
+        {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
+        {keys: ["Shift-Enter"], action: "newline", does: "New line"},
+        {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
+        {
+            keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-y"],
+            mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
+            does: "The platform's own editing keys",
+        },
+    ],
+};
+
+/**
+ * One context's keys on this platform, bound to their actions.
+ * @template {(arg: any) => boolean | void} F a handler: keys.js's, or a CodeMirror command
+ * @param {Context} context
+ * @param {Record<string, F>} actions
+ *     one for each action the context's entries name, and no others
+ * @param {boolean} [mac]
+ * @returns {{key: string, run: F}[]}
+ */
+export function bindings(context, actions, mac = MAC) {
+    const named = new Set(KEYMAP[context].flatMap((e) => (e.action ? [e.action] : [])));
+    for (const a of new Set([...named, ...Object.keys(actions)])) {
+        if (!named.has(a) || !actions[a]) throw new Error(`keymap: ${context} action ${a} is ${named.has(a) ? "not implemented" : "not in the table"}`);
+    }
+    return KEYMAP[context].flatMap((e) => {
+        const run = e.action && actions[e.action];
+        return run ? keysFor(e, mac).map((key) => ({key, run})) : [];
+    });
+}
+
+/**
+ * An action's key on this platform, the first if it has several (or several
+ * contexts have it); "" if it has none.
+ * @param {string} action
+ * @param {boolean} [mac]
+ */
+export function firstKey(action, mac = MAC) {
+    const entry = Object.values(KEYMAP).flat().find((e) => e.action === action);
+    return entry ? keysFor(entry, mac)[0] : "";
+}
+
+/**
+ * The same, as the platform's menus have it.
+ * @param {string} action
+ */
+export function keyFor(action) {
+    return menuKey(firstKey(action));
+}
+
+/**
+ * An entry's keys, on a Mac or not.
+ * @param {Entry} e
+ * @param {boolean} mac
+ */
+export function keysFor(e, mac) {
+    return (mac && e.mac) || e.keys;
+}
