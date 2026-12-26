@@ -1,0 +1,170 @@
+// Package protocol is what's said in a session, between a client and the
+// server: JSON objects, each with its type, a line each over the server's
+// stdio, and a message each over the app's WebSocket. Keep in sync with
+// web/src/protocol.d.ts, which says what each means. (Detach is only there: it
+// ends a connection, so console server takes it, not the session.)
+//
+// Each message is a struct of its own, of the Request or Update union,
+// named as in protocol.d.ts, its type on the wire said by its type method;
+// Encode and DecodeRequest add and read that.
+package protocol
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+
+	"github.com/raggedy/console/internal/lines"
+)
+
+// Version is the session protocol's, which hello says: an app may relay
+// to a server of another version, and a client and server of different
+// versions may not understand each other. Change it when they wouldn't.
+const Version = 3
+
+// Request is a client → server message.
+type Request interface{ requestType() string }
+
+// Update is a server → client message.
+type Update interface{ updateType() string }
+
+// CellOf names a cell of a command's output.
+type CellOf struct {
+	ID   int `json:"id"`
+	Cell int `json:"cell"`
+}
+
+// Requests.
+
+type (
+	Run struct {
+		ID      int    `json:"id"`
+		Command string `json:"command"`
+	}
+	Input struct {
+		ID   int    `json:"id"`
+		Data string `json:"data"`
+	}
+	Interrupt struct {
+		ID int `json:"id"`
+	}
+	// Suspend is ^Z: the command ends, leaving the shell its job.
+	Suspend struct {
+		ID int `json:"id"`
+	}
+	Stop struct {
+		ID int `json:"id"`
+	}
+	Resize struct {
+		Cols uint16 `json:"cols"`
+		Rows uint16 `json:"rows"`
+	}
+	EOF struct{}
+)
+
+func (Run) requestType() string       { return "run" }
+func (Input) requestType() string     { return "input" }
+func (Interrupt) requestType() string { return "interrupt" }
+func (Suspend) requestType() string   { return "suspend" }
+func (Stop) requestType() string      { return "stop" }
+func (Resize) requestType() string    { return "resize" }
+func (EOF) requestType() string       { return "eof" }
+
+// requests are the types of requests, by the type each has on the wire.
+var requests = byType(
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{},
+)
+
+func byType(all ...Request) map[string]reflect.Type {
+	m := map[string]reflect.Type{}
+	for _, r := range all {
+		m[r.requestType()] = reflect.TypeOf(r)
+	}
+	return m
+}
+
+// Updates.
+
+type (
+	Hello struct {
+		Version int    `json:"version"`
+		Shell   string `json:"shell"`
+		Dir     string `json:"dir"`
+		Home    string `json:"home,omitempty"` // the user's home folder
+		Host    string `json:"host,omitempty"` // this machine's name, if the user is at another
+	}
+	Cell struct {
+		CellOf
+		Stream string `json:"stream"` // "stdout" | "stderr" | "stdin"
+	}
+	Lines struct {
+		CellOf
+		From    int          `json:"from"` // the first's number
+		Content []lines.Line `json:"content,omitempty"`
+	}
+	Live struct {
+		CellOf
+		Content []lines.Line `json:"content,omitempty"`
+		Cursor  [2]int       `json:"cursor"` // row, column
+	}
+	Exit struct {
+		ID     int    `json:"id"`
+		Code   int    `json:"code"`
+		Dir    string `json:"dir"`
+		Unread string `json:"unread,omitempty"` // lines typed to it that it didn't read
+	}
+	Closed struct {
+		Code int `json:"code"`
+	}
+	// Gone says the session can't be attached to, or no longer is.
+	Gone struct {
+		Message string `json:"message"`
+	}
+	Error struct {
+		ID      int    `json:"id,omitempty"` // the command it's about, if any
+		Message string `json:"message"`
+	}
+)
+
+func (Hello) updateType() string  { return "hello" }
+func (Cell) updateType() string   { return "cell" }
+func (Lines) updateType() string  { return "lines" }
+func (Live) updateType() string   { return "live" }
+func (Exit) updateType() string   { return "exit" }
+func (Closed) updateType() string { return "closed" }
+func (Gone) updateType() string   { return "gone" }
+func (Error) updateType() string  { return "error" }
+
+// Type is an update's type, as it's sent.
+func Type(u Update) string { return u.updateType() }
+
+// Encode is an update as it's sent: a JSON object, its type first.
+func Encode(u Update) ([]byte, error) {
+	body, err := json.Marshal(u)
+	if err != nil {
+		return nil, err
+	}
+	head := fmt.Sprintf(`{"type":%q`, u.updateType())
+	if len(body) > 2 { // not {}
+		head += ","
+	}
+	return append([]byte(head), body[1:]...), nil
+}
+
+// DecodeRequest reads a request as it's sent, into a pointer to its struct. A
+// *json.SyntaxError is for one that isn't JSON.
+func DecodeRequest(data []byte) (Request, error) {
+	var head struct{ Type string }
+	if err := json.Unmarshal(data, &head); err != nil {
+		return nil, err
+	}
+	t, ok := requests[head.Type]
+	if !ok {
+		return nil, fmt.Errorf("unknown request type %q", head.Type)
+	}
+	r := reflect.New(t).Interface().(Request)
+	if err := json.Unmarshal(data, r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}

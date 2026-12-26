@@ -1,0 +1,55 @@
+package protocol
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/raggedy/console/internal/lines"
+)
+
+// Updates are sent as protocol.d.ts says: their type first, and only the
+// fields that may be left out are, when empty.
+func TestEncode(t *testing.T) {
+	for _, tc := range []struct {
+		u    Update
+		want string
+	}{
+		{Exit{ID: 1, Code: 0, Dir: "/"}, `{"type":"exit","id":1,"code":0,"dir":"/"}`},
+		{Error{Message: "no"}, `{"type":"error","message":"no"}`},
+		{Error{ID: 2, Message: "no"}, `{"type":"error","id":2,"message":"no"}`},
+		{Lines{CellOf: CellOf{1, 0}, From: 0, Content: []lines.Line{{{Text: "hi"}}}}, `{"type":"lines","id":1,"cell":0,"from":0,"content":[[{"text":"hi"}]]}`},
+		{Live{CellOf: CellOf{1, 2}}, `{"type":"live","id":1,"cell":2,"cursor":[0,0]}`},
+		{EOFAnswer{}, `{"type":"eofanswer"}`},
+	} {
+		got, err := Encode(tc.u)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("%T: %s %v, want %s", tc.u, got, err, tc.want)
+		}
+		if !json.Valid(got) {
+			t.Errorf("%s isn't JSON", got)
+		}
+	}
+}
+
+// An update with no fields, to test Encode with.
+type EOFAnswer struct{}
+
+func (EOFAnswer) updateType() string { return "eofanswer" }
+
+func TestDecodeRequest(t *testing.T) {
+	r, err := DecodeRequest([]byte(`{"type":"input","id":2,"data":"x"}`))
+	if got, ok := r.(*Input); err != nil || !ok || *got != (Input{2, "x"}) {
+		t.Errorf("%+v %v", r, err)
+	}
+	if r, err := DecodeRequest([]byte(`{"type":"eof"}`)); err != nil || r.requestType() != "eof" {
+		t.Errorf("%+v %v", r, err)
+	}
+	if _, err := DecodeRequest([]byte(`{"type":"fly"}`)); err == nil || err.Error() != `unknown request type "fly"` {
+		t.Errorf("fly: %v", err)
+	}
+	var syntax *json.SyntaxError
+	if _, err := DecodeRequest([]byte(`not JSON`)); !errors.As(err, &syntax) {
+		t.Errorf("not JSON: %v", err)
+	}
+}
