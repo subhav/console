@@ -40,11 +40,12 @@ const HELD = 3;
 /**
  * How much taller a command's input is than what's held of it.
  * @param {HTMLElement} input
+ * @param {number} [held] how many lines are
  */
-function beyond(input) {
+export function beyond(input, held = HELD) {
     if (input.matches(".stuck.long")) return parseFloat(input.style.getPropertyValue("--beyond"));
     const {height, lineHeight} = getComputedStyle(input);
-    return Math.max(0, parseFloat(height) - HELD * parseFloat(lineHeight));
+    return Math.max(0, parseFloat(height) - held * parseFloat(lineHeight));
 }
 
 export class Scroller {

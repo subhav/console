@@ -19,6 +19,7 @@ import {appendLine} from "./line.js";
 import {markdown} from "./markdown.js";
 import {MenuElement} from "./menu.js";
 import {menuText, platform} from "./platform.js";
+import {beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
 
@@ -218,18 +219,18 @@ export class AgentElement extends LitElement {
 
     /**
      * Marks the questions that have been scrolled past, whose start stays at the
-     * top, as a line (agent.css), by how much taller than one each is.
+     * top, as a line, as a console's commands do (scroller.js).
      */
     stick() {
         const top = this.scroller?.getBoundingClientRect().top ?? 0;
         const inputs = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".turn > .cell.input")]);
         const measured = inputs.map((input) => {
-            const {paddingTop, paddingBottom, lineHeight} = getComputedStyle(input);
-            const beyond = Math.max(0, input.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - parseFloat(lineHeight));
-            return {input, beyond, stuck: /** @type {HTMLElement} */ (input.parentElement).getBoundingClientRect().top + beyond < top - 1};
+            const by = beyond(input, 1);
+            return {input, by, stuck: /** @type {HTMLElement} */ (input.parentElement).getBoundingClientRect().top + by < top - 1};
         });
-        for (const {input, beyond, stuck} of measured) {
-            input.style.setProperty("--beyond", `${beyond}px`);
+        for (const {input, by, stuck} of measured) {
+            input.style.setProperty("--beyond", `${by}px`);
+            input.classList.toggle("long", by > 0);
             input.classList.toggle("stuck", stuck);
         }
     }
