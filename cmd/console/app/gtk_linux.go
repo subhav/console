@@ -29,6 +29,18 @@ var gtk struct {
 	cssProviderLoad       func(provider uintptr, css string, length int)   `c:"gtk_css_provider_load_from_data"`
 	addProviderForDisplay func(display, provider uintptr, priority uint32) `c:"gtk_style_context_add_provider_for_display"`
 
+	// For the title bar's clicks.
+	gestureClickNew     func() uintptr                        `c:"gtk_gesture_click_new"`
+	gestureSetButton    func(gesture uintptr, button uint32)  `c:"gtk_gesture_single_set_button"`
+	controllerSetPhase  func(controller uintptr, phase int32) `c:"gtk_event_controller_set_propagation_phase"`
+	controllerEvent     func(controller uintptr) uintptr      `c:"gtk_event_controller_get_current_event"`
+	widgetAddController func(widget, controller uintptr)      `c:"gtk_widget_add_controller"`
+	eventRef            func(event uintptr) uintptr           `c:"gdk_event_ref"`
+	eventUnref          func(event uintptr)                   `c:"gdk_event_unref"`
+	nativeGetSurface    func(native uintptr) uintptr          `c:"gtk_native_get_surface"`
+	toplevelLower       func(toplevel uintptr) bool           `c:"gdk_toplevel_lower"`
+	toplevelWindowMenu  func(toplevel, event uintptr) bool    `c:"gdk_toplevel_show_window_menu"`
+
 	// For menus.
 	windowGetChild       func(window uintptr) uintptr                                                             `c:"gtk_window_get_child"`
 	menuNew              func() uintptr                                                                           `c:"g_menu_new"`
@@ -73,6 +85,7 @@ const (
 	gtypeBool         = 5 << 2  // G_TYPE_BOOLEAN
 	gtypeString       = 16 << 2 // G_TYPE_STRING
 	gtkAlignStart     = 1
+	gtkPhaseCapture   = 1
 	gtkOverflowHidden = 1
 	gtkBackdrop       = 1 << 6
 	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme

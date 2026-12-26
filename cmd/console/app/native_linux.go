@@ -45,6 +45,11 @@ func show(window application.Window) {
 		gtk.setTitlebar(w, titlebar)
 		gtk.setOverflow(w, gtkOverflowHidden) // the page's corners, too
 		gtk.signalConnect(w, "state-flags-changed", stateChanged, uintptr(window.ID()), 0, 0)
+		click := gtk.gestureClickNew()
+		gtk.gestureSetButton(click, 3)
+		gtk.controllerSetPhase(click, gtkPhaseCapture) // before the page
+		gtk.signalConnect(click, "pressed", rightPressed, 0, 0, 0)
+		gtk.widgetAddController(w, click)
 	})
 	window.Show()
 }
@@ -118,6 +123,40 @@ func settingBool(name string) bool {
 	gtk.objectGetProperty(gtk.settingsDefault(), name, &v)
 	return int32(v.data[0]) != 0
 }
+
+// platformTitleClick does what the user has a click of the title bar do, as GTK
+// does for its own title bars.
+func platformTitleClick(window application.Window, click string) {
+	if click != "double" && click != "middle" && click != "right" {
+		return
+	}
+	var action string
+	application.InvokeSync(func() {
+		w := uintptr(window.NativeWindow())
+		if w == 0 {
+			return
+		}
+		action = settingString("gtk-titlebar-" + click + "-click")
+		switch surface := gtk.nativeGetSurface(w); action {
+		case "lower":
+			gtk.toplevelLower(surface)
+		case "menu":
+			if rightPress != 0 {
+				gtk.toplevelWindowMenu(surface, rightPress)
+			}
+		}
+	})
+	switch action {
+	case "toggle-maximize":
+		window.ToggleMaximise()
+	case "minimize":
+		window.Minimise()
+	}
+}
+
+// rightPress is the last press of the mouse's right button, in any window: what
+// the system wants, to show a window's menu for.
+var rightPress uintptr
 
 // platformPopup shows a GtkPopoverMenu, as GNOME's apps do. It's GTK's own
 // functions, not Wails' menu, as that takes the keys it shows from the page,
@@ -220,6 +259,15 @@ var (
 	})
 	settingChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
 		go tellFrames()
+		return 0
+	})
+	rightPressed = purego.NewCallback(func(gesture uintptr) uintptr {
+		if rightPress != 0 {
+			gtk.eventUnref(rightPress)
+		}
+		if rightPress = gtk.controllerEvent(gesture); rightPress != 0 {
+			gtk.eventRef(rightPress)
+		}
 		return 0
 	})
 	popupChosen = purego.NewCallback(func(action, index, window uintptr) uintptr {

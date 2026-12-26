@@ -120,6 +120,8 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		platformDrag(window)
 	case "copy":
 		n.app.Clipboard.SetText(rest)
+	case "title-click":
+		platformTitleClick(window, rest)
 	case "menu":
 		var m popup
 		if err := json.Unmarshal([]byte(rest), &m); err != nil {
