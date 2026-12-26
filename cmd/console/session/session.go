@@ -249,6 +249,8 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Suggestion{Answers: protocol.Answers{Req: e.Req}, Data: e.Line}
 	case shell.Pager:
 		return protocol.Pager(e)
+	case shell.Browse:
+		return protocol.Browse(e)
 	case shell.Closed:
 		return protocol.Closed(e)
 	}

@@ -245,6 +245,11 @@ type (
 		State string `json:"state"`
 		Lines int    `json:"lines"`
 	}
+	// Browse is a web page a program asked to open, in the user's browser.
+	Browse struct {
+		ID  int    `json:"id"`
+		URL string `json:"url"`
+	}
 	Range struct {
 		Answers
 		Content []lines.Line `json:"content,omitempty"`
@@ -282,6 +287,7 @@ func (History) updateType() string     { return "history" }
 func (Completions) updateType() string { return "completions" }
 func (Suggestion) updateType() string  { return "suggestion" }
 func (Pager) updateType() string       { return "pager" }
+func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
