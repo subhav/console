@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
 
@@ -38,6 +40,78 @@ type Relay struct {
 	child      atomic.Pointer[os.Process] // the last run to connect
 	mu         sync.Mutex
 	running    map[*session]bool
+}
+
+// ServeHTTP relays a session to a page's WebSocket, both ways, for as long
+// as both last: the session it names (?session=), or a new one, in a
+// directory and with a shell it names (?dir=, ?shell=) or else as Args say.
+func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	conn, err := websocket.Accept(w, req, nil)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	defer conn.CloseNow()
+	ctx := req.Context()
+	sendError := func(err error) {
+		log.Print(err)
+		msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
+		conn.Write(ctx, websocket.MessageText, msg)
+	}
+
+	var s *session
+	switch q := req.URL.Query(); {
+	case q.Get("session") != "":
+		s, err = r.open(map[string]any{"type": "attach", "session": q.Get("session")})
+	case q.Get("dir") != "" || q.Get("shell") != "":
+		s, err = r.open(map[string]any{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
+	default:
+		s, err = r.open(map[string]any{"type": "start"})
+	}
+	if err != nil {
+		sendError(err)
+		conn.Close(websocket.StatusInternalError, "")
+		return
+	}
+	// The session's messages, to the page, until it ends.
+	go func() {
+		defer conn.Close(websocket.StatusNormalClosure, "")
+		for msg := s.first; ; {
+			if err := s.heed(msg); err != nil {
+				sendError(err)
+				break
+			}
+			if conn.Write(ctx, websocket.MessageText, msg) != nil {
+				break
+			}
+			var err error
+			if msg, err = readMessage(s.out); err != nil {
+				break
+			}
+		}
+		s.end()
+	}()
+	// The page's requests, to the session, a line each.
+	for {
+		_, msg, err := conn.Read(ctx)
+		if err != nil {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+				// The page went (closed, reloaded): the session needn't
+				// wait long for it.
+				s.bye()
+			}
+			break
+		}
+		var line bytes.Buffer
+		if json.Compact(&line, msg) != nil {
+			continue
+		}
+		line.WriteByte('\n')
+		if _, err := s.stream.Write(line.Bytes()); err != nil {
+			break
+		}
+	}
+	s.stream.Close()
 }
 
 // A session is one on the host, on a stream of its connection, which relays

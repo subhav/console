@@ -1,0 +1,71 @@
+// What the app serves its pages: the client, the relay, and what they ask of
+// the app.
+
+package app
+
+import (
+	"crypto/subtle"
+	"io/fs"
+	"net"
+	"net/http"
+	"strings"
+)
+
+// A server serves the app's pages.
+type server struct {
+	sessions *Relay
+	client   fs.FS
+	// token is a secret of this launch's, which what a page asks for
+	// requires: any web page can send requests to localhost. (The Origin
+	// check that websocket.Accept does by default is besides.)
+	token string
+}
+
+func (s *server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", serveClient(s.client))
+	for path, handler := range map[string]http.HandlerFunc{
+		"/ws": s.serveRelay,
+	} {
+		mux.Handle(path, guard(s.token, handler))
+	}
+	return mux
+}
+
+func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
+	s.sessions.ServeHTTP(w, r)
+}
+
+// guard admits requests that have the token (?token=) and name a loopback
+// host, which defeats DNS rebinding (where Origin and Host both name the
+// attacker).
+func guard(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		switch strings.Trim(host, "[]") {
+		case "localhost", "127.0.0.1", "::1":
+		default:
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		got := r.URL.Query().Get("token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// serveClient serves the client's files, to be checked for changes each time:
+// with -web_dir, they change as they're edited.
+func serveClient(files fs.FS) http.Handler {
+	fileServer := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		fileServer.ServeHTTP(w, r)
+	})
+}
