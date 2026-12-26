@@ -123,6 +123,53 @@ says which are open:
 - Claude's adapter says which are open only in a list it has for JetBrains' client.
 - How to tell what nobody typed from what the user did, over ACP, isn't known.
 
+## What an agent sends, and three layouts for it
+
+A console's cells may not be right for a conversation. They suit what an agent
+sends most of and one reads least. By what one does with each, from the code of
+Claude's adapter (0.119.2) and Codex's (2.18.0), neither tried; how often is from
+one long conversation with Claude:
+
+| What | How often | What one does with it |
+|---|---|---|
+| The answer | one a turn, about 280 words; 78% have lists, 14% tables | reads it, comes back to it |
+| What needs one: leave, a choice, a plan | rare | acts, or it's stuck |
+| What's made: changes, files, images | some | reviews, keeps |
+| Progress | 2,300, about 21 words | glances |
+| Steps: commands, reads, searches | 8,400; up to 147 a turn | nothing, unless one's wrong |
+| Status: a to-do list, what's in the background | always | looks now and then |
+| Events: stopped, compacted, reports nobody typed | rare | knows of it |
+
+Its thinking isn't shown.
+
+- **Neither says which message is the answer** (Codex's does, but only to JetBrains'
+  client). So what's said looks the same from the start, and mustn't jump once it
+  turns out to be the answer.
+- Both ask questions with choices, as forms, of a client that says it has them
+  (`elicitation`). Ours doesn't yet, so Claude can't ask and Codex gets no answer.
+  Some of Codex's don't stop its work.
+- Codex reads with shell commands; its adapter says of the simple ones that they
+  read or search. So go by a step's kind.
+
+The same task by each, as it works and once it's done, by
+`mock-agent-layouts.mjs`. Nothing is decided.
+
+**A document**: a column to read, and what was done is a line.
+
+![Document, Claude](images/agent-layout-document-claude.png)
+![Document, Codex](images/agent-layout-document-codex.png)
+
+**Two areas**: only what's said is in the conversation. What has one answer at a
+time (now, to do, changes) is beside it.
+
+![Two areas, Claude](images/agent-layout-areas-claude.png)
+![Two areas, Codex](images/agent-layout-areas-codex.png)
+
+**The console, improved**: gutters and commands, with the answer set apart.
+
+![Console, Claude](images/agent-layout-console-claude.png)
+![Console, Codex](images/agent-layout-console-codex.png)
+
 ## Reading the console
 
 Another way round: the agent stays where it is, and can look at the
