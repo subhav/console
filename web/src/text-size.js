@@ -66,6 +66,13 @@ export class TextSize {
         this.set(this.usual);
     }
 
+    /** The user's setting has changed, or been read again. @param {number} size */
+    setUsual(size) {
+        if (size === this.usual) return;
+        this.usual = size;
+        this.reset();
+    }
+
     /** @param {number} to */
     set(to) {
         const {pinch} = this;

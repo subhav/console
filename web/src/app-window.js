@@ -17,6 +17,7 @@ import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
+import {settings} from "./settings-file.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
@@ -148,12 +149,17 @@ export class AppWindow extends Page {
         classList.toggle("steady", Boolean(steady));
         if (mono && mono !== this.mono) {
             this.mono = mono;
-            style.setProperty("--mono", `"${CSS.escape(mono)}", monospace`);
+            style.setProperty("--desktop-mono", `"${CSS.escape(mono)}", monospace`);
             appearanceChanged();
         }
         // The first is the one the page has loaded with.
         if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
         this.theme = theme ?? 0;
+    }
+
+    settle() {
+        super.settle();
+        this.text.setUsual(settings.fontSize);
     }
 
     /**

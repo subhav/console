@@ -1,0 +1,111 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// settingsFile is the user's settings: a JSON object, which they may edit. What's
+// in it is the page's to know (web/src/settings.js): the app only keeps it.
+type settingsFile struct {
+	path string // "" for nowhere
+	mu   sync.Mutex
+}
+
+// read returns the settings there are: none, if there's no file yet.
+func (f *settingsFile) read() (map[string]json.RawMessage, error) {
+	settings := map[string]json.RawMessage{}
+	data, err := os.ReadFile(f.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return settings, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &settings)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", f.path, err)
+	}
+	return settings, nil
+}
+
+// change sets those in changes, or takes out those that are null, and leaves
+// the others. A file that can't be read is left as it is.
+func (f *settingsFile) change(changes map[string]json.RawMessage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	settings, err := f.read()
+	if err != nil {
+		return err
+	}
+	for name, value := range changes {
+		if string(value) == "null" {
+			delete(settings, name)
+		} else {
+			settings[name] = value
+		}
+	}
+	data, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeConfig(f.path, append(data, '\n'))
+}
+
+// serve serves the settings, or with POST, changes them.
+func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var changes map[string]json.RawMessage
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&changes); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := f.change(changes); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	settings, err := f.read()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(settings)
+}
+
+// configFile is where the app keeps a file of its own, or "" for nowhere.
+func configFile(name string) string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "raggedy-console", name)
+}
+
+// writeConfig writes one. It writes a new file and renames it into place, so
+// a crash never leaves half a file; if it's a link, as to a repository of the
+// user's settings, where that leads.
+func writeConfig(path string, data []byte) error {
+	if path == "" {
+		return errors.New("no config directory")
+	}
+	if to, err := filepath.EvalSymlinks(path); err == nil {
+		path = to
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

@@ -1,7 +1,7 @@
 :root {
   /* ui-monospace is only supported by Safari; other browsers skip it. */
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --mono-size: 13px;
+  --mono: var(--user-mono, var(--desktop-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace));
+  --mono-size: var(--user-mono-size, 13px);
   --ui: system-ui, sans-serif;
   --icon-line: 1px;         /* a state icon's lines */
 }

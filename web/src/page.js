@@ -10,6 +10,7 @@ import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {menuText} from "./platform.js";
+import {onSettings, settings, trouble} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -36,9 +37,11 @@ export class Page {
     /** Puts up the tabs it had, if the page has reloaded; or the first. */
     start() {
         document.body.append(this.pages, this.toast, this.palette);
+        onSettings(() => this.settle());
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
+        this.settle();
         // A middle click on a tab or a link is for that alone. On Linux, it
         // would then paste the selection too, wherever the focus is by now.
         addEventListener("mouseup", (e) => {
@@ -46,6 +49,15 @@ export class Page {
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
         addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
+    }
+
+    /** Has the page be as the settings say, but for what style sheets do. */
+    settle() {
+        for (const {view} of this.tabs) {
+            view.promptShows = settings.prompt;
+            view.requestUpdate();
+        }
+        if (trouble) this.toast.show(trouble);
     }
 
     /**
@@ -78,6 +90,7 @@ export class Page {
      */
     add(place, at = this.tabs.length) {
         const tab = new Tab(place, this);
+        tab.view.promptShows = settings.prompt;
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);

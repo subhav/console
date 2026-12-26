@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 )
@@ -23,13 +22,7 @@ type Bounds struct {
 }
 
 // windowFile is where the last window's bounds are kept, or "" for nowhere.
-func windowFile() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "raggedy-console", "window.json")
-}
+func windowFile() string { return configFile("window.json") }
 
 func (b Bounds) valid() bool {
 	return b.Width >= 200 && b.Height >= 150 && b.Width <= 20000 && b.Height <= 20000
@@ -56,24 +49,13 @@ func loadWindow(path string) (Bounds, bool) {
 	return b, true
 }
 
-// saveWindow keeps a window's bounds for the next one. It writes a
-// new file and renames it into place, so a crash never leaves half a file.
+// saveWindow keeps a window's bounds for the next one.
 func saveWindow(path string, b Bounds) error {
 	if !b.valid() {
 		return fmt.Errorf("unlikely window bounds %v", b)
 	}
-	if path == "" {
-		return fmt.Errorf("no config directory")
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
 	data, _ := json.Marshal(b)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return writeConfig(path, data)
 }
 
 // shown are the app's own windows, by the sessions each shows.

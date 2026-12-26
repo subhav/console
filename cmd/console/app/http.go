@@ -24,8 +24,9 @@ type server struct {
 	// token is a secret of this launch's, which what a page asks for
 	// requires: any web page can send requests to localhost. (The Origin
 	// check that websocket.Accept does by default is besides.)
-	token string
-	open  windows // a browser's
+	token    string
+	open     windows // a browser's
+	settings settingsFile
 	// openPage opens another browser's window, with what a page asks for.
 	openPage func(asked string)
 }
@@ -46,6 +47,7 @@ func (s *server) handler() http.Handler {
 		"POST /open":    s.serveOpen,
 		"POST /vscode":  s.serveVSCode,
 		"POST /bye":     s.serveBye,
+		"/settings":     s.settings.serve,
 	} {
 		mux.Handle(path, guard(s.token, handler))
 	}

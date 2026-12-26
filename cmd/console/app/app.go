@@ -85,7 +85,7 @@ func Run(c Config) int {
 	go exitOnSignal(sessions)
 
 	// What the page is launched with: see launch in web/src/app.js.
-	srv := &server{sessions: sessions, client: c.Client, token: rand.Text()}
+	srv := &server{sessions: sessions, client: c.Client, token: rand.Text(), settings: settingsFile{path: configFile("settings.json")}}
 	launch := url.Values{"token": {srv.token}}
 	if to := target(c); to != "" {
 		launch.Set("to", to)
