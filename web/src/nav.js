@@ -14,13 +14,18 @@
  * either, so each row says what it does; the first is what Enter does.
  * At its end is the shell's state worth showing (the repo's branch, say).
  *
+ * @typedef {import("./picker.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
 import {keepFocus, newTabButton, portsButton, sessionsButton} from "./buttons.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
+import {choiceRows, matching, nextChoice, sameChoice} from "./picker.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
+
+/** How many of the folders the shell has been in are offered. */
+const RECENT = 6;
 
 const canvas = document.createElement("canvas").getContext("2d");
 
@@ -47,6 +52,26 @@ export class NavElement extends LitElement {
         /** @type {import("./client.js").Client | null} the console in front */
         this.client = null;
         this.places = places;
+        this.editing = false;
+        /** Whether the press on the box is what began that: its click selects all. */
+        this.clicked = false;
+        /** @type {"path" | "host"} which part of it that began from */
+        this.from = "path";
+        this.open = false;
+        /**
+         * What's typed, once the shell has said which folders it may go on
+         * to; null until something is.
+         * @type {{host: string, path: string, here: boolean, folders: string[]} | null}
+         */
+        this.typed = null;
+        /** @type {Promise<void>} when typed is what's in the box */
+        this.known = Promise.resolve();
+        /** @type {Choice[]} all the list has, in order */
+        this.shown = [];
+        /** Which of them is selected, or -1. */
+        this.at = -1;
+        /** Whether the user selected it. */
+        this.moved = false;
         this.fitted = new ResizeObserver(() => this.fit());
     }
 
@@ -67,8 +92,18 @@ export class NavElement extends LitElement {
         this.fitted.observe(this.input);
     }
 
+    /** Lists what's offered: what the user selected stays so as more comes. */
+    willUpdate() {
+        const was = this.moved ? this.shown[this.at] : undefined;
+        this.shown = this.open ? this.choices() : [];
+        this.at = was ? this.shown.findIndex((c) => c.run && sameChoice(c, was)) : -1;
+        this.moved = this.at >= 0;
+        if (!this.moved && this.typed) this.at = this.shown.findIndex((c) => c.run);
+    }
+
     updated() {
         this.fit();
+        this.querySelector("[aria-selected=true]")?.scrollIntoView({block: "nearest"});
     }
 
     /** The folder, home as ~. */
@@ -88,7 +123,7 @@ export class NavElement extends LitElement {
      */
     fit() {
         const {input, path} = this;
-        if (!canvas) return;
+        if (this.editing || !canvas) return;
         const style = getComputedStyle(input);
         canvas.font = `${style.fontSize} ${style.fontFamily}`;
         const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -99,12 +134,197 @@ export class NavElement extends LitElement {
         if (input.value !== shown) input.value = shown;
     }
 
+    /**
+     * Edits the address, from its path, or its host.
+     * @param {"path" | "host"} from
+     */
+    edit(from) {
+        this.begin(from);
+        this.input.focus();
+        this.select();
+    }
+
+    /** @param {"path" | "host"} from */
+    begin(from) {
+        this.editing = true;
+        this.from = from;
+        this.open = false;
+        this.typed = null;
+        this.known = Promise.resolve();
+        this.input.value = this.prefix + this.path;
+        this.places.listHosts();
+        this.requestUpdate();
+    }
+
+    /** Selects what typing replaces: the folder, or from the host, all of it, as another host has other folders. */
+    select() {
+        this.input.setSelectionRange(this.from === "path" ? this.prefix.length : 0, this.input.value.length);
+    }
+
+    focused() {
+        if (!this.editing) this.begin("path");
+    }
+
+    blurred() {
+        // The page's losing the focus isn't leaving the box.
+        if (document.activeElement === this.input) return;
+        this.editing = false;
+        this.close();
+    }
+
+    /** Done with the address: back to where commands are typed. */
+    leave() {
+        this.client?.view.focusInput();
+        this.input.blur(); // if there's nowhere to
+    }
+
+    close() {
+        this.open = false;
+        this.requestUpdate();
+    }
+
+    openList() {
+        this.open = true;
+        this.requestUpdate();
+    }
+
+    /**
+     * What there is to choose from, by what's typed.
+     * @returns {Choice[]}
+     */
+    choices() {
+        const {typed, places} = this;
+        /** @returns {(path: string) => Choice} */
+        const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
+        if (!typed && this.from === "host") {
+            const hosts = places.hostChoices();
+            return hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}];
+        }
+        if (!typed) return this.recent().map(folder("Recent folders"));
+        const {host, path, here, folders} = typed;
+        if (host) return [places.connect(host, path)];
+        // A folder that's there, or as good as said to be: "src/", "..".
+        const there = folders.includes(path) || /(^|\/)\.{0,2}$/.test(path);
+        const paths = [...there ? [path] : [], ...folders.filter((f) => f !== path)];
+        const hosts = here ? [] : matching(places.hostChoices(path), path);
+        // With nothing it could be, the shell says there's no such folder.
+        if (!paths.length && !hosts.length) paths.push(path);
+        return [...paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`)), ...hosts];
+    }
+
+    /** The folders the shell has been in, the last first. */
+    recent() {
+        const {session} = this;
+        const dirs = session.commandList.map((c) => c.dir).reverse();
+        return [...new Set([...dirs, session.home])].filter((d) => d && d !== session.dir).slice(0, RECENT).map((d) => session.short(d));
+    }
+
+    /**
+     * The host and path typed: a host, if it's another, is before a colon.
+     * Without one, it may be either, unless it's here: a path after this
+     * host's own name, or if that has none, where one was.
+     * @param {string} text
+     */
+    parse(text) {
+        text = text.trim();
+        const {prefix} = this;
+        if (prefix && text.startsWith(prefix)) return {host: "", path: text.slice(prefix.length), here: true};
+        const [, host = "", path = text] = /^([^\s/:~-][^\s/:]*):(.*)$/.exec(text) ?? [];
+        return {host, path, here: !prefix && this.from === "path"};
+    }
+
+    /** Lists what the text typed so far may mean. */
+    changed() {
+        const text = this.input.value;
+        this.moved = false;
+        this.known = (async () => {
+            const {host, path, here} = this.parse(text);
+            const folders = path && !host ? await this.session.folders(path) : [];
+            if (!this.editing || this.input.value !== text) return; // more has been typed since
+            this.typed = host || path ? {host, path, here, folders} : null;
+            this.openList();
+        })();
+    }
+
+    /**
+     * Opens the list from a part, or puts it away.
+     * @param {"path" | "host"} from
+     */
+    toggle(from) {
+        if (this.open && this.from === from && !this.typed) return this.close();
+        this.edit(from);
+        this.openList();
+    }
+
+    /** @param {KeyboardEvent} e */
+    key(e) {
+        if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Enter") this.enter();
+        else if (e.key === "Escape") {
+            if (this.open) this.close();
+            else this.leave();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (this.open) this.step(e.key === "ArrowDown" ? 1 : -1);
+            else this.openList();
+        } else if (e.key === "Tab" && !e.shiftKey && this.typed) this.complete();
+        else return;
+        e.preventDefault();
+    }
+
+    /**
+     * Does what the row selected says; with the list closed, what the first
+     * would. Until something's typed or selected, there's nowhere to go.
+     */
+    async enter() {
+        const text = this.input.value;
+        await this.known;
+        await this.updateComplete;
+        if (!this.editing || this.input.value !== text) return;
+        const choice = this.open ? this.shown[this.at] : this.typed ? this.choices().find((c) => c.run) : undefined;
+        if (choice) this.choose(choice);
+        else this.leave();
+    }
+
+    /** As a shell completes: the folder the user selected, or the only one, or all they have in common. */
+    async complete() {
+        await this.known;
+        const {input, typed, shown, prefix} = this;
+        if (!typed?.folders.length) return;
+        const {path, folders} = typed;
+        const selected = this.moved ? shown[this.at].text : "";
+        const one = folders.includes(selected) ? selected : folders.length === 1 ? folders[0] : "";
+        input.value = (input.value.startsWith(prefix) ? prefix : "") + (one ? `${one}/` : common(folders, path));
+        this.changed();
+    }
+
+    /** @param {number} by */
+    step(by) {
+        this.at = nextChoice(this.shown, this.at, by);
+        this.moved = this.at >= 0;
+        this.requestUpdate();
+    }
+
+    /** @param {Choice} choice */
+    choose(choice) {
+        if (!choice.run) return;
+        this.leave();
+        choice.run();
+    }
+
+    /** Goes to a folder, as typed. @param {string} path */
+    go(path) {
+        if (path === this.path) return;
+        if (!this.session.ready) return this.on.note("There's no shell here to go to a folder");
+        if (this.session.running) return this.on.note("The folder can't change while a command runs");
+        this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+    }
+
     render() {
         const {client} = this;
         if (!client) return nothing;
         const s = client.session;
-        const {places} = this;
-        const host = places.remote ? places.host : "";
+        const {editing, open, from, places} = this;
+        const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
         const lost = s.state.is === "lost";
@@ -113,14 +333,24 @@ export class NavElement extends LitElement {
             ${windowButtons(this.frame, "left")}
             ${sessionsButton(this.places, this.sessions)}
             ${platform === "mac" ? nothing : newTab}
-            <div class="address">
+            <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy || lost ? s.why : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
-                    @mousedown=${keepFocus}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
-                <input type="text" readonly aria-label="Address" title=${s.dir}>
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
+                <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
+                    aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
+                    autocomplete="off" autocapitalize="off" spellcheck="false"
+                    @focus=${this.focused} @blur=${this.blurred} @input=${this.changed} @keydown=${this.key}
+                    @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
+                    @mousedown=${() => (this.clicked = !this.editing)}>
                 <span class="states" @mousedown=${keepFocus}>
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
                     ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
+                <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
+                    @mousedown=${keepFocus} @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
+                ${this.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go" @mousedown=${keepFocus}>
+                    ${choiceRows(this.shown, this.at, "offered", (c) => this.choose(c))}
+                </div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">
@@ -132,6 +362,17 @@ export class NavElement extends LitElement {
             </span>
             ${windowButtons(this.frame, "right")}`;
     }
+}
+
+/**
+ * What folders have in common, if that's more than was typed.
+ * @param {string[]} folders
+ * @param {string} typed
+ */
+function common(folders, typed) {
+    let same = folders[0];
+    for (const f of folders) while (!f.startsWith(same)) same = same.slice(0, -1);
+    return same.length > typed.length ? same : typed;
 }
 
 customElements.define("rag-nav", NavElement);
