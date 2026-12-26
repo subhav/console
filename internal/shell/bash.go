@@ -37,7 +37,7 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 func (sh *bashDriver) run(id int, command string) error {
 	line := "{ " + sh.call("start", strconv.Itoa(id), command) + "; "
 	if !onlyComments(command) {
-		line += `__rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; { __rc_adopt_hooks; } 2>/dev/null; `
+		line += `[[ -z $__rc_cmd ]] || { __rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" {__rc_resp}>&-; { __rc_adopt_hooks; } 2>/dev/null; }; `
 	}
 	return sh.sendLine(line + "} 2>/dev/null")
 }

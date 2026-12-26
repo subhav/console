@@ -27,6 +27,20 @@ exit 4
 $ echo "$?"
 < 4
 
+# Shown first, as at bash's prompt.
+== History expansion
+$ echo one two
+< one two
+$ echo sudo !!
+< sudo echo one two
+x echo sudo echo one two
+$ echo !$ 'a!b' wow!
+< two a!b wow!
+x echo two 'a!b' wow!
+$ !nope; echo no
+x bash: history: !nope; echo no: history expansion failed
+exit 1
+
 == A trace is of the command alone
 $ set -x
 $ echo traced

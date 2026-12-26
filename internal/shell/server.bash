@@ -73,10 +73,18 @@ __rc_mark() {
 # What the last command left for the next: $?, $_ and PIPESTATUS.
 __rc_status=0 __rc_last= __rc_pipe=(0)
 
-# __rc_start <id> <command>: before the command: its entry in history.
+# __rc_start <id> <command>: before the command: its history expansion
+# (sudo !!), shown as bash does, and its entry in history.
 __rc_start() {
 	__rc_id=$1 __rc_cmd=$2 __rc_state=
 	__rc_mark start "$1"
+	if [[ -o histexpand && $2 == *!* ]]; then
+		if ! __rc_cmd=$(history -p -- "$2" 2>&"$__rc_err"); then
+			__rc_status=1 __rc_cmd=
+			return 1
+		fi
+		[[ $__rc_cmd == "$2" ]] || printf '%s\n' "$__rc_cmd" >&"$__rc_err"
+	fi
 	history -s -- "$__rc_cmd"
 	return "$__rc_status"
 }
