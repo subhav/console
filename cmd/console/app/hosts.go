@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bufio"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -58,4 +60,47 @@ func (h *hosts) close() {
 		wg.Go(r.Close)
 	}
 	wg.Wait()
+}
+
+// Sessions lists the sessions running where the relay's do, and the shells that
+// others could run, as the host does: as JSON.
+func (r *Relay) Sessions() ([]byte, error) {
+	h, s, err := r.ask(map[string]any{"type": "sessions"})
+	if err != nil {
+		return nil, err
+	}
+	s.end()
+	h.release()
+	var list struct {
+		Sessions json.RawMessage
+		Message  string // or why not
+	}
+	json.Unmarshal(s.first, &list)
+	if list.Sessions == nil {
+		return nil, fmt.Errorf("the sessions there can't be listed: %s", list.Message)
+	}
+	return s.first, nil
+}
+
+// sshHosts are the hosts an ssh config names, not its patterns.
+func sshHosts(config *bufio.Scanner) []string {
+	var names []string
+	seen := map[string]bool{}
+	for config.Scan() {
+		words := strings.Fields(strings.Replace(config.Text(), "=", " ", 1))
+		if len(words) == 0 || !strings.EqualFold(words[0], "host") {
+			continue
+		}
+		for _, name := range words[1:] {
+			name = strings.Trim(name, `"`)
+			if strings.HasPrefix(name, "#") {
+				break
+			}
+			if name != "" && !strings.ContainsAny(name, "*?!") && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }

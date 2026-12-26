@@ -4,11 +4,15 @@
 package app
 
 import (
+	"bufio"
 	"crypto/subtle"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -29,10 +33,12 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
-		"/ws":        s.serveRelay,
-		"POST /new":  s.serveNew,
-		"POST /open": s.serveOpen,
-		"POST /bye":  s.serveBye,
+		"/ws":           s.serveRelay,
+		"GET /sessions": s.sessions.serveSessions,
+		"GET /hosts":    s.sessions.serveHosts,
+		"POST /new":     s.serveNew,
+		"POST /open":    s.serveOpen,
+		"POST /bye":     s.serveBye,
 	} {
 		mux.Handle(path, guard(s.token, handler))
 	}
@@ -75,6 +81,49 @@ func (s *server) serveBye(w http.ResponseWriter, _ *http.Request) {
 func body(r *http.Request) string {
 	b, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
 	return string(b)
+}
+
+// serveSessions serves the sessions running on a host, each as console sessions
+// -json lists it, and the shells there.
+func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
+	r, err := h.relay(req.URL.Query().Get("host"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	list, err := r.Sessions()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(list)
+}
+
+// A place is somewhere to run sessions, for a page to offer.
+type place struct {
+	Host string `json:"host"` // as pages name it
+	Name string `json:"name"`
+}
+
+// serveHosts serves the places to run sessions that are known, for a page
+// whose own run on ?host=: this machine (or WSL, on Windows), unless that's
+// where they do, and the hosts ~/.ssh/config names.
+func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
+	places := []place{}
+	at := req.URL.Query().Get("host")
+	if at != thisHost && (at != "" || h.config.SSH != "") {
+		places = append(places, place{Host: thisHost, Name: localName(h.config)})
+	}
+	home, _ := os.UserHomeDir()
+	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
+		defer f.Close()
+		for _, name := range sshHosts(bufio.NewScanner(f)) {
+			places = append(places, place{Host: name, Name: name})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(places)
 }
 
 // guard admits requests that have the token (?token=) and name a loopback

@@ -1,9 +1,28 @@
 package app
 
 import (
+	"bufio"
 	"net/url"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
+
+func TestSSHHosts(t *testing.T) {
+	config := `
+# Host commented
+Host devbox
+  HostName devbox.example.com
+host = build "quoted" *.internal !not
+Host devbox other # Host said
+Match host nope
+`
+	got := sshHosts(bufio.NewScanner(strings.NewReader(config)))
+	if want := []string{"devbox", "build", "quoted", "other"}; !slices.Equal(got, want) {
+		t.Errorf("hosts %q, want %q", got, want)
+	}
+}
 
 // Each host has one relay, however pages name it.
 func TestHosts(t *testing.T) {
@@ -29,6 +48,21 @@ func TestHosts(t *testing.T) {
 		if _, err := h.relay(bad); err == nil {
 			t.Errorf("%q is a host", bad)
 		}
+	}
+}
+
+// They're asked for over the connection there is.
+func TestSessions(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	r := relayTo(&remote{run: fakeHost(started)})
+	defer r.Close()
+	for range 2 {
+		if got, err := r.Sessions(); err != nil || !strings.Contains(string(got), `"sessions":[{"id":"a"}]`) {
+			t.Errorf("sessions %s, %v", got, err)
+		}
+	}
+	if n := len(lines(t, started)); n != 1 {
+		t.Errorf("%d connections, want 1", n)
 	}
 }
 
