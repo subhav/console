@@ -4,8 +4,10 @@
  * one in front, with a palette, and notes over it.
  */
 import {Actions} from "./actions.js";
-import {beside, savePlaces, savedPlaces} from "./app.js";
+import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {PickerElement} from "./picker.js";
+import {Places} from "./places.js";
+import {menuText} from "./platform.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -20,6 +22,7 @@ export class Page {
         this.tabs = [];
         /** @type {Tab | undefined} */
         this.front = undefined;
+        this.places = new Places(() => this.front ?? this.tabs[0], this.going());
         this.redraw = 0;
         /** The title the window was last told of. */
         this.title = "";
@@ -39,6 +42,8 @@ export class Page {
         addEventListener("mouseup", (e) => {
             if (e.button === 1 && /** @type {Element} */ (e.target).closest("[role=tab], a")) e.preventDefault();
         });
+        // Sessions may have been left, or have ended, while the user was elsewhere.
+        addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
     }
 
     /**
@@ -73,8 +78,25 @@ export class Page {
         const tab = new Tab(place, this);
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
-        tab.conn.connect();
+        if (place.session === ALL) this.attachAll(tab);
+        else tab.conn.connect();
         return tab;
+    }
+
+    /**
+     * Attaches a tab that's yet to connect to the oldest session that's
+     * detached, and others after it to the rest; or if there's none, it
+     * starts one.
+     * @param {Tab} tab
+     */
+    async attachAll(tab) {
+        await this.places.listSessions();
+        const at = this.tabs.indexOf(tab);
+        if (at < 0) return; // closed since
+        const ids = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0)).map((s) => s.id);
+        tab.place = {...tab.place, session: ids.shift()};
+        tab.conn.connect();
+        ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i));
     }
 
     /**
@@ -118,9 +140,16 @@ export class Page {
         savePlaces(this.tabs.map((t) => t.place), this.tabs.indexOf(front));
     }
 
+    /** @param {string} id a session's */
+    showing(id) {
+        return this.tabs.find((t) => t.session.id === id);
+    }
+
     showPalette() {
         const {palette, front} = this;
         if (palette.open) return palette.hidePopover();
+        this.places.listSessions();
+        this.places.listHosts();
         front?.view.focusInput(); // where the focus goes back to
         palette.showPopover();
     }
@@ -132,7 +161,41 @@ export class Page {
      * @returns {import("./picker.js").Choice[]}
      */
     offered(tab, typed) {
-        return this.actions.choices(tab);
+        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
+    }
+
+    /**
+     * To open a tab with another shell the host has, in the same folder.
+     * @param {Tab} tab
+     * @returns {import("./menu.js").MenuItem[]}
+     */
+    shellItems(tab) {
+        return this.places.shells.map((shell) => ({
+            text: `New tab with ${shell.split("/").at(-1)}`,
+            run: () => this.open(beside(tab.place, {dir: tab.session.dir, shell})),
+        }));
+    }
+
+    /**
+     * How it goes to other places: always in another tab, or a window.
+     * @returns {ConstructorParameters<typeof Places>[1]}
+     */
+    going() {
+        return {
+            open: (place) => this.win.open(place),
+            opens: this.win.app ? "new window" : "",
+            attach: async (place) => {
+                const id = place.session ?? "";
+                const shown = this.showing(id);
+                if (shown) return this.show(shown);
+                if (!await raise(id)) this.open(place);
+            },
+            shows: (id) => Boolean(this.showing(id)),
+            change: () => {
+                this.changed();
+                this.palette.requestUpdate();
+            },
+        };
     }
 
     /** What each action on a tab does, in any kind of page. */

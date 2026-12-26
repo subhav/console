@@ -1,0 +1,142 @@
+/**
+ * Where else the user can go from a window's consoles, which are all on one
+ * host: the other sessions running there, its ports that are forwarded, and
+ * other hosts. The app is asked for them as a list that has them opens; and for
+ * what the buttons say, as that may have changed (refresh).
+ *
+ * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./app.js").Place} Place
+ */
+import {beside, listHosts, listSessions, localPlace, sameHost, shownSessions} from "./app.js";
+
+export class Places {
+    /**
+     * @param {() => import("./tab.js").Tab} front the console in front
+     * @param {object} on
+     * @param {(place: Place) => void} on.open opens a console on a host: a window, or in a browser, a tab
+     * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
+     * @param {(place: Place) => void} on.attach goes to a session: where it's shown, or in another tab
+     * @param {(id: string) => boolean} on.shows whether this window shows a session
+     * @param {() => void} on.change called as what's known changes
+     */
+    constructor(front, on) {
+        this.front = front;
+        this.on = on;
+        /** @type {import("./app.js").Listed[] | null} the host's sessions; null until it has said */
+        this.sessions = null;
+        /** @type {string[]} the shells the host has, besides the usual */
+        this.shells = [];
+        /** @type {string[]} those the app's windows show */
+        this.shown = [];
+        /** Why they couldn't be listed, if they couldn't. */
+        this.problem = "";
+        /** @type {{host: string, name: string}[]} */
+        this.hosts = [];
+    }
+
+    get session() {
+        return this.front().session;
+    }
+
+    /** The host's other sessions than the one in front. */
+    get others() {
+        return this.sessions?.filter((s) => s.id !== this.session.id && !s.closing);
+    }
+
+    /** What the host is called: as the user goes to it, or its own name. */
+    get host() {
+        return this.front().place.to || this.session.host;
+    }
+
+    /** Whether it's another machine than the user's. */
+    get remote() {
+        return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
+    }
+
+    /** The sessions that have no window. */
+    get detached() {
+        return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)) ?? [];
+    }
+
+    /** Asks again for what the bar's buttons show: the sessions and ports. */
+    refresh() {
+        this.listSessions();
+    }
+
+    async listSessions() {
+        try {
+            const [{sessions, shells = []}, shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
+            Object.assign(this, {sessions, shells, shown});
+            this.problem = "";
+        } catch (e) {
+            this.problem = e instanceof Error ? e.message : String(e);
+        }
+        this.on.change();
+    }
+
+    async listHosts() {
+        try {
+            this.hosts = await listHosts(this.front().place.host);
+        } catch {
+            return; // the rest of the list is as good without
+        }
+        this.on.change();
+    }
+
+    /**
+     * The other sessions on its host, those left running first, each by its
+     * command, or the folder it's idle in; or why there are none to show.
+     * @returns {Choice[]}
+     */
+    sessionChoices() {
+        const {session, others, on, host} = this;
+        if (this.problem) return [{group: "Sessions", text: this.problem.split("\n")[0]}];
+        if (!others) return [{group: "Sessions", text: "Looking for sessions…"}];
+        /** @type {Record<string, Choice[]>} */
+        const groups = {detached: [], window: [], elsewhere: [], here: []};
+        for (const s of others) {
+            const [where, group, action] = on.shows(s.id) ? ["here", "In this window", "Switch to"]
+                : this.shown.includes(s.id) ? ["window", "In another window", "Switch to"]
+                : s.attached ? ["elsewhere", "Open elsewhere", "Open"]
+                : ["detached", `Detached${host && ` on ${host}`}`, "Attach"];
+            const dir = session.short(s.dir ?? "");
+            const since = where === "detached" ? ago(Date.now() - (s.since ?? Date.now())) : "";
+            groups[where].push({
+                group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
+                run: () => on.attach(beside(this.front().place, {session: s.id})),
+            });
+        }
+        return Object.values(groups).flat();
+    }
+
+    /**
+     * The other hosts; and one typed, if that could be one: even its own,
+     * for another window there.
+     * @param {string} [typed]
+     * @returns {Choice[]}
+     */
+    hostChoices(typed = "") {
+        const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.front().place.to ?? ""));
+        if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
+        return names.map((name) => this.connect(name));
+    }
+
+    /**
+     * To go to a host, and a folder there.
+     * @param {string} name
+     * @param {string} [dir]
+     * @returns {Choice}
+     */
+    connect(name, dir) {
+        const {host} = this.hosts.find((h) => h.name === name) ?? {host: name};
+        const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
+        return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
+    }
+}
+
+/** How long, roughly: "2 hours ago". @param {number} ms */
+function ago(ms) {
+    const minutes = ms / 60_000;
+    const [n, unit] = minutes < 1 ? [0, ""] : minutes < 60 ? [minutes, "minute"] : minutes < 48 * 60 ? [minutes / 60, "hour"] : [minutes / 60 / 24, "day"];
+    return unit ? new Intl.RelativeTimeFormat("en").format(-Math.floor(n), /** @type {Intl.RelativeTimeFormatUnit} */ (unit)) : "just now";
+}

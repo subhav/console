@@ -14,10 +14,14 @@
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead; or ALL
  *
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
  *
  *     commit the app was built from, and when that was, if it was built from one
  */
+
+/** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
+export const ALL = "all";
 
 /**
  * Reads the per-launch token, and where the app is if not here. The
@@ -158,6 +162,49 @@ export function sessionURL({host, dir, shell, session}) {
 }
 
 /**
+ * The sessions on a host, over ssh if need be; and the shells it has, besides
+ * the usual, if it says.
+ * @param {string} [host]
+ * @returns {Promise<{sessions: Listed[], shells?: string[]}>}
+ */
+export function listSessions(host) {
+    return get("/sessions", host);
+}
+
+/**
+ * The hosts the user can go to from one.
+ * @param {string} [host]
+ * @returns {Promise<{host: string, name: string}[]>}
+ */
+export function listHosts(host) {
+    return get("/hosts", host);
+}
+
+/**
  * A port of a host's that's this computer's too: there, and here.
  * @typedef {{there: number, here: number, new?: boolean}} Port
  */
+
+/** @param {string} path @param {string} [host] */
+async function get(path, host) {
+    const r = await fetch(appURL(path, host));
+    if (!r.ok) throw new Error((await r.text()).trim());
+    return r.json();
+}
+
+/**
+ * The sessions the app's windows show, that raise can bring to the front.
+ * @returns {Promise<string[]>}
+ */
+export function shownSessions() {
+    return get("/shown");
+}
+
+/**
+ * Brings the window that shows a session to the front, if the app can.
+ * @param {string} id
+ * @returns {Promise<boolean>} whether it did
+ */
+export function raise(id) {
+    return fetch(appURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+}
