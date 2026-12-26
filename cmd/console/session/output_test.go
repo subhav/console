@@ -28,7 +28,7 @@ func (s *Session) events(es ...shell.Event) {
 	defer s.mu.Unlock()
 	for _, e := range es {
 		if e.Command() != 0 && s.command(e.Command()) == nil {
-			s.add(newCommand(e.Command()))
+			s.add(newCommand(e.Command(), "", ""))
 		}
 		s.event(e)
 	}

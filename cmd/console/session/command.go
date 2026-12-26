@@ -17,9 +17,14 @@ import (
 // that can (the last rows, as on a terminal's screen), with the cursor.
 //
 // A command knows nothing of clients. What they're to be told of it is
-// changes, since it was last asked for.
+// changes, since it was last asked for, or for one that joins, snapshot.
 type command struct {
 	id       int
+	line     string
+	dir      string
+	started  int64 // ms since the epoch
+	ended    int64 // ms since the epoch, with code
+	code     *int  // once it has ended
 	cells    []*cell
 	first    int                    // the first cell's number: the shell's go on from its last output's
 	page     bool                   // a form feed ended the last cell: the next starts a page
@@ -39,16 +44,23 @@ type cell struct {
 	live  bool // its live lines changed since
 }
 
-func newCommand(id int) *command {
-	return &command{id: id, scanners: map[string]*vt.Scanner{}}
+func newCommand(id int, line, dir string) *command {
+	return &command{id: id, line: line, dir: dir, started: now(),
+		scanners: map[string]*vt.Scanner{}}
 }
 
 // event follows what the shell says of it, but its output.
 func (c *command) event(e shell.Event) {
-	switch e.(type) {
+	switch e := e.(type) {
 	case shell.Exit:
-		c.end()
+		c.exit(e.Code)
 	}
+}
+
+// exit is that it ended, or with code -1, didn't run.
+func (c *command) exit(code int) {
+	c.code, c.ended = &code, now()
+	c.end()
 }
 
 // end closes its output, once it's done: none follows.
@@ -190,4 +202,39 @@ func (c *cell) liveLines() protocol.Live {
 // dropped says which of its lines are still kept.
 func (c *cell) dropped() protocol.Dropped {
 	return protocol.Dropped{CellOf: c.head.CellOf, From: c.final.Base()}
+}
+
+// snapshot is all a client that joins is to be told: the command, its cells,
+// each with its last lines, and its state.
+func (c *command) snapshot() []protocol.Update {
+	var updates []protocol.Update
+	if c.id != 0 {
+		updates = append(updates, c.update())
+	}
+	for _, cell := range c.cells {
+		// Of the shell's own, cells with nothing kept are left out.
+		if c.id != 0 || cell.r != nil || cell.final.Len() > cell.final.Base() {
+			updates = append(updates, cell.snapshot()...)
+		}
+	}
+	return updates
+}
+
+func (c *cell) snapshot() []protocol.Update {
+	updates := []protocol.Update{c.head}
+	if from := max(c.final.Base(), c.final.Len()-tailLines); from < c.final.Len() {
+		updates = append(updates, c.lines(from))
+	}
+	if c.final.Base() > 0 {
+		updates = append(updates, c.dropped())
+	}
+	if c.r != nil {
+		updates = append(updates, c.liveLines())
+	}
+	return updates
+}
+
+// update is the command, but for its output.
+func (c *command) update() protocol.Command {
+	return protocol.Command{ID: c.id, Command: c.line, Dir: c.dir, Started: c.started, Code: c.code, Ended: c.ended}
 }

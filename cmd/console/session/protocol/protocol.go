@@ -104,11 +104,22 @@ func byType(all ...Request) map[string]reflect.Type {
 
 type (
 	Hello struct {
-		Version int    `json:"version"`
-		Shell   string `json:"shell"`
-		Dir     string `json:"dir"`
-		Home    string `json:"home,omitempty"` // the user's home folder
-		Host    string `json:"host,omitempty"` // this machine's name, if the user is at another
+		Version  int    `json:"version"`
+		Session  string `json:"session,omitempty"`  // to attach to again
+		Attached bool   `json:"attached,omitempty"` // the session as it is follows
+		Shell    string `json:"shell"`
+		Dir      string `json:"dir"`
+		Home     string `json:"home,omitempty"` // the user's home folder
+		Host     string `json:"host,omitempty"` // this machine's name, if the user is at another
+	}
+	// Command is a command run before the client joined, or by another.
+	Command struct {
+		ID      int    `json:"id"`
+		Command string `json:"command"`
+		Dir     string `json:"dir,omitempty"`
+		Started int64  `json:"started"`         // ms since the epoch
+		Ended   int64  `json:"ended,omitempty"` // with Code, if it has
+		Code    *int   `json:"code,omitempty"`
 	}
 	Cell struct {
 		CellOf
@@ -159,6 +170,7 @@ type (
 )
 
 func (Hello) updateType() string   { return "hello" }
+func (Command) updateType() string { return "command" }
 func (Cell) updateType() string    { return "cell" }
 func (Lines) updateType() string   { return "lines" }
 func (Live) updateType() string    { return "live" }

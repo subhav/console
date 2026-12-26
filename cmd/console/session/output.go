@@ -69,7 +69,7 @@ func (s *Session) add(c *command) {
 func (s *Session) write(id int, stream, data string) {
 	c := s.command(id)
 	if id == 0 && (c == nil || c != s.commands[len(s.commands)-1]) {
-		c = newCommand(0)
+		c = newCommand(0, "", s.dir())
 		s.add(c)
 	}
 	if c == nil {

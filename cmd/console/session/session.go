@@ -22,11 +22,13 @@ import (
 // the server's (see package server).
 type Session struct {
 	shell *shell.Shell
+	id    string        // the session's, as hello says
 	name  string        // the shell's, as hello says
 	done  chan struct{} // closed once the shell has exited
 
 	// mu guards what follows, and orders the updates sent.
 	mu         sync.Mutex
+	hello      *protocol.Hello // once the shell has started, with its folder now
 	commands   []*command
 	shellCells int // how many of the shell's own output, but the last command's
 	clients    map[Client]bool
@@ -36,14 +38,14 @@ type Session struct {
 	delay      time.Duration // until changes are sent
 }
 
-// Start starts a session's shell. Its updates go to clients once
-// they join.
-func Start(opts shell.Options) (*Session, error) {
+// Start starts a session's shell; id is the session's, which hello says.
+// Its updates go to clients once they join.
+func Start(id string, opts shell.Options) (*Session, error) {
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{shell: sh, name: filepath.Base(opts.Shell), done: make(chan struct{}),
+	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
 		clients: map[Client]bool{}, cols: 80, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
@@ -70,13 +72,32 @@ func (s *Session) event(e shell.Event) {
 	case shell.Output:
 		s.write(e.ID, e.Stream, e.Data)
 		return
+	case shell.Ready:
+		s.in(e.Dir)
+	case shell.Exit:
+		s.in(e.Dir)
 	}
 	c := s.command(e.Command())
 	if c != nil {
 		c.event(e)
 	}
 	s.flush()
-	s.emit(s.toUpdate(e))
+	u := s.toUpdate(e)
+	s.emit(u)
+	switch u := u.(type) {
+	case protocol.Hello:
+		s.hello = &u
+	}
+}
+
+// in is told the folder the shell's in.
+func (s *Session) in(dir string) {
+	if dir == "" {
+		return
+	}
+	if s.hello != nil {
+		s.hello.Dir = dir
+	}
 }
 
 // Done is closed once the session's shell has exited, and its clients been
@@ -93,10 +114,12 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 	sess, send := s.shell, func(u protocol.Update) { s.reply(c, u) }
 	switch r := req.(type) {
 	case *protocol.Run:
-		s.started(r.ID)
+		if !s.started(c, r.ID, r.Command) {
+			break
+		}
 		if err := sess.Run(r.ID, r.Command); err != nil {
 			s.mu.Lock()
-			s.command(r.ID).end()
+			s.command(r.ID).exit(-1)
 			s.emit(protocol.Error{ID: r.ID, Message: err.Error()})
 			s.mu.Unlock()
 		}
@@ -157,7 +180,7 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Closed:
