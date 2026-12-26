@@ -44,3 +44,24 @@ x ...
 exit ...
 $ echo alive
 < alive
+
+== History
+write .local/share/oils/osh_history
+  before
+$ echo one
+< one
+$ echo two
+  echo three
+< two
+  three
+$  echo secret
+< secret
+history
+  before
+  echo one
+  echo two\necho three
+read .local/share/oils/osh_history
+  before
+  echo one
+  echo two
+  echo three

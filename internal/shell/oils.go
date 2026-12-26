@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,7 +40,9 @@ type oilsDriver struct {
 	in   *bufio.Reader // replies on conn
 
 	// Used by serve alone.
-	state oilsState
+	state   oilsState
+	history []string
+
 	// mu guards an interrupt's timing: see interrupt.
 	mu      sync.Mutex
 	running *evaluation
@@ -48,7 +51,7 @@ type oilsDriver struct {
 
 // oilsState is what __rc_state says.
 type oilsState struct {
-	status, pwd string
+	status, pwd, histfile string
 }
 
 // launch is the shell, to serve over a socket, its stdin and stdout.
@@ -123,6 +126,8 @@ func (o *oilsDriver) serve() {
 		switch request[0] {
 		case "run":
 			err = o.command(request[1], request[2])
+		case "history":
+			o.s.emit(History{Entries: slices.Clone(o.history)})
 		}
 		if err != nil {
 			return
@@ -154,12 +159,24 @@ func (o *oilsDriver) start() error {
 	if err := o.ask(""); err != nil {
 		return err
 	}
+	if b, err := os.ReadFile(o.histfile()); err == nil {
+		o.history = strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		o.history = o.history[max(0, len(o.history)-maxItems):]
+	}
 	return o.respond("ready", o.state.pwd)
 }
 
 func (o *oilsDriver) home() string {
 	home, _ := lookupEnv(o.with.env, "HOME")
 	return home
+}
+
+// histfile is the shell's history file.
+func (o *oilsDriver) histfile() string {
+	if o.state.histfile != "" {
+		return o.state.histfile
+	}
+	return filepath.Join(o.home(), ".local/share/oils/osh_history")
 }
 
 // respond sends a response.
@@ -175,11 +192,30 @@ func (o *oilsDriver) command(id, command string) error {
 		io.WriteString(o.with.stderr, m)
 	}
 	mark("start")
+	o.remember(command)
 	if err := o.ask(command); err != nil {
 		return err
 	}
 	mark("done")
 	return o.respond("done", id, o.state.status, o.state.pwd)
+}
+
+// remember adds a command to history, in memory and the shell's file: not one
+// that starts with a space, which keeps it out, as in fish. (osh has no setting for
+// that, as bash and zsh do.)
+func (o *oilsDriver) remember(command string) {
+	if strings.TrimSpace(command) == "" || command[0] == ' ' {
+		return
+	}
+	o.history = append(o.history, command)
+	file := o.histfile()
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	io.WriteString(f, command+"\n")
 }
 
 // Evaluating code.
@@ -241,12 +277,12 @@ func (o *oilsDriver) ask(command string) error {
 	for end >= 0 && fields[end] != "__rc_end" {
 		end--
 	}
-	const n = 2
+	const n = 3
 	if end < n {
 		return errors.New("the shell didn't say its state")
 	}
 	fields = fields[end-n : end]
-	o.state = oilsState{status: fields[0], pwd: fields[1]}
+	o.state = oilsState{status: fields[0], pwd: fields[1], histfile: fields[2]}
 	return nil
 }
 

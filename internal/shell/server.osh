@@ -11,7 +11,7 @@
 #       is sent.
 #   <the command>     on the pty, with stderr a pipe
 #   __rc_state        stdin: the gate; stdout: a pipe, for
-#       <status> NUL <pwd> NUL __rc_end NUL
+#       <status> NUL <pwd> NUL <$HISTFILE> NUL __rc_end NUL
 #       Waits until ^C can no longer come, then says how the command ended.
 #       It's sent again before each ^C, which may end the one that waits; the
 #       last whole answer counts. (Why: see ask in oils.go.)
@@ -35,6 +35,6 @@ __rc_state() {
 	__rc_status=${__rc_int:-$?}
 	read -r _
 	__rc_int=
-	printf '%s\0' "$__rc_status" "$PWD" __rc_end
+	printf '%s\0' "$__rc_status" "$PWD" "$HISTFILE" __rc_end
 	return "$__rc_status"
 }
