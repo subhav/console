@@ -92,6 +92,8 @@ export class Command {
         /** How many of history the server's answer replaces, or null if it isn't awaited. */
         this.historyAnswers = /** @type {number | null} */ (null);
         this.cleared = false;
+        /** @type {string[]} web pages it opened, in the user's browser */
+        this.opened = [];
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -127,10 +129,14 @@ export function paging(c) {
  *     answer to pagerSearch
  * @property {string} note something to tell the user, with nowhere else
  *     to show
+ * @property {{command: Command<O> | null, url: string}} browse a program
+ *     asked to open a web page, while command ran (null if none)
  * @property {string} unread lines typed to a command that ended without
  *     reading them
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
+ * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
+ * @property {import("./protocol").Program} program a file to open is a program, which wasn't
  * @property {undefined} exited the shell exited (see State)
  */
 
@@ -156,6 +162,7 @@ export function paging(c) {
  * @property {import("./protocol").Range} lines
  * @property {import("./protocol").FoundIn} find
  * @property {import("./protocol").File} read
+ * @property {import("./protocol").Folders} folders
  */
 
 const LOST = "The connection was lost.";
@@ -180,8 +187,27 @@ export class Session extends EventTarget {
         /** @type {"" | "end" | "detach"} what the user asked, to leave: the shell to end (Ctrl-D), or to go on without this window */
         this.leaving = "";
         this.dir = "";
+        /** The shell's name, once it says hello. */
+        this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
+        /** Whether a file the server opens opens where the user sees it. */
+        this.desktop = false;
+        /** What the user's editor there is called, if they have one that opens files. */
+        this.editor = "";
+        /** @type {string[]} the extensions of text files that could run if opened there */
+        this.scripts = [];
+        /** The user's home folder, on the shell's machine. */
+        this.home = "";
+        /** The shell's machine's name, if the user is at another (over ssh). */
+        this.host = "";
+        /** @type {import("./protocol.js").Shown[]} the shell's state worth showing: its venv, say */
+        this.status = [];
+        /** The top folder of the repo the shell's in, or "". */
+        this.root = "";
+        /** Whether move has a folder to go to. */
+        this.back = false;
+        this.forward = false;
         /** @type {string[]} the shell's history, oldest first, plus commands run since */
         this.history = [];
         /** @type {Command<O> | undefined} the command whose prompt is in front of the input */
@@ -293,6 +319,41 @@ export class Session extends EventTarget {
      */
     emit(type, detail) {
         this.dispatchEvent(new CustomEvent(type, {detail}));
+    }
+
+    /**
+     * A folder on the shell's machine, with home as ~.
+     * @param {string} dir
+     */
+    short(dir) {
+        const {home} = this;
+        return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+    }
+
+    /**
+     * Where commands run: the folder, home as ~, after the machine's name if
+     * it's another; with short, the folder's last part only.
+     * @param {boolean} [short]
+     */
+    where(short = false) {
+        const dir = short ? baseName(this.short(this.dir)) : this.short(this.dir);
+        return this.host ? `${this.host}:${dir}` : dir;
+    }
+
+    /**
+     * The shell's folder as the prompt shows it: its name; in a repo, its
+     * path from the repo's own folder ("console/web/src").
+     */
+    get folder() {
+        const {dir, root} = this;
+        if (root && (dir === root || dir.startsWith(`${root}/`))) return baseName(root) + dir.slice(root.length);
+        return baseName(dir);
+    }
+
+    /** Who has the terminal: the running program, or the shell. */
+    get foreground() {
+        const job = this.running?.job;
+        return (job?.pgid && job.name) || this.shellName;
     }
 
     /** @param {number} id */
@@ -576,6 +637,38 @@ export class Session extends EventTarget {
     }
 
     /**
+     * Back (or forward) through the directories the shell has been in,
+     * between commands.
+     * @param {boolean} back
+     */
+    move(back) {
+        if (this.ready && !this.running) this.send({type: "dir", action: back ? "prev" : "next"});
+    }
+
+    /**
+     * To a folder, as cd goes, between commands: a path from the shell's, or
+     * from home (~).
+     * @param {string} dir
+     */
+    goTo(dir) {
+        if (this.ready && !this.running) this.send({type: "dir", action: "to", dir});
+    }
+
+    /**
+     * The folders a path being typed may go on to.
+     * @param {string} path
+     * @returns {Promise<string[]>}
+     */
+    async folders(path) {
+        return (await this.ask("folders", {path}))?.folders ?? [];
+    }
+
+    /** Asks for the shell's variables, between commands: a "variables" event. */
+    askVariables() {
+        if (this.ready && !this.running) this.send({type: "variables"});
+    }
+
+    /**
      * Reads more of a command's paged output.
      * @param {Command<O>} c
      * @param {number} lines
@@ -606,6 +699,12 @@ export class Session extends EventTarget {
                 if (u.attached) this.reset();
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
+                this.shellName = u.shell;
+                this.desktop = u.desktop ?? false;
+                this.editor = u.editor ?? "";
+                this.scripts = u.scripts ?? [];
+                this.home = u.home ?? "";
+                this.host = u.host ?? "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});
@@ -624,8 +723,12 @@ export class Session extends EventTarget {
             case "range":
             case "found":
             case "file":
+            case "folders":
                 this.asking.get(u.req)?.(u);
                 this.asking.delete(u.req);
+                return;
+            case "variables":
+                this.emit("variables", u.variables ?? []);
                 return;
             case "cell":
             case "lines":
@@ -672,6 +775,18 @@ export class Session extends EventTarget {
             case "dir":
                 this.dir = u.dir;
                 break;
+            case "status":
+                this.status = u.status ?? [];
+                this.root = u.root ?? "";
+                this.back = Boolean(u.back);
+                this.forward = Boolean(u.forward);
+                break;
+            case "browse": {
+                const c = u.id ? this.find(u.id) ?? null : null;
+                c?.opened.push(u.url);
+                this.emit("browse", {command: c, url: u.url});
+                break;
+            }
             case "pager": {
                 const c = this.find(u.id);
                 if (!c) return;
@@ -711,6 +826,9 @@ export class Session extends EventTarget {
                 this.placePrompt();
                 break;
             }
+            case "program":
+                this.emit("program", u);
+                return;
             case "closed":
                 this.answerAll();
                 this.state = {is: "exited", code: u.code};
@@ -729,8 +847,11 @@ export class Session extends EventTarget {
                     this.emit("note", u.message);
                 }
                 return;
-            default:
-                return; // the rest, to come
+            default: {
+                // Exhaustiveness check: tsc errors here if a case is missing.
+                /** @type {never} */ const unreachable = u;
+                return unreachable;
+            }
         }
         this.emit("change");
     }
