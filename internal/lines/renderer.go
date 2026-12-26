@@ -164,7 +164,9 @@ func (r *Renderer) control(c byte) {
 func (r *Renderer) sequence(seq *vt.Sequence) {
 	switch {
 	case seq.IsCSI('m'):
-		r.sgr(seq.Params)
+		s := r.style.orPlain()
+		s.sgr(seq.Params)
+		r.style = r.intern(s)
 	case seq.IsCSI(seq.Final): // any other, but private ones
 		r.csi(seq)
 	case seq.Kind == vt.ESC && len(seq.Intermediates) == 0:
@@ -185,6 +187,23 @@ func (r *Renderer) sequence(seq *vt.Sequence) {
 		}
 	}
 	// Others, such as private modes, are for a terminal.
+}
+
+// intern is a pointer to s, shared with other text in the same style, or nil
+// if it's plain.
+func (r *Renderer) intern(s Style) *Style {
+	if s == (Style{}) {
+		return nil
+	}
+	if p := r.styles[s]; p != nil {
+		return p
+	}
+	if r.styles == nil || len(r.styles) > 1000 {
+		r.styles = map[Style]*Style{}
+	}
+	p := new(s) // not &s, which would make every call allocate it
+	r.styles[s] = p
+	return p
 }
 
 // csi moves the cursor, or changes the lines around it.

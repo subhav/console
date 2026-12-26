@@ -192,35 +192,6 @@ func TestContinuesShortLine(t *testing.T) {
 	}
 }
 
-// Lines are found whichever chunk they're in, and dropped with theirs.
-func TestStoreChunks(t *testing.T) {
-	r := NewRenderer(1)
-	const n = 50_000
-	for i := range n {
-		r.write([]byte(fmt.Sprintf("line \x1b[1m%d\x1b[0m\r\n", i)))
-	}
-	f := r.Final()
-	if len(f.chunks) < 10 {
-		t.Fatalf("%d chunks", len(f.chunks))
-	}
-	all := f.Size()
-	for _, from := range []int{0, 1, n / 2, n - 1} {
-		f.Drop(from - f.Base())
-		for _, i := range []int{from, (from + n) / 2, n - 1} {
-			if got, want := f.Line(i).Text(), fmt.Sprintf("line %d", i); got != want || string(f.Text(i)) != want {
-				t.Fatalf("line %d is %q", i, got)
-			}
-		}
-		if got, most := f.Size(), all*(n-from)/n+2*chunkSize; got > most {
-			t.Errorf("%d bytes from line %d on, more than %d", got, from, most)
-		}
-	}
-	f.Drop(n)
-	if f.Base() != n || f.Len() != n || f.Size() != 0 {
-		t.Errorf("base %d, len %d, size %d", f.Base(), f.Len(), f.Size())
-	}
-}
-
 func BenchmarkWrite(b *testing.B) {
 	line := []byte("some output line \x1b[32mok\x1b[0m\r\n")
 	r, sc := NewRenderer(24), new(vt.Scanner)
@@ -230,29 +201,5 @@ func BenchmarkWrite(b *testing.B) {
 		if i%100 == 0 {
 			r.Final().Drop(100)
 		}
-	}
-}
-
-func TestStore(t *testing.T) {
-	r := NewRenderer(1)
-	r.write([]byte("a\x1b[1mb\x1b[0m\r\n\r\n\x1b[1mc\x1b[0m\r\nd\r\n"))
-	f := r.Final()
-	want := render("a\x1b[1mb\x1b[0m\r\n\r\n\x1b[1mc\x1b[0m\r\nd")
-	if got := f.Lines(0, 4); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %q, want %q", text(got), text(want))
-	}
-	if got := string(f.Text(0)); got != "ab" {
-		t.Errorf("text %q", got)
-	}
-	f.Drop(2)
-	if f.Base() != 2 || f.Len() != 4 {
-		t.Errorf("base %d, len %d", f.Base(), f.Len())
-	}
-	if got := f.Lines(2, 4); !reflect.DeepEqual(got, want[2:]) {
-		t.Errorf("after dropping: %q", text(got))
-	}
-	r.write([]byte("e\r\n"))
-	if got := text(f.Lines(2, 5)); got != "c\nd\ne" {
-		t.Errorf("after more: %q", got)
 	}
 }

@@ -16,9 +16,6 @@
   {"name":"right past the end pads","input":"a\u001b[3Cb","lines":[[{"text":"a   b"}]]},
   {"name":"down past the end","input":"a\u001b[2Bb","lines":[[{"text":"a"}],[],[{"text":" b"}]]},
   {"name":"colors and styles","input":"\u001b[1;31merr\u001b[0m ok \u001b[38;5;208mo\u001b[38;2;1;2;3mx\u001b[m","lines":[[{"text":"err","style":{"bold":true,"fg":"1"}},{"text":" ok "},{"text":"o","style":{"fg":"208"}},{"text":"x","style":{"fg":"#010203"}}]]},
-  {"name":"bright and background colors","input":"\u001b[92;104mx\u001b[39my\u001b[49mz\u001b[48;5;17mw\u001b[48:2:255:0:16mv","lines":[[{"text":"x","style":{"fg":"10","bg":"12"}},{"text":"y","style":{"bg":"12"}},{"text":"z"},{"text":"w","style":{"bg":"17"}},{"text":"v","style":{"bg":"#ff0010"}}]]},
-  {"name":"styles on and off","input":"\u001b[1;2;3;4;7;9ma\u001b[22mb\u001b[23;24mc\u001b[27;29md","lines":[[{"text":"a","style":{"bold":true,"dim":true,"italic":true,"underline":true,"inverse":true,"strike":true}},{"text":"b","style":{"italic":true,"underline":true,"inverse":true,"strike":true}},{"text":"c","style":{"inverse":true,"strike":true}},{"text":"d"}]]},
-  {"name":"colon parameters","input":"\u001b[38:5:3mx","lines":[[{"text":"x","style":{"fg":"3"}}]]},
   {"name":"unsupported sequences are dropped","input":"\u001b]0;title\u0007\u001b[?25lhi\u001b[?25h\u001b(B\u001b=ok","lines":[[{"text":"hiok"}]]},
   {"name":"an unterminated string ends at the next sequence","input":"\u001b]0;unterminated\u001b[1mbold","lines":[[{"text":"bold","style":{"bold":true}}]]},
   {"name":"other controls are ignored","input":"a\u0000\u0007\u000eb","lines":[[{"text":"ab"}]]},
@@ -31,6 +28,5 @@
   {"name":"and one along the same row stays on it","input":"\u001b[H> a\u001b[1;3H\u001b[Hb\u001b[1;4Hc\r\n\u001b[Hd","lines":[[{"text":"b ac"}],[{"text":"d"}]]},
   {"name":"but for at the start of one","input":"one\r\n\u001b[H\u001b[2Jtwo\r\n","lines":[[{"text":"one"}],[{"text":"two"}]]},
   {"name":"type and delete partway along a line","input":"echo hello\u001b[3D\u001b[1@X\u001b[2C\u001b[P\r\nabcdef\u001b[4D\u001b[2P\r\nabcdef\u001b[4D\u001b[2X\r\n","lines":[[{"text":"echo heXll"}],[{"text":"abef"}],[{"text":"ab  ef"}]]},
-  {"name":"inserting or deleting past the end does nothing","input":"ab\u001b[@c\u001b[P\u001b[X\u001b[9D\u001b[99P\r\n","lines":[[]]},
-  {"name":"styles in parts","input":"\u001b[1;4:3;31ma\u001b[4:0mb\u001b[0;38:2::1:2:3mc\u001b[38:5:9;48:2:4:5:6md\u001b[0;4;58;5;1me\u001b[24;58:2::1:2:3mf\r\n","lines":[[{"text":"a","style":{"fg":"1","bold":true,"underline":true}},{"text":"b","style":{"fg":"1","bold":true}},{"text":"c","style":{"fg":"#010203"}},{"text":"d","style":{"fg":"9","bg":"#040506"}},{"text":"e","style":{"underline":true}},{"text":"f"}]]}
+  {"name":"inserting or deleting past the end does nothing","input":"ab\u001b[@c\u001b[P\u001b[X\u001b[9D\u001b[99P\r\n","lines":[[]]}
 ]

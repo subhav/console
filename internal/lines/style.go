@@ -32,26 +32,9 @@ func (s *Style) orPlain() Style {
 	return *s
 }
 
-// intern is a pointer to s, shared with other text in the same style, or nil
-// if it's plain.
-func (r *Renderer) intern(s Style) *Style {
-	if s == (Style{}) {
-		return nil
-	}
-	if p := r.styles[s]; p != nil {
-		return p
-	}
-	if r.styles == nil || len(r.styles) > 1000 {
-		r.styles = map[Style]*Style{}
-	}
-	p := new(s) // not &s, which would make every call allocate it
-	r.styles[s] = p
-	return p
-}
-
-// sgr sets the style as a Select Graphic Rendition sequence says.
-func (r *Renderer) sgr(params []byte) {
-	s := r.style.orPlain()
+// sgr changes the style as a Select Graphic Rendition sequence, with these
+// parameters, says.
+func (s *Style) sgr(params []byte) {
 	nums := make([]int, 0, 16)
 	for param := range bytes.SplitSeq(params, []byte(";")) {
 		if bytes.IndexByte(param, ':') < 0 {
@@ -69,7 +52,6 @@ func (r *Renderer) sgr(params []byte) {
 		s.setParts(parts)
 	}
 	s.set(nums)
-	r.style = r.intern(s)
 }
 
 // number is a parameter's number, or 0 if it's empty.
