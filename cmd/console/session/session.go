@@ -273,6 +273,10 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		} else {
 			c.Write(protocol.Range{Answers: protocol.Answers{Req: r.Req}, Message: "These lines are no longer kept."})
 		}
+	case *protocol.Find:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		c.Write(protocol.FoundIn{Answers: protocol.Answers{Req: r.Req}, Found: s.find(r.Query)})
 	case *protocol.Colors:
 		if !shell.ValidColor(r.Fg) || !shell.ValidColor(r.Bg) {
 			send(protocol.Error{Message: "colors are #rrggbb"})

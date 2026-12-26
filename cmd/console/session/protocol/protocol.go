@@ -125,6 +125,10 @@ type (
 		From int `json:"from"`
 		To   int `json:"to"`
 	}
+	Find struct {
+		Asks
+		Query string `json:"query"`
+	}
 )
 
 func (Run) requestType() string          { return "run" }
@@ -145,12 +149,13 @@ func (Open) requestType() string         { return "open" }
 func (Read) requestType() string         { return "read" }
 func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
+func (Find) requestType() string         { return "find" }
 
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
 	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Open{}, Read{}, Colors{}, AskLines{},
+	EOF{}, Open{}, Read{}, Colors{}, AskLines{}, Find{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -289,6 +294,10 @@ type (
 		Content []lines.Line `json:"content,omitempty"`
 		Message string       `json:"message,omitempty"` // why there are none
 	}
+	FoundIn struct {
+		Answers
+		Found []Found `json:"found,omitempty"`
+	}
 	File struct {
 		Answers
 		Data    string `json:"data,omitempty"`
@@ -334,6 +343,15 @@ type Shown struct {
 	Icon string `json:"icon,omitempty"` // what it's of: "vcs", "python", "nix" or "container"
 }
 
+// Found is a line with what was looked for in it, count times: final line
+// line of a cell, or after them, live line line - final lines.
+type Found struct {
+	ID    int `json:"id"`
+	Cell  int `json:"cell"`
+	Line  int `json:"line"`
+	Count int `json:"count"`
+}
+
 func (Hello) updateType() string       { return "hello" }
 func (Command) updateType() string     { return "command" }
 func (Output) updateType() string      { return "output" }
@@ -356,6 +374,7 @@ func (Pager) updateType() string       { return "pager" }
 func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
+func (FoundIn) updateType() string     { return "found" }
 func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }

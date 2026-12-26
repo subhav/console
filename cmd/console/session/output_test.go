@@ -252,3 +252,17 @@ func TestEvict(t *testing.T) {
 		t.Errorf("dropped %v", dropped)
 	}
 }
+
+func TestFind(t *testing.T) {
+	s, _ := testSession(2)
+	s.events(out("stdout", "Go go\nno\nGOGO\nlive go"))
+	for query, want := range map[string]string{
+		"go": "[{1 0 0 2} {1 0 2 2} {1 0 3 1}]",
+		"Go": "[{1 0 0 1}]",
+		"":   "[]",
+	} {
+		if got := fmt.Sprint(s.find(query)); got != want {
+			t.Errorf("%q: %s, want %s", query, got, want)
+		}
+	}
+}

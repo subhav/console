@@ -1,7 +1,9 @@
 package session
 
 import (
+	"bytes"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
@@ -171,4 +173,52 @@ func (s *Session) lineRange(of protocol.CellOf, from, to int) ([]lines.Line, boo
 		return final.Lines(min(from, to), to), true
 	}
 	return nil, false
+}
+
+// maxFound bounds the matches found, so a short query in long output stays
+// fast. (The client says there may be more.)
+const maxFound = 10_000
+
+// find finds query in the lines kept, ignoring case unless it has a
+// capital letter, as the client and the pager do.
+func (s *Session) find(query string) []protocol.Found {
+	if query == "" {
+		return nil
+	}
+	// All the lines, numbered as the client was sent them.
+	s.flush()
+	fold := strings.ToLower(query) == query
+	q := []byte(query)
+	count := func(t []byte) int {
+		if fold {
+			t = bytes.ToLower(t)
+		}
+		return bytes.Count(t, q)
+	}
+	var found []protocol.Found
+	n := 0
+	for _, command := range s.commands {
+		for _, c := range command.cells {
+			var live []lines.Line
+			if c.r != nil {
+				live = c.r.Live()
+			}
+			total := c.final.Len()
+			for k := c.final.Base(); k < total+len(live); k++ {
+				var t []byte
+				if k < total {
+					t = c.final.Text(k)
+				} else {
+					t = []byte(live[k-total].Text())
+				}
+				if m := count(t); m > 0 {
+					found = append(found, protocol.Found{ID: c.head.ID, Cell: c.head.CellOf.Cell, Line: k, Count: m})
+					if n += m; n >= maxFound {
+						return found
+					}
+				}
+			}
+		}
+	}
+	return found
 }
