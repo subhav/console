@@ -1,0 +1,265 @@
+Windows, apps and sessions
+==========================
+
+Status: in use. How the console's window reaches its shell, what that
+rests on, and what's left.
+
+The pieces
+----------
+
+Two, joined by a pipe, with a session's own process beyond the second:
+
+```
+ page ──WebSocket──▶ app ──stdio──▶ server ──socket──▶ session: a shell
+```
+
+They're one binary, but share no code: the app imports nothing of the
+server's, and the server nothing that serves or shows the client
+(`cmd/console/isolation_test.go` checks). The protocols' versions are the
+one thing they agree on, and the app keeps a copy of them.
+
+- The **server** (`console server -mux`, `cmd/console/server`) runs where
+  the shells are: here, on an ssh host, or in WSL. It starts
+  **sessions** (`cmd/console/session`), or attaches to them, and relays them all
+  over its stdin and stdout ([host-connection.md](host-connection.md)), each a
+  JSON message per line. `console server` does so for one session, by itself.
+  A session is a shell in a pty, which speaks the session protocol
+  (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
+  knows nothing of HTTP or windows. `hello` says the protocol's version,
+  and the session's ID.
+- The **app** (`console`, `console web`, `console.exe`,
+  `cmd/console/app`) serves the web client on a loopback port, behind a
+  per-launch token (and on Linux, only to the same user: others can read
+  the token off the browser's command line, with `ps`), and relays each
+  WebSocket a page opens to a session, through a server it
+  runs as a child, one for each host: `console server -mux`, `ssh host console server -mux`, or
+  `wsl.exe ... console server -mux`. It checks that the session speaks the
+  client's version, and starts the first session before any page loads,
+  so the shell is there sooner. On an ssh host it finds the console,
+  or copies itself there.
+
+On top of the app, a **window**, unless it's `console web`: a browser's
+app window (`--app`), whose page comes from the app; or one of the app's own,
+through Wails (WebView2's on Windows; WebKit's on Linux and macOS, if built
+for that), whose page is the client built into the console. `web/src/window.js` has what differs between a page in
+a tab, in an app window and in the app's own. An app's window has tabs, each
+with a session of its own: [window.md](window.md).
+
+A client in something else has no app: it runs `console server` itself, and
+passes the messages on. [The VS Code extension](vscode.md) is one. In the
+page, `web/src/client.js` joins what any console needs, its session, view and
+connection. It, and what it uses, know nothing of the app. The rest of `web/src`
+is the app's: `main.js`, `app.js`, `connection.js`, `window.js`, and the tabs,
+bars and menus that `page.js` puts together, for a browser's tab
+(`browser-tab.js`) or the app's window (`app-window.js`).
+
+How a window reaches its shell
+------------------------------
+
+| Command | Window | Page from | Server through |
+|---|---|---|---|
+| `console web` | any browser | the app | a child, here |
+| `console` | browser `--app`, or WebKit's | the app | a child, here |
+| `console -ssh host` | the same | the app | `ssh host console server -mux` |
+| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server -mux` |
+| `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server -mux` |
+
+Ctrl-N opens another window of the same app: a new shell on this machine, in
+the folder the first is in (`/ws?dir=`), if that's here too, or the nearest
+above it if it's gone. The page asks the app (`POST /new`, or `new:` by message
+from a WebView2). In a browser's tab the browser keeps the key.
+
+There's more to go to (`web/src/places.js`): the host's other sessions, from a
+button in the title bar, asked for on its connection (`GET /sessions`); and
+other hosts, those in `~/.ssh/config` or one typed (`GET /hosts`), from the
+host's button in the address. A browser's tab has one button for both, in its
+status bar, which opens the palette. A host opens a
+window, and a session a tab; unless a tab, or a window of the app's own, shows
+it already (`GET /shown`): then that comes to the front (`POST /raise`; no page
+can raise another's window in a browser). An app's window is on one host:
+[window.md](window.md#one-host-for-a-window). The app has a relay for each host its pages name (`?host=`,
+`hosts.go`). A window asks for the sessions at other times too, so the button can say
+how many have no window. ssh still can't ask for a password or about a host
+key: only a host it can reach without works.
+
+On Windows, the app's windows, a browser's or a WebView2, take the accent
+color the user chose, which the app reads (`accent_windows.go`) and tells the
+page: Chromium gives a page the real one (`AccentColor`) only in an installed
+web app. Everywhere else, `console web` and WSL included, it's the console's
+own blue. A WebView2's
+follows it as it changes; a browser's has it as of when it opened.
+
+`web` takes `-ssh` too. Every page connects to the app's port, and each
+connection is a session of its own. A browser's app window says goodbye
+as it goes (`POST /bye`), so the app can tell a closed window from a
+reload or a lost connection; it exits once none is open. A WebView2
+window keeps its place as it closes, and the app exits with the last. With no
+display, as over ssh, `console` serves instead.
+
+One app for every window
+------------------------
+
+With windows of the app's own, one process has them all. A second launch has
+the one running open its window, in front, beside the last used, and exits
+(`cmd/console/app/single.go`). So a session's window can always be brought to
+the front. It's Wails' doing (`SingleInstance`: a mutex and a message on
+Windows, D-Bus on Linux); what's sent is where the window is to start, which is
+all that `-ssh`, `-dir` and `-attach` say.
+
+It's the first launch's process, so on Linux its shells here have that one's
+environment, as GNOME Terminal's do.
+
+A launch has a process of its own if
+
+- another flag is given, as those hold for a whole app; `-alone` is for that by
+  itself;
+- it's another build, or another copy: a new `console.exe` isn't opened by an
+  old one that's running;
+- the one running doesn't answer in 5 seconds, or is on its way out. Wails
+  would leave the user with no window: it waits for a stuck app for good, and
+  exits if it can't reach one;
+- on Linux, there's no session bus, without which Wails wouldn't start.
+
+A browser's windows are as before: each launch has its own.
+
+Sessions
+--------
+
+A session outlives its connection. The server starts it in a
+process of its own (in a session of its own, with no terminal, so it
+outlives an ssh connection too), which listens on a socket,
+`<id>.sock`, beside its log, in `$XDG_RUNTIME_DIR/raggedy-console`, or
+`raggedy-console-<uid>` in the temporary folder: a machine's own disk, not
+a home folder other machines share.
+
+Any number of clients can be attached to it, and all are sent the same: output,
+commands and state. Any may use the shell, with nothing to ask for first. The
+last that did is the active one (`terminal`): the terminal has its size and
+colors, which the session keeps for each client, so that a command starts with
+those of the window it was run in. Only the active client answers a program that
+asks something of the terminal, opens the pages programs open, and is given
+back lines left unread. If two run a command at once, the second isn't run, and
+its client is sent the session as it is.
+
+What a program draws on the full screen is drawn in each window at the active
+one's size, so it may be cut off in a smaller one, until that's used.
+
+Sending to a client is part of the session's work: one that takes nothing for
+10 s, with what's between full, is dropped, or it would have the running command
+wait too. It's sent all it missed when it attaches again.
+
+The page keeps the session's ID (`hello`), or its tabs', for the window, in
+`sessionStorage`: a reload, or a connection lost and found again,
+attaches to it (`/ws?session=`), and the session
+sends it all it needs to show the session as it is: `hello` (`attached`),
+the commands it remembers (`command`), each with its cells' last lines, and
+its state. A program on the full screen draws it again, made to by a
+change of size. A session that's gone says so (`gone`); after a reload, the
+window starts another.
+
+A window can be left whole ("Detach window"), and its sessions attached to
+again, each in a tab ("Attach all detached sessions"), the oldest first, which
+is mostly the order the tabs were in. Those open somewhere, or about to end,
+aren't among them. Closing a window still ends its sessions: only detaching
+keeps them. `-attach all` opens a window so, with `-ssh` on that host, and with
+a new shell if there's none to attach to; `-attach id` opens one on that
+session. The page does the attaching (`Page.attachAll`): its place names the
+session `all` till it knows which there are.
+
+With no client left, a session stays until it's ended, if the last detached
+(`detach`, in the menus and the palette) or was lost (the computer slept, or ssh
+dropped). It ends after a minute if the last went on purpose (the page closed or
+reloaded, as its WebSocket says, or the app closed: the app says `bye`; or a tab
+closed: the page does), and is listed as closing till then. A window of the
+app's own may go without a word, so the app takes its connection's end for that
+if the window no longer shows the session. If it does, the connection was lost,
+though it's on one machine: Chromium closes them all as the computer sleeps. ^C in the app's terminal, or closing it, is
+going on purpose too: ssh, which has the same terminal, is started ignoring them
+(`uninterrupted`), so that the goodbye gets there. It ends at once with its shell.
+A private one, as VS Code's ([vscode.md](vscode.md#sessions)), never stays: it ends
+a minute after its last client goes, however that was, and no app lists it. That's
+till it's detached from, or its client says to keep it.
+`console sessions` lists them, there (with `-ssh`, on that host), and
+`-kill id` ends one.
+
+Copying the console: over ssh, the app runs a copy of itself, or of the
+`console-<os>-<arch>` beside it, so it's always the same version. Where the copy
+goes, and how it gets there, is in [host-connection.md](host-connection.md).
+
+Constraints found on the way
+----------------------------
+
+How sure each is: seen means it happened in a test or on Windows; read
+means it's from the code or the documentation, untried.
+
+- WebView2 serves a page in-process (Wails' `wails.localhost`) only by
+  answering requests one at a time. A WebSocket needs a connection that
+  stays open, so the page's WebSocket has to reach a real socket. Seen in
+  Edge 159's WebView2, with a test program (`tools/webview2-test`, in
+  45b4841): a WebSocket to `ws://wails.localhost/ws` fails at once, and the
+  app's handler never sees it.
+- Chromium's Local Network Access checks block a page from its own origin
+  (`wails.localhost`) reaching 127.0.0.1 in Playwright's Chromium, with the
+  page served by request interception as Wails serves it. WebView2 doesn't,
+  so far: with them on, Edge 159's let the page `fetch` from and open a
+  WebSocket to 127.0.0.1 (seen, with the same program). The window
+  turns them off anyway, in case a later WebView2 enforces them; the
+  browser tests must.
+- WebView2 ignores a page's `window.close()` unless the app handles it,
+  and Wails doesn't. (Seen: an older page's close left the window open
+  until its server exited.) The window's page asks the app instead,
+  by message.
+- Wails' Linux and macOS code, with cgo, links GTK or AppKit. The app, the
+  server and the pager are one binary, which must start on a host with neither
+  (and be built without a C compiler), so it's used only with its `purego` build
+  tag, which finds them as it runs. Such a build runs as a server with no
+  display, and with GTK and WebKitGTK missing (seen, on Linux); but it needs
+  glibc, and is slower to start by 30 ms, so ssh takes a
+  `console-<os>-<arch>` beside it instead, if there's one.
+- From WSL, Ctrl-C doesn't end `console.exe web`, built with
+  `-H=windowsgui`. WSL ends a Windows program when its Linux side goes, unless
+  it's a windowed one, by the subsystem in its header; that it leaves running.
+  Read, in WSL's `interop.cpp`. One built without the flag is ended.
+- Defender's machine-learning model flags the unsigned `console.exe`
+  (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
+  positives works per build.
+
+Later, maybe
+------------
+
+- A binary of the server's own, if loading the app's code in each server
+  comes to matter (about 4 MB more memory per server, measured, and a
+  millisecond more to start): the packages are already apart.
+- ssh's password and host key prompts, in the window: it already opens
+  before the session starts, says it's connecting, and why it can't.
+- WebView2's message channel in place of the app's loopback port: no
+  port, token, origin rule or Local Network Access exception. But the
+  client needs a second kind of connection, and each output chunk crosses
+  the JavaScript bridge as a string: measure that first.
+- A single-file `console.exe` with the Linux build embedded: needs the
+  Linux build first, so a build program, not `go generate` (which `go
+  build` never runs, and a binary that can't be committed would leave a
+  fresh checkout unbuildable).
+- A build program (`go run ./cmd/console/build-windows`) for the two
+  Windows-side binaries, so they're never out of step.
+- Version information and a manifest in `console.exe`'s resources; code
+  signing.
+
+What's left
+-----------
+
+- **Logging.** Only `console.exe` without a terminal logs to a file
+  (`app.log`); sessions' lines go through it unchanged.
+- **Untested pieces.** The WebView2 window runs only on Windows, by hand.
+- **macOS** is tested only on GitHub's Macs. What its terminals do differently:
+  - Only `TIOCEXT` turns `EXTPROC` on; setting modes leaves it as it was.
+  - Setting modes or signaling (`TIOCSIG`) through a pty's master discards
+    output not yet read, so modes are set by the terminal and ^C is a
+    signal to the foreground process group.
+  - `/bin/bash` is 3.2, and the console needs 4.2. The default shell, zsh,
+    is new enough.
+  - Programs reading lines with readline aren't recognized, as that takes
+    `/proc`: they get keys as typed, without the prompt's completion.
+- **An older console on a host**, if it's one installed there (`-ssh_console`,
+  or in WSL). One that hasn't `console server -mux` says so, and the app says
+  what to do.
