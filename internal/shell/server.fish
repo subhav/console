@@ -285,7 +285,8 @@ function __rc_run -S
         set -e __rc_pipestatus
         set -g __rc_stopped (__rc_stopped_jobs)
         eval (string join ' | ' "__rc_return "$__rc_last)\n$__rc_cmd\n'set -g __rc_pipestatus $pipestatus' 3>&- 4>&-
-        set -q __rc_pipestatus; or set -g __rc_pipestatus $status
+        set -g __rc_status $status
+        set -q __rc_pipestatus; or set -g __rc_pipestatus $__rc_status
         __rc_say_stopped
     else
         __rc_return $__rc_status

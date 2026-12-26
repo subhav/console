@@ -1,10 +1,13 @@
 package shell
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,18 +26,52 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// harness collects a session's events and answers questions about them.
+// harness runs commands in a session, and answers questions about them. It
+// numbers commands and requests as they come, from 1.
 type harness struct {
-	t   *testing.T
-	s   *Session
-	out map[int]map[string]string // by command and stream
-	log []Event
+	t    *testing.T
+	s    *Session
+	home string
+	fish bool
+	last int                       // the last number given
+	out  map[int]map[string]string // by command and stream
+	log  []Event
 }
 
-// start starts a session with bash, in a new home.
-func start(t *testing.T) *harness {
+// files are what's in a home at first, by name: a folder's ends with a slash.
+type files map[string]string
+
+// newHome makes a home for a session, with files in it.
+func newHome(t *testing.T, fs files) string {
 	t.Helper()
-	return startWith(t, Options{Dir: t.TempDir()})
+	home, err := filepath.EvalSymlinks(t.TempDir()) // a Mac's has one in it
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range fs {
+		path := filepath.Join(home, name)
+		if strings.HasSuffix(name, "/") {
+			err = os.MkdirAll(path, 0o755)
+		} else if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+			err = os.WriteFile(path, []byte(text), 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return home
+}
+
+// start starts a session with a shell, by name, in a new home.
+func start(t *testing.T, shell string) *harness {
+	t.Helper()
+	return startWith(t, Options{Shell: shell})
+}
+
+// startIn starts a session with a shell, by name, in a home.
+func startIn(t *testing.T, shell, home string) *harness {
+	t.Helper()
+	return startWith(t, Options{Shell: shell, Dir: home})
 }
 
 // startWith starts a session, and waits until it's ready.
@@ -45,14 +82,16 @@ func startWith(t *testing.T, opts Options) *harness {
 	return h
 }
 
-// open starts a session with opts, and unless they say otherwise, opts.Dir as
-// $HOME. It skips the test if there's no such shell.
+// open starts a session, with bash if opts has no Shell, in a new home if opts has no Dir, which is $HOME
+// unless they say otherwise. It skips the test if there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
+	fish := opts.Shell == "fish"
 	if opts.Shell != "" {
-		if _, err := exec.LookPath(opts.Shell); err != nil {
-			t.Skip("no " + opts.Shell)
-		}
+		opts.Shell = shellPath(t, opts.Shell)
+	}
+	if opts.Dir == "" {
+		opts.Dir = newHome(t, nil)
 	}
 	if opts.Env == nil {
 		opts.Env = []string{"HOME=" + opts.Dir, "PATH=" + os.Getenv("PATH")}
@@ -62,55 +101,180 @@ func open(t *testing.T, opts Options) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return &harness{t: t, s: s, out: map[int]map[string]string{}}
+	return &harness{t: t, s: s, home: opts.Dir, fish: fish, out: map[int]map[string]string{}}
 }
 
-// begin starts a command.
-func (h *harness) begin(id int, cmd string) {
+// shellPath is a shell's path, or its name on $PATH: fish may be $FISH, and ash
+// is BusyBox by that name.
+func shellPath(t *testing.T, shell string) string {
+	t.Helper()
+	program := shell
+	switch shell {
+	case "fish":
+		program = cmp.Or(os.Getenv("FISH"), "fish")
+	case "ash":
+		program = "busybox"
+	}
+	path, err := exec.LookPath(program)
+	if err != nil {
+		t.Skip("no " + program)
+	}
+	if shell != "ash" {
+		return program
+	}
+	link := filepath.Join(t.TempDir(), "ash")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
+// next is a number for a command or request.
+func (h *harness) next() int {
+	h.last++
+	return h.last
+}
+
+// begin starts a command, and returns its number.
+func (h *harness) begin(cmd string) int {
 	h.t.Helper()
+	id := h.next()
 	if err := h.s.Run(id, cmd); err != nil {
 		h.t.Fatal(err)
 	}
+	return id
+}
+
+// result is how a command ended, and what it wrote.
+type result struct {
+	Exit
+	stdout, stderr string
 }
 
 // exit waits for a command to end.
-func (h *harness) exit(id int) Exit {
+func (h *harness) exit(id int) result {
 	h.t.Helper()
-	return until(h, func(e Exit) bool { return e.ID == id })
+	e := until(h, func(e Exit) bool { return e.ID == id })
+	return result{e, h.stdout(id), h.out[id]["stderr"]}
 }
 
 // run runs a command to its end.
-func (h *harness) run(id int, cmd string) Exit {
+func (h *harness) run(cmd string) result {
 	h.t.Helper()
-	h.begin(id, cmd)
-	return h.exit(id)
+	return h.exit(h.begin(cmd))
 }
 
-// text is a command's stdout without escape sequences.
-func (h *harness) text(id int) string {
-	return escapes.ReplaceAllString(h.out[id]["stdout"], "")
+// step is a command, and what it should write and exit with.
+type step struct {
+	cmd, stdout string
+	stderr      string // only part of it, unless it ends in a newline
+	code        int
+}
+
+// check runs commands, one after another, and checks what each does.
+func (h *harness) check(steps ...step) {
+	h.t.Helper()
+	for _, want := range steps {
+		got := h.run(want.cmd)
+		stderr := got.stderr == want.stderr
+		if want.stderr != "" && !strings.HasSuffix(want.stderr, "\n") {
+			stderr = strings.Contains(got.stderr, want.stderr)
+		}
+		if got.stdout != want.stdout || !stderr || got.Code != want.code {
+			h.t.Errorf("%.80q: %d %q %q, want %d %q %q", want.cmd, got.Code, got.stdout, got.stderr, want.code, want.stdout, want.stderr)
+		}
+	}
+}
+
+// alive checks that the shell still runs commands.
+func (h *harness) alive() {
+	h.t.Helper()
+	h.check(step{cmd: "echo alive", stdout: "alive\r\n"})
+}
+
+// stdout is a command's so far: 0's is what was written outside commands.
+func (h *harness) stdout(id int) string {
+	out := h.out[id]["stdout"]
+	if h.fish {
+		out = escapes.ReplaceAllString(out, "")
+	}
+	return out
 }
 
 // escapes matches terminal escape sequences, which fish writes around
 // commands: color resets, character sets, OSC 133 marks.
 var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
 
-// complete is the shell's completions of the last word of before.
-func (h *harness) complete(req int, before string) Completions {
+// input types to a command.
+func (h *harness) input(id int, data string) {
 	h.t.Helper()
+	if err := h.s.Input(id, data); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// job waits for a command to run a program.
+func (h *harness) job(id int, name string) {
+	h.t.Helper()
+	until(h, func(e Job) bool { return e.ID == id && e.Name == name })
+}
+
+// mode waits for a command to read its input a way.
+func (h *harness) mode(id int, reads func(Mode) bool) {
+	h.t.Helper()
+	until(h, func(e Mode) bool { return e.ID == id && reads(e) })
+}
+
+func readsKeys(e Mode) bool   { return !e.Canonical }
+func readsSecret(e Mode) bool { return !e.Echo && e.Canonical }
+func inReadline(e Mode) bool  { return e.LineEditor }
+
+// complete is the shell's completions of the last word of before.
+func (h *harness) complete(before string) Completions {
+	h.t.Helper()
+	req := h.next()
 	if err := h.s.Complete(req, 0, before); err != nil {
 		h.t.Fatal(err)
 	}
 	return until(h, func(e Completions) bool { return e.Req == req })
 }
 
-// history is the shell's history.
-func (h *harness) history() []string {
+// completes checks that the completions of a line's last word, as typed, are
+// for word, and have want.
+func (h *harness) completes(line, word string, want Completion) {
+	h.t.Helper()
+	if e := h.complete(line); e.Word != word || !slices.Contains(e.Items, want) {
+		h.t.Errorf("%q: %q %+v, want %q %+v", line, e.Word, e.Items, word, want)
+	}
+}
+
+// inserts checks all of what completing a line would insert.
+func (h *harness) inserts(line string, want ...string) {
+	h.t.Helper()
+	var got []string
+	for _, c := range h.complete(line).Items {
+		got = append(got, c.Insert)
+	}
+	if !slices.Equal(got, want) {
+		h.t.Errorf("%q: %q, want %q", line, got, want)
+	}
+}
+
+// history checks the shell's history.
+func (h *harness) history(want ...string) {
 	h.t.Helper()
 	if err := h.s.History(); err != nil {
 		h.t.Fatal(err)
 	}
-	return until(h, func(History) bool { return true }).Entries
+	if got := until(h, func(History) bool { return true }).Entries; !slices.Equal(got, want) {
+		h.t.Errorf("history %q, want %q", got, want)
+	}
+}
+
+// read is what's in a file in the home.
+func (h *harness) read(name string) string {
+	b, _ := os.ReadFile(filepath.Join(h.home, name))
+	return string(b)
 }
 
 // until consumes events until one of type E matches.

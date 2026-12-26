@@ -2,32 +2,50 @@ package shell
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
-type chunk struct {
-	id   int
-	data string
+// recording is what a splitter makes of what's written to it.
+type recording struct {
+	chunks []string // of output, as they came: "<id>:<data>"
+	log    []string // these, joined where one command's come together, and the rest between
 }
 
-func split(t *testing.T, writes ...string) ([]chunk, []int) {
-	t.Helper()
-	var chunks []chunk
-	var done []int
+// record writes to a new splitter.
+func record(writes ...string) *recording {
+	r := &recording{}
+	chunk := -1 // the command whose output is last in the log
+	note := func(format string, args ...any) {
+		r.log = append(r.log, fmt.Sprintf(format, args...))
+		chunk = -1
+	}
 	s := newSplitter("n0nce", func(id int, data []byte) {
-		// Merge adjacent chunks for the same ID so tests don't depend on
-		// where reads happened to break.
-		if l := len(chunks); l > 0 && chunks[l-1].id == id {
-			chunks[l-1].data += string(data)
+		r.chunks = append(r.chunks, fmt.Sprintf("%d:%s", id, data))
+		if chunk == id {
+			r.log[len(r.log)-1] += string(data)
 			return
 		}
-		chunks = append(chunks, chunk{id, string(data)})
-	}, func(id int) { done = append(done, id) })
+		note("%d:%s", id, data)
+		chunk = id
+	}, func(id int) { note("done %d", id) })
+	s.screen = func(id int, on bool) { note("screen %d %v", id, on) }
+	s.keys = func(k Keys) { note("keys %+v", k) }
+	s.openKey = []byte("k3y")
+	s.open = func(id int, url string) { note("open %d %s", id, url) }
 	for _, w := range writes {
 		s.Write([]byte(w))
 	}
-	return chunks, done
+	return r
+}
+
+func (r *recording) want(t *testing.T, log ...string) {
+	t.Helper()
+	if !slices.Equal(r.log, log) {
+		t.Errorf("got  %.2000q\nwant %.2000q", r.log, log)
+	}
 }
 
 func mark(kind string, id int) string {
@@ -35,20 +53,19 @@ func mark(kind string, id int) string {
 }
 
 func TestSplitterAttributesOutput(t *testing.T) {
-	in := "motd\r\n" + mark("start", 1) + "hello\r\n" + mark("done", 1) + "[1]+ Done\r\n"
-	chunks, done := split(t, in)
-	want := []chunk{{0, "motd\r\n"}, {1, "hello\r\n"}, {0, "[1]+ Done\r\n"}}
-	if fmt.Sprint(chunks) != fmt.Sprint(want) || fmt.Sprint(done) != "[1]" {
-		t.Errorf("got %+v done %v, want %+v done [1]", chunks, done, want)
-	}
+	record("motd\r\n"+mark("start", 1)+"hello\r\n"+mark("done", 1)+"[1]+ Done\r\n").
+		want(t, "0:motd\r\n", "1:hello\r\n", "done 1", "0:[1]+ Done\r\n")
 }
 
+// Markers are recognized however the writes break them; the browser's, with a
+// long URL, too.
 func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
-	in := mark("start", 7) + "out" + mark("done", 7)
+	url := "https://example.com/?q=" + strings.Repeat("x", 3000)
+	in := mark("start", 7) + "a\x1b]6973;open;k3y;" + url + "\ab" + mark("done", 7)
 	for i := 1; i < len(in); i++ {
-		chunks, done := split(t, in[:i], in[i:])
-		if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{7, "out"}}) || fmt.Sprint(done) != "[7]" {
-			t.Fatalf("split at %d: got %+v done %v", i, chunks, done)
+		record(in[:i], in[i:]).want(t, "7:a", "open 7 "+url, "7:b", "done 7")
+		if t.Failed() {
+			t.Fatalf("split at %d", i)
 		}
 	}
 }
@@ -56,77 +73,60 @@ func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
 func TestSplitterUTF8SplitAcrossWrites(t *testing.T) {
 	in := "héllo → 世界"
 	for i := 1; i < len(in); i++ {
-		var got []string
-		s := newSplitter("n0nce", func(_ int, d []byte) { got = append(got, string(d)) }, func(int) {})
-		s.Write([]byte(in[:i]))
-		s.Write([]byte(in[i:]))
-		if strings.Join(got, "") != in {
-			t.Fatalf("split at %d: %q", i, got)
-		}
-		for _, g := range got {
-			if !strings.ContainsRune(g, '�') && !isValid(g) {
-				t.Fatalf("split at %d: chunk %q is not valid UTF-8", i, g)
+		r := record(in[:i], in[i:])
+		r.want(t, "0:"+in)
+		for _, chunk := range r.chunks {
+			if !utf8.ValidString(chunk) {
+				t.Errorf("split at %d: %q is not valid UTF-8", i, chunk)
 			}
 		}
 	}
 }
 
-func isValid(s string) bool { return strings.ToValidUTF8(s, "�") == s }
-
-func TestSplitterIgnoresForeignMarkers(t *testing.T) {
-	other := "\x1b]6973;done;wrong;1\a"
-	osc := "\x1b]0;title\a"
-	chunks, done := split(t, mark("start", 2)+other+osc+"x"+mark("done", 2))
-	if fmt.Sprint(chunks) != fmt.Sprint([]chunk{{2, other + osc + "x"}}) || len(done) != 1 {
-		t.Errorf("got %+v done %v", chunks, done)
+// A color sequence split across reads is never split across chunks.
+func TestSplitterHoldsShortSequences(t *testing.T) {
+	if got, want := record("x\x1b[3", "1my").chunks, []string{"0:x", "0:\x1b[31my"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
-func TestSplitterUnterminatedLookalike(t *testing.T) {
-	long := "\x1b]6973;" + strings.Repeat("x", 200)
-	chunks, _ := split(t, long)
-	if len(chunks) != 1 || chunks[0].data != long {
-		t.Errorf("got %+v", chunks)
-	}
+func TestSplitterIgnoresForeignMarkers(t *testing.T) {
+	const others = "\x1b]6973;done;wrong;1\a\x1b]6973;open;wrong;https://x\a\x1b]0;title\a"
+	record(mark("start", 2)+others+"x"+mark("done", 2)).want(t, "2:"+others+"x", "done 2")
+	unterminated := "\x1b]6973;" + strings.Repeat("x", 200)
+	record(unterminated).want(t, "0:"+unterminated)
 }
 
 func TestSplitterAltScreen(t *testing.T) {
-	var log []string
-	s := newSplitter("n0nce",
-		func(id int, d []byte) { log = append(log, fmt.Sprintf("%d:%q", id, d)) },
-		func(id int) { log = append(log, fmt.Sprintf("done %d", id)) })
-	s.screen = func(id int, on bool) { log = append(log, fmt.Sprintf("screen %d %v", id, on)) }
-	s.Write([]byte(mark("start", 3) + "a\x1b[?1049hb\x1b[?1049lc" + mark("done", 3)))
-	want := []string{`3:"a\x1b[?1049h"`, "screen 3 true", `3:"b\x1b[?1049l"`, "screen 3 false", `3:"c"`, "done 3"}
-	if fmt.Sprint(log) != fmt.Sprint(want) {
-		t.Errorf("got  %q\nwant %q", log, want)
-	}
+	record(mark("start", 3)+"a\x1b[?1049hb\x1b[?1049lc"+mark("done", 3)).
+		want(t, "3:a\x1b[?1049h", "screen 3 true", "3:b\x1b[?1049l", "screen 3 false", "3:c", "done 3")
 }
 
 // top takes the main screen, till it gives the arrow keys back. What only
 // clears it doesn't, whatever it has set.
 func TestSplitterMainScreen(t *testing.T) {
-	var log []string
-	s := newSplitter("n0nce", func(int, []byte) {}, func(int) {})
-	s.screen = func(id int, on bool) { log = append(log, fmt.Sprint(id, on)) }
 	const top, quit, clear = "\x1b[?1h\x1b=\x1b[?25l\x1b[H\x1b[2J", "\x1b[?1l\x1b>\x1b[25;1H\x1b[?25h", "\x1b[H\x1b[2J"
 	for _, c := range []struct {
 		name, out string
-		want      []string
+		want      string
 	}{
-		{"top", top + "a\x1b[Hb" + quit, []string{"1 true", "1 false"}},
-		{"twice, in a shell", clear + top + quit + "\x1b[?2004h$ " + clear + top + quit, []string{"1 true", "1 false", "1 true", "1 false"}},
-		{"its help, which shows the cursor", top + "\x1b[?25h" + clear + "help\x1b[?25l" + clear + quit, []string{"1 true", "1 false"}},
-		{"killed", top, []string{"1 true"}},
-		{"clear", clear + "\x1b[3J", nil},
-		{"clear, the cursor hidden", "\x1b[?25l" + clear + "\x1b[?25h", nil},
-		{"python's or less -X's", "\x1b[?1h" + clear + "\x1b[?25l\x1b[1;1H>>> \x1b[?25h", nil},
-		{"nano", "\x1b[?1049h" + top + "\x1b[?1049l\x1b[?1l", []string{"1 true", "1 false"}},
+		{"top", top + "a\x1b[Hb" + quit, "true false"},
+		{"twice, in a shell", clear + top + quit + "\x1b[?2004h$ " + clear + top + quit, "true false true false"},
+		{"its help, which shows the cursor", top + "\x1b[?25h" + clear + "help\x1b[?25l" + clear + quit, "true false"},
+		{"killed", top, "true"},
+		{"clear", clear + "\x1b[3J", ""},
+		{"clear, the cursor hidden", "\x1b[?25l" + clear + "\x1b[?25h", ""},
+		{"python's or less -X's", "\x1b[?1h" + clear + "\x1b[?25l\x1b[1;1H>>> \x1b[?25h", ""},
+		{"nano", "\x1b[?1049h" + top + "\x1b[?1049l\x1b[?1l", "true false"},
 	} {
-		log = nil
-		s.Write([]byte(mark("start", 1) + c.out + mark("done", 1)))
-		if fmt.Sprint(log) != fmt.Sprint(c.want) {
-			t.Errorf("%s: got %q, want %q", c.name, log, c.want)
+		var got []string
+		for _, line := range record(mark("start", 1) + c.out + mark("done", 1)).log {
+			if on, ok := strings.CutPrefix(line, "screen 1 "); ok {
+				got = append(got, on)
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
 }
@@ -135,51 +135,12 @@ func TestSplitterMainScreen(t *testing.T) {
 // each command starts without them; the shell's own, between commands,
 // aren't reported.
 func TestSplitterKeys(t *testing.T) {
-	var log []string
-	s := newSplitter("n0nce",
-		func(id int, d []byte) { log = append(log, fmt.Sprintf("%d:%q", id, d)) },
-		func(id int) { log = append(log, fmt.Sprintf("done %d", id)) })
-	s.keys = func(k Keys) { log = append(log, fmt.Sprintf("keys %+v", k)) }
-	s.Write([]byte("\x1b[?2004h" + mark("start", 4) + "a\x1b[?1;20"))
-	s.Write([]byte("04hb\x1b[?1lc\x1b[?1l" + mark("done", 4) + mark("start", 5) + "d" + mark("done", 5)))
-	want := []string{
-		`0:"\x1b[?2004h"`,
-		`4:"a"`, `4:"\x1b[?1;2004h"`, "keys {ID:4 AppCursor:true BracketedPaste:true}",
-		`4:"b\x1b[?1l"`, "keys {ID:4 AppCursor:false BracketedPaste:true}",
-		`4:"c\x1b[?1l"`, "done 4",
-		`5:"d"`, "done 5",
-	}
-	if fmt.Sprint(log) != fmt.Sprint(want) {
-		t.Errorf("got  %q\nwant %q", log, want)
-	}
-}
-
-func TestSplitterHoldsShortSequences(t *testing.T) {
-	// A color sequence split across reads is never split across chunks.
-	var got []string
-	s := newSplitter("n0nce", func(_ int, d []byte) { got = append(got, string(d)) }, func(int) {})
-	s.Write([]byte("x\x1b[3"))
-	s.Write([]byte("1my"))
-	if fmt.Sprint(got) != fmt.Sprint([]string{"x", "\x1b[31my"}) {
-		t.Errorf("got %q", got)
-	}
-}
-
-// The browser's marker, with a long URL, is recognized however the
-// writes break it, and taken out of the output.
-func TestSplitterOpenMarker(t *testing.T) {
-	url := "https://example.com/?q=" + strings.Repeat("x", 3000)
-	in := mark("start", 2) + "a" + "\x1b]6973;open;k3y;" + url + "\a" + "b" + mark("done", 2)
-	for _, at := range []int{20, 40, 500, 2000, 3020} {
-		var out string
-		var opened []string
-		s := newSplitter("n0nce", func(_ int, d []byte) { out += string(d) }, func(int) {})
-		s.openKey = []byte("k3y")
-		s.open = func(id int, u string) { opened = append(opened, fmt.Sprint(id, " ", u)) }
-		s.Write([]byte(in[:at]))
-		s.Write([]byte(in[at:]))
-		if out != "ab" || len(opened) != 1 || opened[0] != "2 "+url {
-			t.Fatalf("split at %d: output %.40q, opened %d", at, out, len(opened))
-		}
-	}
+	record("\x1b[?2004h"+mark("start", 4)+"a\x1b[?1;20",
+		"04hb\x1b[?1lc\x1b[?1l"+mark("done", 4)+mark("start", 5)+"d"+mark("done", 5)).want(t,
+		"0:\x1b[?2004h",
+		"4:a\x1b[?1;2004h", "keys {ID:4 AppCursor:true BracketedPaste:true}",
+		"4:b\x1b[?1l", "keys {ID:4 AppCursor:false BracketedPaste:true}",
+		"4:c\x1b[?1l", "done 4",
+		"5:d", "done 5",
+	)
 }

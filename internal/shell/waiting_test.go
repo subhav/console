@@ -11,8 +11,8 @@ import (
 // waited runs a command for a while, and reports whether it was ever said to
 // wait for a line, and whether it still was.
 func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
-	h := start(t)
-	h.begin(1, command)
+	h := start(t, "bash")
+	h.begin(command)
 	timeout := time.After(d)
 	for {
 		select {
@@ -77,18 +77,18 @@ func TestCompletionShowsNothing(t *testing.T) {
 			if _, err := exec.LookPath(strings.Fields(command)[0]); err != nil {
 				t.Skip(err)
 			}
-			h := start(t)
-			h.begin(1, command)
-			until(h, func(e Mode) bool { return e.LineEditor })
+			h := start(t, "bash")
+			id := h.begin(command)
+			h.mode(id, inReadline)
 			time.Sleep(200 * time.Millisecond)
 			before := len(h.log)
 			asked := time.Now()
 			// Longer than the terminal is wide.
-			if err := h.s.Complete(2, 1, strings.Repeat("xyz ", 40)); err != nil {
+			if err := h.s.Complete(h.next(), id, strings.Repeat("xyz ", 40)); err != nil {
 				t.Fatal(err)
 			}
 			until(h, func(Completions) bool { return true })
-			if err := h.s.Complete(1, 1, ""); err != nil {
+			if err := h.s.Complete(h.next(), id, ""); err != nil {
 				t.Fatal(err)
 			}
 			got := until(h, func(Completions) bool { return true })
@@ -113,21 +113,14 @@ func TestPromptAfterOutput(t *testing.T) {
 		`for i in $(seq 40); do echo "line $i"; read -t .02 -p "prompt $i: " x; done`,
 		`for i in $(seq 40); do echo "line $i" >&2; printf "prompt $i: "; read -t .02 x; done`,
 	} {
-		promptsAfterOutput(t, command)
-	}
-}
-
-func promptsAfterOutput(t *testing.T, command string) {
-	h := start(t)
-	h.run(1, command)
-	last := ""
-	for _, e := range logged[Output](h) {
-		if e.ID != 1 {
-			continue
+		h := start(t, "bash")
+		h.run(command)
+		last := ""
+		for _, e := range logged[Output](h) {
+			if n, ok := strings.CutPrefix(e.Data, "prompt "); ok && last != "line "+strings.TrimSuffix(n, ": ") {
+				t.Errorf("%q came after %q", e.Data, last)
+			}
+			last = strings.TrimRight(e.Data, "\r\n")
 		}
-		if n, ok := strings.CutPrefix(e.Data, "prompt "); ok && last != "line "+strings.TrimSuffix(n, ": ") {
-			t.Errorf("%q came after %q", e.Data, last)
-		}
-		last = strings.TrimRight(e.Data, "\r\n")
 	}
 }

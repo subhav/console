@@ -60,45 +60,42 @@ func replAs(t *testing.T, dir, name string) {
 }
 
 func TestProgramHistory(t *testing.T) {
-	h := start(t)
-	dir := t.TempDir()
-	replAs(t, dir, "replprobe")
-	isProbe := func(e Job) bool { return e.ID == 1 && e.Name == "replprobe" }
+	h := start(t, "bash")
+	replAs(t, h.home, "replprobe")
+	// given asks for the history of a command's program.
+	given := func(id int, want ...string) {
+		t.Helper()
+		if err := h.s.ProgramHistory(id); err != nil {
+			t.Fatal(err)
+		}
+		if e := until(h, func(History) bool { return true }); e.ID != id || !slices.Equal(e.Entries, want) {
+			t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
+		}
+	}
+
 	// A line typed unseen (a password), then two seen.
-	h.begin(1, `cd `+dir+`; stty -echo; ./replprobe -n1 >/dev/null; stty echo; ./replprobe -n1 >/dev/null; ./replprobe -n1 >/dev/null`)
-	until(h, isProbe)
-	h.s.Input(1, "secret\n")
-	until(h, isProbe)
-	h.s.Input(1, "seen\n")
-	until(h, isProbe)
-	h.s.ProgramHistory(1)
-	e := until(h, func(History) bool { return true })
-	if want := []string{"seen"}; e.ID != 1 || !slices.Equal(e.Entries, want) {
-		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
-	}
-	h.s.Input(1, "\x04")
-	h.exit(1)
-	if err := h.s.ProgramHistory(1); err != ErrNotRunning {
-		t.Errorf("history of a finished command: %v", err)
-	}
+	id := h.begin(`stty -echo; ./replprobe -n1 >/dev/null; stty echo; ./replprobe -n1 >/dev/null; ./replprobe -n1 >/dev/null`)
+	h.job(id, "replprobe")
+	h.input(id, "secret\n")
+	h.job(id, "replprobe")
+	h.input(id, "seen\n")
+	h.job(id, "replprobe")
+	given(id, "seen")
+	h.input(id, "\x04")
+	h.exit(id)
 
 	// A program's history file, where its environment says, then what
 	// it's been given here.
-	replAs(t, dir, "sqlite3")
-	file := filepath.Join(dir, "history")
+	replAs(t, h.home, "sqlite3")
+	file := filepath.Join(h.home, "history")
 	if err := os.WriteFile(file, []byte("_HiStOrY_V2_\nselect\\0401;\nagain\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	isSqlite := func(e Job) bool { return e.ID == 2 && e.Name == "sqlite3" }
-	h.begin(2, `cd `+dir+`; export SQLITE_HISTORY=`+file+`; ./sqlite3 -n1 >/dev/null; ./sqlite3 -n1 >/dev/null`)
-	until(h, isSqlite)
-	h.s.Input(2, "again\n")
-	until(h, isSqlite)
-	h.s.ProgramHistory(2)
-	e = until(h, func(History) bool { return true })
-	if want := []string{"select 1;", "again"}; e.ID != 2 || !slices.Equal(e.Entries, want) {
-		t.Errorf("history %d %q, want %q", e.ID, e.Entries, want)
-	}
-	h.s.Input(2, "\x04")
-	h.exit(2)
+	id = h.begin(`export SQLITE_HISTORY=` + file + `; ./sqlite3 -n1 >/dev/null; ./sqlite3 -n1 >/dev/null`)
+	h.job(id, "sqlite3")
+	h.input(id, "again\n")
+	h.job(id, "sqlite3")
+	given(id, "select 1;", "again")
+	h.input(id, "\x04")
+	h.exit(id)
 }

@@ -75,12 +75,12 @@ __rc_prompt
 __rc_send() { printf '%s\0' "$@" >&7; }
 
 __rc_send_vars() {
-	local IFS=' ' name value
+	local IFS=' ' __rc_name __rc_value
 	set -- $__rc_vars
-	for name; do
+	for __rc_name; do
 		shift
-		eval "value=\${$name-}"
-		set -- "$@" "$value"
+		eval "__rc_value=\${$__rc_name-}"
+		set -- "$@" "$__rc_value"
 	done
 	__rc_send vars "${__rc_prev%%"$__rc_nl"*}" "${__rc_next%%"$__rc_nl"*}" "$@"
 }

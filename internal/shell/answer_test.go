@@ -43,19 +43,18 @@ func TestAnswer(t *testing.T) {
 // asked, and not while it's on the alternate screen, whose terminal (the
 // client's xterm.js) answers.
 func TestQueriesAnswered(t *testing.T) {
-	h := start(t)
+	h := start(t, "bash")
 	h.s.SetColors(Colors{Fg: "#ffffff", Bg: "#1e1e1e"})
 	const ask = `stty -icanon -echo; printf '\e]11;?\a\e[6n'; IFS= read -rs -d R -t 2 a; stty sane; printf '%q\n' "$a"`
 	start := time.Now()
-	h.run(1, ask)
-	if got, want := h.out[1]["stdout"], `$'\E]11;rgb:1e1e/1e1e/1e1e\E\\\E[24;1'`+"\r\n"; !strings.HasSuffix(got, want) {
+	if got, want := h.run(ask).stdout, `$'\E]11;rgb:1e1e/1e1e/1e1e\E\\\E[24;1'`+"\r\n"; !strings.HasSuffix(got, want) {
 		t.Errorf("answers %q, want %q", got, want)
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("took %v", d)
 	}
-	h.run(2, `stty -icanon -echo; printf '\e[?1049h\e[6n'; IFS= read -rs -d R -t 0.5 a; printf '\e[?1049l'; stty sane; echo "[$a]"`)
-	if got := h.out[2]["stdout"]; !strings.HasSuffix(got, "[]\r\n") {
-		t.Errorf("answered on the alternate screen: %q", got)
+	e := h.run(`stty -icanon -echo; printf '\e[?1049h\e[6n'; IFS= read -rs -d R -t 0.5 a; printf '\e[?1049l'; stty sane; echo "[$a]"`)
+	if !strings.HasSuffix(e.stdout, "[]\r\n") {
+		t.Errorf("answered on the alternate screen: %+v", e)
 	}
 }
