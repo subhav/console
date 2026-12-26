@@ -1,7 +1,10 @@
 package shell
 
 import (
+	"os"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // hangup sends SIGHUP to every process in the session shell sid leads, as a
@@ -14,4 +17,13 @@ func hangup(sid int) {
 		syscall.Kill(pid, syscall.SIGHUP)
 		syscall.Kill(pid, syscall.SIGCONT)
 	}
+}
+
+// dupFile is another descriptor for f, that programs started here don't get.
+func dupFile(f *os.File) (*os.File, error) {
+	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), f.Name()), nil
 }

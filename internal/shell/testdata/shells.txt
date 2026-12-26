@@ -61,6 +61,7 @@ wait sleep
 exit ...
 
 == Back and forward through folders
+shells bash
 write a/b/file
 $ cd a
 in ~/a

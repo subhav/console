@@ -12,6 +12,7 @@ import (
 // rcfile is a startup file of each shell there is, for a session's.
 var rcfile = map[string]string{
 	"bash": ".profile",
+	"zsh":  ".zshrc",
 }
 
 // each runs a test with each of the shells, or with none given, all there are.
@@ -133,7 +134,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	})
+	}, "bash")
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -174,7 +175,7 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: "echo $?", stdout: "1\r\n"}) // left alone
-	})
+	}, "bash")
 }
 
 // The variables a session is asked to watch are reported as they change.
@@ -208,7 +209,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	})
+	}, "bash")
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.

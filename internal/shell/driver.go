@@ -12,8 +12,10 @@ import (
 // driver is how a kind of shell is made to serve: how it starts, and how it's
 // asked for what Shell needs of it (commands run, history,
 // completions) and answers. Most of that is in the shell's own language
-// (server.bash). What every shell shares, the terminal and the
+// (server.bash, server.zsh). What every shell shares, the terminal and the
 // commands run in it, is Shell's, as are the responses all give (readControl).
+//
+// baseDriver has what most do alike, and lineDriver more, for bash and zsh.
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
@@ -59,11 +61,49 @@ func (l launch) serverEnv() []string {
 	return append(l.env, "RAGGEDY_VARS="+strings.Join(l.vars, " "))
 }
 
+// givePipes has cmd, a shell, find its pipes for requests and responses by
+// the paths in its environment (see pipePaths).
+func (d baseDriver) givePipes(cmd *exec.Cmd, l launch) error {
+	requests, responses, err := d.s.pipePaths(cmd, l)
+	cmd.Env = append(cmd.Env, "RAGGEDY_REQUESTS="+requests, "RAGGEDY_RESPONSES="+responses)
+	return err
+}
+
 // writeFile writes a file for the shell, name, and returns its path.
 func (l launch) writeFile(name, text string) (string, error) {
 	path := filepath.Join(l.dir, name)
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
+
+// Kinds are the shells there's a driver for.
+var Kinds = []string{"bash", "zsh"}
+
+// Kind is which of Kinds a shell's path or name (Options.Shell) is, or ""
+// for one that isn't known. Its name may go on, as bash-5.2's.
+func Kind(shell string) string {
+	for _, kind := range Kinds {
+		if strings.HasPrefix(filepath.Base(shell), kind) {
+			return kind
+		}
+	}
+	return ""
+}
+
+// newDriver is the driver for a shell, by its Kind: bash's, for one that
+// isn't known.
+func newDriver(kind string, s *Shell) driver {
+	base := baseDriver{s}
+	lines := lineDriver{base, map[int]word{}}
+	if kind == "zsh" {
+		return &zshDriver{lines}
+	}
+	return &bashDriver{lines}
+}
+
+// baseDriver is what a driver does, unless its shell differs.
+type baseDriver struct{ s *Shell }
+
+func (baseDriver) control(string, *responses) Event { return nil }
 
 // maxItems bounds the completions and the history entries given, and expected
 // of a shell.

@@ -22,7 +22,8 @@ import (
 
 // Options say how to start a shell.
 type Options struct {
-	// Shell is the path to bash, or its name on $PATH, the default.
+	// Shell is the path to a shell, or its name on $PATH: which it is goes
+	// by its name (see Kind). The default is bash.
 	Shell string
 	Dir   string   // starting directory
 	Env   []string // environment; defaults to os.Environ()
@@ -76,7 +77,7 @@ func Start(opts Options) (*Shell, error) {
 		stirred: make(chan struct{}, 1),
 	}
 	s.watcher.s = s
-	s.driver = &bashDriver{lineDriver{s, map[int]word{}}}
+	s.driver = newDriver(Kind(opts.Shell), s)
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
 		os.RemoveAll(s.tmp)

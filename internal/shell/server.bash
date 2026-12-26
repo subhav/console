@@ -57,7 +57,7 @@
 
 # Bash before 4.2 has no [[ -v name ]], for one. macOS's own is 3.2.
 if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 402)); then
-	echo "The console needs bash 4.2 or later, and this is $BASH_VERSION: install a newer one."
+	echo "The console needs bash 4.2 or later, and this is $BASH_VERSION: install a newer one, or use zsh or fish (-shell)."
 	exit 1
 fi
 

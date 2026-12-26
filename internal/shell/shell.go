@@ -1,4 +1,4 @@
-// Package shell runs bash headless: commands
+// Package shell runs bash or zsh headless: commands
 // go in over a control channel, and their stdout and stderr come back separately
 // and attributed to the command that produced them.
 package shell
@@ -37,16 +37,17 @@ type Shell struct {
 	cmd      *exec.Cmd
 	driver   driver
 	ptmx     *os.File
-	ptyFd    int      // ptmx's descriptor, read once so polling never races Close
-	ttyName  string   // the terminal's path
-	req      *os.File // requests to the shell
-	respR    *os.File // its responses
-	errR     *os.File // commands' stderr
-	tmp      string   // the folder of its files (see environment)
-	pagerOn  bool     // whether Options.Pager was given
-	vars     []string // Options.Vars
-	lastVars Vars     // as last sent; readControl's
-	openKey  string   // the browser's key, in its markers
+	ptyFd    int        // ptmx's descriptor, read once so polling never races Close
+	ttyName  string     // the terminal's path
+	req      *os.File   // requests to the shell
+	respR    *os.File   // its responses
+	kept     []*os.File // the shell's ends of them, if kept here (see givePipes)
+	errR     *os.File   // commands' stderr
+	tmp      string     // the folder of its files (see environment)
+	pagerOn  bool       // whether Options.Pager was given
+	vars     []string   // Options.Vars
+	lastVars Vars       // as last sent; readControl's
+	openKey  string     // the browser's key, in its markers
 
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries
@@ -210,6 +211,9 @@ func (s *Shell) Close() error {
 // Closed.
 func (s *Shell) wait() {
 	err := s.cmd.Wait()
+	for _, f := range s.kept {
+		f.Close() // the last writer, so the reader sees the end
+	}
 	code := 0
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
@@ -236,7 +240,7 @@ func (s *Shell) wait() {
 
 // closeFiles closes our ends of the pty and pipes, those opened.
 func (s *Shell) closeFiles() {
-	for _, f := range []*os.File{s.ptmx, s.req, s.errR, s.respR} {
+	for _, f := range append([]*os.File{s.ptmx, s.req, s.errR, s.respR}, s.kept...) {
 		f.Close()
 	}
 }

@@ -45,5 +45,5 @@ func TestCompletedNamesAreInert(t *testing.T) {
 			}
 			t.Logf("%q: %d files", typed, found)
 		}
-	})
+	}, "bash")
 }
