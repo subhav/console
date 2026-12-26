@@ -14,12 +14,17 @@ import type {Line} from "./style.js";
 // one terminal between their commands, so they run one at a time, and only
 // the running command's terminal takes input; the server hides the rest.
 
+/** Client → server */
 export type Request =
-  | Run | Input | Interrupt | Suspend | Stop | Resize | EOF | Detach;
+  | Run | Input | Interrupt | Suspend | Stop | Resize | Colors | AskLines | Find
+  | AskHistory | Complete | Suggest | PagerAction | Move | AskFolders | AskVariables | EOF
+  | Open | Read | Detach;
 
+/** Server → client */
 export type Update =
-  | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode
-  | Dir | Closed | Gone | Error;
+  | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
+  | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
+  | Range | FoundIn | File | Folders | Variables | Program | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
 export interface Asks {
@@ -61,6 +66,11 @@ export interface Stop {type: "stop"; id: number}
 /** The size of commands' terminals: the output area, in characters. */
 export interface Resize {type: "resize"; cols: number; rows: number}
 /**
+ * The client's colors, #rrggbb (or #rgb), which programs that ask the
+ * terminal for them are told: sent at first, and as they change.
+ */
+export interface Colors {type: "colors"; fg: string; bg: string}
+/**
  * Final lines from to to of a cell of command id's output: answered by
  * "range" with the same req.
  */
@@ -91,6 +101,23 @@ export interface Complete extends Asks {type: "complete"; command: string; id?: 
  * same req.
  */
 export interface Suggest extends Asks {type: "suggest"; command: string}
+/**
+ * A command's paged output (see the "pager" update): read lines more lines;
+ * close it, which ends the program writing it as quitting less would; or
+ * read on until a line contains query (ignoring case unless it has a
+ * capital), then a screen more, answered by "found" or "notfound".
+ */
+export type PagerAction =
+  | {type: "pager"; id: number; action: "more"; lines: number}
+  | {type: "pager"; id: number; action: "close"}
+  | {type: "pager"; id: number; action: "search"; query: string};
+/**
+ * Back ("prev") or forward ("next") through the directories the shell has
+ * been in, as fish's Alt-Left and Alt-Right do; or to one, as cd goes: a path
+ * from the shell's, or from home (~). No command is run. Answered with
+ * "dir", unless a command is running; or an "error" if there's no such folder.
+ */
+export type Move = {type: "dir"; action: "prev" | "next"} | {type: "dir"; action: "to"; dir: string};
 /** The folders a path being typed may go on to. Answered by "folders". */
 export interface AskFolders extends Asks {type: "folders"; path: string}
 /** Answered by "variables", unless a command is running: ask again after it. */
@@ -102,6 +129,15 @@ export interface AskVariables {type: "variables"}
 export interface EOF {type: "eof"}
 /** Go, leaving the session running, however long: it answers gone. */
 export interface Detach {type: "detach"}
+/**
+ * Open a file:// link from output with the desktop's default application;
+ * or with editor, in the editor hello named, at the line in the link's
+ * fragment ("#12" or "#12:5"), as a file location found in output has.
+ * Answered only if it can't be, by an "error"; or by "program" if it could
+ * run, to ask the user, and then again with program. Only if hello said
+ * desktop: elsewhere, the file is read to be shown.
+ */
+export interface Open {type: "open"; uri: string; editor?: boolean; program?: boolean}
 /** Read a text file a file:// link names, to show it. Answered by "file". */
 export interface Read extends Asks {type: "read"; uri: string}
 
@@ -184,14 +220,64 @@ export interface Clear {type: "clear"; id: number}
  * line, rather than working on something.
  */
 export interface Mode {type: "mode"; id: number; echo: boolean; canonical: boolean; lineEditor: boolean; waiting: boolean}
+/**
+ * The terminal's size, and whether this client is the active one, whose size
+ * it is: of those attached, the last to use the shell, as running a command or
+ * typing to one does. Only that one answers for the terminal, and acts on
+ * what's for one user: a page to open, or lines left unread.
+ */
+export interface Terminal {type: "terminal"; cols: number; rows: number; active: boolean}
+/**
+ * The command switched to or from the alternate screen, as full-screen
+ * programs (vim, top) do. Its output in between is meant for a terminal.
+ */
+export interface Screen {type: "screen"; id: number; alternate: boolean}
+/**
+ * The command changed how it wants keys and pastes sent: arrows as
+ * application cursor keys (DECCKM), and pastes bracketed (mode 2004).
+ * Each command starts with both off.
+ */
+export interface Keys {type: "keys"; id: number; appCursor: boolean; bracketedPaste: boolean}
+/**
+ * The terminal's foreground process group changed while the command runs.
+ * pgid 0 means the shell itself (a builtin, function or loop); otherwise name is
+ * the group leader's command name, if known. Polled, so a short-lived
+ * group may not be reported, and one may arrive just after "exit".
+ */
+export interface Job {type: "job"; id: number; pgid: number; name?: string}
 /** The shell's history, oldest first; with id, that command's program's. */
 export interface History {type: "history"; id?: number; entries?: string[]}
 /** Completions replace word, the end of the text before the cursor. */
 export interface Completions extends Answers {type: "completions"; word?: string; items?: Completion[]}
 /** A command line that starts with the one asked about, or none. */
 export interface Suggestion extends Answers {type: "suggestion"; data?: string}
+/**
+ * The command's output went through $PAGER, and comes as output with
+ * stream "pager", read only as far as asked. "open": it started, and the
+ * first few screens follow. "paused": read as far as asked ("more" reads
+ * on); the program waits. "end": read to the end. "closed": closed before
+ * the end, by "close" or by the next command. lines counts what was read.
+ *
+ * Or the answer to a search: "found" (lines is the matching line's number,
+ * and the output up to it and a screen more has been sent) or "notfound"
+ * (not in the next 200,000 lines, or before the end).
+ */
+export interface Pager {type: "pager"; id: number; state: "open" | "paused" | "end" | "closed" | "found" | "notfound"; lines: number}
 /** The shell is in dir, having answered a "dir" request. */
 export interface Dir {type: "dir"; dir: string}
+/**
+ * A program asked to open a web page, through $BROWSER, while command id
+ * ran (0 if none): to open in the user's browser.
+ */
+export interface Browse {type: "browse"; id: number; url: string}
+/**
+ * What's worth showing of the shell's state (its git branch, its venv),
+ * after it starts and when it changes: all there is, none if left out;
+ * the top folder of the repo it's in, if it is in one; and whether "dir" has a
+ * folder to go back and forward to. It comes just after hello, and then
+ * before an update with a new folder (exit, dir), if that changes it.
+ */
+export interface Status {type: "status"; status?: Shown[]; root?: string; back?: boolean; forward?: boolean}
 /** Folders, as path was typed: "~/src", "../src". */
 export interface Folders extends Answers {type: "folders"; folders?: string[]}
 /** The shell's variables, by name: those exported, and those set since it started. */
@@ -211,12 +297,22 @@ export interface FoundIn extends Answers {type: "found"; found?: Found[]}
 export interface File extends Answers {type: "file"; data?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
+/** A file the client asked to open, uri, is a program, path: it wasn't opened. */
+export interface Program {type: "program"; uri: string; path: string}
 /** The session can't be attached to, or no longer is: it has ended, say. Nothing follows. */
 export interface Gone {type: "gone"; message: string}
 /** Something went wrong: with command id, if it's about one. */
 export interface Error {type: "error"; id?: number; message: string}
 
 // What messages hold.
+
+/** Something about the shell's state, shown beside its folder: its venv, say. */
+export interface Shown {
+  name: string;
+  text: string;
+  /** What it's of. */
+  icon?: "vcs" | "python" | "nix" | "container";
+}
 
 export interface Variable {
   name: string;
