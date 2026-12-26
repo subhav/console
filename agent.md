@@ -152,7 +152,14 @@ Its thinking isn't shown.
   read or search. So go by a step's kind.
 
 The same task by each, as it works and once it's done, by
-`mock-agent-layouts.mjs`. Nothing is decided.
+`mock-agent-layouts.mjs`. One layout does for both, so later mockups needn't show
+each.
+
+**The document is the one to go with**: it's simple, and what people know from
+agents on the web. The console's structure is familiar, but looking through all an
+agent ran has little value by itself. It may have some if the agent worked in a
+real shell session of ours, to watch, type in and take over: whether Claude and
+Codex can be had to isn't known.
 
 **A document**: a column to read, and what was done is a line.
 
@@ -169,6 +176,25 @@ time (now, to do, changes) is beside it.
 
 ![Console, Claude](images/agent-layout-console-claude.png)
 ![Console, Codex](images/agent-layout-console-codex.png)
+
+## An overview
+
+A panel for the window, by a button in the toolbar, whichever tab is in front. It
+isn't a conversation, as the panel beside a shell is: those are in tabs. It has what
+matters when one isn't looking at them, and starts one. Mocked up by
+`mock-agent-overview.mjs`, and not decided.
+
+![Nothing going on](images/agent-overview-idle.png)
+![One](images/agent-overview-one.png)
+![Several](images/agent-overview-several.png)
+
+- What's typed at the top begins a conversation in a tab, in the folder of the tab
+  in front.
+- What waits for one is answered there. The button counts it.
+- Changes are the folder's, whoever made them; not a git client.
+- With one agent, its tab says most of this already.
+- To find out: how it's told of changes without asking git all the time, and which
+  of `claude rc`'s conversations are going on.
 
 ## Reading the console
 
