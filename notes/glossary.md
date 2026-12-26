@@ -75,4 +75,6 @@ page ──WebSocket──▶ app ──stdio──▶ mux ──socket──▶
   Not a command, which is the shell's.
 - **Palette**: the list of actions, sessions and hosts, on Ctrl-Shift-P. It's a
   `<rag-picker>`, as the shorter lists under buttons are.
+- **Phone**: one that's **paired**: it was given a **key** of its own, for a **code**
+  that the app showed. It has a page of its own too (`web/src/phone`).
 - **Panel**: at the side of a tab's console, for a file or the shell's variables.

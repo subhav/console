@@ -15,5 +15,6 @@ the code.
 - [Stderr](stderr.md)
 - [Recognizers](recognizers.md)
 - [Headless shells](headless-shells.md)
+- [The phone's page](phone.md)
 - [The VS Code extension](vscode.md)
 - [System versions](system-versions.md)

@@ -103,6 +103,8 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
 | `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
+| `-phone` | [The https address phones may use](#from-a-phone). Without it, none can |
+| `-phone_addr` | Address to listen on for them. Default: `127.0.0.1:14502` |
 
 ### Sessions
 
@@ -156,6 +158,24 @@ Over ssh, a link to a page on the host's `localhost`, such as a development
 server's, opens in your browser: the console forwards its port. So does a page
 a program opens, and one to sign in on that goes back to the program after.
 While there are any, a button by the address lists them, to open again or stop.
+
+### From a phone
+
+A phone you pair can use your sessions: see which wait for you, answer them, and
+run commands. It needs a private https address that leads to this computer,
+such as [Tailscale Serve](https://tailscale.com/kb/1312/serve)'s:
+
+```bash
+tailscale serve --bg 14502
+```
+
+```bash
+console web -phone https://devbox.example.ts.net
+```
+
+Then choose **Phones** in the palette, and scan the code. Whoever has a paired
+phone can run commands as you: if you lose it, remove it there. Don't put the
+address on the open internet. See [phone.md](notes/phone.md).
 
 ### In VS Code
 

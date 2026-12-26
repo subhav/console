@@ -53,6 +53,12 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
 - `platform.js`, with `static/platform/`, is what the app's window has from each
   platform: see `notes/window.md`.
 
+**The phone's page**
+
+- `phone/main.js` starts it, from `phone.html`: the sessions (`sessions.js`), one
+  of them (`session.js`) with a console as anywhere, or how to pair it (`pair.js`).
+  See `notes/phone.md`. `phones.js`, on the computer, is what pairs them.
+
 The elements all render into light DOM, so the page's style sheets apply to them
 directly.
 
