@@ -1,0 +1,9 @@
+[
+  {"name":"plain lines","input":"a\r\nb\r\n","lines":[[{"text":"a"}],[{"text":"b"}]]},
+  {"name":"an empty line","input":"a\r\n\r\nb","lines":[[{"text":"a"}],[],[{"text":"b"}]]},
+  {"name":"carriage return overwrites","input":"10%\r50%\r100%\r\n","lines":[[{"text":"100%"}]]},
+  {"name":"backspace","input":"ab\bc","lines":[[{"text":"ac"}]]},
+  {"name":"tabs","input":"a\tb\tc\r\n12345678\tx","lines":[[{"text":"a       b       c"}],[{"text":"12345678        x"}]]},
+  {"name":"other controls are ignored","input":"a\u0000\u0007\u000eb","lines":[[{"text":"ab"}]]},
+  {"name":"unicode","input":"世界 é 🙂","lines":[[{"text":"世界 é 🙂"}]]}
+]
