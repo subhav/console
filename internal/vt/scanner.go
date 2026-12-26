@@ -12,6 +12,7 @@ package vt
 
 // Control characters that the parser itself acts on.
 const (
+	bel = 0x07
 	can = 0x18
 	sub = 0x1a
 	esc = 0x1b
@@ -26,11 +27,14 @@ const (
 	escapeIntermediate
 	csi
 	csiIgnore // malformed CSI: consume until the final byte
+	str       // OSC and DCS, which Seq.Kind says
+	strEscape // ESC inside a string: ST if followed by '\'
 )
 
 const (
 	maxParams        = 64
 	maxIntermediates = 4
+	maxData          = 8192 // for a long URL, as in a hyperlink
 )
 
 // Scanner finds what's in output, given to it in parts that may end anywhere.
@@ -67,7 +71,9 @@ func (s *Scanner) Next(p []byte) (n int, found Found) {
 		}
 	}
 	for i, c := range p {
-		control := c < 0x20 && c != esc || c == del && s.state == ground
+		// A string's C0 controls are part of it, but for CAN and SUB.
+		control := c < 0x20 && c != esc && (s.state != str || c == can || c == sub) ||
+			c == del && s.state == ground
 		if s.step(c) {
 			return i + 1, Seq
 		}
@@ -87,14 +93,15 @@ func (s *Scanner) step(c byte) bool {
 	pos := s.pos
 	s.pos++
 
+	inString := s.state == str || s.state == strEscape
 	switch {
 	case c == can || c == sub: // end any sequence
 		s.state = ground
 		return false
-	case c == esc: // starts a new one, whatever came before
+	case c == esc && !inString: // starts a new one, whatever came before
 		s.begin(pos)
 		return false
-	case c < 0x20 || c == del:
+	case (c < 0x20 || c == del) && !inString:
 		return false // executed by a terminal, even within a sequence, which goes on
 	}
 
@@ -108,6 +115,10 @@ func (s *Scanner) step(c byte) bool {
 			return s.found(ESC, c)
 		case c == '[':
 			s.state = csi
+		case c == ']':
+			s.state, s.Seq.Kind = str, OSC
+		case c == 'P', c == 'X', c == '^', c == '_':
+			s.state, s.Seq.Kind = str, DCS
 		default:
 			return s.found(ESC, c)
 		}
@@ -137,8 +148,35 @@ func (s *Scanner) step(c byte) bool {
 			s.state = ground
 		}
 
+	case str:
+		switch {
+		case c == bel: // which xterm accepts in place of ST
+			return s.found(s.Seq.Kind, 0)
+		case c == esc:
+			s.state = strEscape
+		case c >= 0x20 && s.Seq.Kind == OSC:
+			s.keep(&s.Seq.Data, c, maxData)
+		}
+
+	case strEscape:
+		if c == '\\' {
+			return s.found(s.Seq.Kind, 0)
+		}
+		// Not ST: the string is abandoned, and the ESC starts a new
+		// sequence with this byte as its second.
+		s.begin(pos - 1)
+		s.pos--
+		return s.step(c)
 	}
 	return false
+}
+
+// Pending reports the offset where an unfinished sequence starts.
+func (s *Scanner) Pending() (start int64, ok bool) {
+	if s.state == ground {
+		return 0, false
+	}
+	return s.Seq.Start, true
 }
 
 // begin starts a sequence at an ESC, reusing the last one's memory.
@@ -148,6 +186,7 @@ func (s *Scanner) begin(pos int64) {
 		Start:         pos,
 		Params:        s.Seq.Params[:0],
 		Intermediates: s.Seq.Intermediates[:0],
+		Data:          s.Seq.Data[:0],
 	}
 }
 
