@@ -288,3 +288,47 @@ test("an agent that isn't there, or that one isn't signed in to", {skip, concurr
     await t.test("not there", () => says({args: ["-agent", "no-such-agent --acp"]}, "Couldn’t find no-such-agent on this host"));
     await t.test("not signed in", () => says({args: ["-agent", fake], env: {SIGNED_OUT: "1"}}, "The agent isn’t signed in."));
 });
+
+test("a long question is all there, and a line of it once it's scrolled past", {skip}, async () => {
+    const {url} = await startServer({args: ["-agent", fake]});
+    const w = await openWindow(url);
+    const {page} = w;
+    const {agent, input, ask, idle} = conversation(page);
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode").waitFor();
+    const lines = Array.from({length: 40}, (_, i) => `${i + 1}. Look at this, too`);
+    await input.fill(lines.join("\n"));
+    await input.press("Enter");
+    await agent.getByText("You said: 1. Look").waitFor();
+    await idle();
+    await ask("Test everything"); // which goes on, till it's stopped
+    await agent.locator(".does", {hasText: "go vet"}).waitFor();
+    const turn = agent.locator(".turn", {hasText: "40. Look"});
+    const {cells, full, body} = await turn.evaluate((el) => {
+        const cells = /** @type {HTMLElement} */ (el.closest(".cells"));
+        const input = /** @type {HTMLElement} */ (el.querySelector(".cell.input"));
+        cells.scrollTop = 0; // where it isn't stuck
+        input.classList.remove("stuck");
+        return {cells: cells.getBoundingClientRect().top, full: Math.round(input.getBoundingClientRect().bottom - el.getBoundingClientRect().top), body: el.getBoundingClientRect().height};
+    });
+    /** Scrolls so far into it; how much of the question shows, and whether as a line. @param {number} by */
+    const at = async (by) => {
+        await turn.evaluate((el, by) => {
+            const cells = /** @type {HTMLElement} */ (el.closest(".cells"));
+            cells.scrollTop += el.getBoundingClientRect().top - cells.getBoundingClientRect().top + by;
+        }, by);
+        await page.waitForTimeout(50);
+        const {bottom, stuck, height} = await turn.evaluate((el) => {
+            const input = /** @type {HTMLElement} */ (el.querySelector(".cell.input"));
+            return {bottom: input.getBoundingClientRect().bottom, stuck: input.classList.contains("stuck"), height: el.getBoundingClientRect().height};
+        });
+        assert.ok(Math.abs(height - body) < 1, `nothing moves: ${height}, ${body}`);
+        return {shows: Math.round(bottom - cells), stuck};
+    };
+    assert.ok(full > 800);
+    assert.deepEqual(await at(0), {shows: full, stuck: false});
+    assert.deepEqual(await at(300), {shows: full - 300, stuck: false});
+    const past = await at(full - 10);
+    assert.ok(past.stuck && past.shows < 30, JSON.stringify(past));
+    await page.close();
+});

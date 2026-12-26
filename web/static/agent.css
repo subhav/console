@@ -13,6 +13,16 @@ rag-agent {
   & .cell.info { font: italic var(--small); }
   & .cell.waits { font-style: normal; padding: 6px 0; & .ring { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); } }
   & .question { font-weight: 600; white-space: pre-wrap; }
+  /* It scrolls away as far as its last line (stick(), in agent-view.js), and from
+     there has its start in that one's place. It's as tall as it was, so nothing moves. */
+  & .turn > .cell.input { top: calc(-1 * var(--beyond, 0px)); }
+  & .turn > .cell.input.stuck {
+    box-sizing: border-box; height: calc(1lh + 4px + var(--beyond)); align-items: end;
+    & > .body { display: flex; white-space: nowrap; }
+    & .question { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .subject { flex: 0 1 auto; }
+    & > .markers { align-self: end; }
+  }
   & .cell.input .markers { visibility: inherit; line-height: calc(var(--mono-size) * 1.6); }
   & .queued { border: 0; opacity: .6; &:hover, & > .cell.input { background: none; } & .question { font-weight: 400; } }
 

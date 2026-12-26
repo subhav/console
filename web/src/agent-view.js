@@ -61,7 +61,11 @@ export class AgentElement extends LitElement {
         /** Draws again as it works, for how long it has taken. */
         this.ticking = 0;
         this.redraw = () => this.requestUpdate();
-        this.resized = new ResizeObserver(() => this.follow());
+        this.resized = new ResizeObserver(() => {
+            for (const input of this.querySelectorAll(".stuck")) input.classList.remove("stuck"); // to be measured whole
+            this.follow();
+            this.stick();
+        });
         this.resized.observe(this);
         agent.addEventListener("change", this.redraw);
         this.menu = new MenuElement(() => [
@@ -212,10 +216,22 @@ export class AgentElement extends LitElement {
         this.focus();
     }
 
-    /** Marks the question that stays at the top, over what's done for it. */
+    /**
+     * Marks the questions that have been scrolled past, whose start stays at the
+     * top, as a line (agent.css), by how much taller than one each is.
+     */
     stick() {
         const top = this.scroller?.getBoundingClientRect().top ?? 0;
-        for (const turn of this.querySelectorAll(".turn")) turn.querySelector(".cell.input")?.classList.toggle("stuck", turn.getBoundingClientRect().top < top - 1);
+        const inputs = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".turn > .cell.input")]);
+        const measured = inputs.map((input) => {
+            const {paddingTop, paddingBottom, lineHeight} = getComputedStyle(input);
+            const beyond = Math.max(0, input.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - parseFloat(lineHeight));
+            return {input, beyond, stuck: /** @type {HTMLElement} */ (input.parentElement).getBoundingClientRect().top + beyond < top - 1};
+        });
+        for (const {input, beyond, stuck} of measured) {
+            input.style.setProperty("--beyond", `${beyond}px`);
+            input.classList.toggle("stuck", stuck);
+        }
     }
 
     /** Keeps the end in view, if it was. */
