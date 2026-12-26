@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"sync"
 	"time"
 
 	"github.com/raggedy/console/internal/termios"
@@ -16,9 +17,10 @@ import (
 //
 // Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
-// timer waking the CPU ten times a second for nothing costs battery.
-// It's looked at soon after output or input, too, as a program that prompts
-// then reads, and one that's given a line goes on.
+// timer waking the CPU ten times a second for nothing costs battery. As a
+// program takes the full screen, readOutput looks too, without waiting; and
+// it's looked at soon after output or input, as a program that prompts then
+// reads, and one that's given a line goes on.
 func (s *Shell) poll() {
 	const every = 100 * time.Millisecond
 	const soon = 10 * time.Millisecond
@@ -64,12 +66,15 @@ func (s *Shell) stir() {
 // watcher is what was last seen of the terminal.
 type watcher struct {
 	s    *Shell
-	mode Mode // the last
-	job  Job  // the last
+	mu   sync.Mutex // guards the rest, and the order of what's sent
+	mode Mode       // the last
+	job  Job        // the last
 }
 
 // look looks at command id's terminal, and sends what changed.
 func (w *watcher) look(id int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
 		e := Mode{

@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -60,6 +61,39 @@ func TestRefused(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 	want("input to a command that's finished", h.s.Input(id, "x"), ErrNotRunning)
+}
+
+// A program that takes the full screen is known to read keys by then, not up
+// to a poll later: a key typed as it shows is the program's.
+func TestModeBeforeScreen(t *testing.T) {
+	h := start(t, "bash")
+	for range 5 {
+		h.log = nil
+		h.run(`stty raw -echo; printf '\e[?1049h'; sleep 0.15; printf '\e[?1049l'; stty sane`)
+		raw := false
+		for _, e := range h.log {
+			switch e := e.(type) {
+			case Mode:
+				raw = !e.Canonical
+			case Screen:
+				if e.Alternate && !raw {
+					t.Errorf("command %d: the screen came before the mode", e.ID)
+				}
+			}
+		}
+	}
+}
+
+func TestAltScreenEvents(t *testing.T) {
+	h := start(t, "bash")
+	h.run(`printf 'before\e[?1049hfull screen\e[?1049lafter\n'`)
+	var got []bool
+	for _, e := range logged[Screen](h) {
+		got = append(got, e.Alternate)
+	}
+	if !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("screen events %v", got)
+	}
 }
 
 func TestJobEvents(t *testing.T) {

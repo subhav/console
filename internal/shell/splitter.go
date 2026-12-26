@@ -34,6 +34,10 @@ type splitter struct {
 	output func(id int, data []byte)
 	start  func(id int) // optional
 	done   func(id int)
+	// screen is called when the running program switches to or from the
+	// alternate screen, after the output up to and including the switch.
+	// Optional.
+	screen func(id int, on bool)
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -61,24 +65,34 @@ func (s *splitter) Write(p []byte) {
 	s.emitTo(end)
 }
 
-// sequence is told of an escape sequence that has just ended, and takes it out of
+// sequence follows an escape sequence that has just ended, and takes it out of
 // the output if it's a marker.
 func (s *splitter) sequence(seq *vt.Sequence) {
-	kind, id, ok := s.marker(seq)
-	if !ok {
+	if kind, id, ok := s.marker(seq); ok {
+		s.emitTo(seq.Start)
+		s.discardTo(seq.End)
+		switch kind {
+		case "start":
+			s.cur = id
+			if s.start != nil {
+				s.start(id)
+			}
+		case "done":
+			s.cur = 0
+			s.done(id)
+		}
 		return
 	}
-	s.emitTo(seq.Start)
-	s.discardTo(seq.End)
-	switch kind {
-	case "start":
-		s.cur = id
-		if s.start != nil {
-			s.start(id)
-		}
-	case "done":
-		s.cur = 0
-		s.done(id)
+	if on, ok := seq.AltScreen(); ok {
+		s.setScreen(seq, on)
+	}
+}
+
+// setScreen has the program on the alternate screen, or off it, from the end of seq.
+func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
+	if s.screen != nil {
+		s.emitTo(seq.End)
+		s.screen(s.cur, on)
 	}
 }
 

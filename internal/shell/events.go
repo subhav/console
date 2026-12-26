@@ -40,6 +40,13 @@ type (
 	// Closed: the shell exited. No events follow.
 	Closed struct{ Code int }
 
+	// Screen: the program running as command ID switched to or from the
+	// alternate screen. It follows the Output that includes the switch.
+	Screen struct {
+		ID        int
+		Alternate bool
+	}
+
 	// Job: the terminal's foreground process group changed while command ID
 	// runs. Pgid is 0 when the shell itself is in the foreground, running a
 	// builtin, function or loop. The shell gives each pipeline its own group,
@@ -57,4 +64,5 @@ func (e Output) Command() int { return e.ID }
 func (e Exit) Command() int   { return e.ID }
 func (e Mode) Command() int   { return e.ID }
 func (Closed) Command() int   { return 0 }
+func (e Screen) Command() int { return e.ID }
 func (e Job) Command() int    { return e.ID }

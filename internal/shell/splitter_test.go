@@ -31,6 +31,7 @@ func record(writes ...string) *recording {
 		note("%d:%s", id, data)
 		chunk = id
 	}, func(id int) { note("done %d", id) })
+	s.screen = func(id int, on bool) { note("screen %d %v", id, on) }
 	for _, w := range writes {
 		s.Write([]byte(w))
 	}
@@ -89,4 +90,9 @@ func TestSplitterIgnoresForeignMarkers(t *testing.T) {
 	record(mark("start", 2)+others+"x"+mark("done", 2)).want(t, "2:"+others+"x", "done 2")
 	unterminated := "\x1b]6973;" + strings.Repeat("x", 200)
 	record(unterminated).want(t, "0:"+unterminated)
+}
+
+func TestSplitterAltScreen(t *testing.T) {
+	record(mark("start", 3)+"a\x1b[?1049hb\x1b[?1049lc"+mark("done", 3)).
+		want(t, "3:a\x1b[?1049h", "screen 3 true", "3:b\x1b[?1049l", "screen 3 false", "3:c", "done 3")
 }

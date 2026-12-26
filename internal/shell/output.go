@@ -93,6 +93,14 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 		s.started = id
 		s.mu.Unlock()
 	}
+	sp.screen = func(id int, on bool) {
+		// Programs that take the full screen set the terminal's mode first.
+		// Sent first too, it's known who a key is for once the screen shows.
+		if on {
+			s.watcher.look(id)
+		}
+		s.emit(Screen{ID: id, Alternate: on})
+	}
 	return sp
 }
 
