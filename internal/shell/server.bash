@@ -84,13 +84,14 @@ __rc_text() {
 		for s in "${__rc_pipe[@]}"; do pipe+="| __rc_return $s "; done
 		pipe="{ ${pipe:1}; } 2>/dev/null; "
 	fi
-	printf '{ { __rc_begin "$__rc_last"; } 2>/dev/null; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
+	printf '{ exec 2>&"$__rc_err"; { __rc_begin "$__rc_last"; } 2>/dev/null; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
 }
 
 __rc_return() { return "$1"; }
 
-# __rc_begin <$_>: first in a command's text, which finds $?, and $_, our
-# argument, as the last left them.
+# __rc_begin <$_>: first in a command's text, which has now been parsed: the
+# command's stderr is for it only from here (see __rc_syntax_error). It finds
+# $?, and $_, our argument, as the last left them.
 __rc_begin() {
 	__rc_state=begun
 	return "$__rc_status"
@@ -107,9 +108,22 @@ __rc_end() {
 # __rc_end has said.
 __rc_save() {
 	case ${__rc_state-none} in
-	sourced | begun) __rc_status=$1 __rc_pipe=("$1") ;;
+	sourced)
+		# Its status is 1 before bash 5.
+		if (($1 == 1 || $1 == 2)); then __rc_syntax_error 2>&"$__rc_err"; fi
+		__rc_status=$1 ;;
+	begun) __rc_status=$1 __rc_pipe=("$1") ;;
 	esac
 	unset __rc_state
+}
+
+# __rc_syntax_error: says what's wrong with a command bash couldn't parse. It
+# said so already, but of our text: of the "}" after an unfinished "if". What
+# parses by itself, but not there, ends too soon: in a "\", or a here-document.
+__rc_syntax_error() {
+	local opts=()
+	shopt -q extglob && opts=(-O extglob)
+	(exec -a bash "$BASH" "${opts[@]}" -n <<<"$__rc_cmd") && echo "bash: syntax error: unexpected end of file" >&2
 }
 
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
