@@ -157,6 +157,12 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		} else {
 			c.Write(protocol.Range{Answers: protocol.Answers{Req: r.Req}, Message: "These lines are no longer kept."})
 		}
+	case *protocol.Colors:
+		if !shell.ValidColor(r.Fg) || !shell.ValidColor(r.Bg) {
+			send(protocol.Error{Message: "colors are #rrggbb"})
+			return
+		}
+		s.look(c, func(v *view) { v.colors = &shell.Colors{Fg: r.Fg, Bg: r.Bg} })
 	default:
 		send(protocol.Error{Message: fmt.Sprintf("unknown request %T", req)})
 	}

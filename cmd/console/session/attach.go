@@ -4,12 +4,14 @@ import (
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/shell"
 )
 
 // A session outlives its clients: one joins, and is sent all it needs to
 // show the session as it is, then updates as they come, until it leaves.
 // There may be any number, or none. All are sent the same, and any may use
-// the shell. The active one is the last that did: the terminal has its size.
+// the shell. The active one is the last that did: the terminal has its size
+// and colors, and it answers for it.
 
 // A Client is a connection to one.
 type Client interface{ Write(protocol.Update) }
@@ -17,6 +19,7 @@ type Client interface{ Write(protocol.Update) }
 // A view is what a client's window looks like.
 type view struct {
 	cols, rows uint16 // 0 until it says
+	colors     *shell.Colors
 }
 
 const (
@@ -83,6 +86,9 @@ func (s *Session) Leave(c Client) {
 func (s *Session) activate(c Client) {
 	s.active = c
 	v := s.clients[c]
+	if v.colors != nil {
+		s.shell.SetColors(*v.colors)
+	}
 	if v.cols > 0 && v.rows > 0 {
 		s.cols, s.rows = v.cols, v.rows
 		s.shell.Resize(s.cols, s.rows)

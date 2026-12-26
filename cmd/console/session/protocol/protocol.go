@@ -69,7 +69,12 @@ type (
 		Cols uint16 `json:"cols"`
 		Rows uint16 `json:"rows"`
 	}
-	EOF      struct{}
+	EOF struct{}
+	// Colors are the client's text and background, #rrggbb.
+	Colors struct {
+		Fg string `json:"fg"`
+		Bg string `json:"bg"`
+	}
 	AskLines struct {
 		Asks
 		CellOf
@@ -85,11 +90,13 @@ func (Suspend) requestType() string   { return "suspend" }
 func (Stop) requestType() string      { return "stop" }
 func (Resize) requestType() string    { return "resize" }
 func (EOF) requestType() string       { return "eof" }
+func (Colors) requestType() string    { return "colors" }
 func (AskLines) requestType() string  { return "lines" }
 
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
-	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{}, AskLines{},
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{}, Colors{},
+	AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
