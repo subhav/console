@@ -50,7 +50,8 @@ import (
 //	^D, closed 1            ends the shell; its status as it has
 //
 // In what's written, ... is anything in a line, or, alone, any lines; \c at the
-// end is no newline; \n, alone, an empty line; and ~ the home.
+// end is no newline; \n, alone, an empty line; \<y>, a key typed that the
+// console shows, as < has its line; and ~ the home.
 func TestTranscripts(t *testing.T) {
 	paths, _ := filepath.Glob("testdata/*.txt")
 	if len(paths) == 0 {
@@ -186,7 +187,7 @@ func (p *player) play() {
 		}
 		p.await(func() bool { return matches(p.want.out, p.written(p.id)) })
 		p.act()
-		p.want.out = strings.ReplaceAll(p.want.out, "›‹", "") + wanted(l.under...)
+		p.want.out = strings.ReplaceAll(p.want.out, `>\<`, "") + wanted(l.under...)
 	case "^D":
 		p.finish()
 		if err := p.s.EOF(); err != nil {
@@ -211,7 +212,7 @@ func (p *player) act() {
 	switch what := p.line.rest; p.line.word {
 	case "<":
 		p.input(p.id, what+"\n")
-		p.want.out += "‹" + what + "\n›"
+		p.want.out += `\<` + what + "\n>"
 	case "type":
 		s, err := strconv.Unquote(`"` + what + `"`)
 		if err != nil {
@@ -334,17 +335,17 @@ func (p *player) finish() {
 	p.id = 0
 }
 
-// written is what a command wrote to the terminal, with ‹what was typed›.
+// written is what a command wrote to the terminal, with what was typed as \<this>.
 func (p *player) written(id int) string {
 	var b strings.Builder
 	for _, e := range logged[Output](p.harness) {
 		if e.ID == id && e.Stream == "stdout" {
 			b.WriteString(e.Data)
 		} else if e.ID == id && e.Stream == "stdin" {
-			b.WriteString("‹" + e.Data + "›")
+			b.WriteString(`\<` + e.Data + ">")
 		}
 	}
-	return p.shown(strings.ReplaceAll(b.String(), "›‹", ""))
+	return p.shown(strings.ReplaceAll(b.String(), `>\<`, ""))
 }
 
 func (p *player) errors(id int) string { return p.shown(p.harness.out[id]["stderr"]) }

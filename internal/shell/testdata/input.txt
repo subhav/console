@@ -20,7 +20,7 @@ type secret\n
 $ read -n1 k; echo " got $k"
 wait keys
 type y
-  ‹y› got y
+  \<y> got y
 
 # As the kernel's ICRNL would have made it.
 == Enter, sent as a terminal sends it, ends a line for a program reading keys
