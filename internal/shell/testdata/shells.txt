@@ -34,12 +34,14 @@ closed 1
 == What's typed is shown apart from what's written
 $ head -n1
 wait
+type bob\n
 > bob
 < bob
 
 == Lines typed but not read come back, and the next command doesn't get them
 $ echo up; sleep 0.5
 < up
+type ls\npwd\n
 > ls
   pwd
 unread ls

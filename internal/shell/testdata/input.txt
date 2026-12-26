@@ -5,6 +5,7 @@ shells bash
 == A line
 $ printf "Name: "; read n; echo "hi $n"
 < Name: \c
+type bob\n
 > bob
 < hi bob
 
@@ -19,6 +20,7 @@ type secret\n
 == A key
 $ read -n1 k; echo " got $k"
 wait keys
+type y
 > y\c
 <  got y
 
@@ -49,5 +51,6 @@ pause 50ms
 $ stty sane
 $ read n; echo "hi $n"
 wait
+type bob\n
 > bob
 < hi bob

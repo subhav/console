@@ -25,8 +25,8 @@ import (
 //
 //	$ read x; echo "hi $x"  runs a command, with the indented lines, if any
 //	< Name: \c              a cell of its output
-//	> bob                   types a line, once what's above is written, and
-//	                        expects a cell that shows it
+//	type bob\n              types, with Go's escapes
+//	> bob                   a cell that shows what was typed
 //	< hi bob
 //	x a warning             a cell on stderr. When it comes, among the others,
 //	                        isn't checked: it's another pipe
@@ -34,13 +34,12 @@ import (
 //	in ~/src                where it leaves the shell
 //	unread ls               a line typed, but not read
 //
-// A cell's further lines are indented. While a command runs, once it has
-// written what's above:
+// A cell's further lines are indented. While a command runs, once
+// what's above is there:
 //
 //	wait                    till it has started; or runs a program, by name;
 //	                        or reads keys, or a secret
 //	pause 200ms
-//	type \x04               types, with Go's escapes, what isn't shown
 //	^C, stop
 //	  got it                more of the cell above, if what's done starts none
 //
@@ -213,8 +212,8 @@ func (p *player) play() {
 		p.finish()
 		p.id, p.at = p.begin(strings.TrimSuffix(l.text(), "\n")), l.at
 		p.want = expected{}
-	case "<":
-		p.want.cells = append(p.want.cells, cell{"<", l.text()})
+	case "<", ">":
+		p.want.cells = append(p.want.cells, cell{l.word, l.text()})
 	case "x":
 		p.want.err += l.text()
 	case "exit":
@@ -226,7 +225,7 @@ func (p *player) play() {
 		p.want.dir = l.rest
 	case "unread":
 		p.want.unread += l.rest + "\n"
-	case ">", "wait", "pause", "type", "^C", "stop":
+	case "wait", "pause", "type", "^C", "stop":
 		if p.id == 0 {
 			p.t.Fatalf("%s: no command is running", l.at)
 		}
@@ -254,11 +253,6 @@ func (p *player) play() {
 func (p *player) act() {
 	p.t.Helper()
 	what := p.line.rest
-	if p.line.word == ">" {
-		p.input(p.id, p.line.text())
-		p.want.cells = append(p.want.cells, cell{">", p.line.text()})
-		return
-	}
 	switch p.line.word {
 	case "type":
 		s, err := strconv.Unquote(`"` + what + `"`)
