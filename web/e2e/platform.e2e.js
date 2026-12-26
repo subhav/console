@@ -46,6 +46,19 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.equal(await drag(60, 25), 2);
     });
 
+    await t.test("Windows: a menu unrolls from where it opens, unless the user wants no animations", async () => {
+        const {page} = await openWindow(url);
+        const at = (y) => page.evaluate(async (y) => {
+            const menu = [...document.querySelectorAll("rag-menu")].find((m) => m.matches(".under")); // of many items
+            await menu.showAt(100, y);
+            return getComputedStyle(menu).animationName;
+        }, y);
+        const {height} = page.viewportSize();
+        assert.deepEqual([await at(100), await at(height - 20), await at(100)], ["unroll", "unroll-up", "unroll"]);
+        await page.emulateMedia({reducedMotion: "reduce"});
+        assert.equal(await at(100), "none");
+    });
+
     await t.test("GNOME: the bar is, with the tabs under it once there are two", async () => {
         const w = await openWindow(url, "gnome");
         const {page} = w;

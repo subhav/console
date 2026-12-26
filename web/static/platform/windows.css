@@ -145,7 +145,6 @@
         &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
       }
     }
-    @media (prefers-reduced-motion: no-preference) { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), dialog-seen 0.083s linear; }
   }
   & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
@@ -195,5 +194,22 @@
   }
   &:is(.maximized, .fullscreen) .window-edge { display: none; }
 }
+
+/* Motion, in WinUI's three durations and one curve (ControlNormal-, -Fast- and
+   -FasterAnimationDuration, ControlFastOutSlowInKeySpline). Its buttons fade,
+   but its tabs and a menu's items don't. How a menu or a flyout moves isn't in
+   generic.xaml: that's by eye. */
+@media (prefers-reduced-motion: no-preference) {
+  .windows {
+    & .tool, & .dialog .buttons button { transition: background-color 0.083s linear; }
+    & .dialog { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
+    & rag-menu:popover-open { animation: unroll 0.25s cubic-bezier(0, 0, 0, 1); &.up { animation-name: unroll-up; } }
+    & rag-picker:popover-open, & .find { animation: slide 0.167s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
+  }
+}
 @keyframes dialog-in { from { scale: 1.05; } }
-@keyframes dialog-seen { from { opacity: 0; } }
+@keyframes seen { from { opacity: 0; } }
+@keyframes slide { from { transform: translateY(-12px); } }
+/* From behind the edge it opens at, half of it there already; with room for its shadow. */
+@keyframes unroll { from { transform: translateY(-50%); clip-path: inset(50% -32px -32px); } to { clip-path: inset(0 -32px -32px); } }
+@keyframes unroll-up { from { transform: translateY(50%); clip-path: inset(-32px -32px 50%); } to { clip-path: inset(-32px -32px 0); } }

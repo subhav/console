@@ -145,6 +145,7 @@ Each platform has its own arrangement, not only its own colors:
 | The shell's state's (a branch, a venv) | ours, 1px lines | ours, 1.5px | ours, 1.1px |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
+| Motion | WinUI's durations and curve; how its menus and flyouts move is by eye | libadwaita's, or the user's theme's | as filmed of AppKit's (`mac_test.sh`) |
 | Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | a window of AppKit's own, and the Human Interface Guidelines |
 
 It's in layers, so a platform can be changed without the others:
