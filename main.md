@@ -6,9 +6,10 @@ takes it in piece by piece, about 200 lines at a time: to understand the
 architecture, to change what should change, and to test how the parts layer.
 
 Nothing has been moved yet. The `claude/history` branch is all of it cut up
-that way, in 295 commits from an empty repository, to review one by one or to
-take pieces from. Its end has the same files as `claude/prototype`, but for the
-Mac test's workflow (`.github/workflows/mac.yml`), which has to be added by hand.
+that way, in 296 commits from an empty repository, to review one by one or to
+take pieces from. It ends in the same tree as `claude/prototype` (compare
+`git rev-parse BRANCH^{tree}`), so what's tested on one, on a Mac say, holds for
+the other. Keep it so: what changes in one goes into the other.
 
 ## How
 
@@ -34,7 +35,7 @@ The packages import each other one way only, so from the bottom up:
 5. What terminals are expected to do (`conformance`), and the notes: 12.
 6. The page: what it's vendored, then output, the editor, and the console, which
    is usable in a plain page before tabs, panels and the app's window: 119.
-7. VS Code, then the page built into the program, and the rest of the notes: 14.
+7. VS Code, then the page built into the program, and the rest of the notes: 15.
 
 Every commit builds, and passes the tests it comes with. The browser's and VS
 Code's tests are run on the end of it only.
