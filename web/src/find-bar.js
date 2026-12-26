@@ -29,6 +29,7 @@ import {html, nothing} from "lit";
 import {findIn, MAX_MATCHES} from "./find.js";
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
+import {paging} from "./session.js";
 
 /**
  * A StaticRange's place on screen.
@@ -67,6 +68,10 @@ export class Finder {
         this.version = -1;
         /** How many commands there were at the last update. */
         this.commandCount = 0;
+        /** @type {Command | null} the command whose pager is searching on */
+        this.waiting = null;
+        /** @type {Command | null} the command whose pager last found nothing */
+        this.notFound = null;
         this.wrapped = false;
         /** The timer to find matches again. */
         this.timer = 0;
@@ -89,7 +94,7 @@ export class Finder {
         this.outputVersion++;
         if (this.open && !this.timer) {
             this.later(200, () => {
-                if (this.version !== this.outputVersion) this.refresh(false);
+                if (this.version !== this.outputVersion && this.waiting === null) this.refresh(false);
             });
         }
     }
@@ -153,6 +158,7 @@ export class Finder {
     /** Finds in all the output, not just the scope's command. */
     widen() {
         this.scope = null;
+        this.notFound = null;
         this.refresh(true);
         /** @type {HTMLInputElement | null} */ (this.host.querySelector(".find input"))?.focus();
     }
@@ -275,11 +281,17 @@ export class Finder {
      */
     async step(by) {
         this.cancel();
-        if (!this.query) return;
+        if (!this.query || this.waiting !== null) return;
         if (this.version !== this.outputVersion) await this.refresh(false);
         const n = this.matches.length;
         this.wrapped = false;
         if (by > 0 && this.current >= n - 1) {
+            const c = this.scope ? (paging(this.scope) ? this.scope : null) : this.host.session.commands.findLast(paging);
+            if (c && this.notFound !== c) {
+                this.waiting = c;
+                this.host.session.pagerSearch(c, this.query);
+                return;
+            }
             this.wrapped = n > 0;
             this.goTo(n ? 0 : -1);
         } else if (by < 0 && this.current <= 0) {
@@ -288,6 +300,28 @@ export class Finder {
         } else {
             this.goTo(this.current + by);
         }
+    }
+
+    /**
+     * The server's answer to a search of c's paged output.
+     * @param {Command} c
+     * @param {boolean} found
+     */
+    async answered(c, found) {
+        if (this.waiting !== c) return;
+        this.waiting = null;
+        if (!found) {
+            this.notFound = c;
+            this.host.requestUpdate();
+            return;
+        }
+        // What it read on the way is in; the match is the first after the
+        // last one known.
+        c.output.flush();
+        const last = this.matches.at(-1);
+        await this.refresh(false);
+        const i = last ? this.matches.findIndex((m) => this.before(last, m)) : 0;
+        this.goTo(i >= 0 ? i : this.matches.length - 1);
     }
 
     /**
@@ -345,6 +379,7 @@ export class Finder {
     /** @param {Event} e */
     input = (e) => {
         this.query = /** @type {HTMLInputElement} */ (e.target).value;
+        this.notFound = null;
         this.later(120, () => this.refresh(true));
     };
 
@@ -362,10 +397,17 @@ export class Finder {
     render() {
         if (!this.open) return nothing;
         const n = this.matches.length;
+        const paged = this.scope ? paging(this.scope) : this.host.session.commands.some(paging);
         let status = "";
-        if (this.query && n === 0) status = "No matches";
+        if (this.waiting !== null) status = "Searching…";
+        else if (this.query && n === 0 && !this.notFound) status = paged ? "None read yet; Enter searches on" : "No matches";
         else if (n) status = `${this.current + 1} of ${n.toLocaleString()}${n >= MAX_MATCHES ? "+" : ""}`;
-        const note = this.wrapped ? "Wrapped" : "";
+        let note = "";
+        if (this.notFound) {
+            note = paging(this.notFound) ? "Not in the next 200,000 lines; Enter searches on" : "No more matches";
+        } else if (this.wrapped) {
+            note = "Wrapped";
+        }
         return html`
             <div class="find" role="search">
                 ${this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"

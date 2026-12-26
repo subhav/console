@@ -14,6 +14,7 @@
  * }} Host
  */
 import {lineHeight} from "./appearance.js";
+import {paging} from "./session.js";
 
 /** What a line's key scrolls (selection mode's j, k, Up, Down), in lines: a mouse wheel's notch. */
 const STEP = 3;
@@ -317,10 +318,13 @@ export class Scroller {
     /** The view scrolled, by the user or by script. */
     scrolled() {
         this.noticeScroll();
-        // Back at the end, it follows again, unless a command is selected:
-        // the user is reading.
-        if (!this.kept && this.atEnd() && !this.host.selection.selected) this.keep("end");
+        // Back at the end, it follows again. Paged output isn't followed: it
+        // would read on without end. Nor is anything while a command is
+        // selected: the user is reading.
+        const {session, selection} = this.host;
+        if (!this.kept && this.atEnd() && !session.commands.some(paging) && !selection.selected) this.keep("end");
         this.markStuck();
+        this.readAhead();
     }
 
     /**
@@ -343,6 +347,22 @@ export class Scroller {
         if (Math.abs(by) < 0.5 || (by < 0 ? this.atEnd() : this.following)) return;
         this.release();
         this.host.requestUpdate();
+    }
+
+    /**
+     * Paged output is read as the view nears its end: within two screens,
+     * three more screens are read.
+     */
+    readAhead() {
+        const session = this.host.session;
+        const c = session.commands.find((c) => c.pager?.state === "paused");
+        const el = c && this.host.commandEl(c);
+        const cells = this.cells;
+        if (!c || !el || !cells) return;
+        // Measure what has been read, not what the next frame would show.
+        c.output.flush();
+        const below = el.offsetTop + el.offsetHeight - (cells.scrollTop + cells.clientHeight);
+        if (below <= 2 * cells.clientHeight) session.pagerMore(c, 3 * (session.rows || 24));
     }
 
     /**

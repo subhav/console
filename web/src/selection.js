@@ -19,6 +19,7 @@
  */
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";
+import {paging} from "./session.js";
 
 export class Selection {
     /** @param {Host} host */
@@ -134,7 +135,9 @@ export class Selection {
             foldAll: () => fold(true, true),
             unfoldAll: () => fold(false, true),
             find: () => host.finder.show(),
-            unselect: () => this.unselect(true),
+            // Back to the prompt, and to the end, unless that would read on
+            // through paged output.
+            unselect: () => this.unselect(!host.session.commands.some(paging)),
         }));
         // Any other character is the start of something to type.
         if (!handled && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {

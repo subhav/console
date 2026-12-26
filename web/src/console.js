@@ -16,11 +16,11 @@ import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, MAC} from "./keys.js";
 import {bindings} from "./keymap.js";
-import {baseName} from "./session.js";
+import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {inputIcon} from "./icons.js";
+import {inputIcon, pausedIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -104,7 +104,9 @@ export class ConsoleElement extends LitElement {
         this.acceptSuggestion = acceptSuggestion;
         this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
+        session.on("pager", ({command, from}) => this.pagerChanged(command, from));
         session.on("unread", (text) => this.typeAhead(text));
+        session.on("searched", ({command, found}) => this.finder.answered(command, found));
     }
 
     // Render into light DOM so app.css applies directly.
@@ -237,6 +239,11 @@ export class ConsoleElement extends LitElement {
         if (!MAC && textSelected(e)) return false;
         if (this.session.interrupt()) return true;
         const c = this.selection.selected;
+        const paged = c && paging(c) ? c : this.session.commands.find(paging);
+        if (paged) {
+            this.session.send({type: "pager", id: paged.id, action: "close"});
+            return true;
+        }
         if (c) this.copy(c);
         else clearLine(this.prompt);
         return true;
@@ -307,6 +314,27 @@ export class ConsoleElement extends LitElement {
         const input = /** @type {HTMLInputElement} */ (this.querySelector(".secret-input"));
         this.session.input(input.value + "\n");
         input.value = "";
+    }
+
+    /**
+     * A command's pager changed state.
+     * @param {Command} c
+     * @param {import("./session.js").PagerState | null} from its state before
+     */
+    pagerChanged(c, from) {
+        const scroller = this.scroller;
+        // Keep the command at the top of the view while it pages, unless
+        // the user had scrolled away.
+        if (scroller.following) scroller.keep(c.pager?.state === "open" ? c : null);
+        // The first time it waits to be read, it's what to read: it takes
+        // the keyboard, unless the user is typing.
+        const read = c.pager?.state === "paused" && from === "open" && !this.selection.selected
+            && this.prompt.hasFocus && this.prompt.state.doc.length === 0;
+        this.updateComplete.then(() => {
+            if (read) this.selection.select(c, "top");
+            scroller.follow();
+            scroller.readAhead();
+        });
     }
 
     /**
@@ -435,6 +463,7 @@ export class ConsoleElement extends LitElement {
                 ${this.renderMarkers(c)}
             </div>
             ${c.output.el}
+            ${c.pager?.state === "closed" ? infoRow(`Stopped reading after ${c.pager.lines.toLocaleString()} lines`) : nothing}
             ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
             ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(endedHow(c.exitCode)) : nothing}
         </div>`;
@@ -495,12 +524,17 @@ export class ConsoleElement extends LitElement {
                 </div>`;
         }
         const dir = session.folder;
-        const stuck = !running && this.scroller.promptStuck;
+        // A paged command is waiting on the reader: it says so, held in view
+        // at the bottom, wherever the reading is.
+        const paused = running && command ? paging(command) : false;
+        const stuck = (!running || paused) && this.scroller.promptStuck;
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${paused ? "paused" : ""} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF, Ctrl-Z suspends." : ""}>
-                <span class="gutter">${running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
-                <div class="body">${command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
+                <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
+                <div class="body">${paused
+                    ? html`<span class="paused-note">Paused · more output loads as you read</span>`
+                    : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
             </div>`;
     }
 }
