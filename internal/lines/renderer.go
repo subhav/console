@@ -13,6 +13,7 @@ type Renderer struct {
 	rows     int
 	live     []liveLine // the last lines, which can still change
 	row, col int        // the cursor; row indexes live
+	at       int        // the screen's row it was last moved to, while it's there; or 0
 	style    *Style     // of what's written next
 	final    Store      // the lines that became final
 	partial  []byte     // a character the last text left unfinished
@@ -112,12 +113,14 @@ func (r *Renderer) continueLine() {
 
 // up goes up n lines, but not above the live ones.
 func (r *Renderer) up(n int) {
+	r.at = 0
 	r.row = max(0, r.row-n)
 }
 
 // down goes down n lines, adding those there aren't, but no more than a screen
 // has, which is as far as a terminal would go.
 func (r *Renderer) down(n int) {
+	r.at = 0
 	for range min(n, r.rows) {
 		switch {
 		case r.row+1 < len(r.live):
@@ -226,6 +229,18 @@ func (r *Renderer) csi(seq *vt.Sequence) {
 		r.col = 0
 	case 'G':
 		r.col = min(maxCol-1, n-1)
+	case 'H', 'f':
+		// To a place on the screen, which there's none of here: the row it
+		// last went to, if it's there still, or else a new line.
+		if r.at != n {
+			if n >= r.rows && r.row < len(r.live)-1 {
+				r.row = len(r.live) - 1 // the screen's last
+			} else if r.col > 0 {
+				r.down(1)
+			}
+			r.at = n
+		}
+		r.col = min(maxCol-1, seq.Param(1, 1)-1)
 
 	// Erasing.
 	case 'J':
@@ -248,9 +263,25 @@ func (r *Renderer) csi(seq *vt.Sequence) {
 		for i := at; i < min(at+n, len(*line)); i++ {
 			(*line)[i] = char{' ', nil}
 		}
+
+	// Inserting and deleting, as line editors do partway along a line.
+	case '@':
+		if n = min(n, maxCol-len(*line)); at < len(*line) && n > 0 {
+			*line = slices.Insert(*line, at, slices.Repeat(liveLine{{' ', nil}}, n)...)
+		}
+	case 'P':
+		*line = slices.Delete(*line, at, min(at+n, len(*line)))
 	}
 	// Anything else is for full-screen programs, or the session's to see to
 	// (scroll regions).
+}
+
+// MoveTo moves the cursor to a row of the lines that can change, from 0, and
+// a column.
+func (r *Renderer) MoveTo(row, col int) {
+	r.row = 0
+	r.down(min(row, r.rows-1))
+	r.col = min(maxCol-1, col)
 }
 
 // AtPrompt is whether the cursor is at the end of the last line, which isn't
