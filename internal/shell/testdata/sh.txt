@@ -1,0 +1,102 @@
+# The POSIX shells, which have no hooks to serve by.
+shells ash dash
+
+== What a command leaves for the next, however it ends
+$ false
+exit 1
+$
+exit 1
+$ # nothing to run
+exit 1
+$ echo $?
+  1
+$ foo=1; hi() { echo hi; }; alias yo='echo yo'; cd /; set -- a b
+$ echo $foo $(hi) $PWD $#
+  1 hi / 2
+$ yo
+> echo two
+  yo
+  two
+$ break
+$ set -x; echo traced
+  traced
+× + echo traced
+# After a few lines of ours.
+$ set +x
+× ...
+× + set +x
+× ...
+
+== The terminal is a command's stdin and stdout, not its stderr
+$ [ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi >/dev/tty
+  yes
+  hi
+$ exec >/dev/null 2>&1
+$ PS1='$ ' PS2='> '; echo still here
+  still here
+# Our pipes aren't the command's.
+$ echo end >&7 || true
+× ...ad file descriptor...
+
+== An error doesn't end the shell
+# Nothing runs.
+$ echo no
+> if then
+× ...yntax error...
+exit 2
+$ echo no; (
+× ...yntax error...
+exit 2
+$ echo ${nope?gone}; echo no
+× ...nope: gone
+exit 2
+$ echo $?
+  2
+$ readonly r=1; r=2
+× ...read only
+exit 2
+
+# And an error in one is only its own.
+== The startup files are a login shell's
+rc
+  export ENV=$HOME/.shinit FROM=profile
+  echo loaded
+  PS1='MY$ '
+  ${nope?gone}
+write .shinit
+  alias yo='echo yo'
+startup
+  ...
+  loaded
+  ...
+$ yo $FROM
+  yo profile
+
+== History, and completion
+rc
+  HISTFILE=~/hist
+write hist
+  from last time
+write my dir/in/x
+write my file
+write .hidden
+$ echo hi
+  hi
+history
+  from last time
+  echo hi
+complete cat [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete cat ['my]
+  my dir/ => 'my dir/ +
+  my file => 'my file'
+complete cat [~/my\ d]
+  my dir/ => ~/my\ dir/ +
+complete cat [my\ dir/]
+  in/ => my\ dir/in/ +
+complete ls; [mkdi]
+  mkdir
+complete [unali]
+  unalias
+complete cat [nosuch/]

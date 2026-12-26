@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// What shells do alike. What each does its own way is in its own tests.
+// What shells do alike, where a transcript (transcript_test.go) would not do.
 
 // rcfile is a startup file of each shell there is, for a session's.
 var rcfile = map[string]string{
@@ -41,45 +41,6 @@ func echoStatus(shell string) string {
 		return "echo $status"
 	}
 	return "echo $?"
-}
-
-func TestRun(t *testing.T) {
-	each(t, func(t *testing.T, shell string) {
-		h := start(t, shell)
-		stderr := "err\n"
-		if shell == "ysh" { // which also says what failed
-			stderr = "err\n  echo out"
-		}
-		h.check(step{"echo out; echo err >&2; false", "out\r\n", stderr, 1})
-		if out := h.out[0]; len(out) != 0 { // no prompts, say
-			t.Errorf("outside commands: %q", out)
-		}
-	})
-}
-
-func TestExit(t *testing.T) {
-	each(t, func(t *testing.T, shell string) {
-		h := start(t, shell)
-		h.begin("exit 3")
-		if e := until(h, func(Closed) bool { return true }); e.Code != 3 {
-			t.Errorf("code %d", e.Code)
-		}
-	})
-}
-
-// The end of the shell's input ends it, with the last command's status, as
-// Ctrl-D does at a prompt.
-func TestEOF(t *testing.T) {
-	each(t, func(t *testing.T, shell string) {
-		h := start(t, shell)
-		h.run("false")
-		if err := h.s.EOF(); err != nil {
-			t.Fatal(err)
-		}
-		if e := until(h, func(Closed) bool { return true }); e.Code != 1 {
-			t.Errorf("code %d", e.Code)
-		}
-	})
 }
 
 // An interrupted command does no more, and the shell goes on.
@@ -172,58 +133,6 @@ func TestSuspend(t *testing.T) {
 	}, "bash", "zsh", "ash", "dash")
 }
 
-// What's typed is shown as stdin, and only what the program writes as stdout.
-func TestInput(t *testing.T) {
-	each(t, func(t *testing.T, shell string) {
-		h := start(t, shell)
-		id := h.begin("head -n1")
-		until(h, func(e Job) bool { return e.ID == id })
-		h.input(id, "bob\n")
-		if e := h.exit(id); e.stdout != "bob\r\n" || h.out[id]["stdin"] != "bob\r\n" {
-			t.Errorf("%+v, typed %q", e, h.out[id]["stdin"])
-		}
-	})
-}
-
-// Lines typed to a command that ends without reading them come back with its
-// Exit, and the next doesn't get them.
-func TestUnread(t *testing.T) {
-	each(t, func(t *testing.T, shell string) {
-		h := start(t, shell)
-		id := h.begin("echo up; sleep 0.5")
-		until(h, func(e Output) bool { return e.ID == id })
-		h.input(id, "ls\npwd\n")
-		if e := h.exit(id); e.Unread != "ls\npwd\n" {
-			t.Errorf("unread %q", e.Unread)
-		}
-		h.check(step{cmd: `bash -c 'read -t 0.2 x; echo "[$x]"'`, stdout: "[]\r\n"})
-	})
-}
-
-// Each command starts with the terminal's modes as the startup files left
-// them (-echoctl), whatever the last one changed.
-func TestModesReset(t *testing.T) {
-	const modes = `stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | tr '\n' ' '`
-	const want = "-echoctl echo icanon icrnl isig opost "
-	each(t, func(t *testing.T, shell string) {
-		h := startIn(t, shell, newHome(t, files{rcfile[shell]: "stty -echoctl\n"}))
-		h.check(
-			step{cmd: modes, stdout: want},
-			step{cmd: "stty raw -echo -isig echoctl"},
-			step{cmd: modes, stdout: want},
-			step{cmd: "stty raw -echo -isig echoctl; false", code: 1},
-			step{cmd: modes, stdout: want},
-		)
-		// ^C works: isig is back on. (By its path, as BusyBox's sh has its own.)
-		id := h.begin("/bin/sleep 5")
-		h.job(id, "sleep")
-		h.s.Interrupt(id)
-		if e := h.exit(id); e.Code == 0 {
-			t.Errorf("sleep wasn't interrupted: %+v", e)
-		}
-	}, "bash", "zsh", "fish", "ash", "dash")
-}
-
 // moved asks to move, and waits for where that leaves the shell.
 func (h *harness) moved(ask error, want string) {
 	h.t.Helper()
@@ -233,31 +142,6 @@ func (h *harness) moved(ask error, want string) {
 	if e := until(h, func(Dir) bool { return true }); e.Dir != want {
 		h.t.Errorf("in %q, want %q", e.Dir, want)
 	}
-}
-
-// Back and forth through the directories commands left.
-func TestMove(t *testing.T) {
-	const back, forward = true, false
-	each(t, func(t *testing.T, shell string) {
-		home := newHome(t, files{"a/b/": ""})
-		h := startIn(t, shell, home)
-		h.run("cd a")
-		h.run("cd b")
-		h.moved(h.s.Move(back), home+"/a")
-		h.moved(h.s.Move(back), home)
-		h.moved(h.s.Move(back), home) // no further back
-		h.moved(h.s.Move(forward), home+"/a")
-		if e := h.run("pwd"); e.stdout != home+"/a\r\n" || e.Dir != home+"/a" {
-			t.Errorf("ran in %+v", e)
-		}
-		h.moved(h.s.Move(forward), home+"/a/b")
-		h.moved(h.s.Move(forward), home+"/a/b")
-		// A command that moves clears the way forward.
-		h.moved(h.s.Move(back), home+"/a")
-		h.run("cd /")
-		h.moved(h.s.Move(forward), "/")
-		h.moved(h.s.Move(back), home+"/a")
-	})
 }
 
 // To folders, as no command, and back.
@@ -385,5 +269,20 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
+	})
+}
+
+// A command reaches the shell whole, however long, and whatever is in it.
+func TestCommandArrivesWhole(t *testing.T) {
+	const weird = "it's \\ \"q\" $HOME `x` \x01\t é 世界 \\x41"
+	each(t, func(t *testing.T, shell string) {
+		h := start(t, shell)
+		h.check(
+			step{cmd: "echo " + strings.Repeat("x", 300_000) + " | wc -c | tr -d ' '", stdout: "300001\r\n"},
+			step{cmd: "  \n\t\n"},
+		)
+		if shell != "fish" { // which has no here-documents
+			h.check(step{cmd: "cat <<'EOF'\n" + weird + "\nEOF", stdout: weird + "\r\n"})
+		}
 	})
 }

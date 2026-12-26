@@ -13,66 +13,6 @@ import (
 
 // Sessions, as they are with bash.
 
-// What a command leaves for the next, though ours run between.
-func TestCarriesOver(t *testing.T) {
-	h := start(t, "bash")
-	h.check(
-		step{"mkdir -p some/dir", "", "", 0},
-		step{"echo $_", "some/dir\r\n", "", 0},
-		step{"false | (exit 3) | true", "", "", 0},
-		step{"echo ${PIPESTATUS[@]} $?", "1 3 0 0\r\n", "", 0},
-		step{"echo ${PIPESTATUS[@]}", "0\r\n", "", 0},
-		step{"declare -A m=([a]=1); declare n=2", "", "", 0},
-		step{`echo "${m[a]} $n [$1] [$#]"`, "1 2 [] [0]\r\n", "", 0},
-		step{"return 4", "", "", 4},
-		// With nothing to run, not even $? changes.
-		step{"", "", "", 4},
-		step{"  \n\t\n", "", "", 4},
-		step{"# just a comment", "", "", 4},
-		step{"  # one\n\n# two", "", "", 4},
-		step{`echo "$?"`, "4\r\n", "", 0},
-		// History expansion, shown first, as at bash's prompt.
-		step{"echo one two", "one two\r\n", "", 0},
-		step{"echo sudo !!", "sudo echo one two\r\n", "echo sudo echo one two\n", 0},
-		step{"echo !$ 'a!b' wow!", "two a!b wow!\r\n", "echo two 'a!b' wow!\n", 0},
-		step{"!nope; echo no", "", "bash: history: !nope; echo no: history expansion failed\n", 1},
-		// A trace is of the command alone.
-		step{"set -x", "", "", 0},
-		step{"echo traced", "traced\r\n", "++ echo traced\n", 0},
-		step{"{ set +x; } 2>/dev/null", "", "", 0},
-		step{"set -u; echo $nope", "", "bash: nope: unbound variable\n", 1},
-		step{"echo fine", "fine\r\n", "", 0},
-		// The session's own aren't the command's to lose.
-		step{"exec >/dev/null 2>&1", "", "", 0},
-		step{"echo still here", "still here\r\n", "", 0},
-	)
-	// tmux needs the terminal by its own name.
-	if e := h.run("tty"); !strings.HasPrefix(e.stdout, "/dev/pts/") && !strings.HasPrefix(e.stdout, "/dev/ttys") {
-		t.Errorf("tty: %+v", e)
-	}
-}
-
-// Commands reach bash as they were typed, whole or not.
-func TestQuoting(t *testing.T) {
-	const weird = "it's \\ \"q\" $HOME `x` \x01\t é 世界 \\x41"
-	start(t, "bash").check(
-		step{"cat <<'EOF'\n" + weird + "\nEOF", weird + "\r\n", "", 0},
-		step{"{", "", "syntax error", 2},
-		step{"}", "", "syntax error", 2},
-		step{"echo a; }; echo b; {", "", "syntax error", 2},
-		step{"echo 'unterminated", "", "unexpected EOF", 2},
-		step{"echo a \\", "", "unexpected end of file", 2},
-		step{"cat <<EOF\nunterminated", "", "here-document", 2},
-		step{"echo first\nif then", "", "line 2: syntax error", 2}, // nothing runs
-		step{"echo hi # comment", "hi\r\n", "", 0},
-		step{"echo $'\\x7d'", "}\r\n", "", 0},
-	)
-}
-
-func TestStdinAndStdoutAreTerminal(t *testing.T) {
-	start(t, "bash").check(step{cmd: `[ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi > /dev/tty`, stdout: "yes\r\nhi\r\n"})
-}
-
 // ^C pressed from the start, over and over, as a user would: it does nothing
 // until bash has started the command.
 func TestInterruptAtOnce(t *testing.T) {
@@ -128,40 +68,6 @@ func TestRefused(t *testing.T) {
 	want("completing in a program that isn't reading", h.s.Complete(101, running, "ec"), ErrNoPrompt)
 	want("completing a command line while one runs", h.s.Complete(102, 0, "ec"), ErrBusy)
 	want("completing in a command that's finished", h.s.Complete(103, id, "ec"), ErrNotRunning)
-}
-
-func TestStartupFiles(t *testing.T) {
-	h := startIn(t, "bash", newHome(t, files{".profile": `
-echo "profile loaded"
-PS1='MYPROMPT$ '
-PROMPT_COMMAND='echo "hook sees $?"'
-export FROM_PROFILE=yes
-`}))
-	h.check(step{"echo $FROM_PROFILE; false", "yes\r\nhook sees 1\r\n", "", 1})
-	if out := h.stdout(0); !strings.Contains(out, "profile loaded") || strings.Contains(out, "MYPROMPT") {
-		t.Errorf("startup output %q", out)
-	}
-}
-
-func TestHistory(t *testing.T) {
-	// The profile moves the history file; bash should load and append to it.
-	h := startIn(t, "bash", newHome(t, files{
-		".profile":       "HISTFILE=~/custom_history\n",
-		"custom_history": "from last time\n",
-	}))
-	h.run("echo one")
-	got := h.run("history").stdout
-	for _, want := range []string{"from last time", "echo one", "history"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("history missing %q:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "__rc") || strings.Contains(got, "source") {
-		t.Errorf("history has protocol lines:\n%s", got)
-	}
-	if saved := h.read("custom_history"); !strings.Contains(saved, "echo one") {
-		t.Errorf("history file: %q", saved)
-	}
 }
 
 func TestHistoryDuringCommand(t *testing.T) {
@@ -257,61 +163,6 @@ func TestStop(t *testing.T) {
 	}
 }
 
-// A command can put its hook in place of ours, which it runs itself, as
-// starship's does.
-func TestPromptCommandReplaced(t *testing.T) {
-	start(t, "bash").check(
-		step{`old=$PROMPT_COMMAND; hook() { eval "$old"; echo hook; }; PROMPT_COMMAND=hook`, "hook\r\n", "", 0},
-		step{"echo hi; false", "hi\r\nhook\r\n", "", 1},
-		step{"echo hi; false", "hi\r\nhook\r\n", "", 1},
-		step{"hook2() { echo hook2; }; PROMPT_COMMAND=\"$PROMPT_COMMAND; hook2\"; set -u", "hook\r\nhook2\r\n", "", 0},
-		step{"echo hi", "hi\r\nhook\r\nhook2\r\n", "", 0},
-	)
-}
-
-func TestHistoryAndCompletionRequests(t *testing.T) {
-	h := startIn(t, "bash", newHome(t, files{
-		".hist":     "echo from file\n",
-		"alpha.txt": "", "alpha beta.txt": "", "adir/x": "",
-		".profile": `
-HISTFILE=~/.hist
-PROMPT_COMMAND='echo hook >> ~/hooks'
-complete -W 'start stop status' svc
-_mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
-complete -F _mycomp my
-_fd() { local IFS=$'\n'; compopt -o filenames; COMPREPLY=($(compgen -f -- "$2")); }
-complete -F _fd fd
-_fq() { local IFS=$'\n' q; printf -v q %q "${COMP_WORDS[COMP_CWORD]}"; compopt -o filenames; COMPREPLY=($(compgen -f -- "$q")); }
-complete -F _fq fq
-_ns() { compopt -o nospace; COMPREPLY=(--opt=); }
-complete -F _ns ns
-`}))
-	h.run("false")
-	h.run("echo 'multi\nline' >/dev/null; false")
-	h.history("echo from file", "false", "echo 'multi\nline' >/dev/null; false")
-
-	h.inserts("svc st", "start", "status", "stop")
-	h.inserts("my t", "1:my", "one", "t-x", "two")
-	h.inserts("cat al", `alpha\ beta.txt`, "alpha.txt")
-	h.inserts("cat 'alpha b", "'alpha beta.txt'")
-	h.inserts("echo $HOM", "$HOME")
-	h.inserts("ls; ech", "echo")
-	// bash-completion's way: options set by the function with compopt.
-	h.inserts("fd ad", "adir/")
-	h.inserts("fd al", `alpha\ beta.txt`, "alpha.txt")
-	// bash-completion's _filedir: the word as typed (COMP_WORDS), quoted
-	// again for compgen, which unquotes it twice, as in readline's completion.
-	h.inserts(`fq alpha\ `, `alpha\ beta.txt`)
-	h.inserts(`fq "alpha `, `"alpha beta.txt"`)
-	h.inserts(`fq 'alpha `, `'alpha beta.txt'`)
-	h.completes("cat adir/", "adir/", Completion{Label: "x", Insert: "adir/x"})
-	h.completes("cat ad", "ad", Completion{Label: "adir/", Insert: "adir/", NoSpace: true})
-	h.completes("ns -", "-", Completion{Label: "--opt=", Insert: "--opt=", NoSpace: true})
-
-	// Neither kind of request changes $? or runs the user's hooks.
-	h.check(step{cmd: `echo "$?"; grep -c hook ~/hooks`, stdout: "1\r\n2\r\n"})
-}
-
 func TestCompleteInReadlineProgram(t *testing.T) {
 	needReadline(t)
 	needPython(t, "True")
@@ -392,18 +243,5 @@ func TestCloseHangsUpJobs(t *testing.T) {
 	}
 	if !alive(kept) {
 		t.Error("nohup didn't keep its program")
-	}
-}
-
-// The user's prompt hooks (direnv's, say) run after a move, as after a
-// command.
-func TestMoveRunsHooks(t *testing.T) {
-	h := start(t, "bash")
-	h.run("cd /")
-	h.run(`PROMPT_COMMAND+=('echo "$PWD" >~/hooked')`)
-	h.moved(h.s.Move(true), h.home)
-	time.Sleep(100 * time.Millisecond)
-	if got := h.read("hooked"); got != h.home+"\n" {
-		t.Errorf("hooked %q, moved to %q", got, h.home)
 	}
 }

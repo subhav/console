@@ -1,0 +1,100 @@
+# What shells do alike.
+
+== Output, and exit status
+shells bash zsh fish osh ash dash
+$ echo out; echo err >&2; false
+  out
+× err
+exit 1
+
+== Output, and exit status in ysh, which says what failed
+shells ysh
+$ echo out; echo err >&2; false
+  out
+× err
+× ...
+exit 1
+
+== The shell exits
+startup
+  ...
+$ exit 3
+closed 3
+
+# With the last command's status, as at a prompt.
+== The end of its input ends the shell
+startup
+  ...
+$ false
+× ...
+exit 1
+^D
+closed 1
+
+== What's typed is shown apart from what's written
+$ head -n1
+wait
+< bob
+  bob
+
+== Lines typed but not read come back, and the next command doesn't get them
+$ echo up; sleep 0.5
+  up
+< ls
+< pwd
+unread ls
+unread pwd
+$ bash -c 'read -t 0.2 x; echo "[$x]"'
+  []
+
+# As the startup files left them, whatever the last one changed.
+== Each command starts with the terminal's modes
+shells bash zsh fish ash dash
+rc
+  stty -echoctl
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+  -echoctl echo icanon icrnl isig opost
+$ stty raw -echo -isig echoctl
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+  -echoctl echo icanon icrnl isig opost
+$ stty raw -echo -isig echoctl; false
+exit 1
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+  -echoctl echo icanon icrnl isig opost
+# isig is back on. (By its path, as BusyBox's sh has its own.)
+$ /bin/sleep 5
+wait sleep
+^C
+  ...
+exit ...
+
+== Back and forward through folders
+write a/b/file
+$ cd a
+in ~/a
+$ cd b
+in ~/a/b
+back
+  ~/a
+back
+  ~
+# No further back.
+back
+  ~
+forward
+  ~/a
+$ pwd
+  ~/a
+in ~/a
+forward
+  ~/a/b
+forward
+  ~/a/b
+# A command that moves clears the way forward.
+back
+  ~/a
+$ cd /
+forward
+  /
+back
+  ~/a

@@ -1,0 +1,171 @@
+shells zsh
+
+== What a command leaves for the next, however it ends
+$ (exit 3)
+exit 3
+$ # nothing to run
+exit 3
+$ echo $?
+  3
+$ mkdir -p some/dir
+$ echo $_
+  some/dir
+$ typeset foo=1; bar=2; hi() { echo hi }; alias yo='echo yo'; cd /
+$ echo $foo $bar $(hi) $PWD
+  1 2 hi /
+$ yo
+> echo two
+  yo
+  two
+$ return 4
+exit 4
+$ echo $?
+  4
+
+== Commands reach zsh as they were typed, whole or not
+$ echo no; (
+× ...parse error...
+exit 1
+$ echo ${nope?gone}; echo no
+× ...nope: gone
+exit 1
+$ break
+× ...not in while...
+exit 1
+$ echo 'a!!b' "$(printf 'é\\')"
+  a!!b é\
+
+== Options stay as set
+$ setopt sh_word_split no_nomatch xtrace; unsetopt xtrace
+× +(eval):1> unsetopt xtrace
+$ x='a b'; print -l $x
+  a
+  b
+$ set -u; echo $nope
+× (eval):1: nope: parameter not set
+exit 1
+$ echo fine
+  fine
+
+== A trace is of the command alone
+$ set -x
+$ echo traced
+  traced
+× +(eval):1> echo traced
+$ set +x
+× +(eval):1> set +x
+$ echo quiet
+  quiet
+
+== Go's pipes aren't the command's
+$ ls -d /dev/fd/{3..20} 2>/dev/null | cat
+
+== A password
+$ read -s "pw?pw: "; echo "got $pw"
+  pw: \c
+wait secret
+type secret\r
+  got secret
+
+# With the terminal, and the user's options, around commands alone.
+== The startup files run, and the user's hooks, as at a prompt
+write .zprofile
+  export PROFILE=1
+rc
+  [[ -t 0 && -t 1 && -o interactive && -o login ]] && RC=$PROFILE
+  setopt extended_glob
+  alias -g print=broken printf=broken
+  precmd() { echo "precmd $?" >>~/log }
+  post() { local s=$?; [[ aab == a#b ]] && echo "post $s" >>~/log }
+  pre() { echo "pre $1" >>~/log }
+  precmd_functions+=(post) preexec_functions+=(pre)
+$ echo $RC; false
+  1
+exit 1
+history
+  echo $RC; false
+complete [zcompi]
+  zcompile
+$ precmd_functions=()
+# First, before the first prompt.
+read log
+  precmd 0
+  post 0
+  pre echo $RC; false
+  precmd 1
+  post 1
+  pre precmd_functions=()
+  precmd 0
+
+# As each command runs, not only as zsh exits.
+== History is saved
+rc
+  HISTFILE=~/.zsh_history HISTSIZE=100 SAVEHIST=100
+  setopt hist_ignore_space
+write .zsh_history
+  before
+$ echo one
+  one
+$  echo hidden
+  hidden
+$ echo two
+> echo three
+  two
+  three
+history
+  before
+  echo one
+  echo two\necho three
+read .zsh_history
+  before
+  echo one
+  echo two\
+  echo three
+
+== Completion
+rc
+  _greet() { _describe greeting '(hello:a\ greeting bye:a\ farewell)' }
+  autoload -Uz compinit; compinit -D -u; compdef _greet greet
+write my dir/sub/x
+write my file
+write a=b
+complete ls [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete ls ['my f]
+  my file => 'my file'
+complete ls [my\ dir/]
+  sub/ => my\ dir/sub/ +
+complete ls ["my dir/]
+  sub/ => "my dir/sub/ +
+complete ls [~/my]
+  ...
+  my file => ~/my\ file
+complete ls [$HOME/a]
+  a=b => $HOME/a=b
+complete echo x; ls [a]
+  a=b
+complete echo [$HOM]
+  $HOME
+# A builtin and a program, but one name.
+complete [ech]
+  echo
+  echotc
+  echoti
+complete greet []
+  hello -- a greeting
+  bye -- a farewell
+complete [compin]
+  ...
+  compinit
+  ...
+$ echo alive
+  alive
+
+# Nor does it ask the user to make some, or leave files behind.
+== With no startup files, it completes all the same
+$ touch file
+complete ls [f]
+  file
+$ ls -A
+  file

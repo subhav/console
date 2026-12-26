@@ -24,106 +24,6 @@ func (h *harness) suggested(line string) string {
 	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
 }
 
-// startFish starts fish in a new home, with a config.
-func startFish(t *testing.T, config string) *harness {
-	t.Helper()
-	return startIn(t, "fish", newHome(t, files{rcfile["fish"]: config}))
-}
-
-// What a command leaves for the next, as at a prompt.
-func TestFishCarriesOver(t *testing.T) {
-	start(t, "fish").check(
-		step{"false | true", "", "", 0},
-		step{"echo $pipestatus $status", "1 0 0\r\n", "", 0},
-		step{"false", "", "", 1},
-		step{"echo $status", "1\r\n", "", 0},
-		step{"set foo 1; set -g bar 2; function hi; echo hi; end; cd /", "", "", 0},
-		step{"echo $foo $bar (hi) $PWD", "1 2 hi /\r\n", "", 0},
-		step{"for i in 1 2\n  echo line $i\nend", "line 1\r\nline 2\r\n", "", 0},
-		step{"sleep 0.3", "", "", 0},
-		step{"test $CMD_DURATION -ge 250; and echo long", "long\r\n", "", 0},
-		step{"echo $argv", "\r\n", "", 0},
-		step{"command ls -d /dev/fd/{4,5,6,7,8,9,10,11,12} 2>/dev/null | cat", "", "", 0}, // Go's pipes aren't the command's
-	)
-}
-
-func TestFishMalformed(t *testing.T) {
-	h := start(t, "fish")
-	for _, cmd := range []string{"echo (", "echo 'open", "nosuchcommand", "for f in a b", "echo )"} {
-		if e := h.run(cmd); e.Code == 0 || e.stderr == "" {
-			t.Errorf("%q: %+v", cmd, e)
-		}
-	}
-	for _, cmd := range []string{"", "  ", "# a comment"} {
-		h.run(cmd)
-	}
-	h.alive()
-}
-
-func TestFishInputAndPasswordMode(t *testing.T) {
-	h := start(t, "fish")
-	id := h.begin(`read -s -P "pw: " pw; echo "got $pw"`)
-	// fish's read is its own line editor, with the terminal in raw mode.
-	h.mode(id, readsKeys)
-	time.Sleep(100 * time.Millisecond)
-	h.input(id, "secret\r")
-	if e := h.exit(id); !strings.Contains(e.stdout, "got secret") {
-		t.Errorf("%+v", e)
-	}
-	// A program's password prompt, as sudo's: the terminal is the program's,
-	// so it's seen as one, with echo off and lines on.
-	id = h.begin(`sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'`)
-	h.mode(id, readsSecret)
-	h.input(id, "secret\r")
-	if e := h.exit(id); !strings.Contains(e.stdout, "got secret") {
-		t.Errorf("%+v", e)
-	}
-}
-
-func TestFishComplete(t *testing.T) {
-	h := startIn(t, "fish", newHome(t, files{"my dir/": "", "my file": ""}))
-	h.completes("ls my", "my", Completion{Label: "my dir/", Insert: `my\ dir/`, NoSpace: true})
-	h.completes("ls my", "my", Completion{Label: "my file", Insert: `my\ file`})
-	if e := h.complete("ls 'my f"); len(e.Items) != 1 || e.Word != "'my f" || e.Items[0].Insert != "'my file" {
-		t.Errorf("quoted: word %q, items %+v", e.Word, e.Items)
-	}
-	if e := h.complete("string spl"); len(e.Items) == 0 || e.Items[0].Label != "split" && e.Items[0].Label != "split0" {
-		t.Errorf("string: %+v", e.Items)
-	}
-	// They come with fish's descriptions.
-	h.run("complete -c ls -l colorful -d 'In color'")
-	if e := h.complete("ls --colorf"); len(e.Items) == 0 || e.Items[0].Detail != "In color" {
-		t.Errorf("descriptions: %+v", e.Items)
-	}
-	h.alive() // the command line was left empty
-}
-
-func TestFishSuggest(t *testing.T) {
-	h := startIn(t, "fish", newHome(t, files{"somewhere/": "", "notes.txt": ""}))
-	for _, cmd := range []string{"echo first one", "echo second one", "nosuchprogram --flag", "cd somewhere", "cd .."} {
-		h.run(cmd)
-	}
-	os.Remove(h.home + "/somewhere")
-
-	for line, want := range map[string]string{
-		"echo f":         "echo first one",  // from history, newest first
-		"echo":           "echo second one", // the newest
-		"nosuch":         "",                // a command that doesn't run here
-		"cd some":        "",                // a directory that's gone, and none to complete
-		"ls not":         "ls notes.txt",    // completed, from no history
-		"echo; ls not":   "echo; ls notes.txt",
-		"echo $FISH_VER": "echo $FISH_VERSION",
-		"fish_add_p":     "fish_add_path",
-		"echo 'f":        "", // not after an open quote
-		"":               "",
-	} {
-		if got := h.suggested(line); got != want {
-			t.Errorf("%q: suggested %q, want %q", line, got, want)
-		}
-	}
-	h.alive() // the command line was left empty
-}
-
 // Typing runs nothing, though completing with Tab may: git's completions run
 // git, which runs what the repo's config says to.
 func TestFishSuggestRunsNothing(t *testing.T) {
@@ -208,61 +108,6 @@ func TestFishStuck(t *testing.T) {
 	}
 }
 
-// startExecedAgain starts fish with a config that has bash load ~/.profile and
-// exec fish again, which then hasn't got the init command, as some do.
-func startExecedAgain(t *testing.T) *harness {
-	t.Helper()
-	return startIn(t, "fish", newHome(t, files{
-		".profile": "export FROM_PROFILE=yes\n",
-		rcfile["fish"]: `if status --is-login
-        and test -f ~/.profile
-        and not set -q FISH_SOURCED_PROFILE
-    FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
-end
-`}))
-}
-
-func TestFishExecedAgain(t *testing.T) {
-	h := startExecedAgain(t)
-	h.check(
-		step{cmd: `echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset`, stdout: "yes\r\nunset\r\n"},
-		// Commands start with the modes fish gives them, not its line editor's.
-		step{cmd: canonical, stdout: "on\r\n"},
-		step{cmd: "stty -a | string match -q '* echo *'"},
-		step{cmd: "stty raw; echo $status", stdout: "0\n"},
-		step{cmd: canonical, stdout: "on\r\n"},
-	)
-}
-
-// A config's vi mode, or prompt, changes nothing.
-func TestFishViMode(t *testing.T) {
-	h := startFish(t, `fish_vi_key_bindings
-function fish_prompt; echo 'my prompt> '; end
-`)
-	h.alive()
-	h.alive()
-}
-
-// fish_preexec and fish_postexec fire once for each command, with it, and
-// commands go into history, unless they start with a space.
-func TestFishEventsAndHistory(t *testing.T) {
-	h := startFish(t, `
-function pre --on-event fish_preexec; echo "pre $argv" >> ~/log; end
-function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
-`)
-	h.run("echo one")
-	h.run(" echo hidden")
-	h.run("false")
-	h.run("echo (")
-	h.run("echo two\necho three")
-	want := "pre echo one\npost echo one 0\npre  echo hidden\npost  echo hidden 0\npre false\npost false 1\n" +
-		"pre echo two\necho three\npost echo two\necho three 0\n"
-	if log := h.read("log"); log != want {
-		t.Errorf("events:\n%s\nwant:\n%s", log, want)
-	}
-	h.history("echo one", "false", "echo two\necho three")
-}
-
 // A command run while fish works out a completion or suggestion doesn't
 // wait for it: fish drops it, answering nothing.
 func TestFishRunInterruptsCompletion(t *testing.T) {
@@ -291,24 +136,6 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 	if e := h.complete("string spl"); len(e.Items) == 0 {
 		t.Errorf("after: %+v", e)
 	}
-}
-
-// Commands get the terminal, as programs that read passwords (sudo) or
-// draw progress (scp) check: at the start, after a cancel, and loaded late.
-func TestFishForeground(t *testing.T) {
-	foreground := step{
-		cmd:    `sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'`,
-		stdout: "fg\r\n",
-	}
-	h := start(t, "fish")
-	h.check(foreground)
-	id := h.begin("while true; end")
-	time.Sleep(300 * time.Millisecond)
-	h.s.Interrupt(id)
-	h.exit(id)
-	h.check(foreground)
-
-	startExecedAgain(t).check(foreground)
 }
 
 // A suspended command says so, as at fish's prompt; again after fg; and what

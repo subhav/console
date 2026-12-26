@@ -1,0 +1,197 @@
+shells fish
+
+== What a command leaves for the next
+$ false | true
+$ echo $pipestatus $status
+  1 0 0
+$ false
+exit 1
+$ echo $status
+  1
+$ set foo 1; set -g bar 2; function hi; echo hi; end; cd /
+$ echo $foo $bar (hi) $PWD
+  1 2 hi /
+$ for i in 1 2
+>   echo line $i
+> end
+  line 1
+  line 2
+$ sleep 0.3
+$ test $CMD_DURATION -ge 250; and echo long
+  long
+$ echo $argv
+  ⏎
+# Go's pipes aren't the command's.
+$ command ls -d /dev/fd/{4,5,6,7,8,9,10,11,12} 2>/dev/null | cat
+
+== Commands that aren't whole, or are nothing
+$ echo (
+× ...
+exit ...
+$ echo 'open
+× ...
+exit ...
+$ nosuchcommand
+× ...
+exit ...
+$ for f in a b
+× ...
+exit ...
+$ echo )
+× ...
+exit ...
+$
+exit ...
+$ # a comment
+exit ...
+$ echo alive
+  alive
+
+# fish's read is its own line editor, with the terminal in raw mode.
+== A password, read by fish
+$ read -s -P "pw: " pw; echo "got $pw"
+  ...\c
+wait keys
+pause 100ms
+type secret\r
+  ...
+  ...got secret
+
+# As sudo's: the terminal is the program's, with echo off and lines on.
+== A password, read by a program
+$ sh -c 'stty -echo; read pw; stty echo; echo "got $pw"'
+wait secret
+type secret\r
+  got secret
+
+== Completion, with fish's descriptions
+write my dir/x
+write my file
+complete ls [my]
+  my dir/ => my\ dir/ +...
+  my file => my\ file...
+complete ls ['my f]
+  my file => 'my file...
+complete string [spl]
+  split...
+  ...
+$ complete -c ls -l colorful -d 'In color'
+complete ls [--colorf]
+  --colorful -- In color
+# The command line was left empty.
+$ echo alive
+  alive
+
+== Suggestions
+write somewhere/x
+write notes.txt
+$ echo first one
+  first one
+$ echo second one
+  second one
+$ nosuchprogram --flag
+× ...
+exit ...
+$ cd somewhere
+$ cd ..
+$ rm -r somewhere
+# From history, newest first.
+suggest echo f
+  echo first one
+suggest echo
+  echo second one
+# A command that doesn't run here, and a directory that's gone.
+suggest nosuch
+suggest cd some
+# Completed, from no history.
+suggest ls not
+  ls notes.txt
+suggest echo; ls not
+  echo; ls notes.txt
+suggest echo $FISH_VER
+  echo $FISH_VERSION
+suggest fish_add_p
+  fish_add_path
+# Not after an open quote.
+suggest echo 'f
+suggest
+$ echo alive
+  alive
+
+== A config's vi mode, or prompt, changes nothing
+rc
+  fish_vi_key_bindings
+  function fish_prompt; echo 'my prompt> '; end
+$ echo alive
+  alive
+$ echo alive
+  alive
+
+# Once for each command. Those that start with a space aren't in history.
+== fish_preexec and fish_postexec, and history
+rc
+  function pre --on-event fish_preexec; echo "pre $argv" >> ~/log; end
+  function post --on-event fish_postexec; echo "post $argv $status" >> ~/log; end
+$ echo one
+  one
+$  echo hidden
+  hidden
+$ false
+exit 1
+$ echo (
+× ...
+exit ...
+$ echo two
+> echo three
+  two
+  three
+read log
+  pre echo one
+  post echo one 0
+  pre  echo hidden
+  post  echo hidden 0
+  pre false
+  post false 1
+  pre echo two
+  echo three
+  post echo two
+  echo three 0
+history
+  echo one
+  false
+  echo two\necho three
+
+# As programs that read passwords (sudo) or draw progress (scp) check.
+== Commands get the terminal, after an interrupt too
+$ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
+  fg
+$ while true; end
+pause 300ms
+^C
+  ...\c
+exit 130
+$ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
+  fg
+
+# Which then hasn't got the init command, as some configs do. Commands start
+# with the modes fish gives them, not its line editor's.
+== A config that has bash load ~/.profile and exec fish again
+write .profile
+  export FROM_PROFILE=yes
+rc
+  if status --is-login
+          and test -f ~/.profile
+          and not set -q FISH_SOURCED_PROFILE
+      FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
+  end
+$ echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset
+  yes
+  unset
+$ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
+  on
+$ stty -a | string match -q '* echo *'
+$ stty raw
+$ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
+  on
+$ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
+  fg

@@ -1,0 +1,111 @@
+shells osh ysh
+
+== Startup files, status, and the terminal
+rc
+  echo starting
+startup
+  starting
+$ sh -c 'exit 3'
+× ...
+exit 3
+$ echo $?
+  3
+# Headless, a syntax error leaves $? as it was.
+$ echo $(nope
+× ...
+$ test -t 0 && test -t 1 && echo tty >/dev/tty
+  tty
+
+== What a command leaves for the next
+shells osh
+$ (exit 3)
+exit 3
+$ # nothing to run
+exit 3
+$ echo $?
+  3
+$ declare foo=1; bar=2; hi() { echo hi; }; cd /
+$ echo $foo $bar $(hi) $PWD
+  1 2 hi /
+$ echo one
+> echo two
+  one
+  two
+$ return 4
+exit 4
+$ echo $?
+  4
+
+# As for shells with jobs.
+== What ignores ^C is killed
+shells osh
+$ (while true; do true; done)
+pause 100ms
+stop
+× ...
+exit ...
+$ echo alive
+  alive
+
+== History in osh
+shells osh
+write .local/share/oils/osh_history
+  before
+$ echo one
+  one
+$ echo two
+> echo three
+  two
+  three
+$  echo secret
+  secret
+history
+  before
+  echo one
+  echo two\necho three
+read .local/share/oils/osh_history
+  before
+  echo one
+  echo two
+  echo three
+
+== History in ysh
+shells ysh
+write .local/share/oils/ysh_history
+  before
+$ echo one
+  one
+$ echo two
+> echo three
+  two
+  three
+$  echo secret
+  secret
+history
+  before
+  echo one
+  echo two\necho three
+read .local/share/oils/ysh_history
+  before
+  echo one
+  echo two
+  echo three
+
+== Completion
+write my dir/sub/x
+write my file
+complete ls [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete ls [~/my]
+  ...
+  my file => ~/my\ file
+complete echo x; ls [my]
+  ...
+  my file => my\ file
+complete [compexpo]
+  compexport
+# After an open quote.
+complete ls [it's]
+$ echo alive
+  alive

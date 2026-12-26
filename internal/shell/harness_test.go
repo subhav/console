@@ -82,8 +82,9 @@ func startWith(t *testing.T, opts Options) *harness {
 	return h
 }
 
-// open starts a session, with bash if opts has no Shell, in a new home if opts has no Dir, which is $HOME
-// unless they say otherwise. It skips the test if there's no such shell.
+// open starts a session: with bash, if opts has no Shell; in a new home, if it
+// has no Dir; whose $HOME is that, if it has no Env. It skips the test if
+// there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
 	fish := opts.Shell == "fish"
@@ -237,27 +238,6 @@ func (h *harness) complete(before string) Completions {
 		h.t.Fatal(err)
 	}
 	return until(h, func(e Completions) bool { return e.Req == req })
-}
-
-// completes checks that the completions of a line's last word, as typed, are
-// for word, and have want.
-func (h *harness) completes(line, word string, want Completion) {
-	h.t.Helper()
-	if e := h.complete(line); e.Word != word || !slices.Contains(e.Items, want) {
-		h.t.Errorf("%q: %q %+v, want %q %+v", line, e.Word, e.Items, word, want)
-	}
-}
-
-// inserts checks all of what completing a line would insert.
-func (h *harness) inserts(line string, want ...string) {
-	h.t.Helper()
-	var got []string
-	for _, c := range h.complete(line).Items {
-		got = append(got, c.Insert)
-	}
-	if !slices.Equal(got, want) {
-		h.t.Errorf("%q: %q, want %q", line, got, want)
-	}
 }
 
 // history checks the shell's history.

@@ -46,6 +46,8 @@ Settled, and easy to undo by accident:
 
 - `README.md` has the commands. Run the end-to-end tests with `SHELL=/bin/bash`.
 - Add tests for what could break again, not for every command you tried.
+- What a shell does is tested by transcripts, `internal/shell/testdata/*.txt`:
+  `transcript_test.go` has the format. What needs more than that is in Go.
 - Look at a change to the interface, in each platform's style.
 - Say what you couldn't try, such as a Mac, a real window or a trackpad.
 
