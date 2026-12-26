@@ -20,6 +20,11 @@ import {appURL, inApp, pageURL, placeQuery} from "./app.js";
  * @property {(ids: string[]) => void} showing says which sessions it shows
  * @property {(size: number) => void} keepTextSize keeps the size of the
  *     consoles' text, in px, for the next window, if the app can; 0: the usual
+ * @property {(items: (import("./menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
+ *     shows a menu of the system's, of the button at a place in the page, or
+ *     where the user right-clicked, if it has no size; and runs what's
+ *     chosen. Until it closes, for the promise to say. A browser has none,
+ *     and Windows' own isn't WinUI's
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER), or a link's menu; or an
  *     email address

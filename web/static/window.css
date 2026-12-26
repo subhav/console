@@ -56,6 +56,29 @@
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
+/* ---- What floats: menus, lists, notes ---- */
+
+rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popover-open {
+  border: 1px solid var(--stroke); border-radius: var(--float-radius);
+  background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
+}
+rag-menu:popover-open {
+  position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
+  outline: 0; font: var(--chrome-font); -webkit-user-select: none;
+  /* Under its button, which is its anchor; or, before Safari 26, the bar. */
+  &.under { top: var(--bar-height); right: 8px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin-top: 2px; }
+  & .item {
+    display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
+    &:focus { background: var(--hover-fill); }
+    &[aria-disabled=true], &[aria-disabled=true] .key { color: var(--text-off); }
+    & .text { flex: 1; }
+  }
+  /* With one that can be checked, room for it before them all. */
+  &:has([aria-checked]) .item::before { content: ""; flex: none; width: 16px; margin-right: -20px; }
+  &:has([aria-checked]) .item[aria-checked=true]::before { content: "\2713"; }
+  & .key { color: var(--text-2); }
+  & .line { height: 1px; margin: 4px 0; background: var(--line); }
+}
 rag-toast {
   position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 7px 14px;
