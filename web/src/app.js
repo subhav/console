@@ -79,6 +79,11 @@ export function material() {
     return launched("material");
 }
 
+/** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
+export function gtk3() {
+    return launched("gtk") === "3";
+}
+
 /** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
 export function highContrast() {
     return Boolean(launched("contrast"));

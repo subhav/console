@@ -6,7 +6,7 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
-import {ALL, beside, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
+import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -40,6 +40,8 @@ export class AppWindow extends Page {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
+        /** The theme's style sheet, where the look is GTK 3's. */
+        this.sheet = document.createElement("link");
         /** The theme and monospace font the desktop had last, to tell when they change. */
         this.theme = 0;
         this.mono = "";
@@ -98,6 +100,13 @@ export class AppWindow extends Page {
         const root = document.documentElement.classList;
         root.add("app-window", platform);
         if (material()) root.add(material());
+        if (platform === "gnome" && gtk3()) {
+            root.add("gtk3");
+            this.sheet.rel = "stylesheet";
+            this.sheet.href = "./static/platform/gtk3-theme.css";
+            this.sheet.addEventListener("load", appearanceChanged);
+            document.head.append(this.sheet);
+        }
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
         addEventListener("contextmenu", (e) => this.contextMenu(e));
@@ -142,6 +151,7 @@ export class AppWindow extends Page {
             appearanceChanged();
         }
         // The first is the one the page has loaded with.
+        if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
         this.theme = theme ?? 0;
     }
 

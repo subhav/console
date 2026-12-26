@@ -1,0 +1,108 @@
+/* The look GTK's apps have on a desktop from before libadwaita's (GNOME 42,
+   say), and on those that aren't GNOME: that of a GTK 3 theme. It's over
+   gnome.css, as .gtk3 of the page's root, beside .gnome.
+
+   The theme draws the parts itself: gtk3-theme.css has pictures of them, and is
+   GTK's own, Adwaita, unless the app has the user's in place of it
+   (cmd/console/app/draw_linux.go). So here a part only says which picture it is, in
+   which state, and how it fades to that; and one of a window that's not in use
+   is by another name's being another picture. */
+.gnome.gtk3 {
+  --window-bg: var(--theme-bg);
+  --panel: color-mix(in srgb, var(--theme-bg), var(--theme-base)); /* .sidebar */
+  --menu: var(--theme-bg);                   /* popover.background */
+  --text: var(--theme-fg); --text-2: color-mix(in srgb, var(--text) 75%, transparent);
+  --text-off: color-mix(in srgb, var(--text) 50%, transparent); /* insensitive_fg_color */
+  --field: var(--theme-base);                /* entry */
+  --hover-fill: color-mix(in srgb, var(--text) 8%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
+  --line: color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg)); --stroke: var(--line); /* borders */
+  --radius: 5px; --float-radius: 9px;
+  --float-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --bar-padding: 0 6px;
+  --item-padding: 4px 6px;
+  --bg: var(--theme-base); --fg: var(--theme-text);
+  --slice: 24; &.low-dpi { --slice: 12; }     /* a picture's corners, of its own pixels: 2 to 1, or 1 to 1 */
+
+  /* What's a picture: its corners as they are, with as much around it as its
+     shadow takes, and the rest stretched. */
+  & :is(rag-nav, rag-nav .tool, .address, .window-buttons button, rag-tabs, .tab, .tab .close, .alert .buttons button) {
+    border: 0 solid transparent; border-radius: 0; outline: 0; box-shadow: none; background: none;
+    border-image: var(--picture) var(--slice) fill / 12px / 4px;
+    transition: border-image-source var(--fade), color var(--fade), opacity 0.15s, visibility 0.15s;
+  }
+
+  & rag-nav {
+    --picture: var(--gtk-bar); --fade: var(--gtk-bar-fade); --text: var(--gtk-bar-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
+    & .host { margin-left: 2px; }
+    & .address button { height: calc(100% - 8px); }
+  }
+  & rag-nav .tool {
+    --picture: var(--gtk-button); --fade: var(--gtk-button-fade); color: var(--gtk-button-text);
+    &:hover { --picture: var(--gtk-button-hover); --fade: var(--gtk-button-hover-fade); color: var(--gtk-button-hover-text); }
+    &:active, &[aria-expanded=true] { --picture: var(--gtk-button-active); --fade: var(--gtk-button-active-fade); color: var(--gtk-button-active-text); }
+    &:disabled { --picture: var(--gtk-button-disabled); --fade: var(--gtk-button-disabled-fade); color: var(--gtk-button-disabled-text); }
+  }
+  &:has(#sessions:popover-open) .sessions, &:has(#ports:popover-open) .ports { --picture: var(--gtk-button-active); --fade: var(--gtk-button-active-fade); color: var(--gtk-button-active-text); }
+  & .address {
+    height: var(--gtk-field-height); --picture: var(--gtk-field); --fade: var(--gtk-field-fade); --text: var(--gtk-field-text); --text-2: color-mix(in srgb, var(--text) 75%, transparent); color: var(--text);
+    &:focus-within { --picture: var(--gtk-field-focus); --fade: var(--gtk-field-focus-fade); --text: var(--gtk-field-focus-text); }
+    & .offered { --text: var(--theme-fg); }
+  }
+  & .window-buttons {
+    gap: 6px;
+    & button { width: var(--width); height: var(--height); margin: var(--margin); color: var(--color); }
+    & .minimize {
+      --width: var(--gtk-minimize-width); --height: var(--gtk-minimize-height); --margin: var(--gtk-minimize-margin); --picture: var(--gtk-minimize); --fade: var(--gtk-minimize-fade); --color: var(--gtk-minimize-text);
+      &:hover { --picture: var(--gtk-minimize-hover); --fade: var(--gtk-minimize-hover-fade); --color: var(--gtk-minimize-hover-text); }
+      &:active { --picture: var(--gtk-minimize-active); --fade: var(--gtk-minimize-active-fade); --color: var(--gtk-minimize-active-text); }
+    }
+    & .maximize {
+      --width: var(--gtk-maximize-width); --height: var(--gtk-maximize-height); --margin: var(--gtk-maximize-margin); --picture: var(--gtk-maximize); --fade: var(--gtk-maximize-fade); --color: var(--gtk-maximize-text);
+      &:hover { --picture: var(--gtk-maximize-hover); --fade: var(--gtk-maximize-hover-fade); --color: var(--gtk-maximize-hover-text); }
+      &:active { --picture: var(--gtk-maximize-active); --fade: var(--gtk-maximize-active-fade); --color: var(--gtk-maximize-active-text); }
+    }
+    & .close {
+      --width: var(--gtk-close-width); --height: var(--gtk-close-height); --margin: var(--gtk-close-margin); --picture: var(--gtk-close); --fade: var(--gtk-close-fade); --color: var(--gtk-close-text);
+      &:hover { --picture: var(--gtk-close-hover); --fade: var(--gtk-close-hover-fade); --color: var(--gtk-close-hover-text); }
+      &:active { --picture: var(--gtk-close-active); --fade: var(--gtk-close-active-fade); --color: var(--gtk-close-active-text); }
+    }
+  }
+  /* As a GtkNotebook's. */
+  & rag-tabs {
+    padding: 0; --picture: var(--gtk-tabs); --fade: var(--gtk-tabs-fade); color: var(--gtk-tabs-text);
+    & .strip { gap: 0; }
+    & .tab {
+      height: var(--gtk-tab-height); margin: var(--gtk-tab-margin); --picture: var(--gtk-tab); --fade: var(--gtk-tab-fade); color: var(--gtk-tab-text);
+      &:hover { background: none; --picture: var(--gtk-tab-hover); --fade: var(--gtk-tab-hover-fade); color: var(--gtk-tab-hover-text); }
+      &.front, &.front:hover { background: none; --picture: var(--gtk-tab-front); --fade: var(--gtk-tab-front-fade); color: var(--gtk-tab-front-text); }
+      &::before { display: none; }
+    }
+    & .tab .close {
+      top: calc(50% - 12px); --picture: var(--gtk-tab-close); --fade: var(--gtk-tab-close-fade); color: var(--gtk-tab-close-text);
+      &:hover { background: none; --picture: var(--gtk-tab-close-hover); --fade: var(--gtk-tab-close-hover-fade); color: var(--gtk-tab-close-hover-text); }
+      &:active { --picture: var(--gtk-tab-close-active); --fade: var(--gtk-tab-close-active-fade); color: var(--gtk-tab-close-active-text); }
+    }
+  }
+  /* The theme has drawn it so. */
+  &.unfocused :is(rag-tabs, rag-nav) > * { filter: none; }
+
+  /* A GtkMessageDialog, as Ubuntu has it: with its icon beside it, and the
+     buttons along its lower edge. */
+  & .alert {
+    max-width: min(500px, 100vw - 32px); padding: 25px 0 0; border-radius: 8px; overflow: hidden; text-align: start; box-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 0 0 1px rgb(0 0 0 / 21%);
+    & .message { display: grid; grid-template-columns: 72px 1fr; column-gap: 30px; padding: 0 35px; }
+    & .message::before { content: ""; grid-row: span 2; width: 48px; height: 48px; margin: 0 auto; background: currentColor; mask: url(gnome/warning.svg) center / contain no-repeat; }
+    & #alert-text { grid-column: 2; }
+    & h1 { font-size: 1.2em; font-weight: 700; text-align: center; }
+    & .buttons { gap: 0; margin-top: 25px; }
+    & .buttons button {
+      height: var(--gtk-answer-height); min-height: 0; padding: 0; font-weight: 400; --picture: var(--gtk-answer); --fade: var(--gtk-answer-fade); color: var(--gtk-answer-text);
+      &:hover { background: none; --picture: var(--gtk-answer-hover); --fade: var(--gtk-answer-hover-fade); color: var(--gtk-answer-hover-text); }
+      &:active { background: none; --picture: var(--gtk-answer-active); --fade: var(--gtk-answer-active-fade); color: var(--gtk-answer-active-text); }
+      &:focus-visible { outline: 1px solid color-mix(in srgb, var(--theme-selected) 70%, transparent); outline-offset: -4px; }
+    }
+  }
+  & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
+  & input::selection { background: var(--theme-selected); color: var(--theme-selected-text); }
+  & rag-variables > input { border: 1px solid var(--stroke); &:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); } }
+}
