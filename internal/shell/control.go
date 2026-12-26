@@ -32,7 +32,7 @@ func (s *Shell) control(kind string, in *responses) Event {
 	switch kind {
 	case "ready":
 		dir := in.field()
-		s.saveModes()
+		s.driver.ready()
 		return Ready{Dir: dir}
 	case "done":
 		id, code, dir := in.number(), in.number(), in.field()

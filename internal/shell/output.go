@@ -142,5 +142,8 @@ func (s *Shell) terminalOutput(id int, data []byte) {
 	if data = s.dropEcho(id, data); len(data) == 0 {
 		return
 	}
+	if id == 0 && s.driver.quiet() {
+		return
+	}
 	s.output(id, "stdout", data)
 }

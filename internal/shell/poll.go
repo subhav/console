@@ -50,6 +50,8 @@ func (s *Shell) poll() {
 		s.mu.Lock()
 		id := s.running
 		s.mu.Unlock()
+		// Only a command's: between commands, fish's line editor has the
+		// terminal in raw mode.
 		if s.checkStarted(id) == nil {
 			s.watcher.look(id)
 		}

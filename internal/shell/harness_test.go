@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,7 @@ type harness struct {
 	t    *testing.T
 	s    *Shell
 	home string
+	fish bool
 	last int                       // the last number given
 	out  map[int]map[string]string // by command and stream
 	log  []Event
@@ -85,6 +87,7 @@ func startWith(t *testing.T, opts Options) *harness {
 // there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
+	fish := opts.Shell == "fish"
 	if opts.Shell != "" {
 		opts.Shell = shellPath(t, opts.Shell)
 	}
@@ -99,12 +102,15 @@ func open(t *testing.T, opts Options) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return &harness{t: t, s: s, home: opts.Dir, out: map[int]map[string]string{}}
+	return &harness{t: t, s: s, home: opts.Dir, fish: fish, out: map[int]map[string]string{}}
 }
 
-// shellPath is a shell's path or name, if there's one.
+// shellPath is a shell's path, or its name on $PATH: fish may be $FISH.
 func shellPath(t *testing.T, shell string) string {
 	t.Helper()
+	if shell == "fish" {
+		shell = cmp.Or(os.Getenv("FISH"), "fish")
+	}
 	if _, err := exec.LookPath(shell); err != nil {
 		t.Skip("no " + shell)
 	}
@@ -176,10 +182,15 @@ func (h *harness) alive() {
 
 // stdout is a command's so far: 0's is what was written outside commands.
 func (h *harness) stdout(id int) string {
-	return h.out[id]["stdout"]
+	out := h.out[id]["stdout"]
+	if h.fish {
+		out = escapes.ReplaceAllString(out, "")
+	}
+	return out
 }
 
-// escapes matches terminal escape sequences.
+// escapes matches terminal escape sequences, which fish writes around
+// commands: color resets, character sets, OSC 133 marks.
 var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
 
 // input types to a command.

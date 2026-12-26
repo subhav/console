@@ -1,4 +1,4 @@
-// Package shell runs bash or zsh headless: commands
+// Package shell runs bash, zsh or fish headless: commands
 // go in over a control channel, and their stdout and stderr come back separately
 // and attributed to the command that produced them.
 package shell
@@ -230,6 +230,11 @@ func (s *Shell) wait() {
 	case <-done:
 	case <-time.After(time.Second):
 	}
+	s.mu.Lock()
+	if c, ok := s.driver.exitCode(); ok {
+		code = c
+	}
+	s.mu.Unlock()
 	// The shell's files go before Close returns, which a server's exit
 	// may follow at once.
 	os.RemoveAll(s.tmp)

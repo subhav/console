@@ -12,13 +12,13 @@ import (
 	"github.com/raggedy/console/internal/pager"
 )
 
-func startPaged(t *testing.T) *harness {
+func startPaged(t *testing.T, shell string) *harness {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return startWith(t, Options{Rows: 10, Pager: exe})
+	return startWith(t, Options{Shell: shell, Rows: 10, Pager: exe})
 }
 
 func seq(from, to int) string {
@@ -72,7 +72,7 @@ func (h *harness) noExit(id int) {
 }
 
 func TestPagerReadsAsWanted(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	id := h.begin(`seq 1000000 | sh -c "$PAGER"; echo after $?`)
 	h.pager(id, "open")
 	// Three screens of 10 rows at first, then seq waits.
@@ -91,14 +91,21 @@ func TestPagerReadsAsWanted(t *testing.T) {
 }
 
 func TestPagerShortOutput(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	id := h.run(`seq 5 | sh -c "$PAGER"`).ID
 	h.paged(id, seq(1, 5))
 	h.pager(id, "end")
 }
 
+// $PAGER is a plain path, which fish, splitting no variables, can run too.
+func TestFishPager(t *testing.T) {
+	h := startPaged(t, "fish")
+	id := h.run(`seq 5 | $PAGER`).ID
+	h.paged(id, seq(1, 5))
+}
+
 func TestNextCommandClosesPager(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	// seq fits in the pipe and exits, leaving most of it unread.
 	id := h.run(`seq 2000 | sh -c "$PAGER"`).ID
 	h.alive()
@@ -107,7 +114,7 @@ func TestNextCommandClosesPager(t *testing.T) {
 }
 
 func TestPagerOutsideCommandPrints(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	// A pager started in the background, once its command has finished,
 	// isn't anyone's: it prints like cat.
 	h.run(`(sleep 0.3; echo late | sh -c "$PAGER") &`)
@@ -118,7 +125,7 @@ func TestPagerOutsideCommandPrints(t *testing.T) {
 }
 
 func TestPagerSearch(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	id := h.begin(`{ seq 1000; echo needle; seq 100000; } | sh -c "$PAGER"`)
 	h.pager(id, "paused")
 	h.s.PagerSearch(id, "needle")
@@ -135,7 +142,7 @@ func TestPagerSearch(t *testing.T) {
 }
 
 func TestInterruptWhilePaged(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	id := h.begin(`seq 1000000 | sh -c "$PAGER"`)
 	h.pager(id, "paused")
 	h.noExit(id)
@@ -148,7 +155,7 @@ func TestInterruptWhilePaged(t *testing.T) {
 }
 
 func TestProgramPagesItself(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	// Any program can mark its output as paged, without a pid to signal.
 	id := h.begin(`printf '\e]6973;page\a'; seq 1000000; printf '\e]6973;page-end\a'; echo after`)
 	h.pager(id, "paused")
@@ -161,7 +168,7 @@ func TestProgramPagesItself(t *testing.T) {
 }
 
 func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	// A marker naming a process outside the running command, here a
 	// background job: closing doesn't signal it.
 	id := h.begin(`sleep 30 & bg=$!; printf '\e]6973;page;%d\a' $bg; seq 1000000`)
@@ -172,7 +179,7 @@ func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
 }
 
 func TestPagerIntoFileCopies(t *testing.T) {
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	e := h.run(`seq 3 | sh -c "$PAGER" > f; od -c f | head -2`)
 	if seen(h, func(Pager) bool { return true }) {
 		t.Error("pager event for output into a file")
@@ -210,7 +217,7 @@ func TestPagerOtherUser(t *testing.T) {
 	if os.Getuid() != 0 {
 		t.Skip("needs root, to su")
 	}
-	h := startPaged(t)
+	h := startPaged(t, "bash")
 	e := h.run(`su nobody -s /bin/sh -c 'id -un; echo paged | $PAGER'`)
 	if paged := h.out[e.ID]["pager"]; !strings.Contains(paged, "paged") || e.stderr != "" {
 		t.Errorf("paged %q, stderr %q", paged, e.stderr)

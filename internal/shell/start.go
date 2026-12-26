@@ -32,9 +32,10 @@ type Options struct {
 	// Pager is the path of a program that runs pager.Main when it's run by
 	// the name pager.Name (pager.Invoked). $PAGER, $GIT_PAGER and $JJ_PAGER
 	// (jj ignores $PAGER) are a link to it by that name (or a copy: see
-	// linkOrCopy), a plain path. Paged output then comes as Output with
-	// Stream "pager", read as far as PagerMore asks; reading no further
-	// holds up the program writing it. Without it, $PAGER is cat.
+	// linkOrCopy), a plain path, so `cmd | $PAGER` works in fish too, which
+	// doesn't split variables into words. Paged output then comes as
+	// Output with Stream "pager", read as far as PagerMore asks; reading no
+	// further holds up the program writing it. Without it, $PAGER is cat.
 	Pager string
 	// Browser is the path of a program that runs browse.Main when it's run
 	// by the name browse.Name. $BROWSER is a link to it by that name, and

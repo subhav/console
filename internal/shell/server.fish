@@ -1,0 +1,326 @@
+# Raggedy Console command server for fish.
+#
+# Go starts `fish --login --init-command <this script>` as the leader of a
+# new session whose controlling terminal is a pty, so this script runs after
+# the user's config files. It reads requests in a loop (__rc_serve), which
+# doesn't return, and runs each command with eval. (Fish can't read them as
+# lines of fish, as bash does: it reads all of a pipe before it runs any.)
+#
+# What fish does for a command only in its line editor is done here:
+# fish_preexec and fish_postexec, history, $CMD_DURATION, $status and
+# $pipestatus carried from one command to the next. Abbreviations aren't
+# expanded: that's for the editor the user types in.
+#
+# Fish 4 serves from here, so it never starts its line editor, unless
+# canceled. Fish 3 serves from a key binding, which Go types at the line
+# editor's prompt: only there has fish 3 the commandline builtin, which
+# tokenizes, and only there (not in an event handler) does fish give
+# commands the terminal. The line editor doesn't read while it serves.
+#
+# What else fish 3 lacks, it makes do without (see __rc_input,
+# __rc_history_append and exit).
+#
+# Ctrl-C while fish itself runs something (a loop, a function) cancels all
+# that fish is running, this loop too, back to its line editor, which can't
+# be prevented. The line editor then draws its prompt, which has Go type the
+# key that serves again (fish_prompt), first finishing the command that was
+# canceled; and a queued execute brings the line editor round to the next
+# prompt, should that be canceled too.
+#
+# Variables a command sets must outlive it, as at a prompt, so the functions
+# a command runs in don't shadow the top level's scope (-S), and use only
+# globals, named __rc_*. A command's `set -l` is still lost.
+#
+# File descriptors on entry:
+#   0, 1  the pty
+#   2     stderr of commands (a pipe, so it stays separate from stdout)
+# and, by the paths in RAGGEDY_REQUESTS and RAGGEDY_RESPONSES (see givePipes
+# in driver.go), pipes for requests from Go and responses to it, both of
+# NUL-terminated fields.
+#
+# Requests:
+#   <nonce> NUL    the first, of our markers, as for bash
+#   run NUL <id> NUL <command> NUL
+#   history NUL
+#
+# Responses:
+#   ready, done   as for bash
+#   modes NUL      Go saves the terminal's modes, then answers: NUL
+#   key NUL <key> NUL  Go types the key, which serves (see fish_prompt)
+#   exit NUL <status> NUL  fish 3 exits with this status (see exit)
+#   elapsed NUL    Go answers the milliseconds since the run request: <ms> NUL
+#   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
+#
+# Each command's output is bracketed by markers written to the pty and to the
+# stderr pipe, as for bash.
+
+if string match -q -r -- '^([0-2]|3\.0)\.' $version
+    echo "The console needs fish 3.1 or later, and this is $version: install a newer one, or use bash or zsh (-shell)."
+    exec false # they don't exit here
+end
+
+# Where Go's pipes are, opened each time they're used: fish's own descriptors
+# go to all it runs.
+set -g __rc_requests $RAGGEDY_REQUESTS
+set -g __rc_responses $RAGGEDY_RESPONSES
+set -e RAGGEDY_REQUESTS
+set -e RAGGEDY_RESPONSES
+# The first request is the nonce. It's not in the environment, which other
+# programs can read in /proc. (For the block, see __rc_answer.)
+begin
+    read -z -g __rc_nonce
+end <$__rc_requests
+set -e RAGGEDY_VARS
+# Each command in its own process group, with the terminal, as at a prompt:
+# fish does that only for its line editor's commands otherwise.
+status job-control full
+set -g __rc_status 0
+set -g __rc_pipestatus 0
+
+if string match -q -r -- '^[0-3]\.' $version
+    set -g __rc_fish3
+    # The key that serves (see fish_prompt): fish 3.1 reads only ASCII where
+    # the locale isn't UTF-8.
+    set -g __rc_key \e'[6973~'
+    # __rc_input <line> <option>...: commandline's answer, with options, for
+    # line, as commandline --input <line> gives in fish 4. Fish 3 has it only
+    # for its line editor's command line, which is left empty, as a cancel
+    # (see below) runs it.
+    function __rc_input
+        commandline -r -- $argv[1]
+        commandline $argv[2..-1]
+        set -l s $status
+        commandline -r ''
+        return $s
+    end
+    set -g __rc_fish (status fish-path)
+    # __rc_is_valid <command>: whether it parses. (commandline can say, but
+    # not before fish 3.4.)
+    function __rc_is_valid
+        printf '%s\n' $argv[1] | $__rc_fish --no-execute 2>/dev/null
+    end
+    # __rc_history_append <command>: as history append does in fish 4: onto
+    # the history file, as fish writes it (escaping \ and newline), then
+    # merged in.
+    function __rc_history_append
+        set -q fish_private_mode; and return
+        set -l name fish
+        set -q fish_history; and set name $fish_history
+        test -n "$name"; or return
+        set -l dir ~/.local/share/fish
+        set -q XDG_DATA_HOME; and set dir $XDG_DATA_HOME/fish
+        set -l cmd (string replace -a '\\' '\\\\' -- $argv[1] | string join '\n')
+        mkdir -p $dir
+        and printf '%s cmd: %s\n  when: %s\n' - "$cmd" (date +%s) >>$dir/$name'_history'
+        and history merge
+    end
+    # A binding's status is put back as it was before its key, and fish 3
+    # exits with that: Go learns the status exit was given instead.
+    function exit
+        set -g __rc_exit $status
+        set -q argv[1]; and set -g __rc_exit $argv[1]
+        builtin exit $argv
+    end
+    function __rc_exit --on-event fish_exit
+        set -q __rc_exit; and __rc_send exit $__rc_exit
+    end
+else
+    # A character of private use.
+    set -g __rc_key \U000F6973
+    function __rc_input
+        commandline --input $argv[1] $argv[2..-1]
+    end
+    function __rc_is_valid
+        __rc_input $argv[1] --is-valid
+    end
+    function __rc_history_append
+        history append -- $argv[1]
+    end
+end
+
+function __rc_send
+    printf '%s\0' $argv >$__rc_responses
+end
+
+function __rc_mark
+    printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >/dev/tty
+    printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >&2
+end
+
+# __rc_answer: Go's answer to the last response that asks for one.
+function __rc_answer
+    # read on a block reads a byte at a time; read redirected itself would
+    # read ahead, into what follows.
+    begin
+        read -z -l answer
+        printf '%s' $answer
+    end <$__rc_requests
+end
+
+function __rc_serve -S
+    # Canceled while it ran (see above).
+    if set -q __rc_id
+        set -g __rc_status 130
+        set -g __rc_pipestatus 130
+        __rc_finish
+    end
+    # Go puts the terminal's modes back as they were before the line editor's
+    # (see below).
+    if not set -q __rc_ready
+        set -g __rc_ready
+        __rc_send ready $PWD
+    end
+    while true
+        set -g __rc_kind
+        set -g __rc_id_arg
+        set -g __rc_text
+        begin
+            # The end of requests (Ctrl-D, as at a prompt), or Go has gone:
+            # with the last command's status, as at a prompt.
+            read -z -g __rc_kind; or exit $__rc_status
+            switch $__rc_kind
+                case run
+                    read -z -g __rc_id_arg
+                    read -z -g __rc_text
+            end
+        end <$__rc_requests
+        switch $__rc_kind
+            case run
+                __rc_run
+            case history
+                set -g __rc_entries (history search --null | string split0)
+                __rc_send fishhistory (count $__rc_entries) $__rc_entries
+                set -e __rc_entries
+        end
+    end
+end
+
+# __rc_run: runs request __rc_text as command __rc_id_arg, as fish's line
+# editor runs a command line.
+function __rc_run -S
+    set -g __rc_id $__rc_id_arg
+    set -g __rc_cmd $__rc_text
+    __rc_mark start $__rc_id
+    # A blank line does nothing at all, as at a prompt.
+    if test -z (string trim -- $__rc_cmd | string collect)
+        __rc_finish
+        return
+    end
+    # An invalid one is only reported (by eval, below), not run, or kept.
+    __rc_is_valid $__rc_cmd
+    set -g __rc_valid $status
+    if test $__rc_valid -eq 0
+        emit fish_preexec $__rc_cmd
+        if functions -q fish_should_add_to_history
+            fish_should_add_to_history $__rc_cmd; and __rc_history_append $__rc_cmd
+        else if not string match -q -- ' *' $__rc_cmd
+            __rc_history_append $__rc_cmd
+        end
+    end
+    # Run without Go's pipes, where they're inherited (macOS). The last
+    # command's statuses come first, as a pipeline of their own on a
+    # line of its own, which leaves fish's error messages as they'd be.
+    # After eval, $pipestatus is eval's own: the command's is kept after it.
+    # Cut short (Ctrl-C), it leaves eval's status alone.
+    if test $__rc_valid -eq 0
+        set -g __rc_last $__rc_pipestatus
+        set -e __rc_pipestatus
+        set -g __rc_stopped (__rc_stopped_jobs)
+        eval (string join ' | ' "__rc_return "$__rc_last)\n$__rc_cmd\n'set -g __rc_pipestatus $pipestatus' 3>&- 4>&-
+        set -g __rc_status $status
+        set -q __rc_pipestatus; or set -g __rc_pipestatus $__rc_status
+        __rc_say_stopped
+    else
+        __rc_return $__rc_status
+        eval $__rc_cmd 3>&- 4>&-
+        set -g __rc_pipestatus $status
+    end
+    set -g __rc_status $__rc_pipestatus[-1]
+    if test $__rc_valid -eq 0
+        __rc_send elapsed
+        set -g CMD_DURATION (__rc_answer)
+        __rc_return $__rc_status
+        emit fish_postexec $__rc_cmd
+    end
+    __rc_finish
+end
+
+# __rc_stopped_jobs: the jobs that are stopped (^Z), the last used first, as
+# their number, a tab, and their command.
+function __rc_stopped_jobs
+    jobs 2>/dev/null | string replace -f -r '^(\d+)\t.*\bstopped\t' '$1\t'
+end
+
+# __rc_say_stopped: says that the command was suspended, as fish does at a
+# prompt: it left a stopped job, or stopped again one it went on with.
+function __rc_say_stopped
+    set -l job (__rc_stopped_jobs)[1]
+    test -n "$job"; or return
+    if not contains -- $job $__rc_stopped; or string match -q -r '\bfg\b' -- $__rc_cmd
+        set -l parts (string split -m 1 \t -- $job)
+        echo "fish: Job $parts[1], '$parts[2]' has stopped" >&2
+    end
+end
+
+function __rc_return
+    return $argv[1]
+end
+
+function __rc_finish
+    __rc_mark done $__rc_id
+    __rc_send done $__rc_id $__rc_status $PWD
+    set -e __rc_id
+end
+
+# The line editor runs only after a cancel, or for fish 3; what it draws then
+# should be as little as can be.
+function fish_title
+end
+function fish_right_prompt
+end
+function fish_mode_prompt
+end
+set -g fish_greeting
+set -g fish_autosuggestion_enabled 0
+
+# __rc_quiet: fish's own handlers of fish_preexec and fish_postexec, which
+# set the terminal up for the line editor (the cursor's shape in vi mode,
+# bracketed paste, focus reports), go: they'd write to commands' output.
+function __rc_quiet
+    functions -e fish_vi_cursor_handle fish_vi_cursor_handle_preexec \
+        __fish_enable_bracketed_paste __fish_disable_bracketed_paste \
+        __fish_enable_focus __fish_disable_focus
+end
+__rc_quiet
+
+# Serving, from the line editor: fish 3's start, and back after a cancel.
+# The queued execute runs only if serving returns, which it doesn't, unless
+# canceled: then it ends the line editor's empty command line, so the next
+# prompt serves again.
+function __rc_serve_line -S
+    set -e __rc_keyed
+    commandline -f execute
+    __rc_serve
+end
+# In a binding, whose key Go types, once, as the prompt is drawn: by then
+# the user's bindings and fish's handlers are set. Not in fish_prompt's
+# event: fish gives the terminal to no command run in an event handler.
+function fish_prompt
+    __rc_quiet
+    bind $__rc_key __rc_serve_line
+    # Vi mode's insert mode, too.
+    bind -M insert $__rc_key __rc_serve_line 2>/dev/null
+    set -q __rc_keyed; and return
+    set -g __rc_keyed
+    __rc_send key $__rc_key
+end
+
+# The terminal's modes as config.fish left them, for each command to start
+# with: Go puts them back when this is ready and after each command. The line
+# editor hasn't changed them yet.
+__rc_send modes
+__rc_answer >/dev/null
+# Fish 4 serves from here; fish 3, from the line editor's prompt.
+if not set -q __rc_fish3
+    __rc_serve
+end

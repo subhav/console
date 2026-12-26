@@ -16,7 +16,7 @@ import (
 // what comes of it.
 //
 //	== A name, for a session with each of some shells
-//	shells zsh              those; before the first name, the file's; or all
+//	shells zsh fish         those; before the first name, the file's; or all
 //	write notes.txt         a file in its home, with the indented lines
 //	  its text
 //	rc                      the shell's startup file
@@ -404,6 +404,9 @@ var controls = regexp.MustCompile(`[\x00-\x09\x0b-\x1f]`)
 
 // shown is text as transcripts have it.
 func (p *player) shown(s string) string {
+	if p.fish {
+		s = escapes.ReplaceAllString(s, "")
+	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), p.home, "~")
 	return controls.ReplaceAllStringFunc(s, func(c string) string { return strings.Trim(strconv.Quote(c), `"`) })
 }

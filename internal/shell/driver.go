@@ -11,14 +11,18 @@ import (
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
 // asked for what Shell needs of it (commands run, history,
-// completions) and answers. Most of that is in the shell's own language
-// (server.bash, server.zsh). What every shell shares, the terminal and the
-// commands run in it, is Shell's, as are the responses all give (readControl).
+// completions) and answers. Most of that is in the shell's own
+// language (server.bash, server.zsh, server.fish). What every shell shares, the terminal
+// and the commands run in it, is Shell's, as are the responses all give
+// (readControl).
 //
 // baseDriver has what most do alike, and lineDriver more, for bash and zsh.
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
+	// ready: the shell's startup files have run, and the terminal's modes
+	// are those each command starts with.
+	ready()
 	// run asks the shell to run command id. s.mu is held.
 	run(id int, command string) error
 	// send sends a request that isn't a command: its kind, then its
@@ -30,6 +34,12 @@ type driver interface {
 	// control reads and handles a response of the shell's own, of kind. It
 	// returns the event that is, or nil.
 	control(kind string, in *responses) Event
+	// exitCode is what the shell said it exits with, if that's not its
+	// status. s.mu is held.
+	exitCode() (int, bool)
+	// quiet: what the shell writes to the terminal between commands is no
+	// output, and isn't shown.
+	quiet() bool
 }
 
 // launch is what a shell starts with: the program at path, serving over the
@@ -76,10 +86,10 @@ func (l launch) writeFile(name, text string) (string, error) {
 }
 
 // Kinds are the shells there's a driver for.
-var Kinds = []string{"bash", "zsh"}
+var Kinds = []string{"bash", "zsh", "fish"}
 
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or ""
-// for one that isn't known. Its name may go on, as bash-5.2's.
+// for one that isn't known. Its name may go on, as fish-3.7's.
 func Kind(shell string) string {
 	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
@@ -94,8 +104,11 @@ func Kind(shell string) string {
 func newDriver(kind string, s *Shell) driver {
 	base := baseDriver{s}
 	lines := lineDriver{base, map[int]word{}}
-	if kind == "zsh" {
+	switch kind {
+	case "zsh":
 		return &zshDriver{lines}
+	case "fish":
+		return &fishDriver{baseDriver: base}
 	}
 	return &bashDriver{lines}
 }
@@ -103,7 +116,20 @@ func newDriver(kind string, s *Shell) driver {
 // baseDriver is what a driver does, unless its shell differs.
 type baseDriver struct{ s *Shell }
 
+func (d baseDriver) ready() { d.s.saveModes() }
+
 func (baseDriver) control(string, *responses) Event { return nil }
+
+func (baseDriver) exitCode() (int, bool) { return 0, false }
+
+func (baseDriver) quiet() bool { return false }
+
+// writeFields writes fields to a pipe, each ended by a NUL, as responses reads
+// them.
+func writeFields(pipe *os.File, fields ...string) error {
+	_, err := pipe.WriteString(strings.Join(fields, "\x00") + "\x00")
+	return err
+}
 
 // maxItems bounds the completions and the history entries given, and expected
 // of a shell.

@@ -16,7 +16,8 @@ import (
 // Packet mode (TIOCPKT) would also tell us when a program changes modes,
 // rather than our polling, but its notices overtake output not yet read, so
 // they can't be placed between commands: one comes before the command's
-// start marker.
+// start marker, and fish's line editor takes the terminal back before the
+// end marker.
 
 // echoOf is how the terminal, with modes tio, would show data typed to it:
 // nothing with echo off (a password, or a program that shows keys itself);
