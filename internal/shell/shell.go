@@ -31,21 +31,23 @@ var (
 
 // A Shell is one shell process and its pty.
 type Shell struct {
-	cmd     *exec.Cmd
-	driver  driver
-	ptmx    *os.File
-	ptyFd   int      // ptmx's descriptor, read once so polling never races Close
-	ttyName string   // the terminal's path
-	req     *os.File // requests to the shell
-	respR   *os.File // its responses
-	errR    *os.File // commands' stderr
-	tmp     string   // the folder of its files (see environment)
-	events  chan Event
-	wake    chan struct{} // a command was sent to run: see poll
-	stirred chan struct{} // there was output or input: see poll
-	stop    chan struct{} // closed once the shell has exited, after Closed
-	readers sync.WaitGroup
-	watcher watcher // of the running command's terminal
+	cmd      *exec.Cmd
+	driver   driver
+	ptmx     *os.File
+	ptyFd    int      // ptmx's descriptor, read once so polling never races Close
+	ttyName  string   // the terminal's path
+	req      *os.File // requests to the shell
+	respR    *os.File // its responses
+	errR     *os.File // commands' stderr
+	tmp      string   // the folder of its files (see environment)
+	vars     []string // Options.Vars
+	lastVars Vars     // as last sent; readControl's
+	events   chan Event
+	wake     chan struct{} // a command was sent to run: see poll
+	stirred  chan struct{} // there was output or input: see poll
+	stop     chan struct{} // closed once the shell has exited, after Closed
+	readers  sync.WaitGroup
+	watcher  watcher // of the running command's terminal
 
 	// ptyMu is held while writing to the pty. It's locked before mu, never
 	// after.

@@ -36,6 +36,8 @@
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
+#   vars NUL <value> NUL ...   after ready and done: the variables RAGGEDY_VARS
+#       names, in its order, "" if unset
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
@@ -54,6 +56,8 @@ if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 402)); then
 fi
 
 read -r __rc_nonce
+read -ra __rc_vars <<<"$RAGGEDY_VARS"
+unset RAGGEDY_VARS
 
 # Move our descriptors out of the way of user commands. Theirs for stdin and
 # stdout is the terminal by its own name: tmux won't have /dev/tty.
@@ -65,6 +69,12 @@ exec {__rc_resp}>&3 {__rc_err}>&4 3>&- 4>&- {__rc_tty}>&1
 
 __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"
+}
+
+__rc_send_vars() {
+	local __rc_name __rc_values=()
+	for __rc_name in "${__rc_vars[@]}"; do __rc_values+=("${!__rc_name-}"); done
+	__rc_send vars "${__rc_values[@]}"
 }
 
 __rc_mark() {
@@ -158,6 +168,7 @@ __rc_finish() {
 	__rc_mark done "$__rc_id"
 	[[ -n $HISTFILE ]] && history -a
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
+	__rc_send_vars
 	unset __rc_id __rc_cmd
 	return 0
 }
@@ -329,3 +340,4 @@ PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
 
 __rc_send ready "$PWD"
+__rc_send_vars

@@ -37,7 +37,8 @@ type launch struct {
 	path  string
 	env   []string
 	dir   string
-	nonce string // in the markers of a command's output
+	nonce string   // in the markers of a command's output
+	vars  []string // Options.Vars
 }
 
 // channel is the shell's ends of how it serves, the same for each
@@ -51,6 +52,11 @@ func (c channel) close() {
 	for _, f := range []*os.File{c.tty, c.requests, c.responses, c.stderr} {
 		f.Close()
 	}
+}
+
+// serverEnv is env, with what a server in the shell's language needs to know.
+func (l launch) serverEnv() []string {
+	return append(l.env, "RAGGEDY_VARS="+strings.Join(l.vars, " "))
 }
 
 // writeFile writes a file for the shell, name, and returns its path.

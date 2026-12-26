@@ -29,7 +29,7 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 	cmd := exec.Command(l.path, "--noediting", "--rcfile", script, "-i")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.requests, l.tty, l.tty
 	cmd.ExtraFiles = []*os.File{l.responses, l.stderr}
-	cmd.Env = l.env
+	cmd.Env = l.serverEnv()
 	return cmd, sh.sendLine(l.nonce)
 }
 

@@ -21,6 +21,10 @@ type Options struct {
 	Env   []string // environment; defaults to os.Environ()
 	Cols  uint16
 	Rows  uint16
+	// Vars names variables whose values in the shell (where commands set
+	// them, as a venv's activate does) come as Vars events, when they
+	// change. Names of letters, digits and _.
+	Vars []string
 }
 
 // Start launches the shell. Read events from Events until a Closed event.
@@ -42,6 +46,7 @@ func Start(opts Options) (*Shell, error) {
 	s := &Shell{
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
+		vars:    opts.Vars,
 		stop:    make(chan struct{}),
 		wake:    make(chan struct{}, 1),
 		stirred: make(chan struct{}, 1),
@@ -78,6 +83,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 		env:     s.environment(opts),
 		dir:     s.tmp,
 		nonce:   nonce,
+		vars:    opts.Vars,
 	})
 	if err != nil {
 		ch.close()

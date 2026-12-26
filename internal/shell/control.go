@@ -3,6 +3,7 @@ package shell
 import (
 	"bufio"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/raggedy/console/internal/termios"
@@ -43,6 +44,16 @@ func (s *Shell) control(kind string, in *responses) Event {
 		s.resetModes()
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
+	case "vars": // after each of these
+		e := Vars{Vars: map[string]string{}}
+		for _, name := range s.vars {
+			e.Vars[name] = in.field()
+		}
+		if reflect.DeepEqual(e, s.lastVars) {
+			return nil
+		}
+		s.lastVars = e
+		return e
 	}
 	return s.driver.control(kind, in)
 }

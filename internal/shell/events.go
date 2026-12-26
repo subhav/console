@@ -79,6 +79,10 @@ type (
 		Word  string
 		Items []Completion
 	}
+
+	// Vars: the shell's values of Options.Vars changed (or it started). Vars
+	// has each, "" if unset.
+	Vars struct{ Vars map[string]string }
 )
 
 func (Ready) Command() int       { return 0 }
@@ -91,6 +95,7 @@ func (e Keys) Command() int      { return e.ID }
 func (e Job) Command() int       { return e.ID }
 func (History) Command() int     { return 0 }
 func (Completions) Command() int { return 0 }
+func (Vars) Command() int        { return 0 }
 
 // Completion is one candidate for the word being completed.
 type Completion struct {
