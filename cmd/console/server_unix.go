@@ -24,3 +24,7 @@ func helperMain() (int, bool) {
 func runServer() {
 	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach})
 }
+
+func listSessions() int {
+	return server.Sessions(*kill, *asJSON, os.Stdout)
+}

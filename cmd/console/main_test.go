@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,13 +33,18 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
-	// Sessions' sockets go in a folder of the tests' own.
+	// Sessions' sockets go in a folder of the tests' own, and sessions
+	// left running end with them.
 	dir, err := os.MkdirTemp("", "runtime")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("XDG_RUNTIME_DIR", dir)
 	code := m.Run()
+	socks, _ := filepath.Glob(filepath.Join(dir, "raggedy-console", "*.sock"))
+	for _, sock := range socks {
+		console(nil, "sessions", "-kill", strings.TrimSuffix(filepath.Base(sock), ".sock")).Run()
+	}
 	os.RemoveAll(dir)
 	os.Exit(code)
 }
@@ -136,6 +143,9 @@ func TestSessionOutlivesConnection(t *testing.T) {
 	}
 	s.lose()
 	s.Wait()
+	if out, err := console(env, "sessions").Output(); err != nil || !regexp.MustCompile(hello.Session+` +detached `).Match(out) {
+		t.Errorf("listed %v:\n%s", err, out)
+	}
 
 	s = startServer(t, env, "-attach", hello.Session)
 	if again := s.next("hello"); !again.Attached {

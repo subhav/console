@@ -98,13 +98,18 @@ type sessionServer struct {
 	bye     time.Duration // byeWait, but in tests
 	exit    func()        // but in tests, os.Exit(0)
 	log     string        // the session's log, removed at its end
+	started time.Time
+
 	mu      sync.Mutex
-	clients int // attached
+	clients int  // attached
+	closing bool // the last said goodbye, or there's been none
+	since   time.Time
 	timer   *time.Timer
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
-	d := &sessionServer{s: s, ln: ln, bye: byeWait, exit: func() { os.Exit(0) }}
+	d := &sessionServer{s: s, ln: ln, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
+	d.since = d.started
 	d.wait(firstWait)
 	return d
 }
@@ -135,6 +140,16 @@ func (d *sessionServer) accept() {
 	}
 }
 
+// Info is a session's, as console sessions lists it.
+type Info struct {
+	session.Info
+	PID      int   `json:"pid"`
+	Started  int64 `json:"started"` // in ms since the epoch
+	Attached bool  `json:"attached"`
+	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
+	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
+}
+
 // serve serves a connection, whose first message says what it's for (see
 // message).
 func (d *sessionServer) serve(conn net.Conn) {
@@ -147,6 +162,23 @@ func (d *sessionServer) serve(conn net.Conn) {
 	switch messageType(first) {
 	case "attach":
 		d.attach(l)
+	case "info":
+		d.mu.Lock()
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0}
+		if !i.Attached {
+			i.Closing, i.Since = d.closing, d.since.UnixMilli()
+		}
+		d.mu.Unlock()
+		data, _ := json.Marshal(i)
+		conn.Write(append(data, '\n'))
+		conn.Close()
+	case "kill":
+		log.Print("killed")
+		d.s.Close()
+		// The process exits, which closes conn: so whoever asked knows it's
+		// gone. Till then this holds on to conn, or the garbage collector
+		// would close it.
+		l.Read()
 	default:
 		conn.Close()
 	}
@@ -188,12 +220,13 @@ func (d *sessionServer) attach(l *lineConn) {
 	d.s.Leave(l)
 	d.mu.Lock()
 	if d.clients--; d.clients == 0 {
-		if bye && !left {
+		d.since = time.Now()
+		if d.closing = bye && !left; d.closing {
 			d.wait(d.bye)
 		}
 	}
 	d.mu.Unlock()
-	if left {
+	if left { // now that it's listed as detached
 		l.Write(protocol.Gone{Message: "Detached: the session is still running."})
 	}
 	l.conn.Close()

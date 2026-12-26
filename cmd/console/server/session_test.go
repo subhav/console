@@ -2,9 +2,12 @@ package server
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -130,4 +133,17 @@ func TestAttaching(t *testing.T) {
 	}
 	go d.end()
 	<-exited
+}
+
+// Whoever ends a session is kept waiting till its process has exited.
+func TestKill(t *testing.T) {
+	d := serveBash(t)
+	c := ask(t, d, "kill")
+	<-d.s.Done()
+	time.Sleep(100 * time.Millisecond)
+	runtime.GC() // which closes a connection that nothing holds
+	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("told it's gone while the process runs: %v", err)
+	}
 }
