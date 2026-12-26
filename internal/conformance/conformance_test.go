@@ -290,3 +290,82 @@ func (e *events) add(f vt.Found, p []byte, seq *vt.Sequence) {
 		}
 	}
 }
+
+// What libvterm decodes UTF-8 as, against text rendered.
+func TestLibvtermUTF8(t *testing.T) {
+	var results []result
+	for _, c := range libvterm(t, "03encoding_utf8.test") {
+		s := screen{Renderer: lines.NewRenderer(1)}
+		var want strings.Builder
+		for _, l := range c.lines {
+			switch l.word {
+			case "ENCIN":
+				s.write([]byte(unquote(t, l.rest)))
+			case "encout":
+				for _, r := range strings.Split(l.rest, ",") {
+					want.WriteRune(rune(number(r)))
+				}
+			default:
+				t.Fatalf("%s: %q", c.name, l)
+			}
+		}
+		results = append(results, result{c.name, s.all()[0].Text(), want.String()})
+	}
+	check(t, "Text: libvterm", results)
+}
+
+// The style libvterm has text in, against text rendered.
+func TestLibvtermPen(t *testing.T) {
+	onOff := map[bool]string{true: "on", false: "off"}
+	color := func(c string) string {
+		var r, g, b int
+		if n, _ := fmt.Sscanf(c, "#%02x%02x%02x", &r, &g, &b); n == 3 {
+			return fmt.Sprintf("rgb(%d,%d,%d)", r, g, b)
+		} else if c != "" {
+			return "idx(" + c + ")"
+		}
+		return "default"
+	}
+	var results []result
+	s := screen{Renderer: lines.NewRenderer(1)}
+	for _, c := range libvterm(t, "30state_pen.test") {
+		var got, want strings.Builder
+		var style lines.Style
+		for _, l := range c.lines {
+			switch l.word {
+			case "PUSH":
+				s.write([]byte("\r" + unquote(t, l.rest) + "x"))
+				style = lines.Style{}
+				if x := s.all()[0][0]; x.Style != nil {
+					style = *x.Style
+				}
+			case "?pen":
+				attr, value, _ := strings.Cut(l.rest, " = ")
+				if strings.Contains(value, "is_default") {
+					value = "default"
+				}
+				ours := "unknown"
+				switch attr {
+				case "bold":
+					ours = onOff[style.Bold]
+				case "italic":
+					ours = onOff[style.Italic]
+				case "reverse":
+					ours = onOff[style.Inverse]
+				case "underline": // only that it is
+					ours, value = onOff[style.Underline], onOff[value != "0"]
+				case "foreground":
+					ours = color(style.Fg)
+				case "background":
+					ours = color(style.Bg)
+				}
+				fmt.Fprintf(&got, "%s %s\n", attr, ours)
+				fmt.Fprintf(&want, "%s %s\n", attr, value)
+			default:
+				t.Fatalf("%s: %q", c.name, l)
+			}
+		}
+		results = append(results, result{c.name, got.String(), want.String()})
+	}
+	check(t, "Style: libvterm", results)
+}

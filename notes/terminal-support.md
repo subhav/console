@@ -43,6 +43,27 @@ What the parser finds. 41 of 57 are the same.
 | `CAN cancels Escape, returns to normal mode` `CAN cancels CSI, returns to normal mode` `CAN cancels OSC, returns to normal mode` `CAN cancels DCS, returns to normal mode` `NUL ignored` `NUL ignored within CSI` `DEL ignored` `DEL inside text"` | The parser tells of these controls, and the renderer ignores them. |
 | `C0 in OSC interrupts and continues` `C0 in OSC interrupts and continues (2)` | Controls inside a string are left out of it, and do nothing. |
 
+Text: libvterm
+-----
+
+What UTF-8 is decoded as. 4 of 9 are the same.
+
+| Cases | Why they're different |
+| --- | --- |
+| `4 byte` `Early termination` `Early restart` `Overlong` `UTF-16 Surrogates` | All are invalid, and none is taken for a character. Go has a � for each byte that isn't valid, and libvterm one for several. |
+
+Style: libvterm
+-----
+
+What `\e[…m` does. 6 of 12 are the same. libvterm's underline has kinds, all of
+which are one here.
+
+| Cases | Why they're different |
+| --- | --- |
+| `Reset` `Blink` `Font Selection` `Super/Subscript` | Not done: blinking, other fonts, and small text. (`Reset` resets the rest.) |
+| `Bold+ANSI colour == highbright` | On purpose: bold is bold, and its color stays as it was. |
+| `DECSTR resets pen attributes` | Not done: a soft reset, `\e[!p`. |
+
 Where the tests are from
 -----
 
