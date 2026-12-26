@@ -70,17 +70,27 @@ type (
 
 	// History: the shell's history, oldest first, answering History().
 	History struct{ Entries []string }
+
+	// Completions: candidates answering Complete(Req, ...). Word is the end
+	// of the command line they replace, as typed; each Completion says what
+	// to put in its place.
+	Completions struct {
+		Req   int
+		Word  string
+		Items []Completion
+	}
 )
 
-func (Ready) Command() int    { return 0 }
-func (e Output) Command() int { return e.ID }
-func (e Exit) Command() int   { return e.ID }
-func (e Mode) Command() int   { return e.ID }
-func (Closed) Command() int   { return 0 }
-func (e Screen) Command() int { return e.ID }
-func (e Keys) Command() int   { return e.ID }
-func (e Job) Command() int    { return e.ID }
-func (History) Command() int  { return 0 }
+func (Ready) Command() int       { return 0 }
+func (e Output) Command() int    { return e.ID }
+func (e Exit) Command() int      { return e.ID }
+func (e Mode) Command() int      { return e.ID }
+func (Closed) Command() int      { return 0 }
+func (e Screen) Command() int    { return e.ID }
+func (e Keys) Command() int      { return e.ID }
+func (e Job) Command() int       { return e.ID }
+func (History) Command() int     { return 0 }
+func (Completions) Command() int { return 0 }
 
 // Completion is one candidate for the word being completed.
 type Completion struct {

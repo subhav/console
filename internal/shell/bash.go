@@ -42,11 +42,36 @@ func (sh *bashDriver) run(id int, command string) error {
 	return sh.sendLine(line + "} 2>/dev/null")
 }
 
-// control handles bash's answers to history requests.
+func (sh *bashDriver) complete(req int, before string) error {
+	words, cur, line := splitWords(before)
+	// As readline gives them to completion functions: the words as typed,
+	// and the word being completed ($2) as typed but for an open quote. The
+	// command's name and the word, unquoted, are for finding its compspec
+	// and for compgen.
+	arg := cur.raw
+	if cur.quote != 0 {
+		arg = cur.value
+	}
+	name := cur.value
+	if len(words) > 0 {
+		name = words[0].value
+	}
+	fields := []string{strconv.Itoa(len(words)), line, name, cur.value, arg}
+	for _, w := range words {
+		fields = append(fields, w.raw)
+	}
+	return sh.askCompletions(req, cur, append(fields, cur.raw)...)
+}
+
+// control handles bash's answers to history and completion requests.
 func (sh *bashDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
 		return History{Entries: parseHistory(in.field())}
+	case "completions":
+		req, opts, items := in.number(), in.field(), in.fields()
+		w := sh.takeWord(req)
+		return Completions{Req: req, Word: w.raw, Items: wordCompletions(w, items, strings.Contains(opts, "filenames"), strings.Contains(opts, "nospace"))}
 	}
 	return nil
 }

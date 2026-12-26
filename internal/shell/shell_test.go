@@ -61,6 +61,10 @@ func TestRefused(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 	want("input to a command that's finished", h.s.Input(id, "x"), ErrNotRunning)
+
+	running := h.begin("sleep 5")
+	h.job(running, "sleep")
+	want("completing a command line while one runs", h.s.Complete(101, "ec"), ErrBusy)
 }
 
 func TestHistoryDuringCommand(t *testing.T) {

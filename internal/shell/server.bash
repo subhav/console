@@ -30,11 +30,13 @@
 #       (without the source if it's only comments, which leave $? be)
 #   { <one of these>; } </dev/null >/dev/null 2>&1
 #       __rc_history
+#       __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>
 #
 # Responses:
 #   ready NUL <pwd> NUL
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #   history NUL <output of `history`> NUL
+#   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
 # writes it; commands and hooks get theirs back.
@@ -180,6 +182,72 @@ __rc_adopt_hooks() {
 # since entries can span lines.
 __rc_history() {
 	__rc_send history "$(HISTTIMEFORMAT=$'\x1f' history 1000)"
+	return "$__rc_status"
+}
+
+# __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>:
+# complete words[cword] as programmable completion would at a prompt: with
+# the command's compspec (`complete -p`), the default one (`complete -D`,
+# which lets bash-completion load compspecs lazily), or file names. As
+# readline gives them, <line> (COMP_LINE) and <words> (COMP_WORDS) are as
+# typed, up to the cursor, and <arg> is the word as typed but for an open
+# quote, for a function's $2. <name>, the command, and <cur>, the word,
+# are unquoted, for finding the compspec and for compgen.
+__rc_complete() {
+	local __rc_req=$1 __rc_cword=$2 __rc_line=$3 __rc_name=$4 __rc_cur=$5 __rc_arg=$6
+	shift 6
+	local -a __rc_words=("$@") __rc_reply=() __rc_spec __rc_args=()
+	local __rc_func= __rc_opts= __rc_i __rc_try
+	if ((__rc_cword == 0)) && [[ $__rc_cur != */* ]]; then
+		mapfile -t __rc_reply < <(builtin compgen -c -- "$__rc_cur")
+	elif [[ $__rc_cur == '$'* && $__rc_cur != *[/\ ]* ]]; then
+		mapfile -t __rc_reply < <(builtin compgen -v -P '$' -- "${__rc_cur:1}")
+	elif ((__rc_cword > 0)); then
+		for __rc_try in 1 2; do # twice: the default compspec may load the real one
+			eval "__rc_spec=($(complete -p -- "$__rc_name" 2>/dev/null || complete -p -D 2>/dev/null))"
+			((${#__rc_spec[@]} > 1)) || break
+			__rc_func= __rc_opts= __rc_args=()
+			for ((__rc_i = 1; __rc_i < ${#__rc_spec[@]} - 1; __rc_i++)); do
+				case ${__rc_spec[__rc_i]} in
+				-F) __rc_func=${__rc_spec[++__rc_i]} ;;
+				-o) __rc_opts+=" ${__rc_spec[++__rc_i]}" ;;
+				-D | -E | -I) ;;
+				-[ACGPSWX]) __rc_args+=("${__rc_spec[__rc_i]}" "${__rc_spec[++__rc_i]}") ;;
+				*) __rc_args+=("${__rc_spec[__rc_i]}") ;;
+				esac
+			done
+			if ((${#__rc_args[@]})); then
+				mapfile -t __rc_reply < <(builtin compgen "${__rc_args[@]}" -- "$__rc_cur" 2>/dev/null {__rc_resp}>&-)
+			fi
+			[[ -n $__rc_func ]] || break
+			local COMP_WORDS=("${__rc_words[@]}") COMP_CWORD=$__rc_cword COMP_LINE=$__rc_line
+			local COMP_POINT=${#__rc_line} COMP_TYPE=9 COMP_KEY=9 COMPREPLY=()
+			"$__rc_func" "$__rc_name" "$__rc_arg" "${__rc_words[__rc_cword - 1]}" {__rc_resp}>&-
+			(($? == 124)) && continue
+			__rc_reply+=("${COMPREPLY[@]}")
+			break
+		done
+	fi
+	if [[ $__rc_opts == *' dirnames'* && ${#__rc_reply[@]} == 0 || $__rc_opts == *' plusdirs'* ]]; then
+		mapfile -t -O "${#__rc_reply[@]}" __rc_reply < <(builtin compgen -d -- "$__rc_cur")
+		__rc_opts+=' filenames'
+	fi
+	# Like bash: file names if there's no compspec, or it asks for them.
+	if ((${#__rc_reply[@]} == 0)) && [[ ${#__rc_spec[@]} == 0 || $__rc_opts == *default* || $__rc_cword == 0 ]]; then
+		mapfile -t __rc_reply < <(builtin compgen -f -- "$__rc_cur")
+		__rc_opts+=' filenames'
+	fi
+	if [[ $__rc_opts == *' filenames'* ]]; then
+		for __rc_i in "${!__rc_reply[@]}"; do
+			__rc_try=${__rc_reply[__rc_i]/#\~/$HOME}
+			if [[ $__rc_try == '$'[A-Za-z_]*/* ]]; then # as bash 5.3's compgen gives for one
+				__rc_arg=${__rc_try%%/*} __rc_arg=${__rc_arg:1}
+				[[ $__rc_arg == *[!A-Za-z0-9_]* ]] || __rc_try=${!__rc_arg-}/${__rc_try#*/}
+			fi
+			[[ -d $__rc_try ]] && __rc_reply[__rc_i]+=/
+		done
+	fi
+	__rc_send completions "$__rc_req" "$__rc_opts" "${#__rc_reply[@]}" "${__rc_reply[@]}"
 	return "$__rc_status"
 }
 

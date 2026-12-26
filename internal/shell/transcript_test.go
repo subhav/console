@@ -45,6 +45,9 @@ import (
 //
 // Between commands, with the answer indented:
 //
+//	complete ls [my]        completions of the last word, in brackets; each a
+//	  my dir/ => my\ dir/ +  label, what it inserts if that's not the same, + if
+//	  my file               no space follows
 //	history
 //	read notes.txt
 //	^D, closed 1            ends the shell; its status as it has
@@ -312,6 +315,22 @@ func (p *player) ask() string {
 		}
 		for _, e := range until(p.harness, func(History) bool { return true }).Entries {
 			got = append(got, strings.ReplaceAll(e, "\n", `\n`))
+		}
+	case "complete":
+		before, word, _ := strings.Cut(strings.TrimSuffix(l.rest, "]"), "[")
+		e := p.complete(before + word)
+		if e.Word != word {
+			p.t.Errorf("%s: completes %q", l.at, e.Word)
+		}
+		for _, c := range e.Items {
+			s := c.Label
+			if c.Insert != c.Label {
+				s += " => " + c.Insert
+			}
+			if c.NoSpace {
+				s += " +"
+			}
+			got = append(got, s)
 		}
 	case "read":
 		return p.shown(p.read(l.rest))

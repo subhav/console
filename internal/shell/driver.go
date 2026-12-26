@@ -10,9 +10,10 @@ import (
 )
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
-// asked for what Shell needs of it (commands run, history) and answers. Most of that is in the shell's own
-// language (server.bash). What every shell shares, the terminal and the commands
-// run in it, is Shell's, as are the responses all give (readControl).
+// asked for what Shell needs of it (commands run, history,
+// completions) and answers. Most of that is in the shell's own language
+// (server.bash). What every shell shares, the terminal and the
+// commands run in it, is Shell's, as are the responses all give (readControl).
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
@@ -21,6 +22,9 @@ type driver interface {
 	// send sends a request that isn't a command: its kind, then its
 	// arguments (see Shell.request). s.mu is held.
 	send(fields ...string) error
+	// complete asks for completions of the last word of before, answered
+	// by a Completions event with req.
+	complete(req int, before string) error
 	// control reads and handles a response of the shell's own, of kind. It
 	// returns the event that is, or nil.
 	control(kind string, in *responses) Event

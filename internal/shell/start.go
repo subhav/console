@@ -47,7 +47,7 @@ func Start(opts Options) (*Shell, error) {
 		stirred: make(chan struct{}, 1),
 	}
 	s.watcher.s = s
-	s.driver = &bashDriver{lineDriver{s}}
+	s.driver = &bashDriver{lineDriver{s, map[int]word{}}}
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
 		os.RemoveAll(s.tmp)

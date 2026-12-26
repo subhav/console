@@ -3,15 +3,20 @@ package shell
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
 // lineDriver asks by lines of the shell's own language: each request is a call
 // of the function that serves it in server.bash, __rc_ and its kind, with its
 // arguments quoted.
-type lineDriver struct{ s *Shell }
+type lineDriver struct {
+	s     *Shell
+	words map[int]word // completion requests: the word each completes
+}
 
-// send has a request read nothing, and discards its output.
+// send has a request read nothing, and discards its output: completion
+// functions can't read requests, then.
 func (d lineDriver) send(fields ...string) error {
 	return d.sendLine("{ " + d.call(fields...) + "; } </dev/null >/dev/null 2>&1")
 }
@@ -28,6 +33,26 @@ func (d lineDriver) call(fields ...string) string {
 func (d lineDriver) sendLine(line string) error {
 	_, err := io.WriteString(d.s.req, line+"\n")
 	return err
+}
+
+// askCompletions sends a completion request: its id, then fields.
+func (d lineDriver) askCompletions(req int, w word, fields ...string) error {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	err := d.s.requestLocked(append([]string{"complete", strconv.Itoa(req)}, fields...)...)
+	if err == nil {
+		d.words[req] = w
+	}
+	return err
+}
+
+// takeWord is the word that completion request req completes, now answered.
+func (d lineDriver) takeWord(req int) word {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	w := d.words[req]
+	delete(d.words, req)
+	return w
 }
 
 // onlyComments reports whether command is blank lines and comments, which

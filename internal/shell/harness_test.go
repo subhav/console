@@ -187,6 +187,16 @@ func (h *harness) mode(id int, reads func(Mode) bool) {
 func readsKeys(e Mode) bool   { return !e.Canonical }
 func readsSecret(e Mode) bool { return !e.Echo && e.Canonical }
 
+// complete is the shell's completions of the last word of before.
+func (h *harness) complete(before string) Completions {
+	h.t.Helper()
+	req := h.next()
+	if err := h.s.Complete(req, before); err != nil {
+		h.t.Fatal(err)
+	}
+	return until(h, func(e Completions) bool { return e.Req == req })
+}
+
 // history checks the shell's history.
 func (h *harness) history(want ...string) {
 	h.t.Helper()

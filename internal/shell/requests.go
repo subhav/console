@@ -1,5 +1,9 @@
 package shell
 
+import (
+	"strings"
+)
+
 // History asks for the shell's history, answered by a History event. The
 // shell answers between commands: asked while one runs, it answers once it
 // has finished.
@@ -12,6 +16,16 @@ func (s *Shell) History() error {
 		return nil
 	}
 	return err
+}
+
+// Complete asks for completions of the last word of before, a line up to
+// the cursor, answered by a Completions event with the same req. The shell
+// can't answer while a command runs.
+func (s *Shell) Complete(req int, before string) error {
+	if strings.ContainsRune(before, 0) {
+		return errNUL
+	}
+	return s.driver.complete(req, before)
 }
 
 // request sends a request that isn't a command: its kind, then its

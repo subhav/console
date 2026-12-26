@@ -151,7 +151,29 @@ $ echo hi
   hook
   hook2
 
-== Asking for history neither changes $? nor runs hooks
+== Completion
+rc
+  complete -W 'start stop status' svc
+  _mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
+  complete -F _mycomp my
+write alpha.txt
+write alpha beta.txt
+write adir/x
+complete svc [st]
+  start
+  status
+  stop
+complete my [t]
+  1:my
+  one
+  t-x
+  two
+complete echo [$HOM]
+  $HOME
+complete ls; [ech]
+  echo
+
+== Asking for history or completions neither changes $? nor runs hooks
 rc
   HISTFILE=~/.hist
   PROMPT_COMMAND='echo hook >> ~/hooks'
@@ -166,6 +188,8 @@ history
   echo from file
   false
   echo 'multi\nline' >/dev/null; false
+complete [ech]
+  echo
 $ echo "$?"; grep -c hook ~/hooks
 < 1
   2
