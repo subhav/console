@@ -67,6 +67,8 @@ func Start(opts Options) (*Shell, error) {
 		pagerOn: opts.Pager != "",
 		vars:    opts.Vars,
 		openKey: rand.Text(),
+		answers: make(chan string, 16),
+		colors:  Colors{Fg: "#1b1b1b", Bg: "#ffffff"}, // till the client says
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
@@ -84,6 +86,7 @@ func Start(opts Options) (*Shell, error) {
 	s.readers.Add(2)
 	go s.readOutput(nonce)
 	go s.readControl()
+	go s.answerQueries()
 	go s.poll()
 	go s.wait()
 	return s, nil

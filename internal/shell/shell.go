@@ -49,6 +49,7 @@ type Shell struct {
 	openKey  string   // the browser's key, in its markers
 
 	events  chan Event
+	answers chan string   // to programs' queries: see answerQueries
 	wake    chan struct{} // a command was sent to run: see poll
 	stirred chan struct{} // there was output or input: see poll
 	stop    chan struct{} // closed once the shell has exited, after Closed
@@ -74,6 +75,7 @@ type Shell struct {
 	// each command starts with, whatever the last one left behind.
 	modes  *unix.Termios
 	rows   int
+	colors Colors // the client's
 	editor lineEditor
 
 	// While completing in a program (completeInProgram), command

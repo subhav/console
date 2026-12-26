@@ -41,6 +41,13 @@ func (s *Shell) Input(id int, data string) error {
 	return err
 }
 
+// typeText writes text of our own to the terminal, as if typed there.
+func (s *Shell) typeText(text string) {
+	s.ptyMu.Lock()
+	defer s.ptyMu.Unlock()
+	s.ptmx.WriteString(text)
+}
+
 // signalKey sends the running command's program the signal of a key typed to
 // it, as the terminal would. Called with ptyMu held.
 func (s *Shell) signalKey(sig unix.Signal) error {

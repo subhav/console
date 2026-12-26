@@ -51,9 +51,13 @@ type splitter struct {
 	// browse.Marker). Optional.
 	open    func(id int, url string)
 	openKey []byte
-	full    bool // on the full screen
-	main    bool // which is the main one, taken
-	hidden  bool // the cursor
+	// query is called with each other sequence, which may be a query to
+	// answer, except while the program uses the full screen, whose
+	// terminal answers (the client's). Optional.
+	query  func(id int, seq *vt.Sequence)
+	full   bool // on the full screen
+	main   bool // which is the main one, taken
+	hidden bool // the cursor
 	// keys is called when the running program changes how it wants keys
 	// sent, after the output up to and including the change. Each command
 	// starts with neither mode. Optional.
@@ -133,6 +137,8 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 	case s.main && !s.keyMode.AppCursor:
 		s.main = false
 		s.setScreen(seq, false)
+	case s.query != nil && !s.full:
+		s.query(s.cur, seq)
 	}
 }
 
