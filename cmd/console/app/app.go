@@ -93,6 +93,9 @@ func Run(c Config) int {
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
+	if vsCode() != "" {
+		launch.Set("vscode", "")
+	}
 	go http.Serve(ln, srv.handler())
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
