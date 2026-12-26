@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection"} Context
+ * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -28,6 +28,7 @@ export const CONTEXTS = {
     list: "In a completion or history list",
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
+    browser: "Left to the browser (its other shortcuts are off: see browserKey)",
 };
 
 /** @type {Record<Context, Entry[]>} */
@@ -117,6 +118,14 @@ export const KEYMAP = {
         {keys: ["Shift-ArrowRight"], action: "unfoldAll", does: "Unfold every command's output"},
         {keys: ["/"], action: "find", does: "Find in this command"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
+    ],
+    browser: [
+        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "In a browser's tab, zoom"},
+        {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
+        {keys: ["Ctrl-Shift-r", "Ctrl-F5"], mac: ["Mod-Shift-r"], action: "reload", does: "Reload, which attaches to the same session"},
+        {keys: ["F12", "Ctrl-Shift-i", "Ctrl-Shift-j"], mac: ["Mod-Alt-i", "Mod-Alt-j"], does: "Developer tools"},
+        {keys: ["Ctrl-w", "Ctrl-t", "Ctrl-Tab"], mac: ["Mod-w", "Mod-t", "Mod-q"], does: "In a browser's tab, the browser's own tab keys, which a page can't turn off"},
+        {keys: ["Alt-F4", "Alt-Space"], mac: [], does: "Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them)"},
     ],
 };
 
