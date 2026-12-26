@@ -104,7 +104,8 @@ func TestForget(t *testing.T) {
 	if n := len(s.commands); n != maxCommands || s.command(1) != nil {
 		t.Errorf("%d commands kept", n)
 	}
-	s.event(out("stdout", "a"))
+	s.event(out("pager", "a"))
+	s.event(shell.Pager{ID: 1, State: "closed"})
 }
 
 // Clients are sent the same, with the commands others run. The terminal has

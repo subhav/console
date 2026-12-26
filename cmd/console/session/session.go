@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -88,7 +89,7 @@ func (s *Session) event(e shell.Event) {
 	switch u := u.(type) {
 	case protocol.Hello:
 		s.hello = &u
-	case protocol.Mode, protocol.Keys, protocol.Job:
+	case protocol.Mode, protocol.Keys, protocol.Job, protocol.Pager:
 		if c != nil {
 			c.keep(u)
 		}
@@ -158,6 +159,17 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		if err := sess.EOF(); err != nil {
 			send(protocol.Error{Message: "eof: " + err.Error()})
 		}
+	case *protocol.PagerAction:
+		switch r.Action {
+		case "more":
+			sess.PagerMore(r.ID, r.Lines)
+		case "search":
+			sess.PagerSearch(r.ID, r.Query)
+		case "close":
+			sess.PagerClose(r.ID)
+		default:
+			send(protocol.Error{Message: "unknown pager action " + strconv.Quote(r.Action)})
+		}
 	case *protocol.Resize:
 		s.look(c, func(v *view) { v.cols, v.rows = r.Cols, r.Rows })
 	case *protocol.AskLines:
@@ -214,6 +226,8 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Keys(e)
 	case shell.Job:
 		return protocol.Job(e)
+	case shell.Pager:
+		return protocol.Pager(e)
 	case shell.Closed:
 		return protocol.Closed(e)
 	}

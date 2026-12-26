@@ -69,6 +69,12 @@ type (
 		Cols uint16 `json:"cols"`
 		Rows uint16 `json:"rows"`
 	}
+	PagerAction struct {
+		ID     int    `json:"id"`
+		Action string `json:"action"` // "more" | "search" | "close"
+		Lines  int    `json:"lines,omitempty"`
+		Query  string `json:"query,omitempty"`
+	}
 	EOF struct{}
 	// Colors are the client's text and background, #rrggbb.
 	Colors struct {
@@ -83,20 +89,21 @@ type (
 	}
 )
 
-func (Run) requestType() string       { return "run" }
-func (Input) requestType() string     { return "input" }
-func (Interrupt) requestType() string { return "interrupt" }
-func (Suspend) requestType() string   { return "suspend" }
-func (Stop) requestType() string      { return "stop" }
-func (Resize) requestType() string    { return "resize" }
-func (EOF) requestType() string       { return "eof" }
-func (Colors) requestType() string    { return "colors" }
-func (AskLines) requestType() string  { return "lines" }
+func (Run) requestType() string         { return "run" }
+func (Input) requestType() string       { return "input" }
+func (Interrupt) requestType() string   { return "interrupt" }
+func (Suspend) requestType() string     { return "suspend" }
+func (Stop) requestType() string        { return "stop" }
+func (Resize) requestType() string      { return "resize" }
+func (PagerAction) requestType() string { return "pager" }
+func (EOF) requestType() string         { return "eof" }
+func (Colors) requestType() string      { return "colors" }
+func (AskLines) requestType() string    { return "lines" }
 
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
-	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, EOF{}, Colors{},
-	AskLines{},
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, PagerAction{},
+	EOF{}, Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -137,7 +144,7 @@ type (
 	}
 	Cell struct {
 		CellOf
-		Stream      string     `json:"stream"`                // "stdout" | "stderr" | "stdin"
+		Stream      string     `json:"stream"`                // "stdout" | "stderr" | "pager" | "stdin"
 		Page        bool       `json:"page,omitempty"`        // it starts a page
 		Interactive bool       `json:"interactive,omitempty"` // a terminal's, typing and all
 		Lead        lines.Line `json:"lead,omitempty"`        // the prompt its input follows
@@ -200,6 +207,11 @@ type (
 		Pgid int    `json:"pgid"`
 		Name string `json:"name,omitempty"`
 	}
+	Pager struct {
+		ID    int    `json:"id"`
+		State string `json:"state"`
+		Lines int    `json:"lines"`
+	}
 	Range struct {
 		Answers
 		Content []lines.Line `json:"content,omitempty"`
@@ -233,6 +245,7 @@ func (Terminal) updateType() string { return "terminal" }
 func (Screen) updateType() string   { return "screen" }
 func (Keys) updateType() string     { return "keys" }
 func (Job) updateType() string      { return "job" }
+func (Pager) updateType() string    { return "pager" }
 func (Range) updateType() string    { return "range" }
 func (Closed) updateType() string   { return "closed" }
 func (Gone) updateType() string     { return "gone" }

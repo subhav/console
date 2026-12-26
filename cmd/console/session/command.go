@@ -42,8 +42,10 @@ type command struct {
 	page        bool                   // a form feed ended the last cell: the next starts a page
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
 	modes       map[string]bool        // the terminal's private modes set, or reset
-	changed     bool                   // since changes
-	told        int                    // how many cells changes is done with
+	paging      bool                   // its paged output is still being read
+
+	changed bool // since changes
+	told    int  // how many cells changes is done with
 }
 
 type cell struct {
@@ -59,7 +61,7 @@ type cell struct {
 
 // stateTypes are the updates that say a command's state, of which the last
 // of each is kept, to tell a client that joins.
-var stateTypes = []string{"screen", "keys", "job", "mode"}
+var stateTypes = []string{"screen", "keys", "job", "mode", "pager"}
 
 func newCommand(id int, line, dir string) *command {
 	return &command{id: id, line: line, dir: dir, started: now(),
@@ -78,18 +80,35 @@ func (c *command) event(e shell.Event) {
 		c.setInteractive(!e.Canonical && !e.LineEditor && !e.Echo)
 	case shell.Exit:
 		c.exit(e.Code)
+	case shell.Pager:
+		// Paged output is read as far as asked, which may go on after the
+		// command exits.
+		switch e.State {
+		case "open":
+			c.paging = true
+		case "end", "closed":
+			c.paging = false
+			if c.code != nil {
+				c.end()
+			}
+		}
 	}
 }
 
 // keep keeps an update of its state, to tell a client that joins.
 func (c *command) keep(u protocol.Update) {
+	if p, ok := u.(protocol.Pager); ok && (p.State == "found" || p.State == "notfound") {
+		return // a search's answer
+	}
 	c.state[protocol.Type(u)] = u
 }
 
 // exit is that it ended, or with code -1, didn't run.
 func (c *command) exit(code int) {
 	c.code, c.ended = &code, now()
-	c.end()
+	if !c.paging {
+		c.end()
+	}
 }
 
 // end closes its output, once it's done: none follows.
@@ -199,6 +218,11 @@ func (c *command) cellFor(stream string, rows int) *cell {
 	// Input follows the prompt it answers, as a terminal shows it: "Name: "
 	// and what was typed after.
 	lead := c.closeCell(stream == "stdin")
+	if stream == "pager" {
+		// Paged output comes through a pipe, not the terminal, so nothing
+		// goes back to change a finished line.
+		rows = 1
+	}
 	head := protocol.Cell{Stream: stream, Page: c.page, Interactive: c.interactive && stream == "stdout", Lead: lead}
 	c.page = false
 	return c.add(head, lines.NewRenderer(rows))
@@ -211,7 +235,7 @@ func (c *command) closeCell(lead bool) lines.Line {
 	if last == nil {
 		return nil
 	}
-	prompt := last.r.Close(lead && last.head.Stream != "stdin")
+	prompt := last.r.Close(lead && last.head.Stream != "stdin" && last.head.Stream != "pager")
 	last.r, last.live, c.changed = nil, true, true
 	return prompt
 }
@@ -322,7 +346,7 @@ func (c *command) snapshot() []protocol.Update {
 		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
 	}
 	for _, t := range stateTypes {
-		if u, ok := c.state[t]; ok && c.code == nil {
+		if u, ok := c.state[t]; ok && (c.code == nil || t == "pager") {
 			updates = append(updates, u)
 			if t == "screen" && c.alt {
 				updates = append(updates, c.restoreModes())
