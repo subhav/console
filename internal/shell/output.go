@@ -101,6 +101,7 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 		}
 		s.emit(Screen{ID: id, Alternate: on})
 	}
+	sp.keys = func(k Keys) { s.emit(k) }
 	return sp
 }
 

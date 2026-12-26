@@ -47,6 +47,15 @@ type (
 		Alternate bool
 	}
 
+	// Keys: the program running as command ID changed how it wants keys and
+	// pastes sent. It follows the Output that includes the change. A command
+	// starts with neither.
+	Keys struct {
+		ID             int
+		AppCursor      bool // application cursor keys (DECCKM, mode 1)
+		BracketedPaste bool // pastes between ESC [200~ and ESC [201~ (mode 2004)
+	}
+
 	// Job: the terminal's foreground process group changed while command ID
 	// runs. Pgid is 0 when the shell itself is in the foreground, running a
 	// builtin, function or loop. The shell gives each pipeline its own group,
@@ -65,4 +74,5 @@ func (e Exit) Command() int   { return e.ID }
 func (e Mode) Command() int   { return e.ID }
 func (Closed) Command() int   { return 0 }
 func (e Screen) Command() int { return e.ID }
+func (e Keys) Command() int   { return e.ID }
 func (e Job) Command() int    { return e.ID }

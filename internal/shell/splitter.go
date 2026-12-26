@@ -38,6 +38,11 @@ type splitter struct {
 	// alternate screen, after the output up to and including the switch.
 	// Optional.
 	screen func(id int, on bool)
+	// keys is called when the running program changes how it wants keys
+	// sent, after the output up to and including the change. Each command
+	// starts with neither mode. Optional.
+	keys    func(k Keys)
+	keyMode Keys // the last
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -74,17 +79,40 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 		switch kind {
 		case "start":
 			s.cur = id
+			s.keyMode = Keys{ID: id}
 			if s.start != nil {
 				s.start(id)
 			}
 		case "done":
 			s.cur = 0
+			s.keyMode = Keys{}
 			s.done(id)
 		}
 		return
 	}
 	if on, ok := seq.AltScreen(); ok {
 		s.setScreen(seq, on)
+		return
+	}
+	s.setKeys(seq)
+}
+
+// setKeys follows seq's changes to the key modes, if it makes any.
+func (s *splitter) setKeys(seq *vt.Sequence) {
+	k := s.keyMode
+	if on, ok := seq.SetsMode("1"); ok {
+		k.AppCursor = on
+	}
+	if on, ok := seq.SetsMode("2004"); ok {
+		k.BracketedPaste = on
+	}
+	if k == s.keyMode {
+		return
+	}
+	s.keyMode = k
+	if s.keys != nil && s.cur != 0 {
+		s.emitTo(seq.End)
+		s.keys(k)
 	}
 }
 
