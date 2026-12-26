@@ -95,6 +95,21 @@ func (s *Shell) checkIdle() error {
 	return nil
 }
 
+// EOF ends the shell's input, as Ctrl-D does at a prompt: the shell exits,
+// with the last command's status, and Closed follows. Not while a command
+// runs.
+func (s *Shell) EOF() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	if s.running != 0 {
+		return ErrBusy
+	}
+	return s.req.Close()
+}
+
 // Close ends the shell as closing a terminal would: every process in its session
 // gets SIGHUP (see hangup), the shell and its jobs alike, even after the
 // shell has exited by itself. The shell is killed if it hasn't exited

@@ -1,0 +1,352 @@
+package shell
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Transcripts, testdata/*.txt, are sessions as text: what's done in one, and
+// what comes of it.
+//
+//	== A name, for a session with each of some shells
+//	shells bash             those; before the first name, the file's; or all
+//	write notes.txt         a file in its home, with the indented lines
+//	  its text
+//	rc                      the shell's startup file
+//	  PS1='> '
+//	startup                 what's written outside commands, if anything
+//
+//	$ read x; echo "hi $x"  runs a command, with the indented lines, if any
+//	< Name: \c              a cell of its output
+//	< hi bob
+//	x a warning             a cell on stderr. When it comes, among the others,
+//	                        isn't checked: it's another pipe
+//	exit 1                  its status, if not 0; ... is any but 0
+//	in ~/src                where it leaves the shell
+//
+// A cell's further lines are indented. Between commands, with the answer indented:
+//
+//	read notes.txt
+//	^D, closed 1            ends the shell; its status as it has
+//
+// In a cell, ... is anything in a line, or, alone, any lines, or no cell; \c at
+// the end is no newline; \n, alone, an empty line; and ~ the home.
+func TestTranscripts(t *testing.T) {
+	paths, _ := filepath.Glob("testdata/*.txt")
+	if len(paths) == 0 {
+		t.Fatal("no transcripts")
+	}
+	for _, path := range paths {
+		t.Run(strings.TrimSuffix(filepath.Base(path), ".txt"), func(t *testing.T) {
+			for _, c := range readTranscripts(t, path) {
+				t.Run(c.name, func(t *testing.T) { each(t, c.play, c.shells...) })
+			}
+		})
+	}
+}
+
+type transcript struct {
+	name   string
+	shells []string
+	lines  []line
+}
+
+// line is a word and the rest of it, and the lines indented under it.
+type line struct {
+	at         string // file:line
+	word, rest string
+	under      []string
+}
+
+func readTranscripts(t *testing.T, path string) (cases []*transcript) {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := &transcript{} // what's before the first
+	c := all
+	for n, s := range strings.Split(string(text), "\n") {
+		l := line{at: fmt.Sprintf("%s:%d", path, n+1)}
+		l.word, l.rest, _ = strings.Cut(s, " ")
+		under, indented := strings.CutPrefix(s, "  ")
+		switch {
+		case s == "" || l.word == "#":
+		case l.word == "==":
+			c = &transcript{name: l.rest, shells: all.shells}
+			cases = append(cases, c)
+		case l.word == "shells":
+			c.shells = strings.Fields(l.rest)
+		case c == all || indented && len(c.lines) == 0:
+			t.Fatalf("%s: out of place", l.at)
+		case indented:
+			last := &c.lines[len(c.lines)-1]
+			last.under = append(last.under, under)
+		default:
+			c.lines = append(c.lines, l)
+		}
+	}
+	return cases
+}
+
+// player plays a transcript.
+type player struct {
+	*harness
+	line line // the one being played
+
+	id   int    // of the command that runs, or 0
+	at   string // its line
+	want expected
+
+	outside string // what should be written outside commands
+}
+
+// expected is what a command should do, as far as its transcript has said.
+type expected struct {
+	cells cells // but those on stderr
+	err   string
+	code  int
+	dir   string // if said
+}
+
+// cell is output, in a row.
+type cell struct {
+	mark string // <
+	text string
+}
+
+type cells []cell
+
+// String has cells as transcripts do.
+func (cs cells) String() string {
+	var b strings.Builder
+	for _, c := range cs {
+		mark, text := c.mark, c.text
+		if !strings.HasSuffix(text, "\n") {
+			text += "\\c\n"
+		}
+		for line := range strings.Lines(text) {
+			if line == "\n" {
+				line = "\\n\n"
+			}
+			b.WriteString(mark + " " + line)
+			mark = " "
+		}
+	}
+	return b.String()
+}
+
+// match reports whether got is as wanted.
+func (want cells) match(got cells) bool {
+	for _, w := range want {
+		if len(got) > 0 && got[0].mark == w.mark && matches(w.text, got[0].text) {
+			got = got[1:]
+		} else if !matches(w.text, "") {
+			return false
+		}
+	}
+	return len(got) == 0
+}
+
+func (c *transcript) play(t *testing.T, shell string) {
+	fs := files{}
+	lines := c.lines
+	for ; len(lines) > 0; lines = lines[1:] {
+		name := lines[0].rest
+		if lines[0].word == "rc" {
+			name = rcfile[shell]
+		} else if lines[0].word != "write" {
+			break
+		}
+		fs[name] = strings.Join(append(lines[0].under, ""), "\n")
+	}
+	p := &player{harness: startIn(t, shell, newHome(t, fs))}
+	played := false
+	defer func() {
+		if !played { // but gave up
+			t.Errorf("%s: so far: %s", p.line.at, differ(p.want.cells, p.cells(p.id)))
+		}
+	}()
+	for _, p.line = range lines {
+		p.play()
+	}
+	p.finish()
+	played = true
+	if got := p.shown(p.out[0]["stdout"]) + p.errors(0); !matches(p.outside, got) {
+		t.Errorf("outside commands: %s", differ(p.outside, got))
+	}
+}
+
+func (p *player) play() {
+	p.t.Helper()
+	l := p.line
+	switch l.word {
+	case "startup":
+		p.outside = wanted(l.under...)
+	case "$":
+		p.finish()
+		p.id, p.at = p.begin(strings.TrimSuffix(l.text(), "\n")), l.at
+		p.want = expected{}
+	case "<":
+		p.want.cells = append(p.want.cells, cell{l.word, l.text()})
+	case "x":
+		p.want.err += l.text()
+	case "exit":
+		p.want.code = -1
+		if l.rest != "..." {
+			p.want.code = p.number(l.rest)
+		}
+	case "in":
+		p.want.dir = l.rest
+	case "^D":
+		p.finish()
+		if err := p.s.EOF(); err != nil {
+			p.t.Fatal(err)
+		}
+	case "closed":
+		p.id = 0 // which ended with it
+		if e := until(p.harness, func(Closed) bool { return true }); e.Code != p.number(l.rest) {
+			p.t.Errorf("%s: closed with %d", l.at, e.Code)
+		}
+	default:
+		p.finish()
+		if want, got := wanted(l.under...), p.ask(); !matches(want, got) {
+			p.t.Errorf("%s: %s", l.at, differ(want, got))
+		}
+	}
+}
+
+// ask asks the shell something between commands, for its answer.
+func (p *player) ask() string {
+	p.t.Helper()
+	l := p.line
+	var got []string
+	switch l.word {
+	case "read":
+		return p.shown(p.read(l.rest))
+	default:
+		p.t.Fatalf("%s: what's %q?", l.at, l.word)
+	}
+	return p.shown(strings.Join(append(got, ""), "\n"))
+}
+
+// finish waits for the command that runs, if one does, to end, and checks what
+// it did.
+func (p *player) finish() {
+	p.t.Helper()
+	if p.id == 0 {
+		return
+	}
+	e := p.exit(p.id)
+	if e.Code != p.want.code && (p.want.code != -1 || e.Code == 0) {
+		p.t.Errorf("%s: exit %d, want %d", p.at, e.Code, p.want.code)
+	}
+	if dir := p.shown(e.Dir); p.want.dir != "" && dir != p.want.dir {
+		p.t.Errorf("%s: left in %s, want %s", p.at, dir, p.want.dir)
+	}
+	if got := p.cells(p.id); !p.want.cells.match(got) {
+		p.t.Errorf("%s: %s", p.at, differ(p.want.cells, got))
+	}
+	if got := p.errors(p.id); !matches(p.want.err, got) {
+		p.t.Errorf("%s: stderr: %s", p.at, differ(p.want.err, got))
+	}
+	p.id = 0
+}
+
+// cells is what there has been of a command, but for its stderr.
+func (p *player) cells(id int) (cs cells) {
+	marks := map[string]string{"stdout": "<"}
+	for _, e := range logged[Output](p.harness) {
+		mark := marks[e.Stream]
+		if e.ID != id || mark == "" {
+			continue
+		}
+		if len(cs) == 0 || cs[len(cs)-1].mark != mark {
+			cs = append(cs, cell{mark: mark})
+		}
+		cs[len(cs)-1].text += e.Data
+	}
+	for i := range cs {
+		cs[i].text = p.shown(cs[i].text)
+	}
+	return slices.DeleteFunc(cs, func(c cell) bool { return c.text == "" })
+}
+
+func (p *player) errors(id int) string { return p.shown(p.harness.out[id]["stderr"]) }
+
+var controls = regexp.MustCompile(`[\x00-\x09\x0b-\x1f]`)
+
+// shown is text as transcripts have it.
+func (p *player) shown(s string) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), p.home, "~")
+	return controls.ReplaceAllStringFunc(s, func(c string) string { return strings.Trim(strconv.Quote(c), `"`) })
+}
+
+func (p *player) number(s string) int {
+	p.t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		p.t.Fatalf("%s: %v", p.line.at, err)
+	}
+	return n
+}
+
+// text is the line's, and of those under it, without its word.
+func (l line) text() string { return wanted(append([]string{l.rest}, l.under...)...) }
+
+// wanted is a transcript's lines as text.
+func wanted(lines ...string) (text string) {
+	for _, l := range lines {
+		s, unended := strings.CutSuffix(l, `\c`)
+		if s == `\n` {
+			s = ""
+		}
+		text += s
+		if !unended {
+			text += "\n"
+		}
+	}
+	return text
+}
+
+var (
+	anyLines = regexp.MustCompile(`(?m)^\\\.\\\.\\\.\n`) // ..., quoted
+	anyText  = regexp.MustCompile(`\\\.\\\.\\\.`)
+)
+
+// matches reports whether got is as wanted.
+func matches(want, got string) bool {
+	if !strings.Contains(want, "...") {
+		return got == want
+	}
+	re := anyLines.ReplaceAllString(regexp.QuoteMeta(want), `(?:.*\n)*`)
+	return regexp.MustCompile("^" + anyText.ReplaceAllString(re, ".*") + "$").MatchString(got)
+}
+
+func differ(want, got any) string { return fmt.Sprintf("got\n%s\nwant\n%s", got, want) }
+
+func TestMatches(t *testing.T) {
+	for _, c := range []struct {
+		want, got string
+		matches   bool
+	}{
+		{"a\n", "a\n", true},
+		{"a\n", "a\nb\n", false},
+		{"a...c\n", "abc\n", true},
+		{"a...c\n", "a\nc\n", false},
+		{"a\n...\nb\n", "a\nb\n", true},
+		{"a\n...\nb\n", "a\n1\n2\nb\n", true},
+		{"a\n...\nb\n", "a\n1\n2\n", false},
+		{"a.*...\n", "abc\n", false},
+	} {
+		if got := matches(c.want, c.got); got != c.matches {
+			t.Errorf("%q, %q: %v", c.want, c.got, got)
+		}
+	}
+}

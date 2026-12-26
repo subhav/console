@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+// What shells do alike, where a transcript (transcript_test.go) would not do.
+
 // rcfile is a startup file of each shell there is, for a session's.
 var rcfile = map[string]string{
 	"bash": ".profile",

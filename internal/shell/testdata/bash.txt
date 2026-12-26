@@ -1,0 +1,37 @@
+shells bash
+
+== A trace is of the command alone
+$ set -x
+$ echo traced
+< traced
+x ++ echo traced
+$ { set +x; } 2>/dev/null
+$ set -u; echo $nope
+x bash: nope: unbound variable
+exit 1
+$ echo fine
+< fine
+
+== The session's own descriptors aren't the command's to lose
+$ exec >/dev/null 2>&1
+$ echo still here
+< still here
+
+== The terminal is a command's stdin and stdout, not its stderr
+$ [ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi > /dev/tty
+< yes
+  hi
+# tmux needs it by its own name: a Mac's is /dev/ttys001.
+$ tty | sed 's,/dev/ttys,/dev/pts/,'
+< /dev/pts/...
+
+== Startup files
+rc
+  echo "profile loaded"
+  PS1='MYPROMPT$ '
+  export FROM_PROFILE=yes
+startup
+  profile loaded
+$ echo $FROM_PROFILE; false
+< yes
+exit 1

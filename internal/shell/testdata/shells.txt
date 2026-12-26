@@ -1,0 +1,23 @@
+# What shells do alike.
+
+== Output, and exit status
+$ echo out; echo err >&2; false
+< out
+x err
+exit 1
+
+== The shell exits
+startup
+  ...
+$ exit 3
+closed 3
+
+# With the last command's status, as at a prompt.
+== The end of its input ends the shell
+startup
+  ...
+$ false
+x ...
+exit 1
+^D
+closed 1
