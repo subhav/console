@@ -185,6 +185,30 @@ export function listHosts(host) {
  * @typedef {{there: number, here: number, new?: boolean}} Port
  */
 
+/**
+ * The ports forwarded from a host.
+ * @param {string} [host]
+ * @returns {Promise<Port[]>}
+ */
+export function listPorts(host) {
+    return get("/ports", host);
+}
+
+/**
+ * Forwards one, if it isn't yet.
+ * @param {string | undefined} host
+ * @param {number} port
+ * @returns {Promise<Port>}
+ */
+export async function forwardPort(host, port) {
+    return (await post("/forward", host, String(port))).json();
+}
+
+/** @param {string | undefined} host @param {number} port */
+export async function stopForwarding(host, port) {
+    await post("/forward?stop", host, String(port));
+}
+
 /** @param {string} path @param {string} [host] */
 async function get(path, host) {
     const r = await fetch(appURL(path, host));
@@ -207,4 +231,11 @@ export function shownSessions() {
  */
 export function raise(id) {
     return fetch(appURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+}
+
+/** @param {string} path @param {string | undefined} host @param {string} body */
+async function post(path, host, body) {
+    const r = await fetch(appURL(path, host), {method: "POST", body});
+    if (!r.ok) throw new Error((await r.text()).trim());
+    return r;
 }
