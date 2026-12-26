@@ -5,6 +5,7 @@
  */
 import {Client} from "./client.js";
 import {Connection} from "./connection.js";
+import {clickOpens, openFile} from "./opening.js";
 
 /** @typedef {import("./app.js").Place} Place */
 
@@ -32,7 +33,7 @@ export class Tab {
             },
             note: (text) => owner.toast.show(text),
             openURL: (url) => owner.win.openURL(url),
-            openFile() {},
+            openFile: (uri) => this.openFile(uri),
         });
         this.client = client;
         this.session = client.session;
@@ -54,6 +55,15 @@ export class Tab {
 
     sessionChanged() {
         this.owner.changed();
+    }
+
+    /**
+     * @param {string} uri a file:// link in its output
+     * @param {import("./opening.js").Opener} [opener] if not what a click does
+     */
+    openFile(uri, opener = clickOpens(this.session, uri)) {
+        const note = openFile(this.session, uri, opener, (uri, file) => this.owner.showFile(this, uri, file));
+        if (note) this.owner.toast.show(note);
     }
 
     /** Puts it in front, or behind the one that is. @param {boolean} front */

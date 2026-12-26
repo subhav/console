@@ -5,6 +5,7 @@
  * the shell has been in, and one may be typed there.
  */
 import {Page} from "./page.js";
+import {showFile} from "./file-tab.js";
 
 /** @typedef {import("./tab.js").Tab} Tab */
 
@@ -27,5 +28,17 @@ export class BrowserTab extends Page {
      */
     ended(tab) {
         this.win.close();
+    }
+
+    /**
+     * In a tab beside this.
+     * @param {Tab} tab
+     * @param {string} uri
+     * @param {Promise<import("./file-tab.js").File>} file
+     */
+    showFile(tab, uri, file) {
+        const win = window.open("", "_blank");
+        if (win) showFile(win, uri, file);
+        else this.toast.show("Couldn't open a tab to show the file");
     }
 }

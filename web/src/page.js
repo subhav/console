@@ -53,6 +53,15 @@ export class Page {
     ended(tab) {}
 
     /**
+     * Shows a file a link names, which the server can't open.
+     * @abstract
+     * @param {Tab} tab
+     * @param {string} uri
+     * @param {Promise<import("./file-tab.js").File>} file
+     */
+    showFile(tab, uri, file) {}
+
+    /**
      * Adds a tab, behind the one in front.
      * @param {Place} place
      * @param {number} [at]
