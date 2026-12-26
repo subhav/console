@@ -40,11 +40,17 @@
  */
 
 const DIGITS = "0123456789";
+/** The first letters of the level words, either case. */
+const LEVEL_STARTS = "efwhnidpEFWHNIDP";
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 const LINE_RECOGNIZERS = [
+    {guard: {starts: `${DIGITS}[`}, find: timestamped},
     {guard: {starts: DIGITS}, find: goLog},
     {guard: {contains: "level="}, find: logfmt},
     {guard: {starts: "{"}, find: logJSON},
+    {guard: {starts: `${LEVEL_STARTS}C[`}, find: levelled},
+    // A compiler's diagnostic starts with the file it's about.
+    {guard: {contains: ": "}, find: (text) => marked(LOCATED.exec(text))},
 ];
 
 /** @type {RangeRecognizer[]} */
@@ -305,6 +311,58 @@ function logJSON(text) {
     const lvl = typeof n === "number" ? (n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug")
         : typeof n === "string" ? level(n) : null;
     return lvl ? {kind: "log", level: lvl, marks: []} : null;
+}
+
+// A level word and a colon, at the start of a line, as git, cargo, gcc and
+// many others write a diagnostic: "error: …", "warning[E0001]: …",
+// "error TS2322: …" (tsc). npm writes "npm WARN …" and "npm ERR! …".
+const LEVEL = "(?<level>fatal error|error|fatal|warning|warn|hint|note|info|debug|panic)(?:\\[[\\w-]+\\]| [A-Z]+\\d+)?: ";
+const LEVELLED = new RegExp(`^${LEVEL}`, "di");
+const NPM = /^npm (?<level>ERR!|WARN|error|warn|notice) /d;
+// "[ERROR] …", as Maven and many scripts write; and Python's logging, with
+// no more set up than basicConfig(): "WARNING:app.db:…".
+const BRACKETED = /^\[(?<level>error|fatal|warning|warn|info|debug|trace)\]:? /di;
+const PYTHON = /^(?<level>CRITICAL|ERROR|WARNING|INFO|DEBUG):(?<source>[\w.]+):/d;
+// A compiler puts the file it's about first: "main.c:3:5: error: …",
+// "a.ts(3,5): error TS2322: …", "a.ts:3:5 - error TS2322: …"; or a program,
+// itself: "ld: error: …".
+const LOCATED = new RegExp(`^(?<source>[^\\s:()]+(?::\\d+(?::\\d+)?|\\(\\d+,\\d+\\))?)(?::| -) ${LEVEL}`, "di");
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function levelled(text) {
+    return marked(LEVELLED.exec(text) ?? NPM.exec(text) ?? BRACKETED.exec(text) ?? PYTHON.exec(text));
+}
+
+// A date and time, or a time, then a level, in capitals or brackets, with at
+// most two words between: the thread, the logger's name. Rust's tracing and
+// env_logger ("[2026-12-22T10:00:00Z INFO  app] …"), log4j and logback,
+// Python's usual formats ("… 10:00:00,123 - app.db - ERROR - …"), nginx's
+// error log ("2026/12/22 10:00:00 [error] …").
+const TIMESTAMPED = new RegExp([
+    /^\[?(?<time>(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z| ?[+-]\d\d:?\d\d| UTC| [A-Z]{2,4}T(?= ))?)\]?/,
+    /(?:[ |:-]{1,5}(?:\[[^\]]{0,60}\]|\w[\w.:/@-]{0,60})){0,2}?[ |:-]{1,5}/,
+    /(?:\[(?<bracketed>emerg|alert|crit|critical|fatal|error|warning|warn|notice|info|debug|trace)\]|\[?(?<level>CRITICAL|FATAL|SEVERE|ERROR|WARNING|WARN|INFO|DEBUG|TRACE|PANIC|LOG(?=:))\b)/,
+].map((r) => r.source).join(""), "d");
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function timestamped(text) {
+    // slog's default handler writes much the same: goLog knows its keys.
+    if (LOG_HEADER.exec(text)?.groups?.level) return null;
+    const m = TIMESTAMPED.exec(text);
+    const at = m?.indices?.groups;
+    const lvl = at?.level ?? at?.bracketed;
+    if (!at?.time || !lvl) return null;
+    return {
+        kind: "log",
+        level: level(text.slice(...lvl)),
+        marks: [{start: at.time[0], end: at.time[1], part: "time"}, {start: lvl[0], end: lvl[1], part: "level"}],
+    };
 }
 
 /**
