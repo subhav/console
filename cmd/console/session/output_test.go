@@ -54,6 +54,12 @@ func summary(sent []protocol.Update) string {
 		switch u := u.(type) {
 		case protocol.Cell:
 			fmt.Fprintf(&b, "cell %d %s", u.Cell, u.Stream)
+			if u.Page {
+				b.WriteString(" page")
+			}
+			if u.Lead != nil {
+				fmt.Fprintf(&b, " lead %q", u.Lead.Text())
+			}
 		case protocol.Lines:
 			fmt.Fprintf(&b, "lines %d %d: %s", u.Cell, u.From, texts(u.Content))
 		case protocol.Live:
@@ -78,19 +84,35 @@ func TestCells(t *testing.T) {
 	s.events(
 		out("stdout", "a\nb\nName: "),
 		out("stdin", "x\n"),
-		out("stdout", "c\n"),
+		out("stdout", "c\fd\n"),
 		shell.Exit{ID: 1},
 	)
 	// A closed cell has no live lines.
 	want := `cell 0 stdout
-lines 0 0: a|b|Name: 
+lines 0 0: a|b
 live 0:  @[0 0]
-cell 1 stdin
+cell 1 stdin lead "Name: "
 lines 1 0: x
 live 1:  @[0 0]
 cell 2 stdout
 lines 2 0: c
 live 2:  @[0 0]
+cell 3 stdout page
+lines 3 0: d
+live 3:  @[0 0]
+exit
+`
+	checkSent(t, *sent, want)
+}
+
+// A command that clears the scrollback, as clear does, says so.
+func TestClear(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(out("stdout", "a\n\x1b[H\x1b[2J\x1b[3Jb\n"), shell.Exit{ID: 1})
+	want := `clear
+cell 0 stdout
+lines 0 0: a|b
+live 0:  @[0 0]
 exit
 `
 	checkSent(t, *sent, want)

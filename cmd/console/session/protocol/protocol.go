@@ -95,7 +95,9 @@ type (
 	}
 	Cell struct {
 		CellOf
-		Stream string `json:"stream"` // "stdout" | "stderr" | "stdin"
+		Stream string     `json:"stream"`         // "stdout" | "stderr" | "stdin"
+		Page   bool       `json:"page,omitempty"` // it starts a page
+		Lead   lines.Line `json:"lead,omitempty"` // the prompt its input follows
 	}
 	Lines struct {
 		CellOf
@@ -112,6 +114,10 @@ type (
 		Code   int    `json:"code"`
 		Dir    string `json:"dir"`
 		Unread string `json:"unread,omitempty"` // lines typed to it that it didn't read
+	}
+	// Clear: a command cleared the terminal, scrollback and all.
+	Clear struct {
+		ID int `json:"id"`
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -131,6 +137,7 @@ func (Cell) updateType() string   { return "cell" }
 func (Lines) updateType() string  { return "lines" }
 func (Live) updateType() string   { return "live" }
 func (Exit) updateType() string   { return "exit" }
+func (Clear) updateType() string  { return "clear" }
 func (Closed) updateType() string { return "closed" }
 func (Gone) updateType() string   { return "gone" }
 func (Error) updateType() string  { return "error" }

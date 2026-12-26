@@ -60,7 +60,9 @@ func (s *Session) write(id int, stream, data string) {
 	if c == nil {
 		return
 	}
-	c.write(stream, data, int(s.rows))
+	if c.write(stream, data, int(s.rows)) {
+		s.emit(protocol.Clear{ID: id})
+	}
 	if c.changed && s.timer == nil {
 		s.timer = time.AfterFunc(flushDelay, s.flushLater)
 	}

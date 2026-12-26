@@ -11,8 +11,9 @@ import (
 // the shell itself wrote between two commands. The client has the same, in
 // the same order (Command, in web/src/session.js).
 //
-// Its output is a list of cells: a run of output from one stream. Each
-// is lines: final ones, numbered from 0, which no longer change, and after them, while it's the last cell, a few live ones
+// Its output is a list of cells: a run of output from one stream, or a page
+// (after a form feed). Each cell is lines: final ones, numbered from 0, which
+// no longer change, and after them, while it's the last cell, a few live ones
 // that can (the last rows, as on a terminal's screen), with the cursor.
 //
 // A command knows nothing of clients. What they're to be told of it is
@@ -21,6 +22,7 @@ type command struct {
 	id       int
 	cells    []*cell
 	first    int                    // the first cell's number: the shell's go on from its last output's
+	page     bool                   // a form feed ended the last cell: the next starts a page
 	scanners map[string]*vt.Scanner // by stream; cleared once it's done
 	changed  bool                   // since changes
 	told     int                    // how many cells changes is done with
@@ -51,20 +53,27 @@ func (c *command) event(e shell.Event) {
 
 // end closes its output, once it's done: none follows.
 func (c *command) end() {
-	c.closeCell()
+	c.closeCell(false)
 	clear(c.scanners)
 }
 
-// write renders what it wrote, on a terminal of so many rows.
-func (c *command) write(stream, data string, rows int) {
+// write renders what it wrote, on a terminal of so many rows. It
+// reports whether that cleared the terminal, scrollback and all.
+func (c *command) write(stream, data string, rows int) (cleared bool) {
 	sc := c.scanner(stream)
 	for p := []byte(data); len(p) > 0; {
 		n, found := sc.Next(p)
-		if found != vt.More {
+		if found == vt.Control && p[n-1] == '\f' {
+			// A form feed starts a new page, as on a printer: here, a new
+			// cell. (A terminal, with no pages, moves down a line.)
+			c.page = len(c.cells) > 0
+		} else if found != vt.More {
 			c.cellFor(stream, rows).r.Render(found, p[:n], &sc.Seq)
+			cleared = cleared || found == vt.Seq && sc.Seq.Kind == vt.CSI && sc.Seq.Final == 'J' && string(sc.Seq.Params) == "3"
 		}
 		p = p[n:]
 	}
+	return cleared
 }
 
 // scanner parses what stream writes: one for each, as each is a stream of
@@ -98,22 +107,28 @@ func (c *command) add(head protocol.Cell, r *lines.Renderer) *cell {
 
 // cellFor is the cell output from stream goes in: the last, or a new one.
 func (c *command) cellFor(stream string, rows int) *cell {
-	if last := c.last(); last != nil && last.head.Stream == stream {
+	if last := c.last(); last != nil && last.head.Stream == stream && !c.page {
 		last.live, c.changed = true, true
 		return last
 	}
-	c.closeCell()
-	return c.add(protocol.Cell{Stream: stream}, lines.NewRenderer(rows))
+	// Input follows the prompt it answers, as a terminal shows it: "Name: "
+	// and what was typed after.
+	lead := c.closeCell(stream == "stdin")
+	head := protocol.Cell{Stream: stream, Page: c.page, Lead: lead}
+	c.page = false
+	return c.add(head, lines.NewRenderer(rows))
 }
 
-// closeCell makes all of its last cell final.
-func (c *command) closeCell() {
+// closeCell makes all of its last cell final; with lead, but for a prompt its
+// cursor is after, which it returns.
+func (c *command) closeCell(lead bool) lines.Line {
 	last := c.last()
 	if last == nil {
-		return
+		return nil
 	}
-	last.r.Close(false)
+	prompt := last.r.Close(lead && last.head.Stream != "stdin")
 	last.r, last.live, c.changed = nil, true, true
+	return prompt
 }
 
 // changes is what changed since it was last asked for.
