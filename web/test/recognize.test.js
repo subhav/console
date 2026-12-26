@@ -101,6 +101,57 @@ test("other logfmt and JSON logs", () => {
     assert.equal(shown('{"level":"warning","message":"slow"}')?.level, "warn");
 });
 
+test("test results", () => {
+    for (const [line, level, text] of [
+        ["--- FAIL: TestX (0.00s)", "error", "--- level[FAIL]: TestX (0.00s)"],
+        ["    --- PASS: TestX/a (0.00s)", null, "    --- pass[PASS]: TestX/a (0.00s)"],
+        ["FAIL\texample.com/x\t0.1s", "error", "level[FAIL]\texample.com/x\t0.1s"],
+        ["ok  \texample.com/x\t0.1s", null, "pass[ok]  \texample.com/x\t0.1s"],
+        ["not ok 2 - adds", "error", "level[not ok] 2 - adds"],
+        ["ok 1 - adds", null, "pass[ok] 1 - adds"],
+        ["test db::opens ... FAILED", "error", "test db::opens ... level[FAILED]"],
+        ["test db::opens ... ok", null, "test db::opens ... pass[ok]"],
+        ["FAILED tests/test_a.py::test_x - assert 1 == 2", "error", "level[FAILED] tests/test_a.py::test_x - assert 1 == 2"],
+    ]) assert.deepEqual(shown(line), {level, text});
+    assert.equal(shown("not ok 3 - later # TODO")?.level ?? null, null);
+    assert.equal(shown("ok then"), null);
+});
+
+test("what a program died of, and more levels", () => {
+    assert.deepEqual(shown("ValueError: bad"), {level: "error", text: "level[ValueError]: bad"});
+    assert.deepEqual(shown("Caused by: java.io.IOException: gone"), {level: "error", text: "Caused by: java.io.level[IOException]: gone"});
+    assert.deepEqual(shown("[ERROR] build failed"), {level: "error", text: "[level[ERROR]] build failed"});
+    assert.deepEqual(shown("WARNING:app.db:slow"), {level: "warn", text: "level[WARNING]:source[app.db]:slow"});
+    assert.deepEqual(shown("ld: error: undefined symbol"), {level: "error", text: "source[ld]: level[error]: undefined symbol"});
+    assert.equal(shown("The Error: is this"), null);
+});
+
+test("what certain tools say", () => {
+    for (const [line, level, text] of [
+        ["src/a.ts:3:5 - error TS2322: Type", "error", "source[src/a.ts:3:5] - level[error] TS2322: Type"],
+        ["2026-12-23 01:35:13.939 UTC [188] ann@db ERROR:  syntax error", "error", "time[2026-12-23 01:35:13.939 UTC] [188] ann@db level[ERROR]:  syntax error"],
+        ["2026-12-23 01:27:40.919 CET [71] LOG:  checkpoint starting", "info", "time[2026-12-23 01:27:40.919 CET] [71] level[LOG]:  checkpoint starting"],
+        ["[    0.564759] EXT4-fs (vda): mounted", null, "[    time[0.564759]] EXT4-fs (vda): mounted"],
+        ["E       AssertionError: assert 1 == 2", "error", "E       level[AssertionError]: assert 1 == 2"],
+        ["panic: assignment to entry in nil map", "error", "level[panic]: assignment to entry in nil map"],
+        ["thread 'main' (12) panicked at src/main.rs:2:17:", "error", "thread 'main' (12) level[panicked] at src/main.rs:2:17:"],
+        ["make[1]: *** [Makefile:3: x] Error 1", "error", "make[1]: level[***] [Makefile:3: x] Error 1"],
+        ["CMake Warning at CMakeLists.txt:3 (message):", "warn", "CMake level[Warning] at CMakeLists.txt:3 (message):"],
+        ["PHP Fatal error:  Uncaught Exception: x", "error", "PHP level[Fatal error]:  Uncaught Exception: x"],
+    ]) assert.deepEqual(shown(line), {level, text});
+    assert.equal(shown("make: Nothing to be done for 'all'."), null);
+    assert.equal(shown("make love, not war"), null);
+});
+
+test("not a log record", () => {
+    assert.equal(shown("errors: 0"), null);
+    assert.equal(shown("the error: was here"), null);
+    assert.equal(shown("2026 was a year"), null);
+    assert.equal(shown("12:00 lunch"), null);
+    assert.equal(shown("total 48"), null);
+    assert.equal(shown("level up"), null);
+});
+
 /**
  * A line, or plain text, with what's recognized in it.
  * @param {string | import("../src/style.js").Line} s

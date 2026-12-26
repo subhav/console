@@ -55,7 +55,11 @@ const LINE_RECOGNIZERS = [
     {guard: {contains: "level="}, find: logfmt},
     {guard: {starts: "{"}, find: logJSON},
     {guard: {contains: '] "'}, find: accessLog},
+    {guard: {starts: " -FEPnot"}, find: testResult},
     {guard: {starts: `${LEVEL_STARTS}C[`}, find: levelled},
+    {guard: {contains: "Error"}, find: exception},
+    {guard: {contains: "Exception"}, find: exception},
+    {guard: {starts: "mgCPt"}, find: tool},
     // A compiler's diagnostic starts with the file it's about.
     {guard: {contains: ": "}, find: (text) => marked(LOCATED.exec(text))},
 ];
@@ -408,6 +412,52 @@ function accessLog(text) {
     const of = text[status[0]];
     kind.level = of === "5" ? "error" : of === "4" ? "warn" : null;
     if (kind.level) kind.marks.push({start: status[0], end: status[1], part: "level"});
+    return kind;
+}
+
+// A test's result, or a file's: go test's ("--- FAIL: TestX", "ok  \tpkg"),
+// TAP's ("not ok 1 - x"), cargo's ("test x ... FAILED") and pytest's
+// ("FAILED a.py::test_x - …").
+const FAILED = /^(?: *--- (?<level>FAIL): | *(?<tap>not ok) \d+\b(?!.*# (?:TODO|SKIP))|(?<pkg>FAIL)(?:\t|$)|test \S.* \.\.\. (?<cargo>FAILED)$|(?<pytest>FAILED|ERROR) \S+\.py\b)/d;
+const PASSED = /^(?: *--- (?<pass>PASS): | *(?<tap>ok) \d+\b|(?<pkg>ok|PASS)(?: *\t|$)|test \S.* \.\.\. (?<cargo>ok)$)/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function testResult(text) {
+    const failed = FAILED.exec(text);
+    const m = failed ?? PASSED.exec(text);
+    const at = Object.values(m?.indices?.groups ?? {}).find(Boolean);
+    if (!at) return null;
+    return {kind: "log", level: failed ? "error" : null, marks: [{start: at[0], end: at[1], part: failed ? "level" : "pass"}]};
+}
+
+// Failures as certain tools say them: "make: *** [Makefile:3: x] Error 1",
+// "CMake Error at …", "PHP Fatal error: …", Rust's "thread 'main' panicked at".
+const TOOL = /^(?:g?make(?:\[\d+\])?: (?<level>\*\*\*) |CMake (?<cmake>Error|Warning)\b|PHP (?<php>(?:Fatal|Parse) error|Warning): |thread '[^']*'(?: \(\d+\))? (?<rust>panicked) at )/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function tool(text) {
+    const at = Object.values(TOOL.exec(text)?.indices?.groups ?? {}).find(Boolean);
+    if (!at) return null;
+    return {kind: "log", level: text.slice(...at) === "Warning" ? "warn" : "error", marks: [{start: at[0], end: at[1], part: "level"}]};
+}
+
+// What a program died of: "ValueError: …" (Python, JavaScript), "Caused by:
+// java.io.IOException: …"; or pytest's "E   ValueError: …".
+const EXCEPTION = /^(?:E +|Uncaught |Caused by: |Exception in thread "[^"]*" )?(?:[\w$]+\.)*(?<level>[A-Z]\w*(?:Error|Exception))(?: \[\w+\])?(?:: |$)/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function exception(text) {
+    const kind = marked(EXCEPTION.exec(text));
+    if (kind) kind.level = "error";
     return kind;
 }
 
