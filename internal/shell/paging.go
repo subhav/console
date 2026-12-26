@@ -64,6 +64,13 @@ func (s *Shell) readPager(id int, stream *pager.Stream) {
 	eof, lines := stream.Run(pager.Handler{
 		Out:    func(data []byte) { s.emit(Output{ID: id, Stream: "pager", Data: string(data)}) },
 		Paused: func(lines int) { s.emit(Pager{ID: id, State: "paused", Lines: lines}) },
+		Found: func(line int, found bool) {
+			if found {
+				s.emit(Pager{ID: id, State: "found", Lines: line})
+			} else {
+				s.emit(Pager{ID: id, State: "notfound"})
+			}
+		},
 	})
 	s.mu.Lock()
 	if s.pagers[id] == stream {
@@ -83,6 +90,22 @@ func (s *Shell) PagerMore(id, lines int) {
 	defer s.mu.Unlock()
 	if p := s.pagers[id]; p != nil && lines > 0 {
 		p.More(lines)
+	}
+}
+
+// searchLimit is how many lines a search looks through before giving up, so
+// one search sends at most this much more output to the client.
+const searchLimit = 200_000
+
+// PagerSearch reads command id's paged output on until a line contains
+// query (see pager.Stream.Search), then a screen more. A Pager event with State
+// "found" (Lines is the line) or "notfound" (not in the next searchLimit
+// lines, or before the end) answers it.
+func (s *Shell) PagerSearch(id int, query string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.pagers[id]; p != nil && query != "" {
+		p.Search(query, searchLimit, s.rows)
 	}
 }
 

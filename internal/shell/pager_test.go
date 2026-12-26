@@ -117,6 +117,23 @@ func TestPagerOutsideCommandPrints(t *testing.T) {
 	}
 }
 
+func TestPagerSearch(t *testing.T) {
+	h := startPaged(t)
+	id := h.begin(`{ seq 1000; echo needle; seq 100000; } | sh -c "$PAGER"`)
+	h.pager(id, "paused")
+	h.s.PagerSearch(id, "needle")
+	h.pagerAfter(id, "found", 1001)
+	// Then a screen more (10 rows), and it waits again.
+	h.pagerAfter(id, "paused", 1011)
+	h.s.PagerSearch(id, "absent")
+	h.pager(id, "notfound")
+	// Searching read to the end, so the command may have exited already.
+	if !seen(h, func(e Exit) bool { return e.ID == id }) {
+		h.s.PagerClose(id)
+		h.exit(id)
+	}
+}
+
 func TestInterruptWhilePaged(t *testing.T) {
 	h := startPaged(t)
 	id := h.begin(`seq 1000000 | sh -c "$PAGER"`)
