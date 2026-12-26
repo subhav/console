@@ -1,0 +1,15 @@
+{
+  // The console's page, in a browser: with the client's modules, as the
+  // import map in page.js has them.
+  "extends": "../../web/tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "paths": {
+      "@console/protocol": ["../../web/src/protocol.d.ts"],
+      "@console/*": ["../../web/src/*"],
+      "@vendor/codemirror": ["../../web/vendor-src/codemirror.js"],
+      "@vendor/xterm": ["../../web/vendor-src/xterm.js"]
+    }
+  },
+  "include": ["*.js"]
+}

@@ -1,0 +1,9 @@
+{
+  // The extension, in Node. Its page is checked apart (webview/).
+  "extends": "../web/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "types": ["node", "vscode"]
+  },
+  "include": ["*.js", "scripts"]
+}
