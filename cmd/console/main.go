@@ -1,7 +1,7 @@
 // Command console runs shells for the Raggedy Console, each session in a process
 // of its own (see package server).
 //
-//	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor
+//	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running; -kill id ends one, -json lists them as JSON
 package main
 
@@ -17,6 +17,7 @@ var (
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
 	private  = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
+	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
 )
