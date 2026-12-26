@@ -64,11 +64,25 @@ which are one here.
 | `Bold+ANSI colour == highbright` | On purpose: bold is bold, and its color stays as it was. |
 | `DECSTR resets pen attributes` | Not done: a soft reset, `\e[!p`. |
 
+Fuzzing
+-----
+
+`FuzzScanner` and `FuzzRenderer` start from Ghostty's inputs for fuzzing its
+parsers. `go test` runs just those; to look for more, one at a time:
+
+    go test ./internal/conformance -run '^$' -fuzz FuzzRenderer -fuzztime 1m
+
+Neither may crash, or find something else when the same output is split into
+other writes, and a few bytes can't be more than a few thousand cells. An input that
+fails is saved in `testdata/fuzz`, to commit with the fix.
+
 Where the tests are from
 -----
 
 As they were, in `internal/conformance/testdata`, each with its license (MIT):
 
+- [Ghostty](https://github.com/ghostty-org/ghostty/tree/3b9972e41e7644502d808d324c3ba61697d490cd/test/fuzz-libghostty/corpus):
+  the `-initial` inputs
 - [libvterm](https://www.leonerd.org.uk/code/libvterm/) 0.3.3: `02parser`,
   `03encoding_utf8` and `30state_pen`. The rest are of a screen.
 - [xterm.js](https://github.com/xtermjs/xterm.js/tree/196f7bca6f8c60137c8ee7dbfdbb7859c5b2fe7b/test/fixtures/escape_sequence_files)
