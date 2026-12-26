@@ -20,7 +20,8 @@ import (
 // what was typed itself (interactive). Each cell is lines: final ones,
 // numbered from 0, which no longer change, and after them, while it's the
 // last cell, a few live ones that can (the last rows, as on a terminal's
-// screen), with the cursor.
+// screen), with the cursor. Rows a program keeps at the bottom of the screen
+// are apart from the cells (see footer).
 //
 // A command knows nothing of clients. What they're to be told of it is
 // changes, since it was last asked for, or for one that joins, snapshot.
@@ -34,7 +35,8 @@ type command struct {
 	state   map[string]protocol.Update // its last of each of stateTypes
 
 	cells       []*cell
-	first       int                    // the first cell's number: the shell's go on from its last output's
+	first       int // the first cell's number: the shell's go on from its last output's
+	footer      footer
 	alt         bool                   // on the full screen
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
@@ -94,6 +96,10 @@ func (c *command) exit(code int) {
 func (c *command) end() {
 	c.closeCell(false)
 	clear(c.scanners)
+	if c.footer.r != nil {
+		c.footer = footer{changed: true}
+		c.changed = true
+	}
 }
 
 // write renders what it wrote, on a terminal of so many rows. On the full
@@ -112,6 +118,11 @@ func (c *command) write(stream, data string, rows int) (cleared bool) {
 			// A form feed starts a new page, as on a printer: here, a new
 			// cell. (A terminal, with no pages, moves down a line.)
 			c.page = len(c.cells) > 0
+		} else if stream == "stdout" && c.id != 0 && found == vt.Seq && sc.Seq.IsCSI('r') {
+			c.setRegion(sc.Seq.Param(0, 1), sc.Seq.Param(1, rows), rows)
+			c.changed = true
+		} else if stream == "stdout" && c.footer.render(found, p[:n], &sc.Seq) {
+			c.changed = true
 		} else if found != vt.More {
 			c.cellFor(stream, rows).r.Render(found, p[:n], &sc.Seq)
 			cleared = cleared || found == vt.Seq && sc.Seq.Kind == vt.CSI && sc.Seq.Final == 'J' && string(sc.Seq.Params) == "3"
@@ -237,6 +248,10 @@ func (c *command) changes() (updates []protocol.Update, flood bool) {
 		updates, flood = append(updates, u...), flood || more
 	}
 	c.told = max(0, len(c.cells)-1) // the last may still change
+	if c.footer.changed {
+		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
+		c.footer.changed = false
+	}
 	c.changed = false
 	return updates, flood
 }
@@ -302,6 +317,9 @@ func (c *command) snapshot() []protocol.Update {
 		if c.id != 0 || cell.r != nil || cell.final.Len() > cell.final.Base() {
 			updates = append(updates, cell.snapshot()...)
 		}
+	}
+	if c.footer.r != nil {
+		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
 	}
 	for _, t := range stateTypes {
 		if u, ok := c.state[t]; ok && c.code == nil {

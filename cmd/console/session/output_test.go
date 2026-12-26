@@ -69,6 +69,8 @@ func summary(sent []protocol.Update) string {
 			fmt.Fprintf(&b, "lines %d %d: %s", u.Cell, u.From, texts(u.Content))
 		case protocol.Live:
 			fmt.Fprintf(&b, "live %d: %s @%v", u.Cell, texts(u.Content), u.Cursor)
+		case protocol.Footer:
+			fmt.Fprintf(&b, "footer: %s", texts(u.Content))
 		default:
 			b.WriteString(protocol.Type(u))
 		}
