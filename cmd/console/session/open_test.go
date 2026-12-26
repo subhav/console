@@ -1,6 +1,8 @@
 package session
 
 import (
+	"cmp"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,6 +73,55 @@ func TestOpenFile(t *testing.T) {
 	}
 }
 
+// On WSL, Windows opens the file, by its Windows path.
+func TestWindowsOpener(t *testing.T) {
+	bin := tree(t, map[string]string{
+		"wslpath":      "#!/bin/sh\n" + `printf '\\\\wsl.localhost\\Ubuntu%s' "$(printf %s "$2" | tr / '\\\\')"`,
+		"explorer.exe": "#!/bin/sh\n" + `printf '%s\n' "$@" >> "${0%/*}/log"; exit 1`,
+	})
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	path := "/home/me/a b; $(rm -rf x).txt"
+	if err := windowsOpener(path).Run(); err != nil {
+		t.Fatalf("explorer.exe exits 1 even when it worked: %v", err)
+	}
+	got, _ := os.ReadFile(filepath.Join(bin, "log"))
+	if want := `\\wsl.localhost\Ubuntu\home\me\a b; $(rm -rf x).txt` + "\n"; string(got) != want {
+		t.Errorf("explorer.exe got %q, want %q", got, want)
+	}
+}
+
+// On WSL, what Windows would run is a program too, by its name: till the
+// user says to open it.
+func TestOpenFileWSL(t *testing.T) {
+	t.Setenv("WSL_DISTRO_NAME", "Debian")
+	defer func(o func(string) *exec.Cmd) { opener = o }(opener)
+	var opened string
+	opener = func(path string) *exec.Cmd {
+		opened = filepath.Base(path)
+		return exec.Command("true")
+	}
+	dir := tree(t, map[string]string{"next.js/": "", "a.txt": "", "a.js": "", "A.HTA": "", "a.vbs.": "", "a.exe": "", "a.lnk": "", "a.desktop": ""})
+	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))
+	for name, program := range map[string]string{
+		"a.txt": "", "next.js": "",
+		"a.js": "a.js", "A.HTA": "A.HTA", "a.vbs.": "a.vbs.",
+		"a.exe": "a.exe", "a.lnk": "a.lnk", "a.desktop": "a.desktop", "notes.txt": "a.exe",
+	} {
+		opened = ""
+		o := protocol.Open{URI: "file://" + dir + "/" + name}
+		err := openFile(o)
+		p, ok := errors.AsType[*programError](err)
+		if ok != (program != "") || ok && (filepath.Base(p.path) != program || opened != "") {
+			t.Errorf("%s: %v, opened %q", name, err, opened)
+		}
+		o.Program = true
+		if err := openFile(o); err != nil || opened != cmp.Or(program, name) {
+			t.Errorf("%s, once asked: %v, opened %q", name, err, opened)
+		}
+	}
+}
+
 func TestReadFile(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {
@@ -99,8 +150,8 @@ func TestReadFile(t *testing.T) {
 }
 
 func TestHasDesktop(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux says by its display")
+	if isWSL() || runtime.GOOS != "linux" {
+		t.Skip("Linux, outside WSL, says by its display")
 	}
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", "")

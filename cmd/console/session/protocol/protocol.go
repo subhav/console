@@ -172,6 +172,8 @@ type (
 		Home     string `json:"home,omitempty"`    // the user's home folder
 		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
 		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
+		// Scripts are the extensions of text files that opening could run.
+		Scripts []string `json:"scripts,omitempty"`
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {
