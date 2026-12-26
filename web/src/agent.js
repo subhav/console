@@ -31,7 +31,7 @@
  * @property {"did"} is
  * @property {ToolCall} call
  * @property {string} output a command's
- * @property {number} [exitCode] a command's, if it's known; but Claude's adapter says 1 for any that failed
+ * @property {number} [exitCode] a command's, if it's known
  * @property {number} [began] when, in ms; unless that was before we came to it
  * @property {number} [ended]
  * @property {Option[]} [options] while it waits to be allowed
@@ -234,11 +234,7 @@ export class Agent extends EventTarget {
         const {protocolVersion, agentInfo, agentCapabilities: can} = await this.request("initialize", {
             protocolVersion: VERSION,
             // Commands' output, as text with how they exited: an extension that Claude's and others' have.
-            // And that it refuses a conversation another program has open: one Claude's and Codex's have, for JetBrains'.
-            clientCapabilities: {_meta: {
-                terminal_output: true, terminal_output_delta: true,
-                jetbrains: {air: {version: 1, capabilities: ["sessionWriterGuard"]}},
-            }},
+            clientCapabilities: {_meta: {terminal_output: true, terminal_output_delta: true}},
             clientInfo: {name: "raggedy-console", title: "Raggedy Console", version: "0"},
         });
         if (protocolVersion !== VERSION) throw new Error(`The agent speaks version ${protocolVersion} of its protocol, and the console ${VERSION}.`);
@@ -628,7 +624,7 @@ const STOPPED = {
 /** @param {unknown} e */
 function whyNot(e) {
     if (e instanceof AgentError && e.code === SIGN_IN) return "The agent isn’t signed in. Sign in with its own program in the shell, such as claude, and then try again.";
-    if (e instanceof AgentError && e.held) return "Another program has this conversation open, such as Claude Code in a terminal. Close it there first, or go on with it there.";
+    if (e instanceof AgentError && e.held) return "Another program has this conversation open. Close it there first, or go on with it there.";
     return e instanceof Error ? e.message : String(e);
 }
 

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {outline, outputOf, readOf, summary} from "../src/agent-work.js";
+import {commandOf, outline, outputOf, readOf, summary} from "../src/agent-work.js";
 import {subject} from "../src/agent.js";
 
 /** @type {(kind: any, title: string, more?: object) => import("../src/agent.js").Did} */
@@ -35,6 +35,13 @@ test("a command's output, as text", () => {
     assert.equal(of("\x1b[1;31mno\x1b[0m\r\n50%\r100%\nend\n\n"), "no\n100%\nend");
     assert.equal(of("", [{type: "content", content: {type: "text", text: "````console\n```\nhi\n````"}}]), "```\nhi");
     assert.equal(of("", [{type: "content", content: {type: "text", text: "Runs the tests"}}]), "");
+});
+
+test("a command is as it was written, without the shell that runs it", () => {
+    const of = (/** @type {string} */ title, /** @type {string} */ command) => commandOf(did("execute", title, {call: {toolCallId: "x", title, kind: "execute", rawInput: {command}}}));
+    assert.equal(of("go test ./...", "/bin/bash -lc 'go test ./...'"), "go test ./...");
+    assert.equal(of("ls", "ls -l"), "ls -l");
+    assert.equal(of("bash -c 'ls'", "bash -c 'ls'"), "bash -c 'ls'");
 });
 
 test("reading the user's shell is told from all else it runs", () => {

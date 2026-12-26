@@ -91,8 +91,9 @@ export function summary(parts, readers = []) {
 /** What it runs, or would, if that's a command. @param {Did} did */
 export function commandOf({call}) {
     if (call.kind !== "execute") return "";
-    const {command} = call.rawInput ?? {};
-    return typeof command === "string" ? command : call.title ?? "";
+    const {title = ""} = call, {command} = call.rawInput ?? {};
+    // Codex's is what runs it, too, as in bash -lc 'ls'. Its title is without.
+    return typeof command === "string" && !(title && /^\S*\b(ba|z)?sh -l?c /.test(command)) ? command : title;
 }
 
 /**

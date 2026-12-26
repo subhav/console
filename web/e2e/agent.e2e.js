@@ -85,7 +85,7 @@ test("a conversation in a tab", {skip}, async (t) => {
         await last.locator(".does", {hasText: "go vet"}).waitFor();
         assert.equal(await test.locator(".more").innerText(), "33 more lines above");
         assert.match(await test.innerText(), /example\/p39.*\s*FAIL/);
-        assert.equal(await test.locator(".exit").innerText(), "Failed");
+        assert.equal(await test.locator(".exit").innerText(), "1");
         assert.equal(await last.locator(".does", {hasText: "go vet"}).locator(".stdout .body").innerText(), "50%\n");
         await test.locator(".more").click();
         assert.match(await test.innerText(), /example\/p0\b/);

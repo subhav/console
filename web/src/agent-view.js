@@ -380,7 +380,7 @@ export class AgentElement extends LitElement {
                 <span class="gutter">${inputIcon}</span>
                 <div class="body">${command ? this.once(call, command, () => highlighted(command)) : title}</div>
                 <span class="markers">
-                    ${failed ? html`<span class="exit failed">Failed</span>`
+                    ${failed ? html`<span class="exit failed" title=${exitCode ? `Exit status ${exitCode}` : nothing}>${exitCode || "Failed"}</span>`
                         : over ? html`<span class="exit ok" title=${command ? "Exit status 0" : "Done"}>✓</span>` : nothing}
                     ${options || !command ? nothing : this.duration(began, over ? ended : undefined)}
                 </span>

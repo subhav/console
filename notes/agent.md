@@ -60,13 +60,11 @@ The session protocol has nothing of it.
   to read it. That stops what it left running in the background. Claude's
   `updatedAt` is its file's time, so something it writes there late, without a word,
   starts it again for nothing.
-- **One that another program has open is refused**, as two at once would each write
-  their own, and one's part may be lost. Claude Code notes what each of its processes
-  has open, and Claude's adapter looks there, for a client that asks it to
-  (`sessionWriterGuard`, an extension of JetBrains'). `claude rc` is such a program,
-  for as long as it has the conversation open. The adapter then takes us for
-  JetBrains' client, for which any command that failed has exit status 1: so we say
-  that it failed, and not with what.
+- **Two programs at one at the same time isn't prevented**, and one's part may be
+  lost, as with two terminals. It's to be dealt with later. Codex's adapter refuses
+  one that's open elsewhere, and we say so. Claude's does only for JetBrains' client
+  (`sessionWriterGuard`); asking for that has it take us for that client in all else,
+  too, with no exit statuses but 1.
 - An agent that can't list or load them has no Recent, and a new conversation after
   a reload.
 
