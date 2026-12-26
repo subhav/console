@@ -13,22 +13,29 @@
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
 //
-// Run from the repository root, whose web folder has the client.
+// Run from the repository root. During development, serve the client straight
+// from disk so that editing a file and refreshing the browser is the whole loop:
+//
+//	go run ./cmd/console web -web_dir=web
+//
+// Without -web_dir, the client embedded in the binary is served.
 package main
 
 import (
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"runtime"
 	"strings"
 
 	"github.com/raggedy/console/cmd/console/app"
+	"github.com/raggedy/console/web"
 )
 
 var (
 	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
-	webDir   = flag.String("web_dir", "web", "Serve the client from this directory")
+	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
 	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
@@ -147,5 +154,14 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: os.DirFS(*webDir), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+}
+
+// client is the web client's files: those built in, or with -web_dir,
+// those on disk.
+func client() fs.FS {
+	if *webDir != "" {
+		return os.DirFS(*webDir)
+	}
+	return web.FS
 }
