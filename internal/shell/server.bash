@@ -31,7 +31,7 @@
 #   done NUL <id> NUL <status> NUL <pwd> NUL
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
-# writes it; commands get theirs back.
+# writes it; commands and hooks get theirs back.
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, so Go can attribute output exactly even though the streams are
@@ -126,15 +126,37 @@ __rc_syntax_error() {
 	(exec -a bash "$BASH" "${opts[@]}" -n <<<"$__rc_cmd") && echo "bash: syntax error: unexpected end of file" >&2
 }
 
+# The user's PROMPT_COMMAND hooks run between __rc_save and __rc_finish, at the
+# top level (so their declarations are global), after commands only. One may run
+# the PROMPT_COMMAND it found, ours, as starship's does: ours does nothing then.
+# (The [@]- is for set -u, before bash 4.4.)
+__rc_hooks=()
+__rc_run_hooks='{ if [[ ! -v __rc_hook && -v __rc_id ]]; then for __rc_h in "${__rc_hooks[@]-}"; do __rc_return "$__rc_status"; __rc_hook=1 eval "$__rc_h" <&"$__rc_tty" 2>&"$__rc_tty" {__rc_resp}>&-; done; unset __rc_h; fi; } 2>/dev/null'
+
 # Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
 # unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
-	[[ -v __rc_id ]] || return 0
+	[[ -v __rc_id && ! -v __rc_hook ]] || return 0
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	unset __rc_id __rc_cmd
 	return 0
+}
+
+# Moves hooks a command added to PROMPT_COMMAND (as `eval "$(direnv hook
+# bash)"` does) into __rc_hooks, leaving ours. Bash before 5.1 has one
+# PROMPT_COMMAND, not a list, which a command can replace: so this is right
+# after it, before the prompt. Leaves $? alone.
+__rc_adopt_hooks() {
+	local s=$? h ours=('{ __rc_save $?; } 2>/dev/null' "$__rc_run_hooks" '{ __rc_finish; } 2>/dev/null')
+	((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 501)) && ours=("${ours[0]}; ${ours[1]}; ${ours[2]}")
+	for h in "${PROMPT_COMMAND[@]-}"; do
+		h=${h/"${ours[0]}"/:} # it's often put before or after what was there
+		case $h in "" | : | "${ours[1]-}" | "${ours[2]-}") ;; *) __rc_hooks+=("$h") ;; esac
+	done
+	PROMPT_COMMAND=("${ours[@]}")
+	return "$s"
 }
 
 # Startup files, as for a login shell. They run at the top level so their
@@ -149,6 +171,6 @@ unset __rc_f
 # Request lines aren't history.
 set +o history
 PS1= PS2= PS0=
-PROMPT_COMMAND='{ __rc_save $?; __rc_finish; } 2>/dev/null'
+__rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
 
 __rc_send ready "$PWD"

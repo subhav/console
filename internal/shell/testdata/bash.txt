@@ -92,9 +92,31 @@ $ tty | sed 's,/dev/ttys,/dev/pts/,'
 rc
   echo "profile loaded"
   PS1='MYPROMPT$ '
+  PROMPT_COMMAND='echo "hook sees $?"'
   export FROM_PROFILE=yes
 startup
   profile loaded
 $ echo $FROM_PROFILE; false
 < yes
+  hook sees 1
 exit 1
+
+# Which runs ours itself, as starship's does.
+== A command can put its hook in place of ours
+$ old=$PROMPT_COMMAND; hook() { eval "$old"; echo hook; }; PROMPT_COMMAND=hook
+< hook
+$ echo hi; false
+< hi
+  hook
+exit 1
+$ echo hi; false
+< hi
+  hook
+exit 1
+$ hook2() { echo hook2; }; PROMPT_COMMAND="$PROMPT_COMMAND; hook2"; set -u
+< hook
+  hook2
+$ echo hi
+< hi
+  hook
+  hook2
