@@ -124,6 +124,11 @@ class Cell {
         this.first = 0;
         /** Why the lines not loaded can't be, once they can't. */
         this.lost = "";
+        /** A line at the top that says why the first lines aren't shown. */
+        this.noteEl = document.createElement("div");
+        this.noteEl.className = "line gone";
+        this.noteEl.hidden = true;
+        this.final.append(this.noteEl);
         /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
         this.scale = 1;
         /** @type {HTMLElement[]} from first on */
@@ -179,6 +184,30 @@ class Cell {
     }
 
     /**
+     * The server no longer keeps its first lines, up to line from: they go,
+     * for a line saying so.
+     * @param {number} from
+     */
+    drop(from) {
+        if (from <= this.dropped) return;
+        this.dropped = from;
+        const first = Math.floor(from / BLOCK_LINES);
+        for (let b = this.first; b < Math.min(first, this.blocks.length); b++) {
+            const group = this.blocks[b].parentElement;
+            this.blocks[b].remove();
+            if (!group?.children.length) group?.remove();
+            delete this.blocks[b];
+            this.loaded.delete(b);
+        }
+        this.first = first;
+        // A block that lost only its first lines is loaded again, as its lines
+        // are found by their place in it; and it's only as tall as those kept.
+        this.unload(first);
+        if (first < this.blocks.length) this.place(first);
+        this.drawNote();
+    }
+
+    /**
      * Its lines not loaded can't be, for why: they go, and those loaded
      * stay.
      * @param {string} why
@@ -186,6 +215,13 @@ class Cell {
     lose(why) {
         this.lost = why;
         for (let b = this.first; b < this.blocks.length; b++) this.place(b);
+        this.drawNote();
+    }
+
+    drawNote() {
+        const n = this.dropped;
+        this.noteEl.textContent = this.lost || (n ? `${n.toLocaleString()} line${n === 1 ? " is" : "s are"} no longer kept.` : "");
+        this.noteEl.hidden = !this.noteEl.textContent;
     }
 
     /**
@@ -416,7 +452,10 @@ export class OutputView {
         } else if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
             this.checkSoon();
-        } else if (u.type === "live") {
+        } else if (u.type === "dropped") {
+            cell.drop(u.from);
+            this.checkSoon();
+        } else {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
         }
