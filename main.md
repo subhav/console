@@ -5,7 +5,8 @@ Before the console moves to github.com/raggedy/console, `main` starts over and
 takes it in piece by piece, about 200 lines at a time: to understand the
 architecture, to change what should change, and to test how the parts layer.
 
-Nothing has been moved yet.
+Nothing has been moved yet. The `claude/history` branch is a trial of the first
+step below, in 22 commits, to try their size and order on.
 
 ## How
 
@@ -38,6 +39,22 @@ The largest parts are `web/src` (10,000 lines), `internal/shell` (4,500, and
 platform's or another's).
 
 `notes/glossary.md` has the names of the parts.
+
+## To change on the way
+
+- **`shell.Session` becomes `shell.Shell`**, in step 2. It's one shell process and
+  its terminal; it's called a session from when that was all there was. The
+  session, with its commands and clients, is `session.Session`.
+
+## What the trial found
+
+- Step 2 divides well: without the other shells, only `driver.go`'s list of them
+  changes. A shell's own driver methods should come in with it.
+- Step 3's Go is better divided by feature than by package: one new event touches
+  the shell, the protocol, the session and the page.
+- The bare page doesn't divide yet: `console.js` and its scroller, selection and
+  find bar need each other. A small type for what those need of the console
+  would let them come first.
 
 ## To look out for
 
