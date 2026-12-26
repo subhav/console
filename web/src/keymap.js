@@ -46,6 +46,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-r"], action: "searchHistory", does: "Search history, fuzzily"},
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac"},
         {keys: ["Ctrl-z"], action: "suspend", does: "On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo"},
+        {keys: [], mac: ["Mod-d"], action: "selectNext", does: "Select the word at the cursor, then its next match, with another cursor (as VS Code)"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
             keys: ["ArrowRight", "End", "Ctrl-e"],

@@ -14,8 +14,10 @@ import {
     cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
+    drawSelection, selectNextOccurrence,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
+import {MAC} from "./keys.js";
 import {dark, offAppearance, onAppearance} from "./appearance.js";
 
 const language = StreamLanguage.define(shell);
@@ -64,8 +66,11 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
         up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
         down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
         searchHistory: lists.searchHistory,
-        eof: (view) => !view.state.doc.length && onEOF(),
+        // With text, Ctrl-D is VS Code's; on a Mac, that's Cmd-D, and
+        // Ctrl-D deletes forward, as in any text field there.
+        eof: (view) => (view.state.doc.length ? !MAC && selectNextOccurrence(view) : onEOF()),
         suspend: (view) => !view.state.doc.length && onSuspend(),
+        selectNext: selectNextOccurrence,
         deleteWord: deleteGroupBackward,
         acceptSuggestion: ahead.accept,
         acceptSuggestionWord: ahead.acceptWord,
@@ -85,6 +90,16 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
                 past.extension,
                 ahead.extension,
                 history(),
+                // The browser's own selection and caret, which look like the
+                // rest of the platform's, until there's more than one cursor:
+                // those CodeMirror draws.
+                EditorState.allowMultipleSelections.of(true),
+                drawn.of([]),
+                EditorState.transactionExtender.of((tr) => {
+                    const many = tr.newSelection.ranges.length > 1;
+                    if (many === tr.startState.selection.ranges.length > 1) return null;
+                    return {effects: drawn.reconfigure(many ? drawSelection() : [])};
+                }),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 language,
                 syntaxHighlighting(classHighlighter),
@@ -115,6 +130,9 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
  * theme (cursor, selection, completion list) is told whether it's dark.
  */
 const appearance = new Compartment();
+
+/** drawSelection, while there's more than one cursor. */
+const drawn = new Compartment();
 
 /** Marks clearLine's transaction, which drops what goes with the line. */
 const cleared = Annotation.define();
