@@ -75,4 +75,6 @@ page ──WebSocket──▶ app ──stdio──▶ mux ──socket──▶
   Not a command, which is the shell's.
 - **Palette**: the list of actions, sessions and hosts, on Ctrl-Shift-P. It's a
   `<rag-picker>`, as the shorter lists under buttons are.
-- **Panel**: at the side of a tab's console, for a file or the shell's variables.
+- **Panel**: at the side of a tab's console, for a file, the shell's variables or the agent.
+- **Agent**: a coding agent, such as Claude, that runs on the shell's host and
+  is talked to in the panel. Its **mode** is how much it does without asking.

@@ -78,6 +78,7 @@ function formatDuration(ms) {
 
 const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
 const referIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L11 9.5a2.5 2.5 0 0 1-3.5 0M7 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5 6.5a2.5 2.5 0 0 1 3.5 0" fill="none" stroke="currentColor"/></svg>`;
+const askIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 2.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-3 3v-3H3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-linejoin="round"/></svg>`;
 const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
@@ -110,6 +111,11 @@ export class ConsoleElement extends LitElement {
         this.promptShows = [];
         /** Whether commands have a button to copy a reference to them, for a coding agent there to read. */
         this.refers = false;
+        /**
+         * Asks about a command, if what the console is in has something to ask.
+         * @type {((c: Command) => void) | undefined}
+         */
+        this.askAbout = undefined;
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -431,6 +437,17 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * Puts a command in the prompt, to run or not, in place of what's there,
+     * which undoing brings back.
+     * @param {string} command
+     */
+    offer(command) {
+        const insert = command.trimEnd();
+        this.prompt.dispatch({changes: {from: 0, to: this.prompt.state.doc.length, insert}, selection: {anchor: insert.length}, userEvent: "input"});
+        this.focusInput();
+    }
+
+    /**
      * A command cleared the terminal (clear, or a tool that starts over): the
      * view starts at the command, or once it's done with nothing to show, at
      * the prompt. What was above is still there, scrolled up to.
@@ -709,6 +726,8 @@ export class ConsoleElement extends LitElement {
                 : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
             ${time}
             ${refer}
+            ${this.askAbout ? html`<button class="icon ask" title="Ask the agent about this" aria-label="Ask the agent about this"
+                @click=${() => this.askAbout?.(c)}>${askIcon}</button>` : nothing}
             <button class="icon" title="Copy command and output" aria-label="Copy command and output"
                 @click=${() => this.copy(c)}>${copyIcon}</button>
         </span>`;

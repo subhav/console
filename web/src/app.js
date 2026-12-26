@@ -218,6 +218,18 @@ export function sessionURL({host, dir, shell, session}) {
 }
 
 /**
+ * The WebSocket to a coding agent that starts on place's host, in a folder.
+ * @param {Place} place
+ * @param {string} dir
+ */
+export function agentURL({host}, dir) {
+    const url = appURL("/agent", host);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("dir", dir);
+    return url;
+}
+
+/**
  * The sessions on a host, over ssh if need be; and the shells it has, besides
  * the usual, if it says.
  * @param {string} [host]

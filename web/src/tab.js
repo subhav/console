@@ -3,7 +3,8 @@
  * if one's open. Tabs not in front stay as they are, unseen: the size their
  * programs draw at, and where they're scrolled to.
  */
-import {localPlace, sameHost} from "./app.js";
+import {agentURL, localPlace, sameHost} from "./app.js";
+import {Agent} from "./agent.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
@@ -32,6 +33,8 @@ export class Tab {
         this.ran = undefined;
         /** @type {PanelElement | null} */
         this.panel = null;
+        /** @type {import("./agent-panel.js").AgentElement | null} the conversation, once there is one, in the panel or not */
+        this.agent = null;
 
         const conn = new Connection(() => this.place);
         this.conn = conn;
@@ -54,6 +57,8 @@ export class Tab {
         this.view = client.view;
         this.view.connectingTo = place.to ?? "";
         this.view.refers = true;
+
+        this.view.askAbout = (c) => this.askAbout(c);
 
         this.el = document.createElement("div");
         this.el.className = "tab-page behind";
@@ -201,8 +206,33 @@ export class Tab {
         else this.openPanel(new VariablesElement(this.session), true);
     }
 
+    get agentShown() {
+        return Boolean(this.agent && this.panel?.contents.includes(this.agent));
+    }
+
+    toggleAgent() {
+        if (this.agent && this.agentShown) this.panel?.take(this.agent);
+        else this.showAgent();
+    }
+
+    /** Shows the conversation with its agent, which starts if there's none. */
+    async showAgent() {
+        const {AgentElement} = await import("./agent-panel.js");
+        this.agent ??= new AgentElement(() => new Agent(agentURL(this.place, this.session.dir), this.session.dir), (command) => this.view.offer(command));
+        this.openPanel(this.agent, true);
+        return this.agent;
+    }
+
+    /** Has the next question to its agent be about a command. @param {import("./session.js").Command<import("./output.js").OutputView>} c */
+    async askAbout(c) {
+        const agent = await this.showAgent();
+        const {text} = await c.output.allText();
+        agent.ask({id: c.id, input: c.input, dir: c.dir, exitCode: c.exitCode, output: text});
+    }
+
     /** It's gone; its session is left, and ends soon unless something attaches to it. */
     dispose() {
+        this.agent?.dispose();
         this.conn.leave();
         this.client.dispose();
         this.el.remove();
