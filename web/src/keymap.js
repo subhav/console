@@ -84,6 +84,7 @@ export const KEYMAP = {
     find: [
         {keys: ["Enter", "ArrowDown"], action: "next", does: "Next match"},
         {keys: ["Shift-Enter", "ArrowUp"], action: "previous", does: "Previous match"},
+        {keys: ["Backspace"], action: "widen", does: "In an empty box, finding in one command: find in all output"},
         {keys: ["Escape"], action: "close", does: "Close the find bar"},
     ],
     selection: [

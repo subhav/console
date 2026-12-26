@@ -324,6 +324,13 @@ rag-console {
     color: var(--fg); background: var(--bg);
     &:focus { border-color: var(--accent); }
   }
+  /* As the input is: they're side by side. */
+  & .find-scope {
+    display: flex; align-items: baseline; padding: 2px 2px 2px 6px;
+    border: 1px solid var(--fold); border-radius: 3px; color: var(--dim-fg); white-space: pre;
+    & .find-scope-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .icon { padding: 0 4px; line-height: 1; }
+  }
   & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   & .icon {
     padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer; font: inherit;

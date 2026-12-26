@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {KEYMAP, keysFor} from "../src/keymap.js";
+import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
 import {menuKey, nativeKey, show} from "../src/keys.js";
 test("no key means two things in one context", () => {
     for (const [context, entries] of Object.entries(KEYMAP)) {
@@ -25,6 +25,13 @@ test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
             assert.ok(!/^Ctrl-.$/.test(k), k);
         }
     }
+});
+
+test("bindings needs every action, and only those", () => {
+    const run = () => true;
+    assert.equal(bindings("find", {next: run, previous: run, widen: run, close: run}, false).length, 6);
+    assert.throws(() => bindings("find", {next: run, previous: run, widen: run}, false), /close is not implemented/);
+    assert.throws(() => bindings("find", {next: run, previous: run, widen: run, close: run, other: run}, false), /other is not in the table/);
 });
 
 test("keys read as people write them", () => {

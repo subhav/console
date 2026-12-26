@@ -51,6 +51,14 @@ export class Finder {
         this.host = host;
         this.open = false;
         this.query = "";
+        /** @type {Command | null} the only command to find in, if any */
+        this.scope = null;
+        /**
+         * @type {Command | null} the command selected when the bar opened,
+         * selected again as it closes: the find box took the focus, and so
+         * the selection, from it
+         */
+        this.from = null;
         /** @type {Match[]} in order */
         this.matches = [];
         this.current = -1;
@@ -108,6 +116,8 @@ export class Finder {
      * a selected command, it finds in that command only.
      */
     show() {
+        const selected = this.host.selection.selected;
+        if (selected || !this.open) this.scope = this.from = selected;
         const text = window.getSelection()?.toString() ?? "";
         if (text && !text.includes("\n") && text.length < 200) {
             this.query = text;
@@ -125,13 +135,26 @@ export class Finder {
 
     close() {
         this.open = false;
+        this.scope = null;
         this.matches = [];
         this.current = -1;
         this.version = -1;
         this.cancel();
         this.highlight();
         this.host.requestUpdate();
-        this.host.focusInput();
+        const from = this.from;
+        this.from = null;
+        // Where it was opened: on the command it was opened on, if it's
+        // still there, without moving the view off the last match.
+        if (from && this.host.session.commandList.includes(from)) this.host.selection.select(from, "none");
+        else this.host.focusInput();
+    }
+
+    /** Finds in all the output, not just the scope's command. */
+    widen() {
+        this.scope = null;
+        this.refresh(true);
+        /** @type {HTMLInputElement | null} */ (this.host.querySelector(".find input"))?.focus();
     }
 
     /**
@@ -178,7 +201,7 @@ export class Finder {
         const before = this.matches[this.current];
         /** @type {Match[]} */
         const matches = [];
-        for (const command of this.host.session.commands) {
+        for (const command of this.scope ? [this.scope] : this.host.session.commands) {
             const input = command.isCommand ? this.inputEl(command) : null;
             const inInput = input ? findIn(input, query).length : 0;
             for (let k = 0; k < inInput; k++) matches.push({command, cell: -1, line: 0, k});
@@ -330,6 +353,8 @@ export class Finder {
         dispatch(e, bindings("find", {
             next: () => void this.step(1),
             previous: () => void this.step(-1),
+            // In an empty box, Backspace takes the scope away, as a chip would.
+            widen: () => (this.scope && !this.query ? this.widen() : false),
             close: () => this.close(),
         }));
     };
@@ -343,6 +368,8 @@ export class Finder {
         const note = this.wrapped ? "Wrapped" : "";
         return html`
             <div class="find" role="search">
+                ${this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"
+                    title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>✕</button></span>` : nothing}
                 <input type="text" placeholder="Find in output" aria-label="Find in output" spellcheck="false"
                     .value=${this.query} @input=${this.input} @keydown=${this.key}>
                 <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>
