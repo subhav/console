@@ -43,6 +43,8 @@ type Session struct {
 	// What's shown of the shell's state: from its variables, and the repo
 	// it's in; and what was last sent of it.
 	vars       map[string]string
+	canBack    bool // it has folders to go back to
+	canForward bool
 	repo       repo
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
@@ -85,7 +87,7 @@ func (s *Session) event(e shell.Event) {
 		s.write(e.ID, e.Stream, e.Data)
 		return
 	case shell.Vars:
-		s.vars = e.Vars
+		s.vars, s.canBack, s.canForward = e.Vars, e.Back, e.Forward
 		s.status()
 		return
 	case shell.Ready:
@@ -137,7 +139,7 @@ func (s *Session) in(dir string) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := protocol.Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root}
+	u := protocol.Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root, Back: s.canBack, Forward: s.canForward}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}
@@ -158,7 +160,7 @@ func (s *Session) Close() { s.shell.Close() }
 func (s *Session) Handle(c Client, req protocol.Request) {
 	sess, send := s.shell, func(u protocol.Update) { s.reply(c, u) }
 	switch req.(type) {
-	case *protocol.Run, *protocol.Input, *protocol.Interrupt, *protocol.Suspend, *protocol.Stop, *protocol.EOF, *protocol.Complete, *protocol.Suggest:
+	case *protocol.Run, *protocol.Input, *protocol.Interrupt, *protocol.Suspend, *protocol.Stop, *protocol.EOF, *protocol.Move, *protocol.Complete, *protocol.Suggest:
 		s.mu.Lock()
 		if s.active != c {
 			s.activate(c)
@@ -205,6 +207,20 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 	case *protocol.EOF:
 		if err := sess.EOF(); err != nil {
 			send(protocol.Error{Message: "eof: " + err.Error()})
+		}
+	case *protocol.Move:
+		// Answered, moved or not, unless a command runs.
+		var err error
+		if r.Action == "to" {
+			var dir string
+			if dir, err = s.folder(r.Dir); err == nil {
+				err = sess.GoTo(dir)
+			}
+		} else {
+			err = sess.Move(r.Action == "prev")
+		}
+		if err != nil && err != shell.ErrBusy {
+			send(protocol.Error{Message: err.Error()})
 		}
 	case *protocol.AskFolders:
 		go func() {

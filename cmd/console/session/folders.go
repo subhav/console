@@ -1,6 +1,8 @@
 package session
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,22 @@ func (s *Session) from() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.dir()
+}
+
+// folder is the full path of a folder as the user typed it, if there's one:
+// from the one the shell's in, or home (~).
+func (s *Session) folder(typed string) (string, error) {
+	path := fullPath(s.from(), typed)
+	info, err := os.Stat(path)
+	switch {
+	case os.IsNotExist(err):
+		return "", fmt.Errorf("there's no folder %s", typed)
+	case err != nil:
+		return "", fmt.Errorf("can't go to %s: %w", typed, errors.Unwrap(err))
+	case !info.IsDir():
+		return "", fmt.Errorf("%s isn't a folder", typed)
+	}
+	return path, nil
 }
 
 // fullPath is a path typed in dir.

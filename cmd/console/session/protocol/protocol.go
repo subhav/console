@@ -92,6 +92,11 @@ type (
 		Lines  int    `json:"lines,omitempty"`
 		Query  string `json:"query,omitempty"`
 	}
+	// Move moves the shell back or forward through its folders, or to one.
+	Move struct {
+		Action string `json:"action"`        // "prev" | "next" | "to"
+		Dir    string `json:"dir,omitempty"` // to go to: from the shell's, or ~
+	}
 	// AskFolders asks for the folders path, being typed, may go on to.
 	AskFolders struct {
 		Asks
@@ -122,6 +127,7 @@ func (AskHistory) requestType() string   { return "history" }
 func (Complete) requestType() string     { return "complete" }
 func (Suggest) requestType() string      { return "suggest" }
 func (PagerAction) requestType() string  { return "pager" }
+func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
@@ -131,8 +137,8 @@ func (AskLines) requestType() string     { return "lines" }
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
-	Complete{}, Suggest{}, PagerAction{}, AskFolders{}, AskVariables{}, EOF{},
-	Colors{}, AskLines{},
+	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
+	EOF{}, Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -270,6 +276,9 @@ type (
 	Status struct {
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
+		// Whether Move has a folder to go to.
+		Back    bool `json:"back,omitempty"`
+		Forward bool `json:"forward,omitempty"`
 	}
 	Folders struct {
 		Answers
