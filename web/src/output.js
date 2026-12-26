@@ -16,10 +16,70 @@ import {nothing, render} from "lit";
 import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
 import {continues} from "./style.js";
 import {appendLine} from "./line.js";
+import {lineHeight} from "./appearance.js";
 
 const BLOCK_LINES = 200;
 /** How many blocks are together in a group, so that as more come, the browser lays out only the last one again. */
 const GROUP_BLOCKS = 100;
+/**
+ * How tall a cell's blocks that aren't loaded can make it, in px: past
+ * that, they're shorter than their lines would be. (Chromium can't lay out
+ * a page taller than 2^25 px, and on some systems crashes trying.)
+ */
+const MAX_CELL_HEIGHT = 1_000_000;
+/** How near the view blocks are loaded, in px. */
+const NEAR = 1500;
+
+/** The lists of commands of all the page's consoles: commands' elements, and the shell's own outputs. */
+const lists = /** @type {HTMLCollectionOf<HTMLElement>} */ (document.getElementsByClassName("commands"));
+/** @type {WeakMap<Element, OutputView>} by their elements */
+const views = new WeakMap();
+/** @type {Set<OutputView>} those near the view when last checked */
+let viewsNear = new Set();
+let checking = 0;
+/**
+ * Checks the outputs near the view, or that were, whose blocks load as they
+ * come near it. (An IntersectionObserver would cost every frame, for every
+ * block.)
+ */
+function checkAll() {
+    checking ||= requestAnimationFrame(() => {
+        checking = 0;
+        const before = viewsNear;
+        viewsNear = new Set();
+        for (const {children} of lists) {
+            for (const i of nearView(children)) {
+                const view = views.get(children[i]) ?? views.get(children[i].getElementsByClassName("output")[0]);
+                if (view) viewsNear.add(view);
+            }
+        }
+        for (const v of new Set([...before, ...viewsNear])) v.check();
+    });
+}
+/**
+ * Which of elements, one below another, are near the view.
+ * @param {ArrayLike<Element>} els
+ * @param {number} [from] the first to look at
+ */
+function nearView(els, from = 0) {
+    const top = -NEAR, bottom = innerHeight + NEAR;
+    // The first that ends below the top, then those that start above the bottom.
+    let lo = from, hi = els.length - 1;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (els[mid].getBoundingClientRect().bottom < top) lo = mid + 1;
+        else hi = mid;
+    }
+    const near = [];
+    for (let i = lo; i < els.length; i++) {
+        const box = els[i].getBoundingClientRect();
+        if (box.top > bottom) break;
+        if (box.bottom >= top) near.push(i);
+    }
+    return near;
+}
+addEventListener("scroll", checkAll, {capture: true, passive: true});
+addEventListener("resize", checkAll);
 
 /**
  * A cell of output, as the server makes them: a run from one stream, a
@@ -58,6 +118,14 @@ class Cell {
 
         /** How many final lines it has. */
         this.total = 0;
+        /** How many of them, the first, the server no longer keeps; shown as a line saying so. */
+        this.dropped = 0;
+        /** The first block that has any lines the server still keeps. */
+        this.first = 0;
+        /** Why the lines not loaded can't be, once they can't. */
+        this.lost = "";
+        /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
+        this.scale = 1;
         /** @type {HTMLElement[]} from first on */
         this.blocks = [];
         /** The last group of blocks, which new ones go in (see GROUP_BLOCKS). */
@@ -82,6 +150,45 @@ class Cell {
     }
 
     /**
+     * Block b's first line kept.
+     * @param {number} b
+     */
+    start(b) {
+        return Math.max(b * BLOCK_LINES, this.dropped);
+    }
+
+    /**
+     * Whether block b has lines to load: some kept, not loaded, that can be.
+     * @param {number} b
+     */
+    loadable(b) {
+        return !this.loaded.has(b) && !this.lost && this.start(b) < this.end(b);
+    }
+
+    /**
+     * Block b's end: the line after its last.
+     * @param {number} b
+     */
+    end(b) {
+        return Math.min(this.total, (b + 1) * BLOCK_LINES);
+    }
+
+    /** Which blocks are near the view. */
+    near() {
+        return this.el.hidden || this.el.classList.contains("collapsed") ? [] : nearView(this.blocks, this.first);
+    }
+
+    /**
+     * Its lines not loaded can't be, for why: they go, and those loaded
+     * stay.
+     * @param {string} why
+     */
+    lose(why) {
+        this.lost = why;
+        for (let b = this.first; b < this.blocks.length; b++) this.place(b);
+    }
+
+    /**
      * More final lines, from line from on. Lines the server skipped, as they
      * came too fast, load when scrolled to.
      * @param {number} from
@@ -90,6 +197,9 @@ class Cell {
     addLines(from, lines) {
         const end = from + lines.length;
         if (end <= this.total) return;
+        const first = Math.floor(this.total / BLOCK_LINES);
+        // A block with lines skipped no longer holds all it can.
+        if (from > this.total) this.unload(first);
         while (this.blocks.length * BLOCK_LINES < end) {
             if (this.blocks.length % GROUP_BLOCKS === 0 || !this.group.parentNode) {
                 this.group = document.createElement("div");
@@ -107,6 +217,54 @@ class Cell {
             if (this.loaded.has(b)) this.blocks[b].appendChild(this.lineEl(lines[i - from], i));
         }
         this.total = end;
+        // A long cell's blocks shrink, all of them, as it grows.
+        const scale = Math.min(1, MAX_CELL_HEIGHT / ((end - this.dropped) * lineHeight()));
+        const all = scale < this.scale * 0.9;
+        if (all) this.scale = scale;
+        for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);
+    }
+
+    /**
+     * Shows block b's lines, which the server sent.
+     * @param {number} b
+     * @param {Line[]} lines
+     */
+    fill(b, lines) {
+        const block = this.blocks[b];
+        // Lines that came meanwhile make them too few: asked for again.
+        const start = this.start(b);
+        if (!block || b < this.first || this.loaded.has(b) || start + lines.length < this.end(b)) return;
+        block.replaceChildren(...lines.map((line, k) => this.lineEl(line, start + k)));
+        block.style.height = "";
+        this.loaded.add(b);
+    }
+
+    /**
+     * Lets block b go, keeping its place.
+     * @param {number} b
+     */
+    unload(b) {
+        const block = this.blocks[b];
+        if (!this.loaded.has(b) || this.lost) return;
+        const height = block.getBoundingClientRect().height;
+        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height / lineHeight());
+        block.replaceChildren();
+        this.loaded.delete(b);
+        this.place(b);
+    }
+
+    /**
+     * Gives block b, not loaded, the height its lines would have: as it had
+     * when full, or as many lines without wrapping; in a long cell, scaled
+     * down. It's in lines, whose size may change (text-size.js).
+     * @param {number} b
+     */
+    place(b) {
+        const block = this.blocks[b];
+        if (this.loaded.has(b)) return;
+        const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
+        const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines;
+        block.style.height = `${height * this.scale}lh`;
     }
 
     /**
@@ -139,12 +297,17 @@ export class OutputView {
      * @param {object} opts
      * @param {boolean} opts.isShell output of the shell, between commands
      * @param {string} opts.dir the directory it ran in, for relative paths in it
+     * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} opts.range
+     *     a cell's final lines, from the server; or why not
      * @param {() => void} opts.onRender called after the output changes
+     * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
      */
-    constructor({isShell, dir, onRender}) {
+    constructor({isShell, dir, range, onRender, onLoad}) {
         this.isShell = isShell;
         this.context = {dir};
+        this.range = range;
         this.onRender = onRender;
+        this.onLoad = onLoad;
         this.el = document.createElement("div");
         this.el.className = "output";
         /** @type {Cell[]} */
@@ -155,11 +318,77 @@ export class OutputView {
         this.dirty = new Set();
         this.frame = 0;
         this.cursor = false;
+        this.loading = false;
+        this.checkFrame = 0;
+        views.set(this.el, this);
+    }
+
+    /** Checks which blocks are near the view, soon. */
+    checkSoon() {
+        this.checkFrame ||= requestAnimationFrame(() => {
+            this.checkFrame = 0;
+            this.check();
+        });
+    }
+
+    /**
+     * Finds which blocks are near the view, which load their lines, and
+     * lets those of the others go.
+     */
+    check() {
+        // What came since it was drawn may show a cell that had nothing to.
+        if (this.dirty.size) this.flush();
+        const shown = this.el.isConnected && nearView([this.el]).length > 0;
+        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
+        const blocks = [];
+        for (const cell of this.cells) {
+            const near = shown ? cell.near() : [];
+            for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
+            for (const b of near) blocks.push([cell, b]);
+        }
+        this.load(blocks);
+    }
+
+    /**
+     * Loads the block near the view that's nearest its middle, of those that
+     * aren't loaded; then, as that moved the others, finds which are near
+     * again, and so on.
+     * @param {[Cell, number][]} near
+     */
+    async load(near) {
+        if (this.loading) return;
+        const middle = innerHeight / 2;
+        /** @type {[Cell, number] | null} */
+        let next = null;
+        let distance = Infinity;
+        for (const [cell, b] of near) {
+            if (!cell.loadable(b)) continue;
+            const box = cell.blocks[b].getBoundingClientRect();
+            const d = Math.max(0, box.top - middle, middle - box.bottom);
+            if (d < distance) [next, distance] = [[cell, b], d];
+        }
+        if (!next) return;
+        const [cell, b] = next;
+        this.loading = true;
+        const got = await this.range(cell.n, cell.start(b), cell.end(b));
+        this.loading = false;
+        if (typeof got === "string") {
+            cell.lose(got);
+        } else {
+            cell.fill(b, got);
+            this.onLoad();
+        }
+        this.check();
     }
 
     /** @param {number} n its number */
     cell(n) {
         return this.cells.find((c) => c.n === n);
+    }
+
+    /** Its console has gone: nothing more is loaded for it. */
+    dispose() {
+        viewsNear.delete(this);
     }
 
     /**
@@ -186,6 +415,7 @@ export class OutputView {
             cell.liveLines = u.content ?? [];
         } else if (u.type === "lines") {
             cell.addLines(u.from, u.content ?? []);
+            this.checkSoon();
         } else if (u.type === "live") {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
