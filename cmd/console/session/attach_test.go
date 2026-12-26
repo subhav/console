@@ -19,13 +19,11 @@ func TestAttach(t *testing.T) {
 		shell.Output{ID: 0, Stream: "stdout", Data: "welcome\n"},
 		shell.Ready{Dir: dir},
 	)
-	s.started(nil, 1, "echo a")
+	s.started(s.active, 1, "echo a")
 	s.events(out("stdout", "a\nb\n"), shell.Exit{ID: 1, Code: 3, Dir: dir + "/x"})
 	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "between\n"})
-	s.started(nil, 2, "vim")
-	for c := range s.clients {
-		s.Leave(c)
-	}
+	s.started(s.active, 2, "vim")
+	s.Leave(s.active)
 	*sent = nil
 	var again []protocol.Update
 	s.Join(&recorder{&again})
@@ -54,6 +52,7 @@ func TestAttach(t *testing.T) {
 		}
 	}
 	want := `hello true /x
+terminal
 0 cell 0 stdout
 0 lines 0 0: welcome
 command 1 "echo a" 3
@@ -87,7 +86,7 @@ func TestAttachEarly(t *testing.T) {
 func TestForget(t *testing.T) {
 	s, _ := testSession(2)
 	for id := range maxCommands + 1 {
-		s.started(nil, id+1, "less")
+		s.started(s.active, id+1, "less")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,4 +94,41 @@ func TestForget(t *testing.T) {
 		t.Errorf("%d commands kept", n)
 	}
 	s.event(out("stdout", "a"))
+}
+
+// Clients are sent the same, with the commands others run. The terminal has
+// the size of the last to use the shell.
+func TestTwoClients(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(shell.Ready{Dir: t.TempDir()})
+	var others []protocol.Update
+	a, b := s.active, &recorder{&others}
+	s.Join(b)
+	*sent, others = nil, nil
+
+	s.started(a, 1, "vim")
+	s.events(out("stdout", "a\n"))
+	s.Handle(b, &protocol.Resize{Cols: 40, Rows: 10}) // it isn't active yet
+	if s.cols == 40 {
+		t.Error("the terminal has the size of a client that hasn't used it")
+	}
+	s.Handle(b, &protocol.Input{ID: 1, Data: "x"})
+	if s.cols != 40 || s.active != b {
+		t.Error("the terminal hasn't the size of the client that types")
+	}
+	s.events(shell.Exit{ID: 1})
+	s.Handle(b, &protocol.AskLines{Asks: protocol.Asks{Req: 7}, CellOf: protocol.CellOf{ID: 1}, To: 1})
+	if s.started(a, 2, "echo a"); s.started(b, 2, "echo b") {
+		t.Error("two commands have one id")
+	}
+	all := "cell 0 stdout\nlive 0: a @[1 0]\nterminal\nlines 0 0: a\nlive 0:  @[0 0]\nexit\n"
+	checkSent(t, *sent, all)
+	want := "command\n" + all + "range\ncommand\nhello\n"
+	if got := summary(others); !strings.HasPrefix(got, want) {
+		t.Errorf("the other was sent\n%s\nwant\n%s", got, want)
+	}
+	s.Leave(b)
+	if s.active != a {
+		t.Error("the one left isn't active")
+	}
 }

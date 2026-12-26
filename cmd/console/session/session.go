@@ -31,7 +31,8 @@ type Session struct {
 	hello      *protocol.Hello // once the shell has started, with its folder now
 	commands   []*command
 	shellCells int // how many of the shell's own output, but the last command's
-	clients    map[Client]bool
+	clients    map[Client]*view
+	active     Client // one of them, or nil
 	cols       uint16 // the terminal's
 	rows       uint16
 	timer      *time.Timer
@@ -46,7 +47,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
-		clients: map[Client]bool{}, cols: 80, rows: 24, delay: flushDelay}
+		clients: map[Client]*view{}, cols: 80, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil
 }
@@ -109,9 +110,17 @@ func (s *Session) Close() { s.shell.Close() }
 
 // Handle does what a request from client c says. What's asked of the shell is
 // answered by its updates later, which all clients are sent; the rest, by
-// updates to c alone.
+// updates to c alone. To use the shell makes c the active client.
 func (s *Session) Handle(c Client, req protocol.Request) {
 	sess, send := s.shell, func(u protocol.Update) { s.reply(c, u) }
+	switch req.(type) {
+	case *protocol.Run, *protocol.Input, *protocol.Interrupt, *protocol.Suspend, *protocol.Stop, *protocol.EOF:
+		s.mu.Lock()
+		if s.active != c {
+			s.activate(c)
+		}
+		s.mu.Unlock()
+	}
 	switch r := req.(type) {
 	case *protocol.Run:
 		if !s.started(c, r.ID, r.Command) {
@@ -139,10 +148,7 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 			send(protocol.Error{Message: "eof: " + err.Error()})
 		}
 	case *protocol.Resize:
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.cols, s.rows = r.Cols, r.Rows
-		s.shell.Resize(s.cols, s.rows)
+		s.look(c, func(v *view) { v.cols, v.rows = r.Cols, r.Rows })
 	case *protocol.AskLines:
 		s.mu.Lock()
 		defer s.mu.Unlock()

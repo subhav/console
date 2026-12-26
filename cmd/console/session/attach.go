@@ -8,10 +8,16 @@ import (
 
 // A session outlives its clients: one joins, and is sent all it needs to
 // show the session as it is, then updates as they come, until it leaves.
-// There may be any number, or none.
+// There may be any number, or none. All are sent the same, and any may use
+// the shell. The active one is the last that did: the terminal has its size.
 
 // A Client is a connection to one.
 type Client interface{ Write(protocol.Update) }
+
+// A view is what a client's window looks like.
+type view struct {
+	cols, rows uint16 // 0 until it says
+}
 
 const (
 	// maxCommands bounds the commands kept, with the shell's own output
@@ -24,7 +30,7 @@ const (
 
 func now() int64 { return time.Now().UnixMilli() }
 
-// started adds a command that client c runs. If
+// started adds a command that client c runs, and tells the others. If
 // another client's has its id, c has yet to hear of that: it's sent the
 // session as it is, and the command isn't to run.
 func (s *Session) started(c Client, id int, line string) bool {
@@ -34,7 +40,15 @@ func (s *Session) started(c Client, id int, line string) bool {
 		s.replay(c)
 		return false
 	}
-	s.add(newCommand(id, line, s.dir()))
+	run := newCommand(id, line, s.dir())
+	s.add(run)
+	u := run.update()
+	u.New = true
+	for other := range s.clients {
+		if other != c {
+			other.Write(u)
+		}
+	}
 	return true
 }
 
@@ -46,7 +60,56 @@ func (s *Session) Join(c Client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replay(c)
-	s.clients[c] = true
+	s.clients[c] = &view{}
+}
+
+// Leave removes a client: it's sent no more.
+func (s *Session) Leave(c Client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.clients, c)
+	if s.active != c {
+		return
+	}
+	s.active = nil
+	for other := range s.clients { // any of them
+		s.activate(other)
+		break
+	}
+}
+
+// activate makes a client the active one, or gives the terminal its look as
+// that changed. Callers hold mu.
+func (s *Session) activate(c Client) {
+	s.active = c
+	v := s.clients[c]
+	if v.cols > 0 && v.rows > 0 {
+		s.cols, s.rows = v.cols, v.rows
+		s.shell.Resize(s.cols, s.rows)
+	}
+	s.emitTerminal()
+}
+
+// look changes a client's look. The first to say its own is active, till
+// another uses the shell.
+func (s *Session) look(c Client, change func(*view)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change(s.clients[c])
+	if s.active == nil || s.active == c {
+		s.activate(c)
+	}
+}
+
+// emitTerminal says the terminal's size, and whose it is. Callers hold mu.
+func (s *Session) emitTerminal() {
+	for c := range s.clients {
+		c.Write(s.terminal(c))
+	}
+}
+
+func (s *Session) terminal(c Client) protocol.Terminal {
+	return protocol.Terminal{Cols: s.cols, Rows: s.rows, Active: c == s.active}
 }
 
 // replay sends a client the session as it is. Callers hold mu.
@@ -56,6 +119,7 @@ func (s *Session) replay(to Client) {
 		hello := *s.hello
 		hello.Attached = true
 		to.Write(hello)
+		to.Write(s.terminal(to))
 	}
 	for _, c := range s.commands {
 		for _, u := range c.snapshot() {
@@ -83,11 +147,4 @@ func (s *Session) Info() Info {
 		}
 	}
 	return i
-}
-
-// Leave removes a client: it's sent no more.
-func (s *Session) Leave(c Client) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.clients, c)
 }

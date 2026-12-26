@@ -120,6 +120,7 @@ type (
 		Started int64  `json:"started"`         // ms since the epoch
 		Ended   int64  `json:"ended,omitempty"` // with Code, if it has
 		Code    *int   `json:"code,omitempty"`
+		New     bool   `json:"new,omitempty"` // another client just ran it
 	}
 	Cell struct {
 		CellOf
@@ -151,6 +152,13 @@ type (
 	Clear struct {
 		ID int `json:"id"`
 	}
+	// Terminal is the terminal's size, and whether the client is the active
+	// one, which last used the shell, and whose size it is.
+	Terminal struct {
+		Cols   uint16 `json:"cols"`
+		Rows   uint16 `json:"rows"`
+		Active bool   `json:"active"`
+	}
 	Range struct {
 		Answers
 		Content []lines.Line `json:"content,omitempty"`
@@ -169,18 +177,19 @@ type (
 	}
 )
 
-func (Hello) updateType() string   { return "hello" }
-func (Command) updateType() string { return "command" }
-func (Cell) updateType() string    { return "cell" }
-func (Lines) updateType() string   { return "lines" }
-func (Live) updateType() string    { return "live" }
-func (Dropped) updateType() string { return "dropped" }
-func (Exit) updateType() string    { return "exit" }
-func (Clear) updateType() string   { return "clear" }
-func (Range) updateType() string   { return "range" }
-func (Closed) updateType() string  { return "closed" }
-func (Gone) updateType() string    { return "gone" }
-func (Error) updateType() string   { return "error" }
+func (Hello) updateType() string    { return "hello" }
+func (Command) updateType() string  { return "command" }
+func (Cell) updateType() string     { return "cell" }
+func (Lines) updateType() string    { return "lines" }
+func (Live) updateType() string     { return "live" }
+func (Dropped) updateType() string  { return "dropped" }
+func (Exit) updateType() string     { return "exit" }
+func (Clear) updateType() string    { return "clear" }
+func (Terminal) updateType() string { return "terminal" }
+func (Range) updateType() string    { return "range" }
+func (Closed) updateType() string   { return "closed" }
+func (Gone) updateType() string     { return "gone" }
+func (Error) updateType() string    { return "error" }
 
 // Type is an update's type, as it's sent.
 func Type(u Update) string { return u.updateType() }
