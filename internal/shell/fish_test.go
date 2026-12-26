@@ -90,6 +90,24 @@ func TestFishModesAfterInterrupt(t *testing.T) {
 	h.check(step{cmd: canonical, stdout: "on\r\n"})
 }
 
+// A shell that isn't ready in time is stuck, and says what it wrote, to either
+// stream.
+func TestFishStuck(t *testing.T) {
+	old := StartTimeout
+	StartTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { StartTimeout = old })
+	for config, wrote := range map[string]string{
+		"echo 'Pick a theme:'\nread choice\n": "Pick a theme:",
+		"echo oops >&2\nread choice\n":        "oops",
+	} {
+		h := open(t, Options{Shell: "fish", Dir: newHome(t, files{rcfile["fish"]: config})})
+		e := until(h, func(Stuck) bool { return true })
+		if !strings.Contains(e.Wrote, wrote) || len(logged[Ready](h)) != 0 {
+			t.Errorf("%+v", h.log)
+		}
+	}
+}
+
 // A command run while fish works out a completion or suggestion doesn't
 // wait for it: fish drops it, answering nothing.
 func TestFishRunInterruptsCompletion(t *testing.T) {

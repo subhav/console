@@ -106,6 +106,12 @@ type (
 		Line string
 	}
 
+	// Stuck: the shell hasn't said it's ready StartTimeout after starting,
+	// as when a startup file waits for something. Wrote is the end of what
+	// it wrote, to its terminal (fish's is otherwise never shown) and its
+	// stderr. Ready may still follow.
+	Stuck struct{ Wrote string }
+
 	// Dir: the shell went back or forward through the directories it's been
 	// in, or to another, answering Move or GoTo: it's now in Dir.
 	Dir struct{ Dir string }
@@ -140,6 +146,7 @@ func (e History) Command() int   { return e.ID }
 func (Completions) Command() int { return 0 }
 func (e Pager) Command() int     { return e.ID }
 func (Suggestion) Command() int  { return 0 }
+func (Stuck) Command() int       { return 0 }
 func (Dir) Command() int         { return 0 }
 func (e Browse) Command() int    { return e.ID }
 func (Vars) Command() int        { return 0 }

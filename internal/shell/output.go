@@ -10,6 +10,9 @@ import (
 // draws as it completes (see server.zsh).
 const hidden = -1
 
+// maxEarly bounds what's kept of a shell's terminal output before it's ready.
+const maxEarly = 4096
+
 // readOutput sends what commands write, to the terminal and to stderr, until
 // all that hold them have closed them.
 func (s *Shell) readOutput(nonce string) {
@@ -132,6 +135,9 @@ func (s *Shell) output(id int, stream string, data []byte) {
 	if id == hidden {
 		return
 	}
+	if id == 0 {
+		s.keepEarly(data)
+	}
 	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
 	s.stir()
 }
@@ -146,7 +152,19 @@ func (s *Shell) terminalOutput(id int, data []byte) {
 		return
 	}
 	if id == 0 && s.driver.quiet() {
+		s.keepEarly(data)
 		return
 	}
 	s.output(id, "stdout", data)
+}
+
+// keepEarly keeps the end of what the shell writes before it's ready.
+func (s *Shell) keepEarly(data []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready {
+		return
+	}
+	s.early = append(s.early, data...)
+	s.early = s.early[max(0, len(s.early)-maxEarly):]
 }

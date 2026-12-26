@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
@@ -46,6 +47,9 @@ type Options struct {
 	// change. Names of letters, digits and _.
 	Vars []string
 }
+
+// StartTimeout is how long a shell may take to start before it's Stuck.
+var StartTimeout = 10 * time.Second
 
 // Start launches the shell. Read events from Events until a Closed event.
 func Start(opts Options) (*Shell, error) {
@@ -91,6 +95,7 @@ func Start(opts Options) (*Shell, error) {
 	go s.answerQueries()
 	go s.poll()
 	go s.wait()
+	go s.watchStart()
 	return s, nil
 }
 
@@ -232,6 +237,22 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 		env = append(withoutVars(env, "BROWSER"), "BROWSER="+link, browse.KeyVar+"="+s.openKey)
 	}
 	return env, nil
+}
+
+// watchStart says the shell is Stuck if it isn't ready in time.
+func (s *Shell) watchStart() {
+	select {
+	case <-time.After(StartTimeout):
+	case <-s.stop:
+		return
+	}
+	s.mu.Lock()
+	stuck := !s.ready && !s.closed
+	early := string(s.early)
+	s.mu.Unlock()
+	if stuck {
+		s.emit(Stuck{Wrote: early})
+	}
 }
 
 // lookupEnv is the value of a variable in env, as os.LookupEnv is.

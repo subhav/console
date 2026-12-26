@@ -33,6 +33,9 @@ func (s *Shell) control(kind string, in *responses) Event {
 	case "ready":
 		dir := in.field()
 		s.driver.ready()
+		s.mu.Lock()
+		s.ready, s.early = true, nil
+		s.mu.Unlock()
 		return Ready{Dir: dir}
 	case "done":
 		id, code, dir := in.number(), in.number(), in.field()

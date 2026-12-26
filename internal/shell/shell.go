@@ -63,6 +63,8 @@ type Shell struct {
 
 	// mu guards what follows.
 	mu      sync.Mutex
+	ready   bool   // the shell has said it's ready
+	early   []byte // the end of its terminal output until then
 	closed  bool
 	running int              // ID of the running command, 0 if idle
 	started int              // ID of the command the shell has actually started
