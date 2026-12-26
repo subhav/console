@@ -1,0 +1,132 @@
+// Package vt parses terminal output: text, control characters and escape
+// sequences.
+//
+// It is a parser, not a terminal emulator: it says what each piece of output
+// is and where it starts and ends, and leaves acting on it to its callers.
+//
+// The states follow the DEC ANSI parser at https://vt100.net/emu/dec_ansi_parser,
+// which defines a transition for every byte in every state, so the scanner
+// never gets stuck. 8-bit C1 controls aren't supported: in UTF-8 output, bytes
+// 0x80 and above are always text.
+package vt
+
+// Control characters that the parser itself acts on.
+const (
+	can = 0x18
+	sub = 0x1a
+	esc = 0x1b
+	del = 0x7f
+)
+
+type state uint8
+
+const (
+	ground state = iota
+	escape
+	escapeIntermediate
+)
+
+const maxIntermediates = 4
+
+// Scanner finds what's in output, given to it in parts that may end anywhere.
+// The zero value is ready to use.
+type Scanner struct {
+	Seq Sequence // the last sequence found
+
+	pos   int64 // offset of the next byte
+	state state
+}
+
+// Found is what Next found.
+type Found uint8
+
+const (
+	More    Found = iota // part of a sequence not finished yet, or malformed
+	Text                 // printable text: no control characters
+	Control              // a control character (C0 or DEL), its last byte
+	Seq                  // a sequence, described by s.Seq
+)
+
+// Next consumes the start of p, at least one byte, and says what it was:
+// Text is p[:n]; a Control is p[n-1], which may come in the middle of a
+// sequence, as a terminal executes it there; a Seq ends at p[n-1]. Text may
+// end in the middle of a UTF-8 character, which the next Text continues.
+func (s *Scanner) Next(p []byte) (n int, found Found) {
+	if s.state == ground {
+		for n < len(p) && p[n] >= 0x20 && p[n] != del {
+			n++
+		}
+		if n > 0 {
+			s.pos += int64(n)
+			return n, Text
+		}
+	}
+	for i, c := range p {
+		control := c < 0x20 && c != esc || c == del && s.state == ground
+		if s.step(c) {
+			return i + 1, Seq
+		}
+		if control {
+			return i + 1, Control
+		}
+		if s.state == ground {
+			return i + 1, More // a malformed sequence ended
+		}
+	}
+	return len(p), More
+}
+
+// step advances by one byte. It reports whether that byte completed a
+// sequence, which is then described by s.Seq.
+func (s *Scanner) step(c byte) bool {
+	pos := s.pos
+	s.pos++
+
+	switch {
+	case c == can || c == sub: // end any sequence
+		s.state = ground
+		return false
+	case c == esc: // starts a new one, whatever came before
+		s.begin(pos)
+		return false
+	case c < 0x20 || c == del:
+		return false // executed by a terminal, even within a sequence, which goes on
+	}
+
+	switch s.state {
+	case escape, escapeIntermediate:
+		if c > 0x2f {
+			return s.found(ESC, c)
+		}
+		s.keep(&s.Seq.Intermediates, c, maxIntermediates)
+		s.state = escapeIntermediate
+	}
+	return false
+}
+
+// begin starts a sequence at an ESC, reusing the last one's memory.
+func (s *Scanner) begin(pos int64) {
+	s.state = escape
+	s.Seq = Sequence{
+		Start:         pos,
+		Intermediates: s.Seq.Intermediates[:0],
+	}
+}
+
+// keep appends a byte of the sequence to part, up to max of them.
+func (s *Scanner) keep(part *[]byte, c byte, max int) {
+	if len(*part) < max {
+		*part = append(*part, c)
+	} else {
+		s.Seq.Truncated = true
+	}
+}
+
+// found ends the sequence.
+func (s *Scanner) found(k Kind, final byte) bool {
+	s.state = ground
+	s.Seq.Kind = k
+	s.Seq.Final = final
+	s.Seq.End = s.pos
+	return true
+}
