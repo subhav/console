@@ -17,11 +17,13 @@ type (
 		Data   string
 	}
 
-	// Exit: command ID finished.
+	// Exit: command ID finished. Unread is the lines typed to it that it
+	// didn't read.
 	Exit struct {
-		ID   int
-		Code int
-		Dir  string
+		ID     int
+		Code   int
+		Dir    string
+		Unread string
 	}
 
 	// Mode: command ID's terminal changed its line discipline. A command's

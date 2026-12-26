@@ -112,7 +112,7 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 	s.errR, ch.stderr, errs[3] = os.Pipe()
 	err := errors.Join(errs[:]...)
 	if err == nil {
-		s.ptyFd = int(s.ptmx.Fd())
+		s.ptyFd, s.ttyName = int(s.ptmx.Fd()), ch.tty.Name()
 		err = errors.Join(
 			pty.Setsize(s.ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}),
 			termios.External(s.ptyFd),

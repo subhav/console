@@ -32,6 +32,7 @@ import (
 //	                        isn't checked: it's another pipe
 //	exit 1                  its status, if not 0; ... is any but 0
 //	in ~/src                where it leaves the shell
+//	unread ls               a line typed, but not read
 //
 // A cell's further lines are indented. While a command runs, once
 // what's above is there:
@@ -121,10 +122,10 @@ type player struct {
 
 // expected is what a command should do, as far as its transcript has said.
 type expected struct {
-	cells cells // but those on stderr
-	err   string
-	code  int
-	dir   string // if said
+	cells       cells // but those on stderr
+	err, unread string
+	code        int
+	dir         string // if said
 }
 
 // cell is output, or what was typed, in a row.
@@ -216,6 +217,8 @@ func (p *player) play() {
 		}
 	case "in":
 		p.want.dir = l.rest
+	case "unread":
+		p.want.unread += l.rest + "\n"
 	case "wait", "pause", "type", "^C":
 		if p.id == 0 {
 			p.t.Fatalf("%s: no command is running", l.at)
@@ -327,8 +330,13 @@ func (p *player) finish() {
 	if got := p.cells(p.id); !p.want.cells.match(got) {
 		p.t.Errorf("%s: %s", p.at, differ(p.want.cells, got))
 	}
-	if got := p.errors(p.id); !matches(p.want.err, got) {
-		p.t.Errorf("%s: stderr: %s", p.at, differ(p.want.err, got))
+	for _, c := range []struct{ what, got, want string }{
+		{"stderr", p.errors(p.id), p.want.err},
+		{"unread", e.Unread, p.want.unread},
+	} {
+		if !matches(c.want, c.got) {
+			p.t.Errorf("%s: %s: %s", p.at, c.what, differ(c.want, c.got))
+		}
 	}
 	p.id = 0
 }

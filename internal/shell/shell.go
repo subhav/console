@@ -33,6 +33,7 @@ type Shell struct {
 	driver  driver
 	ptmx    *os.File
 	ptyFd   int      // ptmx's descriptor, read once so polling never races Close
+	ttyName string   // the terminal's path
 	req     *os.File // requests to the shell
 	respR   *os.File // its responses
 	errR    *os.File // commands' stderr
@@ -52,6 +53,7 @@ type Shell struct {
 	closed  bool
 	running int              // ID of the running command, 0 if idle
 	started int              // ID of the command the shell has actually started
+	typed   string           // what's been typed to the running command, and shown
 	pending map[int]*pending // commands waiting for all three "done" signals
 }
 
@@ -62,6 +64,7 @@ type pending struct {
 	signals int
 	code    int
 	dir     string
+	unread  string // see takeUnread
 }
 
 // Events delivers everything that happens in the shell, in order, ending
@@ -92,7 +95,7 @@ func (s *Shell) Run(id int, command string) error {
 	if err := s.driver.run(id, command); err != nil {
 		return err
 	}
-	s.running = id
+	s.running, s.typed = id, ""
 	s.pending[id] = &pending{}
 	select {
 	case s.wake <- struct{}{}:
