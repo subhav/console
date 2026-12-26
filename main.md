@@ -5,8 +5,10 @@ Before the console moves to github.com/raggedy/console, `main` starts over and
 takes it in piece by piece, about 200 lines at a time: to understand the
 architecture, to change what should change, and to test how the parts layer.
 
-Nothing has been moved yet. The `claude/history` branch is a trial of the first
-step below, in 22 commits, to try their size and order on.
+Nothing has been moved yet. The `claude/history` branch is all of it cut up
+that way, in 295 commits from an empty repository, to review one by one or to
+take pieces from. Its end has the same files as `claude/prototype`, but for the
+Mac test's workflow (`.github/workflows/mac.yml`), which has to be added by hand.
 
 ## How
 
@@ -19,36 +21,36 @@ step below, in 22 commits, to try their size and order on.
 - The new repository starts with `main`, so its history is one that has been
   read.
 
-## An order
+## The order
 
-There are about 28,700 lines without the tests (December 2026, after a cleanup
-of all of it), so some 145 pieces. The packages import each other one way only,
-so from the bottom up:
+The packages import each other one way only, so from the bottom up:
 
 1. `internal/vt`, which imports none of the others, then `termios`, `lines`,
-   `pager`, `readline` and `browse`: 1,700 lines.
-2. `internal/shell` with bash only, enough to run a command from a test.
-3. `session/protocol`, `session`, `server`, and a bare page.
-4. The other shells, the rest of the page, the app, VS Code.
+   `pager`, `readline` and `browse`: 22 commits.
+2. `internal/shell` with bash only, enough to run a command from a test, then
+   the other shells, completion, history and prompts: 58.
+3. `session/protocol`, `session` and `server`: 36.
+4. `cmd/console` and the app, up to its windows on each platform: 34.
+5. What terminals are expected to do (`conformance`), and the notes: 12.
+6. The page: what it's vendored, then output, the editor, and the console, which
+   is usable in a plain page before tabs, panels and the app's window: 119.
+7. VS Code, then the page built into the program, and the rest of the notes: 14.
 
-The last step tests the layers best: a shell should add its driver and its
-`server.*` script, and touch little else. If it doesn't, fix that first.
+Every commit builds, and passes the tests it comes with. The browser's and VS
+Code's tests are run on the end of it only.
 
-The largest parts are `web/src` (10,000 lines), `internal/shell` (4,500, and
-1,500 of shell scripts) and `cmd/console/app` (4,700, some 2,000 of it one
-platform's or another's).
+76 of the commits are over 200 lines, 15 of them over 400. Most are one thing
+that doesn't divide well: a shell's driver and its script, a platform's window, a
+set of browser tests.
 
-`notes/glossary.md` has the names of the parts.
+## What cutting it up found
 
-## What the trial found
-
-- Step 2 divides well: without the other shells, only `driver.go`'s list of them
-  changes. A shell's own driver methods should come in with it.
-- Step 3's Go is better divided by feature than by package: one new event touches
-  the shell, the protocol, the session and the page.
-- The bare page doesn't divide yet: `console.js` and its scroller, selection and
-  find bar need each other. A small type for what those need of the console
-  would let them come first.
+- A shell adds its driver and its `server.*` script, and touches little else:
+  only `driver.go`'s list of them.
+- The Go is better divided by feature than by package: one new event touches the
+  shell, the protocol, the session and the page.
+- The page's scroller, selection and find bar needed all of `console.js`. Now
+  each says what it needs of it, in a `Host` type, and comes before it.
 
 ## To look out for
 
