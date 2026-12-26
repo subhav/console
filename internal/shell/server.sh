@@ -27,10 +27,13 @@
 #   { __rc_finish $?; } 2>/dev/null
 #   { <one of these>; } </dev/null >/dev/null 2>&1
 #       __rc_history
+#       __rc_dir prev|next|/<folder>
+#       __rc_variables
 #
 # Responses:
-#   ready, done   as for bash
+#   ready, done, dir, vars   as for bash
 #   history NUL <the last of $HISTFILE> NUL
+#   set NUL <output of `export -p`> NUL <of `set`> NUL <of `set` at first> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash.
@@ -48,9 +51,14 @@ PS4='+ '
 # Without a history of its own, it has one while the session lasts. BusyBox's
 # sets this.
 : "${HISTFILE=${ENV%/*}/history}"
+__rc_vars=$RAGGEDY_VARS
 unset ENV RAGGEDY_VARS
 
-__rc_status=0 __rc_id= __rc_cmd=
+__rc_status=0 __rc_id= __rc_cmd= __rc_pwd=$PWD __rc_known=
+# The directories commands left, for __rc_dir, a line each, the last first.
+__rc_prev= __rc_next=
+__rc_nl='
+'
 
 # __rc_prompt [$?]: has no prompt written, whatever was set. (One is, after an
 # error, or ^C, in what set it.)
@@ -62,13 +70,26 @@ __rc_prompt
 
 __rc_send() { printf '%s\0' "$@" >&7; }
 
+__rc_send_vars() {
+	local IFS=' ' __rc_name __rc_value
+	set -- $__rc_vars
+	for __rc_name; do
+		shift
+		eval "__rc_value=\${$__rc_name-}"
+		set -- "$@" "$__rc_value"
+	done
+	__rc_send vars "${__rc_prev%%"$__rc_nl"*}" "${__rc_next%%"$__rc_nl"*}" "$@"
+}
+
 __rc_mark() {
 	printf '\033]6973;%s;%s;%s\007' "$1" "$__rc_nonce" "$2" >&9
 	printf '\033]6973;%s;%s;%s\007' "$1" "$__rc_nonce" "$2" >&8
 }
 
 __rc_ready() {
+	__rc_pwd=$PWD __rc_known=$(set)
 	__rc_send ready "$PWD"
+	__rc_send_vars
 }
 
 # __rc_start <id> <command> <sh>: before the command. All of it must parse
@@ -91,13 +112,48 @@ __rc_return() { return "$__rc_status"; }
 __rc_finish() {
 	__rc_prompt
 	__rc_status=$1
+	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$1" "$PWD"
+	__rc_send_vars
 	return "$1"
+}
+
+# __rc_moved_by <dir>: as for bash.
+__rc_moved_by() {
+	[ "$PWD" != "$1" ] || return 0
+	__rc_prev=$1$__rc_nl$__rc_prev __rc_next= __rc_pwd=$PWD
+}
+
+# __rc_dir prev|next|/<folder>: as for bash, but there are no hooks to run.
+__rc_dir() {
+	local from="$PWD" to
+	case $1 in
+	prev)
+		while [ -n "$__rc_prev" ]; do
+			to=${__rc_prev%%"$__rc_nl"*} __rc_prev=${__rc_prev#*"$__rc_nl"}
+			if command cd "$to"; then __rc_next=$from$__rc_nl$__rc_next; break; fi
+		done ;;
+	next)
+		while [ -n "$__rc_next" ]; do
+			to=${__rc_next%%"$__rc_nl"*} __rc_next=${__rc_next#*"$__rc_nl"}
+			if command cd "$to"; then __rc_prev=$from$__rc_nl$__rc_prev; break; fi
+		done ;;
+	*) if command cd "$1"; then __rc_moved_by "$from"; fi ;;
+	esac
+	__rc_pwd=$PWD
+	__rc_send dir "$PWD"
+	__rc_send_vars
+	return "$__rc_status"
 }
 
 __rc_history() {
 	__rc_send history "$(tail -n 1000 "$HISTFILE")"
+	return "$__rc_status"
+}
+
+__rc_variables() {
+	__rc_send set "$(export -p)" "$(set)" "$__rc_known"
 	return "$__rc_status"
 }
 

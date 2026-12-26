@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -13,7 +14,8 @@ import (
 var shScript string
 
 // shDriver is a plain sh (see server.sh): it reads requests
-// on stdin, as lines typed at a prompt.
+// on stdin, as lines typed at a prompt. What bash and zsh do that it can't,
+// telling variables apart, is done here.
 type shDriver struct {
 	lineDriver
 	path string // sh's
@@ -69,8 +71,58 @@ func (sh *shDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
 		return History{Entries: strings.FieldsFunc(in.field(), func(r rune) bool { return r == '\n' })}
+	case "set":
+		exported, set, known := parseSet(in.field()), parseSet(in.field()), parseSet(in.field())
+		return Variables{Variables: sorted(shVariables(exported, set, known))}
 	}
 	return nil
+}
+
+// parseSet reads what set, or export -p, writes: a variable a line, its value
+// quoted if it must be, and maybe going on over lines.
+func parseSet(text string) []Variable {
+	var vars []Variable
+	for text != "" {
+		var value strings.Builder
+		text = strings.TrimPrefix(text, "export ")
+		end := strings.IndexAny(text, "=\n")
+		if end < 0 || text[end] == '\n' { // exported, but not set
+			_, text, _ = strings.Cut(text, "\n")
+			continue
+		}
+		name := text[:end]
+		var quote byte
+		i := end + 1
+		for ; i < len(text) && (quote != 0 || text[i] != '\n'); i++ {
+			switch c := text[i]; {
+			case quote == 0 && (c == '\'' || c == '"'):
+				quote = c
+			case quote != 0 && c == quote:
+				quote = 0
+			default:
+				value.WriteByte(c)
+			}
+		}
+		vars = append(vars, Variable{Name: name, Value: value.String()})
+		text = text[min(i+1, len(text)):]
+	}
+	return vars
+}
+
+// shVariables are those exported, and those set besides the ones known at
+// first, and ours.
+func shVariables(exported, set, known []Variable) []Variable {
+	has := func(vars []Variable, name string) bool {
+		return slices.ContainsFunc(vars, func(v Variable) bool { return v.Name == name })
+	}
+	var vars []Variable
+	for _, v := range set {
+		v.Exported = has(exported, v.Name)
+		if v.Exported || !strings.HasPrefix(v.Name, "__rc_") && !has(known, v.Name) && v.Name != "_" {
+			vars = append(vars, v)
+		}
+	}
+	return vars
 }
 
 // complete isn't done yet: it has none.
