@@ -12,8 +12,10 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -30,7 +32,8 @@ import (
 type native struct {
 	config Config
 	app    *application.App
-	page   url.Values // what each page is launched with, besides its place
+	page   url.Values   // what each page is launched with, besides its place
+	text   atomic.Int64 // Bounds.Text, as last changed in any
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
@@ -62,7 +65,9 @@ func newNative(c Config) *native {
 func (n *native) run(server string, launch url.Values) {
 	maps.Copy(n.page, launch)
 	n.page.Set("server", server)
-	n.open(pageFor(n.page, n.config.attaching()))
+	last, placed := loadWindow(windowFile())
+	n.text.Store(int64(last.Text))
+	n.open(pageFor(n.page, n.config.attaching()), last, placed)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
 		for _, window := range n.app.Window.GetAll() {
@@ -89,6 +94,9 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		window.Close()
 	case "fullscreen":
 		window.ToggleFullscreen()
+	case "text":
+		size, _ := strconv.Atoi(rest)
+		n.text.Store(int64(size))
 	case "minimize":
 		window.Minimise()
 	case "maximize":
@@ -98,7 +106,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "copy":
 		n.app.Clipboard.SetText(rest)
 	case "new":
-		n.open(pageFor(n.page, rest))
+		n.openBeside(window, rest)
 	case "title":
 		window.SetTitle(rest)
 	case "open":
@@ -106,12 +114,32 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	}
 }
 
-// open opens a window with a page launched so.
-func (n *native) open(page url.Values) application.Window {
+// openBeside opens a window at a place (see pageFor), a little down from
+// another, and to the right.
+func (n *native) openBeside(window application.Window, place string) application.Window {
+	at, placed := n.boundsOf(window)
+	at.X, at.Y = at.X+30, at.Y+30
+	return n.open(pageFor(n.page, place), at, placed)
+}
+
+// open opens a window with a page launched so, on the screen where at says,
+// if it's placed. It keeps where that is as it closes, for the next first one.
+func (n *native) open(page url.Values, at Bounds, placed bool) application.Window {
+	page.Del("text")
+	if at.Text > 0 {
+		page.Set("text", strconv.Itoa(at.Text))
+	}
 	opts := application.WebviewWindowOptions{
 		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
 	platformWindow(&opts)
+	if placed {
+		opts.InitialPosition = application.WindowXY
+		opts.X, opts.Y, opts.Width, opts.Height = at.X, at.Y, at.Width, at.Height
+		if at.Maximized {
+			opts.StartState = application.WindowStateMaximised
+		}
+	}
 	window := n.app.Window.NewWithOptions(opts)
 	platformShow(window)
 	for _, event := range []events.WindowEventType{
@@ -120,6 +148,25 @@ func (n *native) open(page url.Values) application.Window {
 	} {
 		window.OnWindowEvent(event, func(*application.WindowEvent) { tellFrame(window) })
 	}
+	// A hook, which runs before the window goes, not a listener, which may
+	// run after: listeners run concurrently with Wails' own, which
+	// destroys the window.
+	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		log.Print("the window is closing")
+		b, ok := n.boundsOf(window)
+		if !ok {
+			// Its place as it was, to go back to.
+			text := b.Text
+			b = at
+			b.Text = text
+			if window.IsMaximised() {
+				b.Maximized = placed
+			}
+		}
+		if err := saveWindow(windowFile(), b); err != nil {
+			log.Println("keeping the window's place:", err)
+		}
+	})
 	return window
 }
 
@@ -148,4 +195,16 @@ func tell(window application.Window, event string, detail any) {
 		return
 	}
 	window.ExecJS(fmt.Sprintf(`dispatchEvent(new CustomEvent(%q, {detail: %s}))`, event, b))
+}
+
+// boundsOf is where a window is, and its text's size. False: it's maximized,
+// minimized or full screen, so only the size is known, not its place.
+func (n *native) boundsOf(window application.Window) (Bounds, bool) {
+	b := Bounds{Text: int(n.text.Load())}
+	if window.IsMinimised() || window.IsMaximised() || window.IsFullscreen() {
+		return b, false
+	}
+	b.X, b.Y = window.Position()
+	b.Width, b.Height = window.Size()
+	return b, true
 }

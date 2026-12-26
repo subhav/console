@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -40,6 +41,31 @@ func TestAppCommand(t *testing.T) {
 		if got := appCommand(url, c.goos, c.has).Args; !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.goos, got, c.want)
 		}
+	}
+}
+
+func TestWindowBoundsAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "window.json")
+	if _, ok := loadWindow(path); ok {
+		t.Fatal("bounds before any were saved")
+	}
+	want := Bounds{X: -1200, Y: 40, Width: 900, Height: 600, Text: 15} // on a screen to the left, with larger text
+	if err := saveWindow(path, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := loadWindow(path); !ok || got != want {
+		t.Errorf("loaded %v, %v; want %v", got, ok, want)
+	}
+	if err := saveWindow(path, Bounds{Width: 1, Height: 1}); err == nil {
+		t.Error("saved a 1x1 window")
+	}
+	if got, _ := loadWindow(path); got != want {
+		t.Errorf("unlikely bounds replaced the last: %v", got)
+	}
+	// With no place that's likely, the text's size still holds.
+	os.WriteFile(path, []byte(`{"text":15}`), 0o644)
+	if got, ok := loadWindow(path); ok || got.Text != 15 {
+		t.Errorf("loaded %v, %v", got, ok)
 	}
 }
 
