@@ -1,4 +1,4 @@
-//go:build nowails || !(purego && linux)
+//go:build nowails || !(windows || (purego && linux))
 
 package app
 

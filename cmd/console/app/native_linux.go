@@ -23,7 +23,7 @@ func platformApp(options *application.Options, _ url.Values) {
 	}
 }
 
-// platformHandOff has nothing to do.
+// platformHandOff has nothing to do: see native_windows.go.
 func platformHandOff() {}
 
 // platformWindow leaves the window hidden, till its page is there.
