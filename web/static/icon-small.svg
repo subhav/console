@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- icon.svg for up to 32px (console.ico's, and favicon@2x.png), on a 16px
+       grid: fewer, thicker stitches, on whole pixels so they don't blur, and
+       not quite white, so the prompt stands out. -->
+  <rect width="16" height="16" rx="3" fill="#594936"/>
+  <path d="M3 1.5H13M3 14.5H13M1.5 3V13M14.5 3V13" fill="none" stroke="#d8c3a2" stroke-dasharray="2"/>
+  <path d="M4.4 4.4 8 7.5 4.4 10.6" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"/>
+  <rect x="8" y="10" width="4" height="2" fill="#fff"/>
+</svg>

@@ -1,8 +1,20 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
 import {menuKey, nativeKey, show} from "../src/keys.js";
 import {ACTIONS, Actions, MENUS} from "../src/actions.js";
+import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
+
+test("keyboard.md shows the keymap as it is (npm run keymap)", () => {
+    const doc = readFileSync(DOC, "utf8");
+    assert.equal(doc, replaceTables(doc));
+});
+
+test("the Mac's menu bar has the actions as they are (npm run keymap)", () => {
+    assert.equal(readFileSync(BAR, "utf8"), menuBar());
+});
+
 test("menus and the palette are made of the actions there are", () => {
     /** @type {string[]} */
     const done = [];
