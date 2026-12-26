@@ -105,3 +105,145 @@ body { display: flex; flex-direction: column; font: 13px/1.45 var(--ui); color: 
 /* What isn't to be selected, below, is by -webkit-user-select: WebKit knows it by
    no other name, and other browsers by that one too. */
 ::selection { background: var(--selection); }
+
+rag-console {
+  /* The gutter's icon, and the room on each side of it: 10px and 6px at the
+     usual size of text, as the icons are drawn, and larger with it. */
+  --icon: round(var(--mono-size) * 10 / 13, 1px); --beside: round(var(--mono-size) * 6 / 13, 1px);
+  --gutter: calc(var(--icon) + 2 * var(--beside));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  & .cells { position: relative; flex: 1; overflow-y: auto; overscroll-behavior-y: contain; }
+}
+
+.cell {
+  display: grid;
+  grid-template-columns: var(--gutter) 1fr;
+  border-bottom: 1px solid var(--border);
+  font: var(--mono-size)/1.45 var(--mono);
+
+  & > .gutter {
+    color: var(--muted); text-align: center; -webkit-user-select: none;
+    /* Level with small letters, from the text's baseline, whatever its font. */
+    & svg { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); }
+  }
+  & > .body { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
+
+  &.input > .gutter { color: var(--dim-fg); }
+  /* Red text marks the stream, with no background: plenty of stderr isn't an
+     error (progress, warnings, logs), and the exit status says if it failed. */
+  &.stderr { color: var(--stderr-fg); }
+  /* Output is dense, like a terminal's; the rows you type in get room. */
+  &.current { border-bottom: 0; padding: 5px 0; }
+  &.current > .gutter { color: var(--accent); }
+  &.current .cm-editor { outline: none; }
+  /* CodeMirror's base theme sets font-family: monospace and line-height: 1.4
+     on .cm-scroller; inherit the cell's font so the editor matches output. */
+  & .cm-editor .cm-scroller { font: inherit; }
+  /* No CodeMirror padding, so command text lines up with its output. */
+  & .cm-content, & .cm-line { padding: 0; }
+}
+
+/* A command and its output read as one block: lines go between commands,
+   and hovering highlights the whole command. */
+.command { border-bottom: 1px solid var(--border); }
+.command .cell { border-bottom: 0; }
+.command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
+/* What a program keeps at the bottom of the screen stays in view, too, and as
+   wide as the program drew it. */
+.cell.footer {
+  position: sticky; bottom: 0; background: var(--bg);
+  & > .body { white-space: pre; overflow: hidden; }
+}
+
+.cell.shell { color: var(--muted); }
+.cell.current.stdin > .gutter { color: var(--muted); transition: color 0s .1s; }
+/* What was typed to a running command, as it echoed it: input, in among
+   the output. */
+.cell.stdin:not(.current) { color: var(--dim-fg); }
+.cell.stdin:not(.current) > .gutter { color: var(--muted); }
+/* A log record (recognize.js) is as much an error as its level says, whatever
+   stream it came on; its time, source and keys are less to read than its
+   message. */
+.cell .log { color: var(--fg); }
+.cell .log.level-error { color: var(--err-fg); }
+.cell .log.level-debug { color: var(--muted); }
+.cell .log-level { font-weight: 600; }
+.cell .log.level-warn .log-level { color: var(--warn-fg); }
+.cell .log-time, .cell .log-source, .cell .log-key, .cell .log-pass { color: var(--muted); }
+/* What the console says itself, among what programs do, is in the interface's
+   font: how a command ended, that its output waits to be read, and why lines
+   aren't there. */
+.cell.info > .body, .cell .line.gone, .cell .paused-note { color: var(--muted); font-family: var(--ui); }
+/* Slanted within a command, where a program's output is right above or below. */
+.command .cell.info, .cell .line.gone { font-style: italic; }
+/* The idle prompt: the directory's name, then its icon. */
+.cell.current.idle { grid-template-columns: auto 1fr; }
+.cell.current.idle > .gutter {
+  padding: 0 var(--beside) 0 8px; white-space: nowrap;
+  & svg { margin-left: var(--beside); }
+}
+/* A deep folder is cut at its start: where the shell is stays in view.
+   (Right to left, the start's where text overflows; the path itself, in
+   its bdi, still reads left to right.) It's the console's, not the shell's, so
+   it's in the interface's font, on the command's baseline: which a box that
+   hides what overflows, and not only clips it, wouldn't have. */
+.cell.current.idle > .gutter > .dir {
+  display: inline-block; max-width: 40vw;
+  font-family: var(--ui); font-weight: 600; line-height: 1;
+  overflow-x: clip; text-overflow: ellipsis; direction: rtl;
+}
+.cell.current > .body { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
+/* A long prompt wraps, and the input goes on below it if there's no room. */
+.cell.current > .body > .cm-editor, .cell .secret-input { flex: 1 0 10ch; min-width: 0; }
+
+/* A suggestion after the cursor (editor.js), as fish shows one. */
+.cm-suggestion { color: var(--muted); white-space: pre-wrap; }
+/* Selections CodeMirror draws, while there are several cursors (editor.js).
+   Over CodeMirror's theme, whose rule is more specific. */
+.cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
+/* Tab completion list (editor.js) */
+.cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
+/* The letters a fuzzy search (Ctrl-R) matched. */
+.cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
+/* What a candidate is, as fish describes it: muted, after a gap. */
+.cm-tooltip-autocomplete .cm-completionDetail { font-style: normal; color: var(--muted); margin-left: 1.5ch; }
+.cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
+
+/* Command output (output.js) */
+/* A line with nothing in it is still a line high. */
+.cell .line { min-height: 1lh; }
+/* One too long to be one: together, they look and copy as if they were. */
+.cell .line.continues, .cell .line.continues + .line { display: inline; }
+
+/* Windows' contrast themes, which set backgrounds themselves: what's
+   selected is in the theme's colors for it, or outlined. */
+@media (forced-colors: active) {
+  rag-picker:popover-open .choice[aria-selected=true] {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
+    & .detail { color: inherit; }
+  }
+  .command.selected > .cell.input { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* Hyperlinks in output (OSC 8): the program's colors, underlined faintly
+   until pointed at. */
+.cell .link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.cell a.link:hover { text-decoration-color: currentColor; }
+.cell .link.dead { text-decoration: none; cursor: help; }
+
+/* Till the first shell starts (console.js). Shown only if it takes a
+   moment, so a local shell, which starts at once, doesn't flash it. */
+.starting {
+  padding: 24px 32px; font: 13px/1.45 var(--ui); color: var(--muted);
+  animation: starting-in 0.2s ease-in 0.4s both;
+  & .problem { margin: 8px 0; color: var(--err-fg); font-family: var(--mono); white-space: pre-wrap; }
+}
+@keyframes starting-in { from { opacity: 0; } }
+
+/* Output after a form feed: a new page (output.js). */
+.cell.page { border-top: 1px dashed var(--border); }
