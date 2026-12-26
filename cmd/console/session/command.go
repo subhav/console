@@ -1,6 +1,10 @@
 package session
 
 import (
+	"maps"
+	"slices"
+	"strings"
+
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
 	"github.com/raggedy/console/internal/shell"
@@ -31,9 +35,11 @@ type command struct {
 
 	cells       []*cell
 	first       int                    // the first cell's number: the shell's go on from its last output's
+	alt         bool                   // on the full screen
 	interactive bool                   // reading keys, showing what's typed itself
 	page        bool                   // a form feed ended the last cell: the next starts a page
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
+	modes       map[string]bool        // the terminal's private modes set, or reset
 	changed     bool                   // since changes
 	told        int                    // how many cells changes is done with
 }
@@ -51,16 +57,21 @@ type cell struct {
 
 // stateTypes are the updates that say a command's state, of which the last
 // of each is kept, to tell a client that joins.
-var stateTypes = []string{"job", "mode"}
+var stateTypes = []string{"screen", "keys", "job", "mode"}
 
 func newCommand(id int, line, dir string) *command {
 	return &command{id: id, line: line, dir: dir, started: now(),
-		state: map[string]protocol.Update{}, scanners: map[string]*vt.Scanner{}}
+		state: map[string]protocol.Update{}, scanners: map[string]*vt.Scanner{}, modes: map[string]bool{}}
 }
 
 // event follows what the shell says of it, but its output.
 func (c *command) event(e shell.Event) {
 	switch e := e.(type) {
+	case shell.Screen:
+		if e.Alternate && !c.alt {
+			c.closeCell(false)
+		}
+		c.alt = e.Alternate
 	case shell.Mode:
 		c.setInteractive(!e.Canonical && !e.LineEditor && !e.Echo)
 	case shell.Exit:
@@ -85,13 +96,19 @@ func (c *command) end() {
 	clear(c.scanners)
 }
 
-// write renders what it wrote, on a terminal of so many rows. It
-// reports whether that cleared the terminal, scrollback and all.
+// write renders what it wrote, on a terminal of so many rows. On the full
+// screen, whose output the client's terminal draws, it only follows the modes
+// set. It reports whether that cleared the terminal, scrollback and all.
 func (c *command) write(stream, data string, rows int) (cleared bool) {
 	sc := c.scanner(stream)
 	for p := []byte(data); len(p) > 0; {
 		n, found := sc.Next(p)
-		if found == vt.Control && p[n-1] == '\f' {
+		if found == vt.Seq {
+			c.setModes(&sc.Seq)
+		}
+		if c.alt {
+			// The client's terminal draws it.
+		} else if found == vt.Control && p[n-1] == '\f' {
 			// A form feed starts a new page, as on a printer: here, a new
 			// cell. (A terminal, with no pages, moves down a line.)
 			c.page = len(c.cells) > 0
@@ -114,6 +131,35 @@ func (c *command) scanner(stream string) *vt.Scanner {
 		c.scanners[stream] = sc
 	}
 	return sc
+}
+
+// setModes follows seq's changes to the terminal's private modes, but for
+// which screen it shows.
+func (c *command) setModes(seq *vt.Sequence) {
+	if _, ok := seq.AltScreen(); ok {
+		return
+	}
+	modes, on := seq.Modes()
+	for _, m := range modes {
+		if len(m) <= 4 { // there are no longer ones, to fill it with
+			c.modes[m] = on
+		}
+	}
+}
+
+// restoreModes is output that sets the modes the command has set, for a new
+// terminal of a client's, as the command won't again: a hidden cursor, say, or
+// that it takes the mouse.
+func (c *command) restoreModes() protocol.Output {
+	var b strings.Builder
+	for _, m := range slices.Sorted(maps.Keys(c.modes)) {
+		final := "l"
+		if c.modes[m] {
+			final = "h"
+		}
+		b.WriteString("\x1b[?" + m + final)
+	}
+	return protocol.Output{ID: c.id, Stream: "stdout", Data: b.String()}
 }
 
 // last is the cell output goes to, if it's open.
@@ -260,6 +306,9 @@ func (c *command) snapshot() []protocol.Update {
 	for _, t := range stateTypes {
 		if u, ok := c.state[t]; ok && c.code == nil {
 			updates = append(updates, u)
+			if t == "screen" && c.alt {
+				updates = append(updates, c.restoreModes())
+			}
 		}
 	}
 	return updates

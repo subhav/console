@@ -129,6 +129,12 @@ type (
 		Code    *int   `json:"code,omitempty"`
 		New     bool   `json:"new,omitempty"` // another client just ran it
 	}
+	// Output is what a program wrote to the full screen.
+	Output struct {
+		ID     int    `json:"id"`
+		Stream string `json:"stream"`
+		Data   string `json:"data"`
+	}
 	Cell struct {
 		CellOf
 		Stream      string     `json:"stream"`                // "stdout" | "stderr" | "stdin"
@@ -174,6 +180,16 @@ type (
 		Rows   uint16 `json:"rows"`
 		Active bool   `json:"active"`
 	}
+	Screen struct {
+		ID        int  `json:"id"`
+		Alternate bool `json:"alternate"`
+	}
+	// Keys is how the program wants keys and pastes sent.
+	Keys struct {
+		ID             int  `json:"id"`
+		AppCursor      bool `json:"appCursor"`
+		BracketedPaste bool `json:"bracketedPaste"`
+	}
 	Job struct {
 		ID   int    `json:"id"`
 		Pgid int    `json:"pgid"`
@@ -199,6 +215,7 @@ type (
 
 func (Hello) updateType() string    { return "hello" }
 func (Command) updateType() string  { return "command" }
+func (Output) updateType() string   { return "output" }
 func (Cell) updateType() string     { return "cell" }
 func (Lines) updateType() string    { return "lines" }
 func (Live) updateType() string     { return "live" }
@@ -207,6 +224,8 @@ func (Exit) updateType() string     { return "exit" }
 func (Clear) updateType() string    { return "clear" }
 func (Mode) updateType() string     { return "mode" }
 func (Terminal) updateType() string { return "terminal" }
+func (Screen) updateType() string   { return "screen" }
+func (Keys) updateType() string     { return "keys" }
 func (Job) updateType() string      { return "job" }
 func (Range) updateType() string    { return "range" }
 func (Closed) updateType() string   { return "closed" }

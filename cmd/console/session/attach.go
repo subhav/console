@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
@@ -64,6 +65,11 @@ func (s *Session) Join(c Client) {
 	defer s.mu.Unlock()
 	s.replay(c)
 	s.clients[c] = &view{}
+	if s.fullScreen() {
+		// The size changes, briefly, for the program to draw it again.
+		s.shell.Resize(s.cols, s.rows+1)
+		s.shell.Resize(s.cols, s.rows)
+	}
 }
 
 // Leave removes a client: it's sent no more.
@@ -132,6 +138,12 @@ func (s *Session) replay(to Client) {
 			to.Write(u)
 		}
 	}
+}
+
+// fullScreen reports whether a command is running on the full screen,
+// whose program must draw it again for a client that joins. Callers hold mu.
+func (s *Session) fullScreen() bool {
+	return slices.ContainsFunc(s.commands, func(c *command) bool { return c.alt && c.code == nil })
 }
 
 // Info is what's said of a session in a list of them.

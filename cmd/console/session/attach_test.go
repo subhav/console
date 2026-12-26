@@ -25,7 +25,10 @@ func TestAttach(t *testing.T) {
 	s.started(s.active, 2, "vim")
 	s.events(
 		shell.Mode{ID: 2},
+		shell.Screen{ID: 2, Alternate: true},
 	)
+	// The cursor hidden, and the mouse taken, then not.
+	s.events(shell.Output{ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
 	s.Leave(s.active)
 	*sent = nil
 	var again []protocol.Update
@@ -50,6 +53,8 @@ func TestAttach(t *testing.T) {
 			fmt.Fprintf(&b, "%d %s", u.ID, summary([]protocol.Update{u}))
 		case protocol.Live:
 			fmt.Fprintf(&b, "%d %s", u.ID, summary([]protocol.Update{u}))
+		case protocol.Output:
+			fmt.Fprintf(&b, "%d %q\n", u.ID, u.Data)
 		default:
 			fmt.Fprintln(&b, protocol.Type(u))
 		}
@@ -64,6 +69,8 @@ command 1 "echo a" 3
 0 cell 1 stdout
 0 lines 1 0: between
 command 2 "vim"
+screen
+2 "\x1b[?1000l\x1b[?1006h\x1b[?25l"
 mode
 `
 	if got := b.String(); got != want {

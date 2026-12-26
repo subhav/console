@@ -15,7 +15,8 @@ import (
 // they come ("lines"), and its live lines as they change ("live"), at most
 // every flushDelay. When lines come faster than they could be drawn, only
 // the last of them are sent, less often; the client asks for others it
-// wants to show ("range").
+// wants to show ("range"). What a program draws on the full screen isn't
+// lines: it's sent as it is ("output"), for a terminal emulator.
 
 const (
 	// keptLimit bounds the lines kept, for all commands together: about so
@@ -74,6 +75,10 @@ func (s *Session) write(id int, stream, data string) {
 	}
 	if c == nil {
 		return
+	}
+	if c.alt {
+		s.flush()
+		s.emit(protocol.Output{ID: id, Stream: stream, Data: data})
 	}
 	if c.write(stream, data, int(s.rows)) {
 		s.emit(protocol.Clear{ID: id})

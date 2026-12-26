@@ -88,9 +88,16 @@ func (s *Session) event(e shell.Event) {
 	switch u := u.(type) {
 	case protocol.Hello:
 		s.hello = &u
-	case protocol.Mode, protocol.Job:
+	case protocol.Mode, protocol.Keys, protocol.Job:
 		if c != nil {
 			c.keep(u)
+		}
+	case protocol.Screen:
+		if c != nil {
+			c.keep(u)
+			if u.Alternate {
+				s.emit(c.restoreModes())
+			}
 		}
 	}
 }
@@ -201,6 +208,10 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Exit(e)
 	case shell.Mode:
 		return protocol.Mode(e)
+	case shell.Screen:
+		return protocol.Screen(e)
+	case shell.Keys:
+		return protocol.Keys(e)
 	case shell.Job:
 		return protocol.Job(e)
 	case shell.Closed:
