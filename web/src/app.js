@@ -1,0 +1,153 @@
+/**
+ * The app the page is from: what it told the page as it opened it, and what
+ * the page asks of it, but for the session itself (connection.js). A client
+ * in something else, such as an editor, has its own in place of all that's
+ * here for the app's pages: it starts from client.js, which, with what that
+ * uses, knows nothing of the app.
+ *
+ * @typedef {object} Place where a console's shell is, or starts
+ * @property {string} [host] as the app names it (see hosts.go): "" for where
+ *     it runs sessions itself
+ * @property {string} [to] what to call it, if it has a name: the same always,
+ *     for one host (see sameHost)
+ * @property {string} [dir] the directory to start in
+ * @property {string} [shell] the shell to start, if not the usual: as the host lists it
+ * @property {string} [session] the session to attach to, instead; or ALL
+ *
+ *     a session, as console sessions -json lists it; since is when its last client went
+ *
+ *     commit the app was built from, and when that was, if it was built from one
+ */
+
+/**
+ * Reads the per-launch token, and where the app is if not here. The
+ * app prints a URL like http://localhost:14501/#token=..., and we move
+ * all of it out of the address bar into sessionStorage, so the token isn't
+ * left in history or bookmarks. A page served by something else (console.exe's
+ * window serves its own) is told where the app is too: #server=host:port.
+ * #local= is what the app calls its own machine, if it has a name for it ("WSL").
+ * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
+ * the user's accent color, in the app's windows, and #material= what the
+ * system draws behind the page where it's transparent ("mica"), or has its
+ * toolbars' buttons made of ("glass"). #text= is the
+ * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
+ * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css), and #contrast
+ * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
+ * the app's window, in one of a browser's that the app opened ("window"); or
+ * to work on it, in a browser's tab (#app=tab, by console web -app).
+ */
+function launch() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (!params.get("token")) return;
+    for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
+    for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
+    sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
+    /** @type {Place} */
+    const place = {};
+    for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session"])) {
+        const value = params.get(name);
+        if (value) place[name] = value;
+    }
+    savePlaces([place], 0);
+    history.replaceState(null, "", location.pathname + location.search);
+}
+
+/** What the page was launched with, or has kept since; "" for nothing. @param {string} name */
+function launched(name) {
+    launch();
+    return sessionStorage.getItem(name) ?? "";
+}
+
+/** Where the app is. */
+function server() {
+    const at = launched("server");
+    return new URL(at ? `http://${at}/` : location.href);
+}
+
+/** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
+export function inApp() {
+    return launched("app");
+}
+
+/**
+ * The consoles the window shows, in order, and which is in front: kept for
+ * the window, so that a reload attaches to their sessions again.
+ * @returns {{places: Place[], front: number}}
+ */
+export function savedPlaces() {
+    const places = JSON.parse(launched("places") || "[{}]");
+    return {places, front: Number(launched("front"))};
+}
+
+/**
+ * @param {Place[]} places
+ * @param {number} front
+ */
+export function savePlaces(places, front) {
+    sessionStorage.setItem("places", JSON.stringify(places));
+    sessionStorage.setItem("front", String(front));
+}
+
+/** @param {Place} a @param {Place} b */
+export function sameHost(a, b) {
+    return (a.to ?? "") === (b.to ?? "");
+}
+
+/**
+ * The app's own machine; on Windows, its WSL.
+ * @returns {Place}
+ */
+export function localPlace() {
+    return {host: ".", to: launched("local")};
+}
+
+/**
+ * A place, for the app to open a window there.
+ * @param {Place} place
+ */
+export function placeQuery({host = "", to = "", dir, shell, session}) {
+    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {})}));
+}
+
+/**
+ * This page's URL, for another like it, at place.
+ * @param {Place} place
+ */
+export function pageURL(place) {
+    const app = inApp();
+    const url = new URL(location.href);
+    url.hash = `${new URLSearchParams({token: launched("token"), server: server().host, local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    return url.href;
+}
+
+/**
+ * The app's URL for path, with the token, and a host it's about.
+ * @param {string} path
+ * @param {string} [host]
+ */
+export function appURL(path, host) {
+    const url = new URL(path, server()); // with any query of its own
+    if (host) url.searchParams.set("host", host);
+    url.searchParams.set("token", launched("token"));
+    return url;
+}
+
+/**
+ * The WebSocket for the session at place, or a new one there.
+ * @param {Place} place
+ */
+export function sessionURL({host, dir, shell, session}) {
+    const url = appURL("/ws", host);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    if (session) url.searchParams.set("session", session);
+    else {
+        if (dir) url.searchParams.set("dir", dir);
+        if (shell) url.searchParams.set("shell", shell);
+    }
+    return url;
+}
+
+/**
+ * A port of a host's that's this computer's too: there, and here.
+ * @typedef {{there: number, here: number, new?: boolean}} Port
+ */
