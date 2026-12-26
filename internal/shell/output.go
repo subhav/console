@@ -126,9 +126,9 @@ func (s *Shell) output(id int, stream string, data []byte) {
 }
 
 // terminalOutput sends what a command wrote to the terminal, but for what's
-// a pager's, or an echo.
+// a completion's, a pager's, or an echo.
 func (s *Shell) terminalOutput(id int, data []byte) {
-	if s.paged(id, data) {
+	if s.captured(id, data) || s.paged(id, data) {
 		return
 	}
 	if data = s.dropEcho(id, data); len(data) == 0 {

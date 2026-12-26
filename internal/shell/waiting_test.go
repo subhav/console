@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -62,6 +63,46 @@ func TestWaiting(t *testing.T) {
 			t.Parallel()
 			if ever, last := waited(t, command, time.Second); last != want || ever != want {
 				t.Errorf("waiting: ever %v, at last %v; want %v", ever, last, want)
+			}
+		})
+	}
+}
+
+// Tab with nothing to complete, or with more than a screenful, shows nothing
+// and leaves the program's prompt as it was.
+func TestCompletionShowsNothing(t *testing.T) {
+	needReadline(t)
+	for command, some := range map[string]bool{"sqlite3": false, "bc -q": false, "gdb -q": true} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			if _, err := exec.LookPath(strings.Fields(command)[0]); err != nil {
+				t.Skip(err)
+			}
+			h := start(t, "bash")
+			id := h.begin(command)
+			h.mode(id, inReadline)
+			time.Sleep(200 * time.Millisecond)
+			before := len(h.log)
+			asked := time.Now()
+			// Longer than the terminal is wide.
+			if err := h.s.Complete(h.next(), id, strings.Repeat("xyz ", 40)); err != nil {
+				t.Fatal(err)
+			}
+			until(h, func(Completions) bool { return true })
+			if err := h.s.Complete(h.next(), id, ""); err != nil {
+				t.Fatal(err)
+			}
+			got := until(h, func(Completions) bool { return true })
+			if (len(got.Items) > 0) != some {
+				t.Errorf("%d completions", len(got.Items))
+			}
+			if d := time.Since(asked); d > time.Second {
+				t.Errorf("answered after %v", d)
+			}
+			for _, e := range h.log[before:] {
+				if e, ok := e.(Output); ok {
+					t.Errorf("shown: %q", e.Data)
+				}
 			}
 		})
 	}

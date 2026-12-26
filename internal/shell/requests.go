@@ -1,10 +1,16 @@
 package shell
 
 import (
+	"crypto/rand"
 	"errors"
+	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/termios"
 )
 
 // History asks for the shell's history, answered by a History event. The
@@ -49,13 +55,77 @@ func (s *Shell) GoTo(dir string) error {
 func (s *Shell) Variables() error { return s.request("variables") }
 
 // Complete asks for completions of the last word of before, a line up to
-// the cursor, answered by a Completions event with the same req. The shell
-// can't answer while a command runs.
-func (s *Shell) Complete(req int, before string) error {
+// the cursor, answered by a Completions event with the same req. With in 0,
+// before is a command line, for the shell, which can't answer while a command
+// runs. Otherwise it's a line typed to command in, completed by its program
+// if that's waiting for a line in readline; it fails otherwise.
+func (s *Shell) Complete(req, in int, before string) error {
 	if strings.ContainsRune(before, 0) {
 		return errNUL
 	}
+	if in != 0 {
+		if err := s.checkStarted(in); err == ErrNotRunning {
+			return err
+		}
+		return s.completeInProgram(req, before)
+	}
 	return s.driver.complete(req, before)
+}
+
+var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
+
+// completeInProgram asks readline in the foreground program for completions,
+// through the terminal (see package readline), without showing the exchange.
+func (s *Shell) completeInProgram(req int, before string) error {
+	pgid, ok := s.foreground()
+	tio, err := termios.Get(s.ptyFd)
+	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
+		return ErrNoPrompt
+	}
+	c := readline.NewCompletion("__rc_" + rand.Text())
+
+	s.mu.Lock()
+	if s.capture != nil {
+		s.mu.Unlock()
+		return ErrBusy
+	}
+	s.capture, s.captureID = c, s.running
+	s.mu.Unlock()
+
+	go func() {
+		s.ptyMu.Lock()
+		if _, err := io.WriteString(s.ptmx, c.Request(before)); err == nil {
+			select {
+			case <-c.Done():
+			case <-time.After(2 * time.Second):
+			case <-s.stop:
+			}
+		}
+		s.ptyMu.Unlock()
+		s.mu.Lock()
+		s.capture = nil
+		s.mu.Unlock()
+
+		matches := c.Matches()
+		items := make([]Completion, 0, len(matches))
+		for _, m := range matches {
+			// Readline programs mostly append nothing (python adds "(" to callables).
+			items = append(items, Completion{Label: m, Insert: m, NoSpace: true})
+		}
+		s.emit(Completions{Req: req, Word: readline.Word(before, matches), Items: items})
+	}()
+	return nil
+}
+
+// captured hands output of a command to the capture, if one is under way.
+func (s *Shell) captured(id int, data []byte) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.capture == nil || id != s.captureID {
+		return false
+	}
+	s.capture.Write(data)
+	return true
 }
 
 // request sends a request that isn't a command: its kind, then its

@@ -64,7 +64,9 @@ func TestRefused(t *testing.T) {
 
 	running := h.begin("sleep 5")
 	h.job(running, "sleep")
-	want("completing a command line while one runs", h.s.Complete(101, "ec"), ErrBusy)
+	want("completing in a program that isn't reading", h.s.Complete(101, running, "ec"), ErrNoPrompt)
+	want("completing a command line while one runs", h.s.Complete(102, 0, "ec"), ErrBusy)
+	want("completing in a command that's finished", h.s.Complete(103, id, "ec"), ErrNotRunning)
 }
 
 func TestHistoryDuringCommand(t *testing.T) {
@@ -158,6 +160,43 @@ func TestStop(t *testing.T) {
 			h.alive()
 		})
 	}
+}
+
+func TestCompleteInReadlineProgram(t *testing.T) {
+	needReadline(t)
+	needPython(t, "True")
+	h := start(t, "bash")
+	h.complete("ec") // idle: bash completes
+
+	id := h.begin("PYTHON_BASIC_REPL=1 " + python + " -q")
+	reading := false // said before its prompt or after
+	until(h, func(e Event) bool {
+		if e, ok := e.(Mode); ok {
+			reading = !e.Canonical
+		}
+		return reading && strings.Contains(h.stdout(id), ">>> ")
+	})
+
+	req := h.next()
+	if err := h.s.Complete(req, id, "x = pri"); err != nil {
+		t.Fatal(err)
+	}
+	e := until(h, func(e Completions) bool { return e.Req == req })
+	if e.Word != "pri" || !slices.ContainsFunc(e.Items, func(c Completion) bool { return c.Label == "print(" }) {
+		t.Errorf("word %q, items %+v", e.Word, e.Items)
+	}
+	if out := h.stdout(id); strings.Contains(out, "print(") || strings.Contains(out, "__rc_") {
+		t.Errorf("the exchange showed in the output: %q", out)
+	}
+
+	// Readline's line is empty again, and the REPL works.
+	h.input(id, "print(6*7)\n")
+	until(h, func(Output) bool { return strings.Contains(h.stdout(id), "42") })
+	if out := h.stdout(id); strings.Contains(out, "pri"+"print") {
+		t.Errorf("leftover text in readline's line: %q", out)
+	}
+	h.input(id, "\x04")
+	h.exit(id)
 }
 
 // Closing a shell ends what it started, running in the background or the

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/raggedy/console/internal/pager"
+	"github.com/raggedy/console/internal/readline"
 )
 
 // ErrBusy is for what the shell does only between commands.
@@ -54,8 +55,8 @@ type Shell struct {
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal
 
-	// ptyMu is held while writing to the pty. It's locked before mu, never
-	// after.
+	// ptyMu is held while writing to the pty, and through a capture. It's
+	// locked before mu, never after.
 	ptyMu sync.Mutex
 
 	// mu guards what follows.
@@ -74,6 +75,11 @@ type Shell struct {
 	modes  *unix.Termios
 	rows   int
 	editor lineEditor
+
+	// While completing in a program (completeInProgram), command
+	// captureID's terminal output goes to capture instead of to Events.
+	capture   *readline.Completion
+	captureID int
 
 	pagers map[int]*pager.Stream // open pager streams, by command ID
 	paging *paging               // the pager whose output is coming in

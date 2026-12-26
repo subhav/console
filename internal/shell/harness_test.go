@@ -210,7 +210,7 @@ func inReadline(e Mode) bool  { return e.LineEditor }
 func (h *harness) complete(before string) Completions {
 	h.t.Helper()
 	req := h.next()
-	if err := h.s.Complete(req, before); err != nil {
+	if err := h.s.Complete(req, 0, before); err != nil {
 		h.t.Fatal(err)
 	}
 	return until(h, func(e Completions) bool { return e.Req == req })
