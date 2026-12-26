@@ -59,8 +59,10 @@ func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
 	window := !c.Serve && hasDisplay()
+	var native *native
 	if window {
 		c.Client = desktopIcons(c.Client)
+		native = newNative(c)
 	}
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
@@ -98,7 +100,7 @@ func Run(c Config) int {
 	}
 	// The app's windows have the user's accent color; a tab, the console's.
 	// A browser tells a page the user's only in an installed web app, so the
-	// app does.
+	// app does, and its windows look the same in a browser as in a WebView2.
 	if color := accentColor(); color != "" {
 		launch.Set("accent", color)
 	}
@@ -107,6 +109,12 @@ func Run(c Config) int {
 		launch.Set("vscode", "")
 	}
 	go http.Serve(ln, srv.handler())
+	if native != nil {
+		native.run(ln.Addr().String(), launch)
+		log.Print("the window has closed")
+		sessions.close()
+		return 0
+	}
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)

@@ -72,7 +72,7 @@ func (r *Relay) Start() {
 // as both last: the session it names (?session=), or a new one, in a
 // directory and with a shell it names (?dir=, ?shell=) or else as Args say.
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	conn, err := websocket.Accept(w, req, nil)
+	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: nativeOrigins})
 	if err != nil {
 		log.Println(err)
 		return

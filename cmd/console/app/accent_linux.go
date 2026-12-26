@@ -52,6 +52,28 @@ func desktopSetting(key string) (v dbus.Variant, err error) {
 	return v, err
 }
 
+// watchAccent calls changed with each accent color the user chooses from now
+// on.
+func watchAccent(changed func(color string)) {
+	bus, err := sessionBus()
+	if err != nil {
+		return
+	}
+	if err := bus.AddMatchSignal(dbus.WithMatchInterface(portalSetting), dbus.WithMatchMember("SettingChanged"), dbus.WithMatchArg(0, appearance)); err != nil {
+		return
+	}
+	signals := make(chan *dbus.Signal, 8)
+	bus.Signal(signals)
+	for s := range signals {
+		if s.Name != portalSetting+".SettingChanged" || len(s.Body) != 3 || s.Body[1] != accentKey {
+			continue
+		}
+		if v, ok := s.Body[2].(dbus.Variant); ok {
+			changed(cssColor(v))
+		}
+	}
+}
+
 // cssColor is a color as the portal has it: red, green and blue, from 0 to
 // 1; or out of that, for none.
 func cssColor(v dbus.Variant) string {

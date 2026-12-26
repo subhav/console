@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -132,7 +133,8 @@ func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
 
 // guard admits requests that have the token (?token=) and name a loopback
 // host, which defeats DNS rebinding (where Origin and Host both name the
-// attacker).
+// attacker). It lets the page of a window of the app's own, which is from
+// another origin, read the answers.
 func guard(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
@@ -150,9 +152,21 @@ func guard(token string, next http.Handler) http.Handler {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
 		}
+		if fromNative(r) {
+			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+		}
 		next.ServeHTTP(w, r)
 	})
 }
+
+// nativeOrigins are where a window of the app's own (native.go) has its
+// page from, in-process: Wails', on Windows and elsewhere. They may connect,
+// as well as the pages the app serves, with the token.
+var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}
+
+// fromNative reports whether a request is from the page of a window of the
+// app's own.
+func fromNative(r *http.Request) bool { return slices.Contains(nativeOrigins, r.Header.Get("Origin")) }
 
 // serveClient serves the client's files, to be checked for changes each time:
 // with -web_dir, they change as they're edited.
