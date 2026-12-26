@@ -63,7 +63,22 @@ searched, and its files linked. A tab and the panel would show one conversation
 in two places, and share all but the layout. The agent still runs its commands
 itself, so its output comes as the agent gives it, and they can't be typed to.
 
-`mock-agent.mjs` draws these, on `claude/acp`.
+How a tab starts, asks, and holds a long conversation:
+
+![A new tab](images/agent-tab-start.png)
+![Asking for permission](images/agent-tab-permission.png)
+![A long conversation](images/agent-tab-long.png)
+![Following one that's elsewhere](images/agent-tab-follow.png)
+
+- A question is a command: `>` is what the user asked, `<` what the agent said,
+  with the time it took. What it did in between folds to a line once it's done.
+- Permission is asked for where the command would be, not in a dialog.
+- ACP stops a whole turn, not one command of it, so only the question has Stop.
+- Its list of conversations doesn't say which are open elsewhere.
+- Not known yet: whether a command's output comes as it runs, and whether
+  following a conversation (`_session/read`, Claude's adapter's own) works.
+
+`mock-agent.mjs` and `mock-agent-tab.mjs` draw these, on `claude/acp`.
 
 ## Reading the console
 
