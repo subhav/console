@@ -14,12 +14,12 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   font-size: 16px; overflow: hidden;
 }
-button, a, header, rag-keys { -webkit-user-select: none; touch-action: manipulation; }
+button, .session, .new, header, rag-keys { -webkit-user-select: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; }
 .primary { border: 0; border-radius: 10px; background: var(--accent); color: light-dark(#fff, #10202e); font-weight: 600; &:disabled { opacity: .5; } }
 .android .primary { border-radius: 24px; }
-.problem, .failed { color: var(--err-fg); }
-.problem { white-space: pre-wrap; overflow-wrap: anywhere; }
+rag-sessions .failed, :is(rag-pair, rag-sessions) .problem { color: var(--err-fg); }
+:is(rag-pair, rag-sessions) .problem { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- Pairing ---- */
 
