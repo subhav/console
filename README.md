@@ -8,9 +8,8 @@ isn't meant to be merged; when an idea is built, its design goes in
 | Idea | Where it stands |
 | --- | --- |
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
-| [An agent beside the shell](agent.md) | The panel is prototyped, on `claude/acp`. Where a conversation starts, and a tab, are mocked up. |
+| [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
-| [Letting agents read the console](agent.md#reading-the-console) | `console log` is built, on `claude/log`. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
 | [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |
@@ -29,8 +28,9 @@ git show origin/ideas:mock.mjs > web/mock.mjs
 cd web && node --test --test-force-exit mock.mjs
 ```
 
-`mock-shortcuts.mjs` works the same way. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
-Fluent Icons to have Windows' icons in them. It relies on the page as it
+The other `mock-*.mjs` work the same way; the agents' need `claude/acp`, as it was at
+`1131a0a`. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
+Fluent Icons to have Windows' icons in them. `mock.mjs` relies on the page as it
 was at `3dee2d3`, so it may need changes later.
 
 ## The demo video
