@@ -94,6 +94,30 @@ rag-tabs {
   & .rest { flex: 1; min-width: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { rag-tabs .dragging .tab { transition: none !important; } }
+/* ---- The bar ---- */
+
+rag-nav {
+  display: flex; align-items: center; gap: 4px; flex: none; height: var(--bar-height); box-sizing: border-box; padding: var(--bar-padding);
+  background: var(--chrome); color: var(--text); font: var(--chrome-font);
+  -webkit-user-select: none;
+  & .address {
+    position: relative; flex: 1; min-width: 0; height: var(--tool-height); box-sizing: border-box;
+    display: flex; align-items: center; border-radius: var(--radius); background: var(--field);
+  }
+  & .host { gap: 6px; height: calc(100% - 6px); padding: 0 6px; color: var(--text-2); white-space: nowrap; }
+  & input {
+    flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
+    background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
+  }
+  & .states {
+    display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
+    & > span { overflow: hidden; text-overflow: ellipsis; }
+    & .state-icon { margin-right: 4px; vertical-align: -2px; }
+    & .vcs { color: var(--vcs); }
+  }
+  & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
+  & .offered { position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px; }
+}
 /* ---- What floats: menus, lists, notes ---- */
 
 rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popover-open {
