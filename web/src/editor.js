@@ -9,7 +9,9 @@
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
+    StateField, StateEffect, Decoration, WidgetType,
     defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
+    cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
 } from "@vendor/codemirror";
@@ -27,9 +29,14 @@ const language = StreamLanguage.define(shell);
  * @param {() => string[]} opts.history entries, oldest first
  * @param {(before: string) => Promise<Completions | null>} opts.complete
  *     completions for the text before the cursor, or null for none
- * @returns {{view: EditorView, dispose: () => void}}
+ * @param {(line: string) => Promise<string>} opts.suggest
+ *     a longer command line to suggest for one being typed, or ""
+ * @param {(back: boolean) => void} opts.move
+ *     back or forward through the directories the shell has been in
+ * @returns {{view: EditorView, acceptSuggestion: () => boolean, dispose: () => void}}
+ *     acceptSuggestion says whether there was one
  */
-export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete}) {
+export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, suggest, move}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -47,6 +54,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
     const inList = (view, forward) => completionStatus(view.state) === "active" && moveCompletionSelection(forward)(view);
     const lists = completions(complete, entries);
     const past = shellHistory(entries);
+    const ahead = suggestions(suggest);
     /** @type {Record<string, (view: EditorView) => boolean>} */
     const actions = {
         run: submit,
@@ -59,6 +67,12 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
         eof: (view) => !view.state.doc.length && onEOF(),
         suspend: (view) => !view.state.doc.length && onSuspend(),
         deleteWord: deleteGroupBackward,
+        acceptSuggestion: ahead.accept,
+        acceptSuggestionWord: ahead.acceptWord,
+        // As in fish: on an empty line, through directories; otherwise by
+        // word (which, on a Mac, Alt-Left and Alt-Right are anyway).
+        previousDir: (view) => (view.state.doc.length ? cursorGroupLeft(view) : move(true), true),
+        nextDir: (view) => (view.state.doc.length ? ahead.acceptWord(view) || cursorGroupRight(view) : move(false), true),
     };
 
     const view = new EditorView({
@@ -69,6 +83,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
                 lists.extension,
                 Prec.highest(keymap.of(bindings("prompt", actions))),
                 past.extension,
+                ahead.extension,
                 history(),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 language,
@@ -86,6 +101,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
     onAppearance(setDark);
     return {
         view,
+        acceptSuggestion: () => ahead.accept(view),
         dispose() {
             offAppearance(setDark);
             view.destroy();
@@ -276,6 +292,97 @@ function completions(complete, entries) {
             }),
         ],
     };
+}
+
+/**
+ * Suggestions, as fish's autosuggestions: as a command line is typed, the
+ * shell suggests a longer one, shown after the cursor at the end of the line
+ * in the muted color, to accept with the keys that would move the cursor on.
+ * Typing on along it keeps it until the shell answers again.
+ * @param {(line: string) => Promise<string>} suggest
+ */
+function suggestions(suggest) {
+    /** @type {import("@codemirror/state").StateEffectType<string>} */
+    const set = StateEffect.define();
+    /** The suggested command line, or "". */
+    const field = StateField.define({
+        create: () => "",
+        update(value, tr) {
+            for (const e of tr.effects) if (e.is(set)) return e.value;
+            if (!tr.docChanged) return value;
+            const doc = tr.newDoc.toString();
+            return doc && value.startsWith(doc) ? value : "";
+        },
+    });
+    /**
+     * The rest of the suggestion, when the cursor is at the end of the line
+     * it goes on from.
+     * @param {EditorState} state
+     */
+    const rest = (state) => {
+        const value = state.field(field);
+        const {main} = state.selection;
+        const end = state.doc.length;
+        if (!value || !main.empty || main.head !== end || value.length <= end) return "";
+        const doc = state.doc.toString();
+        return value.startsWith(doc) ? value.slice(end) : "";
+    };
+    /**
+     * Accepts the suggestion, or the first part of it that match finds.
+     * @param {RegExp | null} match
+     */
+    const accept = (match) => (/** @type {EditorView} */ view) => {
+        let text = rest(view.state);
+        if (match) text = match.exec(text)?.[0] ?? "";
+        if (!text) return false; // the key does what it otherwise would
+        const end = view.state.doc.length;
+        view.dispatch({changes: {from: end, insert: text}, selection: {anchor: end + text.length}, scrollIntoView: true});
+        return true;
+    };
+    return {
+        accept: accept(null),
+        // Up to the end of the next word, or run of punctuation, as
+        // CodeMirror moves by word.
+        acceptWord: accept(/^\s*(\w+|[^\w\s]+)/),
+        extension: [
+            field,
+            EditorView.decorations.compute([field, "doc", "selection"], (state) => {
+                const text = rest(state);
+                if (!text) return Decoration.none;
+                const widget = Decoration.widget({widget: new Suggestion(text), side: 1});
+                return Decoration.set([widget.range(state.doc.length)]);
+            }),
+            EditorView.updateListener.of((u) => {
+                if (!u.docChanged) return;
+                const line = u.state.doc.toString();
+                suggest(line).then((value) => {
+                    if (u.view.state.doc.toString() !== line) return; // typed on since
+                    if (value.startsWith(line) || !value) u.view.dispatch({effects: set.of(value)});
+                });
+            }),
+        ],
+    };
+}
+
+/** The rest of a suggestion, after the cursor. */
+class Suggestion extends WidgetType {
+    /** @param {string} text */
+    constructor(text) {
+        super();
+        this.text = text;
+    }
+
+    /** @param {Suggestion} other */
+    eq(other) {
+        return other.text === this.text;
+    }
+
+    toDOM() {
+        const span = document.createElement("span");
+        span.className = "cm-suggestion";
+        span.textContent = this.text;
+        return span;
+    }
 }
 
 /** How many distinct past commands Ctrl-R searches, newest first. */

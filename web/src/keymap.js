@@ -48,6 +48,20 @@ export const KEYMAP = {
         {keys: ["Ctrl-z"], action: "suspend", does: "On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
+            keys: ["ArrowRight", "End", "Ctrl-e"],
+            mac: ["ArrowRight", "Mod-ArrowRight", "Ctrl-e", "Ctrl-f"],
+            action: "acceptSuggestion",
+            does: "At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual",
+        },
+        {
+            keys: ["Ctrl-ArrowRight"],
+            mac: [],
+            action: "acceptSuggestionWord",
+            does: "At the end of the line, accept the suggestion's next word; elsewhere, move a word",
+        },
+        {keys: ["Alt-ArrowLeft"], action: "previousDir", does: "On an empty line, back to the last folder (fish's prevd); otherwise, a word left"},
+        {keys: ["Alt-ArrowRight"], action: "nextDir", does: "On an empty line, forward a folder again (nextd); otherwise, a word right, accepting the suggestion's next word at the end"},
+        {
             keys: ["Ctrl-a", "Home", "Ctrl-ArrowLeft", "Ctrl-Backspace", "Ctrl-Delete", "Ctrl-y"],
             mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
