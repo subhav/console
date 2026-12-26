@@ -55,3 +55,15 @@ func TestFixtures(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkWrite(b *testing.B) {
+	line := []byte("some output line \x1b[32mok\x1b[0m\r\n")
+	r, sc := NewRenderer(24), new(vt.Scanner)
+	b.SetBytes(int64(len(line)))
+	for i := 0; i < b.N; i++ {
+		feed(r, sc, line)
+		if i%100 == 0 {
+			r.Final().Drop(100)
+		}
+	}
+}
