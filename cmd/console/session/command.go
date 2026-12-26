@@ -11,26 +11,31 @@ import (
 // the shell itself wrote between two commands. The client has the same, in
 // the same order (Command, in web/src/session.js).
 //
-// Its output is a list of cells: a run of output from one stream, or a page
-// (after a form feed). Each cell is lines: final ones, numbered from 0, which
-// no longer change, and after them, while it's the last cell, a few live ones
-// that can (the last rows, as on a terminal's screen), with the cursor.
+// Its output is a list of cells: a run of output from one stream, a page
+// (after a form feed), or what a program wrote while it read keys and showed
+// what was typed itself (interactive). Each cell is lines: final ones,
+// numbered from 0, which no longer change, and after them, while it's the
+// last cell, a few live ones that can (the last rows, as on a terminal's
+// screen), with the cursor.
 //
 // A command knows nothing of clients. What they're to be told of it is
 // changes, since it was last asked for, or for one that joins, snapshot.
 type command struct {
-	id       int
-	line     string
-	dir      string
-	started  int64 // ms since the epoch
-	ended    int64 // ms since the epoch, with code
-	code     *int  // once it has ended
-	cells    []*cell
-	first    int                    // the first cell's number: the shell's go on from its last output's
-	page     bool                   // a form feed ended the last cell: the next starts a page
-	scanners map[string]*vt.Scanner // by stream; cleared once it's done
-	changed  bool                   // since changes
-	told     int                    // how many cells changes is done with
+	id      int
+	line    string
+	dir     string
+	started int64                      // ms since the epoch
+	ended   int64                      // ms since the epoch, with code
+	code    *int                       // once it has ended
+	state   map[string]protocol.Update // its last of each of stateTypes
+
+	cells       []*cell
+	first       int                    // the first cell's number: the shell's go on from its last output's
+	interactive bool                   // reading keys, showing what's typed itself
+	page        bool                   // a form feed ended the last cell: the next starts a page
+	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
+	changed     bool                   // since changes
+	told        int                    // how many cells changes is done with
 }
 
 type cell struct {
@@ -44,17 +49,28 @@ type cell struct {
 	live  bool // its live lines changed since
 }
 
+// stateTypes are the updates that say a command's state, of which the last
+// of each is kept, to tell a client that joins.
+var stateTypes = []string{"job", "mode"}
+
 func newCommand(id int, line, dir string) *command {
 	return &command{id: id, line: line, dir: dir, started: now(),
-		scanners: map[string]*vt.Scanner{}}
+		state: map[string]protocol.Update{}, scanners: map[string]*vt.Scanner{}}
 }
 
 // event follows what the shell says of it, but its output.
 func (c *command) event(e shell.Event) {
 	switch e := e.(type) {
+	case shell.Mode:
+		c.setInteractive(!e.Canonical && !e.LineEditor && !e.Echo)
 	case shell.Exit:
 		c.exit(e.Code)
 	}
+}
+
+// keep keeps an update of its state, to tell a client that joins.
+func (c *command) keep(u protocol.Update) {
+	c.state[protocol.Type(u)] = u
 }
 
 // exit is that it ended, or with code -1, didn't run.
@@ -126,7 +142,7 @@ func (c *command) cellFor(stream string, rows int) *cell {
 	// Input follows the prompt it answers, as a terminal shows it: "Name: "
 	// and what was typed after.
 	lead := c.closeCell(stream == "stdin")
-	head := protocol.Cell{Stream: stream, Page: c.page, Lead: lead}
+	head := protocol.Cell{Stream: stream, Page: c.page, Interactive: c.interactive && stream == "stdout", Lead: lead}
 	c.page = false
 	return c.add(head, lines.NewRenderer(rows))
 }
@@ -141,6 +157,30 @@ func (c *command) closeCell(lead bool) lines.Line {
 	prompt := last.r.Close(lead && last.head.Stream != "stdin")
 	last.r, last.live, c.changed = nil, true, true
 	return prompt
+}
+
+// setInteractive starts a new cell at the cursor's line, as a program starts
+// or stops reading keys and showing what's typed itself. So only what it writes
+// meanwhile is a terminal's, from apt's "[Y/n] " on, not what's before or after.
+func (c *command) setInteractive(on bool) {
+	if on == c.interactive {
+		return
+	}
+	c.interactive = on
+	last := c.last()
+	if last == nil || last.head.Stream != "stdout" {
+		return
+	}
+	if row, _ := last.r.Cursor(); row == 0 && last.final.Len() == 0 {
+		// Nothing before the cursor: the cell is the program's from here.
+		if on && !last.head.Interactive {
+			last.head.Interactive, last.begun, c.changed = true, false, true
+		}
+		return
+	}
+	rest := last.r.Split()
+	c.closeCell(false)
+	c.add(protocol.Cell{Stream: "stdout", Interactive: on}, rest)
 }
 
 // changes is what changed since it was last asked for; flood is if there was
@@ -215,6 +255,11 @@ func (c *command) snapshot() []protocol.Update {
 		// Of the shell's own, cells with nothing kept are left out.
 		if c.id != 0 || cell.r != nil || cell.final.Len() > cell.final.Base() {
 			updates = append(updates, cell.snapshot()...)
+		}
+	}
+	for _, t := range stateTypes {
+		if u, ok := c.state[t]; ok && c.code == nil {
+			updates = append(updates, u)
 		}
 	}
 	return updates

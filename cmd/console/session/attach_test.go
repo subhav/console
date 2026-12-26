@@ -23,6 +23,9 @@ func TestAttach(t *testing.T) {
 	s.events(out("stdout", "a\nb\n"), shell.Exit{ID: 1, Code: 3, Dir: dir + "/x"})
 	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "between\n"})
 	s.started(s.active, 2, "vim")
+	s.events(
+		shell.Mode{ID: 2},
+	)
 	s.Leave(s.active)
 	*sent = nil
 	var again []protocol.Update
@@ -61,6 +64,7 @@ command 1 "echo a" 3
 0 cell 1 stdout
 0 lines 1 0: between
 command 2 "vim"
+mode
 `
 	if got := b.String(); got != want {
 		t.Errorf("sent\n%s\nwant\n%s", got, want)

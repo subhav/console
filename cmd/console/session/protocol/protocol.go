@@ -131,9 +131,10 @@ type (
 	}
 	Cell struct {
 		CellOf
-		Stream string     `json:"stream"`         // "stdout" | "stderr" | "stdin"
-		Page   bool       `json:"page,omitempty"` // it starts a page
-		Lead   lines.Line `json:"lead,omitempty"` // the prompt its input follows
+		Stream      string     `json:"stream"`                // "stdout" | "stderr" | "stdin"
+		Page        bool       `json:"page,omitempty"`        // it starts a page
+		Interactive bool       `json:"interactive,omitempty"` // a terminal's, typing and all
+		Lead        lines.Line `json:"lead,omitempty"`        // the prompt its input follows
 	}
 	Lines struct {
 		CellOf
@@ -159,12 +160,24 @@ type (
 	Clear struct {
 		ID int `json:"id"`
 	}
+	Mode struct {
+		ID         int  `json:"id"`
+		Echo       bool `json:"echo"`
+		Canonical  bool `json:"canonical"`
+		LineEditor bool `json:"lineEditor"` // it reads lines in a line editor we drive
+		Waiting    bool `json:"waiting"`    // for a line
+	}
 	// Terminal is the terminal's size, and whether the client is the active
 	// one, which last used the shell, and whose size it is.
 	Terminal struct {
 		Cols   uint16 `json:"cols"`
 		Rows   uint16 `json:"rows"`
 		Active bool   `json:"active"`
+	}
+	Job struct {
+		ID   int    `json:"id"`
+		Pgid int    `json:"pgid"`
+		Name string `json:"name,omitempty"`
 	}
 	Range struct {
 		Answers
@@ -192,7 +205,9 @@ func (Live) updateType() string     { return "live" }
 func (Dropped) updateType() string  { return "dropped" }
 func (Exit) updateType() string     { return "exit" }
 func (Clear) updateType() string    { return "clear" }
+func (Mode) updateType() string     { return "mode" }
 func (Terminal) updateType() string { return "terminal" }
+func (Job) updateType() string      { return "job" }
 func (Range) updateType() string    { return "range" }
 func (Closed) updateType() string   { return "closed" }
 func (Gone) updateType() string     { return "gone" }

@@ -88,6 +88,10 @@ func (s *Session) event(e shell.Event) {
 	switch u := u.(type) {
 	case protocol.Hello:
 		s.hello = &u
+	case protocol.Mode, protocol.Job:
+		if c != nil {
+			c.keep(u)
+		}
 	}
 }
 
@@ -195,6 +199,10 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost()}
 	case shell.Exit:
 		return protocol.Exit(e)
+	case shell.Mode:
+		return protocol.Mode(e)
+	case shell.Job:
+		return protocol.Job(e)
 	case shell.Closed:
 		return protocol.Closed(e)
 	}

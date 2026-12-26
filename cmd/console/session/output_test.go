@@ -59,6 +59,9 @@ func summary(sent []protocol.Update) string {
 			if u.Page {
 				b.WriteString(" page")
 			}
+			if u.Interactive {
+				b.WriteString(" interactive")
+			}
 			if u.Lead != nil {
 				fmt.Fprintf(&b, " lead %q", u.Lead.Text())
 			}
@@ -145,6 +148,28 @@ exit
 	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
 	}
+}
+
+func TestInteractive(t *testing.T) {
+	s, sent := testSession(24)
+	mode := func(raw bool) shell.Event {
+		return shell.Mode{ID: 1, Canonical: !raw, Echo: !raw}
+	}
+	s.events(out("stdout", "Reading\nContinue? "), mode(true), out("stdout", "y\n"), mode(false), out("stdout", "done\n"))
+	want := `cell 0 stdout
+lines 0 0: Reading
+live 0:  @[0 0]
+cell 1 stdout interactive
+live 1: Continue?  @[0 10]
+mode
+lines 1 0: Continue? y
+live 1:  @[0 0]
+cell 2 stdout
+live 2:  @[0 0]
+mode
+live 2: done @[1 0]
+`
+	checkSent(t, *sent, want)
 }
 
 // Lines that come faster than they're sent are skipped, and can be asked
