@@ -206,6 +206,11 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		if err := sess.EOF(); err != nil {
 			send(protocol.Error{Message: "eof: " + err.Error()})
 		}
+	case *protocol.AskVariables:
+		// The client asks again after a command.
+		if err := sess.Variables(); err != nil && err != shell.ErrBusy {
+			send(protocol.Error{Message: "variables: " + err.Error()})
+		}
 	case *protocol.PagerAction:
 		switch r.Action {
 		case "more":
@@ -283,6 +288,8 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Pager(e)
 	case shell.Dir:
 		return protocol.Dir(e)
+	case shell.Variables:
+		return protocol.Variables(e)
 	case shell.Browse:
 		return protocol.Browse(e)
 	case shell.Closed:
