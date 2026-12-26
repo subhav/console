@@ -112,6 +112,7 @@ export class ConsoleElement extends LitElement {
         this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
         session.on("pager", ({command, from}) => this.pagerChanged(command, from));
+        session.on("clear", (command) => this.cleared(command));
         session.on("unread", (text) => this.typeAhead(text));
         session.on("searched", ({command, found}) => this.finder.answered(command, found));
     }
@@ -233,8 +234,23 @@ export class ConsoleElement extends LitElement {
             stop: () => this.session.stop(),
             previousCommand: () => this.selection.move(-1),
             nextCommand: () => this.selection.move(1),
+            backToPrompt: () => this.backToPrompt(),
         }));
     };
+
+    /**
+     * Ctrl-L, in stages, each going further than the last: to the prompt,
+     * the view left where it is; then to the end, the prompt in its usual
+     * place; then, like clear in a terminal, the prompt to the top.
+     */
+    backToPrompt() {
+        const field = this.querySelector(".secret-input, .raw-input");
+        const focused = field ? field === document.activeElement : this.prompt.hasFocus;
+        if (this.selection.selected) this.selection.unselect(false);
+        else if (!focused) this.focusInput();
+        else if (!this.scroller.following && !this.scroller.atEnd()) this.scroller.toPrompt();
+        else this.scroller.clear();
+    }
 
     /**
      * Ctrl-C. Off a Mac, with text selected, it copies, as usual there.
@@ -348,6 +364,17 @@ export class ConsoleElement extends LitElement {
         const {doc} = this.prompt.state;
         this.prompt.dispatch({changes: {from: 0, insert: doc.length ? text : text.trimEnd()}});
         if (!doc.length) this.prompt.dispatch({selection: {anchor: this.prompt.state.doc.length}});
+    }
+
+    /**
+     * A command cleared the terminal (clear, or a tool that starts over): the
+     * view starts at the command, or once it's done with nothing to show, at
+     * the prompt. What was above is still there, scrolled up to.
+     * @param {Command} c
+     */
+    async cleared(c) {
+        await this.updateComplete;
+        if (this.scroller.following && (!c.done || c.output.empty)) this.scroller.clear();
     }
 
     /** @param {SubmitEvent} e */

@@ -59,6 +59,12 @@ export class Scroller {
          *     command that's paged or fills the screen
          */
         this.kept = "end";
+        /**
+         * @type {{above: Command | undefined, gap: number} | null} after
+         *     Ctrl-L, where the view's top was put: below the end of a
+         *     command, so that folding output above moves it too
+         */
+        this.cleared = null;
         /** Where the view was last put, to tell the user's scrolling by. */
         this.scrolledTo = -1;
         /** How far it could be scrolled then. */
@@ -185,6 +191,12 @@ export class Scroller {
         this.place();
     }
 
+    /** Back to the end, the prompt in its usual place, wherever Ctrl-L put it before. */
+    toPrompt() {
+        this.cleared = null;
+        this.toEnd();
+    }
+
     /** Whether the view is scrolled to the end. */
     atEnd() {
         const cells = this.cells;
@@ -210,7 +222,14 @@ export class Scroller {
         const {cells, spacer} = this;
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
+        const promptTop = spacer.offsetTop - promptHeight;
         let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
+        if (this.cleared && !this.host.screen) {
+            const clearedAt = this.end(this.cleared.above) + this.cleared.gap;
+            const rest = clearedAt + cells.clientHeight - promptTop;
+            if (rest > room) room = rest;
+            else this.cleared = null; // filled: back to following
+        }
         spacer.style.height = `${Math.max(0, room - promptHeight)}px`;
         if (this.kept && !this.pressed) {
             const top = this.kept === "end" ? cells.scrollHeight : this.host.commandEl(this.kept)?.offsetTop;
@@ -251,12 +270,34 @@ export class Scroller {
     }
 
     /**
+     * Ctrl-L: like clear in a terminal, but nothing is lost: scrolls so the
+     * prompt, or the running command, is at the top of the view.
+     */
+    clear() {
+        const {commands, running} = this.host.session;
+        const top = running ? this.host.commandEl(running)?.offsetTop : this.promptTop();
+        if (top === undefined) return;
+        const above = commands.at(running ? -2 : -1);
+        this.cleared = {above, gap: top - this.end(above)};
+        this.toEnd();
+    }
+
+    /**
      * Where the prompt's top is in the list: above the spacer, as it's
      * sticky, held at the bottom of the view when scrolled up past.
      */
     promptTop() {
         const {spacer} = this;
         return spacer ? spacer.offsetTop - (this.prompt?.offsetHeight ?? 0) : undefined;
+    }
+
+    /**
+     * Where a command ends, or the top, for none.
+     * @param {Command | undefined} c
+     */
+    end(c) {
+        const el = c && this.host.commandEl(c);
+        return el ? el.offsetTop + el.offsetHeight : 0;
     }
 
     /**
