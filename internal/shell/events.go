@@ -24,6 +24,14 @@ type (
 		Dir  string
 	}
 
+	// Mode: command ID's terminal changed its line discipline. A command's
+	// terminal starts with Echo and Canonical on.
+	Mode struct {
+		ID        int
+		Echo      bool
+		Canonical bool
+	}
+
 	// Closed: the shell exited. No events follow.
 	Closed struct{ Code int }
 
@@ -42,5 +50,6 @@ type (
 func (Ready) Command() int    { return 0 }
 func (e Output) Command() int { return e.ID }
 func (e Exit) Command() int   { return e.ID }
+func (e Mode) Command() int   { return e.ID }
 func (Closed) Command() int   { return 0 }
 func (e Job) Command() int    { return e.ID }

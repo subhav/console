@@ -170,6 +170,15 @@ func (h *harness) job(id int, name string) {
 	until(h, func(e Job) bool { return e.ID == id && e.Name == name })
 }
 
+// mode waits for a command to read its input a way.
+func (h *harness) mode(id int, reads func(Mode) bool) {
+	h.t.Helper()
+	until(h, func(e Mode) bool { return e.ID == id && reads(e) })
+}
+
+func readsKeys(e Mode) bool   { return !e.Canonical }
+func readsSecret(e Mode) bool { return !e.Echo && e.Canonical }
+
 // read is what's in a file in the home.
 func (h *harness) read(name string) string {
 	b, _ := os.ReadFile(filepath.Join(h.home, name))

@@ -2,12 +2,19 @@ package shell
 
 import (
 	"time"
+
+	"github.com/raggedy/console/internal/termios"
+	"golang.org/x/sys/unix"
 )
 
-// poll watches the running command's terminal: its foreground process group,
-// which says which pipeline of the command is running.
+// poll watches the running command's terminal: its modes, and its
+// foreground process group.
 //
-// Polling is crude, but Unix has no notification for it. It's done only
+// A program that turns off echo but keeps line editing on is almost always
+// asking for a password; one that turns off canonical mode is reading keys
+// itself. The foreground group says which pipeline of a command is running.
+//
+// Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
 // timer waking the CPU ten times a second for nothing costs battery.
 func (s *Shell) poll() {
@@ -43,13 +50,21 @@ func (s *Shell) poll() {
 
 // watcher is what was last seen of the terminal.
 type watcher struct {
-	s   *Shell
-	job Job // the last
+	s    *Shell
+	mode Mode // the last
+	job  Job  // the last
 }
 
 // look looks at command id's terminal, and sends what changed.
 func (w *watcher) look(id int) {
 	pgid, ok := w.s.foreground()
+	if tio, err := termios.Get(w.s.ptyFd); err == nil {
+		w.lookAtMode(Mode{
+			ID:        id,
+			Echo:      tio.Lflag&unix.ECHO != 0,
+			Canonical: tio.Lflag&unix.ICANON != 0,
+		})
+	}
 	if !ok {
 		return
 	}
@@ -63,5 +78,16 @@ func (w *watcher) look(id int) {
 	if job != w.job && !ended {
 		w.job = job
 		w.s.emit(job)
+	}
+}
+
+func (w *watcher) lookAtMode(e Mode) {
+	last := w.mode
+	if e.ID != last.ID {
+		last = Mode{ID: e.ID, Echo: true, Canonical: true} // as a command's terminal starts
+	}
+	w.mode = e
+	if e != last {
+		w.s.emit(e)
 	}
 }

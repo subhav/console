@@ -34,7 +34,8 @@ import (
 // A cell's further lines are indented. While a command runs, once
 // what's above is there:
 //
-//	wait                    till it has started; or runs a program, by name
+//	wait                    till it has started; or runs a program, by name;
+//	                        or reads keys, or a secret
 //	pause 200ms
 //	  got it                more of the cell above, if what's done starts none
 //
@@ -249,8 +250,15 @@ func (p *player) act() {
 		time.Sleep(d)
 	case "wait":
 		p.await(func() bool {
-			job := latest[Job](p.harness)
-			return job.ID == p.id && (what == "" || job.Name == what)
+			mode, job := latest[Mode](p.harness), latest[Job](p.harness)
+			switch what {
+			case "keys":
+				return mode.ID == p.id && readsKeys(mode)
+			case "secret":
+				return mode.ID == p.id && readsSecret(mode)
+			default:
+				return job.ID == p.id && (what == "" || job.Name == what)
+			}
 		})
 	}
 	if more := wanted(p.line.under...); more != "" {
