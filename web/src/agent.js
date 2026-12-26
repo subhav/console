@@ -31,7 +31,7 @@
  * @property {"did"} is
  * @property {ToolCall} call
  * @property {string} output a command's
- * @property {number} [exitCode] a command's, if it's known
+ * @property {number} [exitCode] a command's, if it's known; but Claude's adapter says 1 for any that failed
  * @property {number} [began] when, in ms; unless that was before we came to it
  * @property {number} [ended]
  * @property {Option[]} [options] while it waits to be allowed
@@ -73,6 +73,8 @@ class AgentError extends Error {
     constructor({code, message, data}) {
         super(typeof data?.details === "string" ? data.details : message);
         this.code = code;
+        /** Whether another program has the conversation open. */
+        this.held = data?.reason === "thread_active_writer";
     }
 }
 
@@ -109,11 +111,13 @@ export class Agent extends EventTarget {
         /** @type {string[]} the folders there have been any in, the last first */
         this.dirs = [];
         /** What it can do, of what not all can. */
-        this.can = {list: false, load: false, fork: false, embed: false};
+        this.can = {list: false, load: false, embed: false};
         /** What it calls the conversation that's shown. */
         this.sessionId = "";
-        /** Whether that's another's, till something's asked: it's gone on with in a copy, as it may be open in another program. */
-        this.copies = false;
+        /** When the conversation last changed, as it says, as of what's shown. */
+        this.asOf = "";
+        /** Whether it's being asked if that has changed since. */
+        this.checking = false;
         /** Whether it's telling us of what was before. */
         this.replaying = false;
         /** Counts the conversations that have been shown. */
@@ -225,7 +229,11 @@ export class Agent extends EventTarget {
         const {protocolVersion, agentInfo, agentCapabilities: can} = await this.request("initialize", {
             protocolVersion: VERSION,
             // Commands' output, as text with how they exited: an extension that Claude's and others' have.
-            clientCapabilities: {_meta: {terminal_output: true, terminal_output_delta: true}},
+            // And that it refuses a conversation another program has open: one Claude's and Codex's have, for JetBrains'.
+            clientCapabilities: {_meta: {
+                terminal_output: true, terminal_output_delta: true,
+                jetbrains: {air: {version: 1, capabilities: ["sessionWriterGuard"]}},
+            }},
             clientInfo: {name: "raggedy-console", title: "Raggedy Console", version: "0"},
         });
         if (protocolVersion !== VERSION) throw new Error(`The agent speaks version ${protocolVersion} of its protocol, and the console ${VERSION}.`);
@@ -233,7 +241,7 @@ export class Agent extends EventTarget {
         const session = can?.sessionCapabilities;
         this.can = {
             list: Boolean(session?.list && can?.loadSession), load: Boolean(can?.loadSession),
-            fork: Boolean(session?.fork), embed: Boolean(can?.promptCapabilities?.embeddedContext),
+            embed: Boolean(can?.promptCapabilities?.embeddedContext),
         };
         if (this.id && this.can.load) await this.load(this.id);
         else {
@@ -267,7 +275,7 @@ export class Agent extends EventTarget {
         this.replaying = false;
         this.turns = [];
         this.title = "";
-        this.copies = false;
+        this.asOf = "";
         this.sessionId = "";
         this.changed();
         return ++this.shown;
@@ -288,26 +296,64 @@ export class Agent extends EventTarget {
         }
     }
 
-    /** Shows a conversation there has been, to go on with in a copy. @param {Past} past */
+    /** Shows a conversation there has been, to go on with. @param {Past} past */
     open(past) {
         this.clear();
         this.title = past.title ?? "";
-        this.copies = this.can.fork;
         this.attempt(this.load(past.sessionId));
     }
 
     /** @param {string} id */
     async load(id) {
-        const {title, copies} = this;
+        const {title} = this;
+        // Again, it's to do as it did.
+        const mode = id === this.id ? this.modes?.currentModeId : undefined;
         const shown = this.clear();
-        Object.assign(this, {title, copies, sessionId: id, replaying: true});
+        Object.assign(this, {title, id, sessionId: id, replaying: true});
         const {modes} = await this.request("session/load", {sessionId: id, cwd: this.dir, mcpServers: []}) ?? {};
         if (shown !== this.shown) return;
         this.modes = modes ?? null;
         this.replaying = false;
         for (const turn of this.turns) this.over(turn);
-        if (!copies) this.id = id;
+        if (mode && this.modes && mode !== this.modes.currentModeId) this.setMode(mode);
+        this.mark();
         this.ready();
+    }
+
+    /** When the conversation last changed, as the agent says; "" if it doesn't. */
+    async changedAt() {
+        if (!this.can.list || !this.id) return "";
+        const {sessionId, dir} = this;
+        const {sessions} = await this.request("session/list", {cwd: dir});
+        return /** @type {Past[]} */ (sessions).find((s) => s.sessionId === sessionId)?.updatedAt ?? "";
+    }
+
+    /** What's shown is all there is of the conversation. */
+    async mark() {
+        const {shown} = this;
+        const at = await this.changedAt().catch(() => "");
+        if (shown === this.shown) this.asOf = at;
+    }
+
+    /**
+     * Has the conversation be as it's kept, before it's gone on with: another
+     * program, such as Claude Code in a terminal, may have since. The agent
+     * itself reads it only as it starts, so it's started again.
+     */
+    async catchUp() {
+        if (this.state !== "ready" || this.checking) return;
+        const {shown, asOf} = this;
+        if (asOf) {
+            this.checking = true;
+            const at = await this.changedAt().catch(() => "");
+            this.checking = false;
+            if (shown !== this.shown || this.state !== "ready") return;
+            if (at && at !== asOf) {
+                this.end();
+                return this.connect();
+            }
+        }
+        if (this.queue.length) this.ready();
     }
 
     /** It can be asked something: what's waiting to be, if anything is. */
@@ -325,13 +371,13 @@ export class Agent extends EventTarget {
      * @param {About | null} [about]
      */
     ask(text, about = null) {
-        if (this.state === "ready") return void this.turn({text, about});
         if (this.asks) {
             this.queue.unshift({text, about});
             this.cancel();
         } else this.queue.push({text, about});
         if (this.ended) this.connect();
         this.changed();
+        this.catchUp();
     }
 
     /** Takes back what's still to be asked. @param {Question} question */
@@ -348,12 +394,6 @@ export class Agent extends EventTarget {
         this.state = "working";
         this.changed();
         try {
-            if (this.copies) {
-                const {sessionId, modes} = await this.request("session/fork", {sessionId: this.sessionId, cwd: this.dir, mcpServers: []});
-                this.sessionId = sessionId;
-                this.modes = modes ?? this.modes;
-                this.copies = false;
-            }
             this.id = this.sessionId;
             const {text, about} = question;
             const {stopReason} = await this.request("session/prompt", {
@@ -363,10 +403,16 @@ export class Agent extends EventTarget {
             if (why) this.note(turn, why);
         } catch (e) {
             if (this.ended) return;
+            if (e instanceof AgentError && e.held && this.turns.at(-1) === turn) { // the agent has let go of it
+                this.turns.pop();
+                this.queue.unshift(question);
+                return this.end(whyNot(e));
+            }
             this.note(turn, whyNot(e));
         }
         if (this.turns.at(-1) !== turn) return; // it was left for another conversation
         this.finish();
+        this.mark();
         this.ready();
     }
 
@@ -497,6 +543,7 @@ export class Agent extends EventTarget {
 
     /** @param {any} update */
     update(update) {
+        if (this.state === "ready") this.mark(); // that's its own doing, such as a title
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
                 if (update.content.type !== "text") return;
@@ -558,6 +605,7 @@ const STOPPED = {
 /** @param {unknown} e */
 function whyNot(e) {
     if (e instanceof AgentError && e.code === SIGN_IN) return "The agent isn’t signed in. Sign in with its own program in the shell, such as claude, and then try again.";
+    if (e instanceof AgentError && e.held) return "Another program has this conversation open, such as Claude Code in a terminal. Close it there first, or go on with it there.";
     return e instanceof Error ? e.message : String(e);
 }
 

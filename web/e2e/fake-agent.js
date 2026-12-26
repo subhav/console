@@ -115,7 +115,7 @@ createInterface({input: process.stdin}).on("line", async (line) => {
         case undefined: return answers.get(id)(result);
         case "initialize":
             return send({id, result: {protocolVersion: 1, agentCapabilities: {
-                loadSession: true, sessionCapabilities: {list: {}, fork: {}}, promptCapabilities: {embeddedContext: true},
+                loadSession: true, sessionCapabilities: {list: {}}, promptCapabilities: {embeddedContext: true},
             }, agentInfo: {name: "fake", title: "Fake Agent"}}});
         case "session/new":
             if (process.env.SIGNED_OUT) return send({id, error: {code: -32000, message: "Authentication required"}});
@@ -132,12 +132,6 @@ createInterface({input: process.stdin}).on("line", async (line) => {
             [session, cwd] = [params.sessionId, params.cwd];
             for (const update of had.updates) send({method: "session/update", params: {sessionId: session, update}});
             return send({id, result: {modes: modes()}});
-        }
-        case "session/fork": {
-            const had = kept()[params.sessionId];
-            session = fresh();
-            keep(session, had);
-            return send({id, result: {sessionId: session, modes: modes()}});
         }
         case "session/set_mode":
             mode = params.modeId;

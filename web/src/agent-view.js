@@ -355,7 +355,7 @@ export class AgentElement extends LitElement {
                 <span class="gutter">${inputIcon}</span>
                 <div class="body">${command ? this.once(call, command, () => highlighted(command)) : title}</div>
                 <span class="markers">
-                    ${failed ? html`<span class="exit failed" title=${exitCode ? `Exit status ${exitCode}` : ""}>${exitCode || "Failed"}</span>`
+                    ${failed ? html`<span class="exit failed">Failed</span>`
                         : over ? html`<span class="exit ok" title=${command ? "Exit status 0" : "Done"}>✓</span>` : nothing}
                     ${options || !command ? nothing : this.duration(began, over ? ended : undefined)}
                 </span>
@@ -427,7 +427,6 @@ export class AgentElement extends LitElement {
         if (agent.asks) return "Or tell it what to do instead";
         if (about) return EXPLAIN;
         if (agent.state === "working") return "Add something, for when it’s done";
-        if (agent.copies) return "Go on, in a copy of this conversation";
         return "Ask, or tell it what to do";
     }
 
@@ -438,7 +437,7 @@ export class AgentElement extends LitElement {
             <span class="gutter"><span class="dir">${name}</span>${inputIcon}</span>
             <div class="body">
                 ${about ? html`<span class="chosen">${this.subject(about)}<button type="button" class="icon" title="Don’t ask about this command" aria-label="Don’t ask about this command" @click=${this.unabout}>${symbol("close")}</button></span>` : nothing}
-                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @input=${() => {
+                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @focus=${() => agent.catchUp()} @input=${() => {
                     this.back = 0;
                     this.fit();
                     this.follow();
@@ -464,7 +463,7 @@ export class AgentElement extends LitElement {
         const {agent} = this;
         const {state, turns, queue, problem, id} = agent;
         // Opening one takes a while; as does the first answer.
-        const waits = state === "starting" && (queue.length || id || agent.copies) ? "Starting…"
+        const waits = state === "starting" && (queue.length || id) ? "Starting…"
             : state === "working" && !turns.at(-1)?.parts.length ? "Working…" : "";
         return html`<div class="cells" role="log" aria-label="Conversation" @scroll=${(/** @type {Event} */ e) => {
             const {scrollHeight, scrollTop, clientHeight} = /** @type {HTMLElement} */ (e.currentTarget);
@@ -472,7 +471,7 @@ export class AgentElement extends LitElement {
             this.stick();
         }} @mousedown=${this.pressed} @click=${this.clicked}>
             <div>${turns.map((t) => this.turn(t))}</div>
-            ${turns.length || id || agent.copies ? nothing : this.start()}
+            ${turns.length || id ? nothing : this.start()}
             ${problem ? html`<div class="problem"><p>${problem}</p><button type="button" @click=${() => agent.connect()}>${menuText("Try again")}</button>
                 ${id ? html`<button type="button" @click=${this.fresh}>${menuText("New conversation")}</button>` : nothing}</div>` : nothing}
             ${waits ? html`<div class="cell info waits"><span class="gutter">${ring}</span><div class="body">${waits}</div></div>` : nothing}

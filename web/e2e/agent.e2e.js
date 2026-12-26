@@ -2,6 +2,8 @@
 // (fake-agent.js), in its place.
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
 import {startServer, openWindow, skip} from "./harness.js";
 
 const fake = `${process.execPath} ${new URL("fake-agent.js", import.meta.url).pathname}`;
@@ -26,7 +28,7 @@ function conversation(page) {
 }
 
 test("a conversation in a tab", {skip}, async (t) => {
-    const {url} = await startServer({args: ["-agent", fake]});
+    const {url, home} = await startServer({args: ["-agent", fake]});
     const w = await openWindow(url);
     const {page} = w;
     const c = conversation(page);
@@ -83,7 +85,7 @@ test("a conversation in a tab", {skip}, async (t) => {
         await last.locator(".does", {hasText: "go vet"}).waitFor();
         assert.equal(await test.locator(".more").innerText(), "33 more lines above");
         assert.match(await test.innerText(), /example\/p39.*\s*FAIL/);
-        assert.equal(await test.locator(".exit").innerText(), "1");
+        assert.equal(await test.locator(".exit").innerText(), "Failed");
         assert.equal(await last.locator(".does", {hasText: "go vet"}).locator(".stdout .body").innerText(), "50%\n");
         await test.locator(".more").click();
         assert.match(await test.innerText(), /example\/p0\b/);
@@ -140,7 +142,8 @@ test("a conversation in a tab", {skip}, async (t) => {
         assert.deepEqual(await agent.locator(".turn .question").allInnerTexts(), before);
     });
 
-    await t.test("can be found again, and gone on with in a copy", async () => {
+    await t.test("can be found again, and gone on with", async () => {
+        await page.locator("rag-tabs .tab.front .close").click();
         await w.menu("New agent tab");
         const recent = agent.locator(".recent button");
         await recent.waitFor();
@@ -148,11 +151,23 @@ test("a conversation in a tab", {skip}, async (t) => {
         await input.press("ArrowUp");
         await page.keyboard.press("Enter");
         await agent.getByText("You said: go on").waitFor();
-        assert.equal(await input.getAttribute("placeholder"), "Go on, in a copy of this conversation");
-        await ask("in the copy");
-        await agent.getByText("You said: in the copy").waitFor();
-        await page.locator("rag-tabs .tab").nth(1).click();
-        assert.equal(await agent.getByText("in the copy").count(), 0);
+        await ask("some more");
+        await agent.getByText("You said: some more").waitFor();
+        await idle();
+        await w.menu("New agent tab");
+        await recent.waitFor();
+        assert.equal(await recent.count(), 1, "it's the same one");
+    });
+
+    await t.test("has what another program has added to it since, once one's back", async () => {
+        const store = join(home, ".fake-agent.json");
+        const kept = JSON.parse(readFileSync(store, "utf8"));
+        const [conversation] = /** @type {any[]} */ (Object.values(kept));
+        conversation.updates.push({sessionUpdate: "user_message_chunk", messageId: "t1", content: {type: "text", text: "from a terminal"}});
+        conversation.updatedAt = new Date(Date.now() + 1000).toISOString();
+        writeFileSync(store, JSON.stringify(kept));
+        await page.locator("rag-tabs .tab", {hasText: "Fix this"}).click();
+        await agent.locator(".question", {hasText: "from a terminal"}).waitFor();
     });
 
     await t.test("begins in another folder, if one's gone to first", async () => {

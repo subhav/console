@@ -52,10 +52,21 @@ The session protocol has nothing of it.
   own, which ends with it. A reload, a lost connection, or another window starts one
   again, which loads the conversation by its id (`session/load`); a turn that was
   going on has stopped.
-- **One from Recent is gone on with in a copy** (`session/fork`), made as the first
-  question is asked, so looking makes none. The original may be open in another
-  program, and two that write one conversation would mix it up. If the agent can't
-  copy, it's gone on with as it is.
+- **One from Recent is gone on with, not copied**, so a terminal's Claude Code and
+  the console can take turns at one. An agent reads a conversation only as it
+  starts, so when the prompt is focused, and before a question is asked, we ask when
+  the conversation last changed (`updatedAt`, in `session/list`). If that isn't when
+  it did for us, another program has gone on with it, and the agent is started again
+  to read it. That stops what it left running in the background. Claude's
+  `updatedAt` is its file's time, so something it writes there late, without a word,
+  starts it again for nothing.
+- **One that another program has open is refused**, as two at once would each write
+  their own, and one's part may be lost. Claude Code notes what each of its processes
+  has open, and Claude's adapter looks there, for a client that asks it to
+  (`sessionWriterGuard`, an extension of JetBrains'). `claude rc` is such a program,
+  for as long as it has the conversation open. The adapter then takes us for
+  JetBrains' client, for which any command that failed has exit status 1: so we say
+  that it failed, and not with what.
 - An agent that can't list or load them has no Recent, and a new conversation after
   a reload.
 

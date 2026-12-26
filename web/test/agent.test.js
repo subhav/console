@@ -29,9 +29,15 @@ class FakeSocket {
         this.says({jsonrpc: "2.0", id, result});
         await settled();
     }
+    /** Refuses it instead, as the conversation is open elsewhere. @param {string} method */
+    async refuses(method) {
+        const {id} = this.sent.findLast((m) => m.method === method);
+        this.says({jsonrpc: "2.0", id, error: {code: -32600, message: "in use", data: {reason: "thread_active_writer", details: "in use"}}});
+        await settled();
+    }
     async greets() {
         this.says({type: "agent", dir: "/src", home: "/home/me"});
-        await this.answers("initialize", {protocolVersion: 1, agentInfo: {title: "Fake Agent"}, agentCapabilities: {loadSession: true, sessionCapabilities: {list: {}, fork: {}}}});
+        await this.answers("initialize", {protocolVersion: 1, agentInfo: {title: "Fake Agent"}, agentCapabilities: {loadSession: true, sessionCapabilities: {list: {}}}});
     }
     /** @param {string} sessionId @param {object} update */
     updates(sessionId, update) {
@@ -64,17 +70,58 @@ test("one opened before a new one has begun is the one shown", async () => {
     assert.deepEqual([agent.state, agent.sessionId, agent.turns.length, agent.turns[0].text], ["ready", "old", 1, "why?"]);
 });
 
-test("a conversation from before is copied once it's gone on with, and not till then", async () => {
-    const [s] = sockets;
+/** The conversation "old", opened. @param {FakeSocket} s @param {string} updatedAt when it last changed */
+async function opened(s, updatedAt) {
     await s.greets();
     agent.open({sessionId: "old", cwd: "/src"});
-    await s.answers("session/load", {});
-    assert.ok(!s.sent.some((m) => m.method === "session/fork"));
-    assert.equal(agent.id, "", "it isn't ours");
+    await s.answers("session/load", {modes: {currentModeId: "ask", availableModes: []}});
+    await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt}]});
+}
+
+test("a conversation from before is gone on with", async () => {
+    const [s] = sockets;
+    await opened(s, "9:00");
     agent.ask("and then?");
-    await s.answers("session/fork", {sessionId: "copy"});
-    assert.equal(s.sent.at(-1).method, "session/prompt");
-    assert.deepEqual([s.sent.at(-1).params.sessionId, agent.id], ["copy", "copy"]);
+    await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt: "9:00"}]});
+    assert.deepEqual(s.sent.at(-1).params, {sessionId: "old", prompt: [{type: "text", text: "and then?"}]});
+    assert.equal(sockets.length, 1);
+});
+
+test("if another program has gone on with it, it's read again before it's asked", async () => {
+    const [s] = sockets;
+    await opened(s, "9:00");
+    agent.setMode("auto");
+    await s.answers("session/set_mode", {});
+    agent.ask("and then?");
+    await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt: "9:05"}]});
+    assert.equal(sockets.length, 2);
+    const again = sockets[1];
+    await again.greets();
+    again.updates("old", says("from a terminal", "user"));
+    assert.ok(!again.sent.some((m) => m.method === "session/prompt"));
+    await again.answers("session/load", {modes: {currentModeId: "ask", availableModes: []}});
+    assert.equal(again.sent.find((m) => m.method === "session/set_mode").params.modeId, "auto", "as it was");
+    assert.deepEqual(agent.turns.map((t) => t.text), ["from a terminal", "and then?"]);
+    assert.equal(again.sent.at(-1).method, "session/prompt");
+});
+
+test("one another program has open isn't gone on with, and what was asked still can be", async () => {
+    const [s] = sockets;
+    await opened(s, "9:00");
+    agent.ask("and then?");
+    await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt: "9:00"}]});
+    await s.refuses("session/prompt");
+    assert.equal(agent.state, "ended");
+    assert.match(agent.problem, /^Another program has this conversation open/);
+    assert.equal(agent.turns.length, 0);
+    agent.connect();
+    await sockets[1].greets();
+    await sockets[1].refuses("session/load");
+    assert.match(agent.problem, /^Another program/);
+    agent.connect();
+    await sockets[2].greets();
+    await sockets[2].answers("session/load", {});
+    assert.equal(sockets[2].sent.at(-1).params.prompt[0].text, "and then?");
 });
 
 test("another folder, before it has begun, starts it again there", async () => {
