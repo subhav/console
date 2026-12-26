@@ -110,6 +110,9 @@ func (s *Shell) Run(id int, command string) error {
 	if err := s.checkIdle(); err != nil {
 		return err
 	}
+	// What earlier commands left unread in their pagers goes, as when the
+	// next command quits less.
+	s.closePagers()
 	if err := s.driver.run(id, command); err != nil {
 		return err
 	}
@@ -201,9 +204,7 @@ func (s *Shell) wait() {
 	}
 	s.mu.Lock()
 	s.closed = true
-	for _, p := range s.pagers {
-		p.Close()
-	}
+	s.closePagers()
 	s.mu.Unlock()
 	// Deliver remaining output, but jobs the shell left running may hold the pty
 	// or stderr pipe open, so don't wait on them forever.

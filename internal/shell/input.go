@@ -48,11 +48,17 @@ func (s *Shell) signalKey(sig unix.Signal) error {
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
-// it does nothing until the command has started.
+// it does nothing until the command has started. It closes the command's
+// pager, if it's paging, so output held for it stops holding it up.
 func (s *Shell) Interrupt(id int) error {
 	err := s.interrupt(id)
 	if err == ErrNotStarted || err == ErrNotRunning {
 		return nil
+	}
+	if err == nil {
+		s.mu.Lock()
+		s.closePager(id)
+		s.mu.Unlock()
 	}
 	return err
 }
@@ -104,6 +110,7 @@ func (s *Shell) Stop(id int) {
 		return
 	}
 	s.halting = id
+	s.closePager(id)
 	s.mu.Unlock()
 	go s.halt(id)
 }

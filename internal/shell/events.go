@@ -83,7 +83,7 @@ type (
 	// Pager: command ID's output went to the pager (Options.Pager), and its
 	// reading changed State: "open" (Output with Stream "pager" follows),
 	// "paused" (read as far as wanted; PagerMore reads on), "end" (read to
-	// the end) or "closed" (the shell closed, before the
+	// the end) or "closed" (PagerClose, or another command ran, before the
 	// end). Lines counts the lines read.
 	Pager struct {
 		ID    int

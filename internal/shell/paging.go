@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"syscall"
+
 	"github.com/raggedy/console/internal/pager"
 )
 
@@ -81,5 +83,37 @@ func (s *Shell) PagerMore(id, lines int) {
 	defer s.mu.Unlock()
 	if p := s.pagers[id]; p != nil && lines > 0 {
 		p.More(lines)
+	}
+}
+
+// PagerClose stops reading command id's paged output, which ends the program
+// writing it as quitting less would.
+func (s *Shell) PagerClose(id int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closePager(id)
+}
+
+// closePager closes command id's pager stream, discarding what's still to
+// come, and asks the pager to quit if it's still writing. s.mu is held.
+func (s *Shell) closePager(id int) {
+	if p := s.pagers[id]; p != nil {
+		p.Close()
+	}
+	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
+		// Anything can write a marker, so only signal a process that's part
+		// of what's running: in the terminal's foreground process group.
+		if pgid, err := syscall.Getpgid(p.pid); err == nil {
+			if fg, ok := s.foreground(); ok && fg != 0 && fg == pgid {
+				syscall.Kill(p.pid, syscall.SIGTERM)
+			}
+		}
+	}
+}
+
+// closePagers closes every pager stream. s.mu is held.
+func (s *Shell) closePagers() {
+	for id := range s.pagers {
+		s.closePager(id)
 	}
 }

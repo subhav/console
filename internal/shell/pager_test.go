@@ -82,6 +82,12 @@ func TestPagerReadsAsWanted(t *testing.T) {
 	h.s.PagerMore(id, 20)
 	h.pagerAfter(id, "paused", 50)
 	h.paged(id, seq(1, 50))
+	// Closing ends seq, as quitting less would, and the command goes on.
+	h.s.PagerClose(id)
+	h.pager(id, "closed")
+	if e := h.exit(id); e.stdout != "after 0\r\n" {
+		t.Errorf("%+v", e)
+	}
 }
 
 func TestPagerShortOutput(t *testing.T) {
@@ -89,6 +95,15 @@ func TestPagerShortOutput(t *testing.T) {
 	id := h.run(`seq 5 | sh -c "$PAGER"`).ID
 	h.paged(id, seq(1, 5))
 	h.pager(id, "end")
+}
+
+func TestNextCommandClosesPager(t *testing.T) {
+	h := startPaged(t)
+	// seq fits in the pipe and exits, leaving most of it unread.
+	id := h.run(`seq 2000 | sh -c "$PAGER"`).ID
+	h.alive()
+	h.pager(id, "closed")
+	h.paged(id, seq(1, 30))
 }
 
 func TestPagerOutsideCommandPrints(t *testing.T) {
@@ -100,6 +115,43 @@ func TestPagerOutsideCommandPrints(t *testing.T) {
 	if seen(h, func(Pager) bool { return true }) {
 		t.Error("pager event for output outside a command")
 	}
+}
+
+func TestInterruptWhilePaged(t *testing.T) {
+	h := startPaged(t)
+	id := h.begin(`seq 1000000 | sh -c "$PAGER"`)
+	h.pager(id, "paused")
+	h.noExit(id)
+	// ^C ends the command, and what it left unread goes.
+	if err := h.s.Interrupt(id); err != nil {
+		t.Fatal(err)
+	}
+	h.exit(id)
+	h.pager(id, "closed")
+}
+
+func TestProgramPagesItself(t *testing.T) {
+	h := startPaged(t)
+	// Any program can mark its output as paged, without a pid to signal.
+	id := h.begin(`printf '\e]6973;page\a'; seq 1000000; printf '\e]6973;page-end\a'; echo after`)
+	h.pager(id, "paused")
+	h.noExit(id)
+	// Closed, the rest is discarded, and the command goes on.
+	h.s.PagerClose(id)
+	if e := h.exit(id); e.stdout != "after\r\n" {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
+	h := startPaged(t)
+	// A marker naming a process outside the running command, here a
+	// background job: closing doesn't signal it.
+	id := h.begin(`sleep 30 & bg=$!; printf '\e]6973;page;%d\a' $bg; seq 1000000`)
+	h.pager(id, "paused")
+	h.s.PagerClose(id)
+	h.exit(id)
+	h.check(step{cmd: `kill -0 $bg && echo alive`, stdout: "alive\r\n"})
 }
 
 func TestPagerIntoFileCopies(t *testing.T) {
