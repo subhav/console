@@ -59,6 +59,9 @@ func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
 	window := !c.Serve && hasDisplay()
+	if window {
+		c.Client = desktopIcons(c.Client)
+	}
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
