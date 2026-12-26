@@ -4,9 +4,6 @@ import {test, after} from "node:test";
 import assert from "node:assert/strict";
 import {launch, sessions as list, setUp, skip, until} from "./harness.js";
 
-/** @param {import("./harness.js").Console} c */
-const commands = (c) => c.eval((el) => el.session.commandList.map((/** @type {any} */ x) => x.input));
-
 test("what consoles open", {skip}, async (t) => {
     const at = setUp();
     const c = await launch(at);
@@ -27,7 +24,7 @@ test("what consoles open", {skip}, async (t) => {
         await p.run("grep -n three -r .");
         await p.frame.locator("a.link.file").first().click();
         await until("open", () => c.tabs(), (all) => all.join() === "main.py*");
-        await until("at the line", () => c.page.locator(".statusbar").innerText(), (s) => s.includes("Ln 3, Col 1"));
+        await until("at the line", () => c.status(), (s) => s.includes("Ln 3, Col 1"));
     });
 
     await t.test("a folder, in the Explorer", async () => {
@@ -83,27 +80,20 @@ test("where consoles are", {skip}, async (t) => {
     let c = await launch(at);
     after(() => c.close());
     let p = await c.panel();
-    /** The editor tab's console. */
-    const editor = async () => {
-        for (const x of await c.consoles(2)) {
-            if (!await x.frame.evaluate(() => document.documentElement.classList.contains("panel"))) return x;
-        }
-        throw new Error("no console in an editor tab");
-    };
 
     await t.test("an editor tab, named for what runs", async () => {
         await p.run("cd src");
         await c.command("Console: New Console in Editor Area");
         await until("where the last was", () => c.tabs(), (all) => all[0]?.startsWith("src - "));
-        const e = await editor();
+        const e = await c.editor();
         await until("focused", () => e.focused());
-        await e.run("cd ..; sleep 2", {wait: false});
+        await e.start("cd ..; sleep 2");
         await until("named", () => c.tabs(), (all) => all[0] === "src - sleep*");
         await e.idle();
     });
 
     await t.test("each prompt has its shell's state, but what VS Code shows, unless the setting says", async () => {
-        const e = await editor();
+        const e = await c.editor();
         await e.run("mkdir .git; echo 'ref: refs/heads/main' > .git/HEAD; export CONDA_DEFAULT_ENV=ml");
         await p.run("export VIRTUAL_ENV=$HOME/app/.venv");
         await until("conda's", () => e.state(), (s) => s.join() === "ml");
@@ -117,19 +107,19 @@ test("where consoles are", {skip}, async (t) => {
     });
 
     await t.test("goes on while hidden", async () => {
-        const e = await editor();
-        await e.run("sleep 1; echo done", {wait: false});
+        const e = await c.editor();
+        await e.start("sleep 1; echo done");
         await c.page.keyboard.press("Control+n");
         await until("hidden", () => c.tabs(), (all) => all.length === 2);
         await e.idle();
-        assert.equal(await e.lastOutput(), "done");
+        assert.equal(await e.output(), "done");
         await c.page.keyboard.press("Control+w");
         await until("closed", () => c.tabs(), (all) => all.join() === "project - bash*");
     });
 
     await t.test("comes back as the window reloads, leaving the focus be", async () => {
         await p.run("echo panel");
-        const before = await commands(p);
+        const before = await p.commands();
         await c.page.keyboard.press("Control+p");
         await c.page.locator(".quick-input-widget input[type=text]").fill("main.py");
         await c.page.locator(".quick-input-list .monaco-list-row", {hasText: "main.py"}).first().waitFor();
@@ -139,18 +129,18 @@ test("where consoles are", {skip}, async (t) => {
         await c.command("Developer: Reload Window", {stays: true});
         await loaded;
         p = (await c.consoles(1))[0]; // the other's tab is hidden: not loaded till it's shown
-        assert.deepEqual(await commands(p), before);
+        assert.deepEqual(await p.commands(), before);
         assert.ok(!await p.focused());
     });
 
     await t.test("goes to a window of its own, with its session", async () => {
         await c.page.locator(".tab", {hasText: " - "}).click();
-        const before = await commands(await editor());
+        const before = await (await c.editor()).commands();
         const window = c.app.waitForEvent("window");
         await c.command("View: Move Editor into New Window");
         const w = await window;
         const [m] = await c.consoles(1, w);
-        assert.deepEqual(await commands(m), before);
+        assert.deepEqual(await m.commands(), before);
         await m.run("echo moved");
     });
 
@@ -175,13 +165,13 @@ test("where consoles are", {skip}, async (t) => {
         await panel.press("Control+d");
         await until("closed", () => c.shows("panel"), (v) => !v);
         await c.page.keyboard.press("Control+Alt+`");
-        await until("a new shell", async () => commands((await c.consoles(1))[0]), (all) => all.length === 0);
+        await until("a new shell", async () => (await c.consoles())[0].commands(), (all) => all.length === 0);
         const next = (await c.consoles(1))[0];
         await next.prompt.click();
         await c.page.keyboard.type("exit 3\n");
         await until("says why", () => next.frame.locator(".cell.info").last().innerText(), (s) => s === "Shell exited (3).");
         await c.command("Console: Start a New Shell");
-        await until("another", async () => commands((await c.consoles(1))[0]), (all) => all.length === 0);
+        await until("another", async () => (await c.consoles())[0].commands(), (all) => all.length === 0);
     });
 });
 
@@ -196,8 +186,7 @@ test("a session to keep, or detach from", {skip}, async (t) => {
     const p = await c.panel();
     await p.run("cd src");
     await c.command("Console: New Console in Editor Area");
-    const e = (await c.consoles(2)).find((x) => x.frame !== p.frame);
-    if (!e) throw new Error("no console in an editor tab");
+    const e = await c.editor();
     await e.run("cd /tmp");
 
     await t.test("is private, till it's to be kept, and again after", async () => {

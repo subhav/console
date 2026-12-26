@@ -165,6 +165,14 @@ export class Code {
         return (await this.consoles())[0];
     }
 
+    /** The console in an editor tab, with the panel's there too. */
+    async editor() {
+        for (const c of await this.consoles(2)) {
+            if (!await c.frame.evaluate(() => document.documentElement.classList.contains("panel"))) return c;
+        }
+        throw new Error("no console in an editor tab");
+    }
+
     /** The editor tabs' names, the active one's with a star. */
     tabs() {
         return this.page.locator(".tabs-container .tab").evaluateAll((all) => all.map((t) => /** @type {HTMLElement} */ (t).innerText + (t.classList.contains("active") ? "*" : "")));
@@ -209,6 +217,8 @@ export class Console {
         this.page = page;
         this.frame = frame;
         this.prompt = frame.locator(".current .cm-content");
+        /** The last command. */
+        this.last = frame.locator(".command").last();
     }
 
     /**
@@ -225,15 +235,21 @@ export class Console {
         return this.frame.evaluate(() => document.hasFocus() && document.activeElement !== document.body);
     }
 
-    async run(command, {wait = true} = {}) {
+    /** Types a command at the prompt and runs it. @param {string} command */
+    async start(command) {
         // Again, if VS Code gives the focus to something else as it's clicked.
         await until("focused", async () => {
             await this.prompt.click();
             return this.focused();
         });
-        await this.page.keyboard.type(command);
-        await this.page.keyboard.press("Enter");
-        if (wait) await this.idle();
+        await this.type(command);
+        await this.press("Enter");
+    }
+
+    /** Runs a command, until it's done. @param {string} command */
+    async run(command) {
+        await this.start(command);
+        await this.idle();
     }
 
     /** Waits until no command runs. Asked from here: a hidden page draws no frames, which Playwright's waiting takes. */
@@ -255,12 +271,23 @@ export class Console {
         return this.eval((el) => el.prompt.state.doc.toString());
     }
 
-    lastOutput() {
-        return this.frame.locator(".command").last().locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts().then((t) => t.join("\n").trim());
+    /** The text of the last command's output. */
+    async output() {
+        return (await this.last.locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts()).join("\n").trim();
+    }
+
+    /** What was run, of the commands kept. @returns {Promise<string[]>} */
+    commands() {
+        return this.eval((el) => el.session.commandList.map((/** @type {any} */ c) => c.input));
     }
 
     /** @param {string} key */
     press(key) {
         return this.page.keyboard.press(key);
+    }
+
+    /** @param {string} text */
+    type(text) {
+        return this.page.keyboard.type(text);
     }
 }

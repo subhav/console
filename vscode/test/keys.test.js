@@ -45,7 +45,7 @@ test("in the panel", {skip}, async (t) => {
         await p.frame.locator(".cm-tooltip-autocomplete").waitFor();
         assert.ok(!await c.shows("palette"), "not Open Recent");
         await p.press("Escape");
-        await c.page.keyboard.type("ls sr");
+        await p.type("ls sr");
         await p.press("Tab");
         await until("completed", () => p.doc(), (d) => d === "ls src/");
         await p.press("Control+c");
@@ -62,14 +62,14 @@ test("in the panel", {skip}, async (t) => {
     });
 
     await t.test("Ctrl-C interrupts", async () => {
-        await p.run("sleep 30", {wait: false});
+        await p.start("sleep 30");
         await until("running", () => p.eval((el) => Boolean(el.session.running)));
         await p.press("Control+c");
         await p.idle();
     });
 
     await t.test("editing, once: undo, cut, copy and paste", async () => {
-        await c.page.keyboard.type("abc");
+        await p.type("abc");
         await p.press("Control+a");
         await p.press("Control+x");
         await until("cut", () => p.doc(), (d) => d === "");
@@ -86,7 +86,7 @@ test("in the panel", {skip}, async (t) => {
 
     await t.test("copies output, and commands", async () => {
         await p.run("echo hello world");
-        await p.frame.locator(".command").last().locator(".stdout > .body").dblclick({position: {x: 5, y: 8}});
+        await p.last.locator(".stdout > .body").dblclick({position: {x: 5, y: 8}});
         await p.press("Control+c");
         await until("copied", () => c.copied(), (s) => s === "hello");
         await p.prompt.click();
@@ -99,19 +99,19 @@ test("in the panel", {skip}, async (t) => {
 
     await t.test("pastes a password", async () => {
         await c.copy("pw1");
-        await p.run("read -s x; echo got $x", {wait: false});
+        await p.start("read -s x; echo got $x");
         await p.frame.locator(".secret-input").waitFor();
         await p.press("Control+v");
         await until("pasted", () => p.frame.locator(".secret-input").inputValue(), (v) => v === "pw1");
         await p.press("Enter");
         await p.idle();
-        assert.equal(await p.lastOutput(), "got pw1");
+        assert.equal(await p.output(), "got pw1");
     });
 
     await t.test("vim gets plain Ctrl keys, and VS Code Ctrl-Shift", async () => {
-        await p.run("vim -u NONE -N src/main.py", {wait: false});
+        await p.start("vim -u NONE -N src/main.py");
         await p.frame.locator(".screen .xterm-screen").waitFor();
-        await c.page.keyboard.type("Goth");
+        await p.type("Goth");
         await p.press("Control+n"); // vim completes it
         await p.press("Control+w"); // and deletes it: VS Code doesn't close anything
         await c.copy("pasted");
@@ -124,7 +124,7 @@ test("in the panel", {skip}, async (t) => {
         await p.press("Escape");
         await until("closed", () => c.shows("palette"), (v) => !v);
         await back();
-        await c.page.keyboard.type(":wq\n");
+        await p.type(":wq\n");
         await p.idle();
         assert.equal(readFileSync(`${at.folder}/src/main.py`, "utf8"), "one\ntwo\nthree = 3\nfour\npasted\n");
     });
