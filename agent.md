@@ -36,14 +36,44 @@ no permission buttons and no diffs.
   settings, suggestions nobody asked for.
 - New work: drawing Markdown, and a second kind of session.
 
+## Which agent, and where it comes from
+
+The panel has been prototyped (`claude/acp`), and it left this open: a
+conversation starts from nowhere, and knows nothing of the one the user has had
+going for days. Only agents on the shell's own host are considered.
+
+![Asking from a command](images/agent-ask.png)
+
+A command's button says who can be asked: a new agent, a conversation that's
+open here, or one that's elsewhere, by a reference to paste
+(`console log`, built on `claude/log`).
+
+![The panel, before anything is asked](images/agent-start.png)
+
+The panel starts with a choice: a new conversation, or one of the agent's
+own in this folder, which ACP lists (`session/list`). Those are gone on from as a
+copy (`session/fork`), as one may be open in another program, and two can't go
+on with the same.
+
+![A tab](images/agent-tab.png)
+
+A tab of its own is worth its work only if it's better than the agent's own TUI:
+what the agent runs is a command as ours are, with its status and time, folded,
+searched, and its files linked. A tab and the panel would show one conversation
+in two places, and share all but the layout. The agent still runs its commands
+itself, so its output comes as the agent gives it, and they can't be typed to.
+
+`mock-agent.mjs` draws these, on `claude/acp`.
+
 ## Reading the console
 
 Another way round: the agent stays where it is, and can look at the
 console. We know each command, its folder, status and time, and its stdout
 from its stderr, where tools that read tmux have only a screen of text.
 
-- `console log` would list a session's last commands, and
-  `console log -last-failed` print the last that failed, with its output.
+- `console log SESSION` lists what was run in a session, and
+  `console log SESSION/COMMAND` prints one with its output. It's built, on
+  `claude/log`.
   An agent that can run commands needs nothing else; an MCP server could
   wrap it later.
 - It returns only what's asked for, as output can hold secrets and goes to
