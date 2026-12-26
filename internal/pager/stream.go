@@ -2,7 +2,11 @@ package pager
 
 import (
 	"bytes"
+	"strings"
 	"sync"
+	"unicode/utf8"
+
+	"github.com/raggedy/console/internal/vt"
 )
 
 const (
@@ -12,7 +16,8 @@ const (
 	// maxOut is how much is handed on at once.
 	maxOut = 32 << 10
 	// maxLine is how many bytes without a newline count as a line, so output
-	// with no newlines can't be read without limit.
+	// with no newlines can't be read without limit. A search looks at longer
+	// ones whole, if a Stream can hold them.
 	maxLine = 1 << 10
 )
 
@@ -24,7 +29,14 @@ type Stream struct {
 	data   []byte     // written, and not handed on yet
 	ended  bool       // no more is to be written
 	want   int        // lines still wanted
+	search *search    // a search reading on until a line matches
 	closed bool       // nothing more is to be handed on
+}
+
+type search struct {
+	match func(line string) bool
+	left  int // lines still to look through, at most
+	after int // lines to read after the match, so it's seen in context
 }
 
 // NewStream makes a Stream that wants lines lines at first.
@@ -63,25 +75,42 @@ func (s *Stream) EndInput() { s.change(func() { s.ended = true }) }
 // More asks for lines more lines.
 func (s *Stream) More(lines int) { s.change(func() { s.want += lines }) }
 
+// Search reads on, as less's "/" does, until a line matches query (see
+// matcher) or it has looked through limit lines, then reads after lines
+// more. It replaces a search in progress.
+func (s *Stream) Search(query string, limit, after int) {
+	s.change(func() { s.search = &search{match: matcher(query), left: limit, after: after} })
+}
+
 // Close stops passing output on, and discards what's written after.
 func (s *Stream) Close() { s.change(func() { s.closed = true }) }
 
 // idle reports whether there's nothing to read for. s.mu is held.
 func (s *Stream) idle() bool {
-	return s.want <= 0 && !s.closed
+	return s.want <= 0 && s.search == nil && !s.closed
 }
 
-// short reports whether more must be written before Run can go on. s.mu is
-// held.
+// short reports whether more must be written before Run can go on: a search
+// looks at whole lines. s.mu is held.
 func (s *Stream) short() bool {
-	return len(s.data) == 0 && !s.closed && !s.ended
+	switch {
+	case s.closed || s.ended:
+		return false
+	case s.search != nil:
+		return len(s.data) < bufferSize && bytes.IndexByte(s.data, '\n') < 0
+	}
+	return len(s.data) == 0
 }
 
 // Handler receives what a Stream reads.
 type Handler struct {
 	Out func(data []byte)
-	// Paused: it has read all the lines wanted, and waits for More.
+	// Paused: it has read all the lines wanted, and waits for More or
+	// Search.
 	Paused func(lines int)
+	// Found: a search ended, with a match at line line (counting from 1), or
+	// none within its limit or before the end.
+	Found func(line int, found bool)
 }
 
 // Run reads until the end of the output or Close, passing what it reads to
@@ -107,11 +136,27 @@ func (s *Stream) Run(h Handler) (eof bool, lines int) {
 			s.cond.Wait()
 		}
 		// Only Run takes from data, so it can be read without mu.
-		data, want, closed := s.data, s.want, s.closed
+		data, ended, want, sr, closed := s.data, s.ended, s.want, s.search, s.closed
 		s.mu.Unlock()
 
 		if closed {
 			return false, lines
+		}
+		if sr != nil {
+			size, found := sr.look(data, ended)
+			out(cut(data[:size], size))
+			if found || sr.left == 0 || ended && size == len(data) {
+				s.endSearch(sr, found)
+				if found {
+					h.Found(lines, true)
+				} else {
+					h.Found(0, false)
+				}
+			}
+			if ended && size == len(data) {
+				return true, lines
+			}
+			continue
 		}
 		if len(data) == 0 {
 			return true, lines
@@ -120,6 +165,65 @@ func (s *Stream) Run(h Handler) (eof bool, lines int) {
 		out(piece, n)
 		s.change(func() { s.want -= n })
 	}
+}
+
+// look looks for a match in the lines of data, whose last may be unfinished
+// unless the output ended. It returns how much it looked at.
+func (sr *search) look(data []byte, ended bool) (size int, found bool) {
+	for !found && sr.left > 0 && size < len(data) {
+		line, _, whole := bytes.Cut(data[size:], []byte("\n"))
+		if !whole && !ended && len(line) < bufferSize {
+			break
+		}
+		found = sr.match(plain(line))
+		size = min(size+len(line)+1, len(data))
+		sr.left--
+	}
+	return size, found
+}
+
+// endSearch clears sr if it's still the search in progress. If found, the
+// lines it reads after the match are what's wanted next.
+func (s *Stream) endSearch(sr *search, found bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.search != sr {
+		return
+	}
+	s.search = nil
+	if found {
+		s.want = sr.after
+	}
+}
+
+// matcher returns whether a line contains query, ignoring case unless query
+// has a capital letter. (The client matches the same way.)
+func matcher(query string) func(line string) bool {
+	if strings.ToLower(query) != query {
+		return func(line string) bool { return strings.Contains(line, query) }
+	}
+	return func(line string) bool { return strings.Contains(strings.ToLower(line), query) }
+}
+
+// plain is a line's text as shown: without escape sequences, and with
+// backspace overstrikes (man's bold and underline) applied.
+func plain(b []byte) string {
+	var sc vt.Scanner
+	var out []byte
+	for len(b) > 0 {
+		n, found := sc.Next(b)
+		switch {
+		case found == vt.Text:
+			out = append(out, b[:n]...)
+		case found == vt.Control && b[n-1] == '\t':
+			out = append(out, '\t')
+		case found == vt.Control && b[n-1] == '\b':
+			_, size := utf8.DecodeLastRune(out)
+			out = out[:len(out)-size]
+		}
+		b = b[n:]
+	}
+	return string(out)
 }
 
 // cut returns the start of b holding at most want lines, and how many lines
