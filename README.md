@@ -132,7 +132,8 @@ npm install -g @agentclientprotocol/claude-agent-acp
 
 `-agent` runs another that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com). To ask about a
-command, point at it, and press its speech bubble.
+command, point at it, and press its speech bubble. An agent asked from a shell can
+read what else you ran there, if it needs to.
 
 An agent that's elsewhere, such as Claude Code in a terminal, can read what you
 ran, too: **Copy for an agent**, under the same button, copies a reference to

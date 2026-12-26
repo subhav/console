@@ -11,7 +11,7 @@
  * @typedef {import("./agent.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
-import {commandOf, outline, outputOf, summary, textOf} from "./agent-work.js";
+import {commandOf, outline, outputOf, readOf, summary, textOf} from "./agent-work.js";
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
@@ -19,7 +19,7 @@ import {appendLine} from "./line.js";
 import {markdown} from "./markdown.js";
 import {MenuElement} from "./menu.js";
 import {menuText, platform} from "./platform.js";
-import {beyond} from "./scroller.js";
+import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
 
@@ -39,6 +39,7 @@ export class AgentElement extends LitElement {
      * @param {import("./agent.js").Agent} agent
      * @param {object} [beside] what it can do to the shell it's beside, if it is
      * @param {(command: string) => void} beside.toPrompt puts a command in its prompt
+     * @param {() => string} beside.reader the command that prints what was run in it (Session.reader)
      * @param {(id: string) => void} beside.toTab shows a conversation in a tab of its own, in place of here
      */
     constructor(agent, beside) {
@@ -135,7 +136,7 @@ export class AgentElement extends LitElement {
         this.type("");
         this.about = null;
         this.follows = true;
-        agent.ask(text, about);
+        agent.ask(text, about, this.beside?.reader());
     }
 
     /** Puts something in the prompt, in place of what's there. @param {string} text */
@@ -235,10 +236,14 @@ export class AgentElement extends LitElement {
         }
     }
 
-    /** Keeps the end in view, if it was. */
+    /** Keeps the end in view, if it was: with room below the prompt, as a console has. */
     follow() {
         const {scroller} = this;
-        if (scroller && this.follows) scroller.scrollTop = scroller.scrollHeight;
+        if (!scroller) return;
+        const spacer = /** @type {HTMLElement} */ (scroller.querySelector(":scope > .spacer"));
+        const prompt = /** @type {HTMLElement} */ (spacer.previousElementSibling);
+        spacer.style.height = `${Math.max(0, Math.round(scroller.clientHeight * RESERVE) - prompt.offsetHeight)}px`;
+        if (this.follows) scroller.scrollTop = scroller.scrollHeight;
     }
 
     updated() {
@@ -360,6 +365,9 @@ export class AgentElement extends LitElement {
     /** @param {Did} did @param {Turn} turn */
     did(did, turn) {
         const {call, options, exitCode, began, ended} = did;
+        const looked = readOf(did, this.agent.readers);
+        if (looked) return html`<div class="cell info did" title=${commandOf(did)}><span class="gutter"></span><div class="body">${
+            "command" in looked ? html`Read from your shell: <code>${looked.command}</code>` : "Looked at what you ran in your shell"}</div></div>`;
         const command = commandOf(did);
         const title = call.title ?? "";
         const failed = call.status === "failed" || Boolean(exitCode);
@@ -393,7 +401,7 @@ export class AgentElement extends LitElement {
                 // By the first of them, as there come to be more.
                 const [key] = p.parts;
                 const open = this.unfolded.has(key);
-                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(key, turn)}>${inputIcon}${summary(p.parts)}</button>
+                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(key, turn)}>${inputIcon}${summary(p.parts, this.agent.readers)}</button>
                     ${open ? html`<div class="unfolded">${p.parts.map((q) => this.shown(q, turn))}</div>` : nothing}`;
             }
         }
@@ -412,7 +420,7 @@ export class AgentElement extends LitElement {
                     ${over ? nothing : html`<button type="button" class="icon stop" title="Stop (Esc)" aria-label="Stop" @click=${this.stop}>${stopIcon}</button>`}
                 </span>
             </div>` : nothing}
-            ${outline(turn).map((p) => this.shown(p, turn))}
+            ${outline(turn, this.agent.readers).map((p) => this.shown(p, turn))}
         </div>`;
     }
 
@@ -498,6 +506,7 @@ export class AgentElement extends LitElement {
                 <span class="markers"><button type="button" class="icon" title="Don’t ask this" aria-label="Don’t ask this" @click=${() => agent.unask(q)}>${symbol("close")}</button></span>
             </div></div>`)}
             ${this.prompt()}
+            <div class="spacer" aria-hidden="true"></div>
         </div>`;
     }
 }

@@ -10,7 +10,7 @@ rag-agent {
 
   & .turn { padding-bottom: 6px; &:hover { background: var(--bg); } & > .cell.input, &:hover > .cell.input { background: var(--bar); } }
   & .cell { font: var(--words); & > .body { min-width: 0; white-space: normal; } }
-  & .cell.info { font: italic var(--small); }
+  & .cell.info { font: italic var(--small); & code { font: calc(var(--mono-size) * 12 / 13) var(--mono); } }
   & .cell.waits { font-style: normal; padding: 6px 0; & .ring { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); } }
   & .question { white-space: pre-wrap; }
   /* Scrolled past, a line of it stays, with as much as fits. */

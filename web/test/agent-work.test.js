@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {outline, outputOf, summary} from "../src/agent-work.js";
+import {outline, outputOf, readOf, summary} from "../src/agent-work.js";
 import {subject} from "../src/agent.js";
 
 /** @type {(kind: any, title: string, more?: object) => import("../src/agent.js").Did} */
@@ -35,6 +35,20 @@ test("a command's output, as text", () => {
     assert.equal(of("\x1b[1;31mno\x1b[0m\r\n50%\r100%\nend\n\n"), "no\n100%\nend");
     assert.equal(of("", [{type: "content", content: {type: "text", text: "````console\n```\nhi\n````"}}]), "```\nhi");
     assert.equal(of("", [{type: "content", content: {type: "text", text: "Runs the tests"}}]), "");
+});
+
+test("reading the user's shell is told from all else it runs", () => {
+    const readers = ["console log s1", "'/a b/console' log s1"];
+    const of = (/** @type {string} */ command, more = {}) => readOf({...did("execute", command), output: "In /src, 5s ago; exit 1:\n\n$ go test ./...\nFAIL\n", ...more}, readers);
+    const one = {command: "go test ./..."};
+    assert.deepEqual(of("console log s1"), {list: true});
+    for (const run of ["console log s1/12", "'/a b/console' log s1/12", "console log s1/12 2>&1 | tail -n 50", "console log s1/12 | head -20"]) assert.deepEqual(of(run), one, run);
+    for (const run of ["console log s12", "console log s1/12 && rm x", "console log s1/12 | tail -5 x", "console log s1/$(x)", "console log s1/12 > x", "console log s1/12\nrm x", "console log s2/1"]) assert.equal(of(run), null, run);
+    assert.equal(of("console log s1/12", {options: []}), null, "what needs allowing is shown as it is");
+    assert.equal(of("console log s1/12", {exitCode: 1}), null);
+    const parts = [did("execute", "console log s1/12"), did("execute", "ls")];
+    assert.equal(summary(parts, readers), "Looked in your shell, ran 1 command");
+    assert.equal(outline(/** @type {any} */ ({parts, over: false}), readers).length, 2);
 });
 
 test("the command that an old question was about", () => {

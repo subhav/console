@@ -32,7 +32,7 @@ const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "Ar
 const SCROLLING = 500;
 
 /** The least room kept below the prompt, as a fraction of the view's height. */
-const RESERVE = 0.25;
+export const RESERVE = 0.25;
 
 /** How many lines of a command's input are held at the top, scrolled down past: --held, in app.css. */
 const HELD = 3;

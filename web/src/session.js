@@ -336,9 +336,14 @@ export class Session extends EventTarget {
      * @param {Command<O>} [c]
      */
     reference(c) {
-        if (!c) return `What I ran: \`${this.log} ${this.id}\``;
+        if (!c) return `What I ran: \`${this.reader}\``;
         const [line, ...more] = c.input.split("\n");
-        return `Output of \`${line}${more.length ? " …" : ""}\`: \`${this.log} ${this.id}/${c.id}\``;
+        return `Output of \`${line}${more.length ? " …" : ""}\`: \`${this.reader}/${c.id}\``;
+    }
+
+    /** The command that lists what was run, on the shell's machine, or prints one of them with /ID after it; "" if none can. */
+    get reader() {
+        return this.log && `${this.log} ${this.id}`;
     }
 
     /**

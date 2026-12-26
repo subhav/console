@@ -242,6 +242,7 @@ export class ConsoleTab extends Tab {
             const agent = new Agent((dir) => agentURL(this.place, dir), this.dir);
             this.agent = new AgentElement(agent, {
                 toPrompt: (command) => this.view.offer(command),
+                reader: () => this.session.reader,
                 toTab: (id) => {
                     this.dropAgent();
                     this.owner.open(beside(this.place, {dir: agent.dir, agent: id}));
@@ -267,7 +268,7 @@ export class ConsoleTab extends Tab {
      */
     async askAbout(c, button) {
         const {text} = await c.output.allText();
-        this.about = {id: c.id, input: c.input, dir: c.dir, exitCode: c.exitCode, output: text};
+        this.about = {id: c.id, input: c.input, dir: c.dir, exitCode: c.exitCode, output: text, reader: this.session.reader};
         const {left, bottom} = button.getBoundingClientRect();
         this.askMenu.button = button;
         this.askMenu.showAt(left, bottom);

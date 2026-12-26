@@ -72,6 +72,8 @@ The session protocol has nothing of it.
 
 ## What's shown
 
+- The prompt follows the conversation, and once that fills the view, stays a quarter
+  up from its end, as a shell's does.
 - A question is shown whole, on gray. As its answer scrolls, only a line of it stays at the
   top, and that only once the rest has scrolled away.
 - As it works: the last it said, and up to three commands or changes since; what's
@@ -89,9 +91,18 @@ The session protocol has nothing of it.
 
 ## What it's told, and may do
 
-- Only what's asked: a command goes with a question if the user chose it, with
-  its folder, its exit status, and at most the last 100,000 characters of its
-  output, as an embedded resource, or as text for an agent that takes none.
+- A command goes with a question if the user chose it, with its folder, its exit
+  status, and the last 10,000 characters of its output (100,000, if it couldn't read
+  the rest), as an embedded resource, or as text for an agent that takes none.
+- **What else the user ran, it reads by itself**, with `console log`
+  ([windows and sessions](windows-and-sessions.md)), as any agent there can. The first
+  question from a shell, beside it or about a command of it, says how
+  (`Agent.introduce`), and to do so only if the question needs it. So it may see all
+  that the shell has shown. For the agent it's a command like others, allowed as its
+  mode has it. One that only reads is shown as "Read from your shell: go test ./...";
+  one that does anything more is shown as it is, as is any that waits to be allowed
+  (`readOf`). An agent tab, with no shell beside it, isn't told till it's asked about a
+  command. There's no MCP server for it: that would need setting up, and say no more.
 - It has the host's files and programs by itself; the console offers it no
   terminals or files (ACP's client capabilities). It doesn't use the user's shell.
 - When it asks is up to its mode, which it names, and starts in as it's set up:

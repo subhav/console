@@ -19,19 +19,37 @@ function matters({call, options}) {
 }
 
 /**
+ * What it reads of the user's own shell by running that, if that's all it runs
+ * (Session.reader): one command, or the list of them; by its end at most.
+ * @param {Did} did
+ * @param {Iterable<string>} readers
+ * @returns {{command: string} | {list: true} | null}
+ */
+export function readOf(did, readers) {
+    // What needs allowing is shown as it is, as is what went wrong.
+    if (did.options || did.exitCode || did.call.status === "failed") return null;
+    const run = commandOf(did);
+    const reader = [...readers].find((r) => run.startsWith(r));
+    const [all, id] = reader && /^(?:\/(\d+))?(?: 2>&1)?(?: \| (?:head|tail)(?: -n)?(?: -?\d+)?)?$/.exec(run.slice(reader.length)) || [];
+    if (all === undefined) return null;
+    return id ? {command: /^\$ (.*)/m.exec(outputOf(did))?.[1] ?? `command ${id}`} : {list: true};
+}
+
+/**
  * A turn's parts, in order. Once it's over, that's the answer, after all it
  * did for it. As it works, it's the last it said, and what it has done since.
  * @param {Turn} turn
+ * @param {Iterable<string>} [readers] of the shells it may read
  * @returns {Shown[]}
  */
-export function outline({parts, over}) {
+export function outline({parts, over}, readers = []) {
     if (over) {
         const answer = parts.findLastIndex((p) => p.is === "did") + 1;
         return [...folded(parts.slice(0, answer)), ...parts.slice(answer)];
     }
     const said = parts.findLastIndex((p) => p.is === "said");
     const since = parts.slice(said + 1);
-    const last = new Set(since.filter((p) => p.is === "did" && matters(p)).slice(-LAST));
+    const last = new Set(since.filter((p) => p.is === "did" && matters(p) && !readOf(p, readers)).slice(-LAST));
     return [
         ...folded(parts.slice(0, Math.max(0, said))),
         ...said < 0 ? [] : [parts[said]],
@@ -46,9 +64,12 @@ const folded = (parts) => parts.length ? [{is: "folded", parts}] : [];
 /**
  * What was done, in short: "Read 22 files, edited 9, ran 31 commands".
  * @param {Part[]} parts
+ * @param {Iterable<string>} [readers] of the shells it may read
  */
-export function summary(parts) {
-    const calls = parts.filter((p) => p.is === "did").map((p) => p.call);
+export function summary(parts, readers = []) {
+    const all = parts.filter((p) => p.is === "did");
+    const own = all.filter((p) => !readOf(p, readers));
+    const calls = own.map((p) => p.call);
     const of = (/** @type {string[]} */ ...kinds) => calls.filter((c) => kinds.includes(c.kind ?? "other"));
     // A file counts once, however often it's read.
     const files = (/** @type {import("./agent.js").ToolCall[]} */ calls) => new Set(calls.map((c) => c.locations?.[0]?.path ?? c.title ?? c.toolCallId)).size;
@@ -59,6 +80,7 @@ export function summary(parts) {
         read && `read ${some(read, "file")}`,
         edited && `edited ${read ? edited : some(edited, "file")}`,
         searched && `searched ${searched === 1 ? "once" : `${searched} times`}`,
+        own.length < all.length && "looked in your shell",
         fetched && `fetched ${some(fetched, "page")}`,
         ran && `ran ${some(ran, "command")}`,
         others && `did ${others} other ${others === 1 ? "thing" : "things"}`,

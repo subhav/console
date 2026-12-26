@@ -219,6 +219,18 @@ test("an agent beside the shell", {skip}, async (t) => {
         await w.clear();
     });
 
+    await t.test("reads what the user ran in the shell, as it's told once that it can", async () => {
+        await ask("Look at my shell");
+        await agent.getByText("It was ").waitFor();
+        await idle();
+        assert.equal((await shown())[1], "Looked in your shell, ran 1 command");
+        await last.locator(".fold").click();
+        assert.deepEqual(await last.locator(".unfolded > .info").allInnerTexts(), ["Looked at what you ran in your shell", "Read from your shell: echo cache.go: no; false"]);
+        assert.match(await last.locator(".unfolded > .does > .input > .body").innerText(), /\/\d+ \| grep no$/); // more than reading, so all of it is there
+        // The question before was from the same shell.
+        assert.match(await last.locator(".unfolded .words").first().innerText(), /Knew how/);
+    });
+
     await t.test("is stopped by its button, which refuses what it asked", async () => {
         await ask("edit");
         await agent.locator(".wants").waitFor();
@@ -331,4 +343,26 @@ test("a long question is all there, and a line of it once it's scrolled past", {
     const past = await at(full - 10);
     assert.ok(past.stuck && past.shows < 30, JSON.stringify(past));
     await page.close();
+});
+
+test("the prompt is at the start, and then a quarter up from the end, as a shell's is", {skip}, async () => {
+    const {url} = await startServer({args: ["-agent", fake]});
+    const w = await openWindow(url);
+    const {agent, ask, idle} = conversation(w.page);
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode").waitFor();
+    const at = () => agent.locator(".cell.current").evaluate((el) => {
+        const {top, bottom, height} = /** @type {HTMLElement} */ (el.closest(".cells")).getBoundingClientRect(), prompt = el.getBoundingClientRect();
+        return {above: prompt.top - top, below: (bottom - prompt.top) / height};
+    });
+    assert.ok((await at()).above < 5);
+    for (const text of ["hello", "Fix this"]) await ask(text);
+    await agent.locator(".wants").getByRole("button", {name: "Allow", exact: true}).click();
+    await idle();
+    await agent.locator(".fold").click();
+    await w.press("Control+l");
+    const {below} = await at();
+    assert.ok(Math.abs(below - 0.25) < 0.01, `${below}`);
+    await agent.locator(".cells").evaluate((el) => el.scrollTop = 0);
+    assert.ok((await at()).below < 0.1, "scrolled back, it stays in view, at the bottom");
 });

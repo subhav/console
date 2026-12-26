@@ -1,6 +1,7 @@
 // A coding agent for tests: it speaks the Agent Client Protocol on stdin and
 // stdout, and what it does is by what it's asked. As Claude's does, it keeps
 // its conversations, in the user's home, for one started later to go on with.
+import {execSync} from "node:child_process";
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
 import {join} from "node:path";
@@ -29,6 +30,8 @@ const update = (update) => {
 const say = (text) => update({sessionUpdate: "agent_message_chunk", content: {type: "text", text}});
 
 let mode = "ask";
+/** How to read the user's shell. */
+let reads = "";
 let calls = Date.now();
 /** What to do with an answer to what it asked, by its id. */
 const answers = new Map();
@@ -91,6 +94,16 @@ const turns = {
         did(id, {}, "failed");
         return why;
     },
+    // Reads what the user ran, as it was told it can.
+    "Look at my shell": (blocks) => {
+        say(blocks.some((b) => b.resource?.uri === "console:shell") ? "Told how." : "Knew how.");
+        const list = execSync(reads, {encoding: "utf8"});
+        runs(reads, [list]);
+        const failed = list.match(/^\S+\/(\d+) +exit [1-9]/m)[1];
+        runs(`${reads}/${failed} | tail -20`, [execSync(`${reads}/${failed}`, {encoding: "utf8"})]);
+        runs(`${reads}/${failed} | grep no`, ["no\n"]);
+        say(`It was ${failed}.`);
+    },
     edit: async () => {
         const id = does("edit", "Edit cache.go", {content: [{type: "diff", path: "cache.go", oldText: "a\n", newText: "b\n"}]});
         const outcome = await asks(id, [["yes", "Allow", "allow_once"], ["no", "Deny", "reject_once"]]);
@@ -140,8 +153,9 @@ createInterface({input: process.stdin}).on("line", async (line) => {
         case "session/prompt": {
             const {text} = params.prompt.at(-1);
             // As Claude's says what was asked: a resource by its address, and what was in it after.
-            const about = params.prompt.find((b) => b.type === "resource")?.resource;
-            const asked = [...about ? [about.uri] : [], text, ...about ? [`\n<context ref="${about.uri}">\n${about.text}\n</context>`] : []];
+            const about = params.prompt.flatMap((b) => b.type === "resource" ? [b.resource] : []);
+            reads = about.find((a) => a.uri === "console:shell")?.text.match(/`([^`]+)`/)[1] ?? reads;
+            const asked = [...about.map((a) => a.uri), text, ...about.map((a) => `\n<context ref="${a.uri}">\n${a.text}\n</context>`)];
             const {updates = [], title = text} = kept()[session] ?? {};
             const messageId = `u${Date.now()}`;
             sent = asked.map((text) => ({sessionUpdate: "user_message_chunk", messageId, content: {type: "text", text}}));
