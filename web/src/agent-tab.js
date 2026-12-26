@@ -23,7 +23,7 @@ export class AgentTab extends Tab {
         this.worked = false;
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent);
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true)});
             this.el.append(view);
             return view;
         });

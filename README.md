@@ -131,14 +131,14 @@ npm install -g @agentclientprotocol/claude-agent-acp
 ```
 
 `-agent` runs another that speaks the
-[Agent Client Protocol](https://agentclientprotocol.com). To ask about a
-command, point at it, and press its speech bubble. An agent asked from a shell can
-read what else you ran there, if it needs to.
+[Agent Client Protocol](https://agentclientprotocol.com). Files, pictures
+and long texts can be pasted or dropped into a question.
 
-An agent that's elsewhere, such as Claude Code in a terminal, can read what you
-ran, too: **Copy for an agent**, under the same button, copies a reference to
-paste in your question. **Copy session for an agent**, in the command palette,
-does the same for all you ran.
+To ask about something you ran, point at the command, press **Copy for an agent**,
+and paste that in your question. It's a reference, with which any agent on that
+machine can read the command and its output: one in a tab, or Claude Code in a
+terminal. **Copy session for an agent**, in the command palette, does the same for
+all you ran.
 
 ### Over ssh
 

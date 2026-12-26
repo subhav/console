@@ -1,36 +1,52 @@
-/* A conversation with an agent (agent-view.js), in a tab or a panel. Its
-   questions and what the agent runs are commands, drawn as a console's are
-   (app.css); what's said is in the interface's font, a little larger than a
-   program's output, as that font is smaller. */
+/* A conversation with an agent (agent-view.js): a page to read, in a column. What
+   the agent ran, once it's unfolded, is drawn as a console's commands are
+   (app.css). It's all in the interface's font, sized by the console's text. */
 rag-agent {
-  --words: calc(var(--mono-size) * 14 / 13)/1.5 var(--ui);
-  --small: calc(var(--mono-size) * 12 / 13)/1.5 var(--ui);
-  --indent: calc(var(--gutter) + 2px);
+  --words: calc(var(--mono-size) * 14.5 / 13)/1.55 var(--ui);
+  --small: calc(var(--mono-size) * 12.5 / 13)/1.5 var(--ui);
+  --side: max(24px, calc(50% - var(--mono-size) * 25)); /* of the column */
+  --pad: 14px; /* in its boxes, which stand out by as much */
   min-width: 0; color: var(--fg); background: var(--bg);
+  &.dropping { outline: 2px solid var(--accent); outline-offset: -4px; }
 
-  & .turn { padding-bottom: 6px; &:hover { background: var(--bg); } & > .cell.input, &:hover > .cell.input { background: var(--bar); } }
-  & .cell { font: var(--words); & > .body { min-width: 0; white-space: normal; } }
-  & .cell.info { font: italic var(--small); & code { font: calc(var(--mono-size) * 12 / 13) var(--mono); } }
-  & .cell.waits { font-style: normal; padding: 6px 0; & .ring { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); } }
-  & .question { white-space: pre-wrap; }
-  /* Scrolled past, a line of it stays, with as much as fits. */
-  & .turn > .cell.input.stuck.long {
-    --held: 1;
-    & > .body { display: flex; white-space: nowrap; }
-    & .question { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .turn, & > .cells > :is(.asked, .working, .plan, .problem) { margin-inline: var(--side); font: var(--words); }
+  & .turn { padding-bottom: 14px; &:first-child { padding-top: 18px; } }
+
+  /* What's asked. Scrolled past, a line of it stays, with as much as fits. */
+  & .asked {
+    margin: 0 calc(-1 * var(--pad)) 10px; padding: 8px var(--pad); border-radius: 8px; background: var(--bar);
+    &.queued { display: flex; gap: 8px; align-items: flex-start; margin-inline: calc(var(--side) - var(--pad)); opacity: .6; & > div { flex: 1; min-width: 0; } }
   }
-  & .cell.input .markers { visibility: inherit; line-height: calc(var(--mono-size) * 1.6); }
-  & .queued { border: 0; opacity: .6; &:hover, & > .cell.input { background: none; } }
+  & .turn > .asked { position: sticky; top: calc(-1 * var(--beyond, 0px)); z-index: 1; }
+  & .turn > .asked.stuck { box-shadow: 0 0 0 1px var(--border), 0 2px 6px var(--shadow); border-top-left-radius: 0; border-top-right-radius: 0; }
+  & .turn > .asked.stuck.long {
+    height: 1lh; padding-top: calc(8px + var(--beyond));
+    & .question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .files { flex-wrap: nowrap; overflow: hidden; margin: 0; } & .question + .files { display: none; }
+  }
+  & .question { white-space: pre-wrap; overflow-wrap: anywhere; }
+  & .note { margin: 0 0 6px; color: var(--muted); font: var(--small); }
+
+  /* Files that go with it. */
+  & .files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  & .question + .files { margin-top: 6px; }
+  & .file {
+    display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font: var(--small);
+    & > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; &:hover { background: var(--hover); } }
+    & .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } & small { font-size: inherit; color: var(--muted); white-space: nowrap; }
+    & svg { flex: none; color: var(--dim-fg); } & .icon { margin-right: 3px; }
+    & img { height: 34px; max-width: 80px; object-fit: contain; border-radius: 2px; }
+  }
 
   /* What's been said, which is Markdown. */
   & .words {
-    max-width: 60em; padding: 1px 0;
+    overflow-wrap: anywhere; margin-bottom: 8px;
     & > :first-child { margin-top: 0; } & > :last-child { margin-bottom: 0; }
     & p, & ul, & ol, & blockquote { margin: 0 0 8px; }
     & ul, & ol { padding-left: 1.6em; }
     & li > :is(ul, ol) { margin: 0; }
     & h4 { margin: 14px 0 4px; font: inherit; font-weight: 600; }
-    & :not(pre) > code { padding: 1px 4px; border-radius: 3px; background: var(--bar); font: var(--mono-size) var(--mono); }
+    & :not(pre) > code { padding: 1px 4px; border-radius: 3px; background: var(--bar); font: calc(1em * 12.5 / 14.5) var(--mono); }
     & blockquote { padding-left: 10px; border-left: 2px solid var(--border); color: var(--dim-fg); }
     & hr { border: 0; border-top: 1px solid var(--border); }
     & a { color: var(--accent); }
@@ -43,41 +59,68 @@ rag-agent {
     & .does { display: flex; justify-content: flex-end; gap: 4px; padding: 0 4px 4px; }
   }
 
-  /* What it did, folded. */
+  /* What it did, folded; and what it does. */
+  & .fold, & .working { font: var(--small); color: var(--muted); }
   & .fold {
-    display: flex; align-items: center; gap: 6px; margin-left: var(--gutter); padding: 1px 6px 1px 0; border: 0; border-radius: 4px; background: none; color: var(--muted);
-    font: italic var(--small); text-align: start; cursor: pointer;
-    & svg { width: var(--icon); height: var(--icon); }
-    &[aria-expanded=true] svg { rotate: 90deg; }
-    &:hover { color: var(--fg); }
+    display: block; margin: 0 0 6px; padding: 0; border: 0; border-radius: 4px; background: none; text-align: start; font-variant-numeric: tabular-nums;
+    & svg { margin-left: 5px; } &:hover { color: var(--fg); }
   }
-  & .unfolded { margin-left: calc(var(--icon) / 2 + var(--gutter)); border-left: 1px solid var(--border); padding-bottom: 4px; & .command.does { margin-left: var(--beside); } }
+  & :is(.fold, .what) svg { width: var(--icon); height: var(--icon); flex: none; }
+  & :is(.fold, .what)[aria-expanded=true] svg { rotate: 90deg; }
+  & .unfolded { margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--border); font: var(--small); color: var(--dim-fg); & .words { margin: 6px 0; } }
+  & .working {
+    display: flex; align-items: center; gap: 8px; padding-bottom: 12px; color: var(--dim-fg);
+    & .ring { width: 13px; height: 13px; flex: none; }
+    & .what { display: flex; gap: 6px; align-items: center; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; & > span { min-width: 0; } }
+    & span.what, & .what > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    & .duration { color: var(--muted); font-variant-numeric: tabular-nums; }
+  }
+  & .plan {
+    margin-top: 0; margin-bottom: 0; padding: 0 0 12px 21px; list-style: none; font: var(--small); color: var(--dim-fg);
+    & li::before { content: "○"; display: inline-block; width: 18px; color: var(--muted); }
+    & .in_progress { color: var(--fg); &::before { content: "●"; color: var(--accent); } } & .completed::before { content: "✓"; color: var(--ok); }
+  }
 
-  /* What it runs, or changes. */
+  /* What it ran, or changed. */
+  & .cell.info.did { font: var(--small); border: 0; grid-template-columns: 1fr; & > .gutter { display: none; } & b { font-weight: 400; color: var(--fg); } }
   & .command.does {
-    margin: 6px 12px 6px var(--gutter); border: 1px solid var(--border); border-radius: 6px; overflow: clip;
-    & .cell { font: var(--mono-size)/1.45 var(--mono); & > .body { white-space: pre-wrap; } }
-    & > .cell.input { position: static; }
-    & .cell .words { font: var(--words); white-space: normal; }
+    margin: 6px 0; border: 1px solid var(--border); border-radius: 6px; overflow: clip; background: var(--bg); color: var(--fg);
+    & .cell > .body { white-space: pre-wrap; }
+    & > .cell.input { position: static; & .markers { visibility: inherit; line-height: calc(var(--mono-size) * 1.6); } }
     & > .cell:last-child { padding-bottom: 3px; }
+    & .changes { padding: 0; white-space: normal; }
   }
-  & .more { display: block; padding: 0; border: 0; background: none; color: var(--accent); font: italic var(--small); cursor: pointer; &:hover { text-decoration: underline; } }
-  & .command.does .cell > .diff { padding: 0; white-space: normal; tab-size: 4; & > div { padding: 0 8px; white-space: pre-wrap; min-height: 1.45em; &::before { content: " "; margin-right: 1ch; white-space: pre; } }
-    & > .removed { background: color-mix(in srgb, var(--err-fg) 10%, transparent); &::before { content: "-"; color: var(--err-fg); } }
-    & > .added { background: color-mix(in srgb, var(--ok) 13%, transparent); &::before { content: "+"; color: var(--ok); } } }
-  & .wants {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px 6px var(--gutter); border-top: 1px solid var(--border); background: var(--prompting);
-    font: var(--small); & > span { flex: 1 1 auto; }
+  & .more { display: block; padding: 0; border: 0; background: none; color: var(--accent); font: var(--small); &:hover { text-decoration: underline; } }
+
+  /* What it waits for the user to say. */
+  & .asks {
+    margin: 12px calc(-1 * var(--pad)) 6px; padding: 8px var(--pad) 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--prompting);
+    & p { margin: 0 0 6px; } & .who, & small { color: var(--dim-fg); font: var(--small); } & small { display: block; } & .heading { margin: 0; font-weight: 600; } & .message { white-space: pre-wrap; }
+    & .cell.info.did { font: var(--words); & > .body { color: var(--fg); } }
+    & .choice { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 5px 11px 6px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; text-align: start; &:hover { background: var(--button-hover); } }
+    & label.choice { display: flex; gap: 8px; align-items: baseline; }
+    & fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; } & legend { padding: 0; }
+    & .field { display: block; margin-bottom: 12px; & input { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; } }
+  }
+  & .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+  /* The files it changed. */
+  & .edited {
+    margin: 12px calc(-1 * var(--pad)) 0; padding: 6px 6px; border: 1px solid var(--border); border-radius: 8px; font: var(--small);
+    & > * { display: flex; gap: 10px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 2px calc(var(--pad) - 6px); }
+    & b { font-weight: 600; } & button { border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: start; &:hover { background: var(--hover); } }
+    & .review { margin-left: auto; padding: 0 4px; color: var(--accent); }
+    & .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   }
 
   /* Buttons, as in the platform's dialogs. */
-  & :is(.wants, .code .does, .problem) button {
+  & :is(.answers, .code .does, .problem) button {
     padding: 3px 12px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: var(--small);
     &:hover { background: var(--button-hover); }
   }
   & .code .does button { padding: 1px 8px; border-color: transparent; background: none; color: var(--dim-fg); }
-  & .wants button.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); } }
-  & :is(button, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  & .answers button.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); } }
+  & :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   & .icon {
     display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer;
     &:hover { background: var(--button-hover); color: var(--button-hover-fg); }
@@ -86,7 +129,7 @@ rag-agent {
 
   /* Before it begins; or once it can't go on. */
   & .recent {
-    display: flex; flex-direction: column; padding: 12px calc(var(--gutter) - 8px) 8px; font: var(--words);
+    display: flex; flex-direction: column; margin-inline: calc(var(--side) - 8px); padding: 18px 0 8px; font: var(--words);
     & h3 { margin: 0 8px 4px; font: inherit; font-weight: 600; color: var(--dim-fg); -webkit-user-select: none; }
     & button {
       display: flex; gap: 14px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start;
@@ -96,11 +139,13 @@ rag-agent {
     }
     & .all { color: var(--accent); }
   }
-  & .problem { padding: 12px var(--gutter); font: var(--words); overflow-wrap: anywhere; & p { margin: 0 0 8px; white-space: pre-wrap; } }
+  & .problem { padding: 12px 0; overflow-wrap: anywhere; & p { margin: 0 0 8px; white-space: pre-wrap; } }
 
   /* The prompt, as the console's; what goes in it is words. */
-  & .cell.current { border-top: 1px solid var(--border); margin-top: -1px;
-    & > .body { white-space: normal; align-items: center; gap: 0 8px; }
+  & .cell.current { border-top: 1px solid var(--border); padding: 7px var(--side); font: var(--words);
+    &.idle > .gutter { padding-left: 0; }
+    & .files { flex: 1 0 100%; padding: 2px 0; }
+    & > .body { white-space: normal; align-items: center; gap: 4px 8px; padding: 0; min-width: 0; }
     & > .gutter > .dir { color: var(--accent); }
     & .states { gap: 4px; align-items: center; padding-left: 0; }
     & select { max-width: 16em; padding: 1px 2px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: end; &:hover { background: var(--button-hover); color: var(--button-hover-fg); } }
@@ -112,3 +157,22 @@ rag-agent {
     &::placeholder { color: var(--muted); }
   }
 }
+
+/* What it changed, beside the conversation (agent-edits.js); and in it. */
+:is(rag-agent, rag-edits) {
+  & .counts { white-space: nowrap; font: calc(var(--mono-size) * 12 / 13) var(--ui); font-variant-numeric: tabular-nums; }
+  & .plus { color: var(--ok); } & .minus { color: var(--err-fg); }
+  & .diff {
+    font: var(--mono-size)/1.45 var(--mono); tab-size: 4;
+    & > div { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.45em; &::before { content: " "; margin-right: 1ch; white-space: pre; } }
+    & > .removed { background: color-mix(in srgb, var(--err-fg) 10%, transparent); &::before { content: "-"; color: var(--err-fg); } }
+    & > .added { background: color-mix(in srgb, var(--ok) 13%, transparent); &::before { content: "+"; color: var(--ok); } }
+  }
+}
+rag-edits {
+  flex: 1; min-height: 0; overflow-y: auto; outline: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  & h3 { position: sticky; top: 0; display: flex; gap: 10px; margin: 0; padding: 5px 8px; background: var(--bar); border-bottom: 1px solid var(--border); font: var(--mono-size)/1.45 var(--mono); & > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  & .diff { padding: 4px 0; & + .diff { border-top: 1px dashed var(--border); } }
+  & section { padding-bottom: 12px; }
+}
+.contents > .picture { flex: 1; min-height: 0; overflow: auto; outline: 0; padding: 12px; & img { display: block; max-width: 100%; margin: auto; } }

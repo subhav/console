@@ -1,17 +1,22 @@
 /**
- * <rag-agent>: a conversation with a coding agent (agent.js), drawn as a
- * console is: a question is a command, in the interface's font as it's in
- * words, and the answer its output. What the agent did for it is in between,
- * folded once it's done; what it runs or changes is a command within that
- * (agent-work.js). It fills a tab (agent-tab.js).
+ * <rag-agent>: a conversation with a coding agent (agent.js), in a tab
+ * (agent-tab.js), as a page to read: what's asked, on gray, and the answer
+ * under it. What the agent did for it is a line between them, which unfolds to
+ * commands as a console has them (agent-work.js). What it needs of the user is
+ * in a box. The prompt follows, as in a console.
  *
+ * @typedef {import("./agent-files.js").Attachment} Attachment
  * @typedef {import("./agent.js").Did} Did
  * @typedef {import("./agent.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
-import {commandOf, outline, outputOf, summary, textOf} from "./agent-work.js";
+import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
+import {attach, isLong, sizeOf, urlOf} from "./agent-files.js";
+import {answersOf, choiceOf} from "./agent-form.js";
+import {commandOf, doing, edited, outline, outputOf, summary, textOf} from "./agent-work.js";
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
+import {FileElement} from "./file-panel.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
 import {appendLine} from "./line.js";
 import {markdown} from "./markdown.js";
@@ -24,18 +29,33 @@ import {ago, formatDuration} from "./time.js";
 const RECENT = 8;
 /** How many lines of a command's output are shown, the last, till there's more asked for; and of a change, the first. */
 const LINES = {output: 8, change: 24};
+/** How many of the files that were changed are listed; all are in the panel. */
+const FILES = 6;
+
+const attachIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 7.5l-5 5a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.6 10.9a1 1 0 0 1-1.5-1.5L10 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const fileIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10H4zM9.5 1.5v3h3M6 8h4.5M6 10.5h4.5" fill="none" stroke="currentColor"/></svg>`;
 
 export class AgentElement extends LitElement {
-    /** @param {import("./agent.js").Agent} agent */
-    constructor(agent) {
+    /**
+     * @param {import("./agent.js").Agent} agent
+     * @param {object} tab what it's in
+     * @param {(text: string) => void} tab.note says something, for a while
+     * @param {(content: import("./panel.js").Content) => void} tab.beside shows something in a panel beside it
+     */
+    constructor(agent, tab) {
         super();
         this.agent = agent;
+        this.tab = tab;
+        /** @type {Attachment[]} what goes with the next question */
+        this.files = [];
         /** Whether the end of the conversation stays in view. */
         this.follows = true;
         /** Whether all the conversations there have been are listed. */
         this.lists = false;
-        /** @type {Set<object>} what the user has unfolded: a turn, a thing done */
+        /** @type {Set<object>} what the user has unfolded: what was done, by the first of it, and plans, by their turn */
         this.unfolded = new Set();
+        /** @type {Set<object>} the things done whose output or change they want all of */
+        this.whole = new Set();
         /** @type {WeakMap<Turn, number>} the versions of turns that are drawn */
         this.drawn = new WeakMap();
         /** @type {WeakMap<object, {of: string, el: HTMLElement}>} what's drawn once: commands' text, and their output */
@@ -51,6 +71,9 @@ export class AgentElement extends LitElement {
             this.stick();
         });
         this.resized.observe(this);
+        this.addEventListener("dragover", this.dragged);
+        this.addEventListener("dragleave", this.dragged);
+        this.addEventListener("drop", this.dragged);
         agent.addEventListener("change", this.redraw);
     }
 
@@ -97,16 +120,69 @@ export class AgentElement extends LitElement {
 
     /** A click on what's nothing to select or do is to type. @param {MouseEvent} e */
     clicked(e) {
-        if (getSelection()?.isCollapsed && !/** @type {Element} */ (e.target).closest("a, button, select, textarea")) this.focus();
+        if (getSelection()?.isCollapsed && !/** @type {Element} */ (e.target).closest("a, button, select, textarea, input, label")) this.focus();
     }
 
     submit() {
-        const {input, agent} = this;
-        const text = input?.value.trim();
-        if (!input || !text) return;
+        const {input, agent, files} = this;
+        const text = input?.value.trim() ?? "";
+        if (!text && !files.length) return;
         this.type("");
+        this.files = [];
         this.follows = true;
-        agent.ask(text);
+        const {words} = this.choice ?? {};
+        if (words && !files.length) agent.asks?.answer?.({[words.key]: text});
+        else agent.ask(text, files);
+        this.requestUpdate();
+    }
+
+    /** The one choice it waits for, if that's all it does. */
+    get choice() {
+        const form = this.agent.asks?.form;
+        return form && choiceOf(form);
+    }
+
+    /** Files go with the next question. @param {Iterable<File>} files */
+    async attach(files) {
+        for (const file of files) {
+            try {
+                const a = await attach(file);
+                if (!("text" in a) && !this.agent.can.see) throw new Error(`${this.agent.name} doesn’t take pictures.`);
+                this.add(a);
+            } catch (e) {
+                this.tab.note(/** @type {Error} */ (e).message);
+            }
+        }
+        this.focus();
+    }
+
+    /** @param {Attachment} a */
+    add(a) {
+        // Each by a name of its own, to tell them by.
+        const [, name, type] = /^(.*?)(\.[^.]*)?$/s.exec(a.name) ?? [];
+        for (let n = 2; this.files.some((f) => f.name === a.name); n++) a = {...a, name: `${name} ${n}${type ?? ""}`};
+        this.files = [...this.files, a];
+        this.follows = true;
+        this.requestUpdate();
+    }
+
+    /** What's copied may be pictures; or as text, too long to have in among the question. @param {ClipboardEvent} e */
+    pasted(e) {
+        const data = e.clipboardData, text = data?.getData("text/plain") ?? "";
+        if (!text && data?.files.length) this.attach([...data.files]);
+        else if (isLong(text)) this.add({name: "Pasted text", text});
+        else return;
+        e.preventDefault();
+    }
+
+    /** Files may be let go of anywhere in it. @param {DragEvent} e */
+    dragged(e) {
+        const {dataTransfer: data, type} = e;
+        if (!data?.types.includes("Files")) return;
+        e.preventDefault(); // which would open them
+        data.dropEffect = "copy";
+        this.classList.toggle("dropping", type === "dragover");
+        if (type === "drop") this.attach([...data.files]);
     }
 
     /** Puts something in the prompt, in place of what's there. @param {string} text */
@@ -128,9 +204,11 @@ export class AgentElement extends LitElement {
 
     /** Stops what it's doing; what was still to be asked is the user's again. */
     stop() {
-        const asked = this.agent.stop().map((q) => q.text);
+        const asked = this.agent.stop();
         const {input} = this;
-        if (input && asked.length) this.type([...asked, input.value].filter(Boolean).join("\n"));
+        if (input && asked.length) this.type([...asked.map((q) => q.text), input.value].filter(Boolean).join("\n"));
+        this.files = [...asked.flatMap((q) => q.files), ...this.files];
+        this.requestUpdate();
         this.focus();
     }
 
@@ -186,7 +264,7 @@ export class AgentElement extends LitElement {
      */
     stick() {
         const top = this.scroller?.getBoundingClientRect().top ?? 0;
-        const inputs = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".turn > .cell.input")]);
+        const inputs = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".turn > .asked")]);
         const measured = inputs.map((input) => {
             const by = beyond(input, 1);
             return {input, by, stuck: /** @type {HTMLElement} */ (input.parentElement).getBoundingClientRect().top + by < top - 1};
@@ -211,22 +289,21 @@ export class AgentElement extends LitElement {
     updated() {
         this.follow();
         const works = this.agent.state === "working" && this.isConnected;
-        if (works && !this.ticking) this.ticking = window.setInterval(() => this.tick(), 1000);
+        if (works && !this.ticking) this.ticking = window.setInterval(this.redraw, 1000);
         else if (!works && this.ticking) {
             clearInterval(this.ticking);
             this.ticking = 0;
         }
     }
 
-    tick() {
-        const turn = this.agent.turns.at(-1);
-        if (turn) this.drawn.delete(turn);
-        this.requestUpdate();
-    }
-
-    /** Folds or unfolds something, where it is. @param {object} what @param {Turn} turn */
-    toggle(what, turn) {
-        if (!this.unfolded.delete(what)) this.unfolded.add(what);
+    /**
+     * Folds or unfolds something, where it is.
+     * @param {Set<object>} of
+     * @param {object} what
+     * @param {Turn} turn
+     */
+    toggle(of, what, turn) {
+        if (!of.delete(what)) of.add(what);
         this.drawn.delete(turn);
         this.follows = false;
         this.requestUpdate();
@@ -251,11 +328,6 @@ export class AgentElement extends LitElement {
         </div></div>`)}</div>`;
     }
 
-    /** @param {number} [began] @param {number} [ended] */
-    duration(began, ended = Date.now()) {
-        return began ? html`<span class="duration" title="Duration">${formatDuration(ended - began)}</span>` : nothing;
-    }
-
     /**
      * Some of the lines there are, and what shows the rest.
      * @template T
@@ -269,14 +341,14 @@ export class AgentElement extends LitElement {
 
     /** @param {number} n @param {string} where @param {Did} did @param {Turn} turn */
     more(n, where, did, turn) {
-        return n ? html`<button type="button" class="more" @click=${() => this.toggle(did, turn)}>${n.toLocaleString()} more lines ${where}</button>` : nothing;
+        return n ? html`<button type="button" class="more" @click=${() => this.toggle(this.whole, did, turn)}>${n.toLocaleString()} more lines ${where}</button>` : nothing;
     }
 
     /** @param {Did} did @param {Turn} turn */
     output(did, turn) {
         const text = outputOf(did);
         if (!text) return nothing;
-        const {lines, more} = this.clip(text.split("\n").reverse(), this.unfolded.has(did), LINES.output);
+        const {lines, more} = this.clip(text.split("\n").reverse(), this.whole.has(did), LINES.output);
         const el = this.once(did, `${more} ${text}`, () => {
             const el = document.createElement("div");
             for (const line of lines.reverse()) {
@@ -291,41 +363,74 @@ export class AgentElement extends LitElement {
     /** @param {Did} did @param {Turn} turn */
     changes(did, turn) {
         return (did.call.content ?? []).filter((c) => c.type === "diff").map((c) => {
-            const {lines, more} = this.clip(diffLines(c.oldText ?? "", c.newText), this.unfolded.has(did), LINES.change);
-            return html`<div class="cell stdout"><span class="gutter">${outputIcon}</span><div class="body diff">
-                ${lines.map((l) => html`<div class=${l.is}>${l.text}</div>`)}${this.more(more, "below", did, turn)}</div></div>`;
+            const {lines, more} = this.clip(diffLines(c.oldText ?? "", c.newText), this.whole.has(did), LINES.change);
+            return html`<div class="cell stdout"><span class="gutter">${outputIcon}</span><div class="body changes">${drawDiff(lines)}${this.more(more, "below", did, turn)}</div></div>`;
         });
     }
 
-    /** What it asks to do, over its answers to that. @param {Did} did @param {Turn} turn */
-    wants(did, turn) {
-        const {options = [], call} = did;
-        const verb = call.kind === "execute" ? "run this" : call.kind === "edit" ? "make this change" : "do this";
-        // The likeliest is where the platform has it.
+    /** Buttons to answer it with, the likeliest where the platform has it. @param {{text: string, usual?: boolean, run?: () => void}[]} all the likeliest last */
+    answers(all) {
+        return html`<div class="answers">${(platform === "windows" ? all.toReversed() : all).map(({text, usual, run}) =>
+            html`<button type=${run ? "button" : "submit"} class=${usual ? "usual" : ""} @click=${run ?? nothing}>${menuText(text)}</button>`)}</div>`;
+    }
+
+    /** @param {Did} did @param {Parameters<NonNullable<Did["answer"]>>[0]} answer */
+    answer(did, answer) {
+        did.answer?.(answer);
+        this.follows = true;
+        this.focus();
+    }
+
+    /** What it waits for the user to allow, or answer. @param {Did} did @param {Turn} turn */
+    asks(did, turn) {
+        const {options = [], form, call} = did;
+        const {name} = this.agent;
+        if (form) return html`<div class="asks" role="group" aria-label=${`${name} asks`}><p class="who">${name} asks</p>${this.form(form, did)}</div>`;
+        const does = call.kind === "execute" ? "run this" : call.kind === "edit" ? "make this change" : "do this";
         const order = ["reject_always", "reject_once", "allow_always", "allow_once"];
         const sorted = options.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
         const usual = sorted.findLast((o) => o.kind === "allow_once");
-        if (platform === "windows") sorted.reverse();
-        return html`<div class="wants" role="group" aria-label=${`${this.agent.name} asks to ${verb}`}>
-            <span>${this.agent.name} asks to ${verb}</span>
-            ${sorted.map((o) => html`<button type="button" class=${o === usual ? "usual" : ""} @click=${() => {
-                did.answer?.(o.optionId);
-                this.follows = true;
-                this.focus();
-            }}>${o.name}</button>`)}
+        const says = textOf(did);
+        return html`<div class="asks" role="group" aria-label=${`${name} asks to ${does}`}>
+            <p class="who">${name} asks to ${does}</p>
+            ${this.did(did, turn)}
+            ${says && says !== call.title ? this.markdown(says) : nothing}
+            ${this.answers(sorted.map((o) => ({text: o.name, usual: o === usual, run: () => this.answer(did, o.optionId)})))}
         </div>`;
     }
 
-    /** @param {Did} did @param {Turn} turn */
+    /** @param {import("./agent-form.js").Form} form @param {Did} did */
+    form(form, did) {
+        const one = choiceOf(form);
+        const {fields, message} = form;
+        const says = html`<p class="message">${message}</p>`;
+        /** @param {{title: string, about?: string}} of */
+        const about = ({title, about}) => html`<span class="title">${title}</span>${about ? html`<small>${about}</small>` : nothing}`;
+        const skip = {text: "Skip", run: () => this.answer(did, null)};
+        // Of the two, one's the question, and the other what it's on: which is up to the agent.
+        if (one) return html`${one.choice.title === message ? nothing : html`<p class="heading">${one.choice.title}</p>`}${says}
+            ${one.choice.choices.map((c) => html`<button type="button" class="choice" @click=${() => this.answer(did, {[one.choice.key]: c.value})}>${about(c)}</button>`)}
+            ${this.answers([skip])}`;
+        return html`<form @submit=${(/** @type {SubmitEvent} */ e) => {
+            e.preventDefault();
+            this.answer(did, answersOf(form, new FormData(/** @type {HTMLFormElement} */ (e.currentTarget))));
+        }}>${says}${fields.map((f) => f.choices.length ? html`<fieldset><legend>${about(f)}</legend>
+                ${f.choices.map((c) => html`<label class="choice"><input type=${f.is === "one" ? "radio" : "checkbox"} name=${f.key} value=${c.value}
+                    ?required=${f.required && f.is === "one"} ?checked=${[f.usual].flat().includes(c.value)}><span>${about(c)}</span></label>`)}</fieldset>`
+            : f.is === "yes" ? html`<label class="choice"><input type="checkbox" name=${f.key} ?checked=${f.usual}><span>${about(f)}</span></label>`
+            : html`<label class="field">${about(f)}<input type=${f.is} step="any" name=${f.key} value=${f.usual ?? ""} ?required=${f.required}></label>`)}
+            ${this.answers([skip, {text: "Answer", usual: true}])}</form>`;
+    }
+
+    /** Something it did, or asks to do. @param {Did} did @param {Turn} turn */
     did(did, turn) {
-        const {call, options, exitCode, began, ended} = did;
+        const {call, exitCode, began, ended, answered} = did;
         const command = commandOf(did);
         const title = call.title ?? "";
         const failed = call.status === "failed" || Boolean(exitCode);
         const changes = this.changes(did, turn);
-        if (!command && !changes.length && !options) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${title}${failed ? " (failed)" : ""}</div></div>`;
+        if (!command && !changes.length) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${title}${failed ? " (failed)" : ""}${answered ? html`: <b>${answered}</b>` : nothing}</div></div>`;
         const over = call.status === "completed" || call.status === "failed";
-        const says = options ? textOf(did) : "";
         return html`<div class="command does ${failed ? "failed" : ""} ${over ? "" : "running"}" role="group" aria-label=${command || title}>
             <div class="cell input">
                 <span class="gutter">${inputIcon}</span>
@@ -333,46 +438,96 @@ export class AgentElement extends LitElement {
                 <span class="markers">
                     ${failed ? html`<span class="exit failed" title=${exitCode ? `Exit status ${exitCode}` : nothing}>${exitCode || "Failed"}</span>`
                         : over ? html`<span class="exit ok" title=${command ? "Exit status 0" : "Done"}>✓</span>` : nothing}
-                    ${options || !command ? nothing : this.duration(began, over ? ended : undefined)}
+                    ${did.answer || !command || !began ? nothing : html`<span class="duration" title="Duration">${formatDuration((over ? ended ?? Date.now() : Date.now()) - began)}</span>`}
                 </span>
             </div>
-            ${says && says !== title ? html`<div class="cell"><span class="gutter"></span><div class="body">${this.markdown(says)}</div></div>` : nothing}
             ${changes}${this.output(did, turn)}
-            ${options ? this.wants(did, turn) : nothing}
         </div>`;
     }
 
     /** @param {import("./agent-work.js").Shown} p @param {Turn} turn @returns {unknown} */
     shown(p, turn) {
         switch (p.is) {
-            case "said": return html`<div class="cell stdout"><span class="gutter">${outputIcon}</span><div class="body">${this.markdown(p.text)}</div></div>`;
-            case "note": return html`<div class="cell info"><span class="gutter"></span><div class="body">${p.text}</div></div>`;
-            case "did": return this.did(p, turn);
+            case "said": return this.markdown(p.text);
+            case "note": return html`<p class="note">${p.text}</p>`;
+            case "did": return p.answer ? this.asks(p, turn) : this.did(p, turn);
             case "folded": {
                 // By the first of them, as there come to be more.
                 const [key] = p.parts;
                 const open = this.unfolded.has(key);
-                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(key, turn)}>${inputIcon}${summary(p.parts)}</button>
+                const {began, ended, over} = turn;
+                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(this.unfolded, key, turn)}>${summary(p.parts)}${
+                    over && began && ended ? ` · ${formatDuration(ended - began)}` : ""}${inputIcon}</button>
                     ${open ? html`<div class="unfolded">${p.parts.map((q) => this.shown(q, turn))}</div>` : nothing}`;
             }
         }
+    }
+
+    /** Files that go, or went, with a question. @param {Attachment[]} files @param {(a: Attachment) => void} [drop] leaves one out */
+    attached(files, drop) {
+        return files.length ? html`<div class="files">${files.map((a) => html`<span class="file">
+            <button type="button" title=${a.name} @click=${() => this.open(a)}>${"text" in a ? fileIcon : html`<img alt="" src=${urlOf(a)}>`}<span class="name">${a.name}</span><small>${sizeOf(a)}</small></button>
+            ${drop ? html`<button type="button" class="icon" title="Remove" aria-label=${`Remove ${a.name}`} @click=${() => drop(a)}>${symbol("close")}</button>` : nothing}
+        </span>`)}</div>` : nothing;
+    }
+
+    /** Shows what's in a file, in the panel. @param {Attachment} a */
+    open(a) {
+        if ("text" in a) return this.tab.beside(new FileElement(`file:///${encodeURIComponent(a.name)}`, Promise.resolve({text: a.text})));
+        const image = Object.assign(new Image(), {src: urlOf(a), alt: a.name});
+        const el = Object.assign(document.createElement("div"), {className: "picture", heading: a.name, tabIndex: -1});
+        el.append(image);
+        this.tab.beside(el);
+    }
+
+    /** What it changed, to review. @param {Turn} turn */
+    edited(turn) {
+        const files = edited(turn);
+        if (!files.length) return nothing;
+        const short = (/** @type {string} */ path) => path.startsWith(`${this.agent.dir}/`) ? path.slice(this.agent.dir.length + 1) : shortDir(path, this.agent.home);
+        const review = (/** @type {string} */ path) => {
+            const el = new EditsElement(files, short);
+            this.tab.beside(el);
+            el.show(path);
+        };
+        const {lines: shown, more} = this.clip(files, false, FILES);
+        const all = files.reduce((sum, f) => ({added: sum.added + f.added, removed: sum.removed + f.removed}), {added: 0, removed: 0});
+        return html`<div class="edited" role="group" aria-label="Changes">
+            <div class="head"><b>${files.length} ${files.length === 1 ? "file" : "files"} changed</b>${drawCounts(all)}<button type="button" class="review" @click=${() => review(files[0].path)}>Review</button></div>
+            ${shown.map((f) => html`<button type="button" title=${f.path} @click=${() => review(f.path)}><span class="path">${short(f.path)}</span>${drawCounts(f)}</button>`)}
+            ${more ? html`<button type="button" @click=${() => review(files[shown.length].path)}>${more} more…</button>` : nothing}
+        </div>`;
     }
 
     /** @param {Turn} turn */
     turn(turn) {
         if (this.drawn.get(turn) === turn.version) return noChange;
         this.drawn.set(turn, turn.version);
-        const {text, began, ended, over} = turn;
-        return html`<div class="command turn ${over ? "" : "running"}">
-            ${text ? html`<div class="cell input">
-                <span class="gutter">${inputIcon}</span>
-                <div class="body"><span class="question">${text}</span></div>
-                <span class="markers">${this.duration(began, ended)}
-                    ${over ? nothing : html`<button type="button" class="icon stop" title="Stop (Esc)" aria-label="Stop" @click=${this.stop}>${stopIcon}</button>`}
-                </span>
-            </div>` : nothing}
+        const {text, files, over} = turn;
+        return html`<div class="turn ${over ? "" : "running"}">
+            ${text || files.length ? html`<div class="asked">${text ? html`<div class="question">${text}</div>` : nothing}${this.attached(files)}</div>` : nothing}
             ${outline(turn).map((p) => this.shown(p, turn))}
+            ${over ? this.edited(turn) : nothing}
         </div>`;
+    }
+
+    /** What it's doing, and for how long it has been; and what's left of its plan, if it's asked to say. */
+    working() {
+        const {agent} = this;
+        const {state, turns, queue, id} = agent;
+        // Opening one takes a while.
+        if (state === "starting" && (queue.length || id)) return html`<div class="working" role="status">${ring}<span class="what">Starting…</span></div>`;
+        const turn = turns.at(-1);
+        if (state !== "working" || !turn || agent.asks) return nothing;
+        const {plan, began = Date.now()} = turn;
+        const open = this.unfolded.has(turn);
+        const what = doing(turn);
+        return html`<div class="working">${ring}
+                ${plan?.length ? html`<button type="button" class="what" aria-expanded=${String(open)} @click=${() => this.toggle(this.unfolded, turn, turn)}><span>${what}</span>${inputIcon}</button>` : html`<span class="what" title=${what}>${what}</span>`}
+                <span class="duration">${formatDuration(Date.now() - began)}</span>
+                <button type="button" class="icon stop" title="Stop (Esc)" aria-label="Stop" @click=${this.stop}>${stopIcon}</button>
+            </div>
+            ${plan && open ? html`<ol class="plan">${plan.map((s) => html`<li class=${s.status}>${s.content}</li>`)}</ol>` : nothing}`;
     }
 
     /** What there is before anything's asked: the conversations there have been here. */
@@ -400,6 +555,7 @@ export class AgentElement extends LitElement {
 
     hint() {
         const {agent} = this;
+        if (this.choice?.words) return "Or answer in your own words";
         if (agent.asks) return "Or tell it what to do instead";
         if (agent.state === "working") return "Add something, for when it’s done";
         return "Ask, or tell it what to do";
@@ -411,12 +567,24 @@ export class AgentElement extends LitElement {
         return html`<div class="cell current idle">
             <span class="gutter"><span class="dir">${name}</span>${inputIcon}</span>
             <div class="body">
-                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @focus=${() => agent.catchUp()} @input=${() => {
+                ${this.attached(this.files, (a) => {
+                    this.files = this.files.filter((f) => f !== a);
+                    this.requestUpdate();
+                    this.focus();
+                })}
+                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @paste=${this.pasted} @focus=${() => agent.catchUp()} @input=${() => {
                     this.back = 0;
                     this.fit();
                     this.follow();
                 }}></textarea>
                 <span class="states">
+                    <input type="file" multiple hidden @change=${(/** @type {Event} */ e) => {
+                        const input = /** @type {HTMLInputElement} */ (e.target);
+                        this.attach([...input.files ?? []]);
+                        input.value = ""; // so that the same can be chosen again
+                    }}>
+                    <button type="button" class="icon" title="Attach files" aria-label="Attach files" @click=${(/** @type {MouseEvent} */ e) =>
+                        /** @type {HTMLInputElement} */ (/** @type {HTMLElement} */ (e.currentTarget).previousElementSibling).click()}>${attachIcon}</button>
                     ${modes && modes.availableModes.length > 1 ? html`<select aria-label="Mode" title=${modes.availableModes.find((m) => m.id === modes.currentModeId)?.description ?? "Mode"}
                         @change=${(/** @type {Event} */ e) => {
                             agent.setMode(/** @type {HTMLSelectElement} */ (e.target).value);
@@ -429,10 +597,7 @@ export class AgentElement extends LitElement {
 
     render() {
         const {agent} = this;
-        const {state, turns, queue, problem, id} = agent;
-        // Opening one takes a while; as does the first answer.
-        const waits = state === "starting" && (queue.length || id) ? "Starting…"
-            : state === "working" && !turns.at(-1)?.parts.length ? "Working…" : "";
+        const {turns, queue, problem, id} = agent;
         return html`<div class="cells" role="log" aria-label="Conversation" @scroll=${(/** @type {Event} */ e) => {
             const {scrollHeight, scrollTop, clientHeight} = /** @type {HTMLElement} */ (e.currentTarget);
             this.follows = scrollHeight - scrollTop - clientHeight < 8;
@@ -442,12 +607,9 @@ export class AgentElement extends LitElement {
             ${turns.length || id ? nothing : this.start()}
             ${problem ? html`<div class="problem"><p>${problem}</p><button type="button" @click=${() => agent.connect()}>${menuText("Try again")}</button>
                 ${id ? html`<button type="button" @click=${this.fresh}>${menuText("New conversation")}</button>` : nothing}</div>` : nothing}
-            ${waits ? html`<div class="cell info waits"><span class="gutter">${ring}</span><div class="body">${waits}</div></div>` : nothing}
-            ${queue.map((q) => html`<div class="command queued"><div class="cell input">
-                <span class="gutter">${inputIcon}</span>
-                <div class="body"><span class="question">${q.text}</span></div>
-                <span class="markers"><button type="button" class="icon" title="Don’t ask this" aria-label="Don’t ask this" @click=${() => agent.unask(q)}>${symbol("close")}</button></span>
-            </div></div>`)}
+            ${this.working()}
+            ${queue.map((q) => html`<div class="asked queued"><div><div class="question">${q.text}</div>${this.attached(q.files)}</div>
+                <button type="button" class="icon" title="Don’t ask this" aria-label="Don’t ask this" @click=${() => agent.unask(q)}>${symbol("close")}</button></div>`)}
             ${this.prompt()}
             <div class="spacer" aria-hidden="true"></div>
         </div>`;

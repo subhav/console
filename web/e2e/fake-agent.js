@@ -55,6 +55,13 @@ const asks = (toolCallId, options = [["no", "Deny", "reject_once"], ["always", "
         options: options.map(([optionId, name, kind]) => ({optionId, name, kind}))}});
     return new Promise((resolve) => answers.set(toolCallId, ({outcome}) => resolve(outcome)));
 };
+/** Asks the user something, by a form of these; the answers, or none. */
+const wants = (message, properties, required = [], more = {}) => {
+    const id = `f${++calls}`;
+    send({id, method: "elicitation/create", params: {mode: "form", sessionId: session, message, requestedSchema: {type: "object", properties, required}, ...more}});
+    return new Promise((resolve) => answers.set(id, resolve));
+};
+const oneOf = (...all) => all.map(([title, description]) => ({const: title, title, description}));
 const waits = () => new Promise((resolve) => cancel = () => resolve("cancelled"));
 
 const FIX = {path: "cache/cache.go", oldText: "\te, ok := c.m[k]\n\treturn e.value, ok\n}\n", newText: "\te, ok := c.m[k]\n\tif !ok || c.now().After(e.expires) {\n\t\treturn nil, false\n\t}\n\treturn e.value, true\n}\n"};
@@ -97,7 +104,26 @@ const turns = {
         say(`Answered ${outcome.optionId ?? outcome.outcome}, in ${mode}.`);
         if (outcome.outcome === "cancelled") return "cancelled";
     },
+    // One choice, as Claude's adapter has it.
+    "Which way?": async () => {
+        const {action, content} = await wants("Should Len count entries that have expired?", {
+            question_0: {type: "string", title: "Len", oneOf: oneOf(["No, only what Get would return", "The number on the status page goes down a little."], ["Yes, all that are in memory", "As it is now."])},
+            question_0_custom: {type: "string", title: "Other", description: "Type your own answer"},
+        });
+        say(`${action}: ${JSON.stringify(content)}`);
+        if (action === "cancel") return "cancelled";
+    },
+    "Ask me everything": async () => {
+        const {action, content} = await wants("Before I start:", {
+            db: {type: "string", title: "Which database?", oneOf: oneOf(["Postgres"], ["SQLite"])},
+            on: {type: "array", title: "Which systems?", items: {anyOf: oneOf(["Linux"], ["macOS"], ["Windows"])}},
+            tries: {type: "integer", title: "How many tries?", default: 3},
+            sure: {type: "boolean", title: "Keep the old one"},
+        }, ["db"]);
+        say(`${action}: ${JSON.stringify(content)}`);
+    },
     wait: () => {
+        update({sessionUpdate: "plan", entries: [{content: "Read it", status: "completed"}, {content: "Make Len agree", status: "in_progress"}, {content: "Test it", status: "pending"}]});
         say("Looking");
         return waits();
     },
@@ -114,7 +140,7 @@ createInterface({input: process.stdin}).on("line", async (line) => {
         case undefined: return answers.get(id)(result);
         case "initialize":
             return send({id, result: {protocolVersion: 1, agentCapabilities: {
-                loadSession: true, sessionCapabilities: {list: {}}, promptCapabilities: {embeddedContext: true},
+                loadSession: true, sessionCapabilities: {list: {}}, promptCapabilities: {embeddedContext: true, image: true},
             }, agentInfo: {name: "fake", title: "Fake Agent"}}});
         case "session/new":
             if (process.env.SIGNED_OUT) return send({id, error: {code: -32000, message: "Authentication required"}});
@@ -137,12 +163,16 @@ createInterface({input: process.stdin}).on("line", async (line) => {
             return send({id, result: {}});
         case "session/cancel": return cancel();
         case "session/prompt": {
-            const {text} = params.prompt.at(-1);
+            const {text = "nothing"} = params.prompt.findLast((b) => b.type === "text") ?? {};
+            const files = params.prompt.filter((b) => b.type !== "text");
+            // As Claude's says what was asked: a text by its address, and what was in it after.
+            const asked = [...params.prompt.map((b) => b.resource ? {type: "text", text: b.resource.uri} : b),
+                ...files.filter((b) => b.resource).map(({resource: r}) => ({type: "text", text: `\n<context ref="${r.uri}">\n${r.text}\n</context>`}))];
             const {updates = [], title = text} = kept()[session] ?? {};
             const messageId = `u${Date.now()}`;
-            sent = params.prompt.map((content) => ({sessionUpdate: "user_message_chunk", messageId, content}));
+            sent = asked.map((content) => ({sessionUpdate: "user_message_chunk", messageId, content}));
             keep(session, {cwd, title, updates: [...updates, ...sent]});
-            const stopReason = await (turns[text] ?? (() => say(`You said: ${text}`)))() ?? "end_turn";
+            const stopReason = await (turns[text] ?? (() => say(`You said: ${text}${files.map((b) => `, with ${b.resource ? `${b.resource.uri} (${b.resource.text.length})` : b.mimeType}`).join("")}`)))() ?? "end_turn";
             keep(session, {cwd, title, updates: [...updates, ...sent]});
             send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "session_info_update", title}}});
             return send({id, result: {stopReason}});
