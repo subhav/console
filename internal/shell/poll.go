@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/raggedy/console/internal/readline"
 	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
@@ -69,6 +70,12 @@ type watcher struct {
 	mu   sync.Mutex // guards the rest, and the order of what's sent
 	mode Mode       // the last
 	job  Job        // the last
+
+	// Whether the program leading process group pgid had readline loaded,
+	// looked up at lookedAt.
+	pgid     int
+	readline bool
+	lookedAt time.Time
 }
 
 // look looks at command id's terminal, and sends what changed.
@@ -78,11 +85,13 @@ func (w *watcher) look(id int) {
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
 		e := Mode{
-			ID:        id,
-			Echo:      tio.Lflag&unix.ECHO != 0,
-			Canonical: tio.Lflag&unix.ICANON != 0,
+			ID:         id,
+			Echo:       tio.Lflag&unix.ECHO != 0,
+			Canonical:  tio.Lflag&unix.ICANON != 0,
+			LineEditor: readline.Modes(tio) && ok && pgid != 0 && w.usesReadline(pgid),
 		}
-		e.Waiting = e.Canonical && w.s.beingRead()
+		// Readline has its modes set only while it reads a line.
+		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
 		w.lookAtMode(e)
 	}
 	if !ok {
@@ -102,6 +111,7 @@ func (w *watcher) look(id int) {
 }
 
 func (w *watcher) lookAtMode(e Mode) {
+	w.s.setLineEditor(e.ID, e.LineEditor)
 	last := w.mode
 	if e.ID != last.ID {
 		last = Mode{ID: e.ID, Echo: true, Canonical: true} // as a command's terminal starts
@@ -110,4 +120,17 @@ func (w *watcher) lookAtMode(e Mode) {
 	if e != last {
 		w.s.emit(e)
 	}
+}
+
+// usesReadline reports whether the program leading process group pgid, whose
+// terminal has readline's modes, has it loaded too. Mistaking a program that
+// reads keys for one in readline would break it, where the other way round
+// it only gets keys as typed, so both must hold. It looks again at most
+// every second, as that takes reading /proc: but it does, as Python's own
+// line editor loads its curses, which tells it apart, late.
+func (w *watcher) usesReadline(pgid int) bool {
+	if pgid != w.pgid || time.Since(w.lookedAt) > time.Second {
+		w.pgid, w.lookedAt, w.readline = pgid, time.Now(), readline.InUse(pgid)
+	}
+	return w.readline
 }

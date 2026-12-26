@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -178,6 +179,9 @@ func (h *harness) stdout(id int) string {
 	return h.out[id]["stdout"]
 }
 
+// escapes matches terminal escape sequences.
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
+
 // input types to a command.
 func (h *harness) input(id int, data string) {
 	h.t.Helper()
@@ -200,6 +204,7 @@ func (h *harness) mode(id int, reads func(Mode) bool) {
 
 func readsKeys(e Mode) bool   { return !e.Canonical }
 func readsSecret(e Mode) bool { return !e.Echo && e.Canonical }
+func inReadline(e Mode) bool  { return e.LineEditor }
 
 // complete is the shell's completions of the last word of before.
 func (h *harness) complete(before string) Completions {

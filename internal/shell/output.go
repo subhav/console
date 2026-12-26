@@ -91,6 +91,7 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 	sp.start = func(id int) {
 		s.mu.Lock()
 		s.started = id
+		s.editor.outputAt = time.Now()
 		s.mu.Unlock()
 	}
 	sp.screen = func(id int, on bool) {
@@ -125,9 +126,12 @@ func (s *Shell) output(id int, stream string, data []byte) {
 }
 
 // terminalOutput sends what a command wrote to the terminal, but for what's
-// a pager's.
+// a pager's, or an echo.
 func (s *Shell) terminalOutput(id int, data []byte) {
 	if s.paged(id, data) {
+		return
+	}
+	if data = s.dropEcho(id, data); len(data) == 0 {
 		return
 	}
 	s.output(id, "stdout", data)

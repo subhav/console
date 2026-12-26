@@ -73,6 +73,8 @@ type Shell struct {
 	// each command starts with, whatever the last one left behind.
 	modes  *unix.Termios
 	rows   int
+	editor lineEditor
+
 	pagers map[int]*pager.Stream // open pager streams, by command ID
 	paging *paging               // the pager whose output is coming in
 }

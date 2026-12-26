@@ -21,6 +21,9 @@ func (s *Shell) Input(id int, data string) error {
 	defer s.stir()
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
+	if s.toLineEditor(id, data) {
+		return s.typeQueued(id)
+	}
 	if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
 		if sig := signalOf(data, tio); sig != 0 {
 			return s.signalKey(sig)
@@ -72,6 +75,9 @@ func (s *Shell) interrupt(id int) error {
 	}
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
+	s.mu.Lock()
+	s.editor.queue = nil // as a terminal drops what's typed ahead
+	s.mu.Unlock()
 	tio, err := termios.Get(s.ptyFd)
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
 		return signalForeground(s.ptyFd, unix.SIGINT)

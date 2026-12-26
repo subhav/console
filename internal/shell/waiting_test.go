@@ -30,6 +30,15 @@ func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
 	}
 }
 
+// needReadline skips a test of a program that reads lines with readline, which
+// is only known on Linux (readline.InUse); a Mac's own have libedit.
+func needReadline(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("whether a program has readline isn't known here")
+	}
+}
+
 // A program that waits for a line is told from one that's only quiet.
 func TestWaiting(t *testing.T) {
 	if runtime.GOOS != "linux" {

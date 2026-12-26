@@ -16,6 +16,7 @@ import (
 
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
+	"github.com/raggedy/console/internal/readline"
 	"github.com/raggedy/console/internal/termios"
 )
 
@@ -188,15 +189,20 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 }
 
 // environment is the shell's environment. It writes the files it names into
-// s.tmp: links to the pager and the browser.
+// s.tmp: an inputrc, which programs using readline load, so completion can
+// talk to them, and links to the pager and the browser.
 func (s *Shell) environment(opts Options) ([]string, error) {
+	inputrc := filepath.Join(s.tmp, "inputrc")
+	if err := os.WriteFile(inputrc, []byte(readline.Inputrc(opts.Env)), 0o600); err != nil {
+		return nil, err
+	}
 	// Startup files do things for the terminal the server was started from,
 	// by its name: macOS's zshrc keeps a history for each of Terminal's.
 	env := withoutVars(opts.Env,
 		"TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "COLORTERM",
-		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", browse.KeyVar)
+		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", "INPUTRC", browse.KeyVar)
 	// Not TERM=dumb, which turns off color in most programs.
-	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor", "INPUTRC="+inputrc)
 	// dialog leaves the alternate screen to draw on the main one, unless told
 	// to keep to it.
 	if _, set := lookupEnv(env, "DIALOGOPTS"); !set {
