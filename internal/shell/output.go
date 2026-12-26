@@ -102,6 +102,10 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 		s.emit(Screen{ID: id, Alternate: on})
 	}
 	sp.keys = func(k Keys) { s.emit(k) }
+	sp.openKey = []byte(s.openKey)
+	sp.open = func(id int, url string) {
+		s.emit(Browse{ID: id, URL: url})
+	}
 	if s.pagerOn {
 		sp.page = func(id, pid int, end bool) {
 			if end {

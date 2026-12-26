@@ -45,12 +45,14 @@ type Shell struct {
 	pagerOn  bool     // whether Options.Pager was given
 	vars     []string // Options.Vars
 	lastVars Vars     // as last sent; readControl's
-	events   chan Event
-	wake     chan struct{} // a command was sent to run: see poll
-	stirred  chan struct{} // there was output or input: see poll
-	stop     chan struct{} // closed once the shell has exited, after Closed
-	readers  sync.WaitGroup
-	watcher  watcher // of the running command's terminal
+	openKey  string   // the browser's key, in its markers
+
+	events  chan Event
+	wake    chan struct{} // a command was sent to run: see poll
+	stirred chan struct{} // there was output or input: see poll
+	stop    chan struct{} // closed once the shell has exited, after Closed
+	readers sync.WaitGroup
+	watcher watcher // of the running command's terminal
 
 	// ptyMu is held while writing to the pty. It's locked before mu, never
 	// after.

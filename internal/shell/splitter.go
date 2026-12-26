@@ -46,10 +46,14 @@ type splitter struct {
 	screen func(id int, on bool)
 	// page is called when paged output starts or ends, with the pid the
 	// marker gave (0 if none). Optional.
-	page   func(id, pid int, end bool)
-	full   bool // on the full screen
-	main   bool // which is the main one, taken
-	hidden bool // the cursor
+	page func(id, pid int, end bool)
+	// open is called when the browser asks to open url, with openKey (see
+	// browse.Marker). Optional.
+	open    func(id int, url string)
+	openKey []byte
+	full    bool // on the full screen
+	main    bool // which is the main one, taken
+	hidden  bool // the cursor
 	// keys is called when the running program changes how it wants keys
 	// sent, after the output up to and including the change. Each command
 	// starts with neither mode. Optional.
@@ -75,7 +79,9 @@ func (s *splitter) Write(p []byte) {
 	// Emit everything except an unfinished escape sequence that could still
 	// be a marker, and an incomplete UTF-8 sequence.
 	end := s.base + int64(len(s.buf))
-	if start, ok := s.sc.Pending(); ok && start >= s.base && end-start <= maxMarkerLen {
+	if start, ok := s.sc.Pending(); ok && start >= s.base && (end-start <= maxMarkerLen ||
+		// The browser's, with a URL, may be longer.
+		s.open != nil && end-start <= maxOpenLen && bytes.HasPrefix(s.buf[start-s.base:], openPrefix)) {
 		end = start
 	}
 	end -= int64(incompleteUTF8(s.buf[:end-s.base]))
@@ -85,6 +91,12 @@ func (s *splitter) Write(p []byte) {
 // sequence follows an escape sequence that has just ended, and takes it out of
 // the output if it's a marker.
 func (s *splitter) sequence(seq *vt.Sequence) {
+	if url, ok := s.openMarker(seq); ok {
+		s.emitTo(seq.Start)
+		s.discardTo(seq.End)
+		s.open(s.cur, url)
+		return
+	}
 	if kind, id, ok := s.marker(seq); ok {
 		s.emitTo(seq.Start)
 		s.discardTo(seq.End)
@@ -150,6 +162,25 @@ func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
 		s.emitTo(seq.End)
 		s.screen(s.cur, on)
 	}
+}
+
+// maxOpenLen bounds how long an unfinished browser's marker is held back:
+// as long as the scanner keeps of one.
+const maxOpenLen = 8192
+
+var openPrefix = []byte("\x1b]" + markerID + ";open;")
+
+// openMarker parses the browser's marker, "6973;open;<key>;<url>", if it
+// has the key.
+func (s *splitter) openMarker(seq *vt.Sequence) (url string, ok bool) {
+	if s.open == nil || seq.Kind != vt.OSC || seq.Truncated {
+		return "", false
+	}
+	parts := bytes.SplitN(seq.Data, []byte(";"), 4)
+	if len(parts) != 4 || string(parts[0]) != markerID || string(parts[1]) != "open" || !bytes.Equal(parts[2], s.openKey) {
+		return "", false
+	}
+	return string(parts[3]), true
 }
 
 // marker is the sequence that starts ("start") or ends ("done") the output of

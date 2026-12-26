@@ -14,6 +14,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/termios"
 )
@@ -33,6 +34,10 @@ type Options struct {
 	// Stream "pager", read as far as PagerMore asks; reading no further
 	// holds up the program writing it. Without it, $PAGER is cat.
 	Pager string
+	// Browser is the path of a program that runs browse.Main when it's run
+	// by the name browse.Name. $BROWSER is a link to it by that name, and
+	// pages it's asked to open come as Browse events.
+	Browser string
 	// Vars names variables whose values in the shell (where commands set
 	// them, as a venv's activate does) come as Vars events, when they
 	// change. Names of letters, digits and _.
@@ -60,6 +65,7 @@ func Start(opts Options) (*Shell, error) {
 		pending: make(map[int]*pending),
 		pagerOn: opts.Pager != "",
 		vars:    opts.Vars,
+		openKey: rand.Text(),
 		pagers:  make(map[int]*pager.Stream),
 		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
@@ -132,8 +138,8 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	return err
 }
 
-// tempDir makes a folder for a shell's files, among them its pager:
-// in the temporary folder, or if programs can't be run from there, as
+// tempDir makes a folder for a shell's files, among them its pager and
+// browser: in the temporary folder, or if programs can't be run from there, as
 // some systems have it (mounted noexec), in the user's cache folder.
 func tempDir() (string, error) {
 	parents := []string{os.TempDir()}
@@ -182,13 +188,13 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 }
 
 // environment is the shell's environment. It writes the files it names into
-// s.tmp: a link to the pager.
+// s.tmp: links to the pager and the browser.
 func (s *Shell) environment(opts Options) ([]string, error) {
 	// Startup files do things for the terminal the server was started from,
 	// by its name: macOS's zshrc keeps a history for each of Terminal's.
 	env := withoutVars(opts.Env,
 		"TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "COLORTERM",
-		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND")
+		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND", browse.KeyVar)
 	// Not TERM=dumb, which turns off color in most programs.
 	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
 	// dialog leaves the alternate screen to draw on the main one, unless told
@@ -207,6 +213,13 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 	}
 	env = append(env, "PAGER="+pagerCommand, "GIT_PAGER="+pagerCommand, "JJ_PAGER="+pagerCommand)
 
+	if opts.Browser != "" {
+		link := filepath.Join(s.tmp, browse.Name)
+		if err := linkOrCopy(opts.Browser, link); err != nil {
+			return nil, err
+		}
+		env = append(withoutVars(env, "BROWSER"), "BROWSER="+link, browse.KeyVar+"="+s.openKey)
+	}
 	return env, nil
 }
 

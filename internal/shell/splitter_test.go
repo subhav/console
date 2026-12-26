@@ -33,6 +33,8 @@ func record(writes ...string) *recording {
 	}, func(id int) { note("done %d", id) })
 	s.screen = func(id int, on bool) { note("screen %d %v", id, on) }
 	s.keys = func(k Keys) { note("keys %+v", k) }
+	s.openKey = []byte("k3y")
+	s.open = func(id int, url string) { note("open %d %s", id, url) }
 	for _, w := range writes {
 		s.Write([]byte(w))
 	}
@@ -55,11 +57,13 @@ func TestSplitterAttributesOutput(t *testing.T) {
 		want(t, "0:motd\r\n", "1:hello\r\n", "done 1", "0:[1]+ Done\r\n")
 }
 
-// Markers are recognized however the writes break them.
+// Markers are recognized however the writes break them; the browser's, with a
+// long URL, too.
 func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
-	in := mark("start", 7) + "ab" + mark("done", 7)
+	url := "https://example.com/?q=" + strings.Repeat("x", 3000)
+	in := mark("start", 7) + "a\x1b]6973;open;k3y;" + url + "\ab" + mark("done", 7)
 	for i := 1; i < len(in); i++ {
-		record(in[:i], in[i:]).want(t, "7:ab", "done 7")
+		record(in[:i], in[i:]).want(t, "7:a", "open 7 "+url, "7:b", "done 7")
 		if t.Failed() {
 			t.Fatalf("split at %d", i)
 		}
@@ -87,7 +91,7 @@ func TestSplitterHoldsShortSequences(t *testing.T) {
 }
 
 func TestSplitterIgnoresForeignMarkers(t *testing.T) {
-	const others = "\x1b]6973;done;wrong;1\a\x1b]0;title\a"
+	const others = "\x1b]6973;done;wrong;1\a\x1b]6973;open;wrong;https://x\a\x1b]0;title\a"
 	record(mark("start", 2)+others+"x"+mark("done", 2)).want(t, "2:"+others+"x", "done 2")
 	unterminated := "\x1b]6973;" + strings.Repeat("x", 200)
 	record(unterminated).want(t, "0:"+unterminated)

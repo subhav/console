@@ -9,13 +9,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 )
 
-// The test binary is also the pager its sessions use.
+// The test binary is also the pager and browser its sessions use.
 func TestMain(m *testing.M) {
 	if pager.Invoked() {
 		os.Exit(pager.Main())
+	}
+	if browse.Invoked() {
+		os.Exit(browse.Main(os.Args))
 	}
 	os.Exit(m.Run())
 }

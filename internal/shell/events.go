@@ -96,6 +96,13 @@ type (
 	// in, or to another, answering Move or GoTo: it's now in Dir.
 	Dir struct{ Dir string }
 
+	// Browse: a program asked to open a web page, through $BROWSER
+	// (Options.Browser), while command ID ran (0 if none).
+	Browse struct {
+		ID  int
+		URL string
+	}
+
 	// Vars: the shell's values of Options.Vars changed (or it started), or
 	// whether Move has directories to go to. Vars has each, "" if unset.
 	Vars struct {
@@ -119,6 +126,7 @@ func (History) Command() int     { return 0 }
 func (Completions) Command() int { return 0 }
 func (e Pager) Command() int     { return e.ID }
 func (Dir) Command() int         { return 0 }
+func (e Browse) Command() int    { return e.ID }
 func (Vars) Command() int        { return 0 }
 func (Variables) Command() int   { return 0 }
 
