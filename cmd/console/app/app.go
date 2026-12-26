@@ -38,6 +38,9 @@ type Config struct {
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
+	// Attach is the session the first window attaches to, "all" for each
+	// that's detached, or "" for a new one.
+	Attach string
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
@@ -60,7 +63,9 @@ func Run(c Config) int {
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
 	first, _ := sessions.relay("")
-	first.Start()
+	if c.Attach == "" {
+		first.Start()
+	}
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
@@ -84,7 +89,7 @@ func Run(c Config) int {
 		if c.AppWindow {
 			launch.Set("app", "tab") // see launch in web/src/app.js
 		}
-		log.Printf("Open %s", link(pageFor(launch, "")))
+		log.Printf("Open %s", link(pageFor(launch, c.attaching())))
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
@@ -92,7 +97,7 @@ func Run(c Config) int {
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
-	page := link(pageFor(launch, "")) + "&app"
+	page := link(pageFor(launch, c.attaching())) + "&app"
 	log.Printf("Open %s", page)
 	openWindow(page)
 	<-idle
@@ -122,6 +127,15 @@ func pageFor(launch url.Values, asked string) url.Values {
 		}
 	}
 	return page
+}
+
+// attaching is what c's first window attaches to, as pageFor has it: only
+// that one, not those opened from it.
+func (c Config) attaching() string {
+	if c.Attach == "" {
+		return ""
+	}
+	return url.Values{"session": {c.Attach}}.Encode()
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""
