@@ -242,6 +242,15 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		default:
 			send(protocol.Error{Message: "unknown pager action " + strconv.Quote(r.Action)})
 		}
+	case *protocol.Read:
+		go func() {
+			text, err := readFile(r.URI)
+			u := protocol.File{Answers: protocol.Answers{Req: r.Req}, Data: text}
+			if err != nil {
+				u.Message = err.Error()
+			}
+			send(u)
+		}()
 	case *protocol.Resize:
 		s.look(c, func(v *view) { v.cols, v.rows = r.Cols, r.Rows })
 	case *protocol.AskLines:

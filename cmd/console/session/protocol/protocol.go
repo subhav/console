@@ -104,6 +104,10 @@ type (
 	}
 	AskVariables struct{}
 	EOF          struct{}
+	Read         struct {
+		Asks
+		URI string `json:"uri"`
+	}
 	// Colors are the client's text and background, #rrggbb.
 	Colors struct {
 		Fg string `json:"fg"`
@@ -131,6 +135,7 @@ func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
+func (Read) requestType() string         { return "read" }
 func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
 
@@ -138,7 +143,7 @@ func (AskLines) requestType() string     { return "lines" }
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
 	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Colors{}, AskLines{},
+	EOF{}, Read{}, Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -273,6 +278,11 @@ type (
 		Content []lines.Line `json:"content,omitempty"`
 		Message string       `json:"message,omitempty"` // why there are none
 	}
+	File struct {
+		Answers
+		Data    string `json:"data,omitempty"`
+		Message string `json:"message,omitempty"` // why there's none
+	}
 	Status struct {
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
@@ -330,6 +340,7 @@ func (Pager) updateType() string       { return "pager" }
 func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
+func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
