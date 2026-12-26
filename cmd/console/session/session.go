@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -339,6 +340,33 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Browse(e)
 	case shell.Closed:
 		return protocol.Closed(e)
+	case shell.Stuck:
+		msg := stuckMessage(s.name, e.Wrote)
+		log.Print(msg)
+		return protocol.Error{Message: msg}
 	}
 	return protocol.Error{Message: fmt.Sprintf("unknown event %T", e)}
+}
+
+// escapes matches terminal escape sequences, as fish writes around its prompt.
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/]*[0-~])`)
+
+// stuckMessage says a shell hasn't started, with the last lines it wrote to
+// its terminal, which may say why.
+func stuckMessage(name, early string) string {
+	msg := fmt.Sprintf("%s hasn't started after %s", name, shell.StartTimeout)
+	text := strings.ReplaceAll(escapes.ReplaceAllString(early, ""), "\r", "")
+	var lines []string
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
+	}
+	if len(lines) == 0 {
+		return msg + ", and has written nothing. Something in its startup files may be waiting."
+	}
+	return msg + ". It last wrote: " + strings.Join(lines, " / ")
 }
