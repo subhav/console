@@ -125,6 +125,24 @@ test("the shell's own output goes in a block between commands", (t) => {
     assert.deepEqual(s.commandList, [c]);
 });
 
+test("stop, interrupt, and errors", (t) => {
+    const {s, sent, view} = setup(t);
+    assert.equal(s.interrupt(), false);
+    assert.equal(s.stop(), false);
+    const c = s.run("yes");
+    assert.ok(s.interrupt());
+    assert.deepEqual(sent.at(-1), {type: "interrupt", id: c.id});
+    assert.ok(s.stop());
+    assert.equal(c.stopping, true);
+    assert.deepEqual(sent.at(-1), {type: "stop", id: c.id});
+    s.apply({type: "error", id: c.id, message: "boom"});
+    assert.equal(c.exitCode, -1);
+    assert.match(c.output.text, /console: boom/);
+    s.apply({type: "hello", shell: "bash", dir: "/"});
+    s.apply({type: "error", message: "can't open"});
+    assert.deepEqual(view.notes, ["can't open"]);
+});
+
 test("a lost connection waits to attach again, and then the session is as the server says", (t) => {
     const {s, sent} = setup(t);
     s.setConnected(true);
@@ -163,6 +181,18 @@ test("a session gone ends", (t) => {
     assert.equal(c.output.text, "", "why is said once, for the session: the command itself goes on");
     assert.equal(s.why, "The session was opened in another window.");
     assert.equal(s.id, "");
+});
+
+test("a session left on purpose is lost, but known, to attach to again", (t) => {
+    const {s, sent} = setup(t);
+    s.setConnected(true);
+    s.detach();
+    assert.equal(sent.length, 0, "there's none to leave yet");
+    s.apply({type: "hello", shell: "bash", dir: "/", session: "abc"});
+    s.detach();
+    assert.deepEqual(sent.at(-1), {type: "detach"});
+    s.apply({type: "gone", message: "Detached"});
+    assert.deepEqual(s.state, {is: "lost", why: "Detached", detached: "abc"});
 });
 
 test("an error before hello says why there's no shell, until there is", (t) => {

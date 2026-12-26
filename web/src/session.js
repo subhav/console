@@ -56,6 +56,8 @@ export class Command {
         this.done = id === 0;
         /** @type {number | undefined} */
         this.exitCode = undefined;
+        /** Set once the user asked to stop it. */
+        this.stopping = false;
         /** When it was sent, and when its exit arrived, in ms (client clock). */
         this.startedAt = startedAt;
         /** @type {number | undefined} */
@@ -123,6 +125,8 @@ export class Session extends EventTarget {
         this.connected = false;
         /** @type {State} */
         this.state = {is: "starting", problem: ""};
+        /** @type {"" | "end" | "detach"} what the user asked, to leave: the shell to end (Ctrl-D), or to go on without this window */
+        this.leaving = "";
         this.dir = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
@@ -244,7 +248,7 @@ export class Session extends EventTarget {
      * @param {string} why
      */
     lose(why) {
-        this.state = {is: "lost", why, detached: ""};
+        this.state = {is: "lost", why, detached: this.leaving === "detach" ? this.id : ""};
         this.id = "";
         for (const c of this.commands) if (!c.done) this.finish(c.id, -1);
     }
@@ -307,6 +311,53 @@ export class Session extends EventTarget {
         const c = this.running;
         if (!c) return false;
         this.send({type: "input", id: c.id, data});
+        return true;
+    }
+
+    /**
+     * Ends the shell's input, between commands, as Ctrl-D does at a prompt.
+     * @returns {boolean} whether it was ended
+     */
+    end() {
+        if (!this.connected || this.ended || this.running) return false;
+        this.leaving = "end";
+        this.send({type: "eof"});
+        return true;
+    }
+
+    /**
+     * Leaves the session running, for another window to attach to: it says
+     * gone, once it's left.
+     */
+    detach() {
+        if (!this.ready) return;
+        this.leaving = "detach";
+        this.send({type: "detach"});
+    }
+
+    /** Ctrl-C to the running command, as typed. */
+    interrupt() {
+        const c = this.running;
+        if (!c) return false;
+        this.send({type: "interrupt", id: c.id});
+        return true;
+    }
+
+    /** Ctrl-Z to the running command, as typed. */
+    suspend() {
+        const c = this.running;
+        if (!c) return false;
+        this.send({type: "suspend", id: c.id});
+        return true;
+    }
+
+    /** Ends the running command, by signals, until it does. */
+    stop() {
+        const c = this.running;
+        if (!c) return false;
+        c.stopping = true;
+        this.send({type: "stop", id: c.id});
+        this.emit("change");
         return true;
     }
 
