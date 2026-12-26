@@ -263,7 +263,18 @@ rag-console {
   font: inherit; color: inherit; border: 0; outline: none; background: transparent; width: 100%; padding: 0;
 }
 .cell .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* The shell's state (icons.js): the same on every platform, but for the thickness. */
+.state-icon {
+  overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
+}
 
+/* At the right of the prompt; below the command, if there's no room beside it. */
+.cell.current .states {
+  display: flex; gap: 1em; margin-left: auto; padding-left: 1em; box-sizing: border-box; max-width: 100%;
+  font: calc(var(--mono-size) * 12 / 13)/1 var(--ui); color: var(--muted); white-space: nowrap; -webkit-user-select: none;
+  & > span { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+  & .state-icon { --size: round(var(--mono-size) * 14 / 13, 1px); width: var(--size); height: var(--size); margin-right: 4px; vertical-align: -.2em; }
+}
 /* A program reading keys: its cursor is in its output, and the input row,
    unseen, only takes the keys. */
 .cell.current.raw { display: block; height: 0; padding: 0; overflow: hidden; }
@@ -371,6 +382,7 @@ rag-console {
 .cell .link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .cell a.link:hover { text-decoration-color: currentColor; }
 .cell .link.dead { text-decoration: none; cursor: help; }
+.cell a.link.file { cursor: pointer; }
 
 /* A program's full screen (screen.js), drawn by xterm.js, in place of its
    output before it. Lined up with output, after the gutter. */

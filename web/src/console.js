@@ -21,7 +21,7 @@ import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {inputIcon, pausedIcon} from "./icons.js";
+import {inputIcon, pausedIcon, stateIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -78,6 +78,12 @@ export class ConsoleElement extends LitElement {
          * @type {(back: boolean) => void}
          */
         this.move = (back) => session.move(back);
+        /**
+         * What of the shell's state the prompt shows, by name ("git",
+         * "venv"; see session/status.go): what the console is in doesn't.
+         * @type {string[]}
+         */
+        this.promptShows = [];
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -414,6 +420,7 @@ export class ConsoleElement extends LitElement {
      * @param {MouseEvent} e
      */
     clickCells(e) {
+        if (this.clickLink(e)) return;
         this.selection.click(e);
         const target = /** @type {HTMLElement} */ (e.target);
         const empty = target.matches(".cells, .commands, .spacer")
@@ -421,6 +428,21 @@ export class ConsoleElement extends LitElement {
             // A program reading keys is typed to in its output.
             || this.session.raw && target.closest(".command") === this.commandEl(/** @type {Command} */ (this.session.running));
         if (empty && !getSelection()?.toString().trim()) this.focusInput();
+    }
+
+    /**
+     * A click on a file link from output (OSC 8, or a location such as
+     * main.go:12 found in it) opens the file, as an "openfile" event: the
+     * browser won't open file:// links.
+     * @param {MouseEvent} e
+     */
+    clickLink(e) {
+        const a = /** @type {HTMLElement} */ (e.target).closest("a.link.file");
+        if (!(a instanceof HTMLAnchorElement)) return false;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.button <= 1) this.dispatchEvent(new CustomEvent("openfile", {detail: a.href}));
+        return true;
     }
 
     /**
@@ -542,7 +564,7 @@ export class ConsoleElement extends LitElement {
         const session = this.session;
         return html`
             ${this.finder.render()}
-            <div class="cells" @click=${this.clickCells}>
+            <div class="cells" @click=${this.clickCells} @auxclick=${this.clickLink}>
                 ${this.starting ? this.renderStarting() : html`
                     <div class="commands" role="tree" aria-label="Commands"
                         @keydown=${(/** @type {KeyboardEvent} */ e) => this.selection.key(e)}
@@ -672,8 +694,15 @@ export class ConsoleElement extends LitElement {
                 <span class="gutter">${paused ? pausedIcon : running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
                 <div class="body">${paused
                     ? html`<span class="paused-note">Paused · more output loads as you read</span>`
-                    : command ? command.output.promptEl : nothing}${this.prompt.dom}</div>
+                    : command ? command.output.promptEl : nothing}${this.prompt.dom}${running ? nothing : this.renderState()}</div>
             </div>`;
+    }
+
+    /** The shell's state, at the right of its prompt. */
+    renderState() {
+        const shown = this.session.status.filter((st) => this.promptShows.includes(st.name));
+        if (!shown.length) return nothing;
+        return html`<span class="states">${shown.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`)}</span>`;
     }
 }
 
