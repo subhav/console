@@ -256,6 +256,18 @@ test("stop, interrupt, and errors", (t) => {
     assert.deepEqual(view.notes, ["can't open"]);
 });
 
+test("size is sent once connected, and only when it changes", (t) => {
+    const {s, sent} = setup(t);
+    s.resize(80, 24);
+    assert.deepEqual(sent, []);
+    s.setConnected(true);
+    assert.deepEqual(sent, [{type: "resize", cols: 80, rows: 24}]);
+    s.resize(80, 24);
+    s.resize(100, 24);
+    assert.deepEqual(sent.at(-1), {type: "resize", cols: 100, rows: 24});
+    assert.equal(sent.length, 2);
+});
+
 test("a job is shown only while its command runs", (t) => {
     const {s} = setup(t);
     const c = s.run("make");
@@ -358,4 +370,24 @@ test("lines are asked for, and answered", async (t) => {
     const lost = s.lines(2, 0, 0, 1);
     s.setConnected(false);
     assert.equal(await lost, "The connection was lost.");
+});
+
+test("another window's command is as one's own", (t) => {
+    const {s, clock} = setup(t);
+    s.apply({type: "command", id: 1, command: "make", dir: "/src", started: 5, new: true});
+    assert.equal(s.running?.input, "make");
+    assert.equal(s.running.slow, false);
+    clock.tick(SLOW_MS);
+    assert.equal(s.running.slow, true);
+    assert.deepEqual(s.history, ["make"]);
+    // The history it asks for says nothing new to this one, which didn't.
+    s.apply({type: "history", entries: ["make"]});
+    assert.deepEqual(s.history, ["make"]);
+    // Lines it left unread go back to whoever typed them.
+    const unread = [];
+    s.on("unread", (text) => unread.push(text));
+    s.apply({type: "terminal", cols: 80, rows: 24, active: false});
+    s.apply({type: "exit", id: 1, code: 0, dir: "/src", unread: "ls\n"});
+    assert.deepEqual(unread, []);
+    assert.equal(s.run("true")?.id, 2);
 });

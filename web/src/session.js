@@ -21,6 +21,7 @@ export const SLOW_MS = 200;
  *     an update of the output from the server
  * @property {(text: string) => void} note a line of the client's own
  * @property {() => void} flush
+ * @property {(on: boolean) => void} setFullScreen
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
  *     the last line, while the command waits for a line
  * @property {() => string} promptText that line, while it's in front
@@ -79,6 +80,8 @@ export class Command {
         this.slow = false;
         /** Its terminal's line discipline. Replaced, not changed. */
         this.mode = COOKED;
+        /** How its program wants keys and pastes sent, as it last said. */
+        this.keys = {appCursor: false, bracketedPaste: false};
         /**
          * @type {string[]} its program's history, oldest first, from the
          *     server, and the lines typed to it since
@@ -88,6 +91,7 @@ export class Command {
         this.historyFor = "";
         /** How many of history the server's answer replaces, or null if it isn't awaited. */
         this.historyAnswers = /** @type {number | null} */ (null);
+        this.cleared = false;
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -123,6 +127,10 @@ export function paging(c) {
  *     answer to pagerSearch
  * @property {string} note something to tell the user, with nowhere else
  *     to show
+ * @property {string} unread lines typed to a command that ended without
+ *     reading them
+ * @property {Command<O>} clear the command cleared the terminal; and again,
+ *     once it's done
  * @property {undefined} exited the shell exited (see State)
  */
 
@@ -189,6 +197,15 @@ export class Session extends EventTarget {
         // Clients of one session are sent each other's answers from the shell:
         // they start apart.
         this.nextRequest = Math.floor(Math.random() * 1e9);
+        /** The size last sent; 0 until then. */
+        this.cols = 0;
+        this.rows = 0;
+        /** @type {{fg: string, bg: string} | null} the colors last set */
+        this.colors = null;
+        /** @type {{cols: number, rows: number} | null} the terminal's size, if the server says: another window's, if that's active */
+        this.terminal = null;
+        /** Whether this window is the last to use the shell, of those the session's in. */
+        this.active = true;
         /** How many of history the server's answer replaces, or null if it isn't awaited. */
         this.historyAnswers = /** @type {number | null} */ (null);
     }
@@ -292,6 +309,8 @@ export class Session extends EventTarget {
     setConnected(on) {
         this.connected = on;
         if (on) {
+            if (this.cols) this.send({type: "resize", cols: this.cols, rows: this.rows});
+            if (this.colors) this.send({type: "colors", ...this.colors});
         } else {
             this.answerAll();
             if (this.ready && this.id) this.state = {is: "away", problem: ""};
@@ -339,6 +358,30 @@ export class Session extends EventTarget {
     answerAll() {
         for (const resolve of this.asking.values()) resolve(null);
         this.asking.clear();
+    }
+
+    /**
+     * The size of the view, in characters; sent if it changed.
+     * @param {number} cols
+     * @param {number} rows
+     */
+    resize(cols, rows) {
+        if (cols === this.cols && rows === this.rows) return;
+        this.cols = cols;
+        this.rows = rows;
+        if (this.connected) this.send({type: "resize", cols, rows});
+    }
+
+    /**
+     * The colors of the text and the background, which programs that ask
+     * the terminal are told; sent if they changed.
+     * @param {string} fg
+     * @param {string} bg
+     */
+    setColors(fg, bg) {
+        if (this.colors?.fg === fg && this.colors?.bg === bg) return;
+        this.colors = {fg, bg};
+        if (this.connected) this.send({type: "colors", fg, bg});
     }
 
     /**
@@ -600,7 +643,13 @@ export class Session extends EventTarget {
             case "exit":
                 this.finish(u.id, u.code);
                 this.dir = u.dir;
+                if (u.unread && this.active) this.emit("unread", u.unread);
                 break;
+            case "clear":
+                if (this.running?.id !== u.id) return;
+                this.running.cleared = true;
+                this.emit("clear", this.running);
+                return;
             case "command": {
                 if (u.new) {
                     this.begin(u.id, u.command, u.started, u.dir ?? "");
@@ -633,6 +682,18 @@ export class Session extends EventTarget {
                 const from = c.pager?.state ?? null;
                 c.pager = {state: u.state, lines: u.lines};
                 this.emit("pager", {command: c, from});
+                break;
+            }
+            case "terminal":
+                this.terminal = {cols: u.cols, rows: u.rows};
+                this.active = u.active;
+                break;
+            case "screen":
+                this.find(u.id)?.output.setFullScreen(u.alternate);
+                break;
+            case "keys": {
+                const c = this.find(u.id);
+                if (c) c.keys = {appCursor: u.appCursor, bracketedPaste: u.bracketedPaste};
                 break;
             }
             case "job": {
@@ -685,10 +746,13 @@ export class Session extends EventTarget {
         c.exitCode = code;
         c.endedAt = Date.now();
         c.job = null;
+        // A program that ends without leaving the full screen leaves it.
+        c.output.setFullScreen(false);
         c.output.flush();
         clearTimeout(this.slowTimer);
         this.placePrompt();
         this.emit("change");
+        if (c.cleared) this.emit("clear", c);
     }
 
     /**
