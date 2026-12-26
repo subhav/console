@@ -75,6 +75,9 @@ How a tab starts, asks, and holds a long conversation:
 - Permission is asked for where the command would be, not in a dialog.
 - ACP stops a whole turn, not one command of it, so only the question has Stop.
 - Its list of conversations doesn't say which are open elsewhere.
+- The first three are built, with the panel and a command's button, on
+  `claude/acp` (its `notes/agent.md`), and tried with a stand-in for the agent.
+  Following one that's elsewhere isn't.
 - Not known yet: whether a command's output comes as it runs, and whether
   following a conversation (`_session/read`, Claude's adapter's own) works.
 
