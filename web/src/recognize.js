@@ -43,6 +43,8 @@ const DIGITS = "0123456789";
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 const LINE_RECOGNIZERS = [
     {guard: {starts: DIGITS}, find: goLog},
+    {guard: {contains: "level="}, find: logfmt},
+    {guard: {starts: "{"}, find: logJSON},
 ];
 
 /** @type {RangeRecognizer[]} */
@@ -257,6 +259,52 @@ function keys(text, from, all) {
         }
     }
     return pairs.slice(first).map((m) => ({start: m.index, end: m.index + m[1].length + 1, part: "key"}));
+}
+
+// logfmt: time=… level=… msg=… then attributes, as slog.TextHandler, logrus
+// and Prometheus write it, with at most a few keys before the level.
+const LOGFMT = /^(?:[\w.]+=(?:"[^"]*"|[^\s"]+) ){0,3}level=(\w[\w+-]*)(?: |$)/;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function logfmt(text) {
+    const m = LOGFMT.exec(text);
+    const lvl = m && level(m[1]);
+    if (!lvl) return null;
+    const marks = keys(text, 0, true);
+    for (const k of marks) {
+        const name = text.slice(k.start, k.end - 1);
+        if (name === "time" || name === "ts") {
+            const end = text.indexOf(" ", k.end);
+            marks.push({start: k.end, end: end < 0 ? text.length : end, part: "time"});
+        } else if (name === "level") {
+            marks.push({start: k.end, end: k.end + m[1].length, part: "level"});
+        }
+    }
+    marks.sort((a, b) => a.start - b.start);
+    return {kind: "log", level: lvl, marks};
+}
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function logJSON(text) {
+    if (!text.includes('"level"')) return null;
+    let rec;
+    try {
+        rec = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (typeof rec !== "object" || rec === null || !["msg", "message", "event"].some((k) => k in rec)) return null;
+    // pino's and bunyan's levels are numbers: 10 is trace, 60 fatal.
+    const n = rec.level;
+    const lvl = typeof n === "number" ? (n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug")
+        : typeof n === "string" ? level(n) : null;
+    return lvl ? {kind: "log", level: lvl, marks: []} : null;
 }
 
 /**

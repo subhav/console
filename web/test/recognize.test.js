@@ -38,6 +38,28 @@ test("slog's default handler", () => {
     assert.equal(shown("2026/12/17 19:20:01 DEBUG-1 x")?.level, "debug");
 });
 
+test("slog.TextHandler", () => {
+    assert.deepEqual(shown('time=2026-12-17T19:20:01.123-08:00 level=ERROR msg="it broke" err="no such file"'),
+        {level: "error", text: 'key[time=]time[2026-12-17T19:20:01.123-08:00] key[level=]level[ERROR] key[msg=]"it broke" key[err=]"no such file"'});
+    assert.equal(shown("level=DEBUG msg=hi")?.level, "debug");
+    assert.equal(shown("level=LOUD msg=hi"), null);
+    assert.equal(shown("level=constructor msg=hi"), null);
+});
+
+test("slog.JSONHandler", () => {
+    assert.equal(shown('{"time":"2026-12-17T19:20:01Z","level":"WARN","msg":"slow","ms":900}')?.level, "warn");
+    assert.equal(shown('{"level":"INFO"}'), null);
+    assert.equal(shown('{"level":"INFO", "msg": broken'), null);
+});
+
+test("other logfmt and JSON logs", () => {
+    assert.equal(shown('time="2026-12-22T10:00:00Z" level=warning msg="slow"')?.level, "warn");
+    assert.equal(shown("ts=2026-12-22T10:00:00Z caller=main.go:3 level=info msg=up")?.level, "info");
+    assert.equal(shown("run with level=info to see more"), null);
+    assert.equal(shown('{"level":50,"time":1766397600000,"msg":"lost"}')?.level, "error");
+    assert.equal(shown('{"level":"warning","message":"slow"}')?.level, "warn");
+});
+
 /**
  * A line, or plain text, with what's recognized in it.
  * @param {string | import("../src/style.js").Line} s
