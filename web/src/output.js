@@ -96,9 +96,10 @@ class Cell {
      *     the client's own
      * @param {Stream} stream
      * @param {boolean} isShell output of the shell itself, not a command
+     * @param {() => void} onFold called when the user folds or unfolds it
      * @param {import("./recognize.js").Context} context
      */
-    constructor(n, stream, isShell, context) {
+    constructor(n, stream, isShell, onFold, context) {
         this.n = n;
         this.stream = stream;
         this.context = context;
@@ -115,6 +116,24 @@ class Cell {
         body.append(this.final, this.live);
         this.el.append(gutter, body);
         this.gutter = gutter;
+        if (!isShell) {
+            // Clicking the gutter folds the output into a chip; the chip
+            // unfolds it. (Once there's more than a line: see draw.)
+            gutter.addEventListener("click", () => {
+                if (!this.foldable) return;
+                this.setCollapsed(true);
+                onFold();
+            });
+            this.expand = document.createElement("button");
+            this.expand.className = "expand chip";
+            // Three periods: heavier than an ellipsis, for a button.
+            this.expand.textContent = "...";
+            this.expand.addEventListener("click", () => {
+                this.setCollapsed(false);
+                onFold();
+            });
+            this.el.append(this.expand);
+        }
 
         /** How many final lines it has. */
         this.total = 0;
@@ -152,6 +171,21 @@ class Cell {
     markInteractive() {
         this.el.classList.add("interactive");
         render(terminalIcon, this.gutter);
+    }
+
+    /** Whether it can be folded: output of a command, of more than a line. */
+    get foldable() {
+        return this.el.classList.contains("foldable");
+    }
+
+    /** @param {boolean} collapsed */
+    setCollapsed(collapsed) {
+        if (!this.expand || !this.foldable) return;
+        this.el.classList.toggle("collapsed", collapsed);
+        if (collapsed) {
+            const lines = this.total + this.liveLines.length;
+            this.expand.title = `Show ${lines.toLocaleString()} line${lines === 1 ? "" : "s"}`;
+        }
     }
 
     /**
@@ -325,6 +359,11 @@ class Cell {
         // A cell whose only line is the prompt has nothing to show here.
         const shown = this.total + live.length;
         this.el.hidden = shown === 0;
+        // A line folded would take as much room as it does.
+        if (this.expand && !this.foldable && shown > 1) {
+            this.el.classList.add("foldable");
+            this.gutter.title = "Collapse output";
+        }
     }
 }
 
@@ -337,13 +376,18 @@ export class OutputView {
      *     a cell's final lines, from the server; or why not
      * @param {() => void} opts.onRender called after the output changes
      * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
+     * @param {() => void} opts.onFold called when the user folds or unfolds a cell
      */
-    constructor({isShell, dir, range, onRender, onLoad}) {
+    constructor({isShell, dir, range, onRender, onLoad, onFold}) {
         this.isShell = isShell;
         this.context = {dir};
         this.range = range;
         this.onRender = onRender;
         this.onLoad = onLoad;
+        this.onFold = () => {
+            onFold();
+            checkAll();
+        };
         this.el = document.createElement("div");
         this.el.className = "output";
         /** @type {Cell[]} */
@@ -422,9 +466,36 @@ export class OutputView {
         return this.cells.find((c) => c.n === n);
     }
 
+    get empty() {
+        return this.cells.every((c) => c.el.hidden);
+    }
+
+    /** Cells that show something, which can be folded. */
+    get foldable() {
+        return this.cells.filter((c) => !c.el.hidden && c.foldable);
+    }
+
+    /** Whether there's output, all of it collapsed. */
+    get collapsed() {
+        const shown = this.foldable;
+        return shown.length > 0 && shown.every((c) => c.el.classList.contains("collapsed"));
+    }
+
     /** Its console has gone: nothing more is loaded for it. */
     dispose() {
         viewsNear.delete(this);
+    }
+
+    /** @param {boolean} collapsed */
+    setCollapsed(collapsed) {
+        for (const c of this.foldable) c.setCollapsed(collapsed);
+        // Folding moves the output of the commands after this one too.
+        checkAll();
+    }
+
+    /** Collapses all of it, or expands it all if it's all collapsed. */
+    toggleCollapsed() {
+        this.setCollapsed(!this.collapsed);
     }
 
     /**
@@ -475,7 +546,7 @@ export class OutputView {
             last.showCursor = false;
             this.dirty.add(last);
         }
-        const cell = new Cell(n, stream, this.isShell, this.context);
+        const cell = new Cell(n, stream, this.isShell, this.onFold, this.context);
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
         this.el.insertBefore(cell.el, this.footer?.el ?? null);
@@ -484,7 +555,7 @@ export class OutputView {
     }
 
     addFooter() {
-        const cell = new Cell(-1, "stdout", this.isShell, this.context);
+        const cell = new Cell(-1, "stdout", this.isShell, this.onFold, this.context);
         cell.el.classList.add("footer");
         this.el.appendChild(cell.el);
         return cell;
