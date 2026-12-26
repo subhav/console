@@ -47,6 +47,8 @@ const MONTH_STARTS = "JFMASOND";
 
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 const LINE_RECOGNIZERS = [
+    {guard: {contains: "/server.fish"}, find: ourTrace},
+    {guard: {contains: "__rc_"}, find: ourTrace},
     {guard: {starts: `${DIGITS}[`}, find: timestamped},
     {guard: {starts: "["}, find: (text) => marked(KERNEL.exec(text))},
     {guard: {starts: DIGITS}, find: goLog},
@@ -574,6 +576,22 @@ function pythonFrame(text, context) {
         if (link) marks.push({start: m.index + 'File "'.length, end: m.index + m[0].length, link});
     }
     return marks;
+}
+
+// Nothing after the location: a message there is the error's.
+const OUR_TRACE = /^in function '__rc_\w+'|^\s+called on line \d+ of file \S.*\/console-\d+\/server\.fish$|^\/\S*\/console-\d+\/server\.fish \(line \d+\):\s*$/;
+
+/**
+ * A line of fish's stack trace that's about the console's own code
+ * (server.fish), which runs the commands: "in function '__rc_run'", "called
+ * on line 205 of file /tmp/console-123/server.fish", or the "/tmp/…
+ * (line 2):" of an error in the command itself. It's quieter, not left out:
+ * it's of use in finding a bug of ours.
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function ourTrace(text) {
+    return OUR_TRACE.test(text) ? {kind: "log", level: "debug", marks: []} : null;
 }
 
 /**
