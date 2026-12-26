@@ -17,7 +17,7 @@ import (
 )
 
 // Name is the name it's run by: that of a link to the program that runs
-// Main (see shell.Options.Browser).
+// Main.
 const Name = "console-browser"
 
 // KeyVar is the environment variable with the session's key for markers.
@@ -47,7 +47,7 @@ func Main(args []string) int {
 		fmt.Fprintf(os.Stderr, "console-browser: only web pages (http and https) open in your browser: %s\n", args[1])
 		return 1
 	}
-	if len(u.String()) > 8000 {
+	if len(u.String()) > 8000 { // the console reads at most 8 KB of a marker (package vt)
 		fmt.Fprintln(os.Stderr, "console-browser: the URL is too long to pass on")
 		return 1
 	}

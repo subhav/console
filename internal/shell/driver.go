@@ -92,14 +92,6 @@ func (d baseDriver) givePipes(cmd *exec.Cmd, l launch) error {
 	return err
 }
 
-func dupFile(f *os.File) (*os.File, error) {
-	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return nil, err
-	}
-	return os.NewFile(uintptr(fd), f.Name()), nil
-}
-
 // writeFile writes a file for the shell, name, and returns its path.
 func (l launch) writeFile(name, text string) (string, error) {
 	path := filepath.Join(l.dir, name)
