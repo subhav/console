@@ -174,10 +174,10 @@ __rc_finish() {
 	[[ -v __rc_id && ! -v __rc_hook ]] || return 0
 	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
+	[[ -n $HISTFILE ]] && history -a
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	__rc_send_vars
 	unset __rc_id __rc_cmd
-	[[ -n $HISTFILE ]] && history -a
 	return 0
 }
 
