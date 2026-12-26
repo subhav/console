@@ -102,6 +102,18 @@ func TestBinaryFor(t *testing.T) {
 	}
 }
 
+func TestOverTabs(t *testing.T) {
+	b := Bounds{X: 100, Y: 100, Width: 900, Height: 600}
+	for _, tt := range []struct {
+		x, y int
+		want bool
+	}{{100, 100, true}, {999, 140, true}, {1000, 140, false}, {500, 99, false}, {500, 400, false}} {
+		if got := b.overTabs(tt.x, tt.y); got != tt.want {
+			t.Errorf("overTabs(%d, %d) = %v", tt.x, tt.y, got)
+		}
+	}
+}
+
 type fakeWindow struct{ raised []string }
 
 func (w *fakeWindow) Raise(session string) { w.raised = append(w.raised, session) }
