@@ -24,7 +24,7 @@ import (
 //
 //	$ read x; echo "hi $x"  runs a command; its further lines start with >
 //	  Name: \c              what it writes
-//	× a warning             and to stderr
+//	x a warning             and to stderr
 //	exit 1                  its status, if not 0; ... is any but 0
 //	in ~/src                where it leaves the shell
 //	unread ls               a line typed, but not read
@@ -50,7 +50,7 @@ import (
 //	^D, closed 1            ends the shell; its status as it has
 //
 // In what's written, ... is anything in a line, or, alone, any lines; \c at the
-// end is no newline; ⏎ an empty line; and ~ the home.
+// end is no newline; \n, alone, an empty line; and ~ the home.
 func TestTranscripts(t *testing.T) {
 	paths, _ := filepath.Glob("testdata/*.txt")
 	if len(paths) == 0 {
@@ -169,7 +169,7 @@ func (p *player) play() {
 		p.finish()
 		p.id, p.at = p.begin(l.rest), l.at
 		p.want = expected{out: wanted(l.under...)}
-	case "×":
+	case "x":
 		p.want.err += wanted(l.rest)
 	case "exit":
 		p.want.code = -1
@@ -373,7 +373,7 @@ func (p *player) number(s string) int {
 func wanted(lines ...string) (text string) {
 	for _, l := range lines {
 		s, unended := strings.CutSuffix(l, `\c`)
-		if s == "⏎" {
+		if s == `\n` {
 			s = ""
 		}
 		text += s

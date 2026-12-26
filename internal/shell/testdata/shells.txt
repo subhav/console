@@ -4,15 +4,15 @@
 shells bash zsh fish osh ash dash
 $ echo out; echo err >&2; false
   out
-× err
+x err
 exit 1
 
 == Output, and exit status in ysh, which says what failed
 shells ysh
 $ echo out; echo err >&2; false
   out
-× err
-× ...
+x err
+x ...
 exit 1
 
 == The shell exits
@@ -26,7 +26,7 @@ closed 3
 startup
   ...
 $ false
-× ...
+x ...
 exit 1
 ^D
 closed 1

@@ -6,13 +6,13 @@ rc
 startup
   starting
 $ sh -c 'exit 3'
-× ...
+x ...
 exit 3
 $ echo $?
   3
 # Headless, a syntax error leaves $? as it was.
 $ echo $(nope
-× ...
+x ...
 $ test -t 0 && test -t 1 && echo tty >/dev/tty
   tty
 
@@ -42,7 +42,7 @@ shells osh
 $ (while true; do true; done)
 pause 100ms
 stop
-× ...
+x ...
 exit ...
 $ echo alive
   alive

@@ -10,10 +10,10 @@ $ printf "Name: "; read n; echo "hi $n"
 
 == A password isn't shown at all
 $ read -s -p "pw: " pw; echo; echo "got $pw"
-× pw: \c
+x pw: \c
 wait secret
 type secret\n
-  ⏎
+  \n
   got secret
 
 == A key

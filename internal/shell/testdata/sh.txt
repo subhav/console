@@ -20,12 +20,12 @@ $ yo
 $ break
 $ set -x; echo traced
   traced
-× + echo traced
+x + echo traced
 # After a few lines of ours.
 $ set +x
-× ...
-× + set +x
-× ...
+x ...
+x + set +x
+x ...
 
 == The terminal is a command's stdin and stdout, not its stderr
 $ [ -t 0 ] && [ -t 1 ] && [ ! -t 2 ] && echo yes; echo hi >/dev/tty
@@ -36,24 +36,24 @@ $ PS1='$ ' PS2='> '; echo still here
   still here
 # Our pipes aren't the command's.
 $ echo end >&7 || true
-× ...ad file descriptor...
+x ...ad file descriptor...
 
 == An error doesn't end the shell
 # Nothing runs.
 $ echo no
 > if then
-× ...yntax error...
+x ...yntax error...
 exit 2
 $ echo no; (
-× ...yntax error...
+x ...yntax error...
 exit 2
 $ echo ${nope?gone}; echo no
-× ...nope: gone
+x ...nope: gone
 exit 2
 $ echo $?
   2
 $ readonly r=1; r=2
-× ...read only
+x ...read only
 exit 2
 
 # And an error in one is only its own.

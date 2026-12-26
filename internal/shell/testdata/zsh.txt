@@ -24,25 +24,25 @@ $ echo $?
 
 == Commands reach zsh as they were typed, whole or not
 $ echo no; (
-× ...parse error...
+x ...parse error...
 exit 1
 $ echo ${nope?gone}; echo no
-× ...nope: gone
+x ...nope: gone
 exit 1
 $ break
-× ...not in while...
+x ...not in while...
 exit 1
 $ echo 'a!!b' "$(printf 'é\\')"
   a!!b é\
 
 == Options stay as set
 $ setopt sh_word_split no_nomatch xtrace; unsetopt xtrace
-× +(eval):1> unsetopt xtrace
+x +(eval):1> unsetopt xtrace
 $ x='a b'; print -l $x
   a
   b
 $ set -u; echo $nope
-× (eval):1: nope: parameter not set
+x (eval):1: nope: parameter not set
 exit 1
 $ echo fine
   fine
@@ -51,9 +51,9 @@ $ echo fine
 $ set -x
 $ echo traced
   traced
-× +(eval):1> echo traced
+x +(eval):1> echo traced
 $ set +x
-× +(eval):1> set +x
+x +(eval):1> set +x
 $ echo quiet
   quiet
 
