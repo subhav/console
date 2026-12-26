@@ -239,11 +239,6 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         }),
         refer: onConsole({run: (tab) => tab.view.copyReference(), can: (tab) => tab.session.ready && Boolean(tab.session.log)}),
-        agent: onConsole({
-            run: (tab) => tab.toggleAgent(),
-            can: (tab) => tab.session.ready,
-            title: (tab) => tab.agentShown ? "Hide agent" : "Show agent",
-        }),
         palette: {run: () => this.showPalette()},
         about: {run: (tab) => showAbout(() => tab instanceof ConsoleTab && letLoose(tab))},
     });

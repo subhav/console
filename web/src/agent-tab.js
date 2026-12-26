@@ -41,13 +41,6 @@ export class AgentTab extends Tab {
         if (this.front) view.focus();
     }
 
-    /** The next question is about a command. @param {import("./agent.js").About} about */
-    async ask(about) {
-        const view = await this.view;
-        await view.updateComplete;
-        view.ask(about);
-    }
-
     get dir() {
         return this.agent.dir;
     }

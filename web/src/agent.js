@@ -10,9 +10,6 @@
  */
 
 /**
- * @typedef {{type: "text", text: string} | {type: "resource", resource: {uri: string, mimeType: string, text: string}}} Block
- *     a part of what's asked
- *
  * @typedef {{type: "content", content: {type: string, text?: string}} | {type: "diff", path: string, oldText?: string | null, newText: string} | {type: "terminal"}} Content
  *
  * @typedef {object} ToolCall something the agent does, as it says it
@@ -39,8 +36,7 @@
  *
  * @typedef {Said | Did | {is: "note", text: string}} Part
  *
- * @typedef {{text: string, about: About | null, reader?: string}} Question
- *     reader is the command that prints what the user ran, in the shell it's asked from (Session.reader)
+ * @typedef {{text: string}} Question
  *
  * @typedef {object} TurnFields
  * @property {string} [message] the question's, by its id, if it was asked before
@@ -50,9 +46,6 @@
  * @property {number} [ended]
  * @property {number} version counts what has changed of it, to draw it again
  * @typedef {Question & TurnFields} Turn
- *
- * @typedef {{id?: number, input: string, dir?: string, exitCode?: number, output?: string, reader?: string}} About
- *     a command of the shell's, that a question is about
  *
  * @typedef {{currentModeId: string, availableModes: {id: string, name: string, description?: string}[]}} Modes
  *     how much it does without asking, and the like, as it names them
@@ -65,10 +58,6 @@
 const VERSION = 1;
 /** Its error for one who isn't signed in. */
 const SIGN_IN = -32000;
-/** How much of a command's output it's given: the end of it. */
-const MOST = 100_000;
-/** And if it can read the rest by itself. */
-const SOME = 10_000;
 
 /** An error the agent answered with. */
 class AgentError extends Error {
@@ -114,9 +103,7 @@ export class Agent extends EventTarget {
         /** @type {string[]} the folders there have been any in, the last first */
         this.dirs = [];
         /** What it can do, of what not all can. */
-        this.can = {list: false, load: false, embed: false};
-        /** @type {Set<string>} the shells it knows how to read, by their readers (Session.reader) */
-        this.readers = new Set();
+        this.can = {list: false, load: false};
         /** What it calls the conversation that's shown. */
         this.sessionId = "";
         /** When the conversation last changed, as it says, as of what's shown. */
@@ -240,10 +227,7 @@ export class Agent extends EventTarget {
         if (protocolVersion !== VERSION) throw new Error(`The agent speaks version ${protocolVersion} of its protocol, and the console ${VERSION}.`);
         this.name = (agentInfo?.title || agentInfo?.name || this.name).replace(/ Agent$/, "");
         const session = can?.sessionCapabilities;
-        this.can = {
-            list: Boolean(session?.list && can?.loadSession), load: Boolean(can?.loadSession),
-            embed: Boolean(can?.promptCapabilities?.embeddedContext),
-        };
+        this.can = {list: Boolean(session?.list && can?.loadSession), load: Boolean(can?.loadSession)};
         if (this.id && this.can.load) await this.load(this.id);
         else {
             this.id = "";
@@ -275,7 +259,6 @@ export class Agent extends EventTarget {
         this.state = "starting";
         this.replaying = false;
         this.turns = [];
-        this.readers.clear();
         this.title = "";
         this.asOf = "";
         this.sessionId = "";
@@ -370,11 +353,9 @@ export class Agent extends EventTarget {
      * Asks a question, once it's ready for one. If it waits to be allowed to do
      * something, it's told this instead.
      * @param {string} text
-     * @param {About | null} [about]
-     * @param {string} [reader] of the shell it's asked beside, if it is
      */
-    ask(text, about = null, reader = "") {
-        const question = {text, about, reader: about?.reader || reader};
+    ask(text) {
+        const question = {text};
         if (this.asks) {
             this.queue.unshift(question);
             this.cancel();
@@ -399,11 +380,7 @@ export class Agent extends EventTarget {
         this.changed();
         try {
             this.id = this.sessionId;
-            const {text, about, reader} = question;
-            const news = reader && !this.readers.has(reader) ? [this.introduce(reader)] : [];
-            const {stopReason} = await this.request("session/prompt", {
-                sessionId: this.sessionId, prompt: [...about ? [this.context(about)] : [], ...news, {type: "text", text}],
-            });
+            const {stopReason} = await this.request("session/prompt", {sessionId: this.sessionId, prompt: [{type: "text", text: question.text}]});
             const why = STOPPED[stopReason];
             if (why) this.note(turn, why);
         } catch (e) {
@@ -419,25 +396,6 @@ export class Agent extends EventTarget {
         this.finish();
         this.mark();
         this.ready();
-    }
-
-    /** What it's told of a command. @param {About} about @returns {Block} */
-    context({id, input, dir, exitCode, output = "", reader}) {
-        const most = reader ? SOME : MOST;
-        const left = output.length <= most ? "" : reader ? `[the start of its output is left out: \`${reader}/${id}\` prints it all]\n` : "[the start of its output is left out]\n";
-        const text = `Run in ${dir}${exitCode === undefined ? "" : `, with exit status ${exitCode}`}:\n\n$ ${input}\n${left}${output.slice(-most)}`;
-        return this.resource(`console:command/${id}`, text);
-    }
-
-    /** What it's told, once, of a shell it's asked from. @param {string} reader @returns {Block} */
-    introduce(reader) {
-        this.readers.add(reader);
-        return this.resource("console:shell", `The user runs commands in a shell of the console, too. Run \`${reader}\` to list them, with their exit status, and \`${reader}/ID\` to print one with its output. Do so only if the question is about what they ran, or can't be answered without it.`);
-    }
-
-    /** Something it's told with a question. @param {string} uri @param {string} text @returns {Block} */
-    resource(uri, text) {
-        return this.can.embed ? {type: "resource", resource: {uri, mimeType: "text/plain", text}} : {type: "text", text};
     }
 
     /** The turn that's going on is over. */
@@ -553,7 +511,7 @@ export class Agent extends EventTarget {
         if (last) return last;
         // It has something to say before it's asked anything.
         /** @type {Turn} */
-        const turn = {text: "", about: null, parts: [], over: !this.replaying, version: 0};
+        const turn = {text: "", parts: [], over: !this.replaying, version: 0};
         this.turns.push(turn);
         return turn;
     }
@@ -601,14 +559,10 @@ export class Agent extends EventTarget {
         let turn = this.turns.at(-1);
         if (!turn || turn.parts.length || turn.message !== message) {
             if (turn) this.over(turn);
-            turn = {text: "", about: null, message, parts: [], over: false, version: 0};
+            turn = {text: "", message, parts: [], over: false, version: 0};
             this.turns.push(turn);
         }
-        const about = subject(text);
-        const [, reader] = /<context ref="console:shell">\n[^`]*`([^`]+)`/.exec(text) ?? [];
-        if (about) turn.about = about;
-        else if (reader) this.readers.add(reader);
-        else if (!/^console:(command\/\d+|shell)$/.test(text)) turn.text += text;
+        turn.text += text;
         turn.version++;
     }
 }
@@ -626,15 +580,4 @@ function whyNot(e) {
     if (e instanceof AgentError && e.code === SIGN_IN) return "The agent isn’t signed in. Sign in with its own program in the shell, such as claude, and then try again.";
     if (e instanceof AgentError && e.held) return "Another program has this conversation open. Close it there first, or go on with it there.";
     return e instanceof Error ? e.message : String(e);
-}
-
-/**
- * The command that a part of an old question is about, if that's what Agent's
- * context said, however the agent has kept it.
- * @param {string} text
- * @returns {About | null}
- */
-export function subject(text) {
-    const [, id, status, input] = /^\s*<context ref="console:command\/(\d+)">\nRun in .*?(?:, with exit status (-?\d+))?:\n\n\$ (.*)/.exec(text) ?? [];
-    return id === undefined ? null : {id: Number(id), input, exitCode: status === undefined ? undefined : Number(status)};
 }

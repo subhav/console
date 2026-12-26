@@ -22,14 +22,6 @@ rag-agent {
   & .cell.input .markers { visibility: inherit; line-height: calc(var(--mono-size) * 1.6); }
   & .queued { border: 0; opacity: .6; &:hover, & > .cell.input { background: none; } }
 
-  /* The command a question is about. */
-  & .subject {
-    display: inline-block; box-sizing: border-box; max-width: min(100%, 60ch); padding: 0 7px; border: 1px solid var(--border); border-radius: 5px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font: var(--small); color: var(--dim-fg);
-    & code { font-family: var(--mono); color: var(--fg); }
-  }
-  & .question:not(:empty) + .subject { margin-left: 10px; }
-
   /* What's been said, which is Markdown. */
   & .words {
     max-width: 60em; padding: 1px 0;
@@ -110,7 +102,6 @@ rag-agent {
   & .cell.current { border-top: 1px solid var(--border); margin-top: -1px;
     & > .body { white-space: normal; align-items: center; gap: 0 8px; }
     & > .gutter > .dir { color: var(--accent); }
-    & .chosen { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; & .subject { min-width: 0; } }
     & .states { gap: 4px; align-items: center; padding-left: 0; }
     & select { max-width: 16em; padding: 1px 2px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: end; &:hover { background: var(--button-hover); color: var(--button-hover-fg); } }
     & option { background: var(--surface); color: var(--fg); }

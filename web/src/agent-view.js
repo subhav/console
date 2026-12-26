@@ -3,51 +3,33 @@
  * console is: a question is a command, in the interface's font as it's in
  * words, and the answer its output. What the agent did for it is in between,
  * folded once it's done; what it runs or changes is a command within that
- * (agent-work.js). It fills a tab (agent-tab.js), or is beside a shell, in its
- * panel (console-tab.js), and then a command it suggests can go to the prompt.
+ * (agent-work.js). It fills a tab (agent-tab.js).
  *
- * @typedef {import("./agent.js").About} About
  * @typedef {import("./agent.js").Did} Did
  * @typedef {import("./agent.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
-import {commandOf, outline, outputOf, readOf, summary, textOf} from "./agent-work.js";
+import {commandOf, outline, outputOf, summary, textOf} from "./agent-work.js";
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
 import {appendLine} from "./line.js";
 import {markdown} from "./markdown.js";
-import {MenuElement} from "./menu.js";
 import {menuText, platform} from "./platform.js";
 import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
 
-/** What code for a shell is said to be in. */
-const SHELL = /^(sh|bash|zsh|fish|shell)$/;
-/** What's asked about a command, if nothing is. */
-const EXPLAIN = "Explain this";
 /** How many conversations there have been are listed, till there's more asked for. */
 const RECENT = 8;
 /** How many lines of a command's output are shown, the last, till there's more asked for; and of a change, the first. */
 const LINES = {output: 8, change: 24};
 
 export class AgentElement extends LitElement {
-    heading = "Agent";
-
-    /**
-     * @param {import("./agent.js").Agent} agent
-     * @param {object} [beside] what it can do to the shell it's beside, if it is
-     * @param {(command: string) => void} beside.toPrompt puts a command in its prompt
-     * @param {() => string} beside.reader the command that prints what was run in it (Session.reader)
-     * @param {(id: string) => void} beside.toTab shows a conversation in a tab of its own, in place of here
-     */
-    constructor(agent, beside) {
+    /** @param {import("./agent.js").Agent} agent */
+    constructor(agent) {
         super();
         this.agent = agent;
-        this.beside = beside;
-        /** @type {About | null} the command the next question is about */
-        this.about = null;
         /** Whether the end of the conversation stays in view. */
         this.follows = true;
         /** Whether all the conversations there have been are listed. */
@@ -70,10 +52,6 @@ export class AgentElement extends LitElement {
         });
         this.resized.observe(this);
         agent.addEventListener("change", this.redraw);
-        this.menu = new MenuElement(() => [
-            {text: "New conversation", disabled: agent.unused, run: () => this.fresh()},
-            {text: "Move to a tab", disabled: !agent.id || agent.state === "working", run: () => beside?.toTab(agent.id)},
-        ]);
     }
 
     createRenderRoot() {
@@ -122,21 +100,13 @@ export class AgentElement extends LitElement {
         if (getSelection()?.isCollapsed && !/** @type {Element} */ (e.target).closest("a, button, select, textarea")) this.focus();
     }
 
-    /** The next question is about a command. @param {About} about */
-    ask(about) {
-        this.about = about;
-        this.requestUpdate();
-        this.focus();
-    }
-
     submit() {
-        const {input, about, agent} = this;
-        const text = input?.value.trim() || (about ? EXPLAIN : "");
+        const {input, agent} = this;
+        const text = input?.value.trim();
         if (!input || !text) return;
         this.type("");
-        this.about = null;
         this.follows = true;
-        agent.ask(text, about, this.beside?.reader());
+        agent.ask(text);
     }
 
     /** Puts something in the prompt, in place of what's there. @param {string} text */
@@ -170,13 +140,11 @@ export class AgentElement extends LitElement {
         const {input, agent} = this;
         if (e.key === "Enter" && !e.shiftKey) this.submit();
         else if (e.key === "Escape" && agent.state === "working") this.stop();
-        else if (e.key === "Backspace" && this.about && !input?.value) this.unabout();
         else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !input?.value.includes("\n")) {
             if (agent.turns.length) this.recall(e.key === "ArrowUp" ? 1 : -1);
             else this.step(e.key === "ArrowUp" ? -1 : 1);
         } else return;
         e.preventDefault();
-        e.stopPropagation(); // Esc would close the panel
     }
 
     /** An earlier question, or a later one, into the prompt; but not over what the user has typed there. @param {number} by */
@@ -208,12 +176,6 @@ export class AgentElement extends LitElement {
     /** Back to where one types, and the end of the conversation. */
     toPrompt() {
         this.follows = true;
-        this.requestUpdate();
-        this.focus();
-    }
-
-    unabout() {
-        this.about = null;
         this.requestUpdate();
         this.focus();
     }
@@ -284,17 +246,9 @@ export class AgentElement extends LitElement {
 
     /** @param {string} text */
     markdown(text) {
-        return html`<div class="words">${markdown(text, (code, language) => html`<div class="code"><pre>${code}</pre><div class="does">
-            ${this.beside && SHELL.test(language) ? html`<button type="button" title="Put it in the prompt, to run or not" @click=${() => this.beside?.toPrompt(code)}>${menuText("To prompt")}</button>` : nothing}
+        return html`<div class="words">${markdown(text, (code) => html`<div class="code"><pre>${code}</pre><div class="does">
             <button type="button" @click=${() => navigator.clipboard.writeText(code)}>Copy</button>
         </div></div>`)}</div>`;
-    }
-
-    /** @param {About | null} about */
-    subject(about) {
-        if (!about) return nothing;
-        const [line, ...more] = about.input.split("\n");
-        return html`<span class="subject" title=${about.input}><code>${line}${more.length ? " …" : ""}</code>${about.exitCode ? html` exit ${about.exitCode}` : nothing}</span>`;
     }
 
     /** @param {number} [began] @param {number} [ended] */
@@ -365,9 +319,6 @@ export class AgentElement extends LitElement {
     /** @param {Did} did @param {Turn} turn */
     did(did, turn) {
         const {call, options, exitCode, began, ended} = did;
-        const looked = readOf(did, this.agent.readers);
-        if (looked) return html`<div class="cell info did" title=${commandOf(did)}><span class="gutter"></span><div class="body">${
-            "command" in looked ? html`Read from your shell: <code>${looked.command}</code>` : "Looked at what you ran in your shell"}</div></div>`;
         const command = commandOf(did);
         const title = call.title ?? "";
         const failed = call.status === "failed" || Boolean(exitCode);
@@ -401,7 +352,7 @@ export class AgentElement extends LitElement {
                 // By the first of them, as there come to be more.
                 const [key] = p.parts;
                 const open = this.unfolded.has(key);
-                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(key, turn)}>${inputIcon}${summary(p.parts, this.agent.readers)}</button>
+                return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(key, turn)}>${inputIcon}${summary(p.parts)}</button>
                     ${open ? html`<div class="unfolded">${p.parts.map((q) => this.shown(q, turn))}</div>` : nothing}`;
             }
         }
@@ -411,16 +362,16 @@ export class AgentElement extends LitElement {
     turn(turn) {
         if (this.drawn.get(turn) === turn.version) return noChange;
         this.drawn.set(turn, turn.version);
-        const {text, about, began, ended, over} = turn;
+        const {text, began, ended, over} = turn;
         return html`<div class="command turn ${over ? "" : "running"}">
-            ${text || about ? html`<div class="cell input">
+            ${text ? html`<div class="cell input">
                 <span class="gutter">${inputIcon}</span>
-                <div class="body"><span class="question">${text}</span>${this.subject(about)}</div>
+                <div class="body"><span class="question">${text}</span></div>
                 <span class="markers">${this.duration(began, ended)}
                     ${over ? nothing : html`<button type="button" class="icon stop" title="Stop (Esc)" aria-label="Stop" @click=${this.stop}>${stopIcon}</button>`}
                 </span>
             </div>` : nothing}
-            ${outline(turn, this.agent.readers).map((p) => this.shown(p, turn))}
+            ${outline(turn).map((p) => this.shown(p, turn))}
         </div>`;
     }
 
@@ -448,20 +399,18 @@ export class AgentElement extends LitElement {
     }
 
     hint() {
-        const {agent, about} = this;
+        const {agent} = this;
         if (agent.asks) return "Or tell it what to do instead";
-        if (about) return EXPLAIN;
         if (agent.state === "working") return "Add something, for when it’s done";
         return "Ask, or tell it what to do";
     }
 
     prompt() {
-        const {agent, about, beside} = this;
+        const {agent} = this;
         const {modes, name} = agent;
         return html`<div class="cell current idle">
             <span class="gutter"><span class="dir">${name}</span>${inputIcon}</span>
             <div class="body">
-                ${about ? html`<span class="chosen">${this.subject(about)}<button type="button" class="icon" title="Don’t ask about this command" aria-label="Don’t ask about this command" @click=${this.unabout}>${symbol("close")}</button></span>` : nothing}
                 <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @focus=${() => agent.catchUp()} @input=${() => {
                     this.back = 0;
                     this.fit();
@@ -473,12 +422,6 @@ export class AgentElement extends LitElement {
                             agent.setMode(/** @type {HTMLSelectElement} */ (e.target).value);
                             this.focus();
                         }}>${modes.availableModes.map((m) => html`<option value=${m.id} .selected=${m.id === modes.currentModeId}>${m.name}</option>`)}</select>` : nothing}
-                    ${beside ? html`<button type="button" class="icon" title="Conversation" aria-label="Conversation" aria-haspopup="menu" @click=${(/** @type {MouseEvent} */ e) => {
-                        const button = /** @type {HTMLElement} */ (e.currentTarget);
-                        const {left, bottom} = button.getBoundingClientRect();
-                        this.menu.button = button;
-                        this.menu.showAt(left, bottom);
-                    }}>${symbol("more")}</button>${this.menu}` : nothing}
                 </span>
             </div>
         </div>`;
@@ -502,7 +445,7 @@ export class AgentElement extends LitElement {
             ${waits ? html`<div class="cell info waits"><span class="gutter">${ring}</span><div class="body">${waits}</div></div>` : nothing}
             ${queue.map((q) => html`<div class="command queued"><div class="cell input">
                 <span class="gutter">${inputIcon}</span>
-                <div class="body"><span class="question">${q.text}</span>${this.subject(q.about)}</div>
+                <div class="body"><span class="question">${q.text}</span></div>
                 <span class="markers"><button type="button" class="icon" title="Don’t ask this" aria-label="Don’t ask this" @click=${() => agent.unask(q)}>${symbol("close")}</button></span>
             </div></div>`)}
             ${this.prompt()}

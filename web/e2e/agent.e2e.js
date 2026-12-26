@@ -1,5 +1,4 @@
-// Conversations with a coding agent, in a tab and beside the shell: a fake one
-// (fake-agent.js), in its place.
+// Conversations with a coding agent: a fake one (fake-agent.js), in its place.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, writeFileSync} from "node:fs";
@@ -181,54 +180,20 @@ test("a conversation in a tab", {skip}, async (t) => {
     });
 });
 
-test("an agent beside the shell", {skip}, async (t) => {
-    const {url, dir} = await startServer({args: ["-agent", fake]});
+test("what's said and asked of it", {skip}, async (t) => {
+    const {url} = await startServer({args: ["-agent", fake]});
     const w = await openWindow(url);
-    const {page} = w;
-    const {agent, input, last, ask, idle, shown} = conversation(page);
-    /** Asks about the last command, by its menu. @param {string} item */
-    const askAbout = async (item) => {
-        await w.front.locator(".command").last().hover();
-        await w.front.getByRole("button", {name: "Ask an agent about this"}).last().click();
-        await page.getByRole("menuitem", {name: item}).click();
-    };
-
-    await t.test("explains a command it's asked about, with its output", async () => {
-        await w.run("echo cache.go: no; false");
-        await askAbout("Ask a new agent");
-        await agent.locator(".chosen", {hasText: "echo cache.go: no; false exit 1"}).waitFor();
-        await input.press("Enter");
-        await agent.locator(".words strong").waitFor();
-        await idle();
-        assert.equal(await last.locator(".cell.input .body").first().innerText(), "Explain thisecho cache.go: no; false exit 1");
-        assert.equal(await agent.locator(".words pre").first().innerText(), `Run in ${dir}, with exit status 1:\n\n$ echo cache.go: no; false\ncache.go: no`);
-        assert.equal((await shown())[1], "Read 1 file");
-        assert.equal(await agent.locator(".chosen").count(), 0);
-    });
+    const {agent, last, ask, idle} = conversation(w.page);
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode").waitFor();
 
     await t.test("draws its Markdown, and no HTML in it", async () => {
-        assert.match(await agent.locator(".words").innerText(), /It says no in cache\.go, as <b>it<\/b> should\. Try:/);
-        assert.equal(await agent.locator(".words b").count(), 0);
-        assert.equal(await agent.locator(".words a").getAttribute("href"), "https://example.com/");
-    });
-
-    await t.test("suggests a command, which goes to the prompt and isn't run", async () => {
-        await agent.getByRole("button", {name: "To prompt"}).click();
-        assert.equal(await w.doc(), "echo fixed");
-        assert.ok(await w.focused());
-        await w.clear();
-    });
-
-    await t.test("reads what the user ran in the shell, as it's told once that it can", async () => {
-        await ask("Look at my shell");
-        await agent.getByText("It was ").waitFor();
+        await ask("Explain this");
+        await agent.locator(".words pre").waitFor();
         await idle();
-        assert.equal((await shown())[1], "Looked in your shell, ran 1 command");
-        await last.locator(".fold").click();
-        assert.deepEqual(await last.locator(".unfolded > .info").allInnerTexts(), ["Looked at what you ran in your shell", "Read from your shell: echo cache.go: no; false"]);
-        assert.match(await last.locator(".unfolded > .does > .input > .body").innerText(), /\/\d+ \| grep no$/); // more than reading, so all of it is there
-        // The question before was from the same shell.
-        assert.match(await last.locator(".unfolded .words").first().innerText(), /Knew how/);
+        assert.match(await last.locator(".words").innerText(), /It says no in cache\.go, as <b>it<\/b> should\. Try:/);
+        assert.equal(await last.locator(".words b").count(), 0);
+        assert.equal(await last.locator(".words a").getAttribute("href"), "https://example.com/");
     });
 
     await t.test("is stopped by its button, which refuses what it asked", async () => {
@@ -246,55 +211,21 @@ test("an agent beside the shell", {skip}, async (t) => {
         await agent.getByText("Answered no, in auto.").waitFor();
     });
 
-    await t.test("keeps the conversation while its panel is closed", async () => {
-        await idle();
-        const said = await agent.locator(".cells").innerText();
-        await input.press("Escape");
-        assert.equal(await agent.count(), 0);
-        await w.menu("Show agent");
-        assert.equal(await agent.locator(".cells").innerText(), said);
-    });
-
-    await t.test("can be asked more, or another in a tab", async () => {
-        await askAbout("Ask “Explain this”");
-        await agent.locator(".chosen").waitFor();
-        await agent.getByRole("button", {name: "Don’t ask about this command"}).click();
-        await askAbout("Ask a new agent");
-        await agent.locator(".chosen").waitFor();
-        assert.equal(await page.locator("rag-tabs .tab").count(), 2);
-        assert.equal(await agent.locator(".turn").count(), 0);
-        await page.locator("rag-tabs .tab").first().click();
-    });
-
-    await t.test("moves to a tab, with what it was asked about", async () => {
-        await agent.getByRole("button", {name: "Conversation"}).click();
-        await page.getByRole("menuitem", {name: "Move to a tab"}).click();
-        await agent.locator(".turn").nth(2).waitFor();
-        assert.equal(await agent.locator(".subject").first().innerText(), "echo cache.go: no; false exit 1");
-        assert.equal(await agent.locator(".question").first().innerText(), "Explain this");
-        await page.locator("rag-tabs .tab").first().click();
-        assert.equal(await agent.count(), 0);
-    });
-
     await t.test("says when it ends, and starts again where it was", async () => {
-        await w.menu("Show agent");
-        await ask("hello");
-        await agent.getByText("You said: hello").waitFor();
-        await idle();
         await ask("exit");
         await agent.getByText("exit status 3").waitFor();
         await agent.getByRole("button", {name: "Try again"}).click();
         await agent.locator(".problem").waitFor({state: "detached"});
-        await agent.getByText("You said: hello").waitFor();
+        await agent.getByText("Answered no, in auto.").waitFor();
         await ask("Explain this");
-        await agent.locator(".words", {hasText: "It says no"}).waitFor();
+        await last.locator(".words", {hasText: "It says no"}).waitFor();
     });
 });
 
 test("an agent that isn't there, or that one isn't signed in to", {skip, concurrency: true}, async (t) => {
     const says = async (/** @type {Parameters<typeof startServer>[0]} */ options, /** @type {string} */ text) => {
         const w = await openWindow((await startServer(options)).url);
-        await w.menu("Show agent");
+        await w.menu("New agent tab");
         await w.page.locator("rag-agent").getByText(text).waitFor();
     };
     await t.test("not there", () => says({args: ["-agent", "no-such-agent --acp"]}, "Couldn’t find no-such-agent on this host"));

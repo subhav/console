@@ -36,7 +36,6 @@ export const ACTIONS = {
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
     refer: {title: "Copy session for an agent", about: "A reference, with which one on this host can read what you ran"},
-    agent: {title: "Show or hide agent", about: "Ask a coding agent about a command"},
     largerText: {title: "Larger text"},
     smallerText: {title: "Smaller text"},
     usualText: {title: "Usual text size"},
@@ -56,7 +55,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables", "agent"], ["about"]],
+    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["about"]],
     new: [["newTab", "newAgentTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
@@ -68,7 +67,7 @@ export const MENUS = {
  */
 export const MENU_BAR = [
     {title: "Shell", groups: [["newWindow", "newTab", "newAgentTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
-    {title: "View", groups: [["find", "variables", "agent"], ["largerText", "smallerText", "usualText"]]},
+    {title: "View", groups: [["find", "variables"], ["largerText", "smallerText", "usualText"]]},
 ];
 
 /**

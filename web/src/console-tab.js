@@ -2,14 +2,11 @@
  * A tab with a console, connected to a session of its own. Not in front, it
  * stays as it is: the size its programs draw at, and where it's scrolled to.
  */
-import {NEW, agentURL, beside, openFile, readFile} from "./app.js";
-import {Agent} from "./agent.js";
-import {AgentTab} from "./agent-tab.js";
+import {openFile, readFile} from "./app.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
-import {MenuElement} from "./menu.js";
 import {baseName} from "./session.js";
 import {Tab} from "./tab.js";
 import {VariablesElement} from "./variables.js";
@@ -25,8 +22,6 @@ export class ConsoleTab extends Tab {
         super(place, owner);
         /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
         this.ran = undefined;
-        /** @type {import("./agent-view.js").AgentElement | null} the conversation, once there is one, in the panel or not */
-        this.agent = null;
 
         const conn = new Connection(() => this.place);
         this.conn = conn;
@@ -48,11 +43,8 @@ export class ConsoleTab extends Tab {
         this.session = client.session;
         this.view = client.view;
         this.view.connectingTo = place.to ?? "";
-        /** @type {import("./agent.js").About | null} the command that askMenu is of */
-        this.about = null;
-        this.askMenu = new MenuElement(() => this.askItems());
-        this.view.askAbout = (c, button) => this.askAbout(c, button);
-        this.el.append(this.view, this.askMenu);
+        this.view.refers = true;
+        this.el.append(this.view);
 
         this.session.on("change", () => this.sessionChanged());
         this.view.addEventListener("selected", () => owner.changed());
@@ -226,88 +218,8 @@ export class ConsoleTab extends Tab {
         else this.openPanel(new VariablesElement(this.session), true);
     }
 
-    get agentShown() {
-        return Boolean(this.agent && this.panel?.contents.includes(this.agent));
-    }
-
-    toggleAgent() {
-        if (this.agent && this.agentShown) this.panel?.take(this.agent);
-        else this.showAgent();
-    }
-
-    /** Shows the conversation with the agent beside the shell, which starts if there's none. */
-    async showAgent() {
-        const {AgentElement} = await import("./agent-view.js");
-        if (!this.agent) {
-            const agent = new Agent((dir) => agentURL(this.place, dir), this.dir);
-            this.agent = new AgentElement(agent, {
-                toPrompt: (command) => this.view.offer(command),
-                reader: () => this.session.reader,
-                toTab: (id) => {
-                    this.dropAgent();
-                    this.owner.open(beside(this.place, {dir: agent.dir, agent: id}));
-                },
-            });
-            agent.connect();
-        } else if (this.agent.agent.unused && this.agent.agent.dir !== this.dir) this.agent.agent.goTo(this.dir);
-        this.openPanel(this.agent, true);
-        return this.agent;
-    }
-
-    dropAgent() {
-        if (!this.agent) return;
-        if (this.agentShown) this.panel?.take(this.agent);
-        this.agent.dispose();
-        this.agent = null;
-    }
-
-    /**
-     * Lists who can be asked about a command.
-     * @param {import("./session.js").Command<import("./output.js").OutputView>} c
-     * @param {HTMLElement} button
-     */
-    async askAbout(c, button) {
-        const {text} = await c.output.allText();
-        this.about = {id: c.id, input: c.input, dir: c.dir, exitCode: c.exitCode, output: text, reader: this.session.reader};
-        const {left, bottom} = button.getBoundingClientRect();
-        this.askMenu.button = button;
-        this.askMenu.showAt(left, bottom);
-    }
-
-    /**
-     * A new agent, beside the shell, or if there's a conversation there, in a
-     * tab (a browser's has only the one place); those there are; or one that
-     * isn't here, by a reference to paste.
-     * @returns {(import("./menu.js").MenuItem | null)[]}
-     */
-    askItems() {
-        const {about, agent, owner, session} = this;
-        if (!about) return [];
-        const used = agent && !agent.agent.unused;
-        return [
-            {text: "Ask a new agent", run: async () => {
-                if (used && owner.win.app) {
-                    const tab = owner.add(beside(this.place, {dir: about.dir, agent: NEW}));
-                    owner.show(tab);
-                    if (tab instanceof AgentTab) tab.ask(about);
-                } else {
-                    if (used) agent.fresh();
-                    (await this.showAgent()).ask(about);
-                }
-            }},
-            ...used ? [{text: `Ask “${agent.agent.called}”`, run: async () => (await this.showAgent()).ask(about)}] : [],
-            ...owner.tabs.filter((tab) => tab instanceof AgentTab).filter((tab) => !tab.agent.unused).map((tab) => ({text: `Ask “${tab.agent.called}”`, run: () => {
-                owner.show(tab);
-                tab.ask(about);
-            }})),
-            null,
-            {text: "Copy for an agent", disabled: !session.log, run: () => this.view.copyReference(session.find(about.id ?? 0))},
-        ];
-    }
-
     /** It's gone; its session is left, and ends soon unless something attaches to it. */
     dispose() {
-        this.dropAgent();
         this.conn.leave();
         this.client.dispose();
         super.dispose();

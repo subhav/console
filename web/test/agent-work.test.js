@@ -1,7 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {commandOf, outline, outputOf, readOf, summary} from "../src/agent-work.js";
-import {subject} from "../src/agent.js";
+import {commandOf, outline, outputOf, summary} from "../src/agent-work.js";
 
 /** @type {(kind: any, title: string, more?: object) => import("../src/agent.js").Did} */
 const did = (kind, title, more = {}) => ({is: "did", call: {toolCallId: title, title, kind}, output: "", ...more});
@@ -42,23 +41,4 @@ test("a command is as it was written, without the shell that runs it", () => {
     assert.equal(of("go test ./...", "/bin/bash -lc 'go test ./...'"), "go test ./...");
     assert.equal(of("ls", "ls -l"), "ls -l");
     assert.equal(of("bash -c 'ls'", "bash -c 'ls'"), "bash -c 'ls'");
-});
-
-test("reading the user's shell is told from all else it runs", () => {
-    const readers = ["console log s1", "'/a b/console' log s1"];
-    const of = (/** @type {string} */ command, more = {}) => readOf({...did("execute", command), output: "In /src, 5s ago; exit 1:\n\n$ go test ./...\nFAIL\n", ...more}, readers);
-    const one = {command: "go test ./..."};
-    assert.deepEqual(of("console log s1"), {list: true});
-    for (const run of ["console log s1/12", "'/a b/console' log s1/12", "console log s1/12 2>&1 | tail -n 50", "console log s1/12 | head -20"]) assert.deepEqual(of(run), one, run);
-    for (const run of ["console log s12", "console log s1/12 && rm x", "console log s1/12 | tail -5 x", "console log s1/$(x)", "console log s1/12 > x", "console log s1/12\nrm x", "console log s2/1"]) assert.equal(of(run), null, run);
-    assert.equal(of("console log s1/12", {options: []}), null, "what needs allowing is shown as it is");
-    assert.equal(of("console log s1/12", {exitCode: 1}), null);
-    const parts = [did("execute", "console log s1/12"), did("execute", "ls")];
-    assert.equal(summary(parts, readers), "Looked in your shell, ran 1 command");
-    assert.equal(outline(/** @type {any} */ ({parts, over: false}), readers).length, 2);
-});
-
-test("the command that an old question was about", () => {
-    assert.deepEqual(subject('\n<context ref="console:command/7">\nRun in /src, with exit status 1:\n\n$ go test ./...\nFAIL\n</context>'), {id: 7, input: "go test ./...", exitCode: 1});
-    assert.equal(subject("Fix this"), null);
 });
