@@ -5,6 +5,7 @@
  * the shell has been in, and one may be typed there.
  */
 import {Page} from "./page.js";
+import {StatusElement} from "./status.js";
 import {showFile} from "./file-tab.js";
 
 /** @typedef {import("./tab.js").Tab} Tab */
@@ -13,6 +14,19 @@ export class BrowserTab extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
         super(win);
+        this.status = new StatusElement(this.places, () => this.showPalette());
+    }
+
+    start() {
+        super.start();
+        document.body.append(this.status);
+    }
+
+    /** @param {Tab} front */
+    update(front) {
+        super.update(front);
+        this.status.tab = front;
+        this.status.requestUpdate();
     }
 
     /** @param {import("./app.js").Place} place */
