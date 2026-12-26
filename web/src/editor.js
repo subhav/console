@@ -6,8 +6,8 @@
  *
  */
 import {
-    EditorState, EditorView, Prec, Compartment, keymap,
-    defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward,
+    EditorState, EditorView, Prec, Annotation, Compartment, keymap,
+    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
@@ -18,9 +18,12 @@ const language = StreamLanguage.define(shell);
 /**
  * @param {object} opts
  * @param {(text: string) => void} opts.onSubmit
+ * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
+ * @param {() => boolean} opts.onSuspend Ctrl-Z on an empty prompt: whether
+ *     there was a command to suspend.
  * @returns {{view: EditorView, dispose: () => void}}
  */
-export function createPrompt({onSubmit}) {
+export function createPrompt({onSubmit, onEOF, onSuspend}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         // Blank text too: a running program may be waiting for Enter.
@@ -33,6 +36,8 @@ export function createPrompt({onSubmit}) {
     const actions = {
         run: submit,
         newline: insertNewline,
+        eof: (view) => !view.state.doc.length && onEOF(),
+        suspend: (view) => !view.state.doc.length && onSuspend(),
         deleteWord: deleteGroupBackward,
     };
 
@@ -71,6 +76,24 @@ export function createPrompt({onSubmit}) {
  * theme (cursor, selection, completion list) is told whether it's dark.
  */
 const appearance = new Compartment();
+
+/** Marks clearLine's transaction, which drops what goes with the line. */
+const cleared = Annotation.define();
+
+/**
+ * Ctrl-C at an idle prompt, as in a shell: clears the line, and with it its
+ * suggestion, the completion list or the one Tab is waiting for, and the
+ * place in history. Unlike in a shell, it's undone like any other change.
+ * @param {EditorView} view
+ */
+export function clearLine(view) {
+    view.dispatch({
+        changes: {from: 0, to: view.state.doc.length},
+        // Its own step to undo, not merged with the typing before.
+        annotations: [cleared.of(true), isolateHistory.of("full")],
+        userEvent: "delete.cut",
+    });
+}
 
 /**
  * @param {EditorView} view
