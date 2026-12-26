@@ -16,6 +16,17 @@ test("no key means two things in one context", () => {
     }
 });
 
+test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
+    // There, Ctrl-letters are the text system's editing keys.
+    for (const e of KEYMAP.everywhere) {
+        for (const k of keysFor(e, true)) {
+            // Kept on purpose: the terminal's, and Ctrl-J and Ctrl-K between commands.
+            if (["Ctrl-c", "Ctrl-\\", "Ctrl-l", "Ctrl-j", "Ctrl-k"].includes(k)) continue;
+            assert.ok(!/^Ctrl-.$/.test(k), k);
+        }
+    }
+});
+
 test("keys read as people write them", () => {
     assert.equal(show("Ctrl-Shift-f", false), "Ctrl-Shift-F");
     assert.equal(show("Mod-ArrowUp", true), "Cmd-↑");

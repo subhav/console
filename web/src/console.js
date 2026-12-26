@@ -12,13 +12,24 @@
  * element of the class "behind", leave the page's keys alone.
  */
 import {LitElement, html, nothing} from "lit";
-import {createPrompt, highlighted} from "./editor.js";
+import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
+import {dispatch, MAC} from "./keys.js";
+import {bindings} from "./keymap.js";
 import {baseName} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {inputIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
+
+/**
+ * Whether the key comes with text selected: in a text field, or on the page.
+ * @param {KeyboardEvent} e
+ */
+function textSelected(e) {
+    const t = e.target;
+    return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
+}
 
 /** When a command ran, briefly and in full. (Shared, as a DateTimeFormat takes a while to make.) */
 const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
@@ -50,6 +61,12 @@ export class ConsoleElement extends LitElement {
         /** Where the shell is starting, if it's another machine. */
         this.connectingTo = "";
         this.scroller = new Scroller(this);
+        /**
+         * Keys to leave to what the console is in, such as an editor with
+         * keys of its own.
+         * @type {(e: KeyboardEvent) => boolean}
+         */
+        this.leaves = () => false;
         /**
          * Goes back (or forward) a directory, from an empty line: by the
          * shell, unless what the console is in has a history of its own.
@@ -88,6 +105,19 @@ export class ConsoleElement extends LitElement {
     // Render into light DOM so app.css applies directly.
     createRenderRoot() {
         return this;
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        // Before anything else gets the key, wherever the focus is.
+        window.addEventListener("keydown", this.globalKey, true);
+        window.addEventListener("focus", this.pageFocused);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        window.removeEventListener("keydown", this.globalKey, true);
+        window.removeEventListener("focus", this.pageFocused);
     }
 
     dispose() {
@@ -141,6 +171,11 @@ export class ConsoleElement extends LitElement {
         else this.prompt.focus();
     }
 
+    /** The page has the focus: it goes to where the user types, unless it was somewhere in it. */
+    pageFocused = () => {
+        if (!this.behind && document.activeElement === document.body) this.focusInput();
+    };
+
     /**
      * Types text where the user types, as if typed there.
      * @param {string} text
@@ -159,6 +194,52 @@ export class ConsoleElement extends LitElement {
             this.prompt.focus();
             this.prompt.dispatch(this.prompt.state.replaceSelection(text), {userEvent: "input.type", scrollIntoView: true});
         }
+    }
+
+    /**
+     * Keys that work everywhere: at the prompt, in the password field, on a
+     * selected command, in the find bar, or with the focus nowhere.
+     * @param {KeyboardEvent} e
+     */
+    globalKey = (e) => {
+        if (e.isComposing || this.behind) return;
+        if (this.leaves(e)) return;
+        dispatch(e, bindings("everywhere", {
+            // One, however long it's held.
+            palette: () => void this.dispatchEvent(new Event("palette")),
+            newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),
+            interrupt: (e) => this.interrupt(e),
+            copy: (e) => this.copyKey(e),
+            stop: () => this.session.stop(),
+        }));
+    };
+
+    /**
+     * Ctrl-C. Off a Mac, with text selected, it copies, as usual there.
+     * Otherwise it interrupts the running command, or closes a finished
+     * one's pager, or copies the selected command and its output, or, as in
+     * a shell, clears the prompt.
+     * @param {KeyboardEvent} e
+     */
+    interrupt(e) {
+        if (!MAC && textSelected(e)) return false;
+        if (this.session.interrupt()) return true;
+        clearLine(this.prompt);
+        return true;
+    }
+
+    /**
+     * Cmd-C, or Ctrl-Shift-C: copies the selected text, or else the selected
+     * command and its output. Never interrupts.
+     * @param {KeyboardEvent} e
+     */
+    copyKey(e) {
+        if (textSelected(e)) {
+            if (MAC) return false; // the browser's own Cmd-C
+            document.execCommand("copy");
+            return true;
+        }
+        return false;
     }
 
     /**
