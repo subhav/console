@@ -1,6 +1,6 @@
-// Package shell runs bash, zsh, fish, osh, ysh or a plain sh as a headless session:
-// commands go in over a control channel, and their stdout and stderr come back
-// separately and attributed to the command that produced them.
+// Package shell runs bash, zsh, fish, osh, ysh or a plain sh headless: commands
+// go in over a control channel, and their stdout and stderr come back separately
+// and attributed to the command that produced them.
 package shell
 
 import (
@@ -28,13 +28,13 @@ var (
 )
 
 var (
-	errClosed = errors.New("session is closed")
+	errClosed = errors.New("the shell is closed")
 	errNUL    = errors.New("command contains a NUL byte")
 )
 
-// Session is one shell process and its pty.
-type Session struct {
-	shell    *exec.Cmd
+// A Shell is one shell process and its pty.
+type Shell struct {
+	cmd      *exec.Cmd
 	driver   driver
 	ptmx     *os.File
 	ptyFd    int        // ptmx's descriptor, read once so polling never races Close
@@ -43,7 +43,7 @@ type Session struct {
 	respR    *os.File   // its responses
 	kept     []*os.File // the shell's ends of them, if kept here (see givePipes)
 	errR     *os.File   // commands' stderr
-	tmp      string     // the folder of the session's files (see environment)
+	tmp      string     // the folder of its files (see environment)
 	pagerOn  bool       // whether Options.Pager was given
 	vars     []string   // Options.Vars
 	lastVars Vars       // as last sent; readControl's
@@ -100,12 +100,12 @@ type pending struct {
 	unread  string // see takeUnread
 }
 
-// Events delivers everything that happens in the session, in order, ending
+// Events delivers everything that happens in the shell, in order, ending
 // with a Closed event.
-func (s *Session) Events() <-chan Event { return s.events }
+func (s *Shell) Events() <-chan Event { return s.events }
 
-// emit sends an event unless the session has shut down.
-func (s *Session) emit(e Event) {
+// emit sends an event unless the shell has shut down.
+func (s *Shell) emit(e Event) {
 	select {
 	case s.events <- e:
 	case <-s.stop:
@@ -113,7 +113,7 @@ func (s *Session) emit(e Event) {
 }
 
 // Run starts a command. Only one runs at a time.
-func (s *Session) Run(id int, command string) error {
+func (s *Shell) Run(id int, command string) error {
 	if id <= 0 {
 		return fmt.Errorf("invalid command id %d", id)
 	}
@@ -142,7 +142,7 @@ func (s *Session) Run(id int, command string) error {
 
 // checkIdle is why the shell can't be asked for anything, or nil between
 // commands. s.mu is held.
-func (s *Session) checkIdle() error {
+func (s *Shell) checkIdle() error {
 	if s.closed {
 		return errClosed
 	}
@@ -156,7 +156,7 @@ func (s *Session) checkIdle() error {
 // the shell has started it: what reaches the terminal while the shell is
 // still reading the request could interrupt that read (^C), or end up as
 // input to the wrong command.
-func (s *Session) checkStarted(id int) error {
+func (s *Shell) checkStarted(id int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
@@ -171,7 +171,7 @@ func (s *Session) checkStarted(id int) error {
 // EOF ends the shell's input, as Ctrl-D does at a prompt: the shell exits,
 // with the last command's status, and Closed follows. Not while a command
 // runs.
-func (s *Session) EOF() error {
+func (s *Shell) EOF() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -183,12 +183,12 @@ func (s *Session) EOF() error {
 	return s.req.Close()
 }
 
-// Close ends the session as closing a terminal would: every process in it
+// Close ends the shell as closing a terminal would: every process in its session
 // gets SIGHUP (see hangup), the shell and its jobs alike, even after the
 // shell has exited by itself. The shell is killed if it hasn't exited
 // shortly after.
-func (s *Session) Close() error {
-	hangup(s.shell.Process.Pid)
+func (s *Shell) Close() error {
+	hangup(s.cmd.Process.Pid)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -199,7 +199,7 @@ func (s *Session) Close() error {
 	select {
 	case <-s.stop:
 	case <-time.After(2 * time.Second):
-		s.shell.Process.Kill()
+		s.cmd.Process.Kill()
 		// Its files go once it has: before a server's exit, too.
 		select {
 		case <-s.stop:
@@ -211,8 +211,8 @@ func (s *Session) Close() error {
 
 // wait waits for the shell to exit, then for what it wrote, and sends
 // Closed.
-func (s *Session) wait() {
-	err := s.shell.Wait()
+func (s *Shell) wait() {
+	err := s.cmd.Wait()
 	for _, f := range s.kept {
 		f.Close() // the last writer, so the reader sees the end
 	}
@@ -237,7 +237,7 @@ func (s *Session) wait() {
 		code = c
 	}
 	s.mu.Unlock()
-	// The session's files go before Close returns, which a server's exit
+	// The shell's files go before Close returns, which a server's exit
 	// may follow at once.
 	os.RemoveAll(s.tmp)
 	s.events <- Closed{Code: code}
@@ -245,8 +245,8 @@ func (s *Session) wait() {
 	s.closeFiles()
 }
 
-// closeFiles closes the session's ends of the pty and pipes, those opened.
-func (s *Session) closeFiles() {
+// closeFiles closes our ends of the pty and pipes, those opened.
+func (s *Shell) closeFiles() {
 	for _, f := range append([]*os.File{s.ptmx, s.req, s.errR, s.respR}, s.kept...) {
 		f.Close()
 	}

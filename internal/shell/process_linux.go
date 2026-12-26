@@ -57,7 +57,7 @@ func signalForeground(fd int, sig unix.Signal) error {
 // Unlike looking the program up in /proc, it works for anyone's program
 // (sudo's, su's). It misses those that wait in poll or select before they
 // read (read -t, expect), as far as anyone can tell without looking into them.
-func (s *Session) beingRead() bool {
+func (s *Shell) beingRead() bool {
 	fd, err := unix.Open(s.ttyName, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false
@@ -77,7 +77,7 @@ func processEnv(pid int) ([]string, error) {
 // process's, so what the shell runs, some as another user or in a sandbox,
 // doesn't inherit them. Its script closes fds 3 and 4 for what it runs, as
 // they're the pipes on other systems: here they're /dev/null.
-func (s *Session) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
+func (s *Shell) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		return "", "", err
@@ -92,7 +92,7 @@ func (s *Session) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string
 
 // keep keeps a pipe open here, as the shell may only have it open while it uses
 // it, and returns a path to it.
-func (s *Session) keep(pipe *os.File) (path string, err error) {
+func (s *Shell) keep(pipe *os.File) (path string, err error) {
 	kept, err := dupFile(pipe)
 	if err != nil {
 		return "", err

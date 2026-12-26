@@ -11,7 +11,7 @@ import (
 //go:embed server.zsh
 var zshScript string
 
-// zshDriver is zsh serving a session: it reads requests as lines of a file
+// zshDriver is zsh: it reads requests as lines of a file
 // it sources (see server.zsh).
 type zshDriver struct{ lineDriver }
 

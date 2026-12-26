@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 // numbers commands and requests as they come, from 1.
 type harness struct {
 	t    *testing.T
-	s    *Session
+	s    *Shell
 	home string
 	fish bool
 	last int                       // the last number given

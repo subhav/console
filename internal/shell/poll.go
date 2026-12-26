@@ -22,7 +22,7 @@ import (
 // program takes the full screen, readOutput looks too, without waiting; and
 // it's looked at soon after output or input, as a program that prompts then
 // reads, and one that's given a line goes on.
-func (s *Session) poll() {
+func (s *Shell) poll() {
 	const every = 100 * time.Millisecond
 	const soon = 10 * time.Millisecond
 	t := time.NewTicker(every)
@@ -59,7 +59,7 @@ func (s *Session) poll() {
 }
 
 // stir has poll look at the terminal soon.
-func (s *Session) stir() {
+func (s *Shell) stir() {
 	select {
 	case s.stirred <- struct{}{}:
 	default: // it's about to
@@ -68,7 +68,7 @@ func (s *Session) stir() {
 
 // watcher is what was last seen of the terminal.
 type watcher struct {
-	s    *Session
+	s    *Shell
 	mu   sync.Mutex // guards the rest, and the order of what's sent
 	mode Mode       // the last
 	job  Job        // the last

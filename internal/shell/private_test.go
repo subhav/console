@@ -68,7 +68,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 			if c.shell != "osh" && nonce == "" {
 				t.Error("no nonce")
 			}
-			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.shell.Process.Pid))
+			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.cmd.Process.Pid))
 			if err != nil {
 				t.Fatal(err)
 			}

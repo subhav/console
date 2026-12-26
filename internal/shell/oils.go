@@ -32,7 +32,7 @@ import (
 //go:embed server.osh server.ysh
 var oilsScripts embed.FS
 
-// oilsDriver is osh or ysh serving a session.
+// oilsDriver is osh or ysh.
 type oilsDriver struct {
 	baseDriver
 	kind string // "osh" or "ysh"
@@ -43,7 +43,7 @@ type oilsDriver struct {
 
 	// Used by serve alone.
 	state      oilsState
-	prev, next []string // directories (see Session.Move)
+	prev, next []string // directories (see Shell.Move)
 	history    []string
 
 	// mu guards an interrupt's timing: see interrupt.

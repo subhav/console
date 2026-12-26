@@ -12,7 +12,7 @@ import (
 )
 
 // readControl handles the shell's responses, until it closes its end.
-func (s *Session) readControl() {
+func (s *Shell) readControl() {
 	defer s.readers.Done()
 	in := &responses{r: bufio.NewReader(s.respR)}
 	for {
@@ -28,7 +28,7 @@ func (s *Session) readControl() {
 
 // control reads and handles a response, of kind. It returns the event that is,
 // if it's one.
-func (s *Session) control(kind string, in *responses) Event {
+func (s *Shell) control(kind string, in *responses) Event {
 	switch kind {
 	case "ready":
 		dir := in.field()
@@ -81,7 +81,7 @@ func sorted(vars []Variable) []Variable {
 // saveModes records the terminal's modes for resetModes: those startup files
 // left it with, but for EXTPROC, which stty sane clears (openSUSE's
 // /etc/profile runs it).
-func (s *Session) saveModes() {
+func (s *Shell) saveModes() {
 	termios.External(s.ptyFd)
 	if tio, err := termios.Get(s.ptyFd); err == nil {
 		s.mu.Lock()
@@ -92,7 +92,7 @@ func (s *Session) saveModes() {
 
 // resetModes puts back the modes saveModes recorded, undoing whatever a
 // command changed (stty raw, or a program that crashed in raw mode).
-func (s *Session) resetModes() {
+func (s *Shell) resetModes() {
 	s.mu.Lock()
 	tio := s.modes
 	s.mu.Unlock()
@@ -111,7 +111,7 @@ func (s *Session) resetModes() {
 // takeUnread takes lines typed to a command that it ended without reading,
 // so that the next doesn't get them. They're returned if they were shown as
 // they were typed: not a password.
-func (s *Session) takeUnread() string {
+func (s *Shell) takeUnread() string {
 	fd, err := unix.Open(s.ttyName, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return ""
@@ -135,7 +135,7 @@ func (s *Session) takeUnread() string {
 
 // signal records one of the three "done" signals for a command, with the
 // result if it came from the control channel, and emits Exit after the last.
-func (s *Session) signal(id int, result *pending) {
+func (s *Shell) signal(id int, result *pending) {
 	s.mu.Lock()
 	p, ok := s.pending[id]
 	if !ok {

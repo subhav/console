@@ -14,9 +14,9 @@ page ──WebSocket──▶ app ──stdio──▶ mux ──socket──▶
   How each is made to is its **driver** (`internal/shell`); the part of that in
   the shell's own language is its **command server** (`server.bash`).
 - **Session**: a shell and what it has run, in a process of its own, which can
-  outlive the window. In code there are two, one in the other: `shell.Session`
-  is the shell and its terminal, and `session.Session` adds the output kept, and
-  the clients. The app's `session` is its end of one.
+  outlive the window. In code it's `session.Session`, which has the commands,
+  their output and the clients, around a `shell.Shell`: the shell's process and
+  its terminal. The app's `session` is its end of one.
 - **Server**: `console server`, which starts sessions or attaches to them, for
   one client. In the client and the protocol, "the server" is whatever is at the
   other end: the session, mostly.

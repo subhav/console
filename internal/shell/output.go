@@ -15,7 +15,7 @@ const maxEarly = 4096
 
 // readOutput sends what commands write, to the terminal and to stderr, until
 // all that hold them have closed them.
-func (s *Session) readOutput(nonce string) {
+func (s *Shell) readOutput(nonce string) {
 	defer s.readers.Done()
 	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{
 		s.terminalSplitter(nonce),
@@ -90,7 +90,7 @@ func inOrder(in [2]<-chan []byte, out [2]*splitter) {
 
 // terminalSplitter sends what commands write to the terminal, and what that
 // says of them.
-func (s *Session) terminalSplitter(nonce string) *splitter {
+func (s *Shell) terminalSplitter(nonce string) *splitter {
 	sp := newSplitter(nonce, s.terminalOutput, func(id int) {
 		s.endPaging() // by a pager that was killed, and never said so
 		s.signal(id, nil)
@@ -131,7 +131,7 @@ func (s *Session) terminalSplitter(nonce string) *splitter {
 }
 
 // output sends what a command wrote, or with id 0, the shell itself.
-func (s *Session) output(id int, stream string, data []byte) {
+func (s *Shell) output(id int, stream string, data []byte) {
 	if id == hidden {
 		return
 	}
@@ -144,7 +144,7 @@ func (s *Session) output(id int, stream string, data []byte) {
 
 // terminalOutput sends what a command wrote to the terminal, but for what's
 // a completion's, a pager's, or an echo.
-func (s *Session) terminalOutput(id int, data []byte) {
+func (s *Shell) terminalOutput(id int, data []byte) {
 	if id == hidden || s.captured(id, data) || s.paged(id, data) {
 		return
 	}
@@ -159,7 +159,7 @@ func (s *Session) terminalOutput(id int, data []byte) {
 }
 
 // keepEarly keeps the end of what the shell writes before it's ready.
-func (s *Session) keepEarly(data []byte) {
+func (s *Shell) keepEarly(data []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ready {

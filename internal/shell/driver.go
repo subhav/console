@@ -11,12 +11,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// driver is how a kind of shell serves a session: how it starts, and how it's
-// asked for what the session needs of it (commands run, history,
+// driver is how a kind of shell is made to serve: how it starts, and how it's
+// asked for what Shell needs of it (commands run, history,
 // completions, suggestions) and answers. Most of that is in the shell's own
 // language (server.bash, server.zsh, server.fish, server.sh); the shells of Oils have a
 // protocol for it (oils.go). What every shell shares, the terminal and the
-// commands run in it, is the Session's, as are the responses all give
+// commands run in it, is Shell's, as are the responses all give
 // (readControl).
 //
 // baseDriver has what most do alike, and lineDriver more, for bash, zsh and sh.
@@ -34,7 +34,7 @@ type driver interface {
 	// on.
 	interrupt() error
 	// send sends a request that isn't a command: its kind, then its
-	// arguments (see Session.request). s.mu is held.
+	// arguments (see Shell.request). s.mu is held.
 	send(fields ...string) error
 	// complete asks for completions of the last word of before, answered
 	// by a Completions event with req.
@@ -66,7 +66,7 @@ type launch struct {
 	vars  []string // Options.Vars
 }
 
-// channel is the shell's ends of how it serves a session, the same for each
+// channel is the shell's ends of how it serves, the same for each
 // shell: the terminal its commands run in, pipes for requests to it and
 // its responses, and one for its commands' stderr.
 type channel struct {
@@ -119,7 +119,7 @@ func Kind(shell string) string {
 
 // newDriver is the driver for a shell, by its Kind: bash's, for one that
 // isn't known.
-func newDriver(kind string, s *Session) driver {
+func newDriver(kind string, s *Shell) driver {
 	base := baseDriver{s}
 	lines := lineDriver{base, ansiCQuote, map[int]word{}}
 	switch kind {
@@ -137,7 +137,7 @@ func newDriver(kind string, s *Session) driver {
 }
 
 // baseDriver is what a driver does, unless its shell differs.
-type baseDriver struct{ s *Session }
+type baseDriver struct{ s *Shell }
 
 func (d baseDriver) ready() { d.s.saveModes() }
 

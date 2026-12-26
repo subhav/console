@@ -18,7 +18,7 @@ func (r *recorder) Write(u protocol.Update) { *r.sent = append(*r.sent, u) }
 // testSession is a session without a shell, whose updates are kept in sent.
 func testSession(rows uint16) (*Session, *[]protocol.Update) {
 	var sent []protocol.Update
-	s := &Session{shell: &shell.Session{}, clients: map[Client]*view{}, rows: rows, delay: flushDelay}
+	s := &Session{shell: &shell.Shell{}, clients: map[Client]*view{}, rows: rows, delay: flushDelay}
 	c := &recorder{&sent}
 	s.Join(c)
 	s.active = c

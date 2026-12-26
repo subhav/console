@@ -39,7 +39,7 @@ type queuedInput struct {
 // answered (sendQueued). What follows the last newline (^D, say) waits
 // with them. Not ok if the program doesn't read lines in readline, or
 // there's no line in data.
-func (s *Session) toLineEditor(id int, data string) (ok bool) {
+func (s *Shell) toLineEditor(id int, data string) (ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ed := &s.editor
@@ -61,7 +61,7 @@ func (s *Session) toLineEditor(id int, data string) (ok bool) {
 
 // typeQueued types the next input queued for command id, unless the last line's
 // echo is still to come. Called with ptyMu held.
-func (s *Session) typeQueued(id int) error {
+func (s *Shell) typeQueued(id int) error {
 	s.mu.Lock()
 	ed := &s.editor
 	if ed.echoing || len(ed.queue) == 0 {
@@ -89,7 +89,7 @@ func (s *Session) typeQueued(id int) error {
 // setLineEditor says whether command id's program reads lines in a line
 // editor now, and if so, sends it the next one waiting. (While it works on
 // one, it doesn't.)
-func (s *Session) setLineEditor(id int, on bool) {
+func (s *Shell) setLineEditor(id int, on bool) {
 	s.mu.Lock()
 	s.editor.id = 0
 	if on {
@@ -105,7 +105,7 @@ func (s *Session) setLineEditor(id int, on bool) {
 // sendQueued sends the next line waiting for command id's line editor, once
 // it's had its answer to the last: the echo of it is gone, readline has the
 // terminal again, and output has been quiet a moment.
-func (s *Session) sendQueued(id int) {
+func (s *Shell) sendQueued(id int) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
 	s.mu.Lock()
@@ -120,7 +120,7 @@ func (s *Session) sendQueued(id int) {
 // newline it ends it with when it accepts the line, from command id's
 // terminal output; and returns the rest. It gives up after a second, in
 // case an echo never comes.
-func (s *Session) dropEcho(id int, data []byte) []byte {
+func (s *Shell) dropEcho(id int, data []byte) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ed := &s.editor

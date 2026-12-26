@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Sessions, as they are with bash.
+// The shell, as it is with bash.
 
 // ^C pressed from the start, over and over, as a user would: it does nothing
 // until bash has started the command.
@@ -45,7 +45,7 @@ func TestInterruptAtOnce(t *testing.T) {
 	}
 }
 
-// What a session refuses, by when it's asked.
+// What a shell refuses, by when it's asked.
 func TestRefused(t *testing.T) {
 	h := start(t, "bash")
 	want := func(what string, got, want error) {
@@ -200,7 +200,7 @@ func TestCompleteInReadlineProgram(t *testing.T) {
 	h.exit(id)
 }
 
-// Closing a session ends what it started, running in the background or the
+// Closing a shell ends what it started, running in the background or the
 // foreground, as closing a terminal does; nohup still keeps a program.
 func TestCloseHangsUpJobs(t *testing.T) {
 	h := start(t, "bash")
@@ -236,10 +236,10 @@ func TestCloseHangsUpJobs(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if alive(bg) {
-		t.Error("a background job outlived the session")
+		t.Error("a background job outlived the shell")
 	}
 	if alive(fg) {
-		t.Error("the running command outlived the session")
+		t.Error("the running command outlived the shell")
 	}
 	if !alive(kept) {
 		t.Error("nohup didn't keep its program")

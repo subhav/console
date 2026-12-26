@@ -21,7 +21,7 @@ import (
 	"github.com/raggedy/console/internal/termios"
 )
 
-// Options say how to start a session.
+// Options say how to start a shell.
 type Options struct {
 	// Shell is the path to a shell, or its name on $PATH: which it is goes
 	// by its name (see Kind). The default is bash.
@@ -52,7 +52,7 @@ type Options struct {
 var StartTimeout = 10 * time.Second
 
 // Start launches the shell. Read events from Events until a Closed event.
-func Start(opts Options) (*Session, error) {
+func Start(opts Options) (*Shell, error) {
 	if opts.Shell == "" {
 		opts.Shell = "bash"
 	}
@@ -67,7 +67,7 @@ func Start(opts Options) (*Session, error) {
 	}
 
 	nonce := rand.Text()
-	s := &Session{
+	s := &Shell{
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
 		pagerOn: opts.Pager != "",
@@ -100,7 +100,7 @@ func Start(opts Options) (*Session, error) {
 }
 
 // startShell starts the shell's process, on a pty and pipes of its own.
-func (s *Session) startShell(opts Options, nonce string) error {
+func (s *Shell) startShell(opts Options, nonce string) error {
 	var err error
 	if s.tmp, err = tempDir(); err != nil {
 		return err
@@ -145,11 +145,11 @@ func (s *Session) startShell(opts Options, nonce string) error {
 	for _, f := range cmd.ExtraFiles {
 		f.Close()
 	}
-	s.shell = cmd
+	s.cmd = cmd
 	return err
 }
 
-// tempDir makes a folder for a session's files, among them its pager and
+// tempDir makes a folder for a shell's files, among them its pager and
 // browser: in the temporary folder, or if programs can't be run from there, as
 // some systems have it (mounted noexec), in the user's cache folder.
 func tempDir() (string, error) {
@@ -175,9 +175,9 @@ func tempDir() (string, error) {
 	return os.MkdirTemp("", "console-") // with a pager that can't be run
 }
 
-// openChannel opens the session's pty and pipes, and returns the shell's
+// openChannel opens the pty and pipes, and returns the shell's
 // ends. For why stderr is a pipe, see notes/stderr.md.
-func (s *Session) openChannel(opts Options) (channel, error) {
+func (s *Shell) openChannel(opts Options) (channel, error) {
 	var ch channel
 	var errs [4]error
 	s.ptmx, ch.tty, errs[0] = pty.Open()
@@ -201,7 +201,7 @@ func (s *Session) openChannel(opts Options) (channel, error) {
 // environment is the shell's environment. It writes the files it names into
 // s.tmp: an inputrc, which programs using readline load, so completion can
 // talk to them, and links to the pager and the browser.
-func (s *Session) environment(opts Options) ([]string, error) {
+func (s *Shell) environment(opts Options) ([]string, error) {
 	inputrc := filepath.Join(s.tmp, "inputrc")
 	if err := os.WriteFile(inputrc, []byte(readline.Inputrc(opts.Env)), 0o600); err != nil {
 		return nil, err
@@ -240,7 +240,7 @@ func (s *Session) environment(opts Options) ([]string, error) {
 }
 
 // watchStart says the shell is Stuck if it isn't ready in time.
-func (s *Session) watchStart() {
+func (s *Shell) watchStart() {
 	select {
 	case <-time.After(StartTimeout):
 	case <-s.stop:

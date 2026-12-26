@@ -12,7 +12,7 @@ import (
 //go:embed server.bash
 var bashScript string
 
-// bashDriver is bash serving a session: it reads requests on stdin, as lines
+// bashDriver is bash: it reads requests on stdin, as lines
 // typed at a prompt without line editing (see server.bash).
 type bashDriver struct{ lineDriver }
 

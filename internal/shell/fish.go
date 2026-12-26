@@ -18,8 +18,8 @@ import (
 //go:embed server.fish
 var fishScript string
 
-// fishDriver is fish serving a session: it reads requests in a loop (see
-// server.fish). Guarded by Session.mu.
+// fishDriver is fish: it reads requests in a loop (see
+// server.fish). Guarded by Shell.mu.
 type fishDriver struct {
 	baseDriver
 	// Completions and suggestions fish is working out, oldest first, of
@@ -184,7 +184,7 @@ func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
-	syscall.Kill(-f.s.shell.Process.Pid, syscall.SIGINT)
+	syscall.Kill(-f.s.cmd.Process.Pid, syscall.SIGINT)
 	// If it had just answered, and was about to wait for a request, it sees
 	// the interrupt only once it has read one, which it then drops: this one,
 	// which asks nothing, not the command.

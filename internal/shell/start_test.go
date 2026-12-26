@@ -11,7 +11,7 @@ func TestDialogOptions(t *testing.T) {
 		{"A=b", "DIALOGOPTS=--keep-tite"},
 		{"DIALOGOPTS=--no-mouse", "DIALOGOPTS=--no-mouse"},
 	} {
-		s := &Session{tmp: t.TempDir()}
+		s := &Shell{tmp: t.TempDir()}
 		env, err := s.environment(Options{Env: []string{c.env}})
 		if err != nil {
 			t.Fatal(err)

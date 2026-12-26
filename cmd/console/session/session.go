@@ -25,7 +25,7 @@ import (
 // their requests say, and sends them updates. How they reach each other is
 // the server's (see package server).
 type Session struct {
-	shell *shell.Session
+	shell *shell.Shell
 	id    string        // the session's, as hello says
 	name  string        // the shell's, as hello says
 	done  chan struct{} // closed once the shell has exited

@@ -72,7 +72,7 @@ func answer(seq *vt.Sequence, rows int, colors Colors) string {
 
 // answerQuery has a query a command made of the terminal, if seq is one,
 // answered.
-func (s *Session) answerQuery(id int, seq *vt.Sequence) {
+func (s *Shell) answerQuery(id int, seq *vt.Sequence) {
 	if id == hidden {
 		return
 	}
@@ -91,7 +91,7 @@ func (s *Session) answerQuery(id int, seq *vt.Sequence) {
 // answerQueries writes answers to programs' queries to the terminal, in the
 // order asked. Apart from reading the terminal, which a program blocked on a
 // full terminal would stop.
-func (s *Session) answerQueries() {
+func (s *Shell) answerQueries() {
 	for {
 		select {
 		case a := <-s.answers:
@@ -104,7 +104,7 @@ func (s *Session) answerQueries() {
 
 // SetColors sets the colors programs are told, if they ask the terminal:
 // the client's, which change as the system goes light or dark.
-func (s *Session) SetColors(c Colors) {
+func (s *Shell) SetColors(c Colors) {
 	s.mu.Lock()
 	s.colors = c
 	s.mu.Unlock()

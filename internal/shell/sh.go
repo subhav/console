@@ -14,7 +14,7 @@ import (
 //go:embed server.sh
 var shScript string
 
-// shDriver is a plain sh serving a session (see server.sh): it reads requests
+// shDriver is a plain sh (see server.sh): it reads requests
 // on stdin, as lines typed at a prompt. What bash and zsh do that it can't,
 // completion and telling variables apart, is done here.
 type shDriver struct {

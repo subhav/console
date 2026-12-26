@@ -50,7 +50,7 @@ func signalForeground(fd int, sig unix.Signal) error {
 
 // beingRead guesses whether a program is waiting to read the terminal, in
 // canonical mode, which macOS doesn't say: it is if it's been quiet a while.
-func (s *Session) beingRead() bool {
+func (s *Shell) beingRead() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return time.Since(s.editor.outputAt) >= 200*time.Millisecond
@@ -79,7 +79,7 @@ func processEnv(pid int) ([]string, error) {
 // pipePaths are paths by which cmd, a shell, can open its pipes: as fds 3 for
 // responses and 4 for requests. What the shell runs inherits them, but for what
 // it closes them for.
-func (s *Session) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
+func (s *Shell) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
 	cmd.ExtraFiles = []*os.File{l.responses, l.requests}
 	return "/dev/fd/4", "/dev/fd/3", nil
 }

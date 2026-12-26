@@ -1,6 +1,6 @@
 package shell
 
-// An Event is something that happened in a session: one of the types here.
+// An Event is something that happened in a shell: one of the types here.
 type Event interface {
 	// Command is the ID of the command it's about, or 0.
 	Command() int

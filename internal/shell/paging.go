@@ -16,7 +16,7 @@ type paging struct {
 // startPaging takes the output of the pager pid, which command id started,
 // until it ends. Paged output outside a command (none is running) is left to
 // print.
-func (s *Session) startPaging(id, pid int) {
+func (s *Shell) startPaging(id, pid int) {
 	s.endPaging()
 	s.mu.Lock()
 	if id == 0 || id != s.running || s.closed {
@@ -38,7 +38,7 @@ func (s *Session) startPaging(id, pid int) {
 // paged passes output of command id to its pager stream, if it's paged, and
 // reports whether it was. This can block until the client wants more, which
 // holds up the program writing it.
-func (s *Session) paged(id int, data []byte) bool {
+func (s *Shell) paged(id int, data []byte) bool {
 	s.mu.Lock()
 	p := s.paging
 	s.mu.Unlock()
@@ -50,7 +50,7 @@ func (s *Session) paged(id int, data []byte) bool {
 }
 
 // endPaging ends the paged output coming in, if any.
-func (s *Session) endPaging() {
+func (s *Shell) endPaging() {
 	s.mu.Lock()
 	p := s.paging
 	s.paging = nil
@@ -60,7 +60,7 @@ func (s *Session) endPaging() {
 	}
 }
 
-func (s *Session) readPager(id int, stream *pager.Stream) {
+func (s *Shell) readPager(id int, stream *pager.Stream) {
 	eof, lines := stream.Run(pager.Handler{
 		Out:    func(data []byte) { s.emit(Output{ID: id, Stream: "pager", Data: string(data)}) },
 		Paused: func(lines int) { s.emit(Pager{ID: id, State: "paused", Lines: lines}) },
@@ -85,7 +85,7 @@ func (s *Session) readPager(id int, stream *pager.Stream) {
 }
 
 // PagerMore reads lines more lines of command id's paged output.
-func (s *Session) PagerMore(id, lines int) {
+func (s *Shell) PagerMore(id, lines int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p := s.pagers[id]; p != nil && lines > 0 {
@@ -101,7 +101,7 @@ const searchLimit = 200_000
 // query (see pager.Stream.Search), then a screen more. A Pager event with State
 // "found" (Lines is the line) or "notfound" (not in the next searchLimit
 // lines, or before the end) answers it.
-func (s *Session) PagerSearch(id int, query string) {
+func (s *Shell) PagerSearch(id int, query string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p := s.pagers[id]; p != nil && query != "" {
@@ -111,7 +111,7 @@ func (s *Session) PagerSearch(id int, query string) {
 
 // PagerClose stops reading command id's paged output, which ends the program
 // writing it as quitting less would.
-func (s *Session) PagerClose(id int) {
+func (s *Shell) PagerClose(id int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closePager(id)
@@ -119,7 +119,7 @@ func (s *Session) PagerClose(id int) {
 
 // closePager closes command id's pager stream, discarding what's still to
 // come, and asks the pager to quit if it's still writing. s.mu is held.
-func (s *Session) closePager(id int) {
+func (s *Shell) closePager(id int) {
 	if p := s.pagers[id]; p != nil {
 		p.Close()
 	}
@@ -135,7 +135,7 @@ func (s *Session) closePager(id int) {
 }
 
 // closePagers closes every pager stream. s.mu is held.
-func (s *Session) closePagers() {
+func (s *Shell) closePagers() {
 	for id := range s.pagers {
 		s.closePager(id)
 	}
