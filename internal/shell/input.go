@@ -61,7 +61,10 @@ func (s *Shell) typeText(text string) {
 // signalKey sends the running command's program the signal of a key typed to
 // it, as the terminal would. Called with ptyMu held.
 func (s *Shell) signalKey(sig unix.Signal) error {
-	if pgid, _ := s.foreground(); pgid == 0 && sig != unix.SIGINT {
+	if sig == unix.SIGINT {
+		return s.driver.interrupt()
+	}
+	if pgid, _ := s.foreground(); pgid == 0 {
 		return nil // the shell's own, which would stop or end it
 	}
 	return signalForeground(s.ptyFd, sig)
@@ -97,7 +100,7 @@ func (s *Shell) interrupt(id int) error {
 	s.mu.Unlock()
 	tio, err := termios.Get(s.ptyFd)
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
-		return signalForeground(s.ptyFd, unix.SIGINT)
+		return s.driver.interrupt()
 	}
 	_, err = io.WriteString(s.ptmx, "\x03")
 	return err
@@ -180,9 +183,16 @@ var haltLadder = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKI
 // signal at rung of haltLadder, if there is one.
 func (s *Shell) haltGroup(id, pgid, rung int) {
 	switch {
-	case pgid == 0:
+	case pgid == 0 && (rung == 0 || s.driver.jobControl()):
 		s.interrupt(id)
 	case rung >= len(haltLadder):
+	case pgid == 0:
+		// The command shares the shell's group.
+		for _, pid := range sessionPIDs(s.cmd.Process.Pid) {
+			if pid != s.cmd.Process.Pid {
+				syscall.Kill(pid, haltLadder[rung])
+			}
+		}
 	default:
 		syscall.Kill(-pgid, haltLadder[rung])
 	}

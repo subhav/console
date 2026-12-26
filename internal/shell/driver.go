@@ -7,14 +7,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
 // asked for what Shell needs of it (commands run, history,
 // completions, suggestions) and answers. Most of that is in the shell's own
-// language (server.bash, server.zsh, server.fish, server.sh). What every shell shares,
-// the terminal and the commands run in it, is Shell's, as are the responses all
-// give (readControl).
+// language (server.bash, server.zsh, server.fish, server.sh); the shells of Oils have a
+// protocol for it (oils.go). What every shell shares, the terminal and the
+// commands run in it, is Shell's, as are the responses all give
+// (readControl).
 //
 // baseDriver has what most do alike, and lineDriver more, for bash, zsh and sh.
 type driver interface {
@@ -27,6 +30,9 @@ type driver interface {
 	run(id int, command string) error
 	// started: the shell has started the command.
 	started()
+	// interrupt sends ^C to the running command, whose terminal has signals
+	// on.
+	interrupt() error
 	// send sends a request that isn't a command: its kind, then its
 	// arguments (see Shell.request). s.mu is held.
 	send(fields ...string) error
@@ -45,6 +51,8 @@ type driver interface {
 	// quiet: what the shell writes to the terminal between commands is no
 	// output, and isn't shown.
 	quiet() bool
+	// jobControl: commands run in process groups of their own.
+	jobControl() bool
 }
 
 // launch is what a shell starts with: the program at path, serving over the
@@ -92,7 +100,7 @@ func (l launch) writeFile(name, text string) (string, error) {
 
 // Kinds are the shells there's a driver for, but for sh, which every system has
 // and is only for those with none of these.
-var Kinds = []string{"bash", "zsh", "fish"}
+var Kinds = []string{"bash", "zsh", "fish", "osh"}
 
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
 // "" for one that isn't known. Its name may go on, as fish-3.7's.
@@ -119,6 +127,8 @@ func newDriver(kind string, s *Shell) driver {
 		return &zshDriver{lines}
 	case "fish":
 		return &fishDriver{baseDriver: base}
+	case "osh":
+		return &oilsDriver{baseDriver: base}
 	case "sh":
 		lines.quote = shellWord
 		return &shDriver{lineDriver: lines}
@@ -133,6 +143,8 @@ func (d baseDriver) ready() { d.s.saveModes() }
 
 func (baseDriver) started() {}
 
+func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
+
 // suggest answers none: only fish suggests.
 func (d baseDriver) suggest(req int, _ string) error {
 	go d.s.emit(Suggestion{Req: req})
@@ -144,6 +156,8 @@ func (baseDriver) control(string, *responses) Event { return nil }
 func (baseDriver) exitCode() (int, bool) { return 0, false }
 
 func (baseDriver) quiet() bool { return false }
+
+func (baseDriver) jobControl() bool { return true }
 
 // writeFields writes fields to a pipe, each ended by a NUL, as responses reads
 // them.

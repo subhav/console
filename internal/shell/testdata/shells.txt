@@ -42,6 +42,7 @@ $ bash -c 'read -t 1 x; echo "[$x]"'
 
 # As the startup files left them, whatever the last one changed.
 == Each command starts with the terminal's modes
+shells bash zsh fish ash dash
 rc
   stty -echoctl
 $ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
@@ -61,6 +62,7 @@ wait sleep
 exit ...
 
 == Back and forward through folders
+shells bash zsh fish ash dash
 write a/b/file
 $ cd a
 in ~/a

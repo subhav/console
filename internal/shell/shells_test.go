@@ -14,6 +14,7 @@ var rcfile = map[string]string{
 	"bash": ".profile",
 	"zsh":  ".zshrc",
 	"fish": ".config/fish/config.fish",
+	"osh":  ".config/oils/oshrc",
 	"ash":  ".profile",
 	"dash": ".profile",
 }
@@ -59,7 +60,8 @@ func TestInterrupt(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
 		commands := posix
-		if shell == "fish" {
+		switch shell {
+		case "fish":
 			commands = fish
 		}
 		for _, cmd := range commands {
@@ -79,7 +81,8 @@ func TestStopLoop(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
 		cmd := "while true; do sleep 1; done"
-		if shell == "fish" {
+		switch shell {
+		case "fish":
 			cmd = "while true; sleep 1; end"
 		}
 		id := h.begin(cmd)
@@ -94,8 +97,8 @@ func TestStopLoop(t *testing.T) {
 // read once it has been suspended, in any terminal.
 const repeater = `bash -c 'while read -r x; do echo "$x"; done'`
 
-// A suspended command leaves the shell a job, and it goes on with that. (Fish
-// has a test of its own.)
+// A suspended command leaves the shell a job, and it goes on with that. (Oils
+// has no jobs without a prompt of its own; fish has a test of its own.)
 func TestSuspend(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
@@ -159,7 +162,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	})
+	}, "bash", "zsh", "fish", "ash", "dash")
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -209,7 +212,7 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: echoStatus(shell), stdout: "1\r\n"}) // left alone
-	})
+	}, "bash", "zsh", "fish", "ash", "dash")
 }
 
 // The variables a session is asked to watch are reported as they change.
@@ -217,7 +220,8 @@ func TestVars(t *testing.T) {
 	const set, unset = `export VIRTUAL_ENV=/p/.venv; name="a b"`, `unset VIRTUAL_ENV`
 	each(t, func(t *testing.T, shell string) {
 		set, unset := set, unset
-		if shell == "fish" {
+		switch shell {
+		case "fish":
 			set, unset = `set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, `set -e VIRTUAL_ENV`
 		}
 		h := startWith(t, Options{Shell: shell, Vars: []string{"VIRTUAL_ENV", "name"}})
@@ -247,7 +251,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	})
+	}, "bash", "zsh", "fish", "ash", "dash")
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.
