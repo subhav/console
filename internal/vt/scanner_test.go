@@ -41,12 +41,18 @@ func TestSequences(t *testing.T) {
 		{"\x1b[?1049h", []seen{{kind: CSI, start: 0, end: 8, private: '?', final: 'h', params: "1049"}}},
 		{"\x1b[ q", []seen{{kind: CSI, start: 0, end: 4, final: 'q', inter: " "}}},
 		{"\x1b7\x1b(B", []seen{{kind: ESC, start: 0, end: 2, final: '7'}, {kind: ESC, start: 2, end: 5, final: 'B', inter: "("}}},
+		{"\x1b]0;title\a", []seen{{kind: OSC, start: 0, end: 10, data: "0;title"}}},
+		{"\x1b]8;;http://x\x1b\\", []seen{{kind: OSC, start: 0, end: 15, data: "8;;http://x"}}},
+		{"\x1bPq#0;2\x1b\\", []seen{{kind: DCS, start: 0, end: 9}}},
 		// Controls inside a sequence don't end it.
 		{"\x1b[1\n2m", []seen{{kind: CSI, start: 0, end: 6, final: 'm', params: "12"}}},
 		// CAN aborts; the next ESC starts over.
 		{"\x1b[12\x18m\x1b[3m", []seen{{kind: CSI, start: 6, end: 10, final: 'm', params: "3"}}},
 		// ESC inside a CSI restarts.
 		{"\x1b[12\x1b[3m", []seen{{kind: CSI, start: 4, end: 8, final: 'm', params: "3"}}},
+		// ESC inside an OSC that isn't ST abandons it and starts a new sequence.
+		{"\x1b]0;t\x1b[2J", []seen{{kind: CSI, start: 5, end: 9, final: 'J', params: "2"}}},
+		{"\x1b]0;t\x1b7", []seen{{kind: ESC, start: 5, end: 7, final: '7'}}},
 		// Private marker after parameters is malformed: ignored to the final byte.
 		{"\x1b[1?hx\x1b[m", []seen{{kind: CSI, start: 6, end: 9, final: 'm'}}},
 		// UTF-8 is text, even bytes that are C1 controls in 8-bit encodings.
@@ -62,6 +68,27 @@ func TestSequences(t *testing.T) {
 				t.Errorf("%q split at %d: %+v", tc.in, i, split)
 			}
 		}
+	}
+}
+
+func TestPending(t *testing.T) {
+	var s Scanner
+	s.Next([]byte("ab"))
+	s.Next([]byte("\x1b]0;ti"))
+	if start, ok := s.Pending(); !ok || start != 2 {
+		t.Errorf("Pending() = %d, %v", start, ok)
+	}
+	s.Next([]byte("\a"))
+	if _, ok := s.Pending(); ok {
+		t.Error("still pending after BEL")
+	}
+}
+
+func TestTruncation(t *testing.T) {
+	long := strings.Repeat("x", 2*maxData)
+	got := scan("\x1b]" + long + "\a")
+	if len(got) != 1 || len(got[0].data) != maxData {
+		t.Fatalf("got %d sequences, data %d bytes", len(got), len(got[0].data))
 	}
 }
 
@@ -89,15 +116,19 @@ func next(chunks ...string) string {
 
 func TestNext(t *testing.T) {
 	for in, want := range map[string]string{
-		"plain text":           "plain text",
-		"a\r\nb\tc\x07":        "a\r\nb\tc\x07",
-		"\x1b[1;31mred\x1b[0m": "<2:m:>red<2:m:>",
-		"\x1b[1\n2m":           "\n<2:m:>", // a control inside a CSI is executed
-		"\x1b[1\x18text":       "\x18text", // CAN abandons the sequence
-		"\x1b[1$:9mtext":       "text",     // malformed: ignored to its final byte
-		"\x1b7saved\x1b8":      "<1:7:>saved<1:8:>",
-		"a\x7fb":               "a\x7fb",
-		"é ✓":                  "é ✓",
+		"plain text":                  "plain text",
+		"a\r\nb\tc\x07":               "a\r\nb\tc\x07",
+		"\x1b[1;31mred\x1b[0m":        "<2:m:>red<2:m:>",
+		"\x1b]8;;http://x\x07link":    "<3:.:8;;http://x>link",
+		"\x1b]0;title\x1b\\after":     "<3:.:0;title>after",
+		"\x1b[1\n2m":                  "\n<2:m:>",   // a control inside a CSI is executed
+		"\x1b]0;a\nb\x07":             "<3:.:0;ab>", // but not inside a string
+		"\x1b[1\x18text":              "\x18text",   // CAN abandons the sequence
+		"\x1b[1$:9mtext":              "text",       // malformed: ignored to its final byte
+		"\x1b]0;no end\x1b[2Jcleared": "<2:J:>cleared",
+		"\x1b7saved\x1b8":             "<1:7:>saved<1:8:>",
+		"a\x7fb":                      "a\x7fb",
+		"é ✓":                         "é ✓",
 	} {
 		if got := next(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
