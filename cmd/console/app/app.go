@@ -93,6 +93,13 @@ func Run(c Config) int {
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
+	// The app's windows have the user's accent color; a tab, the console's.
+	// A browser tells a page the user's only in an installed web app, so the
+	// app does.
+	if color := accentColor(); color != "" {
+		launch.Set("accent", color)
+	}
+	desktopLook(launch)
 	if vsCode() != "" {
 		launch.Set("vscode", "")
 	}
@@ -117,8 +124,8 @@ func exitOnSignal(sessions *hosts) {
 	os.Exit(0)
 }
 
-// pageFor is what to launch another window's page with: launch, and
-// from asked, a query by the page that
+// pageFor is what to launch another window's page with: launch, with the accent
+// color as it is now, if it has that; and from asked, a query by the page that
 // wants the window, the host, what to call it (to), and the directory and shell to
 // start in, or the session to attach to.
 func pageFor(launch url.Values, asked string) url.Values {
@@ -128,6 +135,9 @@ func pageFor(launch url.Values, asked string) url.Values {
 		if q.Has(name) {
 			page.Set(name, q.Get(name))
 		}
+	}
+	if page.Has("accent") {
+		page.Set("accent", accentColor())
 	}
 	return page
 }
