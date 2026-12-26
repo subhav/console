@@ -6,7 +6,7 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
-import {ALL, beside, highContrast, hasVSCode, localPlace, openInVSCode, placeOf, sameHost} from "./app.js";
+import {ALL, beside, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -97,6 +97,7 @@ export class AppWindow extends Page {
         const {popup, frame} = this.win;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
+        if (material()) root.add(material());
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
         addEventListener("contextmenu", (e) => this.contextMenu(e));

@@ -74,6 +74,11 @@ export function accentColor() {
     return launched("accent");
 }
 
+/** What the system's windows are made of, if not a plain color: "mica", "glass" or "". */
+export function material() {
+    return launched("material");
+}
+
 /** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
 export function highContrast() {
     return Boolean(launched("contrast"));
