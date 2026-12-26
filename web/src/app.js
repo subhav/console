@@ -69,6 +69,11 @@ function server() {
     return new URL(at ? `http://${at}/` : location.href);
 }
 
+/** Whether the user's computer has VS Code, to open a file in. */
+export function hasVSCode() {
+    return Boolean(launched("vscode"));
+}
+
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
 export function inApp() {
     return launched("app");
@@ -253,6 +258,15 @@ export function shownSessions() {
  */
 export function raise(id) {
     return fetch(appURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+}
+
+/**
+ * Opens a file on another host in VS Code, on the user's computer.
+ * @param {string | undefined} host
+ * @param {string} file as path:line:column
+ */
+export async function openInVSCode(host, file) {
+    await post("/vscode", host, file);
 }
 
 /** @param {string} path @param {string | undefined} host @param {string} body */

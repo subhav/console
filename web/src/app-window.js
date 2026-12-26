@@ -5,13 +5,14 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {ALL, beside, localPlace, sameHost} from "./app.js";
+import {ALL, beside, hasVSCode, localPlace, openInVSCode, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
+import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -20,6 +21,9 @@ import {TextSize} from "./text-size.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
+
+/** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
+const TEXT = "rag-console, rag-file, rag-variables, input";
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
@@ -61,6 +65,10 @@ export class AppWindow extends Page {
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
+        /** The link linkMenu was opened on. */
+        this.link = "";
+        this.linkMenu = new MenuElement(() => !this.front ? []
+            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             newTab: () => this.act("newTab"),
@@ -75,9 +83,26 @@ export class AppWindow extends Page {
         root.add("app-window", platform);
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
+        addEventListener("contextmenu", (e) => this.contextMenu(e));
         this.text.start();
-        document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu);
+        document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         super.start();
+    }
+
+    /**
+     * The browser's own menu is only for text. Elsewhere there's the window's,
+     * or none; and a link in a console has one, as the browser would open it
+     * here, or can't.
+     * @param {MouseEvent} e
+     */
+    contextMenu(e) {
+        const target = /** @type {Element} */ (e.target);
+        const link = target.closest("rag-console a.link");
+        if (link instanceof HTMLAnchorElement && !selected(link)) {
+            e.preventDefault();
+            this.link = link.href;
+            this.linkMenu.showAt(e.clientX, e.clientY);
+        } else if (!target.closest(TEXT)) e.preventDefault();
     }
 
     /**
@@ -150,6 +175,50 @@ export class AppWindow extends Page {
      */
     showFile(tab, uri, file) {
         tab.openPanel(new FileElement(uri, file), false);
+    }
+
+    /**
+     * What can be done with a file a link in output names: what it opens in,
+     * with what a click does first. Another host's files open in this
+     * computer's VS Code, if there's no editor there.
+     * @param {Tab} tab
+     * @param {string} uri
+     * @returns {(import("./menu.js").MenuItem | null)[]}
+     */
+    fileItems(tab, uri) {
+        const {session, place} = tab;
+        const editor = {text: `Open in ${session.editor}`, run: () => tab.openFile(uri, "editor")};
+        const vscode = {text: "Open in VS Code", run: () => this.openInVSCode(place, uri)};
+        const {[clickOpens(session, uri)]: first, ...others} = {
+            app: session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
+            editor: session.editor ? editor : hasVSCode() && !sameHost(place, localPlace()) && vscode,
+            panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
+        };
+        return [
+            ...[first, ...Object.values(others)].filter((item) => item !== false),
+            null,
+            {text: "Copy path", run: () => void this.win.copy(fileAt(uri).path)},
+        ];
+    }
+
+    /**
+     * And with a web page or an email address.
+     * @param {Tab} tab
+     * @param {string} url
+     * @returns {(import("./menu.js").MenuItem | null)[]}
+     */
+    addressItems(tab, url) {
+        return [
+            {text: "Open", run: () => void tab.openURL(url)},
+            null,
+            {text: "Copy link", run: () => void this.win.copy(url)},
+        ];
+    }
+
+    /** @param {import("./app.js").Place} place @param {string} uri */
+    openInVSCode({host}, uri) {
+        this.toast.show("Opening in VS Code…"); // it may have to connect first
+        openInVSCode(host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
     }
 
     /**
@@ -258,4 +327,10 @@ export class AppWindow extends Page {
 /** Whether a tab has a session it can leave. @param {Tab} tab */
 function attached({session}) {
     return session.ready && Boolean(session.id);
+}
+
+/** Whether an element has any of the text selected, to copy. @param {Element} el */
+function selected(el) {
+    const selection = getSelection();
+    return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
 }
