@@ -6,6 +6,7 @@
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
 import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {menuText} from "./platform.js";
@@ -223,7 +224,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
-        about: {run: () => showAbout(() => {})},
+        about: {run: (tab) => showAbout(() => letLoose(tab))},
     });
 
     /**
