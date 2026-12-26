@@ -36,7 +36,21 @@ func TestSequences(t *testing.T) {
 		want []seen
 	}{
 		{"plain text\r\n", nil},
+		{"a\x1b[1;31mb", []seen{{kind: CSI, start: 1, end: 8, final: 'm', params: "1;31"}}},
+		{"\x1b[38:2::1:2:3m", []seen{{kind: CSI, start: 0, end: 14, final: 'm', params: "38:2::1:2:3"}}},
+		{"\x1b[?1049h", []seen{{kind: CSI, start: 0, end: 8, private: '?', final: 'h', params: "1049"}}},
+		{"\x1b[ q", []seen{{kind: CSI, start: 0, end: 4, final: 'q', inter: " "}}},
 		{"\x1b7\x1b(B", []seen{{kind: ESC, start: 0, end: 2, final: '7'}, {kind: ESC, start: 2, end: 5, final: 'B', inter: "("}}},
+		// Controls inside a sequence don't end it.
+		{"\x1b[1\n2m", []seen{{kind: CSI, start: 0, end: 6, final: 'm', params: "12"}}},
+		// CAN aborts; the next ESC starts over.
+		{"\x1b[12\x18m\x1b[3m", []seen{{kind: CSI, start: 6, end: 10, final: 'm', params: "3"}}},
+		// ESC inside a CSI restarts.
+		{"\x1b[12\x1b[3m", []seen{{kind: CSI, start: 4, end: 8, final: 'm', params: "3"}}},
+		// Private marker after parameters is malformed: ignored to the final byte.
+		{"\x1b[1?hx\x1b[m", []seen{{kind: CSI, start: 6, end: 9, final: 'm'}}},
+		// UTF-8 is text, even bytes that are C1 controls in 8-bit encodings.
+		{"é\u0090世\x1b[m", []seen{{kind: CSI, start: 7, end: 10, final: 'm'}}},
 	} {
 		got := scan(tc.in)
 		if fmt.Sprint(got) != fmt.Sprint(tc.want) {
@@ -75,11 +89,15 @@ func next(chunks ...string) string {
 
 func TestNext(t *testing.T) {
 	for in, want := range map[string]string{
-		"plain text":      "plain text",
-		"a\r\nb\tc\x07":   "a\r\nb\tc\x07",
-		"\x1b7saved\x1b8": "<1:7:>saved<1:8:>",
-		"a\x7fb":          "a\x7fb",
-		"é ✓":             "é ✓",
+		"plain text":           "plain text",
+		"a\r\nb\tc\x07":        "a\r\nb\tc\x07",
+		"\x1b[1;31mred\x1b[0m": "<2:m:>red<2:m:>",
+		"\x1b[1\n2m":           "\n<2:m:>", // a control inside a CSI is executed
+		"\x1b[1\x18text":       "\x18text", // CAN abandons the sequence
+		"\x1b[1$:9mtext":       "text",     // malformed: ignored to its final byte
+		"\x1b7saved\x1b8":      "<1:7:>saved<1:8:>",
+		"a\x7fb":               "a\x7fb",
+		"é ✓":                  "é ✓",
 	} {
 		if got := next(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -89,6 +107,18 @@ func TestNext(t *testing.T) {
 			if got := next(in[:i], in[i:]); got != want {
 				t.Errorf("%q split at %d: %q, want %q", in, i, got, want)
 			}
+		}
+	}
+}
+
+func BenchmarkNext(b *testing.B) {
+	out := []byte(strings.Repeat("some ordinary output \x1b[32mok\x1b[0m\r\n", 1000))
+	b.SetBytes(int64(len(out)))
+	for i := 0; i < b.N; i++ {
+		var s Scanner
+		for p := out; len(p) > 0; {
+			n, _ := s.Next(p)
+			p = p[n:]
 		}
 	}
 }

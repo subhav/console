@@ -24,9 +24,14 @@ const (
 	ground state = iota
 	escape
 	escapeIntermediate
+	csi
+	csiIgnore // malformed CSI: consume until the final byte
 )
 
-const maxIntermediates = 4
+const (
+	maxParams        = 64
+	maxIntermediates = 4
+)
 
 // Scanner finds what's in output, given to it in parts that may end anywhere.
 // The zero value is ready to use.
@@ -95,11 +100,43 @@ func (s *Scanner) step(c byte) bool {
 
 	switch s.state {
 	case escape, escapeIntermediate:
-		if c > 0x2f {
+		switch {
+		case c <= 0x2f:
+			s.keep(&s.Seq.Intermediates, c, maxIntermediates)
+			s.state = escapeIntermediate
+		case s.state == escapeIntermediate:
+			return s.found(ESC, c)
+		case c == '[':
+			s.state = csi
+		default:
 			return s.found(ESC, c)
 		}
-		s.keep(&s.Seq.Intermediates, c, maxIntermediates)
-		s.state = escapeIntermediate
+
+	case csi:
+		switch {
+		case c <= 0x2f:
+			s.keep(&s.Seq.Intermediates, c, maxIntermediates)
+		case c <= 0x3b: // digits, ':' and ';'
+			if len(s.Seq.Intermediates) > 0 {
+				s.state = csiIgnore
+			} else {
+				s.keep(&s.Seq.Params, c, maxParams)
+			}
+		case c <= 0x3f: // private marker: only valid first
+			if len(s.Seq.Params) == 0 && s.Seq.Private == 0 && len(s.Seq.Intermediates) == 0 {
+				s.Seq.Private = c
+			} else {
+				s.state = csiIgnore
+			}
+		default:
+			return s.found(CSI, c)
+		}
+
+	case csiIgnore:
+		if c >= 0x40 && c <= 0x7e {
+			s.state = ground
+		}
+
 	}
 	return false
 }
@@ -109,6 +146,7 @@ func (s *Scanner) begin(pos int64) {
 	s.state = escape
 	s.Seq = Sequence{
 		Start:         pos,
+		Params:        s.Seq.Params[:0],
 		Intermediates: s.Seq.Intermediates[:0],
 	}
 }
