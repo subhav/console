@@ -15,6 +15,7 @@ type Renderer struct {
 	style    *Style     // of what's written next
 	final    Store      // the lines that became final
 	partial  []byte     // a character the last text left unfinished
+	styles   map[Style]*Style
 }
 
 // NewRenderer is a renderer for a screen of so many rows: that many lines can change.
@@ -30,6 +31,8 @@ func (r *Renderer) Render(found vt.Found, p []byte, seq *vt.Sequence) {
 		r.text(p)
 	case vt.Control:
 		r.control(p[len(p)-1])
+	case vt.Seq:
+		r.sequence(seq)
 	}
 }
 
@@ -128,4 +131,47 @@ func (r *Renderer) control(c byte) {
 		}
 	}
 	// Others are ignored; a form feed starts another cell (package session).
+}
+
+func (r *Renderer) sequence(seq *vt.Sequence) {
+	switch {
+	case seq.IsCSI('m'):
+		s := r.style.orPlain()
+		s.sgr(seq.Params)
+		r.style = r.intern(s)
+	case seq.Kind == vt.ESC && len(seq.Intermediates) == 0:
+		switch seq.Final {
+		case 'D': // index
+			r.down(1)
+		case 'E': // next line
+			r.down(1)
+			r.col = 0
+		}
+	case seq.Kind == vt.OSC && !seq.Truncated:
+		// Only hyperlinks: "8;params;URI" to start one and "8;;" to end it.
+		if link, ok := bytes.CutPrefix(seq.Data, []byte("8;")); ok {
+			_, uri, _ := bytes.Cut(link, []byte(";"))
+			s := r.style.orPlain()
+			s.Link = string(uri)
+			r.style = r.intern(s)
+		}
+	}
+	// Others, such as private modes, are for a terminal.
+}
+
+// intern is a pointer to s, shared with other text in the same style, or nil
+// if it's plain.
+func (r *Renderer) intern(s Style) *Style {
+	if s == (Style{}) {
+		return nil
+	}
+	if p := r.styles[s]; p != nil {
+		return p
+	}
+	if r.styles == nil || len(r.styles) > 1000 {
+		r.styles = map[Style]*Style{}
+	}
+	p := new(s) // not &s, which would make every call allocate it
+	r.styles[s] = p
+	return p
 }
