@@ -5,6 +5,9 @@
  * WebView2), which the page asks things of by message.
  */
 import {appURL, inApp, pageURL, placeQuery} from "./app.js";
+import {dispatch, nativeKey} from "./keys.js";
+import {bindings} from "./keymap.js";
+import {menuText} from "./platform.js";
 
 /**
  * @typedef {object} ConsoleWindow
@@ -25,6 +28,7 @@ import {appURL, inApp, pageURL, placeQuery} from "./app.js";
  *     where the user right-clicked, if it has no size; and runs what's
  *     chosen. Until it closes, for the promise to say. A browser has none,
  *     and Windows' own isn't WinUI's
+ * @property {Frame} [frame] what its title bar's buttons do, if it's for the page to draw
  * @property {(url: string) => void} openURL a web page, in the user's
  *     browser, as a program asked (through $BROWSER), or a link's menu; or an
  *     email address
@@ -34,11 +38,66 @@ import {appURL, inApp, pageURL, placeQuery} from "./app.js";
  */
 
 /**
+ * What the app tells the page of a window of its own, as events.
+ * @typedef {object} Told
+ * @property {string} show a session here, asked for in another window
+ * @property {string} take a tab another window has let go of here (see placeOf)
+ * @property {import("./actions.js").ActionName} action chosen in a Mac's menu bar
+ * @property {string} accent the color, as the user chooses another
+ * @property {FrameState} frame what has changed
+ * @property {number | null} menu which item was chosen in one of the system's
+ *     (popup); null as it closes
+ */
+
+/** Calls f with each of a kind. @template {keyof Told} K @param {K} what @param {(detail: Told[K]) => void} f */
+export function onTold(what, f) {
+    addEventListener(what, (e) => f(/** @type {CustomEvent<Told[K]>} */ (e).detail));
+}
+
+/**
+ * What the page asks of the window whose title bar it draws.
+ * @typedef {object} Frame
+ * @property {() => void} minimize
+ * @property {() => void} maximize or back from it
+ * @property {() => void} close
+ * @property {(edge: string) => void} [resize] by an edge or corner ("n",
+ *     "ne"), until the button is let go, if it isn't by itself
+ * @property {() => void} drag moves it, until the button is let go
+ * @property {(click: "double" | "middle" | "right") => void} titleClick
+ *     does what such a click of a title bar does here
+ * @property {FrameState} state
+ * @property {(changed: () => void) => void} onState
+ *
+ * @typedef {object} FrameState
+ * @property {boolean} [maximized]
+ * @property {boolean} [fullscreen]
+ * @property {boolean} [active] whether it's the one in use, if the page can't tell by its focus
+ * @property {number} [theme] which drawing of the user's theme is the latest
+ *     (platform/gtk3-theme.css)
+ * @property {string} [mono] the family of the user's font for code
+ * @property {boolean} [contrast] whether they need more of it
+ * @property {boolean} [steady] whether cursors don't blink
+ * @property {string} [buttons] the title bar's, as the user has them (see
+ *     BUTTONS in title-bar.js)
+ */
+
+/** @typedef {{postMessage(message: string): void}} App what takes the page's messages to it */
+
+/**
  * The window this page is in. Called before connecting, which takes the
  * token out of the URL, and with it what else the app put there.
  * @returns {ConsoleWindow}
  */
 export function consoleWindow() {
+    /** @type {App | undefined} */
+    const webview2 = /** @type {any} */ (window).chrome?.webview;
+    if (webview2) return ownWindow(webview2, {
+        resize: (edge) => webview2.postMessage(`wails:resize:${edge}-resize`),
+        drag: () => webview2.postMessage("drag"),
+    });
+    /** @type {App | undefined} WebKit's, on Linux or a Mac */
+    const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
+    if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit)};
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
     // window to come back. A beacon is what browsers reliably send as a
     // page goes.
@@ -67,5 +126,92 @@ export function consoleWindow() {
             if (opened) fetch(appURL("/open"), {method: "POST", body: url});
             else window.open(url, "_blank", "noopener");
         },
+    };
+}
+
+/**
+ * A window of the app's own, which it asks things of as a browser's
+ * page does with window.close() and document.title.
+ * @param {App} app
+ * @param {Pick<Frame, "resize" | "drag">} grip what it takes to move and size it here, as Wails has it
+ * @returns {ConsoleWindow}
+ */
+function ownWindow(app, grip) {
+    // Wails runs no script in a page, such as to tell it something (see
+    // Told), until its own there says this.
+    app.postMessage("wails:runtime:ready");
+    // A web link opens in the user's browser, not in another window of the
+    // app's (which WebView2 would open for target=_blank).
+    /** @param {MouseEvent} e */
+    const openLink = (e) => {
+        const a = /** @type {Element} */ (e.target).closest?.("a.link.web");
+        if (e.defaultPrevented || !(a instanceof HTMLAnchorElement) || (e.button !== 0 && e.button !== 1)) return;
+        e.preventDefault();
+        app.postMessage(`open:${a.href}`);
+    };
+    addEventListener("click", openLink);
+    addEventListener("auxclick", openLink);
+    // The browser's keys, which WebView2 has off, for a key nothing here
+    // took.
+    addEventListener("keydown", (e) => {
+        if (e.defaultPrevented) return;
+        dispatch(e, bindings("browser", {
+            fullScreen: () => app.postMessage("fullscreen"),
+            reload: () => location.reload(),
+        }));
+    });
+    /** @type {Frame} */
+    const frame = {
+        minimize: () => app.postMessage("minimize"),
+        maximize: () => app.postMessage("maximize"),
+        titleClick: (click) => app.postMessage(`title-click:${click}`),
+        close: () => app.postMessage("close"),
+        ...grip,
+        state: {},
+        onState: (changed) => onTold("frame", (state) => {
+            Object.assign(frame.state, state);
+            changed();
+        }),
+    };
+    return {
+        setTitle(title) {
+            document.title = title;
+            app.postMessage(`title:${title}`);
+        },
+        close: () => app.postMessage("close"),
+        app: true,
+        showing: (ids) => app.postMessage(`sessions:${ids.join(",")}`),
+        frame,
+        dropAt: (place, x, y) => app.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
+        keepTextSize: (size) => app.postMessage(`text:${size}`),
+        open: (place) => app.postMessage(`new:${placeQuery(place)}`),
+        openURL: (url) => app.postMessage(`open:${url}`),
+        copy: (text) => app.postMessage(`copy:${text}`),
+    };
+}
+
+/**
+ * The system's menus, which the app shows.
+ * @param {App} app
+ * @returns {NonNullable<ConsoleWindow["popup"]>}
+ */
+function popups(app) {
+    /** @type {(import("./menu.js").MenuItem | null)[]} the last one's */
+    let shown = [];
+    let closed = () => {};
+    onTold("menu", (chosen) => {
+        if (chosen === null) closed();
+        else shown[chosen]?.run();
+    });
+    return (items, {x, y, width, height}) => {
+        closed(); // the one before, as this takes its place
+        shown = items;
+        app.postMessage(`menu:${JSON.stringify({
+            x, y, width, height,
+            items: items.map((item) => item && {
+                text: menuText(item.text), key: item.key && nativeKey(item.key), disabled: item.disabled, checked: item.checked,
+            }),
+        })}`);
+        return new Promise((resolve) => (closed = resolve));
     };
 }
