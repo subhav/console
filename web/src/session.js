@@ -73,7 +73,24 @@ export function baseName(path) {
  * @property {undefined} change anything shown may have changed
  * @property {string} note something to tell the user, with nowhere else
  *     to show
+ * @property {undefined} exited the shell exited (see State)
  */
+
+/**
+ * How it is with the shell:
+ * - "starting": it hasn't said hello, as the app may have yet to reach its
+ *   host; problem is what's wrong, if the server said.
+ * - "ready"
+ * - "away": the connection was lost, and the session waits for it, to attach
+ *   again; problem as before.
+ * - "exited", with a status.
+ * - "lost": with the connection, if it can't be attached to again; or since,
+ *   as it ended; or on purpose: detached is then the session, still running.
+ * @typedef {{is: "starting" | "away", problem: string} | {is: "ready"}
+ *     | {is: "exited", code: number} | {is: "lost", why: string, detached: string}} State
+ */
+
+const LOST = "The connection was lost.";
 
 /** @template {Output} [O=Output] */
 export class Session extends EventTarget {
@@ -88,7 +105,13 @@ export class Session extends EventTarget {
         this.newOutput = newOutput;
         /** @type {Command<O>[]} */
         this.commands = [];
+        /** Whether the connection is open, though the shell may not be ready. */
+        this.connected = false;
+        /** @type {State} */
+        this.state = {is: "starting", problem: ""};
         this.dir = "";
+        /** The session's, to attach to it again, if the server says. */
+        this.id = "";
         /** Until the running command shows as running. */
         this.slowTimer = 0;
         this.nextId = 1;
@@ -97,6 +120,27 @@ export class Session extends EventTarget {
     /** The command that hasn't finished yet, if any. */
     get running() {
         return this.commands.find((c) => !c.done);
+    }
+
+    /** Whether there's a shell, to use. */
+    get ready() {
+        return this.state.is === "ready";
+    }
+
+    /** Whether the shell is gone, for good. */
+    get ended() {
+        return this.state.is === "exited" || this.state.is === "lost";
+    }
+
+    /** What to say of why there's no shell to use: "" if there is. */
+    get why() {
+        const {state} = this;
+        switch (state.is) {
+            case "ready": return "";
+            case "exited": return `Shell exited${state.code ? ` (${state.code})` : ""}.`;
+            case "lost": return state.why;
+            default: return [state.is === "away" ? `${LOST} Reconnecting…` : "Connecting…", state.problem].filter(Boolean).join("\n");
+        }
     }
 
     /** Commands proper, without the shell's output between them. */
@@ -129,12 +173,45 @@ export class Session extends EventTarget {
     }
 
     /**
+     * The connection opened or closed. Closed without the shell exiting,
+     * the session waits to be attached to again, if it can be; else its
+     * shell is lost, and it has ended.
+     * @param {boolean} on
+     */
+    setConnected(on) {
+        this.connected = on;
+        if (on) {
+        } else {
+            if (this.ready && this.id) this.state = {is: "away", problem: ""};
+            else if (this.ready) this.lose("The connection was lost, and the shell with it.");
+        }
+        this.emit("change");
+    }
+
+    /**
+     * The session's shell is lost to the client, for why.
+     * @param {string} why
+     */
+    lose(why) {
+        this.state = {is: "lost", why, detached: ""};
+        this.id = "";
+        for (const c of this.commands) if (!c.done) this.finish(c.id, -1);
+    }
+
+    /** Forgets the commands, and what was typed, for the session as it is now. */
+    reset() {
+        clearTimeout(this.slowTimer);
+        this.commands = [];
+        this.nextId = 1;
+    }
+
+    /**
      * Runs a command, unless one is running or the shell has exited.
      * @param {string} text
      * @returns {Command<O> | null} the command, if it ran
      */
     run(text) {
-        if (this.running || text.trim() === "") return null;
+        if (this.ended || this.state.is === "away" || this.running || text.trim() === "") return null;
         const c = this.begin(this.nextId, text, Date.now(), this.dir);
         this.send({type: "run", id: c.id, command: text});
         this.emit("change");
@@ -185,6 +262,9 @@ export class Session extends EventTarget {
     apply(u) {
         switch (u.type) {
             case "hello":
+                if (u.attached) this.reset();
+                this.id = u.session ?? "";
+                this.state = {is: "ready"};
                 this.dir = u.dir;
                 break;
             case "cell":
@@ -204,13 +284,39 @@ export class Session extends EventTarget {
                 this.finish(u.id, u.code);
                 this.dir = u.dir;
                 break;
+            case "command": {
+                if (u.new) {
+                    this.begin(u.id, u.command, u.started, u.dir ?? "");
+                    break;
+                }
+                const c = this.add(u.id, u.command, u.started, u.dir ?? "");
+                if (u.code !== undefined) {
+                    c.done = true;
+                    c.exitCode = u.code;
+                    c.endedAt = u.ended;
+                } else {
+                    c.slow = true; // it was running before the client came
+                }
+                break;
+            }
+            case "gone":
+                this.lose(u.message);
+                break;
             case "dir":
                 this.dir = u.dir;
+                break;
+            case "closed":
+                this.state = {is: "exited", code: u.code};
+                for (const c of this.commands) c.done = true;
+                this.emit("exited");
                 break;
             case "error":
                 if (u.id !== undefined) {
                     this.find(u.id)?.output.note(`console: ${u.message}`);
                     this.finish(u.id, -1);
+                } else if (this.state.is === "starting" || this.state.is === "away") {
+                    this.state = {...this.state, problem: u.message};
+                    this.emit("change");
                 } else {
                     this.emit("note", u.message);
                 }
