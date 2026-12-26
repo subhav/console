@@ -43,6 +43,10 @@ type Shell struct {
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal
 
+	// ptyMu is held while writing to the pty. It's locked before mu, never
+	// after.
+	ptyMu sync.Mutex
+
 	// mu guards what follows.
 	mu      sync.Mutex
 	closed  bool

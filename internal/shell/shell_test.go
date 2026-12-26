@@ -12,6 +12,38 @@ import (
 
 // The shell, as it is with bash.
 
+// ^C pressed from the start, over and over, as a user would: it does nothing
+// until bash has started the command.
+func TestInterruptAtOnce(t *testing.T) {
+	for _, cmd := range []string{
+		"for i in 1 2 3; do echo $i; sleep 5; done; echo after", // job in a loop
+		"while :; do :; done; echo after",                       // builtins only: bash itself gets SIGINT
+		"f() { sleep 5; echo after; }; f; echo after",           // job in a function
+		`read -p "say: " x; echo after`,                         // builtin waiting on input
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			h := start(t, "bash")
+			id := h.begin(cmd)
+			stop := make(chan struct{})
+			defer close(stop)
+			go func() {
+				for {
+					h.s.Interrupt(id)
+					select {
+					case <-stop:
+						return
+					case <-time.After(20 * time.Millisecond):
+					}
+				}
+			}()
+			if e := h.exit(id); e.Code != 130 || strings.Contains(e.stdout, "after") {
+				t.Fatalf("%+v", e)
+			}
+			h.alive()
+		})
+	}
+}
+
 // What a shell refuses, by when it's asked.
 func TestRefused(t *testing.T) {
 	h := start(t, "bash")

@@ -3,6 +3,7 @@ package shell
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // What shells do alike, where a transcript (transcript_test.go) would not do.
@@ -25,6 +26,30 @@ func each(t *testing.T, test func(t *testing.T, shell string), shells ...string)
 			test(t, shell)
 		})
 	}
+}
+
+// An interrupted command does no more, and the shell goes on.
+func TestInterrupt(t *testing.T) {
+	commands := []string{
+		"sleep 5; echo after",
+		"while :; do :; done; echo after", // the shell itself gets SIGINT
+		"read x; echo after",
+		"for i in 1 2; do sleep 5; done; echo after",
+		"f() { sleep 5; echo after; }; f; echo after",
+		"x=$(sleep 5; echo no); echo after",
+	}
+	each(t, func(t *testing.T, shell string) {
+		h := start(t, shell)
+		for _, cmd := range commands {
+			id := h.begin(cmd)
+			time.Sleep(200 * time.Millisecond)
+			h.s.Interrupt(id)
+			if e := h.exit(id); e.Code != 130 || strings.Contains(e.stdout, "after") {
+				t.Errorf("%q: %+v", cmd, e)
+			}
+			h.check(step{cmd: "echo $?", stdout: "130\r\n"})
+		}
+	})
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.

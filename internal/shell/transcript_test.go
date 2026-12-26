@@ -37,6 +37,7 @@ import (
 //	wait                    till it has started; or runs a program, by name;
 //	                        or reads keys, or a secret
 //	pause 200ms
+//	^C
 //	  got it                more of the cell above, if what's done starts none
 //
 // Between commands, with the answer indented:
@@ -213,7 +214,7 @@ func (p *player) play() {
 		}
 	case "in":
 		p.want.dir = l.rest
-	case "wait", "pause":
+	case "wait", "pause", "^C":
 		if p.id == 0 {
 			p.t.Fatalf("%s: no command is running", l.at)
 		}
@@ -242,6 +243,8 @@ func (p *player) act() {
 	p.t.Helper()
 	what := p.line.rest
 	switch p.line.word {
+	case "^C":
+		p.s.Interrupt(p.id)
 	case "pause":
 		d, err := time.ParseDuration(what)
 		if err != nil {

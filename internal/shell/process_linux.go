@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // processName returns a process's command name, or "" if it's gone.
@@ -37,4 +39,10 @@ func sessionPIDs(sid int) []int {
 		}
 	}
 	return pids
+}
+
+// signalForeground sends sig to the foreground job of the terminal
+// whose pty master is fd.
+func signalForeground(fd int, sig unix.Signal) error {
+	return unix.IoctlSetInt(fd, unix.TIOCSIG, int(sig))
 }
