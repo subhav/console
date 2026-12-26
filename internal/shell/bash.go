@@ -2,9 +2,9 @@ package shell
 
 import (
 	_ "embed"
-	"io"
 	"os"
 	"os/exec"
+	"strconv"
 )
 
 //go:embed server.bash
@@ -12,7 +12,7 @@ var bashScript string
 
 // bashDriver is bash: it reads requests on stdin, as lines
 // typed at a prompt without line editing (see server.bash).
-type bashDriver struct{ s *Shell }
+type bashDriver struct{ lineDriver }
 
 // launch is bash, to serve: fd 0 is for requests, 3 for responses, and 4 is
 // commands' stderr. server.bash is its rcfile, which sources the user's
@@ -28,6 +28,11 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.requests, l.tty, l.tty
 	cmd.ExtraFiles = []*os.File{l.responses, l.stderr}
 	cmd.Env = l.env
-	_, err = io.WriteString(sh.s.req, l.nonce+"\n")
-	return cmd, err
+	return cmd, sh.sendLine(l.nonce)
+}
+
+// run asks bash to run a command. s.mu is held.
+func (sh *bashDriver) run(id int, command string) error {
+	return sh.sendLine("{ " + sh.call("start", strconv.Itoa(id), command) +
+		`; source <(printf "%s\n" "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err" {__rc_resp}>&-; } 2>/dev/null`)
 }

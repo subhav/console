@@ -4,10 +4,21 @@
 package shell
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
+)
+
+// ErrBusy is for what the shell does only between commands.
+var ErrBusy = errors.New("a command is already running")
+
+var (
+	errClosed = errors.New("the shell is closed")
+	errNUL    = errors.New("command contains a NUL byte")
 )
 
 // A Shell is one shell process and its pty.
@@ -24,8 +35,19 @@ type Shell struct {
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
 	// mu guards what follows.
-	mu     sync.Mutex
-	closed bool
+	mu      sync.Mutex
+	closed  bool
+	running int              // ID of the running command, 0 if idle
+	pending map[int]*pending // commands waiting for all three "done" signals
+}
+
+// A command has finished once the control channel, the pty and the stderr
+// pipe have each reported it done. Waiting for all three guarantees every
+// byte of its output was delivered before its Exit event.
+type pending struct {
+	signals int
+	code    int
+	dir     string
 }
 
 // Events delivers everything that happens in the shell, in order, ending
@@ -38,6 +60,39 @@ func (s *Shell) emit(e Event) {
 	case s.events <- e:
 	case <-s.stop:
 	}
+}
+
+// Run starts a command. Only one runs at a time.
+func (s *Shell) Run(id int, command string) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid command id %d", id)
+	}
+	if strings.ContainsRune(command, 0) {
+		return errNUL
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkIdle(); err != nil {
+		return err
+	}
+	if err := s.driver.run(id, command); err != nil {
+		return err
+	}
+	s.running = id
+	s.pending[id] = &pending{}
+	return nil
+}
+
+// checkIdle is why the shell can't be asked for anything, or nil between
+// commands. s.mu is held.
+func (s *Shell) checkIdle() error {
+	if s.closed {
+		return errClosed
+	}
+	if s.running != 0 {
+		return ErrBusy
+	}
+	return nil
 }
 
 // Close ends the shell, by the end of its input. It's killed if it hasn't

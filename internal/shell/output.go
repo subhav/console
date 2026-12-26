@@ -11,8 +11,8 @@ func (s *Shell) readOutput(nonce string) {
 	defer s.readers.Done()
 	in := [2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}
 	out := [2]*splitter{
-		newSplitter(nonce, s.output("stdout"), func(int) {}),
-		newSplitter(nonce, s.output("stderr"), func(int) {}),
+		newSplitter(nonce, s.output("stdout"), func(id int) { s.signal(id, nil) }),
+		newSplitter(nonce, s.output("stderr"), func(id int) { s.signal(id, nil) }),
 	}
 	for in[0] != nil || in[1] != nil {
 		var i int

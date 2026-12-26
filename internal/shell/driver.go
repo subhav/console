@@ -5,16 +5,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
-// driver is how a kind of shell is made to serve: how it starts, and how
-// it answers. Most of that is in the shell's own
+// driver is how a kind of shell is made to serve: how it starts, and how it's
+// asked for what Shell needs of it (commands run) and answers. Most of that is in the shell's own
 // language (server.bash). What every shell shares, the terminal and the commands
 // run in it, is Shell's, as are the responses all give (readControl).
 type driver interface {
 	// launch is the shell's process, to start. Requests may come once it has.
 	launch(l launch) (*exec.Cmd, error)
+	// run asks the shell to run command id. s.mu is held.
+	run(id int, command string) error
 }
 
 // launch is what a shell starts with: the program at path, serving over the
@@ -60,4 +63,9 @@ func (in *responses) field() string {
 	var f string
 	f, in.err = in.r.ReadString(0)
 	return strings.TrimSuffix(f, "\x00")
+}
+
+func (in *responses) number() int {
+	n, _ := strconv.Atoi(in.field())
+	return n
 }

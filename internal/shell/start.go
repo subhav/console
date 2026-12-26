@@ -38,10 +38,11 @@ func Start(opts Options) (*Shell, error) {
 
 	nonce := rand.Text()
 	s := &Shell{
-		events: make(chan Event, 64),
-		stop:   make(chan struct{}),
+		events:  make(chan Event, 64),
+		pending: make(map[int]*pending),
+		stop:    make(chan struct{}),
 	}
-	s.driver = &bashDriver{s}
+	s.driver = &bashDriver{lineDriver{s}}
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
 		os.RemoveAll(s.tmp)

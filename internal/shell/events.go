@@ -17,10 +17,18 @@ type (
 		Data   string
 	}
 
+	// Exit: command ID finished.
+	Exit struct {
+		ID   int
+		Code int
+		Dir  string
+	}
+
 	// Closed: the shell exited. No events follow.
 	Closed struct{ Code int }
 )
 
 func (Ready) Command() int    { return 0 }
 func (e Output) Command() int { return e.ID }
+func (e Exit) Command() int   { return e.ID }
 func (Closed) Command() int   { return 0 }

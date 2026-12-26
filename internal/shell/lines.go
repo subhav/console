@@ -1,0 +1,46 @@
+package shell
+
+import (
+	"fmt"
+	"io"
+	"strings"
+)
+
+// lineDriver asks by lines of the shell's own language: each request is a call
+// of the function that serves it in server.bash, __rc_ and its kind, with its
+// arguments quoted.
+type lineDriver struct{ s *Shell }
+
+// call is a request, of fields, as shell code.
+func (d lineDriver) call(fields ...string) string {
+	call := "__rc_" + fields[0]
+	for _, f := range fields[1:] {
+		call += " " + ansiCQuote(f)
+	}
+	return call
+}
+
+func (d lineDriver) sendLine(line string) error {
+	_, err := io.WriteString(d.s.req, line+"\n")
+	return err
+}
+
+// ansiCQuote quotes s as a $'...' string, which can represent any byte
+// except NUL and keeps the request on one line.
+func ansiCQuote(s string) string {
+	var b strings.Builder
+	b.WriteString("$'")
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' || c == '\'':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < 0x20 || c == 0x7f:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
