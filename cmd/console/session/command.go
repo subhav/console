@@ -1,0 +1,158 @@
+package session
+
+import (
+	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/shell"
+	"github.com/raggedy/console/internal/vt"
+)
+
+// A command is one run in the session, with its output; or with id 0, what
+// the shell itself wrote between two commands. The client has the same, in
+// the same order (Command, in web/src/session.js).
+//
+// Its output is a list of cells: a run of output from one stream. Each
+// is lines: final ones, numbered from 0, which no longer change, and after them, while it's the last cell, a few live ones
+// that can (the last rows, as on a terminal's screen), with the cursor.
+//
+// A command knows nothing of clients. What they're to be told of it is
+// changes, since it was last asked for.
+type command struct {
+	id       int
+	cells    []*cell
+	first    int                    // the first cell's number: the shell's go on from its last output's
+	scanners map[string]*vt.Scanner // by stream; cleared once it's done
+	changed  bool                   // since changes
+	told     int                    // how many cells changes is done with
+}
+
+type cell struct {
+	head  protocol.Cell   // what clients are told as it begins
+	r     *lines.Renderer // nil once closed
+	final *lines.Store    // the renderer's, kept
+
+	// What clients were told, by changes.
+	begun bool // head, as it is
+	sent  int  // final lines
+	live  bool // its live lines changed since
+}
+
+func newCommand(id int) *command {
+	return &command{id: id, scanners: map[string]*vt.Scanner{}}
+}
+
+// event follows what the shell says of it, but its output.
+func (c *command) event(e shell.Event) {
+	switch e.(type) {
+	case shell.Exit:
+		c.end()
+	}
+}
+
+// end closes its output, once it's done: none follows.
+func (c *command) end() {
+	c.closeCell()
+	clear(c.scanners)
+}
+
+// write renders what it wrote, on a terminal of so many rows.
+func (c *command) write(stream, data string, rows int) {
+	sc := c.scanner(stream)
+	for p := []byte(data); len(p) > 0; {
+		n, found := sc.Next(p)
+		if found != vt.More {
+			c.cellFor(stream, rows).r.Render(found, p[:n], &sc.Seq)
+		}
+		p = p[n:]
+	}
+}
+
+// scanner parses what stream writes: one for each, as each is a stream of
+// its own, which may leave a sequence unfinished for its next write, or its
+// next cell.
+func (c *command) scanner(stream string) *vt.Scanner {
+	sc := c.scanners[stream]
+	if sc == nil {
+		sc = new(vt.Scanner)
+		c.scanners[stream] = sc
+	}
+	return sc
+}
+
+// last is the cell output goes to, if it's open.
+func (c *command) last() *cell {
+	if len(c.cells) == 0 || c.cells[len(c.cells)-1].r == nil {
+		return nil
+	}
+	return c.cells[len(c.cells)-1]
+}
+
+// add adds a cell, which head says all of but its number.
+func (c *command) add(head protocol.Cell, r *lines.Renderer) *cell {
+	head.CellOf = protocol.CellOf{ID: c.id, Cell: c.first + len(c.cells)}
+	n := &cell{head: head, r: r, final: r.Final(), live: true}
+	c.cells = append(c.cells, n)
+	c.changed = true
+	return n
+}
+
+// cellFor is the cell output from stream goes in: the last, or a new one.
+func (c *command) cellFor(stream string, rows int) *cell {
+	if last := c.last(); last != nil && last.head.Stream == stream {
+		last.live, c.changed = true, true
+		return last
+	}
+	c.closeCell()
+	return c.add(protocol.Cell{Stream: stream}, lines.NewRenderer(rows))
+}
+
+// closeCell makes all of its last cell final.
+func (c *command) closeCell() {
+	last := c.last()
+	if last == nil {
+		return
+	}
+	last.r.Close(false)
+	last.r, last.live, c.changed = nil, true, true
+}
+
+// changes is what changed since it was last asked for.
+func (c *command) changes() (updates []protocol.Update) {
+	for _, cell := range c.cells[c.told:] {
+		updates = append(updates, cell.changes()...)
+	}
+	c.told = max(0, len(c.cells)-1) // the last may still change
+	c.changed = false
+	return updates
+}
+
+func (c *cell) changes() (updates []protocol.Update) {
+	if !c.begun {
+		updates = append(updates, c.head)
+		c.begun = true
+	}
+	if total := c.final.Len(); total > c.sent {
+		updates = append(updates, c.lines(c.sent))
+		c.sent = total
+	}
+	if c.live {
+		updates = append(updates, c.liveLines())
+		c.live = false
+	}
+	return updates
+}
+
+// lines is its final lines from one on.
+func (c *cell) lines(from int) protocol.Lines {
+	return protocol.Lines{CellOf: c.head.CellOf, From: from, Content: c.final.Lines(from, c.final.Len())}
+}
+
+// liveLines is its live lines, none once it's closed.
+func (c *cell) liveLines() protocol.Live {
+	u := protocol.Live{CellOf: c.head.CellOf}
+	if c.r != nil {
+		u.Content = c.r.Live()
+		u.Cursor[0], u.Cursor[1] = c.r.Cursor()
+	}
+	return u
+}
