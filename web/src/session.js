@@ -20,7 +20,19 @@ export const SLOW_MS = 200;
  *     an update of the output from the server
  * @property {(text: string) => void} note a line of the client's own
  * @property {() => void} flush
+ * @property {(on: boolean) => void} setInlinePrompt in front of the input,
+ *     the last line, while the command waits for a line
+ * @property {() => string} promptText that line, while it's in front
  */
+
+/**
+ * A terminal's line discipline, as a command's starts. lineEditor: the
+ * program reads a line in a line editor the server drives (readline), so
+ * it's given lines, as in canonical mode. waiting: it's waiting for one.
+ * @typedef {Readonly<{echo: boolean, canonical: boolean, lineEditor: boolean, waiting: boolean}>} Mode
+ * @type {Mode}
+ */
+const COOKED = Object.freeze({echo: true, canonical: true, lineEditor: false, waiting: false});
 
 /**
  * A command and its output. Mutable: output arrives in many small pieces,
@@ -50,6 +62,8 @@ export class Command {
         this.endedAt = undefined;
         /** Running long enough to show as running (see SLOW_MS). */
         this.slow = false;
+        /** Its terminal's line discipline. Replaced, not changed. */
+        this.mode = COOKED;
     }
 
     /** Whether it's a command proper, not the shell's output between commands. */
@@ -112,6 +126,8 @@ export class Session extends EventTarget {
         this.dir = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
+        /** @type {Command<O> | undefined} the command whose prompt is in front of the input */
+        this.inline = undefined;
         /** Until the running command shows as running. */
         this.slowTimer = 0;
         this.nextId = 1;
@@ -141,6 +157,41 @@ export class Session extends EventTarget {
             case "lost": return state.why;
             default: return [state.is === "away" ? `${LOST} Reconnecting…` : "Connecting…", state.problem].filter(Boolean).join("\n");
         }
+    }
+
+    /** The running command's terminal's line discipline. */
+    get mode() {
+        return this.running?.mode ?? COOKED;
+    }
+
+    /** Whether the running command waits for a line: its partial line is then a prompt. */
+    get waiting() {
+        return this.mode.waiting;
+    }
+
+    /**
+     * Whether the running command seems to be asking for something: waiting
+     * for input after a prompt ("Name: ", "Continue? [Y/n] ") or with echo
+     * off (a password). Only then is the input highlighted: plenty of
+     * commands run a while, waiting on nothing the user could type.
+     */
+    get prompting() {
+        return this.waiting && (this.secret || Boolean(this.running?.output.promptText()));
+    }
+
+    /**
+     * The running command reads keys (its terminal is in non-canonical
+     * mode): each key goes to it as it's typed, and it shows what it likes,
+     * with its cursor where it puts it.
+     */
+    get raw() {
+        const c = this.running;
+        return Boolean(c && !c.mode.canonical && !c.mode.lineEditor);
+    }
+
+    /** Password prompts get a masked field instead of the editor. */
+    get secret() {
+        return this.waiting && this.mode.canonical && !this.mode.echo;
     }
 
     /** Commands proper, without the shell's output between them. */
@@ -201,6 +252,7 @@ export class Session extends EventTarget {
     /** Forgets the commands, and what was typed, for the session as it is now. */
     reset() {
         clearTimeout(this.slowTimer);
+        this.inline = undefined;
         this.commands = [];
         this.nextId = 1;
     }
@@ -305,9 +357,17 @@ export class Session extends EventTarget {
             case "dir":
                 this.dir = u.dir;
                 break;
+            case "mode": {
+                const c = this.find(u.id);
+                if (!c || c.done) return;
+                c.mode = {echo: u.echo, canonical: u.canonical, lineEditor: u.lineEditor, waiting: u.waiting};
+                this.placePrompt();
+                break;
+            }
             case "closed":
                 this.state = {is: "exited", code: u.code};
                 for (const c of this.commands) c.done = true;
+                this.placePrompt();
                 this.emit("exited");
                 break;
             case "error":
@@ -339,6 +399,7 @@ export class Session extends EventTarget {
         c.endedAt = Date.now();
         c.output.flush();
         clearTimeout(this.slowTimer);
+        this.placePrompt();
         this.emit("change");
     }
 
@@ -354,5 +415,17 @@ export class Session extends EventTarget {
             this.emit("change");
         }
         return last.output;
+    }
+
+    /**
+     * While a command waits for a line, its prompt ("Name: ") goes in front
+     * of the input. Programs in raw mode echo typing themselves.
+     */
+    placePrompt() {
+        const inline = this.waiting ? this.running : undefined;
+        if (inline === this.inline) return;
+        this.inline?.output.setInlinePrompt(false);
+        inline?.output.setInlinePrompt(true);
+        this.inline = inline;
     }
 }

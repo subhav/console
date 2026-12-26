@@ -75,6 +75,38 @@ test("a quick command never shows as running", (t) => {
     assert.equal(c.slow, false);
 });
 
+test("waiting for a line: while the server says so", (t) => {
+    const {s} = setup(t);
+    const c = s.run("read -p 'Name: ' n");
+    c.output.prompt = "Name: ";
+    assert.equal(s.waiting, false);
+    s.apply({type: "mode", id: c.id, echo: true, canonical: true, lineEditor: false, waiting: true});
+    assert.equal(s.waiting, true);
+    assert.equal(c.output.inline, true);
+    assert.equal(s.prompting, true);
+    assert.equal(s.secret, false);
+    // What it writes meanwhile changes nothing.
+    s.apply({type: "live", id: c.id, cell: 0, content: [[{text: "Name: "}]], cursor: [0, 6]});
+    assert.equal(s.prompting, true);
+    s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
+    assert.equal(s.waiting, false);
+    assert.equal(c.output.inline, false);
+});
+
+test("no echo while waiting is a password", (t) => {
+    const {s} = setup(t);
+    s.run("read -s pw");
+    s.apply({type: "mode", id: 1, echo: false, canonical: true, lineEditor: false, waiting: true});
+    assert.equal(s.secret, true);
+    assert.equal(s.prompting, true);
+    // The mode is the command's: the next starts with echo on, and a late
+    // update for the last is ignored.
+    s.apply({type: "exit", id: 1, code: 0, dir: "/"});
+    s.run("cat");
+    s.apply({type: "mode", id: 1, echo: false, canonical: true, lineEditor: false, waiting: true});
+    assert.deepEqual(s.mode, {echo: true, canonical: true, lineEditor: false, waiting: false});
+});
+
 test("the shell's own output goes in a block between commands", (t) => {
     const {s} = setup(t);
     s.apply({type: "cell", id: 0, cell: 0, stream: "stdout"});
