@@ -11,6 +11,11 @@ follow it (its `notes/settings.md`). This is the dialog for them.
   no OK or Cancel. What's set back to the usual leaves the file.
 - `settings.json` opens it, for those who'd rather edit.
 
+It waits until there are enough settings to divide, about four groups. Then the
+groups are a list down the side, instead of one page to scroll (as mocked up). It's
+the same on every platform, each of which has it in its own Settings app: a flat
+list, so it needs no tree. Only its style is the platform's.
+
 To decide:
 
 - **Light or dark**, apart from the system's, is the next one people would look for. The
