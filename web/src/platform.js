@@ -33,9 +33,9 @@ export function menuText(text) {
     return platform === "windows" ? text : titleCase(text);
 }
 
-/** @param {string} text */
+/** Not what's quoted: that's someone's own words. @param {string} text */
 export function titleCase(text) {
-    return text.replace(/\S+/g, (word, at) => at && SMALL.has(word) ? word : word[0].toUpperCase() + word.slice(1));
+    return text.replace(/“[^”]*”|\S+/g, (word, at) => at && SMALL.has(word) || word[0] === "“" ? word : word[0].toUpperCase() + word.slice(1));
 }
 
 /**

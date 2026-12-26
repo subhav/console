@@ -15,7 +15,8 @@ test("a reference for an agent", {skip}, async (t) => {
     };
     const refer = async () => {
         await w.front.locator(".command").last().hover();
-        await w.front.getByRole("button", {name: "Copy for an agent"}).last().click();
+        await w.front.getByRole("button", {name: "Ask an agent about this"}).last().click();
+        await w.page.getByRole("menuitem", {name: "Copy for an agent"}).click();
     };
 
     await t.test("to a command", async () => {

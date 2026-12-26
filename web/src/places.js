@@ -9,6 +9,7 @@
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
 import {tip} from "./platform.js";
+import {ago} from "./time.js";
 
 export class Places {
     /**
@@ -39,23 +40,19 @@ export class Places {
         this.pages = new Map();
     }
 
-    get session() {
-        return this.front().session;
-    }
-
     /** The host's other sessions than the one in front. */
     get others() {
-        return this.sessions?.filter((s) => s.id !== this.session.id && !s.closing);
+        return this.sessions?.filter((s) => s.id !== this.front().id && !s.closing);
     }
 
     /** What the host is called: as the user goes to it, or its own name. */
     get host() {
-        return this.front().place.to || this.session.host;
+        return this.front().place.to || this.front().host;
     }
 
     /** Whether it's another machine than the user's. */
     get remote() {
-        return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
+        return Boolean(this.front().host) || !sameHost(this.front().place, localPlace());
     }
 
     /** The sessions that have no window. */
@@ -104,7 +101,7 @@ export class Places {
      * @returns {Choice[]}
      */
     sessionChoices() {
-        const {session, others, on, host} = this;
+        const {others, on, host} = this;
         if (this.problem) return [{group: "Sessions", text: this.problem.split("\n")[0]}];
         if (!others) return [{group: "Sessions", text: "Looking for sessions…"}];
         /** @type {Record<string, Choice[]>} */
@@ -114,7 +111,7 @@ export class Places {
                 : this.shown.includes(s.id) ? ["window", "In another window", "Switch to"]
                 : s.attached ? ["elsewhere", "Open elsewhere", "Open"]
                 : ["detached", `Detached${host && ` on ${host}`}`, "Attach"];
-            const dir = session.short(s.dir ?? "");
+            const dir = this.front().short(s.dir ?? "");
             const since = where === "detached" ? ago(Date.now() - (s.since ?? Date.now())) : "";
             groups[where].push({
                 group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
@@ -164,11 +161,4 @@ export class Places {
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
         return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
     }
-}
-
-/** How long, roughly: "2 hours ago". @param {number} ms */
-function ago(ms) {
-    const minutes = ms / 60_000;
-    const [n, unit] = minutes < 1 ? [0, ""] : minutes < 60 ? [minutes, "minute"] : minutes < 48 * 60 ? [minutes / 60, "hour"] : [minutes / 60 / 24, "day"];
-    return unit ? new Intl.RelativeTimeFormat("en").format(-Math.floor(n), /** @type {Intl.RelativeTimeFormatUnit} */ (unit)) : "just now";
 }

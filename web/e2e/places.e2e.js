@@ -28,9 +28,9 @@ test("sessions and hosts", {skip}, async (t) => {
         // And the shells there are, whichever this computer has.
         const all = await rows();
         const shells = all.filter((r) => r.startsWith("New Tab with "));
-        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "Copy Session for an Agent | A reference, with which one on this host can read what you ran", "Show Agent | Ask a coding agent about a command", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
+        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "New Agent Tab | A coding agent, in this folder", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "Copy Session for an Agent | A reference, with which one on this host can read what you ran", "Show Agent | Ask a coding agent about a command", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New Window/);
-        for (let i = 0; i < 7 + shells.length; i++) await c.press("ArrowDown");
+        for (let i = 0; i < 8 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.type("dev");
         assert.deepEqual(await rows(), ["devbox", "dev"]);

@@ -122,10 +122,22 @@ ends one. Add `-ssh HOST` for those on another machine.
 
 ### With a coding agent
 
-Point at a command, and its link button copies a reference to it. Paste that in
-your question to Claude Code, or another agent on the same machine that can run
-commands, and it can read the command and its output with `console log`. **Copy
-session for an agent**, in the command palette, does the same for all you ran.
+**New agent tab**, in the menu, opens a conversation with Claude in the shell's
+folder, or goes on with one you've had there. It needs Claude's adapter on that
+machine, signed in as you are to Claude Code:
+
+```bash
+npm install -g @agentclientprotocol/claude-agent-acp
+```
+
+`-agent` runs another that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com). To ask about a
+command, point at it, and press its speech bubble.
+
+An agent that's elsewhere, such as Claude Code in a terminal, can read what you
+ran, too: **Copy for an agent**, under the same button, copies a reference to
+paste in your question. **Copy session for an agent**, in the command palette,
+does the same for all you ran.
 
 ### Over ssh
 

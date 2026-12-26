@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"io"
 	"strings"
 	"testing"
@@ -11,15 +12,18 @@ import (
 // it fails.
 func TestAgent(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("HOME", "/home/me")
+	t.Setenv("SSH_CONNECTION", "")
+	const hello = `{"type":"agent","dir":"/","home":"/home/me"}` + "\n"
 	for _, test := range []struct{ name, command, in, want string }{
-		{"relayed", "cat", `{"id":1}` + "\n", `{"type":"agent"}` + "\n" + `{"id":1}` + "\n"},
-		{"in its folder", "pwd", "", `{"type":"agent"}` + "\n/\n"},
+		{"relayed", "cat", `{"id":1}` + "\n", hello + `{"id":1}` + "\n"},
+		{"in its folder", "pwd", "", hello + "/\n"},
 		{"not there", "no-such-agent --acp", "", "There’s no no-such-agent on this host."},
 		{"fails", "echo why >&2; exit 3", "", `exit status 3\nwhy"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var out strings.Builder
-			serveAgent(test.command, "/", strings.NewReader(test.in), &out)
+			serveAgent(test.command, "/gone/since", strings.NewReader(test.in), &out)
 			if got := out.String(); !strings.Contains(got, test.want) {
 				t.Errorf("got %q, want %q", got, test.want)
 			}
@@ -38,13 +42,14 @@ func TestAgentEnds(t *testing.T) {
 		said.Close()
 		close(done)
 	}()
-	buf := make([]byte, 100)
-	n, _ := io.ReadFull(out, buf[:len(message("agent"))+2])
+	lines := bufio.NewReader(out)
+	hello, _ := lines.ReadString('\n')
+	pid, _ := lines.ReadString('\n')
 	client.Close()
 	go io.Copy(io.Discard, out)
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatalf("still there after its client went; it said %q", buf[:n])
+		t.Fatalf("still there after its client went; it said %q", hello+pid)
 	}
 }

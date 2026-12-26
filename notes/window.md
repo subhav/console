@@ -9,8 +9,10 @@ What's there
 ------------
 
 - **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
-  its own, all on the window's host (see One host for a window). The label is the
-  folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
+  its own (`console-tab.js`), or a conversation with a coding agent
+  (`agent-tab.js`; see [agent.md](agent.md)), all on the window's host (see One
+  host for a window). `Tab` is what the bars ask of either. A console's label is
+  the folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
@@ -109,7 +111,7 @@ While a command runs, they wait for the user to ask again.
 In a browser's tab
 ------------------
 
-One console, with a status bar under it (`browser-tab.js`, `status.js`): the
+One console, or conversation, with a status bar under it (`browser-tab.js`, `status.js`): the
 host, the folder, the modes and the shell's state. The palette, notes and the
 panel, for the variables and the agent, are the window's. The rest is the browser's:
 

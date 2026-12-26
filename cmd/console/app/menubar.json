@@ -12,6 +12,10 @@
         "title": "New Tab",
         "key": "CmdOrCtrl+T"
       },
+      {
+        "action": "newAgentTab",
+        "title": "New Agent Tab"
+      },
       null,
       {
         "action": "palette",

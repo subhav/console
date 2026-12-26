@@ -25,6 +25,7 @@ import {menuText} from "./platform.js";
 export const ACTIONS = {
     newTab: {title: "New tab"},
     newWindow: {title: "New window"},
+    newAgentTab: {title: "New agent tab", about: "A coding agent, in this folder"},
     detach: {title: "Detach session", about: "Close it here, and leave the session running"},
     detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
     attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
@@ -55,8 +56,8 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables", "agent"], ["about"]],
-    new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
+    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables", "agent"], ["about"]],
+    new: [["newTab", "newAgentTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
 
@@ -66,7 +67,7 @@ export const MENUS = {
  * @type {{title: string, groups: ActionName[][]}[]}
  */
 export const MENU_BAR = [
-    {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
+    {title: "Shell", groups: [["newWindow", "newTab", "newAgentTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
     {title: "View", groups: [["find", "variables", "agent"], ["largerText", "smallerText", "usualText"]]},
 ];
 
@@ -76,7 +77,7 @@ export const MENU_BAR = [
  * @typedef {object} Doing
  * @property {(on: T) => void} run
  * @property {(on: T) => boolean} [can] whether it can be now; if not given, always
- * @property {(on: T) => string} [title] what it's called now, if that changes
+ * @property {(on: T) => string | undefined} [title] what it's called now, if that changes
  */
 
 /**

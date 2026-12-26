@@ -143,6 +143,7 @@ test("the bar", {skip}, async (t) => {
         await menu.click();
         await list.waitFor();
         await page.keyboard.press("n"); // New tab
+        await page.keyboard.press("ArrowDown"); // New agent tab
         await page.keyboard.press("ArrowDown"); // New window
         await page.keyboard.press("Enter");
         assert.deepEqual((await w.newWindow()).dir, await w.front.evaluate((el) => el.session.dir));
@@ -196,7 +197,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+Shift+P");
         await rows.first().waitFor();
         const all = await rows.allInnerTexts();
-        assert.deepEqual(all.slice(0, 5), ["New tab", "New window", "Detach session", "Detach window", "Attach all detached sessions"]);
+        assert.deepEqual(all.slice(0, 6), ["New tab", "New window", "New agent tab", "Detach session", "Detach window", "Attach all detached sessions"]);
         assert.ok(!all.includes("Next tab") && !all.includes("Stop the running command"), "there's one tab, and nothing runs");
         await page.keyboard.type("show var");
         await page.keyboard.press("Enter");
@@ -228,7 +229,7 @@ test("the bar", {skip}, async (t) => {
         const items = page.getByRole("menuitem");
         await page.locator("rag-tabs .new").click({button: "right"});
         await items.first().waitFor();
-        assert.deepEqual(await page.locator("rag-menu:popover-open .item .text").allInnerTexts(), ["New tab", "New window", ...shells.map((s) => `New tab with ${s}`)]);
+        assert.deepEqual(await page.locator("rag-menu:popover-open .item .text").allInnerTexts(), ["New tab", "New agent tab", "New window", ...shells.map((s) => `New tab with ${s}`)]);
         await page.keyboard.press("Escape");
         if (!shells.includes("zsh")) return;
         const kind = (n, shell) => page.locator(`rag-tabs .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();

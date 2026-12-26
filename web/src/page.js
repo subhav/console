@@ -1,19 +1,32 @@
 /**
- * A page of consoles, each a Tab: what a browser's tab (browser-tab.js) and
+ * A page of tabs, each a console or a conversation with an agent: what a browser's tab (browser-tab.js) and
  * the app's window (app-window.js) have in common. It shows one of them, the
  * one in front, with a palette, and notes over it.
  */
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
-import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {ALL, NEW, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {menuText} from "./platform.js";
-import {Tab} from "./tab.js";
+import {AgentTab} from "./agent-tab.js";
+import {ConsoleTab} from "./console-tab.js";
 import {ToastElement} from "./toast.js";
 
 /** @typedef {import("./app.js").Place} Place */
+/** @typedef {ConsoleTab | AgentTab} Tab */
+
+/**
+ * An action that's only for a console, as what's in the tab.
+ * @param {import("./actions.js").Doing<ConsoleTab>} doing
+ * @returns {import("./actions.js").Doing<Tab>}
+ */
+export const onConsole = ({run, can, title}) => ({
+    run: (tab) => tab instanceof ConsoleTab && run(tab),
+    can: (tab) => tab instanceof ConsoleTab && (can?.(tab) ?? true),
+    title: (tab) => tab instanceof ConsoleTab ? title?.(tab) : undefined,
+});
 
 /** @abstract */
 export class Page {
@@ -45,7 +58,7 @@ export class Page {
             if (e.button === 1 && /** @type {Element} */ (e.target).closest("[role=tab], a")) e.preventDefault();
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
-        addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
+        addEventListener("focus", () => this.front?.dir && this.places.refresh());
     }
 
     /**
@@ -58,7 +71,7 @@ export class Page {
     /**
      * A tab's shell has exited, or its session been left.
      * @abstract
-     * @param {Tab} tab
+     * @param {ConsoleTab} tab
      */
     ended(tab) {}
 
@@ -75,13 +88,14 @@ export class Page {
      * Adds a tab, behind the one in front.
      * @param {Place} place
      * @param {number} [at]
+     * @returns {Tab}
      */
     add(place, at = this.tabs.length) {
-        const tab = new Tab(place, this);
+        const tab = place.agent ? new AgentTab(place, this) : new ConsoleTab(place, this);
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);
-        else tab.conn.connect();
+        else tab.connect();
         return tab;
     }
 
@@ -97,7 +111,7 @@ export class Page {
         if (at < 0) return; // closed since
         const ids = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0)).map((s) => s.id);
         tab.place = {...tab.place, session: ids.shift()};
-        tab.conn.connect();
+        tab.connect();
         ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i));
     }
 
@@ -155,7 +169,7 @@ export class Page {
 
     /** @param {string} id a session's */
     showing(id) {
-        return this.tabs.find((t) => t.session.id === id);
+        return this.tabs.find((t) => t.id === id);
     }
 
     showPalette() {
@@ -163,7 +177,7 @@ export class Page {
         if (palette.open) return palette.hidePopover();
         this.places.listSessions();
         this.places.listHosts();
-        front?.view.focusInput(); // where the focus goes back to
+        front?.focus(); // where the focus goes back to
         palette.showPopover();
     }
 
@@ -185,7 +199,7 @@ export class Page {
     shellItems(tab) {
         return this.places.shells.map((shell) => ({
             text: `New tab with ${shell.split("/").at(-1)}`,
-            run: () => this.open(beside(tab.place, {dir: tab.session.dir, shell})),
+            run: () => this.open(beside(tab.place, {dir: tab.dir, shell})),
         }));
     }
 
@@ -214,23 +228,24 @@ export class Page {
     /** What each action on a tab does, in any kind of page. */
     doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
         // With a shell in the same folder.
-        newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},
-        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready},
-        find: {run: (tab) => tab.view.finder.show()},
-        stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
-        variables: {
+        newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.dir}))},
+        newAgentTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir, agent: NEW}))},
+        detach: onConsole({run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready}),
+        find: onConsole({run: (tab) => tab.view.finder.show()}),
+        stop: {run: (tab) => tab.stop(), can: (tab) => tab.running},
+        variables: onConsole({
             run: (tab) => tab.toggleVariables(),
             can: (tab) => !tab.session.ended,
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
-        },
-        refer: {run: (tab) => tab.view.copyReference(), can: (tab) => tab.session.ready && Boolean(tab.session.log)},
-        agent: {
+        }),
+        refer: onConsole({run: (tab) => tab.view.copyReference(), can: (tab) => tab.session.ready && Boolean(tab.session.log)}),
+        agent: onConsole({
             run: (tab) => tab.toggleAgent(),
             can: (tab) => tab.session.ready,
             title: (tab) => tab.agentShown ? "Hide agent" : "Show agent",
-        },
+        }),
         palette: {run: () => this.showPalette()},
-        about: {run: (tab) => showAbout(() => letLoose(tab))},
+        about: {run: (tab) => showAbout(() => tab instanceof ConsoleTab && letLoose(tab))},
     });
 
     /**
