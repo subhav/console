@@ -95,9 +95,12 @@ func (s *Shell) checkIdle() error {
 	return nil
 }
 
-// Close ends the shell, by the end of its input. It's killed if it hasn't
-// exited shortly after.
+// Close ends the shell as closing a terminal would: every process in its session
+// gets SIGHUP (see hangup), the shell and its jobs alike, even after the
+// shell has exited by itself. The shell is killed if it hasn't exited
+// shortly after.
 func (s *Shell) Close() error {
+	hangup(s.cmd.Process.Pid)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()

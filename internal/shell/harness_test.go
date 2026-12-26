@@ -164,6 +164,12 @@ func (h *harness) stdout(id int) string {
 	return h.out[id]["stdout"]
 }
 
+// read is what's in a file in the home.
+func (h *harness) read(name string) string {
+	b, _ := os.ReadFile(filepath.Join(h.home, name))
+	return string(b)
+}
+
 // until consumes events until one of type E matches.
 func until[E Event](h *harness, match func(E) bool) E {
 	h.t.Helper()
