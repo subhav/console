@@ -104,6 +104,58 @@ func TestFinalLines(t *testing.T) {
 	}
 }
 
+func TestSplit(t *testing.T) {
+	r := NewRenderer(24)
+	r.write([]byte("Reading lists\r\nDone\r\nContinue? [Y/n] "))
+	rest := r.Split()
+	if got := text(append(final(r), r.Live()...)); got != "Reading lists\nDone" {
+		t.Errorf("before: %q", got)
+	}
+	rest.write([]byte("y\r\nok\r\n"))
+	if got := text(append(final(rest), rest.Live()...)); got != "Continue? [Y/n] y\nok" {
+		t.Errorf("after: %q", got)
+	}
+}
+
+func TestAppend(t *testing.T) {
+	r, from := NewRenderer(3), NewRenderer(3)
+	r.write([]byte("1\r\n2\r\n3"))
+	from.write([]byte("4\r\n5\r\n"))
+	r.Append(from)
+	if got := text(final(r)); got != "1\n2" {
+		t.Errorf("final %q", got)
+	}
+	// It carries on where it was.
+	r.write([]byte("!"))
+	if got := text(r.Live()); got != "3!\n4\n5" {
+		t.Errorf("live %q", got)
+	}
+}
+
+func TestClose(t *testing.T) {
+	r := NewRenderer(24)
+	r.write([]byte("a\r\nName: "))
+	if !r.AtPrompt() {
+		t.Error("not at the prompt")
+	}
+	if lead := r.Close(true); lead.Text() != "Name: " {
+		t.Errorf("lead %q", lead.Text())
+	}
+	if got := text(final(r)); got != "a" {
+		t.Errorf("final %q", got)
+	}
+	r.write([]byte("b\r\nc\x1b[A"))
+	if r.AtPrompt() {
+		t.Error("at the prompt, on a line above the last")
+	}
+	if lead := r.Close(true); lead != nil {
+		t.Errorf("lead %q", lead.Text())
+	}
+	if got := text(final(r)); got != "a\nb\nc" {
+		t.Errorf("final %q", got)
+	}
+}
+
 func TestBounded(t *testing.T) {
 	r := NewRenderer(24)
 	r.write([]byte("\x1b[999999999Cx\x1b[999999999Gy"))

@@ -2,6 +2,7 @@ package lines
 
 import (
 	"bytes"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/raggedy/console/internal/vt"
@@ -231,4 +232,52 @@ func (r *Renderer) csi(seq *vt.Sequence) {
 	}
 	// Anything else is for full-screen programs, or the session's to see to
 	// (scroll regions).
+}
+
+// AtPrompt is whether the cursor is at the end of the last line, which isn't
+// empty: where a program that asks for something ("Name: ") leaves it.
+func (r *Renderer) AtPrompt() bool {
+	return r.row == len(r.live)-1 && r.col == len(r.live[r.row]) && r.col > 0
+}
+
+// Split moves the cursor's line and those below it to a new renderer, which
+// carries on from there. The lines above become final here.
+func (r *Renderer) Split() *Renderer {
+	rest := NewRenderer(r.rows)
+	rest.live = slices.Clone(r.live[r.row:])
+	rest.col, rest.style = r.col, r.style
+	rest.partial, r.partial = r.partial, nil
+	for _, l := range r.live[:r.row] {
+		r.final.add(l)
+	}
+	r.live = []liveLine{{}}
+	r.row, r.col = 0, 0
+	return rest
+}
+
+// Append puts the lines of from that can change after its own, leaving the
+// cursor where it is.
+func (r *Renderer) Append(from *Renderer) {
+	r.live = append(r.live, from.liveLines()...)
+	for len(r.live) > r.rows && r.row > 0 {
+		r.final.add(r.live[0])
+		r.live = r.live[1:]
+		r.row--
+	}
+}
+
+// Close makes all its lines final. With lead, a last line that's a prompt (see
+// AtPrompt) isn't one of them: it's returned.
+func (r *Renderer) Close(lead bool) Line {
+	var prompt Line
+	if lead && r.AtPrompt() {
+		prompt = r.live[r.row].spans()
+		r.live = r.live[:r.row]
+	}
+	for _, l := range r.liveLines() {
+		r.final.add(l)
+	}
+	r.live = []liveLine{{}}
+	r.row, r.col, r.partial = 0, 0, nil
+	return prompt
 }
