@@ -1,4 +1,4 @@
-// The console where sessions run: over ssh (ssh.go), or here.
+// The console where sessions run: over ssh (ssh.go), in WSL (wsl.go) or here.
 
 package app
 
@@ -35,6 +35,9 @@ func remoteConsole(c Config) (*remote, error) {
 	switch {
 	case c.SSH != "":
 		return sshCommand(c), nil
+	case c.inWSL():
+		run, advice := wslCommand(c.Distro, exe)
+		return &remote{run: run, advice: advice}, nil
 	}
 	return &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}, nil
 }
@@ -72,8 +75,8 @@ func (r *remote) failure(status int, said string) error {
 	return fmt.Errorf("the console didn't start%s", said)
 }
 
-// Sessions runs console sessions with args where sessions run, over ssh,
-// and writes what it does. It returns the exit status.
+// Sessions runs console sessions with args where sessions run, over ssh
+// or in WSL, and writes what it does. It returns the exit status.
 func Sessions(c Config, args []string) int {
 	err := runSessions(c, args)
 	if exit, ok := err.(*exec.ExitError); ok {

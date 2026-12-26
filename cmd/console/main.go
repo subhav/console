@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/raggedy/console/cmd/console/app"
@@ -34,9 +35,11 @@ var (
 	kill     = flag.String("kill", "", "With sessions: the session to end")
 	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
 	asApp    = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
+	wsl      wslFlag
 )
 
 func init() {
+	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there; -wsl=name for a distribution other than the default")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
   console [flags]      open a window: the console, as an app
@@ -47,6 +50,23 @@ Flags:
 `)
 		flag.PrintDefaults()
 	}
+}
+
+// wslFlag is -wsl, for the default distribution, or -wsl=name.
+type wslFlag struct {
+	set    bool
+	distro string
+}
+
+func (w *wslFlag) String() string   { return w.distro }
+func (w *wslFlag) IsBoolFlag() bool { return true }
+
+func (w *wslFlag) Set(v string) error {
+	w.set = true
+	if v != "true" {
+		w.distro = v
+	}
+	return nil
 }
 
 func main() {
@@ -72,7 +92,7 @@ func main() {
 	case "server":
 		runServer()
 	case "sessions":
-		if *sshHost != "" {
+		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
 			// Where sessions run.
 			var args []string
 			if *kill != "" {
@@ -114,5 +134,5 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: os.DirFS(*webDir), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: os.DirFS(*webDir), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }

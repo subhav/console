@@ -76,6 +76,26 @@ func TestApp(t *testing.T) {
 	testApp(t, t.TempDir(), app.Config{})
 }
 
+// From Windows, in WSL: as wsl.exe -e and wslpath would run it, where the
+// path beside the app is the console itself.
+func TestAppWSL(t *testing.T) {
+	needBrowser(t)
+	dir := t.TempDir()
+	args := filepath.Join(dir, "wsl-args")
+	os.WriteFile(filepath.Join(dir, "wsl.exe"), []byte(`#!/bin/sh
+echo "$@" > `+args+`
+while [ "$1" != -e ]; do shift; done
+shift
+exec "$@"
+`), 0o755)
+	os.WriteFile(filepath.Join(dir, "wslpath"), []byte("#!/bin/sh\necho \"$2\"\n"), 0o755)
+	testApp(t, dir, app.Config{WSL: true, Distro: "Ubuntu"})
+	data, _ := os.ReadFile(args)
+	if !strings.HasPrefix(string(data), "-d Ubuntu -e sh -c ") {
+		t.Errorf("wsl.exe %s", data)
+	}
+}
+
 // needBrowser skips a test that finds the page's link by a browser of its own:
 // a Mac's are in /Applications, not on $PATH.
 func needBrowser(t *testing.T) {

@@ -1,9 +1,9 @@
 // Package app is the console as an app: it serves the web client, and
 // relays each connection a page makes to a session of its own, through a
 // server (console server -mux, see package server) that it runs once for each
-// host: a child here, or on another machine, over ssh. It opens a window
-// onto itself and exits with it, or with Serve (console web), waits for a
-// browser.
+// host: a child here, or on another machine, over ssh or in WSL. It opens a
+// window onto itself and exits with it, or with Serve (console web), waits for
+// a browser.
 //
 // The app and the server share one binary but no code: the app speaks to a
 // server only through its stdin and stdout, and the server knows nothing of
@@ -41,6 +41,11 @@ type Config struct {
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
+	// WSL is for sessions in WSL, from Windows: which is the default for
+	// the app on Windows, which can't run them itself.
+	WSL bool
+	// Distro is the WSL distribution, or "" for the default.
+	Distro string
 }
 
 // Run opens a window, with a session for each page in it, and returns once all
@@ -66,6 +71,9 @@ func Run(c Config) int {
 	launch := url.Values{"token": {srv.token}}
 	if to := target(c); to != "" {
 		launch.Set("to", to)
+	}
+	if local := localName(c); local != "" {
+		launch.Set("local", local)
 	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 
@@ -98,13 +106,24 @@ func exitOnSignal(sessions *hosts) {
 	os.Exit(0)
 }
 
-// target is where sessions run, as the page names it: a host, or "" for here.
+// target is where sessions run, as the page names it: a host, WSL, or ""
+// for here.
 func target(c Config) string {
 	switch {
 	case c.SSH != "":
 		return c.SSH
+	case c.Distro != "":
+		return c.Distro + " in WSL"
+	case c.inWSL():
+		return "WSL"
 	}
 	return ""
+}
+
+// localName is target for this machine, wherever sessions run.
+func localName(c Config) string {
+	c.SSH = ""
+	return target(c)
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on
