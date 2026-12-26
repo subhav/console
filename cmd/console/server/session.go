@@ -80,6 +80,7 @@ func existing(dir string) string {
 		}
 	}
 	for dir != "" {
+		dir = filepath.Clean(dir)
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			break
 		}

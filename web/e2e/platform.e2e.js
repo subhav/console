@@ -169,8 +169,8 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const button = page.getByRole("button", {name: "Menu"});
         await button.click();
         const menu = await last();
-        assert.deepEqual(menu.items.slice(0, 7), [
-            {text: "New Tab", key: "Ctrl+T", disabled: false}, {text: "New Window", key: "Ctrl+N", disabled: false}, null,
+        assert.deepEqual(menu.items.slice(0, 8), [
+            {text: "New Tab", key: "Ctrl+T", disabled: false}, {text: "New Agent Tab", key: "", disabled: false}, {text: "New Window", key: "Ctrl+N", disabled: false}, null,
             {text: "Previous Folder", key: "Alt+Left", disabled: true}, {text: "Next Folder", key: "Alt+Right", disabled: true}, null,
             {text: "Command Palette…", key: "Ctrl+Shift+P", disabled: false},
         ]);

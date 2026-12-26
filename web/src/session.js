@@ -103,6 +103,15 @@ export class Command {
 }
 
 /**
+ * A folder, with home as ~.
+ * @param {string} dir
+ * @param {string} home "" if it isn't known
+ */
+export function shortDir(dir, home) {
+    return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+}
+
+/**
  * A folder's name, the last part of its path; "" for none.
  * @param {string} path
  */
@@ -339,8 +348,7 @@ export class Session extends EventTarget {
      * @param {string} dir
      */
     short(dir) {
-        const {home} = this;
-        return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+        return shortDir(dir, this.home);
     }
 
     /**

@@ -5,12 +5,13 @@
  * the shell has been in, and one may be typed there.
  */
 import {beside} from "./app.js";
+import {ConsoleTab} from "./console-tab.js";
 import {LeftElement} from "./left.js";
 import {Page} from "./page.js";
 import {StatusElement} from "./status.js";
 import {showFile} from "./file-tab.js";
 
-/** @typedef {import("./tab.js").Tab} Tab */
+/** @typedef {import("./page.js").Tab} Tab */
 
 export class BrowserTab extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
@@ -18,8 +19,8 @@ export class BrowserTab extends Page {
         super(win);
         this.status = new StatusElement(this.places, () => this.showPalette());
         this.address = new Address((dir) => {
-            const session = this.front?.session;
-            if (!session?.ready) return false;
+            const session = this.front instanceof ConsoleTab && this.front.session;
+            if (!session || !session.ready) return false;
             if (session.running) this.toast.show("The folder can't change while a command runs");
             else session.goTo(dir);
             return !session.running;
@@ -34,6 +35,7 @@ export class BrowserTab extends Page {
     /** @param {import("./app.js").Place} place */
     add(place) {
         const tab = super.add(place);
+        if (!(tab instanceof ConsoleTab)) return tab;
         const {session, view} = tab;
         // Alt-Left and right are the browser's back and forward, too.
         view.move = (back) => this.address.move(back) || session.move(back);
@@ -63,7 +65,7 @@ export class BrowserTab extends Page {
      * The browser closes a tab for its page only if nothing has been shown
      * in it before, not even another folder. Otherwise it stays, with what
      * was done, and what one may do next.
-     * @param {Tab} tab
+     * @param {ConsoleTab} tab
      */
     ended(tab) {
         this.win.close();

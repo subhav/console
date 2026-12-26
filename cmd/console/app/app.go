@@ -144,11 +144,11 @@ func exitOnSignal(sessions *hosts) {
 // pageFor is what to launch another window's page with: launch, with the accent
 // color as it is now, if it has that; and from asked, a query by the page that
 // wants the window, the host, what to call it (to), and the directory and shell to
-// start in, or the session to attach to.
+// start in, or the session to attach to, or the agent's conversation to show.
 func pageFor(launch url.Values, asked string) url.Values {
 	page := maps.Clone(launch)
 	q, _ := url.ParseQuery(asked)
-	for _, name := range []string{"host", "to", "dir", "shell", "session"} {
+	for _, name := range []string{"host", "to", "dir", "shell", "session", "agent"} {
 		if q.Has(name) {
 			page.Set(name, q.Get(name))
 		}

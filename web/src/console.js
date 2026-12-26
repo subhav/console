@@ -16,70 +16,28 @@ import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
 import {dispatch, matches, MAC} from "./keys.js";
 import {encodeKey} from "./termkeys.js";
-import {bindings, KEYMAP, keysFor} from "./keymap.js";
+import {keepFromBrowser, textSelected} from "./browser-keys.js";
+import {bindings} from "./keymap.js";
 import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {inputIcon, pausedIcon, stateIcon} from "./icons.js";
+import {inputIcon, pausedIcon, stateIcon, stopIcon} from "./icons.js";
+import {formatDuration} from "./time.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
-
-/**
- * Whether the key comes with text selected: in a text field, or on the page.
- * @param {KeyboardEvent} e
- */
-function textSelected(e) {
-    const t = e.target;
-    return t instanceof HTMLInputElement ? t.selectionStart !== t.selectionEnd : !getSelection()?.isCollapsed;
-}
 
 /** When a command ran, briefly and in full. (Shared, as a DateTimeFormat takes a while to make.) */
 const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
 const DATE_TIME = new Intl.DateTimeFormat([], {dateStyle: "short", timeStyle: "medium"});
-
-/** The keys left to the browser (see browserKey). */
-const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));
-
-/**
- * Whether text is edited at target: the prompt, the find box, a program's
- * input.
- * @param {EventTarget | null} target
- */
-function editable(target) {
-    return target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea"));
-}
-
-/**
- * Whether e is one of the platform's text editing keys: select all, cut,
- * paste, undo, redo, and moving or deleting by word or line.
- * @param {KeyboardEvent} e
- */
-function editingKey(e) {
-    // Alt-Home and the like are the browser's (Alt-Backspace is ours).
-    if (e.altKey) return false;
-    return /^(Arrow\w+|Home|End|Backspace|Delete|Insert)$/.test(e.key) || ["a", "x", "v", "z", "y"].includes(e.key.toLowerCase());
-}
 
 /** Whether the focus is where a console that starts shouldn't take it from: a palette, an address being typed. */
 function elsewhere() {
     return document.activeElement !== document.body && !document.activeElement?.closest("rag-console");
 }
 
-/** @param {number} ms */
-function formatDuration(ms) {
-    if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
-    const s = Math.round(ms / 1000);
-    if (s < 60) return `${s}s`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ${s % 60}s`;
-    return `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
 const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
-const referIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L11 9.5a2.5 2.5 0 0 1-3.5 0M7 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5 6.5a2.5 2.5 0 0 1 3.5 0" fill="none" stroke="currentColor"/></svg>`;
 const askIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 2.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-3 3v-3H3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-linejoin="round"/></svg>`;
-const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
     /** @param {import("./session.js").Session<OutputView>} session */
@@ -109,11 +67,10 @@ export class ConsoleElement extends LitElement {
          * @type {string[]}
          */
         this.promptShows = [];
-        /** Whether commands have a button to copy a reference to them, for a coding agent there to read. */
-        this.refers = false;
         /**
-         * Asks about a command, if what the console is in has something to ask.
-         * @type {((c: Command) => void) | undefined}
+         * Has the user ask about a command, by its button, if what the
+         * console is in has something to ask.
+         * @type {((c: Command, button: HTMLElement) => void) | undefined}
          */
         this.askAbout = undefined;
         /** Whether the console has been drawn: see starting. */
@@ -279,23 +236,9 @@ export class ConsoleElement extends LitElement {
         }));
     };
 
-    /**
-     * The browser's own shortcuts, for a key nothing here took: off, as in a
-     * native app, so a stray Ctrl-S, F5 or Alt-Left doesn't save, reload or
-     * leave the page. Text editing keeps its keys where text is edited, as
-     * does copying anywhere; and the "browser" keys in keymap.js keep theirs.
-     * @param {KeyboardEvent} e
-     */
+    /** @param {KeyboardEvent} e */
     browserKey = (e) => {
-        if (this.behind || e.defaultPrevented || e.isComposing || ["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key)) return;
-        // App shortcuts: Cmd on a Mac (where Ctrl and Option keys edit or
-        // type), Ctrl or Alt elsewhere; and the function keys.
-        const command = MAC ? e.metaKey : (e.ctrlKey || e.altKey) && !e.getModifierState("AltGraph");
-        if (!command && !/^F\d+$/.test(e.key)) return;
-        if (BROWSER_KEYS.some((k) => matches(e, k))) return;
-        if (matches(e, "Mod-c") || matches(e, "Ctrl-Insert")) return;
-        if (editable(e.target) && editingKey(e)) return;
-        e.preventDefault();
+        if (!this.behind) keepFromBrowser(e);
     };
 
     /**
@@ -702,13 +645,13 @@ export class ConsoleElement extends LitElement {
         const started = new Date(c.startedAt);
         const time = html`<span class="dir" title=${c.dir}>${baseName(c.dir)}</span>
             <span class="time" title=${DATE_TIME.format(started)}>${TIME.format(started)}</span>`;
-        const refer = this.refers && this.session.log ? html`<button class="icon refer" title="Copy for an agent: a reference, with which one on this host can read the command and its output" aria-label="Copy for an agent"
-            @click=${() => this.copyReference(c)}>${referIcon}</button>` : nothing;
+        const ask = this.askAbout ? html`<button class="icon ask" title="Ask an agent about this" aria-label="Ask an agent about this" aria-haspopup="menu"
+            @click=${(/** @type {MouseEvent} */ e) => this.askAbout?.(c, /** @type {HTMLElement} */ (e.currentTarget))}>${askIcon}</button>` : nothing;
         if (!c.done) {
             return html`<span class="markers">
                 <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>
                 ${time}
-                ${refer}
+                ${ask}
                 <button class="icon stop" @click=${() => {
                     this.session.stop();
                     this.prompt.focus();
@@ -725,9 +668,7 @@ export class ConsoleElement extends LitElement {
             ${c.endedAt === undefined ? nothing
                 : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
             ${time}
-            ${refer}
-            ${this.askAbout ? html`<button class="icon ask" title="Ask the agent about this" aria-label="Ask the agent about this"
-                @click=${() => this.askAbout?.(c)}>${askIcon}</button>` : nothing}
+            ${ask}
             <button class="icon" title="Copy command and output" aria-label="Copy command and output"
                 @click=${() => this.copy(c)}>${copyIcon}</button>
         </span>`;

@@ -29,7 +29,7 @@ export const CONTEXTS = {
     list: "In a completion or history list",
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
-    browser: "Left to the browser (its other shortcuts are off: see browserKey)",
+    browser: "Left to the browser (its other shortcuts are off: see keepFromBrowser)",
 };
 
 /** @type {Record<Context, Entry[]>} */

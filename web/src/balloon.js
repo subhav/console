@@ -2,7 +2,7 @@
  * What clicking the balloon in About does, which nothing says: it comes
  * loose, and waits in the console, faint, until the next command, when it
  * lifts off.
- * @param {import("./tab.js").Tab} tab
+ * @param {import("./console-tab.js").ConsoleTab} tab
  */
 export function letLoose({el, session}) {
     if (el.querySelector(".balloon")) return;

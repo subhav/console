@@ -10,6 +10,7 @@
  * @property {"" | "busy" | "asking" | "done" | "failed"} state what's going
  *     on in it: a command that runs a while, or waits for an answer; and in
  *     one not in front, a command that has ended since it was
+ * @property {"console" | "agent"} icon what's in it
  */
 import {LitElement, html, nothing} from "lit";
 import {keepFocus, newTabButton, sessionsButton} from "./buttons.js";
@@ -156,7 +157,7 @@ export class TabStripElement extends LitElement {
                 }}>
             <span class="state ${tab.state}">${tab.state === "busy"
                 ? ring
-                : symbol("console")}</span>
+                : symbol(tab.icon)}</span>
             <span class="label">${tab.label}</span>
             <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("closeTab"))} aria-label="Close tab"
                 @click=${() => this.on.close(tab)}>${symbol("close")}</button>

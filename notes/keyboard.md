@@ -171,7 +171,7 @@ Keys
 | Find in this command | `/` | same |
 | Back to the prompt | `Esc` | same |
 
-### Left to the browser (its other shortcuts are off: see browserKey)
+### Left to the browser (its other shortcuts are off: see keepFromBrowser)
 
 | Action | Windows, Linux | Mac |
 |---|---|---|

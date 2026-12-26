@@ -50,6 +50,7 @@
   & :is(.symbol-close, .symbol-close-window) { mask-image: url(gnome/close.svg); } /* window-close */
   & .symbol-chevron { mask-image: url(gnome/chevron.svg); } /* pan-down */
   & .symbol-console { mask-image: url(gnome/console.svg); } /* utilities-terminal */
+  & .symbol-agent { mask-image: url(gnome/agent.svg); } /* the theme has none */
   & .symbol-host { mask-image: url(gnome/host.svg); } /* computer */
   & .symbol-disconnected { mask-image: url(gnome/disconnected.svg); } /* computer-fail */
   & .symbol-minimize { mask-image: url(gnome/minimize.svg); } /* window-minimize */
@@ -62,7 +63,7 @@
   & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
   @media (prefers-reduced-motion: reduce) { & *, & ::before, & ::after { transition: none !important; } } /* gtk-enable-animations: off, nothing fades */
 
-  & .address:focus-within, & :is(rag-variables > input, rag-agent textarea):focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+  & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
 
   & rag-nav {
     /* The title bar: even its buttons move the window. */
@@ -153,7 +154,7 @@
 
   & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
   & rag-variables > input { height: 34px; }
-  & :is(rag-variables > input, rag-agent textarea) { border: 0; }
+  & rag-variables > input { border: 0; }
 }
 
 /* High contrast (its base-hc.css): lines of half the text's strength, and one

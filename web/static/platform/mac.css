@@ -58,7 +58,7 @@
   &.unfocused rag-tabs > * { opacity: 0.7; }
   &.unfocused rag-nav .tool { color: var(--symbol-off); }
   /* The focus is a ring around it. */
-  & .address:focus-within, & .find input:focus, & :is(rag-variables > input, rag-agent textarea):focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
+  & .address:focus-within, & .find input:focus, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);

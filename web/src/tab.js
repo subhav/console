@@ -1,69 +1,42 @@
 /**
- * A tab: a console, connected to a session of its own, and beside it a panel,
- * if one's open. Tabs not in front stay as they are, unseen: the size their
- * programs draw at, and where they're scrolled to.
+ * A tab of the page, whatever is in it: a console (console-tab.js), or a
+ * conversation with an agent (agent-tab.js); and beside that a panel, if one's
+ * open. Here is what the page and its bars ask of any. Tabs not in front stay
+ * as they are, unseen.
  */
-import {agentURL, localPlace, sameHost} from "./app.js";
-import {Agent} from "./agent.js";
-import {Client} from "./client.js";
-import {confirmProgram} from "./confirm.js";
-import {Connection} from "./connection.js";
-import {clickOpens, openFile} from "./opening.js";
+import {localPlace, sameHost} from "./app.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
-import {baseName} from "./session.js";
-import {VariablesElement} from "./variables.js";
+import {baseName, shortDir} from "./session.js";
 
 /** @typedef {import("./app.js").Place} Place */
 
+/**
+ * What of its state is worth showing by the address, such as the repo's branch.
+ * @typedef {Partial<import("./protocol.js").Shown> & {text: string}} Shown
+ */
+
+/** @abstract */
 export class Tab {
     /**
-     * @param {Place} place where its session is, or starts
+     * @param {Place} place where it is, for another like it: after a reload, or in another window
      * @param {import("./page.js").Page} owner
      */
     constructor(place, owner) {
         this.place = place;
         this.owner = owner;
+        /** What the window is called with it in front. */
         this.title = "";
-        /** @type {"" | "done" | "failed"} how a command ended that did since it was in front */
+        /** @type {"" | "done" | "failed"} how something ended that did since it was in front */
         this.unseen = "";
-        /** Whether its shell has exited, or its session been left, and it's only here to say so. */
+        /** Whether it's over, and only here to say so. */
         this.left = false;
-        /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
-        this.ran = undefined;
         /** @type {PanelElement | null} */
         this.panel = null;
-        /** @type {import("./agent-panel.js").AgentElement | null} the conversation, once there is one, in the panel or not */
-        this.agent = null;
-
-        const conn = new Connection(() => this.place);
-        this.conn = conn;
-        const client = new Client(conn, {
-            showing: (session) => {
-                this.place = {...this.place, session};
-                owner.changed();
-            },
-            close: () => owner.ended(this),
-            title: (parts) => {
-                this.title = [...parts, "Console"].join(" - ");
-                owner.changed();
-            },
-            note: (text) => owner.toast.show(text),
-            openURL: (url) => void this.openURL(url),
-            openFile: (uri) => this.openFile(uri),
-        });
-        this.client = client;
-        this.session = client.session;
-        this.view = client.view;
-        this.view.connectingTo = place.to ?? "";
-        this.view.refers = true;
-
-        this.view.askAbout = (c) => this.askAbout(c);
 
         this.el = document.createElement("div");
         this.el.className = "tab-page behind";
         this.el.role = "tabpanel";
-        this.el.append(this.view);
 
         // Other links are the window's to open.
         const click = (/** @type {MouseEvent} */ e) => {
@@ -72,85 +45,147 @@ export class Tab {
             e.preventDefault();
             this.openURL(link.href);
         };
-        this.view.addEventListener("click", click);
-        this.view.addEventListener("auxclick", click);
-
-        this.session.on("change", () => this.sessionChanged());
-        this.session.on("program", async ({uri, path}) => {
-            owner.toast.hide(); // it said it's opening
-            if (await confirmProgram(path)) this.session.send({type: "open", uri, program: true});
-        });
-        this.view.addEventListener("selected", () => owner.changed());
-        this.view.addEventListener("palette", () => owner.showPalette());
-        this.view.addEventListener("newwindow", () => owner.act("newWindow"));
-        // A shell, where others may be waiting, or one left to wait: the
-        // sessions button says how many do; and a new tab may have another shell.
-        conn.addEventListener("update", (e) => {
-            const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
-            if (u.type === "hello" || u.type === "gone") owner.places.refresh();
-        });
+        this.el.addEventListener("click", click);
+        this.el.addEventListener("auxclick", click);
     }
 
-    /** What its shell's folder is called; or till there is one, where it's starting. */
-    get folder() {
-        const {session, place} = this;
-        if (session.dir) return baseName(session.short(session.dir));
-        return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
+    /** Where it is has changed. @param {Partial<Place>} place */
+    at(place) {
+        this.place = {...this.place, ...place};
     }
 
-    /** The folder, and what's there: the shell, or what has run in it for a while. */
+    /** Starts it, or goes back to where place says. @abstract */
+    connect() {}
+
+    /** Takes the focus, where one types. @abstract */
+    focus() {}
+
+    /** The folder it's in, on its host; "" till it's known. @abstract @returns {string} */
+    get dir() {
+        return "";
+    }
+
+    /** The user's home folder there. @abstract @returns {string} */
+    get home() {
+        return "";
+    }
+
+    /** Its host's own name, if the user is at another. @abstract @returns {string} */
+    get host() {
+        return "";
+    }
+
+    /** Its session's id, if it has one. @returns {string} */
+    get id() {
+        return "";
+    }
+
+    /** What's in it, in a few words. @abstract @returns {string} */
     get label() {
-        const {session} = this;
-        const program = session.running?.slow ? session.foreground : session.shellName;
-        return [this.folder, program].filter(Boolean).join(" - ");
+        return "";
     }
 
+    /** And at length. @abstract @returns {string} */
     get description() {
-        const {session} = this;
-        const running = session.running?.slow ? session.running.input : "";
-        return [session.where(), running, session.shellName].filter(Boolean).join("\n");
+        return "";
+    }
+
+    /** What it runs, for the folder it's in: a shell, or an agent. @abstract @returns {string} */
+    get program() {
+        return "";
     }
 
     /** @returns {import("./tab-strip.js").TabLike["state"]} */
     get state() {
-        const {session} = this;
-        const c = session.running;
-        if (c?.slow && session.prompting) return "asking";
-        // One that reads keys, or lines in an editor of its own, waits for
-        // the user more than it works: vim, a REPL.
-        if (c?.slow && !session.raw && !session.mode.lineEditor) return "busy";
         return this.unseen;
     }
 
+    /** @returns {import("./tab-strip.js").TabLike["icon"]} */
+    get icon() {
+        return "console";
+    }
+
+    /** Whether its host can be reached: or it's trying ("busy"), or it's given up ("lost"). @returns {"" | "busy" | "lost"} */
+    get reach() {
+        return "";
+    }
+
+    /** Why it can't. @returns {string} */
+    get why() {
+        return "";
+    }
+
+    /** Why it hasn't started, if it couldn't. @returns {string} */
+    get problem() {
+        return "";
+    }
+
+    /** @returns {Shown[]} */
+    get shown() {
+        return [];
+    }
+
+    /** Whether it does something that can be stopped. @returns {boolean} */
+    get running() {
+        return false;
+    }
+
+    stop() {}
+
+    /** Whether nothing is lost if it's closed. @returns {boolean} */
+    get unused() {
+        return true;
+    }
+
+    /** Whether another window can go on with it, by its place. @returns {boolean} */
+    get movable() {
+        return false;
+    }
+
+    /** The folders to go back to from here, the last first. @returns {string[]} */
+    get recentDirs() {
+        return [];
+    }
+
+    /** The folders that what's typed may go on to. @param {string} typed @returns {Promise<string[]>} */
+    async folders(typed) {
+        return [];
+    }
+
+    /** @param {string} path a folder, as typed */
+    goTo(path) {}
+
+    /** Makes a change to its layout, with what's in view left there. @param {() => void} change @param {number} [y] */
+    steady(change, y) {
+        change();
+    }
+
+    /** Draws it so much larger than it's laid out. @param {number} by @param {number} y about where */
+    magnify(by, y) {}
+
+    /** What its folder is called; or till it's known, where it's starting. */
+    get folder() {
+        const {place} = this;
+        if (this.dir) return baseName(this.short(this.dir));
+        return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
+    }
+
+    /** A folder there, with home as ~. @param {string} dir */
+    short(dir) {
+        return shortDir(dir, this.home);
+    }
+
+    /** @returns {boolean} */
     get front() {
-        return this.owner.front === this;
+        return Object.is(this.owner.front, this);
     }
 
-    sessionChanged() {
-        const c = this.session.running;
-        if (c?.slow) this.ran = c;
-        else if (this.ran?.done) {
-            if (!this.front) this.unseen = this.ran.exitCode ? "failed" : "done";
-            this.ran = undefined;
-        }
-        this.owner.changed();
-    }
-
-    /**
-     * @param {string} uri a file:// link in its output
-     * @param {import("./opening.js").Opener} [opener] if not what a click does
-     */
-    openFile(uri, opener = clickOpens(this.session, uri)) {
-        const note = openFile(this.session, uri, opener, (uri, file) => this.owner.showFile(this, uri, file));
-        if (note) this.owner.toast.show(note);
-    }
-
-    /** Whether an address in its output leads to its host, which isn't this computer. @param {string} url */
+    /** Whether an address in it leads to its host, which isn't this computer. @param {string} url */
     elsewhere(url) {
         return !sameHost(this.place, localPlace()) && needsPort(url);
     }
 
-    /** @param {string} url a web page or an email address, in its output or that a program there opens */
+    /** @param {string} url a web page or an email address, in it or that a program there opens */
     async openURL(url) {
         const {win, toast, places} = this.owner;
         if (!this.elsewhere(url)) return win.openURL(url);
@@ -171,8 +206,7 @@ export class Tab {
         this.el.classList.toggle("behind", !front);
         if (!front) return;
         this.unseen = "";
-        this.view.finder.highlight();
-        this.view.focusInput();
+        this.focus();
     }
 
     /**
@@ -191,50 +225,14 @@ export class Tab {
     }
 
     closePanel() {
-        if (this.panel?.contains(document.activeElement)) this.view.focusInput();
+        if (this.panel?.contains(document.activeElement)) this.focus();
         this.panel?.remove();
         this.panel = null;
         this.owner.changed();
     }
 
-    get variables() {
-        return this.panel?.contents.find((c) => c instanceof VariablesElement);
-    }
-
-    toggleVariables() {
-        if (this.variables) this.panel?.take(this.variables);
-        else this.openPanel(new VariablesElement(this.session), true);
-    }
-
-    get agentShown() {
-        return Boolean(this.agent && this.panel?.contents.includes(this.agent));
-    }
-
-    toggleAgent() {
-        if (this.agent && this.agentShown) this.panel?.take(this.agent);
-        else this.showAgent();
-    }
-
-    /** Shows the conversation with its agent, which starts if there's none. */
-    async showAgent() {
-        const {AgentElement} = await import("./agent-panel.js");
-        this.agent ??= new AgentElement(() => new Agent(agentURL(this.place, this.session.dir), this.session.dir), (command) => this.view.offer(command));
-        this.openPanel(this.agent, true);
-        return this.agent;
-    }
-
-    /** Has the next question to its agent be about a command. @param {import("./session.js").Command<import("./output.js").OutputView>} c */
-    async askAbout(c) {
-        const agent = await this.showAgent();
-        const {text} = await c.output.allText();
-        agent.ask({id: c.id, input: c.input, dir: c.dir, exitCode: c.exitCode, output: text});
-    }
-
-    /** It's gone; its session is left, and ends soon unless something attaches to it. */
+    /** It's gone. */
     dispose() {
-        this.agent?.dispose();
-        this.conn.leave();
-        this.client.dispose();
         this.el.remove();
     }
 }

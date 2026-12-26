@@ -106,7 +106,7 @@ body { display: flex; flex-direction: column; font: 13px/1.45 var(--ui); color: 
    no other name, and other browsers by that one too. */
 ::selection { background: var(--selection); }
 
-rag-console {
+rag-console, rag-agent {
   /* The gutter's icon, and the room on each side of it: 10px and 6px at the
      usual size of text, as the icons are drawn, and larger with it. */
   --icon: round(var(--mono-size) * 10 / 13, 1px); --beside: round(var(--mono-size) * 6 / 13, 1px);

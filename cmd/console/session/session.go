@@ -296,9 +296,9 @@ func (s *Session) reply(c Client, u protocol.Update) {
 	c.Write(u)
 }
 
-// remoteHost is this machine's name, if the user is at another, here over
+// RemoteHost is this machine's name, if the user is at another, here over
 // ssh; or "" if they're at this one.
-func remoteHost() string {
+func RemoteHost() string {
 	if os.Getenv("SSH_CONNECTION") == "" {
 		return ""
 	}
@@ -313,7 +313,7 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts(), Log: logCommand()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: RemoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts(), Log: logCommand()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:

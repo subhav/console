@@ -13,6 +13,7 @@
  * @property {string} [dir] the directory to start in
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead; or ALL
+ * @property {string} [agent] instead of a shell, the conversation with an agent to show, by its id; or NEW
  *
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
@@ -23,6 +24,8 @@
 
 /** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
 export const ALL = "all";
+/** In a Place, for a conversation that's yet to begin. */
+export const NEW = "new";
 
 /**
  * Reads the per-launch token, and where the app is if not here. The
@@ -31,7 +34,7 @@ export const ALL = "all";
  * left in history or bookmarks. A page served by something else (console.exe's
  * window serves its own) is told where the app is too: #server=host:port.
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
- * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
+ * #host=, #to=, #dir=, #shell=, #session= and #agent= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
  * system draws behind the page where it's transparent ("mica"), or has its
  * toolbars' buttons made of ("glass"). #text= is the
@@ -49,7 +52,7 @@ function launch() {
     sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
     /** @type {Place} */
     const place = {};
-    for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session"])) {
+    for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session", "agent"])) {
         const value = params.get(name);
         if (value) place[name] = value;
     }
@@ -142,7 +145,7 @@ export function savePlaces(places, front) {
 /**
  * Another place on the same host as one.
  * @param {Place} place
- * @param {{dir?: string, shell?: string, session?: string}} at
+ * @param {{dir?: string, shell?: string, session?: string, agent?: string}} at
  * @returns {Place}
  */
 export function beside({host, to}, at) {
@@ -166,8 +169,8 @@ export function localPlace() {
  * A place, for the app to open a window there.
  * @param {Place} place
  */
-export function placeQuery({host = "", to = "", dir, shell, session}) {
-    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {})}));
+export function placeQuery({host = "", to = "", dir, shell, session, agent}) {
+    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {}), ...(agent ? {agent} : {})}));
 }
 
 /**

@@ -33,6 +33,7 @@ var symbolNames = map[string]string{
 	"close.svg":        "xmark",
 	"chevron.svg":      "chevron.down",
 	"console.svg":      "terminal",
+	"agent.svg":        "bubble.left",
 	"host.svg":         "display",
 	"disconnected.svg": "display.trianglebadge.exclamationmark",
 	"dock-left.svg":    "sidebar.left",

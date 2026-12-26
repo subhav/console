@@ -4,7 +4,7 @@
  * many sessions there have no window; and the folder commands run in, or
  * what's wrong (disconnected, the shell didn't start). On the right, the
  * modes that change what keys do, the shell's state worth showing (its venv,
- * say), and the shell.
+ * say), and the shell; or the agent.
  */
 import {LitElement, html, nothing} from "lit";
 import {disconnectedIcon, hostIcon, ring, stateIcon} from "./icons.js";
@@ -29,23 +29,21 @@ export class StatusElement extends LitElement {
 
     render() {
         if (!this.tab) return nothing;
-        const {session: s, client} = this.tab;
+        const {tab} = this;
+        const {problem} = tab;
         const detached = this.places.detached.length;
-        const {state} = s;
-        const problem = state.is === "starting" && state.problem;
-        const away = state.is === "away", lost = state.is === "lost";
+        const busy = tab.reach === "busy", lost = tab.reach === "lost";
         const left = problem
             ? html`<span class="problem" title=${problem}>${problem}</span>`
-            : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
+            : tab.dir ? html`<span title=${tab.dir}>${tab.short(tab.dir)}</span>` : "…";
         const right = [
-            ...client.modes,
-            ...s.status.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`),
-            ...s.shellName ? [html`<span class="shell">${s.shellName}</span>`] : [],
+            ...tab.shown.map((st) => html`<span title=${st.name ?? nothing}>${stateIcon(st)}${st.text}</span>`),
+            ...tab.program ? [html`<span class="shell">${tab.program}</span>`] : [],
         ];
-        const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
+        const host = [tab.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");
         return html`
-            <button type="button" title=${away || lost ? s.why : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(away)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
-                @click=${this.palette}>${away ? ring : lost ? disconnectedIcon : hostIcon}${host}</button>
+            <button type="button" title=${busy || lost ? tab.why : `Sessions and hosts (${keyFor("palette")})`} aria-busy=${String(busy)} aria-label=${`Sessions and hosts ${host}`} aria-haspopup="dialog"
+                @click=${this.palette}>${busy ? ring : lost ? disconnectedIcon : hostIcon}${host}</button>
             <span role="status">${left}</span>
             <span>${right.map((part, i) => html`${i ? " · " : nothing}${part}`)}</span>`;
     }
