@@ -62,7 +62,7 @@
   & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
   @media (prefers-reduced-motion: reduce) { & *, & ::before, & ::after { transition: none !important; } } /* gtk-enable-animations: off, nothing fades */
 
-  & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+  & .address:focus-within, & .field:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
 
   & rag-nav {
     /* The title bar: even its buttons move the window. */
@@ -130,12 +130,25 @@
     box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
     &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
   }
-  & .about {
-    & h1 { font-size: 1.81em; font-weight: 800; }
-    & .logo { margin-top: 18px; }
+  /* Closed as a window is. */
+  & :is(.about, .settings) {
     & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
     .close-left & .window-buttons { right: auto; left: 7px; }
     & .buttons { display: none; }
+  }
+  /* An AdwPreferencesDialog: its groups are boxed lists. */
+  & .settings {
+    --row-height: 50px; --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
+    & header { padding: 13px; text-align: center; & h1 { font-size: 1em; line-height: 20px; font-weight: 700; } }
+    & form[name] { padding: 6px 24px 12px; }
+    & h2 { font-weight: 700; }
+    & .rows { border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
+    & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
+    & [role=switch]::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
+  }
+  & .about {
+    & h1 { font-size: 1.81em; font-weight: 800; }
+    & .logo { margin-top: 18px; }
   }
   /* An AdwAlertDialog (_message-dialog.scss). */
   & .alert {
@@ -154,7 +167,7 @@
   @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
 
   & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
-  & rag-variables > input { height: 34px; border: 0; }
+  & .field { height: 34px; border: 0; }
 }
 
 /* High contrast (its base-hc.css): lines of half the text's strength, and one

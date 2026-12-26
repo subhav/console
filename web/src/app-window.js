@@ -7,16 +7,15 @@
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
 import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
-import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
-import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
+import {settings} from "./settings-file.js";
 import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
@@ -28,9 +27,6 @@ import {onTold} from "./window.js";
 
 /** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
 const TYPED = "input, textarea, .cm-content, .xterm";
-
-/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
-const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
@@ -126,8 +122,6 @@ export class AppWindow extends Page {
             this.sheet.addEventListener("load", appearanceChanged);
             document.head.append(this.sheet);
         }
-        // Before the consoles', which take theirs as they're put up.
-        addEventListener("keydown", (e) => this.key(e), true);
         addEventListener("contextmenu", (e) => this.contextMenu(e));
         // The page is without the keyboard as a menu of the system's is
         // open, or the window's being moved, though the window is still the
@@ -167,12 +161,17 @@ export class AppWindow extends Page {
         classList.toggle("steady", Boolean(steady));
         if (mono && mono !== this.mono) {
             this.mono = mono;
-            style.setProperty("--mono", `"${CSS.escape(mono)}", monospace`);
+            style.setProperty("--desktop-mono", `"${CSS.escape(mono)}", monospace`);
             appearanceChanged();
         }
         // The first is the one the page has loaded with.
         if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
         this.theme = theme ?? 0;
+    }
+
+    settle() {
+        super.settle();
+        this.text.setUsual(settings.fontSize);
     }
 
     /**
@@ -400,16 +399,10 @@ export class AppWindow extends Page {
         this.show(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]);
     }
 
-    /**
-     * The window's keys, wherever the focus is; but a program reading keys
-     * gets those a terminal's would: so not the one that goes to another tab,
-     * or those that size the text.
-     * @param {KeyboardEvent} e
-     */
-    key(e) {
-        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
+    /** The window's own too. */
+    keys() {
         const {tabs} = this;
-        dispatch(e, bindings("window", {
+        return [...super.keys(), ...bindings("window", {
             // One, however long it's held.
             newTab: (e) => void (e.repeat || this.act("newTab")),
             closeTab: (e) => void (e.repeat || this.act("closeTab")),
@@ -424,7 +417,7 @@ export class AppWindow extends Page {
             largerText: () => this.act("largerText"),
             smallerText: () => this.act("smallerText"),
             usualText: () => this.act("usualText"),
-        }));
+        })];
     }
 }
 

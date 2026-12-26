@@ -98,11 +98,13 @@ func platformMenu(app *application.App) {
 		panic(err) // it's ours: a test checks it
 	}
 	bar := app.NewMenu()
-	bar.AddRole(application.AppMenu)
 	menus := map[string]*application.Menu{}
-	for _, m := range ours {
+	for i, m := range ours {
 		menu := bar.AddSubmenu(m.Title)
 		menus[m.Title] = menu
+		if i == 0 { // the app's own, as Wails' AppMenu has it, but for its settings
+			menu.AddRole(application.About).AddSeparator()
+		}
 		for _, item := range m.Items {
 			if item == nil {
 				menu.AddSeparator()
@@ -116,6 +118,12 @@ func platformMenu(app *application.App) {
 			if item.Key != "" {
 				it.SetAccelerator(item.Key)
 			}
+		}
+		if i == 0 {
+			menu.AddSeparator()
+			menu.AddRole(application.ServicesMenu).AddSeparator()
+			menu.AddRole(application.Hide).AddRole(application.HideOthers).AddRole(application.UnHide).AddSeparator()
+			menu.AddRole(application.Quit)
 		}
 		if m.Title == "Shell" {
 			bar.AddRole(application.EditMenu) // after it, as every app has it

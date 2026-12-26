@@ -167,6 +167,24 @@ server's, opens in your browser: the console forwards its port. So does a page
 a program opens, and one to sign in on that goes back to the program after.
 While there are any, a button by the address lists them, to open again or stop.
 
+### Settings
+
+They're in the window's menu (on GNOME, as Preferences), or by Ctrl-, (Cmd-, on a
+Mac). They're kept in `settings.json`: in `~/.config/raggedy-console` on Linux,
+`~/Library/Application Support/raggedy-console` on a Mac, and
+`%AppData%\raggedy-console` on Windows. Each is optional:
+
+```json
+{
+  "font": "JetBrains Mono",
+  "fontSize": 14,
+  "prompt": ["git", "venv"]
+}
+```
+
+`prompt` is what the prompt shows at its right: `git`, `jj`, `venv`, `conda`, `nix`
+or `container`. Windows that are open follow when you go back to them.
+
 ### In VS Code
 
 There's an extension that puts the console in VS Code's panel and editor tabs.

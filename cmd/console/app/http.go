@@ -26,8 +26,9 @@ type server struct {
 	// token is a secret of this launch's, which what a page asks for
 	// requires: any web page can send requests to localhost. (The Origin
 	// check that websocket.Accept does by default is besides.)
-	token string
-	open  windows // a browser's
+	token    string
+	open     windows // a browser's
+	settings settingsFile
 	// openPage opens another browser's window, with what a page asks for.
 	openPage func(asked string)
 }
@@ -38,16 +39,18 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
-		"GET /sessions": s.sessions.serveSessions,
-		"GET /file":     s.sessions.serveRead,
-		"POST /file":    s.sessions.serveOpen,
-		"GET /hosts":    s.sessions.serveHosts,
-		"GET /ports":    s.sessions.servePorts,
-		"POST /forward": s.sessions.serveForward,
-		"GET /shown":    s.serveShown,
-		"GET /build":    serveBuild,
-		"POST /raise":   s.serveRaise,
-		"POST /vscode":  s.serveVSCode,
+		"GET /sessions":       s.sessions.serveSessions,
+		"GET /file":           s.sessions.serveRead,
+		"POST /file":          s.sessions.serveOpen,
+		"GET /hosts":          s.sessions.serveHosts,
+		"GET /ports":          s.sessions.servePorts,
+		"POST /forward":       s.sessions.serveForward,
+		"GET /shown":          s.serveShown,
+		"GET /build":          serveBuild,
+		"POST /raise":         s.serveRaise,
+		"POST /vscode":        s.serveVSCode,
+		"/settings":           s.settings.serve,
+		"POST /settings/open": s.settings.serveOpen,
 	} {
 		mux.Handle(path, handler)
 	}

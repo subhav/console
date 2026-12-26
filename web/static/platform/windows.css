@@ -146,6 +146,15 @@
       }
     }
   }
+  /* As the Settings app has them: a card for each. */
+  & .settings {
+    --switch-width: 40px; --switch-height: 20px; --thumb: 12px; --switch: transparent; --thumb-color: var(--text-2); --thumb-on: light-dark(#fff, #000);
+    --row-height: 48px; width: min(560px, 100vw - 32px); background: light-dark(#f3f3f3, #202020);
+    & .rows { display: grid; gap: 3px; }
+    & label { padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: 4px; background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%)); }
+    & [role=switch]:not(:checked) { border: 1px solid light-dark(rgb(0 0 0 / 60%), rgb(255 255 255 / 60%)); --thumb-inset: 2px; }
+    & .buttons { margin: 0; }
+  }
   & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
@@ -175,7 +184,7 @@
     & .key { font-size: 12px; }
   }
   & input::selection { background: var(--user-accent, #0078d4); color: #fff; } /* AccentFillColorSelectedTextBackground */
-  & rag-variables > input { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
+  & .field { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
   & rag-panel > header { height: 40px; }
   & rag-panel > header .symbol { font-size: 14px; &.symbol-close { font-size: 11px; } }
 

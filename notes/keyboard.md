@@ -83,6 +83,12 @@ Keys
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
+### Everywhere but in VS Code
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Settings | `Ctrl-,` | `Cmd-,` |
+
 ### Everywhere in the app's window, which has tabs
 
 | Action | Windows, Linux | Mac |

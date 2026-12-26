@@ -72,7 +72,7 @@ export class VariablesElement extends LitElement {
     render() {
         const shown = (this.variables ?? []).filter((v) => hasWords(`${v.name}=${v.value}`, this.filter));
         return html`
-            <input type="search" placeholder="Filter" aria-label="Filter variables" spellcheck="false" autocomplete="off"
+            <input class="field" type="search" placeholder="Filter" aria-label="Filter variables" spellcheck="false" autocomplete="off"
                 @input=${(/** @type {InputEvent} */ e) => {
                     this.filter = /** @type {HTMLInputElement} */ (e.target).value;
                     this.requestUpdate();

@@ -69,7 +69,7 @@ func Run(c Config) int {
 		c.Client = desktopIcons(c.Client)
 	}
 	sessions := &hosts{config: c}
-	srv := &server{sessions: sessions, client: c.Client}
+	srv := &server{sessions: sessions, client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
 	var native *native
 	if window {
 		native = newNative(c, srv) // or the app running opens the window, and this one exits
