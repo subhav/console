@@ -166,3 +166,33 @@ func TestFlood(t *testing.T) {
 		t.Errorf("range %q %v", texts(got), ok)
 	}
 }
+
+// Older lines are dropped first, and of the last cell, the older half.
+func TestEvict(t *testing.T) {
+	s, sent := testSession(1)
+	line := strings.Repeat("x", 1000) + "\n"
+	s.events(out("stdout", strings.Repeat(line, 100)), shell.Exit{ID: 1})
+	s.events(shell.Output{ID: 2, Stream: "stdout", Data: strings.Repeat(line, keptLimit/1000)})
+	if _, ok := s.lineRange(protocol.CellOf{ID: 1}, 0, 1); ok {
+		t.Error("the first command's lines are kept")
+	}
+	if _, ok := s.lineRange(protocol.CellOf{ID: 2}, 0, 1); ok {
+		t.Error("the second's first line is kept")
+	}
+	if got, ok := s.lineRange(protocol.CellOf{ID: 2}, keptLimit/1000-2, keptLimit/1000); !ok || len(got) != 2 {
+		t.Errorf("the second's last lines aren't kept: %d", len(got))
+	}
+	if size := s.kept(); size > keptLimit {
+		t.Errorf("size %d", size)
+	}
+	// The client is told what's gone: all of the first, the second's first.
+	dropped := map[int]int{}
+	for _, u := range *sent {
+		if u, ok := u.(protocol.Dropped); ok {
+			dropped[u.ID] = u.From
+		}
+	}
+	if dropped[1] != 100 || dropped[2] == 0 {
+		t.Errorf("dropped %v", dropped)
+	}
+}

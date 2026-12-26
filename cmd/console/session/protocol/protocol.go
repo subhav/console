@@ -126,6 +126,10 @@ type (
 		Content []lines.Line `json:"content,omitempty"`
 		Cursor  [2]int       `json:"cursor"` // row, column
 	}
+	Dropped struct {
+		CellOf
+		From int `json:"from"` // the first line still kept
+	}
 	Exit struct {
 		ID     int    `json:"id"`
 		Code   int    `json:"code"`
@@ -154,16 +158,17 @@ type (
 	}
 )
 
-func (Hello) updateType() string  { return "hello" }
-func (Cell) updateType() string   { return "cell" }
-func (Lines) updateType() string  { return "lines" }
-func (Live) updateType() string   { return "live" }
-func (Exit) updateType() string   { return "exit" }
-func (Clear) updateType() string  { return "clear" }
-func (Range) updateType() string  { return "range" }
-func (Closed) updateType() string { return "closed" }
-func (Gone) updateType() string   { return "gone" }
-func (Error) updateType() string  { return "error" }
+func (Hello) updateType() string   { return "hello" }
+func (Cell) updateType() string    { return "cell" }
+func (Lines) updateType() string   { return "lines" }
+func (Live) updateType() string    { return "live" }
+func (Dropped) updateType() string { return "dropped" }
+func (Exit) updateType() string    { return "exit" }
+func (Clear) updateType() string   { return "clear" }
+func (Range) updateType() string   { return "range" }
+func (Closed) updateType() string  { return "closed" }
+func (Gone) updateType() string    { return "gone" }
+func (Error) updateType() string   { return "error" }
 
 // Type is an update's type, as it's sent.
 func Type(u Update) string { return u.updateType() }

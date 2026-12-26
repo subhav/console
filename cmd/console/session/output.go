@@ -18,6 +18,9 @@ import (
 // wants to show ("range").
 
 const (
+	// keptLimit bounds the lines kept, for all commands together: about so
+	// many bytes (see lines.Store). Older lines are dropped first.
+	keptLimit = 64 << 20
 	// flushDelay is how long changes wait to be sent, with any that follow.
 	flushDelay = 16 * time.Millisecond
 	// maxSend and maxSendBytes are how many final lines are sent at once,
@@ -99,12 +102,53 @@ func (s *Session) flush() {
 			s.delay = floodDelay
 		}
 	}
+	s.evict()
 }
 
 func (s *Session) flushLater() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.flush()
+}
+
+// kept is about how much memory the lines kept take.
+func (s *Session) kept() int {
+	n := 0
+	for _, c := range s.commands {
+		for _, cell := range c.cells {
+			n += cell.final.Size()
+		}
+	}
+	return n
+}
+
+// evict drops the oldest lines kept, sent ones, while there are too many,
+// and tells the client which are gone. Of the last cell, which they're
+// likely coming to, it keeps the newer half.
+func (s *Session) evict() {
+	for size := s.kept(); size > keptLimit; size = s.kept() {
+		var oldest, newest *cell
+		for _, c := range s.commands {
+			for _, cell := range c.cells {
+				if oldest == nil && cell.final.Len() > cell.final.Base() {
+					oldest = cell
+				}
+				newest = cell
+			}
+		}
+		if oldest == nil {
+			return
+		}
+		n := oldest.sent - oldest.final.Base()
+		if oldest == newest {
+			n /= 2
+		}
+		if n <= 0 {
+			return
+		}
+		oldest.final.Drop(n)
+		s.emit(oldest.dropped())
+	}
 }
 
 // lineRange is a cell's final lines from one up to another, if they're kept.

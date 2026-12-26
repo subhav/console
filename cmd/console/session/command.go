@@ -186,3 +186,8 @@ func (c *cell) liveLines() protocol.Live {
 	}
 	return u
 }
+
+// dropped says which of its lines are still kept.
+func (c *cell) dropped() protocol.Dropped {
+	return protocol.Dropped{CellOf: c.head.CellOf, From: c.final.Base()}
+}
