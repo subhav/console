@@ -1,0 +1,200 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/static/balloon-dark.svg">
+  <img src="web/static/balloon.svg" alt="" height="160">
+</picture>
+
+# Raggedy Console
+
+A shell with a GUI, not a terminal emulator. It's a notebook of commands, each
+with its input, its output, its exit status and how long it took. You can fold, search,
+select and copy output like any other text.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="notes/images/console-dark.png">
+  <img src="notes/images/console-light.png" alt="A console on a remote host. A build's output is folded. A test has failed, with its error marked as stderr, and the file it names is open beside it, at the line.">
+</picture>
+
+- Runs bash, zsh, fish, osh and ysh, or a plain sh where there's nothing else.
+- Keeps stdout and stderr apart.
+- Opens links in output, including file locations such as `main.go:12`.
+- Shows paged output (`git log`, `man`) in place, loading more as you scroll.
+- Opens web pages in your own browser when a program asks for one
+  (`gh auth login`, Jupyter), even over ssh or from WSL.
+- Uses your platform's keyboard shortcuts first, and a terminal's where they
+  don't clash. See [keyboard.md](notes/keyboard.md).
+
+Full-screen programs such as `vim` and `top` run in a terminal in place of
+their output. This is still basic.
+
+## Quick start
+
+You need Go. From this folder:
+
+```bash
+go run ./cmd/console
+```
+
+This opens a window with tabs and an address bar for the current folder. To use
+a browser tab instead, run this and open the URL it prints:
+
+```bash
+go run ./cmd/console web
+```
+
+On Windows, [build it](#for-windows) first.
+
+## Build
+
+```bash
+CGO_ENABLED=0 go build ./cmd/console
+```
+
+This console's window is Chrome, Edge, Chromium or Brave in app mode, or a tab
+in your default browser if you have none of them.
+
+### With a native window
+
+On Linux this uses GTK 4 and WebKitGTK 6.0, and a browser if they aren't
+installed. It runs on macOS too, but has only been tested on GitHub's Macs,
+not by hand.
+
+```bash
+CGO_ENABLED=0 go build -tags purego ./cmd/console
+```
+
+### For Windows
+
+Shells run in WSL. Build the Windows app and the Linux console it runs there
+into the same Windows folder:
+
+```bash
+GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
+```
+
+```bash
+CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
+```
+
+Then open `console.exe`. Its window is native, using WebView2.
+
+### For other hosts
+
+Over ssh, the console copies itself to the host. If the host has a different OS
+or architecture, build a console for it and put it beside yours, named
+`console-<os>-<arch>`:
+
+```bash
+GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
+```
+
+### Build options
+
+- `-trimpath -ldflags="-s -w"` leaves out debug info.
+- `-tags production` turns off the native window's developer tools.
+- `-tags nowails` leaves out native windows.
+
+## Use
+
+| Flag | |
+| --- | --- |
+| `-dir` | Folder to start in. Default: your home folder |
+| `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash (on a Mac, zsh), or `sh` if there's none. To open one tab with another, right-click the new tab button |
+| `-ssh` | [Host to run shells on](#over-ssh) |
+| `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
+| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
+| `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
+
+### Sessions
+
+Each tab has its own session, which keeps running if you reload the page or
+lose the connection. The tab reattaches by itself. A session ends:
+
+- when its shell exits;
+- a minute after you close its tab or window.
+
+It keeps running if you detach it from the menu, or if its connection is lost.
+**Detach window** does that for every tab, and `console -attach all` brings them
+back (with `-ssh HOST`, those on another machine).
+You can open one session in several windows, and use it from any of them.
+
+`console sessions` lists the running sessions, and `console sessions -kill ID`
+ends one. Add `-ssh HOST` for those on another machine.
+
+### Over ssh
+
+```bash
+console -ssh user@host
+```
+
+The shell runs on the host and the window opens here. The host needs only sshd
+and a shell, such as BusyBox's. The console copies itself there the first time,
+into `~/.cache/raggedy-console`, or the temporary folder if it can't.
+If there's [no build for the host](#for-other-hosts), it uses the `console` on
+the host's `PATH`, or the one `-ssh_console` names, which must be as new as
+yours.
+
+Connect with plain `ssh` once first, to accept the host's key. Use an ssh key
+that doesn't need a password typed, as the window can't ask for one.
+
+### File links
+
+Clicking a file in output opens it in its default app, or if it has a line
+number, in your editor at that line. The editor is `$VISUAL` or `$EDITOR`, if
+that's VS Code or a fork, Sublime Text, Zed, gedit, GNOME Text Editor or Kate;
+otherwise it's VS Code, if it's installed. The console asks before opening a
+program, as that could run it. In WSL, scripts open in your editor too.
+
+Over ssh, the file is shown in a panel beside the console, or in a new browser
+tab.
+
+Right-click a link to choose where it opens, or to copy it. A file on an ssh host
+can open in VS Code on your computer, with its Remote - SSH extension.
+
+### Web pages on another host
+
+Over ssh, a link to a page on the host's `localhost`, such as a development
+server's, opens in your browser: the console forwards its port. So does a page
+a program opens, and one to sign in on that goes back to the program after.
+While there are any, a button by the address lists them, to open again or stop.
+
+### In VS Code
+
+There's an extension that puts the console in VS Code's panel and editor tabs.
+See [vscode/README.md](vscode/README.md).
+
+## Code
+
+The app and the server are one binary. The app shows the window and runs
+`console server` wherever the shells are: here, in WSL or over ssh.
+
+| | |
+| --- | --- |
+| `cmd/console` | Flags and subcommands |
+| `cmd/console/app` | The app: windows, serving the client, connecting to hosts |
+| `cmd/console/server` | The server: starts sessions and attaches to them |
+| `cmd/console/session` | A session: its shell and its output |
+| `cmd/console/session/protocol` | What a session and its clients say to each other |
+| `internal/shell` | Runs a shell and tells its commands and their output apart |
+| `internal/vt` | Parses terminal escape sequences |
+| `internal/lines` | Renders output into styled lines |
+| `internal/conformance` | Runs other terminals' tests on those two |
+| `internal/pager` | The `$PAGER` that commands get |
+| `internal/browse` | The `$BROWSER` that commands get |
+| `internal/readline` | Completion inside programs such as `python` |
+| `internal/termios` | Gets and sets a terminal's modes |
+| `web` | The client, with no build step. See [web/README.md](web/README.md) |
+| `vscode` | The VS Code extension |
+
+How it's designed, and why, is in [notes](notes), which Claude writes as it works.
+
+## Test
+
+```bash
+go test ./...
+```
+
+```bash
+cd web && npm install && npm run check && npm test && npm run e2e
+```
+
+The end-to-end tests are skipped without Playwright. See [web/README.md](web/README.md#develop).
