@@ -54,3 +54,15 @@
 }
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
+
+rag-toast {
+  position: fixed; z-index: 20; bottom: 20px; left: 50%; translate: -50% 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+  -webkit-user-select: none; overflow-wrap: anywhere;
+  visibility: hidden; opacity: 0; transition: opacity 0.12s, translate 0.12s, visibility 0s 0.12s;
+  &.shown { visibility: visible; opacity: 1; translate: -50% 0; transition: opacity 0.12s, translate 0.12s; }
+  & button {
+    flex: none; margin: -2px -8px -2px 0; padding: 2px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--accent); font: inherit; font-weight: 600;
+    &:hover { background: var(--hover-fill); }
+  }
+}
