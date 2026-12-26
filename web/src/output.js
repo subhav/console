@@ -16,6 +16,7 @@ import {nothing, render} from "lit";
 import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
 import {continues, lineText} from "./style.js";
 import {appendLine} from "./line.js";
+import {Screen} from "./screen.js";
 import {lineHeight} from "./appearance.js";
 
 const BLOCK_LINES = 200;
@@ -432,6 +433,10 @@ export class OutputView {
         /** @type {Set<Cell>} */
         this.dirty = new Set();
         this.frame = 0;
+        /** @type {Screen | null} the program's screen, while it uses the full screen */
+        this.screen = null;
+        /** Whether it has used it. */
+        this.hadScreen = false;
         /**
          * The partial line the program left the cursor after, such as
          * "Name: ", while setInlinePrompt is on. Shown in front of the input,
@@ -573,6 +578,7 @@ export class OutputView {
     /** Its console has gone: nothing more is loaded for it. */
     dispose() {
         viewsNear.delete(this);
+        this.screen?.dispose();
     }
 
     /** @param {boolean} collapsed */
@@ -610,7 +616,10 @@ export class OutputView {
      * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "footer" | "output"}>} u
      */
     apply(u) {
-        if (u.type === "output") return; // for a full screen
+        if (u.type === "output") {
+            if (u.stream !== "stdin") this.screen?.write(u.data);
+            return;
+        }
         if (u.type === "cell") {
             const known = this.cell(u.cell);
             if (known) {
@@ -696,6 +705,25 @@ export class OutputView {
             this.dirty.add(last);
             this.flush();
         }
+    }
+
+    /**
+     * The program switched to the full screen, or back. Its screen hides
+     * the output before it while it's shown, as in a terminal.
+     * @param {boolean} on
+     */
+    setFullScreen(on) {
+        if (on === Boolean(this.screen)) return;
+        if (on) {
+            this.hadScreen = true;
+            this.screen = new Screen();
+            this.el.appendChild(this.screen.el);
+        } else {
+            this.screen?.dispose();
+            this.screen = null;
+        }
+        this.el.classList.toggle("full-screen", on);
+        this.onRender();
     }
 
     /** The line in front of the input, while there is one. */
