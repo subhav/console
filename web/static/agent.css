@@ -8,7 +8,7 @@ rag-agent {
   --indent: calc(var(--gutter) + 2px);
   min-width: 0; color: var(--fg); background: var(--bg);
 
-  & .turn { padding-bottom: 6px; &:hover, &:hover > .cell.input { background: var(--bg); } &:first-child { padding-top: 2px; } }
+  & .turn { padding-bottom: 6px; &:hover { background: var(--bg); } & > .cell.input, &:hover > .cell.input { background: var(--bar); } }
   & .cell { font: var(--words); & > .body { min-width: 0; white-space: normal; } }
   & .cell.info { font: italic var(--small); }
   & .cell.waits { font-style: normal; padding: 6px 0; & .ring { width: var(--icon); height: var(--icon); vertical-align: calc(var(--icon) / -10); } }

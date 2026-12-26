@@ -72,7 +72,7 @@ The session protocol has nothing of it.
 
 ## What's shown
 
-- A question is shown whole. As its answer scrolls, only a line of it stays at the
+- A question is shown whole, on gray. As its answer scrolls, only a line of it stays at the
   top, and that only once the rest has scrolled away.
 - As it works: the last it said, and up to three commands or changes since; what's
   before that, and what it only read or searched, is a line: "Read 22 files, edited
