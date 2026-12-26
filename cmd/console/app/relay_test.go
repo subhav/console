@@ -59,6 +59,15 @@ func runFakeHost() {
 			line, _ := in.ReadString('\n')
 			var ask struct{ Type, Session string }
 			json.Unmarshal([]byte(line), &ask)
+			if ask.Type == "listening" || ask.Type == "connect" {
+				// A port that says what it's told, till that ends.
+				fmt.Fprintf(s, `{"type":%q}`+"\n", ask.Type)
+				if ask.Type == "connect" {
+					said, _ := io.ReadAll(in)
+					fmt.Fprintf(s, "%s, it said", said)
+				}
+				return
+			}
 			if ask.Type == "sessions" {
 				fmt.Fprintln(s, `{"type":"sessions","sessions":[{"id":"a"}]}`)
 				return

@@ -41,6 +41,7 @@ type Relay struct {
 	mu         sync.Mutex
 	next       *ahead // started ahead, for the next page
 	running    map[*session]bool
+	forwards   forwards
 }
 
 // A session starting ahead of a connection, or that couldn't.
@@ -284,9 +285,30 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 	return s, nil
 }
 
-// rest closes the connection, if there's no session for a while.
+// rest stops forwarding ports, and closes the connection, if there's no session
+// for a while.
 func (r *Relay) rest(c *connection) {
 	c.release()
+	time.AfterFunc(linger, func() {
+		r.mu.Lock()
+		idle := len(r.running) == 0
+		r.mu.Unlock()
+		if idle {
+			r.forwards.stopAll() // which may have kept it
+			c.release()
+		}
+	})
+}
+
+// connected is the connection to the host, or nil if there's none. While it's
+// connecting, it waits.
+func (r *Relay) connected() *connection {
+	r.connecting.Lock()
+	defer r.connecting.Unlock()
+	if r.conn == nil || r.conn.mux.IsClosed() {
+		return nil
+	}
+	return r.conn
 }
 
 // connection is the connection to the host, and whether it's new. The first may
