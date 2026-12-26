@@ -206,6 +206,10 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		if err := sess.EOF(); err != nil {
 			send(protocol.Error{Message: "eof: " + err.Error()})
 		}
+	case *protocol.AskFolders:
+		go func() {
+			send(protocol.Folders{Answers: protocol.Answers{Req: r.Req}, Folders: folders(s.from(), r.Path)})
+		}()
 	case *protocol.AskVariables:
 		// The client asks again after a command.
 		if err := sess.Variables(); err != nil && err != shell.ErrBusy {

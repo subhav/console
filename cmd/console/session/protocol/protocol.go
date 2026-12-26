@@ -92,6 +92,11 @@ type (
 		Lines  int    `json:"lines,omitempty"`
 		Query  string `json:"query,omitempty"`
 	}
+	// AskFolders asks for the folders path, being typed, may go on to.
+	AskFolders struct {
+		Asks
+		Path string `json:"path"`
+	}
 	AskVariables struct{}
 	EOF          struct{}
 	// Colors are the client's text and background, #rrggbb.
@@ -117,6 +122,7 @@ func (AskHistory) requestType() string   { return "history" }
 func (Complete) requestType() string     { return "complete" }
 func (Suggest) requestType() string      { return "suggest" }
 func (PagerAction) requestType() string  { return "pager" }
+func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
 func (Colors) requestType() string       { return "colors" }
@@ -125,8 +131,8 @@ func (AskLines) requestType() string     { return "lines" }
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
-	Complete{}, Suggest{}, PagerAction{}, AskVariables{}, EOF{}, Colors{},
-	AskLines{},
+	Complete{}, Suggest{}, PagerAction{}, AskFolders{}, AskVariables{}, EOF{},
+	Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -265,6 +271,10 @@ type (
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
 	}
+	Folders struct {
+		Answers
+		Folders []string `json:"folders,omitempty"` // as path was typed: ~/src, ../src
+	}
 	// Variables are the shell's, by name: those exported, and those set since it started.
 	Variables struct {
 		Variables []shell.Variable `json:"variables,omitempty"`
@@ -312,6 +322,7 @@ func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
 func (Status) updateType() string      { return "status" }
+func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
