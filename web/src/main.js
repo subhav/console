@@ -4,9 +4,10 @@
  *
  * @license GPL-3.0
  */
+import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
 import {consoleWindow} from "./window.js";
 
 const win = consoleWindow();
 
-new BrowserTab(win).start();
+(win.app ? new AppWindow(win) : new BrowserTab(win)).start();
