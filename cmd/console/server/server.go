@@ -35,6 +35,10 @@ type Config struct {
 	Shell string
 	// Attach is the session to attach to, or "" to start one.
 	Attach string
+	// Private is for a session that's its client's alone, as an editor's: the
+	// app doesn't list it, and it ends soon after its client goes, however
+	// that was. It is until a client says to keep it, or detaches.
+	Private bool
 }
 
 // Run starts a session, or attaches to one, and relays it over stdin and
@@ -69,7 +73,10 @@ func say(out io.Writer, u protocol.Update) {
 // session's socket says what it's for: "attach", to be a client; "info",
 // to be told what the session is doing (an Info); or "kill", to end it.
 // "bye", from the app, says the client is going on purpose; and "detach",
-// from the client, that it is, and to leave the session running.
+// from the client, that it is, and to leave the session running. "private"
+// and "keep", from an editor's extension, make the session private, or not
+// (see Config); it answers with the same. A client of a private one is told so,
+// by "private", as it attaches.
 
 // message is a message of the server's own, of type t.
 func message(t string) string { return `{"type":"` + t + `"}` + "\n" }
@@ -129,6 +136,9 @@ func startSession(c Config) (string, error) {
 	args := []string{"server", "-dir=" + c.Dir}
 	if c.Shell != "" {
 		args = append(args, "-shell="+c.Shell)
+	}
+	if c.Private {
+		args = append(args, "-private")
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), sessionEnv+"="+id)

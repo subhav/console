@@ -23,7 +23,8 @@ import (
 // How long a session waits, with no client attached, before it ends: for
 // its first; and after a client went on purpose (its window closed, or
 // reloaded, to attach again). After one that detached, or was lost (as the
-// computer slept, or ssh dropped), it stays till it's ended.
+// computer slept, or ssh dropped), it stays till it's ended, unless it's
+// private.
 const (
 	firstWait = time.Minute
 	byeWait   = time.Minute
@@ -61,7 +62,7 @@ func runSession(id string, c Config) {
 		fail("could not start "+c.Shell, err)
 	}
 	d := newSessionServer(s, ln)
-	d.log = logPath(dir, id)
+	d.log, d.private = logPath(dir, id), c.Private
 	handleSignals(d.end)
 	fmt.Fprintln(ready, "ready")
 	ready.Close()
@@ -101,6 +102,7 @@ type sessionServer struct {
 	started time.Time
 
 	mu      sync.Mutex
+	private bool // see Config
 	clients int  // attached
 	closing bool // the last said goodbye, or there's been none
 	since   time.Time
@@ -146,6 +148,7 @@ type Info struct {
 	PID      int   `json:"pid"`
 	Started  int64 `json:"started"` // in ms since the epoch
 	Attached bool  `json:"attached"`
+	Private  bool  `json:"private,omitempty"` // it's not for others to attach to
 	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
 	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
@@ -164,7 +167,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 		d.attach(l)
 	case "info":
 		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0}
+		i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0, Private: d.private}
 		if !i.Attached {
 			i.Closing, i.Since = d.closing, d.since.UnixMilli()
 		}
@@ -190,7 +193,11 @@ func (d *sessionServer) attach(l *lineConn) {
 	d.mu.Lock()
 	d.clients++
 	d.timer.Stop()
+	private := d.private
 	d.mu.Unlock()
+	if private {
+		l.send([]byte(message("private")))
+	}
 	d.s.Join(l)
 	bye, left := false, false // it said it's going on purpose; or to leave the session running
 	for !left {
@@ -198,12 +205,17 @@ func (d *sessionServer) attach(l *lineConn) {
 		if err != nil {
 			break
 		}
-		switch messageType(line) {
+		switch t := messageType(line); t {
 		case "bye":
 			bye = true
 			continue
 		case "detach":
+			d.setPrivate(false)
 			left = true
+			continue
+		case "private", "keep":
+			d.setPrivate(t == "private")
+			l.send([]byte(message(t)))
 			continue
 		}
 		req, err := protocol.DecodeRequest(line)
@@ -221,7 +233,7 @@ func (d *sessionServer) attach(l *lineConn) {
 	d.mu.Lock()
 	if d.clients--; d.clients == 0 {
 		d.since = time.Now()
-		if d.closing = bye && !left; d.closing {
+		if d.closing = d.private || bye && !left; d.closing {
 			d.wait(d.bye)
 		}
 	}
@@ -230,6 +242,12 @@ func (d *sessionServer) attach(l *lineConn) {
 		l.Write(protocol.Gone{Message: "Detached: the session is still running."})
 	}
 	l.conn.Close()
+}
+
+func (d *sessionServer) setPrivate(private bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.private = private
 }
 
 // end ends the session, closing its shell and its socket, and exits, which

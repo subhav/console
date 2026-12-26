@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -133,6 +134,50 @@ func TestAttaching(t *testing.T) {
 	}
 	go d.end()
 	<-exited
+}
+
+// A private one doesn't stay without its client, though that was only lost.
+func TestPrivate(t *testing.T) {
+	d := serveBash(t)
+	d.setPrivate(true)
+	c := ask(t, d, "attach")
+	c.next("private")
+	line, err := ask(t, d, "info").r.ReadBytes('\n')
+	var i Info
+	if json.Unmarshal(line, &i); err != nil || !i.Private {
+		t.Errorf("%s, %v: want it to say it's private", line, err)
+	}
+	c.Close()
+	if !d.ended(5 * time.Second) {
+		t.Fatal("still running after its client was lost")
+	}
+}
+
+// One to keep stays, as one detached from does; till it's private again.
+func TestKeep(t *testing.T) {
+	d := serveBash(t)
+	d.setPrivate(true)
+	// tell attaches, says what, until it's answered with want, and is lost.
+	tell := func(what, want string) {
+		t.Helper()
+		c := attach(t, d)
+		io.WriteString(c, message(what))
+		c.next(want)
+		c.Close()
+	}
+	tell("keep", "keep")
+	if d.ended(time.Second) {
+		t.Fatal("ended after keep")
+	}
+	d.setPrivate(true)
+	tell("detach", "gone")
+	if d.ended(time.Second) {
+		t.Fatal("ended after detach")
+	}
+	tell("private", "private")
+	if !d.ended(5 * time.Second) {
+		t.Fatal("still running after it was private again")
+	}
 }
 
 // Whoever ends a session is kept waiting till its process has exited.
