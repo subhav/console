@@ -98,7 +98,7 @@ func (s *Session) PagerMore(id, lines int) {
 const searchLimit = 200_000
 
 // PagerSearch reads command id's paged output on until a line contains
-// query (see pager.Matcher), then a screen more. A Pager event with State
+// query (see pager.Stream.Search), then a screen more. A Pager event with State
 // "found" (Lines is the line) or "notfound" (not in the next searchLimit
 // lines, or before the end) answers it.
 func (s *Session) PagerSearch(id int, query string) {

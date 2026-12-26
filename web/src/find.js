@@ -1,7 +1,7 @@
 /**
  * Finding text in the console's output. Matches are plain text, ignoring
  * case unless the query has a capital letter, as the server's pager
- * matches (internal/pager.Matcher).
+ * matches (matcher in internal/pager/stream.go).
  */
 
 /** At most this many matches are found, so a short query in long output stays fast. */
