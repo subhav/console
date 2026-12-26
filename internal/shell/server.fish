@@ -42,9 +42,11 @@
 #   <nonce> NUL    the first, of our markers, as for bash
 #   run NUL <id> NUL <command> NUL
 #   history NUL
+#   dir NUL prev|next|/<folder> NUL
+#   variables NUL
 #
 # Responses:
-#   ready, done   as for bash
+#   ready, done, dir, vars, variables   as for bash
 #   modes NUL      Go saves the terminal's modes, then answers: NUL
 #   key NUL <key> NUL  Go types the key, which serves (see fish_prompt)
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
@@ -70,6 +72,7 @@ set -e RAGGEDY_RESPONSES
 begin
     read -z -g __rc_nonce
 end <$__rc_requests
+set -g __rc_vars (string split -n ' ' -- $RAGGEDY_VARS)
 set -e RAGGEDY_VARS
 # Each command in its own process group, with the terminal, as at a prompt:
 # fish does that only for its line editor's commands otherwise.
@@ -142,6 +145,14 @@ function __rc_send
     printf '%s\0' $argv >$__rc_responses
 end
 
+function __rc_send_vars
+    set -l __rc_values
+    for __rc_name in $__rc_vars
+        set -a __rc_values "$$__rc_name"
+    end
+    __rc_send vars "$dirprev" "$dirnext" $__rc_values
+end
+
 function __rc_mark
     printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >/dev/tty
     printf '\e]6973;%s;%s;%s\a' $argv[1] $__rc_nonce $argv[2] >&2
@@ -168,7 +179,9 @@ function __rc_serve -S
     # (see below).
     if not set -q __rc_ready
         set -g __rc_ready
+        set -g __rc_known (set --names)
         __rc_send ready $PWD
+        __rc_send_vars
     end
     while true
         set -g __rc_kind
@@ -182,11 +195,17 @@ function __rc_serve -S
                 case run
                     read -z -g __rc_id_arg
                     read -z -g __rc_text
+                case dir
+                    read -z -g __rc_text
             end
         end <$__rc_requests
         switch $__rc_kind
             case run
                 __rc_run
+            case dir
+                __rc_dir $__rc_text
+            case variables
+                __rc_variables
             case history
                 set -g __rc_entries (history search --null | string split0)
                 __rc_send fishhistory (count $__rc_entries) $__rc_entries
@@ -262,6 +281,37 @@ function __rc_say_stopped
     end
 end
 
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+function __rc_variables
+    set -l __rc_exported (set --names --export)
+    set -l __rc_list
+    for __rc_name in (set --names --global; set --names --universal)
+        if contains -- $__rc_name $__rc_exported
+            set -a __rc_list $__rc_name "$$__rc_name" x
+        else if not string match -q -r -- '^(__rc_.*|CMD_DURATION|dirprev|dirnext|__fish.*)$' $__rc_name
+            and not contains -- $__rc_name $__rc_known
+            set -a __rc_list $__rc_name "$$__rc_name" ''
+        end
+    end
+    __rc_send variables (count $__rc_list) $__rc_list
+end
+
+# __rc_dir prev|next|/<folder>: back or forward through the directories fish
+# has been in, as Alt-Left and Alt-Right do in fish's line editor; or to a
+# folder, as cd goes, if it can.
+function __rc_dir -S
+    if string match -q '/*' -- $argv[1]
+        cd $argv[1] >/dev/null 2>&1
+    else if test $argv[1] = prev
+        prevd >/dev/null 2>&1
+    else
+        nextd >/dev/null 2>&1
+    end
+    __rc_send dir $PWD
+    __rc_send_vars
+end
+
 function __rc_return
     return $argv[1]
 end
@@ -269,6 +319,7 @@ end
 function __rc_finish
     __rc_mark done $__rc_id
     __rc_send done $__rc_id $__rc_status $PWD
+    __rc_send_vars
     set -e __rc_id
 end
 

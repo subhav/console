@@ -61,7 +61,6 @@ wait sleep
 exit ...
 
 == Back and forward through folders
-shells bash zsh
 write a/b/file
 $ cd a
 in ~/a

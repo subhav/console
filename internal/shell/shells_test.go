@@ -157,7 +157,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	}, "bash", "zsh")
+	})
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -174,6 +174,9 @@ func TestVariables(t *testing.T) {
 		case "zsh":
 			rc, set = "mine=1\n", "x='a\nb'; export Y=2; arr=(1 'two three'); typeset -A m; m[k]='v w'"
 			want = map[string]string{"x": "a\nb", "Y": "x 2", "arr": "(1 'two three')", "m": "(k 'v w')", "mine": unlisted, "IFS": unlisted}
+		case "fish":
+			set = "set x 'a b' c; set -x Y 2"
+			want = map[string]string{"x": "a b c", "Y": "x 2", "fish_greeting": unlisted}
 		}
 		home := newHome(t, files{rcfile[shell]: rc})
 		want["HOME"] = "x " + home
@@ -201,13 +204,17 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: echoStatus(shell), stdout: "1\r\n"}) // left alone
-	}, "bash", "zsh")
+	})
 }
 
 // The variables a session is asked to watch are reported as they change.
 func TestVars(t *testing.T) {
 	const set, unset = `export VIRTUAL_ENV=/p/.venv; name="a b"`, `unset VIRTUAL_ENV`
 	each(t, func(t *testing.T, shell string) {
+		set, unset := set, unset
+		if shell == "fish" {
+			set, unset = `set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, `set -e VIRTUAL_ENV`
+		}
 		h := startWith(t, Options{Shell: shell, Vars: []string{"VIRTUAL_ENV", "name"}})
 		any := func(Vars) bool { return true }
 		if e := until(h, any); e.Vars["VIRTUAL_ENV"] != "" || e.Vars["name"] != "" {
@@ -235,7 +242,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	}, "bash", "zsh")
+	})
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.
