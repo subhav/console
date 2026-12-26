@@ -259,7 +259,8 @@ type (
 		Message string       `json:"message,omitempty"` // why there are none
 	}
 	Status struct {
-		Root string `json:"root,omitempty"` // the top folder of the repo the shell's in
+		Status []Shown `json:"status,omitempty"` // all there are
+		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -273,6 +274,13 @@ type (
 		Message string `json:"message"`
 	}
 )
+
+// Shown is a status as the client shows it.
+type Shown struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	Icon string `json:"icon,omitempty"` // what it's of: "vcs", "python", "nix" or "container"
+}
 
 func (Hello) updateType() string       { return "hello" }
 func (Command) updateType() string     { return "command" }

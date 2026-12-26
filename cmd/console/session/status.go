@@ -1,0 +1,89 @@
+package session
+
+import (
+	"path/filepath"
+	"strings"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
+)
+
+// A source is something about the shell's state worth showing, beside its
+// folder, while it's so: the git branch, or the venv or conda environment a
+// command activated, say.
+type source struct {
+	name string // what it is, shown on hover
+	icon string // as protocol.Shown's
+	// Where it comes from, one of:
+	env    string // a variable, as the shell has it
+	branch bool   // the branch findRepo found
+	// Only in a repo of this kind (see findRepo): "jj" or "git".
+	vcs string
+	// How the value is shown: "" as it is; "base", its last path element
+	// that isn't hidden (a project's .venv shows the project); "name", the
+	// source's name, while there is a value.
+	show string
+	hide string // a value not worth showing
+}
+
+// statuses are the ones shown. VS Code's setting for the prompt has their
+// names (vscode/package.json).
+var statuses = []source{
+	{name: "git", icon: "vcs", vcs: "git", branch: true},
+	{name: "venv", icon: "python", env: "VIRTUAL_ENV", show: "base"},
+	// conda may start every shell in base.
+	{name: "conda", icon: "python", env: "CONDA_DEFAULT_ENV", hide: "base"},
+	{name: "nix", icon: "nix", env: "IN_NIX_SHELL", show: "name"}, // nix-shell, nix develop
+	{name: "container", icon: "container", env: "CONTAINER_ID"},   // toolbox, distrobox
+}
+
+// statusVars are the variables the shell reports, for statuses.
+func statusVars() []string {
+	var vars []string
+	for _, st := range statuses {
+		if st.env != "" {
+			vars = append(vars, st.env)
+		}
+	}
+	return vars
+}
+
+// shown says the statuses for the shell's variables and the repo it's
+// in, in statuses' order, leaving out those with
+// nothing to say.
+func shown(vars map[string]string, r repo) []protocol.Shown {
+	out := []protocol.Shown{}
+	for _, st := range statuses {
+		if st.vcs != "" && st.vcs != r.vcs {
+			continue
+		}
+		var v string
+		switch {
+		case st.env != "":
+			v = vars[st.env]
+		case st.branch:
+			v = r.branch
+		}
+		if v == "" || v == st.hide {
+			continue
+		}
+		switch st.show {
+		case "base":
+			v = base(v)
+		case "name":
+			v = st.name
+		}
+		out = append(out, protocol.Shown{Name: st.name, Text: v, Icon: st.icon})
+	}
+	return out
+}
+
+// base is a path's last element that isn't hidden, or its last.
+func base(path string) string {
+	elems := strings.Split(filepath.Clean(path), "/")
+	for i := len(elems) - 1; i >= 0; i-- {
+		if e := elems[i]; e != "" && !strings.HasPrefix(e, ".") {
+			return e
+		}
+	}
+	return filepath.Base(path)
+}

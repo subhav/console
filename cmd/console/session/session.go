@@ -40,6 +40,9 @@ type Session struct {
 	timer      *time.Timer
 	delay      time.Duration // until changes are sent
 
+	// What's shown of the shell's state: from its variables, and the repo
+	// it's in; and what was last sent of it.
+	vars       map[string]string
 	repo       repo
 	statusSent *protocol.Status
 }
@@ -47,6 +50,7 @@ type Session struct {
 // Start starts a session's shell; id is the session's, which hello says.
 // Its updates go to clients once they join.
 func Start(id string, opts shell.Options) (*Session, error) {
+	opts.Vars = statusVars()
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
@@ -77,6 +81,10 @@ func (s *Session) event(e shell.Event) {
 	switch e := e.(type) {
 	case shell.Output:
 		s.write(e.ID, e.Stream, e.Data)
+		return
+	case shell.Vars:
+		s.vars = e.Vars
+		s.status()
 		return
 	case shell.Ready:
 		s.in(e.Dir)
@@ -126,7 +134,7 @@ func (s *Session) in(dir string) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := protocol.Status{Root: s.repo.root}
+	u := protocol.Status{Status: shown(s.vars, s.repo), Root: s.repo.root}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}
