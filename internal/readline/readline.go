@@ -23,9 +23,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/raggedy/console/internal/vt"
 	"golang.org/x/sys/unix"
 )
 
@@ -146,7 +150,116 @@ func Line(line string) string {
 	return keyKillLine + paste(line) + "\n"
 }
 
+// Completion is one exchange with readline. Write the terminal output to it
+// from when Request was sent; Done is closed once the response is complete.
+type Completion struct {
+	marker string
+
+	mu  sync.Mutex
+	out []byte
+	end int // where the listing ends (the marker), once seen
+
+	done   chan struct{}
+	finish func() // closes done, once
+}
+
+// NewCompletion starts an exchange. The marker must not appear in output
+// otherwise; a random string is best.
+func NewCompletion(marker string) *Completion {
+	done := make(chan struct{})
+	return &Completion{marker: marker, end: -1, done: done, finish: sync.OnceFunc(func() { close(done) })}
+}
+
+// Request is what to type into the terminal to complete the end of line.
+func (c *Completion) Request(line string) string {
+	return keyKillLine + paste(line) + keyComplete + strings.Repeat(" ", 50) + keyKillLine + paste(c.marker) + keyKillLine
+}
+
 func paste(s string) string {
 	// The paste can't contain its own end; nor can a line, really.
 	return pasteStart + strings.ReplaceAll(s, pasteEnd, "") + pasteEnd
+}
+
+// Write takes the program's output. It's done after the marker's echo and
+// the final kill-whole-line, which ends by clearing to the end of the line;
+// or, if that's drawn some other way, shortly after the marker.
+func (c *Completion) Write(p []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.out = append(c.out, p...)
+	if c.end < 0 {
+		c.end = bytes.Index(c.out, []byte(c.marker))
+		if c.end < 0 {
+			return
+		}
+		time.AfterFunc(150*time.Millisecond, c.finish)
+	}
+	if bytes.Contains(c.out[bytes.LastIndex(c.out, []byte(c.marker)):], []byte("\x1b[K")) {
+		c.finish()
+	}
+}
+
+func (c *Completion) Done() <-chan struct{} { return c.done }
+
+// Matches returns the listing, or nil if it never completed.
+func (c *Completion) Matches() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.end < 0 {
+		return nil
+	}
+	return parseListing(c.out[:c.end])
+}
+
+var columns = regexp.MustCompile(`\s{2,}`)
+
+// parseListing reads possible-completions' output: the echo of the pasted
+// line, then the matches, if any, on lines of their own, then the prompt and
+// line redrawn. Programs that draw the listing themselves (gdb) may use columns
+// instead.
+func parseListing(out []byte) []string {
+	lines := strings.Split(strings.ReplaceAll(plain(out), "--More--\r", ""), "\r\n")
+	if len(lines) < 3 {
+		return nil // no listing: no matches
+	}
+	var matches []string
+	for _, line := range lines[1 : len(lines)-1] {
+		for _, m := range columns.Split(strings.TrimSpace(line), -1) {
+			if m != "" {
+				matches = append(matches, m)
+			}
+		}
+	}
+	return matches
+}
+
+// plain drops escape sequences and control characters other than \r and \n.
+func plain(b []byte) string {
+	var sc vt.Scanner
+	var out strings.Builder
+	for len(b) > 0 {
+		n, found := sc.Next(b)
+		if c := b[n-1]; found == vt.Text {
+			out.Write(b[:n])
+		} else if found == vt.Control && (c == '\r' || c == '\n') {
+			out.WriteByte(c)
+		}
+		b = b[n:]
+	}
+	return out.String()
+}
+
+// Word guesses which end of before the matches replace: the longest that
+// begins one of them. Readline doesn't say where its word starts, and file
+// name matches are listed without their directory. Matches may differ from it
+// in case: sqlite3 has SELECT for sel.
+func Word(before string, matches []string) string {
+	for i := range len(before) + 1 {
+		for _, m := range matches {
+			if rest := before[i:]; len(rest) <= len(m) && strings.EqualFold(m[:len(rest)], rest) {
+				return before[i:]
+			}
+		}
+	}
+	return ""
 }
