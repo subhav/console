@@ -5,8 +5,17 @@
  * Selection and focus go together: selecting focuses the command, and the
  * focus leaving it unselects it. So a selected command always has the focus.
  *
- * @typedef {import("./console.js").ConsoleElement} Host
- * @typedef {import("./console.js").Command} Command
+ * @typedef {import("./session.js").Command<import("./output.js").OutputView>} Command
+ *
+ * What its commands are in, the console, as far as it needs to know:
+ * @typedef {import("lit").LitElement & {
+ *     session: import("./session.js").Session<import("./output.js").OutputView>,
+ *     scroller: import("./scroller.js").Scroller,
+ *     finder: {show(): void},
+ *     commandEl(c: Command): HTMLElement | null,
+ *     focusInput(): void,
+ *     typeInput(text: string): void,
+ * }} Host
  */
 import {dispatch} from "./keys.js";
 import {bindings} from "./keymap.js";

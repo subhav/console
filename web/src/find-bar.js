@@ -9,8 +9,18 @@
  * saying which lines match how many times; a match is the kth in its line.
  * Those in lines that are loaded are highlighted.
  *
- * @typedef {import("./console.js").ConsoleElement} Host
- * @typedef {import("./console.js").Command} Command
+ * @typedef {import("./session.js").Command<import("./output.js").OutputView>} Command
+ *
+ * What it finds in, the console, as far as it needs to know:
+ * @typedef {import("lit").LitElement & {
+ *     session: import("./session.js").Session<import("./output.js").OutputView>,
+ *     scroller: import("./scroller.js").Scroller,
+ *     selection: import("./selection.js").Selection,
+ *     behind: boolean,
+ *     commandEl(c: Command): HTMLElement | null,
+ *     focusInput(): void,
+ * }} Host
+ *
  * @typedef {{command: Command, cell: number, line: number, k: number}} Match
  *     the kth in a line of a cell of a command's output, or with cell -1,
  *     in its input

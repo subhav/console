@@ -3,8 +3,16 @@
  * arrives, terminal-style, holding a paged command at the top, reading on
  * through paged output, and telling the server the view's size.
  *
- * @typedef {import("./console.js").ConsoleElement} Host
- * @typedef {import("./console.js").Command} Command
+ * @typedef {import("./session.js").Command<import("./output.js").OutputView>} Command
+ *
+ * What it scrolls, the console, as far as it needs to know:
+ * @typedef {import("lit").LitElement & {
+ *     session: import("./session.js").Session<import("./output.js").OutputView>,
+ *     screen: import("./screen.js").Screen | null,
+ *     behind: boolean,
+ *     selection: {selected: Command | null},
+ *     commandEl(c: Command): HTMLElement | null,
+ * }} Host
  */
 import {lineHeight} from "./appearance.js";
 import {paging} from "./session.js";
