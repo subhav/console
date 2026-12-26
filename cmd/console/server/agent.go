@@ -83,10 +83,10 @@ func serveAgent(command, dir string, in io.Reader, out io.Writer) {
 	var exit *exec.ExitError
 	switch {
 	case !errors.As(err, &exit):
-	case exit.ExitCode() == 127: // a shell's, for what it can't find
-		message := fmt.Sprintf("There’s no %s on this host.", strings.Fields(command)[0])
+	case exit.ExitCode() == 127: // a shell's, for what it can't find; or env's, for what runs a script
+		message := fmt.Sprintf("Couldn’t find %s on this host, or what runs it:\n%s", strings.Fields(command)[0], said)
 		if command == defaultAgent {
-			message += " It connects Claude to the console, and comes from npm:\n" + installAgent
+			message += "\nIt connects Claude to the console, needs Node.js on your login shell’s $PATH, and comes from npm:\n" + installAgent
 		}
 		say(out, protocol.Error{Message: message})
 	default:

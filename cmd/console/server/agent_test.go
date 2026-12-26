@@ -18,7 +18,8 @@ func TestAgent(t *testing.T) {
 	for _, test := range []struct{ name, command, in, want string }{
 		{"relayed", "cat", `{"id":1}` + "\n", hello + `{"id":1}` + "\n"},
 		{"in its folder", "pwd", "", hello + "/\n"},
-		{"not there", "no-such-agent --acp", "", "There’s no no-such-agent on this host."},
+		{"not there", "no-such-agent --acp", "", "Couldn’t find no-such-agent on this host"},
+		{"its interpreter isn’t there", "/usr/bin/env no-such-node", "", "no-such-node"},
 		{"fails", "echo why >&2; exit 3", "", `exit status 3\nwhy"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -270,6 +270,6 @@ test("an agent that isn't there, or that one isn't signed in to", {skip, concurr
         await w.menu("Show agent");
         await w.page.locator("rag-agent").getByText(text).waitFor();
     };
-    await t.test("not there", () => says({args: ["-agent", "no-such-agent --acp"]}, "There’s no no-such-agent on this host."));
+    await t.test("not there", () => says({args: ["-agent", "no-such-agent --acp"]}, "Couldn’t find no-such-agent on this host"));
     await t.test("not signed in", () => says({args: ["-agent", fake], env: {SIGNED_OUT: "1"}}, "The agent isn’t signed in."));
 });
