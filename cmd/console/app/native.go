@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -85,10 +86,13 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 		}
 	})
 
+	stop := make(chan struct{})
+	go watchThread(application.InvokeAsync, 5*time.Second, 4*time.Second, stop)
 	if err := n.app.Run(); err != nil {
 		log.Println("window:", err)
 	}
 	n.ended.Store(true)
+	close(stop)
 	log.Print("the last window has gone")
 }
 
