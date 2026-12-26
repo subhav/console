@@ -96,6 +96,14 @@ rag-menu:popover-open {
     &:focus-visible { outline: 2px solid var(--accent); }
   }
 }
+/* What closes it is a button at its foot, or one as a window has, by the platform. */
+.about {
+  width: 360px; text-align: center; text-wrap: balance;
+  & .logo { height: 150px; background: url(balloon.svg) center / contain no-repeat; @media (prefers-color-scheme: dark) { background-image: url(balloon-dark.svg); } }
+  & h1 { margin: 14px 0 2px; }
+  & .build { color: var(--text-2); }
+  & a { color: var(--accent); }
+}
 /* What it asks about, over a button for each answer. */
 .alert {
   width: 340px; text-align: center; text-wrap: balance;

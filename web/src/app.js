@@ -17,6 +17,7 @@
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
  *     a session, as console sessions -json lists it; since is when its last client went
  *
+ * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
  *     commit the app was built from, and when that was, if it was built from one
  */
 
@@ -207,6 +208,14 @@ export async function forwardPort(host, port) {
 /** @param {string | undefined} host @param {number} port */
 export async function stopForwarding(host, port) {
     await post("/forward?stop", host, String(port));
+}
+
+/**
+ * Which build the app is.
+ * @returns {Promise<Build>}
+ */
+export function buildInfo() {
+    return get("/build");
 }
 
 /** @param {string} path @param {string} [host] */

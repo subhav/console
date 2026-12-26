@@ -3,6 +3,7 @@
  * the app's window (app-window.js) have in common. It shows one of them, the
  * one in front, with a palette, and notes over it.
  */
+import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
 import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {PickerElement} from "./picker.js";
@@ -222,6 +223,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
+        about: {run: () => showAbout(() => {})},
     });
 
     /**
