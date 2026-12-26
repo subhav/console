@@ -3,6 +3,8 @@ package shell
 import (
 	"errors"
 	"io"
+	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"github.com/raggedy/console/internal/termios"
@@ -83,6 +85,77 @@ func (s *Shell) Suspend(id int) error {
 		return nil
 	}
 	return signalForeground(s.ptyFd, unix.SIGTSTP)
+}
+
+// Stop ends command id, if it's running, escalating until it has finished: the
+// foreground process group gets SIGINT, then SIGTERM after a second, then
+// SIGKILL after another. Each new group the command starts (as in "a; b") is
+// stopped the same way, and SIGINT, unlike the others, also makes the shell
+// abandon the rest of a list or loop. While the shell itself is in the
+// foreground (a builtin or function), it gets only ^C, as the others could end
+// the shell.
+//
+// Unlike Interrupt's, the signals are sent whatever the terminal's modes are,
+// so they work on programs that take ^C as a key.
+func (s *Shell) Stop(id int) {
+	s.mu.Lock()
+	if id == 0 || id != s.running || s.halting == id || s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.halting = id
+	s.mu.Unlock()
+	go s.halt(id)
+}
+
+func (s *Shell) halt(id int) {
+	const step = time.Second
+	var target int     // group being stopped
+	var rung int       // of the ladder, for target
+	var next time.Time // when to go up one
+	t := time.NewTicker(100 * time.Millisecond)
+	defer t.Stop()
+	for {
+		s.mu.Lock()
+		running := s.running == id
+		if !running {
+			s.halting = 0
+		}
+		s.mu.Unlock()
+		if !running {
+			return
+		}
+		if s.checkStarted(id) == nil && time.Now().After(next) {
+			if pgid, ok := s.foreground(); ok {
+				if pgid != target {
+					target, rung = pgid, 0
+				}
+				s.haltGroup(id, pgid, rung)
+				rung++
+				next = time.Now().Add(step)
+			}
+		}
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// haltLadder are the signals that end a command, one after another.
+var haltLadder = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
+
+// haltGroup sends process group pgid of command id, 0 if it's the shell's, the
+// signal at rung of haltLadder, if there is one.
+func (s *Shell) haltGroup(id, pgid, rung int) {
+	switch {
+	case pgid == 0:
+		s.interrupt(id)
+	case rung >= len(haltLadder):
+	default:
+		syscall.Kill(-pgid, haltLadder[rung])
+	}
 }
 
 // foreground returns the pty's foreground process group, or 0 if it's the shell's.

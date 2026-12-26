@@ -53,6 +53,18 @@ func TestInterrupt(t *testing.T) {
 	})
 }
 
+// Stop ends a loop, not only what runs in it.
+func TestStopLoop(t *testing.T) {
+	each(t, func(t *testing.T, shell string) {
+		h := start(t, shell)
+		id := h.begin("while true; do sleep 1; done")
+		time.Sleep(200 * time.Millisecond)
+		h.s.Stop(id)
+		h.exit(id)
+		h.alive()
+	})
+}
+
 // repeater says each line it reads, as cat does; but a Mac's cat fails to
 // read once it has been suspended, in any terminal.
 const repeater = `bash -c 'while read -r x; do echo "$x"; done'`

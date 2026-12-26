@@ -58,6 +58,7 @@ type Shell struct {
 	closed  bool
 	running int              // ID of the running command, 0 if idle
 	started int              // ID of the command the shell has actually started
+	halting int              // ID of the command Stop is ending, 0 if none
 	typed   string           // what's been typed to the running command, and shown
 	pending map[int]*pending // commands waiting for all three "done" signals
 	// History was asked for while a command ran, to answer once it's done.

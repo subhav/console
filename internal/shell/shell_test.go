@@ -126,6 +126,40 @@ func TestJobEvents(t *testing.T) {
 	}
 }
 
+func TestStop(t *testing.T) {
+	for _, c := range []struct {
+		name, cmd string
+		code      int
+		within    time.Duration
+	}{
+		{"SIGINT", "sleep 30", 130, time.Second},
+		{"ignores SIGINT", `bash -c 'trap "" INT; echo ready; sleep 30'`, 143, 2 * time.Second},
+		{"ignores SIGINT and SIGTERM", `bash -c 'trap "" INT TERM; echo ready; sleep 30'`, 137, 3 * time.Second},
+		{"rest of list", "sleep 30; echo reached", 130, time.Second},
+		{"builtin loop", "while :; do :; done", 130, time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := start(t, "bash")
+			id := h.begin(c.cmd)
+			// Once it ignores signals, if it does; otherwise before bash
+			// has started it: Stop waits.
+			if strings.Contains(c.cmd, "ready") {
+				until(h, func(Output) bool { return strings.Contains(h.stdout(id), "ready") })
+			}
+			began := time.Now()
+			h.s.Stop(id)
+			e := h.exit(id)
+			if took := time.Since(began); e.Code != c.code || took > c.within+500*time.Millisecond {
+				t.Errorf("code %d after %v; want %d within %v", e.Code, took, c.code, c.within)
+			}
+			if strings.Contains(e.stdout, "reached") {
+				t.Error("stop let the rest of the list run")
+			}
+			h.alive()
+		})
+	}
+}
+
 // Closing a shell ends what it started, running in the background or the
 // foreground, as closing a terminal does; nohup still keeps a program.
 func TestCloseHangsUpJobs(t *testing.T) {
