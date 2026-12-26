@@ -38,8 +38,7 @@ type connection struct {
 // errLost is for a connection that's gone, or went before it answered.
 var errLost = errors.New("the connection was lost")
 
-// connect connects to a host, and waits for it to say it's ready. It gives the
-// child to started, as soon as it runs.
+// connect connects to a host, and waits for it to say it's ready. It gives the child to started, as soon as it runs.
 func connect(console *remote, args []string, started func(*os.Process)) (*connection, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	in, _ := cmd.StdinPipe()

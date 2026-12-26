@@ -5,12 +5,40 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"log"
+	"maps"
+	"os"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
 
 	"github.com/hashicorp/yamux"
 )
+
+// Version is the version of the session protocol (protocol.Version) that
+// the client speaks.
+const Version = 3
+
+// A Relay relays a session to each page's WebSocket: a new one, or the one
+// the page names, which it had before (reloaded, or reconnecting).
+type Relay struct {
+	// Console finds the console where sessions run, before the first.
+	Console func() (*remote, error)
+	// Args are new sessions' flags, for console server.
+	Args       []string
+	connecting sync.Mutex                 // held while connecting, and to read these
+	console    *remote                    // nil at first
+	conn       *connection                // nil at first
+	child      atomic.Pointer[os.Process] // the last run to connect
+	mu         sync.Mutex
+	running    map[*session]bool
+}
 
 // A session is one on the host, on a stream of its connection, which relays
 // it to one page.
@@ -19,6 +47,20 @@ type session struct {
 	out    *bufio.Reader // the stream's
 	first  []byte        // its first message, read by open
 	ended  chan struct{} // closed once the host is done with it
+}
+
+// heed checks, by its hello, that the session speaks the client's version of
+// their protocol. That's its first message, unless its shell has yet to start.
+func (s *session) heed(msg []byte) error {
+	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
+		return nil
+	}
+	var hello struct{ Version int }
+	json.Unmarshal(msg, &hello)
+	if hello.Version != Version {
+		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
+	}
+	return nil
 }
 
 // bye tells the session the page went on purpose, and ends the relay.
@@ -33,6 +75,118 @@ func (s *session) end() {
 	s.stream.Close()
 	io.Copy(io.Discard, s.out)
 	close(s.ended)
+}
+
+// Close says goodbye to every session relayed, as the app exits, waits a
+// little for them to hear it, and closes the connection.
+func (r *Relay) Close() {
+	r.mu.Lock()
+	all := slices.Collect(maps.Keys(r.running))
+	r.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, s := range all {
+		wg.Go(func() {
+			s.bye()
+			<-s.ended
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+	}
+	if r.connecting.TryLock() {
+		defer r.connecting.Unlock()
+		if r.conn != nil {
+			r.conn.mux.Close()
+		}
+	} else if p := r.child.Load(); p != nil {
+		// Still connecting: asked to end, as ssh may be asking for a
+		// password, and is to leave the terminal as it was.
+		if p.Signal(syscall.SIGTERM) != nil {
+			p.Kill() // on Windows
+		}
+	}
+}
+
+// ask opens a stream on the host's connection, for what ask says. It connects
+// first, if it must; and if there was a connection, but it turns out to be lost,
+// connects again.
+func (r *Relay) ask(ask map[string]any) (*connection, *session, error) {
+	c, fresh, err := r.connection()
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := c.open(ask)
+	if err != nil && !fresh {
+		if c, _, err = r.connection(); err != nil {
+			return nil, nil, err
+		}
+		s, err = c.open(ask)
+	}
+	return c, s, err
+}
+
+// open opens a session, as ask says: a new one, or one to attach to.
+func (r *Relay) open(ask map[string]any) (*session, error) {
+	began := time.Now()
+	c, s, err := r.ask(ask)
+	if err == nil {
+		err = s.heed(s.first)
+	}
+	if err != nil {
+		if s != nil {
+			s.bye()
+			go s.end()
+		}
+		return nil, err
+	}
+	log.Printf("a session was ready in %v", time.Since(began).Round(time.Millisecond))
+	r.mu.Lock()
+	if r.running == nil {
+		r.running = map[*session]bool{}
+	}
+	r.running[s] = true
+	r.mu.Unlock()
+	go func() {
+		<-s.ended
+		r.mu.Lock()
+		delete(r.running, s)
+		r.mu.Unlock()
+		r.rest(c)
+	}()
+	return s, nil
+}
+
+// rest closes the connection, if there's no session for a while.
+func (r *Relay) rest(c *connection) {
+	c.release()
+}
+
+// connection is the connection to the host, and whether it's new. The first may
+// have to copy the console there, which can take a while: it's made with the
+// window open, which says it's connecting. What fails is tried again for the
+// next page.
+func (r *Relay) connection() (c *connection, fresh bool, err error) {
+	r.connecting.Lock()
+	defer r.connecting.Unlock()
+	if r.conn != nil && !r.conn.mux.IsClosed() {
+		return r.conn, false, nil
+	}
+	if r.console == nil {
+		if r.console, err = r.Console(); err != nil {
+			return nil, false, err
+		}
+	}
+	if c, err = connect(r.console, r.Args, r.child.Store); err != nil {
+		return nil, false, err
+	}
+	r.conn = c
+	return c, true, nil
 }
 
 // readMessage reads the next message. Other lines are logged and skipped:
