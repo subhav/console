@@ -2,8 +2,10 @@ package shell
 
 import (
 	"bufio"
+	"os"
 	"strings"
 
+	"github.com/raggedy/console/internal/termios"
 	"golang.org/x/sys/unix"
 )
 
@@ -28,6 +30,7 @@ func (s *Shell) control(kind string, in *responses) Event {
 	switch kind {
 	case "ready":
 		dir := in.field()
+		s.saveModes()
 		return Ready{Dir: dir}
 	case "done":
 		id, code, dir := in.number(), in.number(), in.field()
@@ -37,10 +40,41 @@ func (s *Shell) control(kind string, in *responses) Event {
 		// The shell doesn't read the terminal, so it's ours to reset
 		// between commands.
 		unread := s.takeUnread()
+		s.resetModes()
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
 	}
 	return nil
+}
+
+// saveModes records the terminal's modes for resetModes: those startup files
+// left it with, but for EXTPROC, which stty sane clears (openSUSE's
+// /etc/profile runs it).
+func (s *Shell) saveModes() {
+	termios.External(s.ptyFd)
+	if tio, err := termios.Get(s.ptyFd); err == nil {
+		s.mu.Lock()
+		s.modes = tio
+		s.mu.Unlock()
+	}
+}
+
+// resetModes puts back the modes saveModes recorded, undoing whatever a
+// command changed (stty raw, or a program that crashed in raw mode).
+func (s *Shell) resetModes() {
+	s.mu.Lock()
+	tio := s.modes
+	s.mu.Unlock()
+	if tio == nil {
+		return
+	}
+	// By the terminal, not its master (see termios.Set).
+	tty, err := os.OpenFile(s.ttyName, os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		return // no process has it anymore
+	}
+	defer tty.Close()
+	termios.Set(int(tty.Fd()), tio)
 }
 
 // takeUnread takes lines typed to a command that it ended without reading,

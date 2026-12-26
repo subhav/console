@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // ErrBusy is for what the shell does only between commands.
@@ -55,6 +57,9 @@ type Shell struct {
 	started int              // ID of the command the shell has actually started
 	typed   string           // what's been typed to the running command, and shown
 	pending map[int]*pending // commands waiting for all three "done" signals
+	// The terminal's modes once the shell's startup files have run, which
+	// each command starts with, whatever the last one left behind.
+	modes *unix.Termios
 }
 
 // A command has finished once the control channel, the pty and the stderr

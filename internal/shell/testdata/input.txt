@@ -45,3 +45,12 @@ wait keys
 pause 50ms
 ^C
 < key 03
+
+# stty sane clears EXTPROC, so the kernel echoes for the rest of the command.
+== The next command has the terminal as it was
+$ stty sane
+$ read n; echo "hi $n"
+wait
+type bob\n
+> bob
+< hi bob

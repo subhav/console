@@ -39,3 +39,23 @@ unread ls
 unread pwd
 $ bash -c 'read -t 1 x; echo "[$x]"'
 < []
+
+# As the startup files left them, whatever the last one changed.
+== Each command starts with the terminal's modes
+rc
+  stty -echoctl
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+< -echoctl echo icanon icrnl isig opost
+$ stty raw -echo -isig echoctl
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+< -echoctl echo icanon icrnl isig opost
+$ stty raw -echo -isig echoctl; false
+exit 1
+$ stty -a | tr ' ' '\n' | grep -x -E -- '-?(echo|echoctl|icanon|isig|opost|icrnl)' | sort | xargs echo
+< -echoctl echo icanon icrnl isig opost
+# isig is back on. (By its path, as BusyBox's sh has its own.)
+$ /bin/sleep 5
+wait sleep
+^C
+< ...
+exit ...
