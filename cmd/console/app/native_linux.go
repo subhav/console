@@ -13,7 +13,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-func platformApp(*application.Options, url.Values) {}
+func platformApp(options *application.Options, _ url.Values) {
+	if gtk3Look() {
+		gtk.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what styleString writes: see fade
+		if gtk.initCheck() {                // sooner than Wails does
+			theme.draw()
+		}
+		options.Assets.Handler = theme.over(options.Assets.Handler)
+	}
+}
 
 // platformHandOff has nothing to do.
 func platformHandOff() {}
@@ -34,12 +42,14 @@ func platformShow(window application.Window) {
 }
 
 func show(window application.Window) {
+	dark := gtk3Look() && theme.dark()
 	application.InvokeSync(func() {
 		w := uintptr(window.NativeWindow())
 		if w == 0 {
 			return // gone already
 		}
 		styleWindows()
+		beDark(dark)
 		titlebar := gtk.boxNew(0, 0)
 		gtk.setVisible(titlebar, false)
 		gtk.setTitlebar(w, titlebar)
@@ -72,7 +82,22 @@ var styleWindows = sync.OnceFunc(func() {
 	gtk.cssProviderLoad(css, gtk3CSS, -1)
 	gtk.addProviderForDisplay(gtk.displayGetDefault(), css, gtkPriorityApp)
 	gtk.objectUnref(css)
+	gtk.signalConnect(gtk.settingsDefault(), "notify::gtk-theme-name", themeChanged, 0, 0, 0)
 })
+
+// beDark has GTK, and through it the page (prefers-color-scheme), be dark or
+// light, as the theme is: GTK goes by its name, which needn't say.
+func beDark(dark bool) {
+	if !gtk3Look() {
+		return
+	}
+	v := gvalue{}
+	gtk.valueInit(&v, gtypeBool)
+	if dark {
+		v.data[0] = 1
+	}
+	gtk.objectSetProperty(gtk.settingsDefault(), "gtk-application-prefer-dark-theme", &v)
+}
 
 // gtk3CSS has the lower corners round, as GNOME's own apps had them by then;
 // and menus of the window's color, not the white of a field, which is for the
@@ -86,8 +111,8 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-c
 // platformMenu is for a Mac's menu bar: a window's menu is in it, here.
 func platformMenu(*application.App) {}
 
-// platformFrame is how the user has their desktop: the font for code;
-// and as GTK says it,
+// platformFrame is how the user has their desktop: the font for code; which
+// drawing of the theme is the latest; and as GTK says it,
 //   - the title bar's buttons, "icon:minimize,maximize,close", those before the
 //     colon at the left;
 //   - whether they need more contrast, which a GTK 3 theme has itself;
@@ -95,6 +120,9 @@ func platformMenu(*application.App) {}
 //   - whether the window is the active one, as other apps' windows look.
 func platformFrame(window application.Window) map[string]any {
 	state := map[string]any{"mono": monoFont()}
+	if gtk3Look() {
+		_, state["theme"] = theme.current()
+	}
 	application.InvokeSync(func() {
 		w := uintptr(window.NativeWindow())
 		if w == 0 {
@@ -259,6 +287,16 @@ var (
 	})
 	settingChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
 		go tellFrames()
+		return 0
+	})
+	themeChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
+		gtk.resetSetting(gtk.settingsDefault(), "gtk-application-prefer-dark-theme") // from the last one's: see beDark
+		theme.draw()
+		go func() {
+			dark := theme.dark()
+			application.InvokeSync(func() { beDark(dark) })
+			tellFrames()
+		}()
 		return 0
 	})
 	rightPressed = purego.NewCallback(func(gesture uintptr) uintptr {

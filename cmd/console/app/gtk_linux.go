@@ -21,6 +21,7 @@ var gtk struct {
 	initCheck         func() bool                                      `c:"gtk_init_check"`
 	settingsDefault   func() uintptr                                   `c:"gtk_settings_get_default"`
 	objectGetProperty func(object uintptr, name string, value *gvalue) `c:"g_object_get_property"`
+	objectSetProperty func(object uintptr, name string, value *gvalue) `c:"g_object_set_property"`
 	valueInit         func(value *gvalue, gtype uintptr) *gvalue       `c:"g_value_init"`
 	valueGetString    func(value *gvalue) string                       `c:"g_value_get_string"`
 	valueUnset        func(value *gvalue)                              `c:"g_value_unset"`
@@ -34,6 +35,7 @@ var gtk struct {
 	setenv         func(name, value string, overwrite int32) int32                                                                 `c:"setenv"`
 	objectNew      func(gtype uintptr, property, value string, end uintptr) uintptr                                                `c:"g_object_new"`
 	objectRefSink  func(object uintptr) uintptr                                                                                    `c:"g_object_ref_sink"`
+	resetSetting   func(settings uintptr, name string)                                                                             `c:"gtk_settings_reset_property"`
 	boxType        func() uintptr                                                                                                  `c:"gtk_box_get_type"`
 	addClass       func(widget uintptr, class string)                                                                              `c:"gtk_widget_add_css_class"`
 	setStateFlags  func(widget uintptr, flags uint32, clear bool)                                                                  `c:"gtk_widget_set_state_flags"`
