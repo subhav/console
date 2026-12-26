@@ -108,3 +108,43 @@ rag-toast {
   &:not(.behind) { z-index: 1; }
   & > rag-console { min-width: 0; }
 }
+rag-panel {
+  position: relative; flex: none; box-sizing: border-box; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: var(--chrome-font);
+  .dock-right > & { border-left: 1px solid var(--line); }
+  .dock-left > & { border-right: 1px solid var(--line); }
+  .dock-bottom > & { border-top: 1px solid var(--line); }
+  /* No room beside the console: it's over it. */
+  &.over { position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow); .dock-right > & { right: 0; } .dock-left > & { left: 0; } }
+  /* Let go now, it closes. */
+  &.closing { opacity: 0.4; }
+  /* Its edge, to drag. It's wider than it looks. */
+  & > .edge {
+    position: absolute; z-index: 5; touch-action: none; outline: 0;
+    .dock-right & { left: -4px; } .dock-left & { right: -4px; }
+    :is(.dock-right, .dock-left) & { top: 0; bottom: 0; width: 7px; cursor: col-resize; }
+    .dock-bottom & { top: -4px; left: 0; right: 0; height: 7px; cursor: row-resize; }
+    &::after { content: ""; position: absolute; inset: 2px; background: var(--accent); opacity: 0; transition: opacity 0.1s; }
+    &:hover::after { opacity: 0.5; transition-delay: 0.3s; }
+    &:focus-visible::after, &:active::after { opacity: 1; }
+  }
+  & > header {
+    display: flex; align-items: center; gap: 2px; flex: none; padding: 0 4px 0 12px; height: 32px; -webkit-user-select: none; touch-action: none;
+    & h2 { flex: 1; min-width: 0; margin: 0; font: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .shown { display: flex; flex: 1; min-width: 0; margin-left: -8px; gap: 2px; }
+    & .shown button {
+      min-width: 0; padding: 2px 8px; border: 0; border-radius: var(--radius); background: none; color: var(--text-2); font: inherit;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      &:hover { background: var(--hover-fill); }
+      &[aria-selected=true] { color: var(--text); font-weight: 600; background: var(--press-fill); }
+    }
+    & .tool { width: 26px; height: 26px; color: var(--text-2); }
+  }
+  & > .contents { flex: 1; min-height: 0; display: flex; flex-direction: column; & > [hidden] { display: none; } }
+}
+/* Where a panel would go, if let go of. */
+.dock-here {
+  position: absolute; z-index: 7; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 18%, transparent); transition: inset 0.12s;
+  &.right { inset: 4px 4px 4px 60%; } &.left { inset: 4px 60% 4px 4px; } &.bottom { inset: 60% 4px 4px 4px; }
+}

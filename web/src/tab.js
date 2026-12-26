@@ -6,6 +6,7 @@
 import {Client} from "./client.js";
 import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
+import {PanelElement} from "./panel.js";
 
 /** @typedef {import("./app.js").Place} Place */
 
@@ -20,6 +21,8 @@ export class Tab {
         this.title = "";
         /** Whether its shell has exited, or its session been left, and it's only here to say so. */
         this.left = false;
+        /** @type {PanelElement | null} */
+        this.panel = null;
 
         const conn = new Connection(() => this.place);
         this.conn = conn;
@@ -82,6 +85,28 @@ export class Tab {
         if (!front) return;
         this.view.finder.highlight();
         this.view.focusInput();
+    }
+
+    /**
+     * @param {import("./panel.js").Content} content beside what's open, or
+     *     in place of the same, if that is
+     * @param {boolean} focus whether it takes the focus
+     */
+    openPanel(content, focus) {
+        if (!this.panel) {
+            this.panel = new PanelElement(() => this.closePanel());
+            this.el.append(this.panel);
+        }
+        this.panel.add(content);
+        if (focus) this.panel.updateComplete.then(() => content.focus());
+        this.owner.changed();
+    }
+
+    closePanel() {
+        if (this.panel?.contains(document.activeElement)) this.view.focusInput();
+        this.panel?.remove();
+        this.panel = null;
+        this.owner.changed();
     }
 
     /** It's gone; its session is left, and ends soon unless something attaches to it. */

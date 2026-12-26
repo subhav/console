@@ -68,6 +68,7 @@ export class BrowserTab extends Page {
     ended(tab) {
         this.win.close();
         tab.left = true;
+        tab.closePanel();
         const {place, session} = tab;
         const detached = session.state.is === "lost" && session.state.detached;
         tab.view.after(new LeftElement([
