@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -135,6 +136,25 @@ func TestShown(t *testing.T) {
 	s.set(b, []string{""}) // as a page with no session yet says
 	if s.raise("two") {
 		t.Error("a window that's gone raised")
+	}
+}
+
+// What a launch tells the app running, to open its window.
+func TestPlace(t *testing.T) {
+	cwd, _ := os.Getwd()
+	for want, c := range map[string]Config{
+		"dir=~&host=.&to=":    {},
+		"dir=/srv&host=.&to=": {Args: []string{"-dir=/srv"}},
+		"dir=" + filepath.Join(cwd, "sub") + "&host=.&to=": {Args: []string{"-dir=sub"}},
+		"dir=sub&host=me@devbox&to=me@devbox":              {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+		"dir=~&host=me@devbox&session=all&to=me@devbox":    {SSH: "me@devbox", Attach: "all"},
+	} {
+		if runtime.GOOS != "linux" {
+			t.Skip("named by where sessions run")
+		}
+		if got, _ := url.QueryUnescape(c.place().Encode()); got != want {
+			t.Errorf("%v: %s, want %s", c, got, want)
+		}
 	}
 }
 

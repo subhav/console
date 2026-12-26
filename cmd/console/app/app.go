@@ -21,7 +21,9 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 )
 
@@ -41,6 +43,10 @@ type Config struct {
 	// Attach is the session the first window attaches to, "all" for each
 	// that's detached, or "" for a new one.
 	Attach string
+	// Alone keeps this app apart from one that's running, as it has settings
+	// that hold for all its windows. Otherwise the one running opens the
+	// window, and this one exits (see single.go).
+	Alone bool
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
@@ -62,7 +68,7 @@ func Run(c Config) int {
 	var native *native
 	if window {
 		c.Client = desktopIcons(c.Client)
-		native = newNative(c)
+		native = newNative(c) // or the app running opens the window, and this one exits
 	}
 	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
@@ -160,6 +166,27 @@ func (c Config) attaching() string {
 		return ""
 	}
 	return url.Values{"session": {c.Attach}}.Encode()
+}
+
+// place is where c's first shell starts, or the session it attaches to, as
+// pageFor has it: for the app that's running to open a window there.
+func (c Config) place() url.Values {
+	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
+	if c.SSH != "" {
+		place.Set("host", c.SSH)
+	}
+	for _, arg := range c.Args {
+		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
+			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
+				dir, _ = filepath.Abs(dir) // from here, not from where the other was launched
+			}
+			place.Set("dir", dir)
+		}
+	}
+	if c.Attach != "" {
+		place.Set("session", c.Attach)
+	}
+	return place
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""

@@ -26,7 +26,11 @@ import (
 // around it, so its keys are all the console's. Its page is the client
 // (Config.Client: the one built into this program), which Wails serves
 // in-process (from one of nativeOrigins), and which connects to the app.
-// // What's the platform's own is in native_linux.go. Wails has this only with the build
+//
+// One app has all the windows: another that's launched has the one running
+// open its window (single.go).
+//
+// What's the platform's own is in native_linux.go. Wails has this only with the build
 // tag purego: it finds the system's libraries as it runs, with no C compiler
 // to build it. The tag nowails leaves it out, on any platform.
 type native struct {
@@ -34,11 +38,14 @@ type native struct {
 	app    *application.App
 	page   url.Values // what each page is launched with, besides its place
 	shown  *shown
-	text   atomic.Int64 // Bounds.Text, as last changed in any
+	ready  chan struct{} // closed once the first window is there
+	ended  atomic.Bool   // the last has gone
+	text   atomic.Int64  // Bounds.Text, as last changed in any
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
-// Nil: there's no web view here.
+// Nil: there's no web view here. If an app is running that can open the
+// window, it's asked to, and this process exits.
 func newNative(c Config) *native {
 	if err := noWebView(); err != nil {
 		log.Printf("%v: opening a browser window", err)
@@ -46,7 +53,7 @@ func newNative(c Config) *native {
 	}
 	// Windows belong to the thread that made them, or the main one.
 	runtime.LockOSThread()
-	n := &native{config: c, page: url.Values{}}
+	n := &native{config: c, page: url.Values{}, ready: make(chan struct{})}
 	options := application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
@@ -55,7 +62,7 @@ func newNative(c Config) *native {
 		RawMessageHandler:           n.asked,
 	}
 	platformApp(&options, n.page)
-	n.app = application.New(options)
+	n.app = n.join(options)
 	platformMenu(n.app)
 	return n
 }
@@ -70,6 +77,7 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
 	n.open(pageFor(n.page, n.config.attaching()), last, placed)
+	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
 		for _, window := range n.app.Window.GetAll() {
@@ -80,6 +88,7 @@ func (n *native) run(server string, launch url.Values, shown *shown) {
 	if err := n.app.Run(); err != nil {
 		log.Println("window:", err)
 	}
+	n.ended.Store(true)
 	log.Print("the last window has gone")
 }
 
