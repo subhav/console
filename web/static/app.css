@@ -160,6 +160,31 @@ rag-console {
   & > .body { white-space: pre; overflow: hidden; }
 }
 
+/* Foldable output (output.js): hovering the gutter draws a line along the
+   output; clicking it collapses the output to a chip. */
+.cell.foldable > .gutter { position: relative; cursor: pointer; }
+.cell.foldable > .gutter::after {
+  content: ""; position: absolute; left: calc(50% - 1px); top: 1.45em; bottom: 2px; width: 2px;
+  border-radius: 1px;
+}
+.cell.foldable > .gutter:hover { color: var(--accent); }
+.cell.foldable > .gutter:hover::after { background: var(--fold); }
+.cell > .expand { display: none; } /* until collapsed */
+.cell.foldable.collapsed {
+  & > .gutter { cursor: default; }
+  & > .gutter::after { display: none; }
+  & > .body { display: none; }
+  & > .expand { display: inline-block; justify-self: start; align-self: center; margin: 2px 0; }
+}
+/* A small button in the output. */
+.chip {
+  -webkit-user-select: none;
+  padding: 0 6px; font: 11px/14px var(--mono); color: var(--accent); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--fold); border-radius: 3px;
+  &:hover { background: var(--chip-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
+
 .cell.shell { color: var(--muted); }
 .cell.current.stdin > .gutter { color: var(--muted); transition: color 0s .1s; }
 /* What was typed to a running command, as it echoed it: input, in among

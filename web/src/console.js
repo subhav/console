@@ -123,6 +123,19 @@ export class ConsoleElement extends LitElement {
         this.scroller.toEnd();
     }
 
+    /**
+     * Double-clicking a command's input folds or unfolds its output.
+     * @param {MouseEvent} e
+     * @param {Command} c
+     */
+    toggleOutput(e, c) {
+        if ((/** @type {Element} */ (e.target)).closest(".markers")) return;
+        // The double-click also selected a word; that's not what it was for.
+        getSelection()?.removeAllRanges();
+        c.output.toggleCollapsed();
+        this.requestUpdate();
+    }
+
     updated() {
         // The prompt takes the focus once it's drawn: but not from outside
         // the page, if that's in something else, such as an editor.
@@ -175,10 +188,11 @@ export class ConsoleElement extends LitElement {
             inputView = highlighted(c.input);
             this.inputViews.set(c, inputView);
         }
+        const hasOutput = c.output.foldable.length > 0;
         return html`<div class="command" data-id=${c.id}
                 role="treeitem"
-                aria-label=${c.input}>
-            <div class="cell input">
+                aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
+            <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">${inputIcon}</span>
                 <div class="body">${inputView}</div>
             </div>
