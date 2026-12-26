@@ -33,7 +33,10 @@ type Relay struct {
 	// Console finds the console where sessions run, before the first.
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
-	Args       []string
+	Args []string
+	// Shown reports whether a window of the app's own shows a session.
+	Shown func(session string) bool
+
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
 	conn       *connection                // nil at first
@@ -121,9 +124,13 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	for {
 		_, msg, err := conn.Read(ctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway {
+			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.shows(s) {
 				// The page went (closed, reloaded): the session needn't
-				// wait long for it.
+				// wait long for it. A window of the app's own may go
+				// without saying so, but then it no longer shows the
+				// session. If it does, the connection is lost, as when
+				// the computer sleeps: Chromium closes them all, even
+				// those on this machine. The page will be back for it.
 				s.bye()
 			}
 			break
@@ -158,19 +165,31 @@ func (r *Relay) take() (*session, error) {
 // it to one page.
 type session struct {
 	stream *yamux.Stream
-	out    *bufio.Reader // the stream's
-	first  []byte        // its first message, read by open
-	ended  chan struct{} // closed once the host is done with it
+	out    *bufio.Reader          // the stream's
+	first  []byte                 // its first message, read by open
+	id     atomic.Pointer[string] // nil till its hello says it
+	ended  chan struct{}          // closed once the host is done with it
 }
 
-// heed checks, by its hello, that the session speaks the client's version of
-// their protocol. That's its first message, unless its shell has yet to start.
+// shows reports whether a window of the app's own shows a session.
+func (r *Relay) shows(s *session) bool {
+	id := s.id.Load()
+	return id != nil && r.Shown(*id)
+}
+
+// heed takes its id from a message of the session's that's its hello, and checks
+// that it speaks the client's version of their protocol. That's its first
+// message, unless its shell has yet to start.
 func (s *session) heed(msg []byte) error {
 	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
 		return nil
 	}
-	var hello struct{ Version int }
+	var hello struct {
+		Version int
+		Session string
+	}
 	json.Unmarshal(msg, &hello)
+	s.id.Store(&hello.Session)
 	if hello.Version != Version {
 		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
 	}

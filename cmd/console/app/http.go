@@ -39,7 +39,9 @@ func (s *server) handler() http.Handler {
 		"GET /hosts":    s.sessions.serveHosts,
 		"GET /ports":    s.sessions.servePorts,
 		"POST /forward": s.sessions.serveForward,
+		"GET /shown":    s.serveShown,
 		"GET /build":    serveBuild,
+		"POST /raise":   s.serveRaise,
 		"POST /new":     s.serveNew,
 		"POST /open":    s.serveOpen,
 		"POST /vscode":  s.serveVSCode,
@@ -59,6 +61,18 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 	s.open.add()
 	defer s.open.remove()
 	relay.ServeHTTP(w, r)
+}
+
+// serveRaise brings the window with a session to the front: only one of the
+// app's own, as no page can raise another's in a browser.
+func (s *server) serveRaise(w http.ResponseWriter, r *http.Request) {
+	json.NewEncoder(w).Encode(s.sessions.shown.raise(r.URL.Query().Get("session")))
+}
+
+// serveShown serves the sessions the app's own windows show: raise can bring
+// those to the front.
+func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
+	json.NewEncoder(w).Encode(s.sessions.shown.ids())
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {

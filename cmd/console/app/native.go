@@ -32,7 +32,8 @@ import (
 type native struct {
 	config Config
 	app    *application.App
-	page   url.Values   // what each page is launched with, besides its place
+	page   url.Values // what each page is launched with, besides its place
+	shown  *shown
 	text   atomic.Int64 // Bounds.Text, as last changed in any
 }
 
@@ -62,9 +63,10 @@ func newNative(c Config) *native {
 // run opens a window, on a page launched with what launch says, for the app
 // at server (host:port), and others as their pages ask, and returns once all
 // have closed.
-func (n *native) run(server string, launch url.Values) {
+func (n *native) run(server string, launch url.Values, shown *shown) {
 	maps.Copy(n.page, launch)
 	n.page.Set("server", server)
+	n.shown = shown
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
 	n.open(pageFor(n.page, n.config.attaching()), last, placed)
@@ -105,6 +107,8 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		platformDrag(window)
 	case "copy":
 		n.app.Clipboard.SetText(rest)
+	case "sessions":
+		n.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
 		n.openBeside(window, rest)
 	case "title":
@@ -153,6 +157,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	// destroys the window.
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		log.Print("the window is closing")
+		n.shown.set(raised{window}, nil)
 		b, ok := n.boundsOf(window)
 		if !ok {
 			// Its place as it was, to go back to.
@@ -168,6 +173,17 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 		}
 	})
 	return window
+}
+
+// raised is a window that can be brought to the front.
+type raised struct{ application.Window }
+
+func (w raised) Raise(session string) {
+	if w.IsMinimised() {
+		w.UnMinimise()
+	}
+	w.Focus()
+	tell(w.Window, "show", session)
 }
 
 // ours reports whether a URL, or an origin, is of a window's page.

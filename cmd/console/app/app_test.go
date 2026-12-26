@@ -102,6 +102,30 @@ func TestBinaryFor(t *testing.T) {
 	}
 }
 
+type fakeWindow struct{ raised []string }
+
+func (w *fakeWindow) Raise(session string) { w.raised = append(w.raised, session) }
+
+func TestShown(t *testing.T) {
+	var s shown
+	a, b := &fakeWindow{}, &fakeWindow{}
+	s.set(a, []string{"one"})
+	s.set(b, []string{"two"})
+	s.set(a, []string{"three", "four"})
+	if s.raise("one") || !s.raise("three") || !s.raise("four") || !slices.Equal(a.raised, []string{"three", "four"}) || b.raised != nil {
+		t.Errorf("raised a for %q, b for %q", a.raised, b.raised)
+	}
+	ids := s.ids()
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"four", "three", "two"}) {
+		t.Errorf("shown: %q", ids)
+	}
+	s.set(b, []string{""}) // as a page with no session yet says
+	if s.raise("two") {
+		t.Error("a window that's gone raised")
+	}
+}
+
 func TestOpenAddress(t *testing.T) {
 	t.Setenv("PATH", "") // it would find nothing to open one
 	for link, want := range map[string]bool{

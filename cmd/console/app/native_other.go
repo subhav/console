@@ -10,4 +10,4 @@ type native struct{}
 
 func newNative(Config) *native { return nil }
 
-func (*native) run(string, url.Values) {}
+func (*native) run(string, url.Values, *shown) {}

@@ -3,8 +3,11 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 )
 
 // Bounds is where a window of the app's own (native.go) was on screen, and the
@@ -64,4 +67,55 @@ func saveWindow(path string, b Bounds) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// shown are the app's own windows, by the sessions each shows.
+type shown struct {
+	mu      sync.Mutex
+	windows map[string]raiser
+}
+
+// A raiser is a window that can be brought to the front, showing a session
+// it has.
+type raiser interface{ Raise(session string) }
+
+// set says window w shows these sessions, and no others.
+func (s *shown) set(w raiser, sessions []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.windows, func(_ string, other raiser) bool { return other == w })
+	if s.windows == nil {
+		s.windows = map[string]raiser{}
+	}
+	for _, id := range sessions {
+		if id != "" {
+			s.windows[id] = w
+		}
+	}
+}
+
+// has reports whether one shows a session.
+func (s *shown) has(session string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.windows[session]
+	return ok
+}
+
+// ids are the sessions they show.
+func (s *shown) ids() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.AppendSeq([]string{}, maps.Keys(s.windows))
+}
+
+// raise brings the window that shows a session to the front, if one does.
+func (s *shown) raise(session string) bool {
+	s.mu.Lock()
+	w, ok := s.windows[session]
+	s.mu.Unlock()
+	if ok {
+		w.Raise(session)
+	}
+	return ok
 }

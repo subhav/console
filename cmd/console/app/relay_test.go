@@ -2,17 +2,22 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
 
@@ -150,6 +155,41 @@ func TestOpen(t *testing.T) {
 	r.Close()
 	if !r.conn.mux.IsClosed() {
 		t.Error("the connection is open after Close")
+	}
+}
+
+// A window of the app's own that's gone has its session told so, though it says
+// nothing; but not one whose connection is lost, as when the computer sleeps.
+func TestLost(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	r := relayTo(&remote{run: fakeHost(started)})
+	r.Shown = func(session string) bool { return session == "shown" || session == "starting" }
+	defer r.Close()
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	for id, want := range map[string]string{"shown": "", "starting": "", "closed": `{"type":"bye"}` + "\n"} {
+		conn, _, err := websocket.Dial(t.Context(), srv.URL+"?session="+id, &websocket.DialOptions{
+			HTTPHeader: http.Header{"Origin": {nativeOrigins[0]}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for msg := []byte{}; !bytes.Contains(msg, []byte("hello")); {
+			if _, msg, err = conn.Read(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		conn.CloseNow()
+		var said []byte
+		for range 100 {
+			if said, err = os.ReadFile(started + "-" + id); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err != nil || string(said) != want {
+			t.Errorf("%s: the session was told %q (%v), want %q", id, said, err, want)
+		}
 	}
 }
 
