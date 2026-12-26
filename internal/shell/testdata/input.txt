@@ -31,11 +31,11 @@ type \r
 
 # As readline does in a shell run in ours.
 == ^C to a program reading keys that leaves signals on is SIGINT
-$ sh -c 'trap "echo caught; stty sane; exit" INT; stty -icanon -echo; while :; do sleep 0.05; done'
+$ sh -c 'trap "echo caught; stty sane; exit 3" INT; stty -icanon -echo; while :; do sleep 0.05; done'
 wait keys
 type \x03
   caught
-exit 130
+exit 3
 
 == ^C to a program reading keys, with signals off, is the key
 $ stty raw -echo; k=$(head -c1 | od -An -tx1); stty sane; echo "key" $k

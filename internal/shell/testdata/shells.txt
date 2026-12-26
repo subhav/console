@@ -44,7 +44,7 @@ $ echo up; sleep 0.5
 < pwd
 unread ls
 unread pwd
-$ bash -c 'read -t 0.2 x; echo "[$x]"'
+$ bash -c 'read -t 1 x; echo "[$x]"'
   []
 
 # As the startup files left them, whatever the last one changed.

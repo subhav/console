@@ -167,5 +167,6 @@ $ echo alive
 $ touch file
 complete ls [f]
   file
-$ ls -A
+# But a history, which a Mac's /etc/zshrc asks for.
+$ ls -A | grep -v '^\.zsh_history$'
   file

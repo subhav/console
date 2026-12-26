@@ -175,7 +175,7 @@ func TestPagerCloseSignalsOnlyTheForeground(t *testing.T) {
 	h.pager(id, "paused")
 	h.s.PagerClose(id)
 	h.exit(id)
-	h.check(step{cmd: `kill -0 $bg && echo alive; kill $bg`, stdout: "alive\r\n"})
+	h.check(step{cmd: `kill -0 $bg && echo alive`, stdout: "alive\r\n"})
 }
 
 func TestPagerIntoFileCopies(t *testing.T) {
