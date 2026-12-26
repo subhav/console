@@ -36,6 +36,9 @@ type Config struct {
 	AppWindow bool
 	// Addr is where to listen, host:port.
 	Addr string
+	// Phone is the address phones may use the console at, or "" for none to; and
+	// PhoneAddr where to listen for them, host:port.
+	Phone, PhoneAddr string
 	// Client is the web client's files.
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
@@ -92,6 +95,12 @@ func Run(c Config) int {
 	}
 	if local := localName(c); local != "" {
 		launch.Set("local", local)
+	}
+	if c.Phone != "" {
+		if err := srv.servePhones(c.Phone, c.PhoneAddr); err != nil {
+			return failed(err)
+		}
+		launch.Set("phones", "")
 	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }

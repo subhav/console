@@ -74,7 +74,11 @@ func (r *Relay) Start() {
 // ServeHTTP relays a session to a page's WebSocket, both ways, for as long
 // as both last: the session it names (?session=), or a new one, in a
 // directory and with a shell it names (?dir=, ?shell=) or else as Args say.
-func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) { r.serve(w, req, false) }
+
+// serve is ServeHTTP; or with stays, for a page that may go at any time without
+// its session ending for that, as if the connection was lost.
+func (r *Relay) serve(w http.ResponseWriter, req *http.Request, stays bool) {
 	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: nativeOrigins})
 	if err != nil {
 		log.Println(err)
@@ -102,6 +106,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		conn.Close(websocket.StatusInternalError, "")
 		return
 	}
+	s.stays.Store(stays)
 	// The session's messages, to the page, until it ends.
 	go func() {
 		defer conn.Close(websocket.StatusNormalClosure, "")
@@ -169,6 +174,7 @@ type session struct {
 	first  []byte                 // its first message, read by open
 	id     atomic.Pointer[string] // nil till its hello says it
 	ended  chan struct{}          // closed once the host is done with it
+	stays  atomic.Bool            // it isn't to end as its page goes
 }
 
 // shows reports whether a window of the app's own shows a session.
@@ -196,9 +202,12 @@ func (s *session) heed(msg []byte) error {
 	return nil
 }
 
-// bye tells the session the page went on purpose, and ends the relay.
+// bye tells the session the page went on purpose, unless it stays, and ends
+// the relay.
 func (s *session) bye() {
-	io.WriteString(s.stream, `{"type":"bye"}`+"\n")
+	if !s.stays.Load() {
+		io.WriteString(s.stream, `{"type":"bye"}`+"\n")
+	}
 	s.stream.Close()
 }
 

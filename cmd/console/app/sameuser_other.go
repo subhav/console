@@ -9,4 +9,4 @@ import "net"
 //
 // TODO: on macOS, they can, on the command line of the browser that opens a
 // window.
-func sameUser(ln net.Listener) net.Listener { return ln }
+func sameUser(ln net.Listener, others ...int) net.Listener { return ln }

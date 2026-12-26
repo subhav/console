@@ -67,6 +67,34 @@ func TestSameUser(t *testing.T) {
 	}
 }
 
+// One of another's, if they're let in too.
+func TestSameUserOthers(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("only root can connect as another user")
+	}
+	t.Setenv("WSL_DISTRO_NAME", "")
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := sameUser(tcp, 65534)
+	defer ln.Close()
+	tcp.(*net.TCPListener).SetDeadline(time.Now().Add(5 * time.Second))
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	cmd := exec.Command("bash", "-c", `exec 3<>/dev/tcp/$1/$2 && sleep 1`, "bash", host, port)
+	cmd.Dir = "/"
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534}}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Wait()
+	conn, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+}
+
 func TestSocketOwner(t *testing.T) {
 	const table = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 0100007F:1F90 0100007F:CD88 01 00000000:00000000 00:00000000 00000000     0        0 154141 1

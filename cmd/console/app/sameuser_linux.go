@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -16,8 +17,8 @@ import (
 // sameUser is ln, but only for connections from this user's programs. Other
 // users of the machine can connect to a loopback port too, and may have the
 // token: it's on the command line of the browser that opens a window, which
-// ps shows them.
-func sameUser(ln net.Listener) net.Listener {
+// ps shows them. Those of others, users by their ids, may connect as well.
+func sameUser(ln net.Listener, others ...int) net.Listener {
 	if os.Getenv("WSL_DISTRO_NAME") != "" {
 		// Windows' browsers connect through WSL, as root or as no one here;
 		// and it's one person's machine.
@@ -26,10 +27,13 @@ func sameUser(ln net.Listener) net.Listener {
 	if _, err := os.Stat("/proc/net/tcp"); err != nil {
 		return ln
 	}
-	return sameUserListener{ln}
+	return sameUserListener{ln, append(others, os.Getuid())}
 }
 
-type sameUserListener struct{ net.Listener }
+type sameUserListener struct {
+	net.Listener
+	users []int
+}
 
 func (l sameUserListener) Accept() (net.Conn, error) {
 	for {
@@ -39,7 +43,7 @@ func (l sameUserListener) Accept() (net.Conn, error) {
 		}
 		client, server := addrPort(conn.RemoteAddr()), addrPort(conn.LocalAddr())
 		// From elsewhere, if -addr says to listen for that, it's no user here.
-		if !client.Addr().IsLoopback() || isOurs(client, server) {
+		if !client.Addr().IsLoopback() || slices.Contains(l.users, userOf(client, server)) {
 			return conn, nil
 		}
 		log.Print("refused a connection from another user of this machine")
@@ -56,10 +60,10 @@ func addrPort(addr net.Addr) netip.AddrPort {
 	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
 }
 
-// isOurs reports whether the client's end of a connection on this machine is
-// a socket of this user's. One that's closed already, whose data can still be
-// read, isn't: Linux no longer knows whose it was.
-func isOurs(client, server netip.AddrPort) bool {
+// userOf is the user whose socket the client's end of a connection on this
+// machine is, or -1. One that's closed already, whose data can still be read, is
+// no one's: Linux no longer knows whose it was.
+func userOf(client, server netip.AddrPort) int {
 	// Twice: Linux may skip one as others come and go while it lists them.
 	for range 2 {
 		for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
@@ -70,11 +74,11 @@ func isOurs(client, server netip.AddrPort) bool {
 			uid, found := socketOwner(f, client, server)
 			f.Close()
 			if found {
-				return uid == os.Getuid()
+				return uid
 			}
 		}
 	}
-	return false
+	return -1
 }
 
 // socketOwner is the user whose socket connects local to remote, if table, as

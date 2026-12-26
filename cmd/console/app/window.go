@@ -56,8 +56,7 @@ func loadWindow(path string) (Bounds, bool) {
 	return b, true
 }
 
-// saveWindow keeps a window's bounds for the next one. It writes a
-// new file and renames it into place, so a crash never leaves half a file.
+// saveWindow keeps a window's bounds for the next one.
 func saveWindow(path string, b Bounds) error {
 	if !b.valid() {
 		return fmt.Errorf("unlikely window bounds %v", b)
@@ -65,12 +64,19 @@ func saveWindow(path string, b Bounds) error {
 	if path == "" {
 		return fmt.Errorf("no config directory")
 	}
+	data, _ := json.Marshal(b)
+	return writeFile(path, data, 0o644)
+}
+
+// writeFile writes a file of the app's own, in a folder that may not be there
+// yet. It writes a new file and renames it into place, so a crash never leaves
+// half a file.
+func writeFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	data, _ := json.Marshal(b)
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

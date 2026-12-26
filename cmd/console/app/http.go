@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,12 +29,16 @@ type server struct {
 	open  windows // a browser's
 	// openPage opens another browser's window, with what a page asks for.
 	openPage func(asked string)
+	// phones are those that may connect, at phoneAt, or nil if none may
+	// (phone.go).
+	phones  *phones
+	phoneAt *url.URL
 }
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
-	for path, handler := range map[string]http.HandlerFunc{
+	handlers := map[string]http.HandlerFunc{
 		"/ws":           s.serveRelay,
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /hosts":    s.sessions.serveHosts,
@@ -46,7 +51,13 @@ func (s *server) handler() http.Handler {
 		"POST /open":    s.serveOpen,
 		"POST /vscode":  s.serveVSCode,
 		"POST /bye":     s.serveBye,
-	} {
+	}
+	if s.phones != nil {
+		handlers["GET /phones"] = s.servePhoneList
+		handlers["POST /pair"] = s.serveCode
+		handlers["POST /unpair"] = s.serveUnpair
+	}
+	for path, handler := range handlers {
 		mux.Handle(path, guard(s.token, handler))
 	}
 	return mux
