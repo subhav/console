@@ -230,8 +230,13 @@ rag-picker:popover-open {
 .command .cell { border-bottom: 0; }
 .command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
 /* The input stays at the top while its output scrolls past; scroller.js
-   marks it stuck then. */
-.command > .cell.input { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 2px 0; }
+   marks it stuck then. Of a long one, only its first lines do: it's as tall as
+   it was, all but those above the view, and has them at its end. */
+.command > .cell.input { position: sticky; top: calc(-1 * var(--beyond, 0px)); z-index: 1; background: var(--bg); padding: 2px 0; }
+.command > .cell.input.stuck.long {
+  height: calc(var(--held) * 1lh); padding-top: calc(2px + var(--beyond)); --held: 3;
+  & .input-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--held); overflow: hidden; }
+}
 /* Pinned, it floats over the output scrolling under it: a line, and a soft
    shadow cast onto the output. Likewise the prompt below. */
 .command > .cell.input.stuck { box-shadow: 0 1px 0 var(--border), 0 2px 6px var(--shadow); }

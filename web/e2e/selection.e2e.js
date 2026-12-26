@@ -121,3 +121,54 @@ test("selection", {skip}, async (t) => {
         }
     });
 });
+
+test("of a long command, its first lines stay in view once it's scrolled past", {skip}, async (t) => {
+    const {url} = await startServer();
+    const c = await open(url);
+    const text = Array.from({length: 60}, (_, i) => `line ${i + 1} of it`).join("\n");
+    await c.page.keyboard.insertText(`cat <<'END'\n${text}\nEND`);
+    await c.run("");
+    await c.run("echo short; seq 200");
+
+    /** Scrolls so far into a command: how much of its input shows, and what. @param {string} name @param {number} by */
+    const at = async (name, by) => {
+        await c.page.evaluate(([name, by]) => {
+            const el = [...document.querySelectorAll(".command")].find((e) => e.getAttribute("aria-label").startsWith(name));
+            document.querySelector(".cells").scrollTop = el.offsetTop + by;
+        }, [name, by]);
+        await c.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        return c.page.evaluate((name) => {
+            const el = [...document.querySelectorAll(".command")].find((e) => e.getAttribute("aria-label").startsWith(name));
+            const input = el.querySelector(".cell.input"), top = document.querySelector(".cells").getBoundingClientRect().top;
+            const {width, left} = input.getBoundingClientRect();
+            const under = document.elementFromPoint(left + width / 2, top + 5);
+            return {shows: Math.round(input.getBoundingClientRect().bottom - top), stuck: input.classList.contains("stuck"),
+                body: el.getBoundingClientRect().height, input: input.contains(under), text: Math.round(input.querySelector(".input-text").getBoundingClientRect().top - top)};
+        }, name);
+    };
+
+    await t.test("it scrolls as any text does, and then three lines of it stay", async () => {
+        const whole = await at("cat", 0);
+        assert.ok(whole.shows > 1000 && !whole.stuck, JSON.stringify(whole));
+        const part = await at("cat", 500);
+        assert.equal(part.shows, whole.shows - 500);
+        const past = await at("cat", whole.shows - 20);
+        assert.ok(past.stuck && past.input && past.shows > 50 && past.shows < 70, JSON.stringify(past));
+        assert.ok(past.text >= 0 && past.text < 5, `its first line is at the top: ${past.text}`);
+        assert.ok(Math.abs(past.body - whole.body) < 1, "nothing moves");
+        assert.deepEqual(await at("cat", 0), whole);
+    });
+
+    await t.test("a short one is as it was", async () => {
+        const whole = await at("echo short", 0);
+        assert.deepEqual(await at("echo short", 300), {...whole, stuck: true});
+    });
+
+    await t.test("what's found in it is scrolled to", async () => {
+        await at("cat", 1150);
+        await c.press("Control+f");
+        await c.page.keyboard.type("END'");
+        await c.page.waitForFunction(() => document.querySelector(".cells").scrollTop < 100);
+        await c.press("Escape");
+    });
+});

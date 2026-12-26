@@ -256,9 +256,11 @@ export class Finder {
      * @param {Match} m
      */
     rect(m) {
-        const r = this.range(m);
-        const rect = r && rangeRect(r);
-        return rect?.height ? rect : (this.place(m) ?? document.body).getBoundingClientRect();
+        return this.host.scroller.unheld(() => {
+            const r = this.range(m);
+            const rect = r && rangeRect(r);
+            return rect?.height ? rect : (this.place(m) ?? document.body).getBoundingClientRect();
+        });
     }
 
     /**
@@ -337,7 +339,7 @@ export class Finder {
         }
         if (this.matches[this.current] !== m) return;
         this.highlight();
-        const rect = r && rangeRect(r);
+        const rect = r && this.host.scroller.unheld(() => rangeRect(r));
         if (rect?.height) cells.scrollTop += rect.top - cells.getBoundingClientRect().top - cells.clientHeight / 3;
     }
 
