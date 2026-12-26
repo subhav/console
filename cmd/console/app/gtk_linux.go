@@ -29,8 +29,31 @@ var gtk struct {
 	cssProviderLoad       func(provider uintptr, css string, length int)   `c:"gtk_css_provider_load_from_data"`
 	addProviderForDisplay func(display, provider uintptr, priority uint32) `c:"gtk_style_context_add_provider_for_display"`
 
-	signalConnect func(object uintptr, signal string, callback, data, destroy uintptr, flags int32) uint64 `c:"g_signal_connect_data"`
-	objectUnref   func(object uintptr)                                                                     `c:"g_object_unref"`
+	// For menus.
+	windowGetChild       func(window uintptr) uintptr                                                             `c:"gtk_window_get_child"`
+	menuNew              func() uintptr                                                                           `c:"g_menu_new"`
+	menuAppendSection    func(menu, label, section uintptr)                                                       `c:"g_menu_append_section"`
+	menuAppendItem       func(menu, item uintptr)                                                                 `c:"g_menu_append_item"`
+	menuItemNew          func(label, action string) uintptr                                                       `c:"g_menu_item_new"`
+	menuItemSetAttribute func(item uintptr, name string, value uintptr)                                           `c:"g_menu_item_set_attribute_value"`
+	variantNewString     func(s string) uintptr                                                                   `c:"g_variant_new_string"`
+	variantGetString     func(v, length uintptr) string                                                           `c:"g_variant_get_string"`
+	variantTypeNew       func(s string) uintptr                                                                   `c:"g_variant_type_new"`
+	simpleActionNew      func(name string, parameter uintptr) uintptr                                             `c:"g_simple_action_new"`
+	simpleActionStateful func(name string, parameter, state uintptr) uintptr                                      `c:"g_simple_action_new_stateful"`
+	simpleActionGroupNew func() uintptr                                                                           `c:"g_simple_action_group_new"`
+	actionMapAdd         func(group, action uintptr)                                                              `c:"g_action_map_add_action"`
+	insertActionGroup    func(widget uintptr, name string, group uintptr)                                         `c:"gtk_widget_insert_action_group"`
+	popoverMenuNew       func(menu uintptr) uintptr                                                               `c:"gtk_popover_menu_new_from_model"`
+	popoverSetPointingTo func(popover uintptr, rect *gdkRectangle)                                                `c:"gtk_popover_set_pointing_to"`
+	popoverSetHasArrow   func(popover uintptr, has bool)                                                          `c:"gtk_popover_set_has_arrow"`
+	popoverPopup         func(popover uintptr)                                                                    `c:"gtk_popover_popup"`
+	widgetSetHalign      func(widget uintptr, align int32)                                                        `c:"gtk_widget_set_halign"`
+	widgetSetParent      func(widget, parent uintptr)                                                             `c:"gtk_widget_set_parent"`
+	widgetUnparent       func(widget uintptr)                                                                     `c:"gtk_widget_unparent"`
+	signalConnect        func(object uintptr, signal string, callback, data, destroy uintptr, flags int32) uint64 `c:"g_signal_connect_data"`
+	idleAdd              func(callback, data uintptr) uint32                                                      `c:"g_idle_add"`
+	objectUnref          func(object uintptr)                                                                     `c:"g_object_unref"`
 
 	// Nil without libadwaita.
 	adwInit         func()
@@ -44,9 +67,12 @@ type gvalue struct {
 	data  [2]uint64
 }
 
+type gdkRectangle struct{ x, y, width, height int32 }
+
 const (
 	gtypeBool         = 5 << 2  // G_TYPE_BOOLEAN
 	gtypeString       = 16 << 2 // G_TYPE_STRING
+	gtkAlignStart     = 1
 	gtkOverflowHidden = 1
 	gtkBackdrop       = 1 << 6
 	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme

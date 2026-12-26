@@ -120,6 +120,12 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		platformDrag(window)
 	case "copy":
 		n.app.Clipboard.SetText(rest)
+	case "menu":
+		var m popup
+		if err := json.Unmarshal([]byte(rest), &m); err != nil {
+			return
+		}
+		platformPopup(n.app, window, m)
 	case "sessions":
 		n.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
@@ -204,6 +210,22 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 		}
 	})
 	return window
+}
+
+// popup is a menu a page asks for (web/src/window.js), of the system's: under
+// the button at a place in the window, or where the user right-clicked, if
+// that has no size. platformPopup shows it, and tells the page which item is
+// chosen: "menu", with its index; and, null, that it's closed.
+type popup struct {
+	X, Y, Width, Height float64
+	Items               []*popupItem // nil: a line
+}
+
+type popupItem struct {
+	Text     string
+	Key      string // that does the same, as Wails has it: to show, not to take
+	Disabled bool
+	Checked  *bool // of a choice between a few, whether it's this
 }
 
 // raised is a window that can be brought to the front.

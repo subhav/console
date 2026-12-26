@@ -4,6 +4,8 @@ package app
 
 import (
 	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -117,6 +119,94 @@ func settingBool(name string) bool {
 	return int32(v.data[0]) != 0
 }
 
+// platformPopup shows a GtkPopoverMenu, as GNOME's apps do. It's GTK's own
+// functions, not Wails' menu, as that takes the keys it shows from the page,
+// from then on: Ctrl-W would no longer be vim's.
+//
+// Its items are all of one action, which says which was chosen; one that's
+// disabled is of an action there isn't; those of a choice are of another,
+// whose state is the one that is.
+func platformPopup(_ *application.App, window application.Window, p popup) {
+	application.InvokeSync(func() {
+		w := uintptr(window.NativeWindow())
+		if w == 0 {
+			return
+		}
+		menu, section := gtk.menuNew(), gtk.menuNew()
+		appendSection := func() {
+			gtk.menuAppendSection(menu, 0, section)
+			gtk.objectUnref(section)
+		}
+		var checked string
+		for i, item := range p.Items {
+			if item == nil {
+				appendSection()
+				section = gtk.menuNew()
+				continue
+			}
+			action, index := "run", strconv.Itoa(i)
+			switch {
+			case item.Disabled:
+				action = "none"
+			case item.Checked != nil:
+				action = "choose"
+				if *item.Checked {
+					checked = index
+				}
+			}
+			it := gtk.menuItemNew(strings.ReplaceAll(item.Text, "_", "__"), "menu."+action+"::"+index)
+			if item.Key != "" {
+				gtk.menuItemSetAttribute(it, "accel", gtk.variantNewString(gtkKey(item.Key)))
+			}
+			gtk.menuAppendItem(section, it)
+			gtk.objectUnref(it)
+		}
+		appendSection()
+
+		actions := gtk.simpleActionGroupNew()
+		str := gtk.variantTypeNew("s")
+		for _, action := range []uintptr{
+			gtk.simpleActionNew("run", str),
+			gtk.simpleActionStateful("choose", str, gtk.variantNewString(checked)),
+		} {
+			gtk.signalConnect(action, "activate", popupChosen, uintptr(window.ID()), 0, 0)
+			gtk.actionMapAdd(actions, action)
+			gtk.objectUnref(action)
+		}
+
+		popover := gtk.popoverMenuNew(menu)
+		gtk.objectUnref(menu)
+		gtk.insertActionGroup(popover, "menu", actions)
+		gtk.objectUnref(actions)
+		gtk.widgetSetParent(popover, gtk.windowGetChild(w)) // what the page fills
+		button := p.Width > 0
+		gtk.popoverSetHasArrow(popover, button)
+		if !button {
+			gtk.widgetSetHalign(popover, gtkAlignStart) // its corner there, not its middle
+		}
+		gtk.popoverSetPointingTo(popover, &gdkRectangle{int32(p.X), int32(p.Y), int32(max(p.Width, 1)), int32(max(p.Height, 1))})
+		gtk.signalConnect(popover, "closed", popupClosed, uintptr(window.ID()), 0, 0)
+		gtk.popoverPopup(popover)
+	})
+}
+
+// gtkKey is a key as GTK has it: "<Control><Shift>p", for "CmdOrCtrl+Shift+P".
+func gtkKey(key string) string {
+	parts := strings.Split(key, "+")
+	var b strings.Builder
+	for _, mod := range parts[:len(parts)-1] {
+		if mod == "CmdOrCtrl" || mod == "Ctrl" {
+			mod = "Control"
+		}
+		b.WriteString("<" + mod + ">")
+	}
+	name := parts[len(parts)-1]
+	if len(name) == 1 {
+		name = strings.ToLower(name)
+	}
+	return b.String() + name
+}
+
 // What GTK calls, on its thread. There can only be so many of these, ever,
 // so they're not made for each menu.
 var (
@@ -131,6 +221,25 @@ var (
 	settingChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
 		go tellFrames()
 		return 0
+	})
+	popupChosen = purego.NewCallback(func(action, index, window uintptr) uintptr {
+		i, err := strconv.Atoi(gtk.variantGetString(index, 0))
+		if w, ok := application.Get().Window.GetByID(uint(window)); ok && err == nil {
+			go tell(w, "menu", i)
+		}
+		return 0
+	})
+	// It goes once GTK is done with it, as what's chosen is told of after.
+	popupClosed = purego.NewCallback(func(popover, window uintptr) uintptr {
+		gtk.idleAdd(popupGone, popover)
+		if w, ok := application.Get().Window.GetByID(uint(window)); ok {
+			go tell(w, "menu", nil)
+		}
+		return 0
+	})
+	popupGone = purego.NewCallback(func(popover uintptr) uintptr {
+		gtk.widgetUnparent(popover)
+		return 0 // once
 	})
 )
 
