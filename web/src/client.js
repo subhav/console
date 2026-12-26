@@ -114,4 +114,12 @@ export class Client {
     get unused() {
         return !this.session.commandList.length && !this.view.prompt.state.doc.length;
     }
+
+    /** What changes what keys do, to show: "Reads keys". */
+    get modes() {
+        return [
+            ...(this.session.raw ? ["Reads keys"] : []),
+            ...(this.view.selection.selected ? ["Selection"] : []),
+        ];
+    }
 }

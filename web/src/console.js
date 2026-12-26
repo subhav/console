@@ -18,6 +18,7 @@ import {dispatch, MAC} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {baseName} from "./session.js";
 import {Scroller} from "./scroller.js";
+import {Selection} from "./selection.js";
 import {inputIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
@@ -61,6 +62,7 @@ export class ConsoleElement extends LitElement {
         /** Where the shell is starting, if it's another machine. */
         this.connectingTo = "";
         this.scroller = new Scroller(this);
+        this.selection = new Selection(this);
         /**
          * Keys to leave to what the console is in, such as an editor with
          * keys of its own.
@@ -211,6 +213,8 @@ export class ConsoleElement extends LitElement {
             interrupt: (e) => this.interrupt(e),
             copy: (e) => this.copyKey(e),
             stop: () => this.session.stop(),
+            previousCommand: () => this.selection.move(-1),
+            nextCommand: () => this.selection.move(1),
         }));
     };
 
@@ -224,7 +228,9 @@ export class ConsoleElement extends LitElement {
     interrupt(e) {
         if (!MAC && textSelected(e)) return false;
         if (this.session.interrupt()) return true;
-        clearLine(this.prompt);
+        const c = this.selection.selected;
+        if (c) this.copy(c);
+        else clearLine(this.prompt);
         return true;
     }
 
@@ -239,7 +245,10 @@ export class ConsoleElement extends LitElement {
             document.execCommand("copy");
             return true;
         }
-        return false;
+        const c = this.selection.selected;
+        if (!c) return false;
+        this.copy(c);
+        return true;
     }
 
     /**
@@ -269,6 +278,7 @@ export class ConsoleElement extends LitElement {
     submit(text) {
         if (this.session.line(text)) return;
         if (!this.session.run(text)) return;
+        this.selection.selected = null;
         this.scroller.toEnd();
     }
 
@@ -289,6 +299,21 @@ export class ConsoleElement extends LitElement {
         const input = /** @type {HTMLInputElement} */ (this.querySelector(".secret-input"));
         this.session.input(input.value + "\n");
         input.value = "";
+    }
+
+    /**
+     * A click in a command selects it. One in empty space, or anywhere on
+     * the prompt's row (its folder, its gutter), focuses the prompt, unless
+     * it ends a text selection. A selection of only white space doesn't
+     * count: a click that moves a little can select a line break.
+     * @param {MouseEvent} e
+     */
+    clickCells(e) {
+        this.selection.click(e);
+        const target = /** @type {HTMLElement} */ (e.target);
+        const empty = target.matches(".cells, .commands, .spacer")
+            || Boolean(target.closest(".cell.current")) && !target.closest(".cm-editor, input");
+        if (empty && !getSelection()?.toString().trim()) this.focusInput();
     }
 
     /**
@@ -333,7 +358,7 @@ export class ConsoleElement extends LitElement {
         this.lastMode = session.mode;
         const lost = this.hadSecret && !session.secret;
         this.hadSecret = session.secret;
-        const reading = elsewhere();
+        const reading = this.selection.selected || elsewhere();
         if (session.secret) {
             if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
         } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
@@ -354,9 +379,11 @@ export class ConsoleElement extends LitElement {
     render() {
         const session = this.session;
         return html`
-            <div class="cells">
+            <div class="cells" @click=${this.clickCells}>
                 ${this.starting ? this.renderStarting() : html`
-                    <div class="commands" role="tree" aria-label="Commands">
+                    <div class="commands" role="tree" aria-label="Commands"
+                        @keydown=${(/** @type {KeyboardEvent} */ e) => this.selection.key(e)}
+                        @focusout=${(/** @type {FocusEvent} */ e) => this.selection.blur(e)}>
                         ${session.commands.map((c) => this.renderCommand(c))}
                     </div>
                     ${this.renderPrompt()}
@@ -384,11 +411,14 @@ export class ConsoleElement extends LitElement {
             inputView = highlighted(c.input);
             this.inputViews.set(c, inputView);
         }
+        const selected = c === this.selection.selected;
         const hasOutput = c.output.foldable.length > 0;
+        // A tree item: only the selected one takes the focus (by script), so
+        // clicking into output to select text doesn't select its command.
         // Its input row (renderPrompt) follows it, as part of it.
         const feeding = !c.done && (c.slow || this.session.waiting);
-        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${ending(c)}" data-id=${c.id}
-                role="treeitem"
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${feeding ? "feeding" : ""} ${ending(c)} ${selected ? "selected" : ""}" data-id=${c.id}
+                role="treeitem" aria-selected=${selected ? "true" : "false"} tabindex=${selected ? "-1" : nothing}
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">${inputIcon}</span>

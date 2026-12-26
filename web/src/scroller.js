@@ -9,6 +9,7 @@
  * @typedef {import("lit").LitElement & {
  *     session: import("./session.js").Session<import("./output.js").OutputView>,
  *     behind: boolean,
+ *     selection: {selected: Command | null},
  *     commandEl(c: Command): HTMLElement | null,
  * }} Host
  */
@@ -181,6 +182,29 @@ export class Scroller {
     }
 
     /**
+     * Scrolls to a command: its top to the top of the view, or to reveal it,
+     * as little as shows all of it (or as much as fits, from its top), and
+     * not at all if it's in view.
+     * @param {HTMLElement} el
+     * @param {"top" | "reveal"} how
+     */
+    toCommand(el, how) {
+        const cells = this.cells;
+        if (!cells) return;
+        const top = el.offsetTop;
+        const bottom = top + el.offsetHeight;
+        const view = this.viewHeight();
+        if (how === "top" || top < cells.scrollTop) this.scrollTo(top);
+        else if (bottom > cells.scrollTop + view) this.scrollTo(Math.min(top, bottom - view));
+    }
+
+    /** The height of the view the shell's prompt, held at the bottom, leaves. */
+    viewHeight() {
+        const held = this.prompt?.matches(".idle, .paused") ? this.prompt.offsetHeight : 0;
+        return (this.cells?.clientHeight ?? 0) - held;
+    }
+
+    /**
      * Where the prompt's top is in the list: above the spacer, as it's
      * sticky, held at the bottom of the view when scrolled up past.
      */
@@ -192,8 +216,9 @@ export class Scroller {
     /** The view scrolled, by the user or by script. */
     scrolled() {
         this.noticeScroll();
-        // Back at the end, it follows again.
-        if (!this.kept && this.atEnd()) this.keep("end");
+        // Back at the end, it follows again, unless a command is selected:
+        // the user is reading.
+        if (!this.kept && this.atEnd() && !this.host.selection.selected) this.keep("end");
     }
 
     /**

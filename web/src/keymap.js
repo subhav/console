@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "list"} Context
+ * @typedef {"everywhere" | "prompt" | "list" | "selection"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -25,6 +25,7 @@ export const CONTEXTS = {
     everywhere: "Everywhere",
     prompt: "At the prompt, and in a running command's input",
     list: "In a completion or history list",
+    selection: "In selection mode (a command is selected: clicked, or moved to)",
 };
 
 /** @type {Record<Context, Entry[]>} */
@@ -36,6 +37,8 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], action: "copy", does: "Copy the selected text, or else the focused command and its output"},
         {keys: ["Ctrl-v", "Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste"},
         {keys: ["Ctrl-\\"], action: "stop", does: "Stop the running command: SIGINT, then SIGTERM, then SIGKILL"},
+        {keys: ["Ctrl-ArrowUp", "Ctrl-Shift-ArrowUp", "Ctrl-k"], mac: ["Mod-ArrowUp", "Ctrl-k"], action: "previousCommand", does: "Select the previous command"},
+        {keys: ["Ctrl-ArrowDown", "Ctrl-Shift-ArrowDown", "Ctrl-j"], mac: ["Mod-ArrowDown", "Ctrl-j"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
@@ -73,6 +76,9 @@ export const KEYMAP = {
         {keys: ["Ctrl-r"], does: "Next match, in a history search"},
         {keys: ["Enter", "Tab"], does: "Choose"},
         {keys: ["Escape"], does: "Close the list"},
+    ],
+    selection: [
+        {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
 };
 

@@ -166,6 +166,9 @@ rag-console {
   position: sticky; bottom: 0; background: var(--bg);
   & > .body { white-space: pre; overflow: hidden; }
 }
+/* The command Ctrl-Up and Ctrl-Down moved to. */
+.command.selected, .command.selected > .cell.input, .command.selected .cell.footer { background: var(--selected); }
+.command:focus { outline: none; } /* the highlight shows it */
 
 /* Foldable output (output.js): hovering the gutter draws a line along the
    output; clicking it collapses the output to a chip. */
