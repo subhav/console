@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -77,12 +78,13 @@ func Run(c Config) int {
 		launch.Set("local", local)
 	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
+	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
 	if !window {
 		if c.AppWindow {
 			launch.Set("app", "tab") // see launch in web/src/app.js
 		}
-		log.Printf("Open %s", link(launch))
+		log.Printf("Open %s", link(pageFor(launch, "")))
 		log.Print(http.Serve(ln, srv.handler()))
 		return 1
 	}
@@ -90,7 +92,7 @@ func Run(c Config) int {
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
-	page := link(launch) + "&app"
+	page := link(pageFor(launch, "")) + "&app"
 	log.Printf("Open %s", page)
 	openWindow(page)
 	<-idle
@@ -105,6 +107,21 @@ func exitOnSignal(sessions *hosts) {
 	log.Printf("%v: exiting", <-sig)
 	sessions.close()
 	os.Exit(0)
+}
+
+// pageFor is what to launch another window's page with: launch, and
+// from asked, a query by the page that
+// wants the window, the host, what to call it (to), and the directory and shell to
+// start in, or the session to attach to.
+func pageFor(launch url.Values, asked string) url.Values {
+	page := maps.Clone(launch)
+	q, _ := url.ParseQuery(asked)
+	for _, name := range []string{"host", "to", "dir", "shell", "session"} {
+		if q.Has(name) {
+			page.Set(name, q.Get(name))
+		}
+	}
+	return page
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""

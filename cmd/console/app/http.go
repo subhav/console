@@ -5,6 +5,7 @@ package app
 
 import (
 	"crypto/subtle"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -20,6 +21,8 @@ type server struct {
 	// check that websocket.Accept does by default is besides.)
 	token string
 	open  windows // a browser's
+	// openPage opens another browser's window, with what a page asks for.
+	openPage func(asked string)
 }
 
 func (s *server) handler() http.Handler {
@@ -27,6 +30,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
 		"/ws":       s.serveRelay,
+		"POST /new": s.serveNew,
 		"POST /bye": s.serveBye,
 	} {
 		mux.Handle(path, guard(s.token, handler))
@@ -45,10 +49,20 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 	relay.ServeHTTP(w, r)
 }
 
+func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
+	s.openPage(body(r))
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // serveBye is told by a browser's window that it's going (closed, reloaded).
 func (s *server) serveBye(w http.ResponseWriter, _ *http.Request) {
 	s.open.goodbye()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func body(r *http.Request) string {
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+	return string(b)
 }
 
 // guard admits requests that have the token (?token=) and name a loopback

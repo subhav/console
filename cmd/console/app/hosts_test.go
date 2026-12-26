@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/url"
 	"testing"
 )
 
@@ -28,5 +29,19 @@ func TestHosts(t *testing.T) {
 		if _, err := h.relay(bad); err == nil {
 			t.Errorf("%q is a host", bad)
 		}
+	}
+}
+
+func TestPageFor(t *testing.T) {
+	launch := url.Values{"token": {"t"}, "to": {"devbox"}}
+	got := pageFor(launch, "dir=%2Fa+b&token=other").Encode()
+	if want := "dir=%2Fa+b&to=devbox&token=t"; got != want {
+		t.Errorf("page %s, want %s", got, want)
+	}
+	if got := pageFor(launch, "host=.&to=").Encode(); got != "host=.&to=&token=t" {
+		t.Errorf("page %s", got)
+	}
+	if len(launch) != 2 {
+		t.Errorf("launch changed: %v", launch)
 	}
 }
