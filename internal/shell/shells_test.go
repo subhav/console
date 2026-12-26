@@ -162,7 +162,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	}, "bash", "zsh", "fish", "ash", "dash")
+	})
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -182,6 +182,9 @@ func TestVariables(t *testing.T) {
 		case "fish":
 			set = "set x 'a b' c; set -x Y 2"
 			want = map[string]string{"x": "a b c", "Y": "x 2", "fish_greeting": unlisted}
+		case "osh":
+			set = "export Y=2"
+			want = map[string]string{"Y": "x 2"}
 		default:
 			set = "a='it'\"'\"'s\ntwo = lines'; export b=2; export c"
 			want = map[string]string{"a": "it's\ntwo = lines", "b": "x 2", "PS1": unlisted, "IFS": unlisted}
@@ -212,7 +215,7 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: echoStatus(shell), stdout: "1\r\n"}) // left alone
-	}, "bash", "zsh", "fish", "ash", "dash")
+	})
 }
 
 // The variables a session is asked to watch are reported as they change.
@@ -251,7 +254,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	}, "bash", "zsh", "fish", "ash", "dash")
+	})
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.

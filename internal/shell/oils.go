@@ -40,8 +40,9 @@ type oilsDriver struct {
 	in   *bufio.Reader // replies on conn
 
 	// Used by serve alone.
-	state   oilsState
-	history []string
+	state      oilsState
+	prev, next []string // directories (see Shell.Move)
+	history    []string
 
 	// mu guards an interrupt's timing: see interrupt.
 	mu      sync.Mutex
@@ -52,6 +53,7 @@ type oilsDriver struct {
 // oilsState is what __rc_state says.
 type oilsState struct {
 	status, pwd, histfile string
+	vars                  []string
 }
 
 // launch is the shell, to serve over a socket, its stdin and stdout.
@@ -128,6 +130,14 @@ func (o *oilsDriver) serve() {
 			err = o.command(request[1], request[2])
 		case "history":
 			o.s.emit(History{Entries: slices.Clone(o.history)})
+		case "dir":
+			if filepath.IsAbs(request[1]) {
+				err = o.goTo(request[1])
+			} else {
+				err = o.move(request[1] == "prev")
+			}
+		case "variables":
+			err = o.variables()
 		}
 		if err != nil {
 			return
@@ -179,8 +189,10 @@ func (o *oilsDriver) histfile() string {
 	return filepath.Join(o.home(), ".local/share/oils/osh_history")
 }
 
-// respond sends a response.
+// respond sends a response, and Options.Vars after it.
 func (o *oilsDriver) respond(fields ...string) error {
+	last := func(dirs []string) string { return strings.Join(dirs[max(0, len(dirs)-1):], "") }
+	fields = append(append(fields, "vars", last(o.prev), last(o.next)), o.state.vars...)
 	return writeFields(o.with.responses, fields...)
 }
 
@@ -193,11 +205,21 @@ func (o *oilsDriver) command(id, command string) error {
 	}
 	mark("start")
 	o.remember(command)
+	from := o.state.pwd
 	if err := o.ask(command); err != nil {
 		return err
 	}
+	o.movedFrom(from)
 	mark("done")
 	return o.respond("done", id, o.state.status, o.state.pwd)
+}
+
+// movedFrom notes that the shell left dir, if it did, which clears the ones
+// ahead.
+func (o *oilsDriver) movedFrom(dir string) {
+	if o.state.pwd != dir {
+		o.prev, o.next = append(o.prev, dir), nil
+	}
 }
 
 // remember adds a command to history, in memory and the shell's file: not one
@@ -216,6 +238,62 @@ func (o *oilsDriver) remember(command string) {
 	}
 	defer f.Close()
 	io.WriteString(f, command+"\n")
+}
+
+// move goes to the last directory left, or forward again, passing over ones
+// it can't go to.
+func (o *oilsDriver) move(back bool) error {
+	from, to := &o.next, &o.prev
+	if back {
+		from, to = to, from
+	}
+	for start := o.state.pwd; len(*from) > 0 && o.state.pwd == start; {
+		last := len(*from) - 1
+		dir := (*from)[last]
+		*from = (*from)[:last]
+		if err := o.cd(dir); err != nil {
+			return err
+		}
+		if o.state.pwd != start {
+			*to = append(*to, start)
+		}
+	}
+	return o.respond("dir", o.state.pwd)
+}
+
+// goTo goes to a folder, as cd does, if it can.
+func (o *oilsDriver) goTo(dir string) error {
+	from := o.state.pwd
+	if err := o.cd(dir); err != nil {
+		return err
+	}
+	o.movedFrom(from)
+	return o.respond("dir", o.state.pwd)
+}
+
+// cd has the shell go to dir, if it can.
+func (o *oilsDriver) cd(dir string) error {
+	if _, err := o.query("__rc_cd " + ansiCQuote(dir)); err != nil {
+		return err
+	}
+	return o.ask("")
+}
+
+// variables sends the shell's environment, as programs it runs get it: its
+// other variables it lists only as code.
+func (o *oilsDriver) variables() error {
+	out, err := o.query("env -0")
+	if err != nil {
+		return err
+	}
+	var vars []Variable
+	for _, kv := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		if name, value, ok := strings.Cut(kv, "="); ok {
+			vars = append(vars, Variable{Name: name, Value: value, Exported: true})
+		}
+	}
+	o.s.emit(Variables{Variables: sorted(vars)})
+	return nil
 }
 
 // Evaluating code.
@@ -277,12 +355,12 @@ func (o *oilsDriver) ask(command string) error {
 	for end >= 0 && fields[end] != "__rc_end" {
 		end--
 	}
-	const n = 3
+	n := 3 + len(o.with.vars)
 	if end < n {
 		return errors.New("the shell didn't say its state")
 	}
 	fields = fields[end-n : end]
-	o.state = oilsState{status: fields[0], pwd: fields[1], histfile: fields[2]}
+	o.state = oilsState{status: fields[0], pwd: fields[1], histfile: fields[2], vars: fields[3:]}
 	return nil
 }
 
@@ -299,7 +377,11 @@ func (o *oilsDriver) interruptible(e *evaluation) {
 
 func (o *oilsDriver) askState(e *evaluation) error {
 	e.asked++
-	return o.sendCode("__rc_state", e.gate, e.out, o.null)
+	code := "__rc_state"
+	for _, v := range o.with.vars {
+		code += fmt.Sprintf(` "${%s-}"`, v)
+	}
+	return o.sendCode(code, e.gate, e.out, o.null)
 }
 
 // interrupt sends SIGINT to the running command: once it has been sent, if
@@ -331,6 +413,11 @@ func (o *oilsDriver) source(command string) (string, error) {
 	}
 	file, err := o.with.writeFile("command", command)
 	return "source " + ansiCQuote(file), err
+}
+
+// query evaluates code for its output alone.
+func (o *oilsDriver) query(code string) (string, error) {
+	return capture(func(out *os.File) error { return o.eval(code, o.null, out, o.null) })
 }
 
 // capture is what's written to the pipe that write is given.
