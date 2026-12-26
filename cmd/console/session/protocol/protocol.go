@@ -105,7 +105,8 @@ type (
 	AskVariables struct{}
 	EOF          struct{}
 	Open         struct {
-		URI string `json:"uri"` // a file:// link from output, #line:col for a location
+		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
+		Editor bool   `json:"editor"` // in the user's editor
 		// Program is set once the user has said to open it, though it's one.
 		Program bool `json:"program"`
 	}
@@ -172,6 +173,7 @@ type (
 		Home     string `json:"home,omitempty"`    // the user's home folder
 		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
 		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
+		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
 		// Scripts are the extensions of text files that opening could run.
 		Scripts []string `json:"scripts,omitempty"`
 	}

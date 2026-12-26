@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -20,23 +22,34 @@ type programError struct{ path string }
 func (e *programError) Error() string { return filepath.Base(e.path) + " is a program" }
 
 // openFile opens a file:// link from a program's output: one it made
-// (OSC 8), or a location found in it. It opens as a file manager would open
-// it. The program chose where the link points, and the user may see only its
-// text: so what could run is a programError, till they were asked, by its own
-// name.
+// (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
+// is the line and column ("#12:5"). It opens as a file manager would open it,
+// or in the user's editor. The program chose where the link points, and the
+// user may see only its text: so what could run is a programError, till they
+// were asked, by its own name.
 func openFile(o protocol.Open) error {
 	path, info, err := linkedFile(o.URI)
 	if err != nil {
 		return err
 	}
-	// What a symbolic link names, whose own name may not say what it is.
-	if path, err = filepath.EvalSymlinks(path); err != nil {
-		return err
+	var cmd *exec.Cmd
+	if o.Editor {
+		e := findEditor()
+		if e == nil {
+			return fmt.Errorf("couldn't open %s: there's no editor for it", filepath.Base(path))
+		}
+		line, col := lineOf(o.URI)
+		cmd = e.open(path, line, col)
+	} else {
+		// What a symbolic link names, whose own name may not say what it is.
+		if path, err = filepath.EvalSymlinks(path); err != nil {
+			return err
+		}
+		if isProgram(path, info) && !o.Program {
+			return &programError{path}
+		}
+		cmd = opener(path)
 	}
-	if isProgram(path, info) && !o.Program {
-		return &programError{path}
-	}
-	cmd := opener(path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	// Its own session, so ^C to the session doesn't reach the application.
@@ -107,4 +120,20 @@ func isThisHost(host string) bool {
 	}
 	name, err := os.Hostname()
 	return err == nil && strings.EqualFold(host, name)
+}
+
+// lineOf is the line and column a link's fragment names, 0 for none.
+func lineOf(uri string) (line, col int) {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return 0, 0
+	}
+	l, c, _ := strings.Cut(u.Fragment, ":")
+	if line, err = strconv.Atoi(l); err != nil || line < 1 {
+		return 0, 0
+	}
+	if col, err = strconv.Atoi(c); err != nil || col < 1 {
+		return line, 0
+	}
+	return line, col
 }

@@ -122,6 +122,61 @@ func TestOpenFileWSL(t *testing.T) {
 	}
 }
 
+// The user's editor opens a file at its line: $VISUAL's or $EDITOR's, if it's
+// one that can, or else VS Code.
+func TestOpenInEditor(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "run.sh") // a program, but to an editor, a file
+	log := filepath.Join(dir, "log")
+	fake := []byte("#!/bin/sh\necho \"${0##*/} $*\" > " + log + "\n")
+	if err := os.WriteFile(script, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	defer func() { lookPath = exec.LookPath }()
+	lookPath = func(name string) (string, error) { // only what's here
+		path := filepath.Join(dir, name)
+		_, err := os.Stat(path)
+		return path, err
+	}
+	for _, c := range []struct{ visual, editor, installed, name, position, got string }{
+		{"", "vim", "vim code", "VS Code", "#12:5", "code --goto " + script + ":12:5"},
+		{"", "", "code", "VS Code", "", "code --goto " + script},
+		{"subl -n", "kate", "subl kate", "Sublime Text", "#3", "subl -n " + script + ":3"},
+		{"subl", "kate", "kate", "Kate", "#3", "kate --line 3 " + script},
+		{"gedit", "", "gedit", "gedit", "#3:4", "gedit +3 " + script},
+		{"gedit", "", "gedit", "gedit", "#bad", "gedit " + script},
+	} {
+		t.Setenv("VISUAL", c.visual)
+		t.Setenv("EDITOR", c.editor)
+		for name := range strings.FieldsSeq(c.installed) {
+			if err := os.WriteFile(filepath.Join(dir, name), fake, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if e := findEditor(); e == nil || e.name != c.name {
+			t.Errorf("%+v: found %+v", c, e)
+		}
+		if err := openFile(protocol.Open{URI: "file://" + script + c.position, Editor: true}); err != nil {
+			t.Error(err)
+		}
+		if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != c.got {
+			t.Errorf("ran %q, want %q", got, c.got)
+		}
+		for name := range strings.FieldsSeq(c.installed) {
+			os.Remove(filepath.Join(dir, name))
+		}
+	}
+	t.Setenv("EDITOR", "vim")
+	if err := openFile(protocol.Open{URI: "file://" + script + "#1", Editor: true}); err == nil {
+		t.Error("opened with no editor")
+	}
+	// A line is only for an editor.
+	if err := openFile(protocol.Open{URI: "file://" + script + "#1"}); err == nil {
+		t.Error("ran a program")
+	}
+}
+
 func TestReadFile(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {

@@ -62,6 +62,7 @@ func Start(id string, opts shell.Options) (*Session, error) {
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
 		clients: map[Client]*view{}, cols: 80, rows: 24, delay: flushDelay}
+	go editorName() // for when the shell is ready
 	go s.forward()
 	return s, nil
 }
@@ -307,7 +308,7 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Scripts: scripts()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:
