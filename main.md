@@ -40,12 +40,6 @@ platform's or another's).
 
 `notes/glossary.md` has the names of the parts.
 
-## To change on the way
-
-- **`shell.Session` becomes `shell.Shell`**, in step 2. It's one shell process and
-  its terminal; it's called a session from when that was all there was. The
-  session, with its commands and clients, is `session.Session`.
-
 ## What the trial found
 
 - Step 2 divides well: without the other shells, only `driver.go`'s list of them
