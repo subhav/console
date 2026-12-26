@@ -29,9 +29,10 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
-		"/ws":       s.serveRelay,
-		"POST /new": s.serveNew,
-		"POST /bye": s.serveBye,
+		"/ws":        s.serveRelay,
+		"POST /new":  s.serveNew,
+		"POST /open": s.serveOpen,
+		"POST /bye":  s.serveBye,
 	} {
 		mux.Handle(path, guard(s.token, handler))
 	}
@@ -51,6 +52,17 @@ func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
 	s.openPage(body(r))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// serveOpen opens a web page a program asked to open (through $BROWSER), for
+// a browser's window, which can't open one itself without a click; or an
+// address from a link's menu.
+func (s *server) serveOpen(w http.ResponseWriter, r *http.Request) {
+	if !openAddress(body(r)) {
+		http.Error(w, "only web pages and email addresses open", http.StatusBadRequest)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

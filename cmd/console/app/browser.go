@@ -5,9 +5,11 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"time"
 )
 
@@ -78,6 +80,19 @@ func openWindow(url string) bool {
 	if err := start(appCommand(url, runtime.GOOS, exec.LookPath)); err != nil {
 		log.Printf("couldn't open a window (%v); open %s yourself", err, url)
 		return false
+	}
+	return true
+}
+
+// openAddress opens a web page in the default browser, or an email address in
+// the default mail app. It's not ok if link is anything else.
+func openAddress(link string) (ok bool) {
+	u, err := url.Parse(link)
+	if err != nil || !slices.Contains([]string{"http", "https", "mailto"}, u.Scheme) {
+		return false
+	}
+	if err := start(browserCommand(u.String(), runtime.GOOS)); err != nil {
+		log.Printf("couldn't open %s: %v", u, err)
 	}
 	return true
 }
