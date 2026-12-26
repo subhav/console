@@ -3,7 +3,9 @@
  * the app's window (app-window.js) have in common. It shows one of them, the
  * one in front, with a palette, and notes over it.
  */
-import {savePlaces, savedPlaces} from "./app.js";
+import {Actions} from "./actions.js";
+import {beside, savePlaces, savedPlaces} from "./app.js";
+import {PickerElement} from "./picker.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -23,11 +25,12 @@ export class Page {
         this.title = "";
         this.pages = document.createElement("main");
         this.toast = new ToastElement();
+        this.palette = new PickerElement("Action, session or host", (typed) => this.front ? this.offered(this.front, typed) : []);
     }
 
     /** Puts up the tabs it had, if the page has reloaded; or the first. */
     start() {
-        document.body.append(this.pages, this.toast);
+        document.body.append(this.pages, this.toast, this.palette);
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
@@ -113,5 +116,46 @@ export class Page {
         }
         // For if the page reloads.
         savePlaces(this.tabs.map((t) => t.place), this.tabs.indexOf(front));
+    }
+
+    showPalette() {
+        const {palette, front} = this;
+        if (palette.open) return palette.hidePopover();
+        front?.view.focusInput(); // where the focus goes back to
+        palette.showPopover();
+    }
+
+    /**
+     * What the palette offers.
+     * @param {Tab} tab the one in front
+     * @param {string} typed
+     * @returns {import("./picker.js").Choice[]}
+     */
+    offered(tab, typed) {
+        return this.actions.choices(tab);
+    }
+
+    /** What each action on a tab does, in any kind of page. */
+    doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
+        // With a shell in the same folder.
+        newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.session.dir}))},
+        detach: {run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready},
+        find: {run: (tab) => tab.view.finder.show()},
+        stop: {run: (tab) => tab.session.stop(), can: (tab) => Boolean(tab.session.running)},
+        palette: {run: () => this.showPalette()},
+    });
+
+    /**
+     * What can be done to a tab: the one in front, or whose menu it is.
+     * @type {Actions<Tab>}
+     */
+    actions = new Actions(this.doings);
+
+    /**
+     * Does an action, to the tab in front.
+     * @param {import("./actions.js").ActionName} name
+     */
+    act(name) {
+        if (this.front) this.actions.run(name, this.front);
     }
 }

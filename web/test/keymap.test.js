@@ -2,6 +2,27 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
 import {menuKey, nativeKey, show} from "../src/keys.js";
+import {ACTIONS, Actions, MENUS} from "../src/actions.js";
+test("menus and the palette are made of the actions there are", () => {
+    /** @type {string[]} */
+    const done = [];
+    const run = (/** @type {string} */ on) => void done.push(on);
+    const actions = new Actions({
+        newTab: {run},
+        detach: {run, can: (on) => on === "attached"},
+        variables: {run, title: (on) => `Variables of ${on}`},
+        palette: {run},
+    });
+    assert.deepEqual(actions.menu([["newTab"], ["detach"]], "lost").map((i) => i && [i.text, i.key, i.disabled]),
+        [["New tab", "Ctrl-t", false], null, ["Detach session", "", true]]);
+    assert.deepEqual(actions.choices("lost").map((c) => c.text), ["New Tab", "Variables of Lost"], "only what can be done");
+    assert.match(actions.choices("attached")[1].detail ?? "", /leave the session running/);
+    actions.run("detach", "lost");
+    actions.run("detach", "attached");
+    assert.deepEqual(done, ["attached"]);
+    for (const name of Object.values(MENUS).flat(2)) assert.ok(ACTIONS[name], name);
+});
+
 test("no key means two things in one context", () => {
     for (const [context, entries] of Object.entries(KEYMAP)) {
         for (const mac of [false, true]) {

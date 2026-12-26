@@ -47,6 +47,8 @@ export class Tab {
 
         this.session.on("change", () => this.sessionChanged());
         this.view.addEventListener("selected", () => owner.changed());
+        this.view.addEventListener("palette", () => owner.showPalette());
+        this.view.addEventListener("newwindow", () => owner.act("newWindow"));
     }
 
     get front() {

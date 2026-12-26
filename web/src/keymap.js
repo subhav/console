@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
+ * @typedef {"everywhere" | "window" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -23,6 +23,7 @@ import {MAC, menuKey} from "./keys.js";
 /** @type {Record<Context, string>} */
 export const CONTEXTS = {
     everywhere: "Everywhere",
+    window: "Everywhere in the app's window, which has tabs",
     prompt: "At the prompt, and in a running command's input",
     raw: "In a running program that reads keys (a REPL, a menu, fzf)",
     list: "In a completion or history list",
@@ -46,6 +47,23 @@ export const KEYMAP = {
         {keys: ["Ctrl-ArrowUp", "Ctrl-Shift-ArrowUp", "Ctrl-k"], mac: ["Mod-ArrowUp", "Ctrl-k"], action: "previousCommand", does: "Select the previous command"},
         {keys: ["Ctrl-ArrowDown", "Ctrl-Shift-ArrowDown", "Ctrl-j"], mac: ["Mod-ArrowDown", "Ctrl-j"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
         {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does"},
+    ],
+    window: [
+        {keys: ["Ctrl-t", "Ctrl-Shift-t"], mac: ["Mod-t"], action: "newTab", does: "New tab: a new shell on the same machine, in the same folder"},
+        {keys: ["Ctrl-w", "Ctrl-Shift-w"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
+        {keys: ["Ctrl-Tab", "Ctrl-PageDown", "Ctrl-Shift-PageDown"], mac: ["Ctrl-Tab", "Mod-Shift-}"], action: "nextTab", does: "Next tab"},
+        {keys: ["Ctrl-Shift-Tab", "Ctrl-PageUp", "Ctrl-Shift-PageUp"], mac: ["Ctrl-Shift-Tab", "Mod-Shift-{"], action: "previousTab", does: "Previous tab"},
+        {
+            keys: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Ctrl-${n}`),
+            mac: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Mod-${n}`),
+            action: "goToTab",
+            does: "The tab at that place",
+        },
+        {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
+        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "largerText", does: "Larger text, in the consoles"},
+        {keys: ["Ctrl--"], mac: ["Mod--"], action: "smallerText", does: "Smaller text"},
+        {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "usualText", does: "The usual size of text"},
+        {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},

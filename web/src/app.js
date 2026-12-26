@@ -88,6 +88,16 @@ export function savePlaces(places, front) {
     sessionStorage.setItem("front", String(front));
 }
 
+/**
+ * Another place on the same host as one.
+ * @param {Place} place
+ * @param {{dir?: string, shell?: string, session?: string}} at
+ * @returns {Place}
+ */
+export function beside({host, to}, at) {
+    return {host, to, ...at};
+}
+
 /** @param {Place} a @param {Place} b */
 export function sameHost(a, b) {
     return (a.to ?? "") === (b.to ?? "");
