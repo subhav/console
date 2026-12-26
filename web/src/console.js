@@ -14,7 +14,8 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
-import {dispatch, MAC} from "./keys.js";
+import {dispatch, matches, MAC} from "./keys.js";
+import {encodeKey} from "./termkeys.js";
 import {bindings} from "./keymap.js";
 import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
@@ -85,6 +86,8 @@ export class ConsoleElement extends LitElement {
         this.lastMode = session.mode;
         /** Whether the password field was there at the last update. */
         this.hadSecret = false;
+        /** @type {OutputView | null} the output showing its program's cursor */
+        this.cursorIn = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         const {view, acceptSuggestion, dispose} = createPrompt({
@@ -211,6 +214,7 @@ export class ConsoleElement extends LitElement {
      */
     globalKey = (e) => {
         if (e.isComposing || this.behind) return;
+        if (isRawInput(e.target) && forProgram(e)) return; // see rawKey
         if (this.leaves(e)) return;
         dispatch(e, bindings("everywhere", {
             // One, however long it's held.
@@ -298,6 +302,40 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * A key in the raw input: a key that isn't text, as the terminal sends
+     * it. Text comes as input events (rawInput).
+     * @param {KeyboardEvent} e
+     */
+    rawKey = (e) => {
+        if (e.isComposing || !forProgram(e) || this.leaves(e)) return;
+        const data = encodeKey(e, {appCursor: this.session.running?.keys.appCursor, mac: MAC});
+        if (data === null) return;
+        e.preventDefault();
+        this.session.input(data);
+    };
+
+    /**
+     * Text typed, composed or pasted in the raw input, sent as it is but for
+     * newlines, which a terminal sends as Enter does.
+     * @param {Event} e
+     */
+    rawInput = (e) => {
+        if (/** @type {InputEvent} */ (e).isComposing) return;
+        const field = /** @type {HTMLTextAreaElement} */ (e.target);
+        const text = field.value;
+        field.value = "";
+        if (!text) return;
+        const sent = text.replace(/\r?\n/g, "\r");
+        // A program that brackets pastes takes them as text, not as keys
+        // to act on, Enter among them; nothing in one may end it early.
+        if (/** @type {InputEvent} */ (e).inputType === "insertFromPaste" && this.session.running?.keys.bracketedPaste) {
+            this.session.input(`\x1b[200~${sent.replaceAll("\x1b[201~", "")}\x1b[201~`);
+        } else {
+            this.session.input(sent);
+        }
+    };
+
+    /**
      * What was typed ahead to a command that didn't read it: in the prompt,
      * to run, as a terminal's shell would read it next.
      * @param {string} text
@@ -348,7 +386,9 @@ export class ConsoleElement extends LitElement {
         this.selection.click(e);
         const target = /** @type {HTMLElement} */ (e.target);
         const empty = target.matches(".cells, .commands, .spacer")
-            || Boolean(target.closest(".cell.current")) && !target.closest(".cm-editor, input");
+            || Boolean(target.closest(".cell.current")) && !target.closest(".cm-editor, input")
+            // A program reading keys is typed to in its output.
+            || this.session.raw && target.closest(".command") === this.commandEl(/** @type {Command} */ (this.session.running));
         if (empty && !getSelection()?.toString().trim()) this.focusInput();
     }
 
@@ -380,6 +420,11 @@ export class ConsoleElement extends LitElement {
             clearInterval(this.ticker);
             this.ticker = 0;
         }
+        // A program reading keys shows its own cursor, in its output.
+        const cursorIn = session.raw ? session.running?.output ?? null : null;
+        if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
+        cursorIn?.setCursor(true);
+        this.cursorIn = cursorIn;
         this.followMode();
     }
 
@@ -395,7 +440,18 @@ export class ConsoleElement extends LitElement {
         const lost = this.hadSecret && !session.secret;
         this.hadSecret = session.secret;
         const reading = this.selection.selected || this.finder.open || elsewhere();
-        if (session.secret) {
+        if (session.raw && modeChanged) {
+            // What was typed before the program started reading keys, it
+            // gets now, as a terminal would have sent it.
+            const pending = this.prompt.state.doc.toString();
+            if (pending) {
+                session.input(pending);
+                this.prompt.dispatch({changes: {from: 0, to: pending.length, insert: ""}});
+            }
+        }
+        if (session.raw) {
+            if (modeChanged && !reading) this.focusInput();
+        } else if (session.secret) {
             if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
         } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
             this.prompt.focus();
@@ -523,6 +579,18 @@ export class ConsoleElement extends LitElement {
                     </form>
                 </div>`;
         }
+        if (session.raw && command) {
+            // Keys go to the program as they're typed, from a field that
+            // takes them but shows nothing: the program shows what it likes,
+            // and its cursor, in its output, is where typing goes.
+            const name = command.job?.name ?? "the program";
+            return html`
+                <div class="cell current raw">
+                    <textarea class="raw-input" aria-label=${`Keys for ${name}`} rows="1"
+                        autocapitalize="off" autocomplete="off" spellcheck="false" writingsuggestions="false"
+                        @keydown=${this.rawKey} @input=${this.rawInput} @compositionend=${this.rawInput}></textarea>
+                </div>`;
+        }
         const dir = session.folder;
         // A paged command is waiting on the reader: it says so, held in view
         // at the bottom, wherever the reading is.
@@ -546,6 +614,30 @@ export class ConsoleElement extends LitElement {
 function infoRow(content) {
     return html`<div class="cell info"><span class="gutter"></span><div class="body">${content}</div></div>`;
 }
+
+/**
+ * Whether an event's target is the raw input.
+ * @param {EventTarget | null} target
+ */
+export function isRawInput(target) {
+    return target instanceof HTMLElement && target.classList.contains("raw-input");
+}
+
+/**
+ * Whether a key in the raw input goes to the program, not the app. Every
+ * key does, as in a terminal emulator, so Ctrl-C is ^C and Ctrl-V is ^V;
+ * but Cmd on a Mac and Ctrl-Shift, which are the app's; Windows' window
+ * keys; and Ctrl-\, which stops the program. A program reading keys often
+ * has the terminal's signals off, so that ^C and ^\ reach it as
+ * characters: Ctrl-\ is what's sure to end it.
+ * @param {KeyboardEvent} e
+ */
+export function forProgram(e) {
+    return !(e.metaKey || e.ctrlKey && (e.shiftKey || e.key === "\\") || WINDOW_KEYS.some((k) => matches(e, k)));
+}
+
+/** Windows' own keys for a window, which no program gets: see keymap.js. */
+const WINDOW_KEYS = MAC ? [] : ["Alt-F4", "Alt-Space"];
 
 /** 128 and SIGSTOP or SIGTSTP (^Z), by macOS's numbers and Linux's. */
 const SUSPENDED = [145, 146, 147, 148];
