@@ -119,6 +119,20 @@ func TestSplit(t *testing.T) {
 	}
 }
 
+func TestMoveTo(t *testing.T) {
+	r := NewRenderer(3)
+	r.write([]byte("a"))
+	r.MoveTo(1, 2)
+	r.write([]byte("b"))
+	r.MoveTo(9, 0) // the last row there is
+	r.write([]byte("c"))
+	r.MoveTo(0, 1)
+	r.write([]byte("d"))
+	if got := text(append(final(r), r.Live()...)); got != "ad\n  b\nc" {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestAppend(t *testing.T) {
 	r, from := NewRenderer(3), NewRenderer(3)
 	r.write([]byte("1\r\n2\r\n3"))
