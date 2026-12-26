@@ -51,9 +51,9 @@ open here, or one that's elsewhere, by a reference to paste
 ![The panel, before anything is asked](images/agent-start.png)
 
 The panel starts with a choice: a new conversation, or one of the agent's
-own in this folder, which ACP lists (`session/list`). Those are gone on from as a
-copy (`session/fork`), as one may be open in another program, and two can't go
-on with the same.
+own in this folder, which ACP lists (`session/list`). The picture says it's gone on
+from as a copy; since then, it's the conversation itself, unless another program
+has it open.
 
 ![A tab](images/agent-tab.png)
 
@@ -82,6 +82,46 @@ How a tab starts, asks, and holds a long conversation:
   following a conversation (`_session/read`, Claude's adapter's own) works.
 
 `mock-agent.mjs` and `mock-agent-tab.mjs` draw these, on `claude/acp`.
+
+## Making the tab feel at home
+
+After a first try of what's built. Only mocked up, by `mock-agent-long.mjs`.
+
+**A tab shows a conversation; it isn't the agent.** The agent keeps its
+conversations, and we keep none. Claude's adapter can read one, and follow it,
+without starting Claude (`_session/read`). So looking would start none, and
+only asking would. One that has to go on without a tab is for `claude rc`.
+
+**Long questions.** What's asked is often a page, and a question stays at the top
+as its answer scrolls, as a command does. So it covers the answer:
+
+![Now](images/agent-long-now.png)
+
+One of more than four lines would show its start, not in bold, and once it's
+scrolled past, a line:
+
+![A long question](images/agent-long.png)
+![Scrolled past](images/agent-long-scrolled.png)
+
+**What nobody typed**, such as that a command in the background has finished, or
+another agent's report, comes as a question too. It would be a line that unfolds:
+
+![Notices](images/agent-notices.png)
+
+**A long paste** is kept apart from what's typed, as a command that's asked about is:
+
+![A draft](images/agent-draft.png)
+
+**One that's open elsewhere** is shown as it goes, with no prompt, and the list
+says which are open:
+
+![Open elsewhere](images/agent-elsewhere.png)
+![The list](images/agent-list.png)
+
+- To try before it's built: following, and whether `claude rc` says what it has
+  open where Claude's adapter looks.
+- Claude's adapter says which are open only in a list it has for JetBrains' client.
+- How to tell what nobody typed from what the user did, over ACP, isn't known.
 
 ## Reading the console
 
