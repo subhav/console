@@ -14,7 +14,7 @@
  */
 import {nothing, render} from "lit";
 import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
-import {continues} from "./style.js";
+import {continues, lineText} from "./style.js";
 import {appendLine} from "./line.js";
 import {lineHeight} from "./appearance.js";
 
@@ -160,8 +160,14 @@ class Cell {
         this.liveLines = [];
         /** @type {[number, number] | null} the cursor among the live lines: row, column */
         this.cursor = null;
+        /** Show the cursor's line as the input's prompt instead of here. */
+        this.inline = false;
+        /** @type {Line | null} the line shown as the prompt, if inline */
+        this.prompt = null;
         /** Show the program's cursor: it reads keys, and this is its last cell. */
         this.showCursor = false;
+        /** @type {HTMLElement | null} the prompt a stdin cell's input follows */
+        this.lead = null;
     }
 
     /**
@@ -347,14 +353,25 @@ class Cell {
         const el = document.createElement("div");
         el.className = continues(line) ? "line continues" : "line";
         appendLine(line, el, this.context, caret);
+        // The prompt its input follows goes before its first line.
+        if (this.lead && (i === 0 || i < 0 && this.total === 0)) el.prepend(this.lead);
         return el;
+    }
+
+    /** Whether the cursor is at the end of the last line, after some text: where a prompt ("Name: ") leaves it. */
+    atPrompt() {
+        const last = this.liveLines.at(-1);
+        const c = this.cursor;
+        return Boolean(last && c && c[0] === this.liveLines.length - 1 && c[1] > 0 && c[1] === [...lineText(last)].length);
     }
 
     draw() {
         const live = [...this.liveLines];
+        this.prompt = this.inline && this.atPrompt() ? live.pop() ?? null : null;
         // The cursor, on a line of its own after a newline, has one to be on.
-        const at = this.showCursor ? this.cursor : null;
+        const at = this.showCursor && !this.prompt ? this.cursor : null;
         if (at && at[0] === live.length) live.push([]);
+        if (this.lead && this.total === 0 && !live.length) live.push([]);
         this.live.replaceChildren(...live.map((line, k) => this.lineEl(line, -1, at?.[0] === k ? at[1] : undefined)));
         // A cell whose only line is the prompt has nothing to show here.
         const shown = this.total + live.length;
@@ -377,8 +394,9 @@ export class OutputView {
      * @param {() => void} opts.onRender called after the output changes
      * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
      * @param {() => void} opts.onFold called when the user folds or unfolds a cell
+     * @param {() => void} opts.onPrompt called when there's a line in front of the input, or no longer
      */
-    constructor({isShell, dir, range, onRender, onLoad, onFold}) {
+    constructor({isShell, dir, range, onRender, onLoad, onFold, onPrompt}) {
         this.isShell = isShell;
         this.context = {dir};
         this.range = range;
@@ -388,6 +406,7 @@ export class OutputView {
             onFold();
             checkAll();
         };
+        this.onPrompt = onPrompt;
         this.el = document.createElement("div");
         this.el.className = "output";
         /** @type {Cell[]} */
@@ -397,6 +416,14 @@ export class OutputView {
         /** @type {Set<Cell>} */
         this.dirty = new Set();
         this.frame = 0;
+        /**
+         * The partial line the program left the cursor after, such as
+         * "Name: ", while setInlinePrompt is on. Shown in front of the input,
+         * as a terminal would echo typing after it; updated in place.
+         */
+        this.promptEl = document.createElement("span");
+        this.promptEl.className = "prompt-text";
+        this.inline = false;
         this.cursor = false;
         this.loading = false;
         this.checkFrame = 0;
@@ -499,6 +526,23 @@ export class OutputView {
     }
 
     /**
+     * Whether the last line, if the cursor is at its end, belongs in front of
+     * the input (promptEl) instead of in the output. Turn it on while the
+     * command waits for line input: in raw mode the program echoes itself.
+     * @param {boolean} on
+     */
+    setInlinePrompt(on) {
+        if (on === this.inline) return;
+        this.inline = on;
+        const last = this.cells.at(-1);
+        if (last) {
+            last.inline = on;
+            this.dirty.add(last);
+            this.flush();
+        }
+    }
+
+    /**
      * An update of its output from the server: a cell, its lines, its live
      * lines, its footer, or output for the full screen.
      * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "footer" | "output"}>} u
@@ -514,6 +558,11 @@ export class OutputView {
             const cell = this.add(u.cell, u.stream);
             if (u.interactive) cell.markInteractive();
             cell.el.classList.toggle("page", Boolean(u.page));
+            if (u.lead) {
+                cell.lead = document.createElement("span");
+                cell.lead.className = `lead ${this.cells.at(-2)?.stream ?? "stdout"}`;
+                appendLine(u.lead, cell.lead, this.context);
+            }
             return;
         }
         const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cell(u.cell);
@@ -542,11 +591,12 @@ export class OutputView {
     add(n, stream) {
         const last = this.cells.at(-1);
         if (last) {
-            // Only the last cell can hold the cursor.
-            last.showCursor = false;
+            // Only the last cell can hold the prompt, or the cursor.
+            last.inline = last.showCursor = false;
             this.dirty.add(last);
         }
         const cell = new Cell(n, stream, this.isShell, this.onFold, this.context);
+        cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
         this.el.insertBefore(cell.el, this.footer?.el ?? null);
@@ -586,12 +636,22 @@ export class OutputView {
         }
     }
 
+    /** The line in front of the input, while there is one. */
+    promptText() {
+        return this.promptEl.textContent ?? "";
+    }
+
     /** Draws what changed, now. */
     flush() {
         cancelAnimationFrame(this.frame);
         this.frame = 0;
         for (const cell of this.dirty) cell.draw();
         this.dirty.clear();
+        const prompt = this.cells.at(-1)?.prompt;
+        const had = this.promptText();
+        this.promptEl.replaceChildren();
+        if (prompt) appendLine(prompt, this.promptEl, this.context);
+        if (Boolean(had) !== Boolean(this.promptText())) this.onPrompt();
         this.onRender();
     }
 }
