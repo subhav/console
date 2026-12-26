@@ -3,14 +3,21 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session"
 	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/shell"
 )
 
 // How long a session waits, with no client attached, before it ends: for
@@ -21,6 +28,68 @@ const (
 	firstWait = time.Minute
 	byeWait   = time.Minute
 )
+
+// runSession runs session id, started by startSession: its shell, and a
+// socket that clients attach to. It says "ready" on file 3 once they can, or
+// why it can't. It exits once the shell does.
+func runSession(id string, c Config) {
+	// Most of its memory is output it keeps, which has no pointers for the
+	// collector to follow: it may as well run often, and have less garbage.
+	debug.SetGCPercent(25)
+	if c.Shell == "" {
+		c.Shell = defaultShell()
+	}
+	ready := os.NewFile(3, "ready")
+	fail := func(msg string, err error) {
+		log.Printf("%s: %v", msg, err)
+		fmt.Fprintf(ready, "%s: %v\n", msg, err)
+		os.Exit(1)
+	}
+	dir, err := socketDir()
+	if err != nil {
+		fail("no folder for the session's socket", err)
+	}
+	path := socketPath(dir, id)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		fail("the session can't listen", err)
+	}
+	helper := helperCommand()
+	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper})
+	if err != nil {
+		os.Remove(path)
+		fail("could not start "+c.Shell, err)
+	}
+	d := newSessionServer(s, ln)
+	d.log = logPath(dir, id)
+	handleSignals(d.end)
+	fmt.Fprintln(ready, "ready")
+	ready.Close()
+	go d.accept()
+	<-s.Done()
+	d.end()
+}
+
+// existing is dir, or if it's gone, as a new window's may be (the one it
+// came from was in it), the nearest folder above it that isn't.
+func existing(dir string) string {
+	if dir == "~" || strings.HasPrefix(dir, "~/") { // as typed
+		if home, err := os.UserHomeDir(); err == nil {
+			dir = filepath.Join(home, dir[1:])
+		}
+	}
+	for dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			break
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			break
+		}
+		dir = up
+	}
+	return dir
+}
 
 // A sessionServer serves a session's socket.
 type sessionServer struct {
@@ -139,4 +208,28 @@ func (d *sessionServer) end() {
 		os.Remove(d.log)
 	}
 	d.exit()
+}
+
+// handleSignals makes SIGINT, SIGTERM and SIGHUP call end, so the shell
+// doesn't outlive the session, and keeps SIGPIPE from killing it first.
+//
+// What's to be ignored is handled instead, by doing nothing: a process that's
+// started inherits what's ignored, so every program would ignore ^C. That goes
+// too for signals this process was started with ignored.
+func handleSignals(end func()) {
+	quit := make(chan os.Signal, 1)
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+		if signal.Ignored(sig) {
+			signal.Notify(make(chan os.Signal, 1), sig)
+		} else if sig != syscall.SIGQUIT {
+			signal.Notify(quit, sig)
+		}
+	}
+	// A write to a client that's gone is then only an error (EPIPE).
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+	go func() {
+		sig := <-quit
+		log.Printf("%v: ending the session", sig)
+		end()
+	}()
 }
