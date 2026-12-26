@@ -74,6 +74,19 @@ export function inApp() {
     return launched("app");
 }
 
+/** The size of the text, in px, if the user has changed it, or 0. */
+export function textSize() {
+    return Number(launched("text"));
+}
+
+/**
+ * Keeps it for when the page reloads.
+ * @param {number} size
+ */
+export function keepTextSize(size) {
+    sessionStorage.setItem("text", String(size || ""));
+}
+
 /**
  * The consoles the window shows, in order, and which is in front: kept for
  * the window, so that a reload attaches to their sessions again.

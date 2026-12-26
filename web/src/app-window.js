@@ -12,6 +12,7 @@ import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
+import {TextSize} from "./text-size.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
@@ -22,6 +23,11 @@ export class AppWindow extends Page {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
+        this.text = new TextSize({
+            steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
+            magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
+            keep: (size) => win.keepTextSize(size),
+        });
 
         this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(), {box: false, none: "No other sessions"});
         this.sessions.id = "sessions";
@@ -60,6 +66,7 @@ export class AppWindow extends Page {
     start() {
         const root = document.documentElement.classList;
         root.add("app-window", platform);
+        this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu);
         super.start();
     }
@@ -175,6 +182,9 @@ export class AppWindow extends Page {
         previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
         nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
         address: {run: () => this.nav.edit("path")},
+        largerText: {run: () => this.text.by(1)},
+        smallerText: {run: () => this.text.by(-1)},
+        usualText: {run: () => this.text.reset(), can: () => this.text.changed},
         nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
         previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
         moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},

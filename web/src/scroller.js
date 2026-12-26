@@ -239,6 +239,48 @@ export class Scroller {
         this.mark();
     }
 
+    /**
+     * Changes how it's all laid out, such as the size of text, without moving
+     * what the user is reading, or what the view is kept at. (Not every browser
+     * sees to that itself.)
+     * @param {() => void} change
+     * @param {number} [y] where in the window to look for what's to stay put:
+     *     the middle of the view, unless given
+     */
+    steady(change, y) {
+        const {cells} = this;
+        if (!cells || this.kept) return change();
+        const box = cells.getBoundingClientRect();
+        y ??= box.top + box.height / 2;
+        const el = document.elementFromPoint(box.left + box.width / 2, y);
+        if (!el || el === cells || !cells.contains(el)) return change();
+        const was = el.getBoundingClientRect();
+        this.unstick(); // it's as tall as it was only till then
+        change();
+        const is = el.getBoundingClientRect();
+        cells.scrollTop += is.top + is.height * (y - was.top) / was.height - y;
+        this.markStuck();
+        this.mark();
+    }
+
+    /**
+     * Draws the view larger or smaller, without laying it out again, while the
+     * user pinches. What will stay put once it's laid out does so meanwhile:
+     * what the view is kept at, or else what's at y.
+     * @param {number} by 1 for as it's laid out
+     * @param {number} y in the window
+     */
+    magnify(by, y) {
+        const {cells, host} = this;
+        if (!cells) return;
+        if (!host.classList.contains("magnified")) {
+            const at = this.kept === "end" ? "100%" : this.kept ? "0" : `${y - cells.getBoundingClientRect().top}px`;
+            cells.style.transformOrigin = `0 ${at}`;
+        }
+        host.classList.toggle("magnified", by !== 1);
+        cells.style.transform = by === 1 ? "" : `scale(${by})`;
+    }
+
     /** @param {number} top */
     scrollTo(top) {
         if (!this.cells) return;
