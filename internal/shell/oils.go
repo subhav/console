@@ -2,7 +2,7 @@ package shell
 
 import (
 	"bufio"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,21 +20,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Oils' shell, osh, has a headless mode for programs like this
-// one: it evaluates code sent over a socket, each time with the descriptors
+// Oils' shells, osh and ysh, have a headless mode for programs like this
+// one: they evaluate code sent over a socket, each time with the descriptors
 // sent along as its stdin, stdout and stderr (FANOS: see
 // https://oils.pub/release/latest/doc/headless.html). So Go is the command
-// server here, but for a few functions in server.osh.
+// server here, but for a few functions in server.osh or server.ysh.
 //
-// Headless, it has no job control: a command shares the shell's process
+// Headless, they have no job control: a command shares the shell's process
 // group, so ^C reaches background jobs too, and what runs has no name.
 
-//go:embed server.osh
-var oshScript string
+//go:embed server.osh server.ysh
+var oilsScripts embed.FS
 
-// oilsDriver is osh.
+// oilsDriver is osh or ysh.
 type oilsDriver struct {
 	baseDriver
+	kind string // "osh" or "ysh"
 	with launch // with the channel's files kept open here
 	null *os.File
 	conn *net.UnixConn
@@ -59,7 +60,8 @@ type oilsState struct {
 
 // launch is the shell, to serve over a socket, its stdin and stdout.
 // Descriptor 3 is the terminal, to be its controlling terminal; serve
-// closes it. It doesn't run startup files: they'd write to the socket.
+// closes it. (-i because ysh, if it isn't interactive, exits on an undefined
+// variable.) It doesn't run startup files: they'd write to the socket.
 func (o *oilsDriver) launch(l launch) (*exec.Cmd, error) {
 	o.with = l
 	var err error
@@ -152,18 +154,23 @@ func (o *oilsDriver) serve() {
 // start defines server.osh's functions and runs the user's startup files, as
 // the shell does itself before a prompt.
 func (o *oilsDriver) start() error {
-	file, err := o.with.writeFile("server.osh", oshScript)
+	name := "server." + o.kind
+	script, err := oilsScripts.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	file, err := o.with.writeFile(name, string(script))
 	if err != nil {
 		return err
 	}
 	tty := o.with.tty
-	config := filepath.Join(o.home(), ".config/oils/oshrc")
+	config := filepath.Join(o.home(), ".config/oils", o.kind+"rc")
 	files, _ := filepath.Glob(config + ".d/*")
 	for _, f := range append([]string{file, config}, files...) {
 		if _, err := os.Stat(f); err != nil {
 			continue
 		}
-		if err := o.eval("source "+ansiCQuote(f), tty, tty, tty); err != nil {
+		if err := o.eval("source "+o.quote(f), tty, tty, tty); err != nil {
 			return err
 		}
 	}
@@ -190,7 +197,7 @@ func (o *oilsDriver) histfile() string {
 	if o.state.histfile != "" {
 		return o.state.histfile
 	}
-	return filepath.Join(o.home(), ".local/share/oils/osh_history")
+	return filepath.Join(o.home(), ".local/share/oils", o.kind+"_history")
 }
 
 // respond sends a response, and Options.Vars after it.
@@ -227,8 +234,8 @@ func (o *oilsDriver) movedFrom(dir string) {
 }
 
 // remember adds a command to history, in memory and the shell's file: not one
-// that starts with a space, which keeps it out, as in fish. (osh has no setting for
-// that, as bash and zsh do.)
+// that starts with a space, which keeps it out, as in fish. (Oils' shells have
+// no setting for that, as bash and zsh do.)
 func (o *oilsDriver) remember(command string) {
 	if strings.TrimSpace(command) == "" || command[0] == ' ' {
 		return
@@ -277,7 +284,7 @@ func (o *oilsDriver) goTo(dir string) error {
 
 // cd has the shell go to dir, if it can.
 func (o *oilsDriver) cd(dir string) error {
-	if _, err := o.query("__rc_cd " + ansiCQuote(dir)); err != nil {
+	if _, err := o.query("__rc_cd " + o.quote(dir)); err != nil {
 		return err
 	}
 	return o.ask("")
@@ -303,7 +310,7 @@ func (o *oilsDriver) variables() error {
 // completions answers a completion request with what compexport says: whole
 // lines, each a JSON string.
 func (o *oilsDriver) completions(req int, before string) error {
-	out, err := o.query("__rc_complete " + ansiCQuote(before))
+	out, err := o.query("__rc_complete " + o.quote(before))
 	if err != nil {
 		return err
 	}
@@ -423,7 +430,11 @@ func (o *oilsDriver) askState(e *evaluation) error {
 	e.asked++
 	code := "__rc_state"
 	for _, v := range o.with.vars {
-		code += fmt.Sprintf(` "${%s-}"`, v)
+		if o.kind == "ysh" {
+			code += fmt.Sprintf(" $[get(ENV, '%s', '')]", v)
+		} else {
+			code += fmt.Sprintf(` "${%s-}"`, v)
+		}
 	}
 	return o.sendCode(code, e.gate, e.out, o.null)
 }
@@ -456,7 +467,29 @@ func (o *oilsDriver) source(command string) (string, error) {
 		return command, nil
 	}
 	file, err := o.with.writeFile("command", command)
-	return "source " + ansiCQuote(file), err
+	return "source " + o.quote(file), err
+}
+
+// quote quotes text for the shell: in ysh, as a J8 string.
+func (o *oilsDriver) quote(text string) string {
+	if o.kind == "osh" {
+		return ansiCQuote(text)
+	}
+	var b strings.Builder
+	b.WriteString("b'")
+	for _, c := range []byte(text) {
+		switch {
+		case c == '\'' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < ' ' || c >= 0x7f:
+			fmt.Fprintf(&b, `\y%02x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteString("'")
+	return b.String()
 }
 
 // query evaluates code for its output alone.

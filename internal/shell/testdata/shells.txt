@@ -1,9 +1,18 @@
 # What shells do alike.
 
 == Output, and exit status
+shells bash zsh fish osh ash dash
 $ echo out; echo err >&2; false
 < out
 x err
+exit 1
+
+== Output, and exit status in ysh, which says what failed
+shells ysh
+$ echo out; echo err >&2; false
+< out
+x err
+  ...
 exit 1
 
 == The shell exits

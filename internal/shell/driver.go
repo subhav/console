@@ -100,7 +100,7 @@ func (l launch) writeFile(name, text string) (string, error) {
 
 // Kinds are the shells there's a driver for, but for sh, which every system has
 // and is only for those with none of these.
-var Kinds = []string{"bash", "zsh", "fish", "osh"}
+var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh"}
 
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
 // "" for one that isn't known. Its name may go on, as fish-3.7's.
@@ -127,8 +127,8 @@ func newDriver(kind string, s *Shell) driver {
 		return &zshDriver{lines}
 	case "fish":
 		return &fishDriver{baseDriver: base}
-	case "osh":
-		return &oilsDriver{baseDriver: base}
+	case "osh", "ysh":
+		return &oilsDriver{baseDriver: base, kind: kind}
 	case "sh":
 		lines.quote = shellWord
 		return &shDriver{lineDriver: lines}

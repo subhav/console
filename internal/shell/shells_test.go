@@ -15,6 +15,7 @@ var rcfile = map[string]string{
 	"zsh":  ".zshrc",
 	"fish": ".config/fish/config.fish",
 	"osh":  ".config/oils/oshrc",
+	"ysh":  ".config/oils/yshrc",
 	"ash":  ".profile",
 	"dash": ".profile",
 }
@@ -52,6 +53,11 @@ func TestInterrupt(t *testing.T) {
 		"f() { sleep 5; echo after; }; f; echo after",
 		"x=$(sleep 5; echo no); echo after",
 	}
+	ysh := []string{
+		"sleep 5; echo after",
+		"while (true) { true }; echo after",
+		"proc f { sleep 5; echo after }; f; echo after",
+	}
 	fish := []string{
 		"sleep 5; echo after",
 		"while true; end",
@@ -61,6 +67,8 @@ func TestInterrupt(t *testing.T) {
 		h := start(t, shell)
 		commands := posix
 		switch shell {
+		case "ysh":
+			commands = ysh
 		case "fish":
 			commands = fish
 		}
@@ -82,6 +90,8 @@ func TestStopLoop(t *testing.T) {
 		h := start(t, shell)
 		cmd := "while true; do sleep 1; done"
 		switch shell {
+		case "ysh":
+			cmd = "while (true) { sleep 1 }"
 		case "fish":
 			cmd = "while true; sleep 1; end"
 		}
@@ -185,6 +195,9 @@ func TestVariables(t *testing.T) {
 		case "osh":
 			set = "export Y=2"
 			want = map[string]string{"Y": "x 2"}
+		case "ysh":
+			set = "setglobal ENV.Y = '2'"
+			want = map[string]string{"Y": "x 2"}
 		default:
 			set = "a='it'\"'\"'s\ntwo = lines'; export b=2; export c"
 			want = map[string]string{"a": "it's\ntwo = lines", "b": "x 2", "PS1": unlisted, "IFS": unlisted}
@@ -224,6 +237,8 @@ func TestVars(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		set, unset := set, unset
 		switch shell {
+		case "ysh":
+			set, unset = `setglobal ENV.VIRTUAL_ENV = "/p/.venv"; setglobal ENV.name = "a b"`, `setglobal ENV.VIRTUAL_ENV = ""`
 		case "fish":
 			set, unset = `set -gx VIRTUAL_ENV /p/.venv; set -g name "a b"`, `set -e VIRTUAL_ENV`
 		}
