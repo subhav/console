@@ -1,0 +1,86 @@
+//go:build purego && !nowails
+
+package app
+
+import (
+	"errors"
+	"reflect"
+	"sync"
+
+	"github.com/ebitengine/purego"
+)
+
+// gtk is what this asks of GTK itself: what Wails doesn't.
+// Each has the name its library has for it.
+var gtk struct {
+	boxNew            func(orientation, spacing int32) uintptr         `c:"gtk_box_new"`
+	setVisible        func(widget uintptr, visible bool)               `c:"gtk_widget_set_visible"`
+	setOverflow       func(widget uintptr, overflow int32)             `c:"gtk_widget_set_overflow"`
+	getStateFlags     func(widget uintptr) uint32                      `c:"gtk_widget_get_state_flags"`
+	setTitlebar       func(window, titlebar uintptr)                   `c:"gtk_window_set_titlebar"`
+	settingsDefault   func() uintptr                                   `c:"gtk_settings_get_default"`
+	objectGetProperty func(object uintptr, name string, value *gvalue) `c:"g_object_get_property"`
+	valueInit         func(value *gvalue, gtype uintptr) *gvalue       `c:"g_value_init"`
+	valueGetString    func(value *gvalue) string                       `c:"g_value_get_string"`
+	valueUnset        func(value *gvalue)                              `c:"g_value_unset"`
+
+	displayGetDefault     func() uintptr                                   `c:"gdk_display_get_default"`
+	cssProviderNew        func() uintptr                                   `c:"gtk_css_provider_new"`
+	cssProviderLoad       func(provider uintptr, css string, length int)   `c:"gtk_css_provider_load_from_data"`
+	addProviderForDisplay func(display, provider uintptr, priority uint32) `c:"gtk_style_context_add_provider_for_display"`
+
+	signalConnect func(object uintptr, signal string, callback, data, destroy uintptr, flags int32) uint64 `c:"g_signal_connect_data"`
+	objectUnref   func(object uintptr)                                                                     `c:"g_object_unref"`
+
+	// Nil without libadwaita.
+	adwInit         func()
+	adwStyle        func() uintptr
+	adwHighContrast func(style uintptr) bool
+}
+
+// gvalue is a GValue.
+type gvalue struct {
+	gtype uintptr
+	data  [2]uint64
+}
+
+const (
+	gtypeBool         = 5 << 2  // G_TYPE_BOOLEAN
+	gtypeString       = 16 << 2 // G_TYPE_STRING
+	gtkOverflowHidden = 1
+	gtkBackdrop       = 1 << 6
+	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme
+)
+
+// noWebView is why there's no WebKitGTK to show a page in, if there's none.
+// It finds the functions of gtk.
+var noWebView = sync.OnceValue(func() error {
+	if _, err := purego.Dlopen("libwebkitgtk-6.0.so.4", purego.RTLD_LAZY|purego.RTLD_GLOBAL); err != nil {
+		return errors.New("no WebKitGTK 6.0")
+	}
+	lib, err := purego.Dlopen("libgtk-4.so.1", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	if err != nil {
+		return errors.New("no GTK 4")
+	}
+	// A library's symbols include those of the ones it needs: GObject's.
+	v := reflect.ValueOf(&gtk).Elem()
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		name, ok := field.Tag.Lookup("c")
+		if !ok {
+			continue // libadwaita's
+		}
+		symbol, err := purego.Dlsym(lib, name)
+		if err != nil {
+			return err
+		}
+		// NewAt, as reflect gives no pointer to a field that isn't exported.
+		purego.RegisterFunc(reflect.NewAt(field.Type, v.Field(i).Addr().UnsafePointer()).Interface(), symbol)
+	}
+	if adw, err := purego.Dlopen("libadwaita-1.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL); err == nil {
+		purego.RegisterLibFunc(&gtk.adwInit, adw, "adw_init")
+		purego.RegisterLibFunc(&gtk.adwStyle, adw, "adw_style_manager_get_default")
+		purego.RegisterLibFunc(&gtk.adwHighContrast, adw, "adw_style_manager_get_high_contrast")
+	}
+	return nil
+})
