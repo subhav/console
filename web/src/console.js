@@ -486,8 +486,9 @@ export class ConsoleElement extends LitElement {
                 </div>`;
         }
         const dir = session.folder;
+        const stuck = !running && this.scroller.promptStuck;
         return html`
-            <div class="cell current ${running ? "stdin" : "idle"} ${session.prompting ? "prompting" : ""}"
+            <div class="cell current ${running ? "stdin" : "idle"} ${session.prompting ? "prompting" : ""} ${stuck ? "stuck" : ""}"
                 title=${running ? "Input to the running command. Ctrl-C interrupts, Ctrl-D sends EOF, Ctrl-Z suspends." : ""}>
                 <span class="gutter">${running ? inputIcon : html`<span class="dir" title=${session.dir}><bdi>${dir}</bdi></span>${inputIcon}`}</span>
                 <div class="body">${command ? command.output.promptEl : nothing}${this.prompt.dom}</div>

@@ -23,6 +23,19 @@ const SCROLLING = 500;
 /** The least room kept below the prompt, as a fraction of the view's height. */
 const RESERVE = 0.25;
 
+/** How many lines of a command's input are held at the top, scrolled down past: --held, in app.css. */
+const HELD = 3;
+
+/**
+ * How much taller a command's input is than what's held of it.
+ * @param {HTMLElement} input
+ */
+function beyond(input) {
+    if (input.matches(".stuck.long")) return parseFloat(input.style.getPropertyValue("--beyond"));
+    const {height, lineHeight} = getComputedStyle(input);
+    return Math.max(0, parseFloat(height) - HELD * parseFloat(lineHeight));
+}
+
 export class Scroller {
     /** @param {Host} host */
     constructor(host) {
@@ -41,12 +54,17 @@ export class Scroller {
         this.range = 0;
         /** @type {HTMLElement | null} the room below the prompt */
         this.spacer = null;
+        /** @type {HTMLElement | null} the command's input held at the top, scrolled down past */
+        this.stuck = null;
+        /** Whether the shell's prompt is held at the bottom, scrolled up past. */
+        this.promptStuck = false;
         /** When the user last did something that scrolls. */
         this.userAt = -Infinity;
         /** Whether a pointer is pressed, perhaps dragging the scrollbar. */
         this.pressed = false;
         this.gone = new AbortController();
         this.resizeObserver = new ResizeObserver(() => {
+            this.unstick(); // it may be of more lines, or fewer
             this.sendSize();
             this.follow();
         });
@@ -172,6 +190,7 @@ export class Scroller {
             const top = this.kept === "end" ? cells.scrollHeight : this.host.commandEl(this.kept)?.offsetTop;
             if (top !== undefined) this.scrollTo(top); // or as far as there is
         }
+        this.markStuck();
         this.mark();
     }
 
@@ -219,6 +238,7 @@ export class Scroller {
         // Back at the end, it follows again, unless a command is selected:
         // the user is reading.
         if (!this.kept && this.atEnd() && !this.host.selection.selected) this.keep("end");
+        this.markStuck();
     }
 
     /**
@@ -241,6 +261,85 @@ export class Scroller {
         if (Math.abs(by) < 0.5 || (by < 0 ? this.atEnd() : this.following)) return;
         this.release();
         this.host.requestUpdate();
+    }
+
+    /**
+     * The command at a height in the list: the last that starts at it or
+     * above.
+     * @param {number} top
+     */
+    commandAt(top) {
+        const all = /** @type {HTMLCollectionOf<HTMLElement>} */ (this.host.getElementsByClassName("command"));
+        let lo = 0, hi = all.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (all[mid].offsetTop <= top) lo = mid + 1;
+            else hi = mid;
+        }
+        return /** @type {HTMLElement | undefined} */ (all[lo - 1]);
+    }
+
+    /**
+     * Marks the input of the command scrolled partly out of view as stuck. One
+     * of many lines scrolls too, till only as many as are held are in view, and
+     * then its first lines are in their place (app.css). It stays as tall as it
+     * was, so nothing moves.
+     */
+    markStuck() {
+        const cells = this.cells;
+        if (!cells) return;
+        const top = cells.scrollTop;
+        // Its top is past the view's, by more than a pixel (zoomed,
+        // scrollTop is snapped to device pixels, a fraction off the whole
+        // pixels of offsetTop), and the input is still all in view, not
+        // going with the end of the command.
+        const command = this.commandAt(top);
+        const input = command?.querySelector(":scope > .cell.input");
+        let stuck = null;
+        if (command && input instanceof HTMLElement) {
+            const by = beyond(input);
+            input.style.setProperty("--beyond", `${by}px`);
+            input.classList.toggle("long", by > 0);
+            if (command.offsetTop + by < top - 1 && command.offsetTop + command.offsetHeight >= top + input.offsetHeight - by) stuck = input;
+        }
+        if (stuck !== this.stuck) {
+            this.unstick();
+            stuck?.classList.add("stuck");
+            this.stuck = stuck;
+        }
+        // The prompt is sticky, so where it would be is where the spacer
+        // after it starts.
+        const {spacer} = this;
+        const promptStuck = spacer !== null && spacer.offsetTop > top + cells.clientHeight + 1;
+        if (promptStuck !== this.promptStuck) {
+            this.promptStuck = promptStuck;
+            this.host.requestUpdate();
+        }
+    }
+
+    /** Has the input that's stuck be all there again, until it's marked again. */
+    unstick() {
+        this.stuck?.classList.remove("stuck");
+        this.stuck = null;
+    }
+
+    /**
+     * Measures something in a command's input as if it weren't held at the top,
+     * where not all of a long one is.
+     * @template T
+     * @param {() => T} measure
+     */
+    unheld(measure) {
+        const {stuck} = this;
+        if (!stuck || !beyond(stuck)) return measure();
+        stuck.classList.remove("stuck");
+        stuck.style.position = "static";
+        try {
+            return measure();
+        } finally {
+            stuck.style.position = "";
+            stuck.classList.add("stuck");
+        }
     }
 
     /**
