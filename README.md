@@ -11,6 +11,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
+| [A settings dialog](settings.md) | Mocked up. The file is built, on `claude/settings`. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
 | [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |
 | [VS Code's status bar](bar.md#the-shells-state-in-vs-codes-status-bar) | Mocked up. The prompt was built instead. |
@@ -29,7 +30,7 @@ cd web && node --test --test-force-exit mock.mjs
 ```
 
 The other `mock-*.mjs` work the same way; the agents' need `claude/acp`, as it was at
-`1131a0a`. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
+`1131a0a`, and the settings' any. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
 Fluent Icons to have Windows' icons in them. `mock.mjs` relies on the page as it
 was at `3dee2d3`, so it may need changes later.
 
