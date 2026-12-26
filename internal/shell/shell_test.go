@@ -54,10 +54,12 @@ func TestRefused(t *testing.T) {
 		}
 	}
 	id := h.begin("sleep 0.3; echo hi")
+	want("input before it starts", h.s.Input(id, "\x03"), ErrNotStarted)
 	want("another command", h.s.Run(100, "true"), ErrBusy)
 	if e := h.exit(id); e.stdout != "hi\r\n" {
 		t.Errorf("%+v", e)
 	}
+	want("input to a command that's finished", h.s.Input(id, "x"), ErrNotRunning)
 }
 
 func TestJobEvents(t *testing.T) {

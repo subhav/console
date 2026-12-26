@@ -21,3 +21,10 @@ x ...
 exit 1
 ^D
 closed 1
+
+== What's typed is shown apart from what's written
+$ head -n1
+wait
+type bob\n
+> bob
+< bob

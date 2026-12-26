@@ -164,6 +164,14 @@ func (h *harness) stdout(id int) string {
 	return h.out[id]["stdout"]
 }
 
+// input types to a command.
+func (h *harness) input(id int, data string) {
+	h.t.Helper()
+	if err := h.s.Input(id, data); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 // job waits for a command to run a program.
 func (h *harness) job(id int, name string) {
 	h.t.Helper()

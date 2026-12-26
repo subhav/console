@@ -25,6 +25,8 @@ import (
 //
 //	$ read x; echo "hi $x"  runs a command, with the indented lines, if any
 //	< Name: \c              a cell of its output
+//	type bob\n              types, with Go's escapes
+//	> bob                   a cell that shows what was typed
 //	< hi bob
 //	x a warning             a cell on stderr. When it comes, among the others,
 //	                        isn't checked: it's another pipe
@@ -125,9 +127,9 @@ type expected struct {
 	dir   string // if said
 }
 
-// cell is output, in a row.
+// cell is output, or what was typed, in a row.
 type cell struct {
-	mark string // <
+	mark string // < or >
 	text string
 }
 
@@ -203,7 +205,7 @@ func (p *player) play() {
 		p.finish()
 		p.id, p.at = p.begin(strings.TrimSuffix(l.text(), "\n")), l.at
 		p.want = expected{}
-	case "<":
+	case "<", ">":
 		p.want.cells = append(p.want.cells, cell{l.word, l.text()})
 	case "x":
 		p.want.err += l.text()
@@ -214,7 +216,7 @@ func (p *player) play() {
 		}
 	case "in":
 		p.want.dir = l.rest
-	case "wait", "pause", "^C":
+	case "wait", "pause", "type", "^C":
 		if p.id == 0 {
 			p.t.Fatalf("%s: no command is running", l.at)
 		}
@@ -243,6 +245,12 @@ func (p *player) act() {
 	p.t.Helper()
 	what := p.line.rest
 	switch p.line.word {
+	case "type":
+		s, err := strconv.Unquote(`"` + what + `"`)
+		if err != nil {
+			p.t.Fatalf("%s: %v", p.line.at, err)
+		}
+		p.input(p.id, s)
 	case "^C":
 		p.s.Interrupt(p.id)
 	case "pause":
@@ -327,7 +335,7 @@ func (p *player) finish() {
 
 // cells is what there has been of a command, but for its stderr.
 func (p *player) cells(id int) (cs cells) {
-	marks := map[string]string{"stdout": "<"}
+	marks := map[string]string{"stdout": "<", "stdin": ">"}
 	for _, e := range logged[Output](p.harness) {
 		mark := marks[e.Stream]
 		if e.ID != id || mark == "" {

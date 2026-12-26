@@ -13,7 +13,7 @@ type (
 	// Output is what command ID wrote (0 for output outside any command).
 	Output struct {
 		ID     int
-		Stream string // "stdout" or "stderr"
+		Stream string // "stdout", "stderr", or "stdin": input, echoed by us
 		Data   string
 	}
 
