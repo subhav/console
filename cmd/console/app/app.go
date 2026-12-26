@@ -1,7 +1,7 @@
 // Package app is the console as an app: it serves the web client, and
 // relays each connection a page makes to a session of its own, through a
-// server (console server -mux, see package server) that it runs once.
-// It opens a window
+// server (console server -mux, see package server) that it runs once for each
+// host: a child here, or on another machine, over ssh. It opens a window
 // onto itself and exits with it, or with Serve (console web), waits for a
 // browser.
 //
@@ -37,6 +37,10 @@ type Config struct {
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
 	Args []string
+	// SSH is the host to run sessions on, over ssh, if not here.
+	SSH string
+	// SSHConsole is the console command there, or "" for console.
+	SSHConsole string
 }
 
 // Run opens a window, with a session for each page in it, and returns once all
@@ -46,10 +50,11 @@ func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
 	window := !c.Serve && hasDisplay()
-	sessions := &Relay{Console: func() (*remote, error) { return remoteConsole(c) }, Args: c.Args}
+	sessions := &hosts{config: c}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
-	sessions.Start()
+	first, _ := sessions.relay("")
+	first.Start()
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
@@ -59,6 +64,9 @@ func Run(c Config) int {
 	// What the page is launched with: see launch in web/src/app.js.
 	srv := &server{sessions: sessions, client: c.Client, token: rand.Text()}
 	launch := url.Values{"token": {srv.token}}
+	if to := target(c); to != "" {
+		launch.Set("to", to)
+	}
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 
 	if !window {
@@ -78,16 +86,25 @@ func Run(c Config) int {
 	openWindow(page)
 	<-idle
 	log.Print("no window open: exiting")
-	sessions.Close()
+	sessions.close()
 	return 0
 }
 
-func exitOnSignal(sessions *Relay) {
+func exitOnSignal(sessions *hosts) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	log.Printf("%v: exiting", <-sig)
-	sessions.Close()
+	sessions.close()
 	os.Exit(0)
+}
+
+// target is where sessions run, as the page names it: a host, or "" for here.
+func target(c Config) string {
+	switch {
+	case c.SSH != "":
+		return c.SSH
+	}
+	return ""
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on

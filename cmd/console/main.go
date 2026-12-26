@@ -7,7 +7,7 @@
 //	console [flags]         open a window
 //	console web [flags]     serve the console to a browser, with no window
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
-//	console sessions        list the sessions running; -kill id ends one, -json lists them as JSON
+//	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
 //
 // Run from the repository root, whose web folder has the client.
 package main
@@ -26,6 +26,8 @@ var (
 	webDir   = flag.String("web_dir", "web", "Serve the client from this directory")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
+	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
+	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
 	private  = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
 	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
@@ -39,7 +41,7 @@ func init() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
   console [flags]      open a window: the console, as an app
   console web [flags]  serve it to a browser, at the URL it prints
-  console sessions     list the sessions running; -kill id ends one
+  console sessions     list the sessions running (with -ssh, on that host); -kill id ends one
 
 Flags:
 `)
@@ -70,6 +72,17 @@ func main() {
 	case "server":
 		runServer()
 	case "sessions":
+		if *sshHost != "" {
+			// Where sessions run.
+			var args []string
+			if *kill != "" {
+				args = []string{"-kill", *kill}
+			}
+			if *asJSON {
+				args = append(args, "-json")
+			}
+			os.Exit(app.Sessions(appConfig(false), args))
+		}
 		os.Exit(listSessions())
 	default:
 		// Said so that an app newer than this console can tell it is.
@@ -101,5 +114,5 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: os.DirFS(*webDir), Args: serverArgs()}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Client: os.DirFS(*webDir), Args: serverArgs(), SSH: *sshHost, SSHConsole: *sshCmd}
 }

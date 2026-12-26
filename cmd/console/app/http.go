@@ -13,7 +13,7 @@ import (
 
 // A server serves the app's pages.
 type server struct {
-	sessions *Relay
+	sessions *hosts
 	client   fs.FS
 	// token is a secret of this launch's, which what a page asks for
 	// requires: any web page can send requests to localhost. (The Origin
@@ -35,9 +35,14 @@ func (s *server) handler() http.Handler {
 }
 
 func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
+	relay, err := s.sessions.relay(r.URL.Query().Get("host"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	s.open.add()
 	defer s.open.remove()
-	s.sessions.ServeHTTP(w, r)
+	relay.ServeHTTP(w, r)
 }
 
 // serveBye is told by a browser's window that it's going (closed, reloaded).

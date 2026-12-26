@@ -41,3 +41,17 @@ func TestAppCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"console":          "console",
+		"-dir=/home/a b":   `'-dir=/home/a b'`,
+		"it's":             `'it'\''s'`,
+		"":                 "''",
+		"unix:/tmp/c.sock": "unix:/tmp/c.sock",
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}

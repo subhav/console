@@ -41,6 +41,8 @@ var errLost = errors.New("the connection was lost")
 // connect connects to a host, and waits for it to say it's ready. It gives the child to started, as soon as it runs.
 func connect(console *remote, args []string, started func(*os.Process)) (*connection, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
+	quiet(cmd)
+	uninterrupted(cmd)
 	in, _ := cmd.StdinPipe()
 	out, _ := cmd.StdoutPipe()
 	// What it says goes to the log, and the last of it explains a failure.
