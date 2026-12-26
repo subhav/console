@@ -7,7 +7,7 @@
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
-    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward,
+    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
@@ -21,9 +21,10 @@ const language = StreamLanguage.define(shell);
  * @param {() => boolean} opts.onEOF Ctrl-D on an empty prompt.
  * @param {() => boolean} opts.onSuspend Ctrl-Z on an empty prompt: whether
  *     there was a command to suspend.
+ * @param {() => string[]} opts.history entries, oldest first
  * @returns {{view: EditorView, dispose: () => void}}
  */
-export function createPrompt({onSubmit, onEOF, onSuspend}) {
+export function createPrompt({onSubmit, onEOF, onSuspend, history: entries}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         // Blank text too: a running program may be waiting for Enter.
@@ -32,10 +33,14 @@ export function createPrompt({onSubmit, onEOF, onSuspend}) {
         onSubmit(text);
         return true;
     };
+    const past = shellHistory(entries);
     /** @type {Record<string, (view: EditorView) => boolean>} */
     const actions = {
         run: submit,
         newline: insertNewline,
+        // Up and Down: between lines, or through history.
+        up: (view) => (past.back(view) || cursorLineUp(view), true),
+        down: (view) => (past.forward(view) || cursorLineDown(view), true),
         eof: (view) => !view.state.doc.length && onEOF(),
         suspend: (view) => !view.state.doc.length && onSuspend(),
         deleteWord: deleteGroupBackward,
@@ -46,6 +51,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend}) {
             extensions: [
                 appearance.of(EditorView.darkTheme.of(dark())),
                 Prec.highest(keymap.of(bindings("prompt", actions))),
+                past.extension,
                 history(),
                 keymap.of([...defaultKeymap, ...historyKeymap]),
                 language,
@@ -93,6 +99,64 @@ export function clearLine(view) {
         annotations: [cleared.of(true), isolateHistory.of("full")],
         userEvent: "delete.cut",
     });
+}
+
+/** @param {import("@codemirror/view").ViewUpdate} u */
+const wasCleared = (u) => u.transactions.some((tr) => tr.annotation(cleared));
+
+/** Marks the changes history navigation makes, so typing can be told apart. */
+const fromHistory = Annotation.define();
+
+/**
+ * Up on the first line and Down on the last go back and forth through
+ * history, like readline. With text typed, only entries starting with it
+ * match, like zsh's up-line-or-search; that text is restored at the end.
+ * @param {() => string[]} entries
+ */
+function shellHistory(entries) {
+    let index = -1; // entries back from the newest; -1 is the typed text
+    let draft = "";
+
+    /** @param {-1 | 1} dir -1 for older */
+    const move = (dir) => (/** @type {EditorView} */ view) => {
+        const {state} = view;
+        const line = state.doc.lineAt(state.selection.main.head);
+        if (dir < 0 ? line.number !== 1 : line.number !== state.doc.lines) return false;
+        const list = entries();
+        const current = state.doc.toString();
+        if (index === -1) draft = current;
+        let text = null;
+        let i = index - dir;
+        for (; i >= 0 && i < list.length; i -= dir) {
+            const entry = list[list.length - 1 - i];
+            if (entry.startsWith(draft) && entry !== current) {
+                text = entry;
+                break;
+            }
+        }
+        if (text === null) {
+            if (dir < 0) return list.length > 0; // nothing older: stay
+            if (index === -1) return false;
+            i = -1;
+            text = draft;
+        }
+        index = i;
+        view.dispatch({
+            changes: {from: 0, to: state.doc.length, insert: text},
+            selection: {anchor: text.length},
+            annotations: fromHistory.of(true),
+            scrollIntoView: true,
+        });
+        return true;
+    };
+
+    return {
+        back: move(-1),
+        forward: move(1),
+        extension: EditorView.updateListener.of((u) => {
+            if (wasCleared(u) || u.docChanged && !u.transactions.some((tr) => tr.annotation(fromHistory))) index = -1;
+        }),
+    };
 }
 
 /**
