@@ -32,9 +32,22 @@ same: those are text, `\r`, `\n`, the next line (`\eE`), moving within the lines
 | `t0060-DECSC` `t0061-CSI_s` | Not done: going back to a saved place. |
 | `t0081-TBC` `t0082-HTS` `t0083-CHT` `t0084-CBT` `t0100-IRM` `t0102-DECAWM` | Not done: tab stops other than every 8 columns, going between them, and the modes to insert and not to wrap. |
 
+Parsing: libvterm
+-----
+
+What the parser finds. 41 of 57 are the same.
+
+| Cases | Why they're different |
+| --- | --- |
+| `C1 8bit` `OSC ST (8bit)` `DCS ST (8bit)` `APC ST (8bit)` `PM ST (8bit)` `SOS ST (8bit)` | On purpose: output is UTF-8, where bytes from 0x80 are text. |
+| `CAN cancels Escape, returns to normal mode` `CAN cancels CSI, returns to normal mode` `CAN cancels OSC, returns to normal mode` `CAN cancels DCS, returns to normal mode` `NUL ignored` `NUL ignored within CSI` `DEL ignored` `DEL inside text"` | The parser tells of these controls, and the renderer ignores them. |
+| `C0 in OSC interrupts and continues` `C0 in OSC interrupts and continues (2)` | Controls inside a string are left out of it, and do nothing. |
+
 Where the tests are from
 -----
 
 As they were, in `internal/conformance/testdata`, each with its license (MIT):
 
+- [libvterm](https://www.leonerd.org.uk/code/libvterm/) 0.3.3: `02parser`,
+  `03encoding_utf8` and `30state_pen`. The rest are of a screen.
 - [xterm.js](https://github.com/xtermjs/xterm.js/tree/196f7bca6f8c60137c8ee7dbfdbb7859c5b2fe7b/test/fixtures/escape_sequence_files)
