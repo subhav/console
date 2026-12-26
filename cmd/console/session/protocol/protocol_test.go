@@ -22,6 +22,7 @@ func TestEncode(t *testing.T) {
 		{Live{CellOf: CellOf{1, 2}}, `{"type":"live","id":1,"cell":2,"cursor":[0,0]}`},
 		{Completions{Answers: Answers{3}}, `{"type":"completions","req":3}`},
 		{Mode{ID: 1}, `{"type":"mode","id":1,"echo":false,"canonical":false,"lineEditor":false,"waiting":false}`},
+		{Status{}, `{"type":"status"}`},
 		{EOFAnswer{}, `{"type":"eofanswer"}`},
 	} {
 		got, err := Encode(tc.u)

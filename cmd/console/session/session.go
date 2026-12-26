@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,9 @@ type Session struct {
 	rows       uint16
 	timer      *time.Timer
 	delay      time.Duration // until changes are sent
+
+	repo       repo
+	statusSent *protocol.Status
 }
 
 // Start starts a session's shell; id is the session's, which hello says.
@@ -78,6 +82,8 @@ func (s *Session) event(e shell.Event) {
 		s.in(e.Dir)
 	case shell.Exit:
 		s.in(e.Dir)
+	case shell.Dir:
+		s.in(e.Dir)
 	}
 	c := s.command(e.Command())
 	if c != nil {
@@ -89,6 +95,7 @@ func (s *Session) event(e shell.Event) {
 	switch u := u.(type) {
 	case protocol.Hello:
 		s.hello = &u
+		s.status()
 	case protocol.Mode, protocol.Keys, protocol.Job, protocol.Pager:
 		if c != nil {
 			c.keep(u)
@@ -103,14 +110,28 @@ func (s *Session) event(e shell.Event) {
 	}
 }
 
-// in is told the folder the shell's in.
+// in is told the folder the shell's in, even if it's the same: a command may have
+// switched branches there. It sends the status, so that a client knows the repo
+// by the time it's told the folder; but not before hello, which is first.
 func (s *Session) in(dir string) {
 	if dir == "" {
 		return
 	}
+	s.repo = findRepo(dir)
 	if s.hello != nil {
 		s.hello.Dir = dir
+		s.status()
 	}
+}
+
+// status sends what's shown of the shell's state, if it changed.
+func (s *Session) status() {
+	u := protocol.Status{Root: s.repo.root}
+	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
+		return
+	}
+	s.statusSent = &u
+	s.emit(u)
 }
 
 // Done is closed once the session's shell has exited, and its clients been
@@ -249,6 +270,8 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Suggestion{Answers: protocol.Answers{Req: e.Req}, Data: e.Line}
 	case shell.Pager:
 		return protocol.Pager(e)
+	case shell.Dir:
+		return protocol.Dir(e)
 	case shell.Browse:
 		return protocol.Browse(e)
 	case shell.Closed:

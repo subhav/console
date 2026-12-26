@@ -245,6 +245,9 @@ type (
 		State string `json:"state"`
 		Lines int    `json:"lines"`
 	}
+	Dir struct {
+		Dir string `json:"dir"`
+	}
 	// Browse is a web page a program asked to open, in the user's browser.
 	Browse struct {
 		ID  int    `json:"id"`
@@ -254,6 +257,9 @@ type (
 		Answers
 		Content []lines.Line `json:"content,omitempty"`
 		Message string       `json:"message,omitempty"` // why there are none
+	}
+	Status struct {
+		Root string `json:"root,omitempty"` // the top folder of the repo the shell's in
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -287,8 +293,10 @@ func (History) updateType() string     { return "history" }
 func (Completions) updateType() string { return "completions" }
 func (Suggestion) updateType() string  { return "suggestion" }
 func (Pager) updateType() string       { return "pager" }
+func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
+func (Status) updateType() string      { return "status" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

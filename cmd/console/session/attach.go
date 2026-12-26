@@ -132,6 +132,9 @@ func (s *Session) replay(to Client) {
 		hello.Attached = true
 		to.Write(hello)
 		to.Write(s.terminal(to))
+		if s.statusSent != nil {
+			to.Write(*s.statusSent)
+		}
 	}
 	for _, c := range s.commands {
 		for _, u := range c.snapshot() {

@@ -61,6 +61,7 @@ func TestAttach(t *testing.T) {
 	}
 	want := `hello true /x
 terminal
+status
 0 cell 0 stdout
 0 lines 0 0: welcome
 command 1 "echo a" 3
@@ -89,7 +90,7 @@ func TestAttachEarly(t *testing.T) {
 	var sent []protocol.Update
 	s.Join(&recorder{&sent})
 	s.events(shell.Ready{Dir: t.TempDir()})
-	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\n"
+	want := "cell 0 stdout\nlive 0: welcome @[1 0]\nhello\nstatus\n"
 	checkSent(t, sent, want)
 }
 
