@@ -27,6 +27,11 @@ export const SLOW_MS = 200;
  */
 
 /**
+ * @typedef {"open" | "paused" | "reading" | "end" | "closed"} PagerState
+ *     the server's states, and "reading": asked for more, not yet paused
+ */
+
+/**
  * A terminal's line discipline, as a command's starts. lineEditor: the
  * program reads a line in a line editor the server drives (readline), so
  * it's given lines, as in canonical mode. waiting: it's waiting for one.
@@ -65,6 +70,11 @@ export class Command {
         this.startedAt = startedAt;
         /** @type {number | undefined} */
         this.endedAt = undefined;
+        /**
+         * @type {{state: PagerState, lines: number} | null} its output's
+         *     reading, if it went to the pager
+         */
+        this.pager = null;
         /** Running long enough to show as running (see SLOW_MS). */
         this.slow = false;
         /** Its terminal's line discipline. Replaced, not changed. */
@@ -95,10 +105,22 @@ export function baseName(path) {
 }
 
 /**
+ * @param {Command<any>} c
+ * @returns {boolean} whether its pager may still read more
+ */
+export function paging(c) {
+    return c.pager !== null && ["open", "paused", "reading"].includes(c.pager.state);
+}
+
+/**
  * What the session tells, with on().
  * @template {Output} O
  * @typedef {object} Events
  * @property {undefined} change anything shown may have changed
+ * @property {{command: Command<O>, from: PagerState | null}} pager a
+ *     command's pager changed state, from the one before (null at first)
+ * @property {{command: Command<O>, found: boolean}} searched the server's
+ *     answer to pagerSearch
  * @property {string} note something to tell the user, with nowhere else
  *     to show
  * @property {undefined} exited the shell exited (see State)
@@ -342,6 +364,8 @@ export class Session extends EventTarget {
     begin(id, text, startedAt, dir) {
         if (this.history.at(-1) !== text) this.history.push(text);
         const c = this.add(id, text, startedAt, dir);
+        // The server closes earlier pagers before running it.
+        for (const p of this.commands) if (p.pager && paging(p)) p.pager.state = "closed";
         this.slowTimer = setTimeout(() => {
             c.slow = true;
             this.emit("change");
@@ -508,6 +532,30 @@ export class Session extends EventTarget {
         return (await this.ask("suggest", {command: line}))?.data ?? "";
     }
 
+    /**
+     * Reads more of a command's paged output.
+     * @param {Command<O>} c
+     * @param {number} lines
+     */
+    pagerMore(c, lines) {
+        if (c.pager?.state !== "paused") return;
+        c.pager.state = "reading";
+        this.send({type: "pager", id: c.id, action: "more", lines});
+    }
+
+    /**
+     * Reads on in a command's paged output to the next line with query:
+     * answered by "searched".
+     * @param {Command<O>} c
+     * @param {string} query
+     */
+    pagerSearch(c, query) {
+        if (!c.pager || !paging(c)) return;
+        c.pager.state = "reading";
+        this.send({type: "pager", id: c.id, action: "search", query});
+        this.emit("change");
+    }
+
     /** @param {Update} u */
     apply(u) {
         switch (u.type) {
@@ -575,6 +623,18 @@ export class Session extends EventTarget {
             case "dir":
                 this.dir = u.dir;
                 break;
+            case "pager": {
+                const c = this.find(u.id);
+                if (!c) return;
+                if (u.state === "found" || u.state === "notfound") {
+                    this.emit("searched", {command: c, found: u.state === "found"});
+                    return;
+                }
+                const from = c.pager?.state ?? null;
+                c.pager = {state: u.state, lines: u.lines};
+                this.emit("pager", {command: c, from});
+                break;
+            }
             case "job": {
                 const c = this.find(u.id);
                 if (!c || c.done) return;

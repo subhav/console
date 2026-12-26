@@ -1,7 +1,7 @@
 // The Session model, fed server updates by hand, with time ticked by hand (mock timers).
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Session, SLOW_MS} from "../src/session.js";
+import {Session, SLOW_MS, paging} from "../src/session.js";
 
 /** An output that keeps what it's given. */
 function fakeOutput() {
@@ -206,6 +206,36 @@ test("the shell's own output goes in a block between commands", (t) => {
     s.apply({type: "cell", id: 0, cell: 1, stream: "stderr"});
     assert.equal(s.commands.length, 3);
     assert.deepEqual(s.commandList, [c]);
+});
+
+test("pager states, reading on, and the next command closing it", (t) => {
+    const {s, sent, view} = setup(t);
+    const events = view.pagers;
+    const c = s.run("git log");
+    s.apply({type: "pager", id: c.id, state: "open", lines: 0});
+    s.apply({type: "pager", id: c.id, state: "paused", lines: 72});
+    assert.deepEqual(events.map((e) => e.from), [null, "open"]);
+    assert.ok(paging(c));
+    s.pagerMore(c, 72);
+    assert.equal(c.pager.state, "reading");
+    assert.deepEqual(sent.at(-1), {type: "pager", id: c.id, action: "more", lines: 72});
+    s.pagerMore(c, 72); // already reading: nothing more asked
+    assert.equal(sent.filter((r) => r.action === "more").length, 1);
+    s.apply({type: "exit", id: c.id, code: 0, dir: "/"});
+    assert.ok(paging(c), "a finished command's pager can still be read");
+    s.run("ls");
+    assert.equal(c.pager.state, "closed");
+});
+
+test("pager search answers go to the view", (t) => {
+    const {s, sent, view} = setup(t);
+    const c = s.run("seq 1000000 | less");
+    s.apply({type: "pager", id: c.id, state: "paused", lines: 72});
+    s.pagerSearch(c, "99999");
+    assert.deepEqual(sent.at(-1), {type: "pager", id: c.id, action: "search", query: "99999"});
+    s.apply({type: "pager", id: c.id, state: "found", lines: 100000});
+    assert.deepEqual(view.answer, {command: c, found: true});
+    assert.equal(c.pager.state, "reading", "found isn't a state");
 });
 
 test("stop, interrupt, and errors", (t) => {
