@@ -33,6 +33,9 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 
 // run asks bash to run a command. s.mu is held.
 func (sh *bashDriver) run(id int, command string) error {
-	return sh.sendLine("{ " + sh.call("start", strconv.Itoa(id), command) +
-		`; source <(printf "%s\n" "$__rc_cmd") <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err" {__rc_resp}>&-; } 2>/dev/null`)
+	line := "{ " + sh.call("start", strconv.Itoa(id), command) + "; "
+	if !onlyComments(command) {
+		line += `__rc_state=sourced; source <(__rc_text) <&"$__rc_tty" >&"$__rc_tty" 2>&"$__rc_err" {__rc_resp}>&-; `
+	}
+	return sh.sendLine(line + "} 2>/dev/null")
 }

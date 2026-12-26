@@ -25,6 +25,19 @@ func (d lineDriver) sendLine(line string) error {
 	return err
 }
 
+// onlyComments reports whether command is blank lines and comments, which
+// the shell would parse as nothing to run. A "#" only starts a comment at the
+// start of a word, and the first word of a line is what's checked here.
+func onlyComments(command string) bool {
+	for _, line := range strings.Split(command, "\n") {
+		line = strings.TrimLeft(line, " \t\r")
+		if line != "" && line[0] != '#' {
+			return false
+		}
+	}
+	return true
+}
+
 // ansiCQuote quotes s as a $'...' string, which can represent any byte
 // except NUL and keeps the request on one line.
 func ansiCQuote(s string) string {

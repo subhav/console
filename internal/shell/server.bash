@@ -23,7 +23,8 @@
 # Requests (Go quotes arguments with $'...'):
 #   <nonce>     the first line, for our markers (see below). It's not in the
 #       environment, which other programs can read in /proc.
-#   { __rc_start <id> <command>; source <(printf "%s\n" "$__rc_cmd") ...; } 2>/dev/null
+#   { __rc_start <id> <command>; ... source <(__rc_text) ...; } 2>/dev/null
+#       (without the source if it's only comments, which leave $? be)
 #
 # Responses:
 #   ready NUL <pwd> NUL
@@ -63,22 +64,59 @@ __rc_mark() {
 	printf '\e]6973;%s;%s;%s\a' "$1" "$__rc_nonce" "$2" >&"$__rc_err"
 }
 
-__rc_status=0
+# What the last command left for the next: $?, $_ and PIPESTATUS.
+__rc_status=0 __rc_last= __rc_pipe=(0)
 
-# __rc_start <id> <command>: before the command, which finds $? as the
-# last left it.
+# __rc_start <id> <command>: before the command.
 __rc_start() {
-	__rc_id=$1 __rc_cmd=$2
+	__rc_id=$1 __rc_cmd=$2 __rc_state=
 	__rc_mark start "$1"
 	return "$__rc_status"
 }
 
-# __rc_finish <$?>: PROMPT_COMMAND. Runs after every top-level line, so it does
-# nothing unless a command was started.
+# __rc_text: the text to source for the command. It's one brace group, so bash
+# parses all of it before running any: a syntax error on line 3 doesn't run
+# lines 1-2. The "{" shares the first line so error messages give the right
+# line number.
+__rc_text() {
+	local s pipe=
+	if ((${#__rc_pipe[@]} > 1)); then
+		for s in "${__rc_pipe[@]}"; do pipe+="| __rc_return $s "; done
+		pipe="{ ${pipe:1}; } 2>/dev/null; "
+	fi
+	printf '{ { __rc_begin "$__rc_last"; } 2>/dev/null; %s%s\n}; { __rc_end $? "$_" "${PIPESTATUS[@]}"; } 2>/dev/null' "$pipe" "$__rc_cmd"
+}
+
+__rc_return() { return "$1"; }
+
+# __rc_begin <$_>: first in a command's text, which finds $?, and $_, our
+# argument, as the last left them.
+__rc_begin() {
+	__rc_state=begun
+	return "$__rc_status"
+}
+
+# __rc_end <$?> <$_> <PIPESTATUS...>: last in a command's text, but for one
+# that's interrupted, or returns. Its status is the shell's, should it exit.
+__rc_end() {
+	__rc_status=$1 __rc_last=$2 __rc_pipe=("${@:3}") __rc_state=ended
+	return "$1"
+}
+
+# __rc_save <$?>: first in PROMPT_COMMAND: the command's status, unless
+# __rc_end has said.
+__rc_save() {
+	case ${__rc_state-none} in
+	sourced | begun) __rc_status=$1 __rc_pipe=("$1") ;;
+	esac
+	unset __rc_state
+}
+
+# Last in PROMPT_COMMAND. Runs after every top-level line, so it does nothing
+# unless a command was started.
 __rc_finish() {
 	PS1= PS2= PS0=
 	[[ -v __rc_id ]] || return 0
-	__rc_status=$1
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	unset __rc_id __rc_cmd
@@ -97,6 +135,6 @@ unset __rc_f
 # Request lines aren't history.
 set +o history
 PS1= PS2= PS0=
-PROMPT_COMMAND='{ __rc_finish $?; } 2>/dev/null'
+PROMPT_COMMAND='{ __rc_save $?; __rc_finish; } 2>/dev/null'
 
 __rc_send ready "$PWD"

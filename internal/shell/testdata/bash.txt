@@ -1,5 +1,32 @@
 shells bash
 
+== What a command leaves for the next, though ours run between
+$ mkdir -p some/dir
+$ echo $_
+< some/dir
+$ false | (exit 3) | true
+$ echo ${PIPESTATUS[@]} $?
+< 1 3 0 0
+$ echo ${PIPESTATUS[@]}
+< 0
+$ declare -A m=([a]=1); declare n=2
+$ echo "${m[a]} $n [$1] [$#]"
+< 1 2 [] [0]
+
+== With nothing to run, not even $? changes
+$ return 4
+exit 4
+$
+exit 4
+$ # just a comment
+exit 4
+$   # one
+  \n
+  # two
+exit 4
+$ echo "$?"
+< 4
+
 == A trace is of the command alone
 $ set -x
 $ echo traced
