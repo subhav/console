@@ -43,6 +43,7 @@
 #   run NUL <id> NUL <command> NUL
 #   history NUL
 #   complete NUL <request id> NUL <command line up to the cursor> NUL
+#   suggest NUL <request id> NUL <command line> NUL
 #   resume NUL     the answer to interrupted (see __rc_serve)
 #   wake NUL       after SIGINT: nothing (see interruptAsked in fish.go)
 #   dir NUL prev|next|/<folder> NUL
@@ -58,6 +59,7 @@
 #   fishhistory NUL <count> NUL <entry> NUL ... (newest first)
 #   candidates NUL <request id> NUL <word> NUL <count of fields> NUL
 #       <candidate> NUL ... <insert> NUL ... <description> NUL ...
+#   suggestion NUL <request id> NUL <command line, longer, or empty> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash.
@@ -176,8 +178,8 @@ end
 
 function __rc_serve -S
     # Go interrupts what fish works out for it (a completion, say) as a
-    # command is run: it sends the command once it knows. Completions asked
-    # for until then Go has answered.
+    # command is run: it sends the command once it knows. Completions and
+    # suggestions asked for until then Go has answered.
     if set -q __rc_ready
         __rc_send interrupted
         set -g __rc_skipping
@@ -205,7 +207,7 @@ function __rc_serve -S
             # with the last command's status, as at a prompt.
             read -z -g __rc_kind; or exit $__rc_status
             switch $__rc_kind
-                case run complete
+                case run complete suggest
                     read -z -g __rc_id_arg
                     read -z -g __rc_text
                 case dir
@@ -214,7 +216,7 @@ function __rc_serve -S
         end <$__rc_requests
         if set -q __rc_skipping
             switch $__rc_kind
-                case complete
+                case complete suggest
                     continue
                 case resume run
                     set -e __rc_skipping
@@ -233,6 +235,11 @@ function __rc_serve -S
                 set -e __rc_entries
             case complete
                 __rc_complete $__rc_id_arg $__rc_text 2>/dev/null
+            case suggest
+                # Quoted: one field, if empty.
+                set -g __rc_line (__rc_suggestion $__rc_text 2>/dev/null | string collect)
+                __rc_send suggestion $__rc_id_arg "$__rc_line"
+                set -e __rc_line
         end
     end
 end
@@ -358,6 +365,62 @@ function __rc_complete
     set -l details (string replace -r '^[^\t]*\t?' '' -- $found)
     __rc_send candidates $argv[1] "$word" (math 3 \* (count $found)) \
         $candidates (__rc_quote $word $candidates) $details
+end
+
+# __rc_suggestion <line>: what fish's autosuggestion would make of line,
+# typed with the cursor at the end, or nothing: the newest command in history
+# that starts with it and would run here, or else the line with its last word
+# completed (see __rc_plain_completions). Fish also leaves out commands with
+# paths that are gone, and falls back to history matched without case.
+function __rc_suggestion
+    set -l line $argv[1]
+    string length -q -- $line; or return
+    for item in (history search --prefix --case-sensitive --max 100 --null -- $line | string split0)
+        if test "$item" != "$line"; and __rc_runs_here $item
+            printf '%s' $item
+            return
+        end
+    end
+    # Not after an open quote, as fish doesn't.
+    string match -q -r -- '[\'"]$' $line; and return
+    set -l word (__rc_input $line -ct)
+    for c in (__rc_plain_completions $line "$word")
+        set -l insert (__rc_quote "$word" (string split -m 1 \t -- $c)[1])
+        set -l n (string length -- "$word")
+        # Only one that goes on from the word as typed.
+        if test $n -eq 0; or test (string sub -l $n -- $insert) = "$word"
+            printf '%s%s' $line (string sub -s (math $n + 1) -- $insert)
+        end
+        return
+    end
+end
+
+# __rc_plain_completions <line> <last word>: the commands, files and variables
+# the last word could be; for cd, only directories. Not what the command's own
+# completions say, which may run anything: git's run git, which in a repo from
+# elsewhere runs what its config says to. That's for Tab, not for typing;
+# fish's own suggestions run nothing either.
+function __rc_plain_completions
+    set -l words (__rc_input $argv[1] -opc)
+    if not set -q words[1]
+        complete --do-complete=$argv[2]
+    else if test "$words[1]" = cd
+        complete --do-complete="'' $argv[2]" | string match -r '.*/$'
+    else
+        complete --do-complete="'' $argv[2]"
+    end
+end
+
+# __rc_runs_here <command>: whether a command from history would run here, as
+# fish checks: cd's directory exists and isn't this one, or the command does.
+function __rc_runs_here
+    set -l words (__rc_input $argv[1] -o)
+    if test "$words[1]" = cd; and set -q words[2]; and not string match -q -- '-*' $words[2]
+        set -l dir (string replace -r -- '^~' $HOME $words[2])
+        test -d $dir; and test (builtin realpath -- $dir) != (builtin realpath -- $PWD)
+        return
+    end
+    type -q -- $words[1]
 end
 
 # __rc_quote <word> <candidate>...: each candidate quoted as it would be put

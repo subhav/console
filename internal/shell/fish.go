@@ -17,8 +17,10 @@ var fishScript string
 // server.fish). Guarded by Shell.mu.
 type fishDriver struct {
 	baseDriver
-	// Completions fish is working out, oldest first.
-	asked []fishAsk
+	// Completions and suggestions fish is working out, oldest first, of
+	// which one suggestion at most: the latest asked for since waits for that.
+	asked       []fishAsk
+	nextSuggest *fishAsk
 	// A command run meanwhile, which waits while fish is interrupted to drop
 	// them (see run).
 	runLater    *runLater
@@ -27,16 +29,19 @@ type fishDriver struct {
 	exitStatus  *int      // the status fish 3 exits with, if it said
 }
 
-// fishAsk is a request for completions.
+// fishAsk is a request for completions or a suggestion.
 type fishAsk struct {
-	kind string // "complete"
+	kind string // "complete" or "suggest"
 	req  int
 	line string
 }
 
 // none is the answer if fish has none.
 func (a fishAsk) none() Event {
-	return Completions{Req: a.req}
+	if a.kind == "complete" {
+		return Completions{Req: a.req}
+	}
+	return Suggestion{Req: a.req}
 }
 
 // runLater is a command to run once fish has dropped what it was asked.
@@ -88,8 +93,8 @@ func (f *fishDriver) run(id int, command string) error {
 // askTimeout is how long a command waits for fish to be interrupted.
 const askTimeout = 2 * time.Second
 
-// interruptAsked interrupts fish, which is working out completions, before
-// command id runs: they're for a command line that's
+// interruptAsked interrupts fish, which is working out completions or
+// suggestions, before command id runs: they're for a command line that's
 // now been run, and they can take seconds (Tab on an empty line, where
 // commands are many or slow to list). Fish, interrupted, drops all it was
 // doing and says so as it serves again (see server.fish); only then is the
@@ -121,6 +126,10 @@ func (f *fishDriver) askedDropped() {
 	f.cancelTimer.Stop()
 	dropped := f.asked
 	f.asked = nil
+	if f.nextSuggest != nil {
+		dropped = append(dropped, *f.nextSuggest)
+		f.nextSuggest = nil
+	}
 	if !f.s.closed {
 		f.send("run", strconv.Itoa(r.id), r.command)
 		f.runAt = time.Now()
@@ -131,7 +140,7 @@ func (f *fishDriver) askedDropped() {
 	}
 }
 
-// ask sends fish a request for completions, which a command
+// ask sends fish a request for completions or a suggestion, which a command
 // run before it's answered can interrupt (see interruptAsked). f.s.mu is held.
 func (f *fishDriver) ask(a fishAsk) error {
 	err := f.s.requestLocked(a.kind, strconv.Itoa(a.req), a.line)
@@ -147,7 +156,25 @@ func (f *fishDriver) complete(req int, before string) error {
 	return f.ask(fishAsk{"complete", req, before})
 }
 
-// answered takes a request fish has answered off asked.
+// suggest asks fish for a suggestion. One is asked for at each key typed, and
+// each can take fish a while, where commands are many or slow to list (Windows'
+// on WSL): queued, they'd hold up the command run after.
+func (f *fishDriver) suggest(req int, line string) error {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	next := fishAsk{"suggest", req, line}
+	if !slices.ContainsFunc(f.asked, func(a fishAsk) bool { return a.kind == "suggest" }) {
+		return f.ask(next)
+	}
+	if overtaken := f.nextSuggest; overtaken != nil {
+		go f.s.emit(overtaken.none())
+	}
+	f.nextSuggest = &next
+	return nil
+}
+
+// answered takes a request fish has answered off asked, and after a
+// suggestion, asks for the next.
 func (f *fishDriver) answered(kind string, req int) {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
@@ -156,6 +183,12 @@ func (f *fishDriver) answered(kind string, req int) {
 		return
 	}
 	f.asked = slices.Delete(f.asked, i, i+1)
+	if next := f.nextSuggest; kind == "suggest" && next != nil {
+		f.nextSuggest = nil
+		if f.ask(*next) != nil {
+			go f.s.emit(next.none())
+		}
+	}
 }
 
 // fishCompletions makes Completions of fish's candidates: the candidates,
@@ -216,6 +249,10 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 		entries := in.fields()
 		slices.Reverse(entries)
 		return History{Entries: entries}
+	case "suggestion":
+		req, line := in.number(), in.field()
+		f.answered("suggest", req)
+		return Suggestion{Req: req, Line: line}
 	case "candidates":
 		req, word, items := in.number(), in.field(), in.fields()
 		f.answered("complete", req)

@@ -87,6 +87,16 @@ func (s *Shell) Complete(req, in int, before string) error {
 	return s.driver.complete(req, before)
 }
 
+// Suggest asks what to suggest for a command line being typed, with the
+// cursor at its end, as fish's autosuggestions do: answered by a Suggestion
+// event with the same req. Only fish suggests; other shells' answer is always none.
+func (s *Shell) Suggest(req int, line string) error {
+	if strings.ContainsRune(line, 0) {
+		return errNUL
+	}
+	return s.driver.suggest(req, line)
+}
+
 var ErrNoPrompt = errors.New("the running program isn't waiting for a line in readline")
 
 // completeInProgram asks readline in the foreground program for completions,

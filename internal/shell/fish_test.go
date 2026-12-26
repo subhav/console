@@ -1,10 +1,74 @@
 package shell
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+// suggest asks for fish's suggestion for line.
+func (h *harness) suggest(line string) (req int) {
+	h.t.Helper()
+	req = h.next()
+	if err := h.s.Suggest(req, line); err != nil {
+		h.t.Fatal(err)
+	}
+	return req
+}
+
+// suggested is fish's suggestion for line.
+func (h *harness) suggested(line string) string {
+	h.t.Helper()
+	req := h.suggest(line)
+	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
+}
+
+// Typing runs nothing, though completing with Tab may: git's completions run
+// git, which runs what the repo's config says to.
+func TestFishSuggestRunsNothing(t *testing.T) {
+	h := start(t, "fish")
+	h.run(`complete -c probe -f -a '(touch ran; echo word)'`)
+	h.run(`complete -c probe -n 'touch ran' -a other`)
+	h.run(`git init -q; echo '#!/bin/sh'\n'touch ran' >hook; chmod +x hook; git config core.fsmonitor ./hook`)
+	for _, line := range []string{"probe ", "probe w", "echo; probe ", "echo (probe ", "git add ", "git checkout ", "ls (touch ran)/"} {
+		h.suggested(line)
+		if os.Remove(h.home+"/ran") == nil {
+			t.Errorf("typing %q ran something", line)
+		}
+	}
+}
+
+// Suggestions asked for at each key typed don't pile up: those overtaken
+// by the next are answered empty at once, and the last is worked out.
+func TestFishSuggestionsDontQueue(t *testing.T) {
+	h := start(t, "fish")
+	h.run("echo nosuchcommand-was-here")
+	line := "echo nosuchcommand"
+	last := 0
+	for i := range line {
+		last = h.suggest(line[:i+1])
+	}
+	answered := map[int]string{}
+	for len(answered) < len(line) {
+		e := until(h, func(Suggestion) bool { return true })
+		answered[e.Req] = e.Line
+	}
+	if got := answered[last]; got != "echo nosuchcommand-was-here" {
+		t.Errorf("the last: %q", got)
+	}
+	// At most the first and last went to fish.
+	worked := 0
+	for req, line := range answered {
+		if line != "" && req != last {
+			worked++
+		}
+	}
+	if worked > 1 {
+		t.Errorf("%d overtaken suggestions were worked out: %v", worked, answered)
+	}
+	h.alive()
+}
 
 const canonical = `stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off`
 
@@ -26,7 +90,7 @@ func TestFishModesAfterInterrupt(t *testing.T) {
 	h.check(step{cmd: canonical, stdout: "on\r\n"})
 }
 
-// A command run while fish works out a completion doesn't
+// A command run while fish works out a completion or suggestion doesn't
 // wait for it: fish drops it, answering nothing.
 func TestFishRunInterruptsCompletion(t *testing.T) {
 	h := start(t, "fish")
@@ -38,14 +102,16 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 		if err := h.s.Complete(completion, 0, line); err != nil {
 			t.Fatal(err)
 		}
+		suggestion := h.suggest(line)
 		time.Sleep(200 * time.Millisecond)
 		start := time.Now()
 		h.alive()
 		if d := time.Since(start); d > time.Second {
 			t.Errorf("%q: waited %v", line, d)
 		}
-		if !seen(h, func(e Completions) bool { return e.Req == completion && len(e.Items) == 0 }) {
-			t.Errorf("%q: not answered with none: %+v", line, h.log)
+		if !seen(h, func(e Completions) bool { return e.Req == completion && len(e.Items) == 0 }) ||
+			!seen(h, func(e Suggestion) bool { return e.Req == suggestion && e.Line == "" }) {
+			t.Errorf("%q: not both answered with none: %+v", line, h.log)
 		}
 	}
 	// Completion still works.

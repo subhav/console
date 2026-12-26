@@ -48,6 +48,7 @@ import (
 //	complete ls [my]        completions of the last word, in brackets; each a
 //	  my dir/ => my\ dir/ +  label, what it inserts if that's not the same, + if
 //	  my file -- a file     no space follows, and a description
+//	suggest ls              fish's suggestion
 //	history
 //	read notes.txt
 //	back, forward           through the folders it has been in
@@ -342,6 +343,10 @@ func (p *player) ask() string {
 				s += " -- " + c.Detail
 			}
 			got = append(got, s)
+		}
+	case "suggest":
+		if s := p.suggested(l.rest); s != "" {
+			got = []string{s}
 		}
 	case "read":
 		return p.shown(p.read(l.rest))

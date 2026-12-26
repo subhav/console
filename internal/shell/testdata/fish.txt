@@ -82,6 +82,42 @@ complete ls [--colorf]
 $ echo alive
 < alive
 
+== Suggestions
+write somewhere/x
+write notes.txt
+$ echo first one
+< first one
+$ echo second one
+< second one
+$ nosuchprogram --flag
+x ...
+exit ...
+$ cd somewhere
+$ cd ..
+$ rm -r somewhere
+# From history, newest first.
+suggest echo f
+  echo first one
+suggest echo
+  echo second one
+# A command that doesn't run here, and a directory that's gone.
+suggest nosuch
+suggest cd some
+# Completed, from no history.
+suggest ls not
+  ls notes.txt
+suggest echo; ls not
+  echo; ls notes.txt
+suggest echo $FISH_VER
+  echo $FISH_VERSION
+suggest fish_add_p
+  fish_add_path
+# Not after an open quote.
+suggest echo 'f
+suggest
+$ echo alive
+< alive
+
 == A config's vi mode, or prompt, changes nothing
 rc
   fish_vi_key_bindings

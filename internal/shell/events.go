@@ -99,6 +99,13 @@ type (
 		Lines int
 	}
 
+	// Suggestion: answers Suggest(Req, ...) with a command line, which starts
+	// with the one given, or "" for none.
+	Suggestion struct {
+		Req  int
+		Line string
+	}
+
 	// Dir: the shell went back or forward through the directories it's been
 	// in, or to another, answering Move or GoTo: it's now in Dir.
 	Dir struct{ Dir string }
@@ -132,6 +139,7 @@ func (e Job) Command() int       { return e.ID }
 func (e History) Command() int   { return e.ID }
 func (Completions) Command() int { return 0 }
 func (e Pager) Command() int     { return e.ID }
+func (Suggestion) Command() int  { return 0 }
 func (Dir) Command() int         { return 0 }
 func (e Browse) Command() int    { return e.ID }
 func (Vars) Command() int        { return 0 }

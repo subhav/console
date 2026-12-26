@@ -11,7 +11,7 @@ import (
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
 // asked for what Shell needs of it (commands run, history,
-// completions) and answers. Most of that is in the shell's own
+// completions, suggestions) and answers. Most of that is in the shell's own
 // language (server.bash, server.zsh, server.fish). What every shell shares, the terminal
 // and the commands run in it, is Shell's, as are the responses all give
 // (readControl).
@@ -31,6 +31,9 @@ type driver interface {
 	// complete asks for completions of the last word of before, answered
 	// by a Completions event with req.
 	complete(req int, before string) error
+	// suggest asks what to suggest for line, answered by a Suggestion event
+	// with req.
+	suggest(req int, line string) error
 	// control reads and handles a response of the shell's own, of kind. It
 	// returns the event that is, or nil.
 	control(kind string, in *responses) Event
@@ -117,6 +120,12 @@ func newDriver(kind string, s *Shell) driver {
 type baseDriver struct{ s *Shell }
 
 func (d baseDriver) ready() { d.s.saveModes() }
+
+// suggest answers none: only fish suggests.
+func (d baseDriver) suggest(req int, _ string) error {
+	go d.s.emit(Suggestion{Req: req})
+	return nil
+}
 
 func (baseDriver) control(string, *responses) Event { return nil }
 
