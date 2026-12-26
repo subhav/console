@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/creack/pty"
@@ -69,7 +71,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	cmd, err := s.driver.launch(launch{
 		channel: ch,
 		path:    opts.Shell,
-		env:     append(opts.Env, "TERM=xterm-256color"),
+		env:     s.environment(opts),
 		dir:     s.tmp,
 		nonce:   nonce,
 	})
@@ -117,4 +119,41 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 		ch.close()
 	}
 	return ch, err
+}
+
+// environment is the shell's environment.
+func (s *Shell) environment(opts Options) []string {
+	// Startup files do things for the terminal the server was started from,
+	// by its name: macOS's zshrc keeps a history for each of Terminal's.
+	env := withoutVars(opts.Env,
+		"TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "COLORTERM",
+		"PAGER", "GIT_PAGER", "JJ_PAGER", "MANPAGER", "PROMPT_COMMAND")
+	// Not TERM=dumb, which turns off color in most programs.
+	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	// dialog leaves the alternate screen to draw on the main one, unless told
+	// to keep to it.
+	if _, set := lookupEnv(env, "DIALOGOPTS"); !set {
+		env = append(env, "DIALOGOPTS=--keep-tite")
+	}
+
+	// Other pagers would take over the screen.
+	return append(env, "PAGER=cat", "GIT_PAGER=cat", "JJ_PAGER=cat")
+}
+
+// lookupEnv is the value of a variable in env, as os.LookupEnv is.
+func lookupEnv(env []string, name string) (value string, set bool) {
+	for _, kv := range slices.Backward(env) { // the last counts
+		if value, set = strings.CutPrefix(kv, name+"="); set {
+			return value, true
+		}
+	}
+	return "", false
+}
+
+// withoutVars is env without the variables names.
+func withoutVars(env []string, names ...string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(names, name)
+	})
 }

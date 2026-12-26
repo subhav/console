@@ -30,7 +30,7 @@ type Shell struct {
 	req     *os.File // requests to the shell
 	respR   *os.File // its responses
 	errR    *os.File // commands' stderr
-	tmp     string   // the folder of its files
+	tmp     string   // the folder of its files (see environment)
 	events  chan Event
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
