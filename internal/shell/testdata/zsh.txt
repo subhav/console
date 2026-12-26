@@ -66,3 +66,56 @@ $ read -s "pw?pw: "; echo "got $pw"
 wait secret
 type secret\r
   got secret
+
+# With the terminal, and the user's options, around commands alone.
+== The startup files run, and the user's hooks, as at a prompt
+write .zprofile
+  export PROFILE=1
+rc
+  [[ -t 0 && -t 1 && -o interactive && -o login ]] && RC=$PROFILE
+  setopt extended_glob
+  alias -g print=broken printf=broken
+  precmd() { echo "precmd $?" >>~/log }
+  post() { local s=$?; [[ aab == a#b ]] && echo "post $s" >>~/log }
+  pre() { echo "pre $1" >>~/log }
+  precmd_functions+=(post) preexec_functions+=(pre)
+$ echo $RC; false
+< 1
+exit 1
+history
+  echo $RC; false
+$ precmd_functions=()
+# First, before the first prompt.
+read log
+  precmd 0
+  post 0
+  pre echo $RC; false
+  precmd 1
+  post 1
+  pre precmd_functions=()
+  precmd 0
+
+# As each command runs, not only as zsh exits.
+== History is saved
+rc
+  HISTFILE=~/.zsh_history HISTSIZE=100 SAVEHIST=100
+  setopt hist_ignore_space
+write .zsh_history
+  before
+$ echo one
+< one
+$  echo hidden
+< hidden
+$ echo two
+  echo three
+< two
+  three
+history
+  before
+  echo one
+  echo two\necho three
+read .zsh_history
+  before
+  echo one
+  echo two\
+  echo three

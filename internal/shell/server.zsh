@@ -10,6 +10,11 @@
 # ^C, or an error, unwinds the command as far as the always block its request
 # puts around it, which reports "done", and the next line is read.
 #
+# Zsh neither prompts nor runs the user's prompt hooks for lines it sources,
+# so those (precmd, preexec and their _functions) are run here, around
+# commands only, as is what else it does at a prompt: history. (For a script's
+# lines, given as an argument in place of -c, it does run preexec.)
+#
 # File descriptors on entry:
 #   0, 1  the pty
 #   2     stderr of commands (a pipe, so it stays separate from stdout)
@@ -22,9 +27,11 @@
 #   __rc_start <id> <command>; { eval ... } always { { __rc_finish } ... }
 #       (without the eval if it's only comments, which leave $? be)
 #       A trace (set -x) is on only in what's evaluated.
+#   __rc_history
 #
 # Responses:
 #   ready, done   as for bash
+#   history NUL <count> NUL <entry> NUL ... (newest first)
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash.
@@ -36,7 +43,7 @@ if [[ $ZSH_VERSION == ([0-4]|5.0).* ]]; then
 fi
 
 # The user's aliases aren't for this file, nor are their options for its
-# functions, which set zsh's own.
+# functions, which set zsh's own, but for those that run the user's hooks.
 [[ -o aliases ]] && __rc_aliases=1
 builtin unsetopt aliases
 
@@ -64,6 +71,20 @@ __rc_mark() {
 
 typeset -g __rc_status=0 __rc_last= __rc_id= __rc_cmd= __rc_again= __rc_xtrace=
 
+# __rc_hooks <name> <arg>...: the user's hooks of a name, each with $? as
+# the last command left it, as zsh runs them.
+__rc_hooks() {
+	local __rc_f
+	local -a __rc_fs=($1)
+	(( $+parameters[$1_functions] )) && __rc_fs+=(${(P)${:-$1_functions}})
+	shift
+	for __rc_f in $__rc_fs; do
+		(( $+functions[$__rc_f] )) || continue
+		__rc_return $__rc_status
+		$__rc_f "$@" 2>&$__rc_err
+	done
+}
+
 __rc_return() { return $1 }
 
 # __rc_start <id> <command>: before the command, which finds $? as it was
@@ -71,7 +92,24 @@ __rc_return() { return $1 }
 __rc_start() {
 	__rc_id=$1 __rc_cmd=$2
 	__rc_mark start "$1"
+	if [[ $2 == *[^[:space:]]* ]]; then
+		__rc_remember "$2"
+		__rc_hooks preexec "$2" "$2" "$2"
+	fi
 	return $__rc_status
+}
+
+# __rc_remember <command>: adds it to history, as the user's options and
+# hooks have it.
+__rc_remember() {
+	[[ -o histignorespace && $1 == ' '* ]] && return
+	local f
+	for f in zshaddhistory ${zshaddhistory_functions-}; do
+		(( $+functions[$f] )) || continue
+		$f "$1"$'\n' || return 0
+	done
+	print -rs -- "$1"
+	[[ -n ${HISTFILE-} ]] && fc -AI
 }
 
 # __rc_begin <$_>: first in what's evaluated for the command, which finds $?,
@@ -92,11 +130,25 @@ __rc_finish() {
 	(( TRY_BLOCK_INTERRUPT > 0 )) && __rc_status=130
 	TRY_BLOCK_ERROR=0 TRY_BLOCK_INTERRUPT=0
 	__rc_again=1
+	__rc_hooks precmd
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	return $__rc_status
 }
 
+__rc_history() {
+	emulate -L zsh
+	# Zsh leaves the last one out, as if it were the command running.
+	local -a entries=(${history[$HISTCMD]} "${(@)history}")
+	entries=("${(@)entries[1,1000]}")
+	__rc_send history $#entries "${entries[@]}"
+	return $__rc_status
+}
+
+# Zsh reads the history file only to prompt.
+[[ -n ${HISTFILE-} ]] && fc -R 2>/dev/null
+# As before a first prompt: an environment's hook (direnv's, say) loads it.
+__rc_hooks precmd
 __rc_send ready "$PWD"
 [[ -n $__rc_aliases ]] && builtin setopt aliases
 unset __rc_aliases
