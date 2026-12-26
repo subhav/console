@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/raggedy/console/internal/vt"
@@ -35,6 +36,14 @@ func final(r *Renderer) []Line {
 	return f.Lines(f.Base(), f.Len())
 }
 
+func text(lines []Line) string {
+	s := make([]string, len(lines))
+	for i, l := range lines {
+		s[i] = l.Text()
+	}
+	return strings.Join(s, "\n")
+}
+
 func TestFixtures(t *testing.T) {
 	data, err := os.ReadFile("testdata/render.json")
 	if err != nil {
@@ -53,6 +62,57 @@ func TestFixtures(t *testing.T) {
 			have, _ := json.Marshal(got)
 			t.Errorf("%s:\n got %s\nwant %s", f.Name, have, want)
 		}
+	}
+}
+
+func TestWritesSplitAnywhere(t *testing.T) {
+	input := "a\x1b[1;31mred\x1b[0m\r\n10%\r100%\x1b]0;t\x07\r\n世界 é\r\n\x1b]8;;https://a.test/\x1b\\x\x1b]8;;\x1b\\\x1b[1A\x1b[2Kx\r\n"
+	whole := render(input)
+	for i := 1; i < len(input); i++ {
+		r, sc := NewRenderer(1<<30), new(vt.Scanner)
+		feed(r, sc, []byte(input[:i]))
+		feed(r, sc, []byte(input[i:]))
+		if got := append(final(r), r.Live()...); !reflect.DeepEqual(got, whole) {
+			t.Errorf("split at %d: got %q, want %q", i, text(got), text(whole))
+		}
+	}
+}
+
+func TestFinalLines(t *testing.T) {
+	r := NewRenderer(3)
+	r.write([]byte("1\r\n2\r\n3\r\n4\r\n5"))
+	if got := text(final(r)); got != "1\n2" {
+		t.Errorf("final: %q", got)
+	}
+	if got := text(r.Live()); got != "3\n4\n5" {
+		t.Errorf("live: %q", got)
+	}
+	// The cursor can't move above the live lines, like a terminal's screen.
+	r.write([]byte("\x1b[10A\rX"))
+	if got := text(r.Live()); got != "X\n4\n5" {
+		t.Errorf("after moving up: %q", got)
+	}
+	if row, col := r.Cursor(); row != 0 || col != 1 {
+		t.Errorf("cursor: %d, %d", row, col)
+	}
+	// A trailing newline leaves the cursor on an empty line, left out.
+	r.write([]byte("\x1b[2B\r\n"))
+	if got, row := text(r.Live()), 0; got != "4\n5" {
+		t.Errorf("after a newline: %q", got)
+	} else if row, _ = r.Cursor(); row != 2 {
+		t.Errorf("cursor row %d, want 2: past the last live line", row)
+	}
+}
+
+func TestBounded(t *testing.T) {
+	r := NewRenderer(24)
+	r.write([]byte("\x1b[999999999Cx\x1b[999999999Gy"))
+	if n := len([]rune(r.Live()[0].Text())); n != maxCol {
+		t.Errorf("a line of %d columns", n)
+	}
+	r.write([]byte("\r\n\x1b[999999999B\x1b[999999999E"))
+	if n := r.Final().Len() + len(r.Live()); n > 3*24 {
+		t.Errorf("%d lines", n)
 	}
 }
 

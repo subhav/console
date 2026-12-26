@@ -93,6 +93,11 @@ func (r *Renderer) put(ch rune) {
 	r.col++
 }
 
+// up goes up n lines, but not above the live ones.
+func (r *Renderer) up(n int) {
+	r.row = max(0, r.row-n)
+}
+
 // down goes down n lines, adding those there aren't, but no more than a screen
 // has, which is as far as a terminal would go.
 func (r *Renderer) down(n int) {
@@ -139,6 +144,8 @@ func (r *Renderer) sequence(seq *vt.Sequence) {
 		s := r.style.orPlain()
 		s.sgr(seq.Params)
 		r.style = r.intern(s)
+	case seq.IsCSI(seq.Final): // any other, but private ones
+		r.csi(seq)
 	case seq.Kind == vt.ESC && len(seq.Intermediates) == 0:
 		switch seq.Final {
 		case 'D': // index
@@ -174,4 +181,54 @@ func (r *Renderer) intern(s Style) *Style {
 	p := new(s) // not &s, which would make every call allocate it
 	r.styles[s] = p
 	return p
+}
+
+// csi moves the cursor, or changes the lines around it.
+func (r *Renderer) csi(seq *vt.Sequence) {
+	line := &r.live[r.row]
+	at := min(r.col, len(*line)) // the cursor, or the line's end before it
+	n := seq.Param(0, 1)
+	switch seq.Final {
+	// The cursor's movements.
+	case 'A':
+		r.up(n)
+	case 'B':
+		r.down(n)
+	case 'C':
+		r.col = min(maxCol-1, r.col+n)
+	case 'D':
+		r.col = max(0, r.col-n)
+	case 'E':
+		r.down(n)
+		r.col = 0
+	case 'F':
+		r.up(n)
+		r.col = 0
+	case 'G':
+		r.col = min(maxCol-1, n-1)
+
+	// Erasing.
+	case 'J':
+		if seq.Param(0, 0) == 0 { // all after the cursor
+			*line = (*line)[:at]
+			r.live = r.live[:r.row+1]
+		}
+	case 'K':
+		switch seq.Param(0, 0) {
+		case 0:
+			*line = (*line)[:at]
+		case 1: // to the cursor
+			for i := range min(r.col+1, len(*line)) {
+				(*line)[i] = char{' ', nil}
+			}
+		default:
+			*line = (*line)[:0]
+		}
+	case 'X':
+		for i := at; i < min(at+n, len(*line)); i++ {
+			(*line)[i] = char{' ', nil}
+		}
+	}
+	// Anything else is for full-screen programs, or the session's to see to
+	// (scroll regions).
 }
