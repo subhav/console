@@ -195,6 +195,16 @@ class Cell {
     }
 
     /**
+     * Final line i's element, if it's loaded.
+     * @param {number} i
+     * @returns {Element | null}
+     */
+    line(i) {
+        const b = Math.floor(i / BLOCK_LINES);
+        return i >= this.dropped && this.loaded.has(b) ? this.blocks[b].children[i - this.start(b)] ?? null : null;
+    }
+
+    /**
      * Block b's first line kept.
      * @param {number} b
      */
@@ -384,6 +394,12 @@ class Cell {
     }
 }
 
+/**
+ * The text of a line's element, with its newline.
+ * @param {Element} el
+ */
+const elText = (el) => el.textContent + (el.classList.contains("continues") ? "" : "\n");
+
 export class OutputView {
     /**
      * @param {object} opts
@@ -486,6 +502,52 @@ export class OutputView {
             this.onLoad();
         }
         this.check();
+    }
+
+    /**
+     * All of its text, from the server.
+     * @returns {Promise<{text: string, why: string}>} why some isn't there, if it isn't
+     */
+    async allText() {
+        this.flush();
+        let text = "";
+        let why = "";
+        for (const cell of this.cells) {
+            if (cell.el.hidden) continue;
+            /** @type {string[]} */
+            let lines = [];
+            if (cell.total) {
+                // The client's own are all here; else, if the server's are gone, what's loaded.
+                const got = cell.n < 0 ? null : await this.range(cell.n, cell.dropped, cell.total);
+                if (cell.dropped) why ||= cell.noteEl.textContent ?? "";
+                if (got === null || typeof got === "string") {
+                    why ||= got ?? "";
+                    lines = [...cell.final.querySelectorAll(".block .line")].map(elText);
+                } else {
+                    lines = got.map((l) => lineText(l) + (continues(l) ? "" : "\n"));
+                    if (cell.lead && lines.length && !cell.dropped) lines[0] = (cell.lead.textContent ?? "") + lines[0];
+                }
+            }
+            lines.push(...[...cell.live.children].map(elText));
+            text += lines.join("");
+        }
+        return {text, why};
+    }
+
+    /**
+     * Where a line is: its element, if it's loaded; else what stands in for
+     * it, its block or its cell.
+     * @param {number} n the cell's number
+     * @param {number} line a final line's number, or after them, a live line's
+     * @returns {{el: Element, loaded: boolean} | null} null if there's no such cell
+     */
+    locate(n, line) {
+        const cell = this.cell(n);
+        if (!cell) return null;
+        const el = line < cell.total ? cell.line(line) : cell.live.children[line - cell.total] ?? null;
+        if (el) return {el, loaded: true};
+        if (line < cell.dropped) return {el: cell.noteEl, loaded: false};
+        return {el: cell.blocks[Math.floor(line / BLOCK_LINES)] ?? cell.el, loaded: false};
     }
 
     /** @param {number} n its number */
