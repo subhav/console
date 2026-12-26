@@ -26,7 +26,7 @@ import {onTold} from "./window.js";
 /** @typedef {import("./tab.js").Tab} Tab */
 
 /** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
-const TEXT = "rag-console, rag-file, rag-variables, input";
+const TEXT = "rag-console, rag-file, rag-variables, rag-agent, input";
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];

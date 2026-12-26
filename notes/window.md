@@ -33,7 +33,8 @@ What's there
   console: files that links name, if the server can't open them on the user's
   desktop (`file-panel.js`); and the shell's variables, those set since it
   started and the environment, with what the last command changed marked
-  (`variables.js`). Each has a tab in it, once there are two. It docks right,
+  (`variables.js`); and a conversation with a coding agent ([agent.md](agent.md)).
+  Each has a tab in it, once there are two. It docks right,
   left or at the bottom, dragged there by its header or sent by its menu. Its
   edge sizes it; pulled in past half its least size, it closes; double-clicked,
   it's as it was. In a window with no room for both, it's over the console.
@@ -110,7 +111,7 @@ In a browser's tab
 
 One console, with a status bar under it (`browser-tab.js`, `status.js`): the
 host, the folder, the modes and the shell's state. The palette, notes and the
-panel, for the shell's variables, are the window's. The rest is the browser's:
+panel, for the variables and the agent, are the window's. The rest is the browser's:
 
 - Its tabs are the tabs. What would open a tab or a window opens one of
   those, and so does a file that a link names.

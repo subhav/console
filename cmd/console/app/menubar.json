@@ -56,6 +56,10 @@
         "action": "variables",
         "title": "Show or Hide Variables"
       },
+      {
+        "action": "agent",
+        "title": "Show or Hide Agent"
+      },
       null,
       {
         "action": "largerText",
