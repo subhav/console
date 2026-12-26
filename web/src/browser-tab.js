@@ -4,6 +4,8 @@
  * # (#~/src/console), so that its back and forward go through the folders
  * the shell has been in, and one may be typed there.
  */
+import {beside} from "./app.js";
+import {LeftElement} from "./left.js";
 import {Page} from "./page.js";
 import {StatusElement} from "./status.js";
 import {showFile} from "./file-tab.js";
@@ -65,6 +67,14 @@ export class BrowserTab extends Page {
      */
     ended(tab) {
         this.win.close();
+        tab.left = true;
+        const {place, session} = tab;
+        const detached = session.state.is === "lost" && session.state.detached;
+        tab.view.after(new LeftElement([
+            ...detached ? [{text: "Reattach", run: () => this.reattach(tab, detached)}] : [],
+            {text: "New shell", run: () => this.open(beside(place, {dir: session.dir}))},
+            {text: "Sessions and hosts…", run: () => this.showPalette()},
+        ]));
     }
 
     /**

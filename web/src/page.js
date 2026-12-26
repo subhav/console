@@ -122,6 +122,17 @@ export class Page {
         this.changed();
     }
 
+    /**
+     * Goes back to a tab's own session, which it has left: the one time a
+     * tab is used again.
+     * @param {Tab} tab
+     * @param {string} session
+     */
+    reattach(tab, session) {
+        this.show(this.add(beside(tab.place, {session}), this.tabs.indexOf(tab)));
+        this.remove(tab);
+    }
+
     /** Updates the page, on the next frame: something shown may have changed, in a tab or in which tabs there are. */
     changed() {
         this.redraw ||= requestAnimationFrame(() => {
@@ -187,7 +198,7 @@ export class Page {
             attach: async (place) => {
                 const id = place.session ?? "";
                 const shown = this.showing(id);
-                if (shown) return this.show(shown);
+                if (shown && !shown.left) return this.show(shown);
                 if (!await raise(id)) this.open(place);
             },
             shows: (id) => Boolean(this.showing(id)),

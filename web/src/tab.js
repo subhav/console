@@ -18,6 +18,8 @@ export class Tab {
         this.place = place;
         this.owner = owner;
         this.title = "";
+        /** Whether its shell has exited, or its session been left, and it's only here to say so. */
+        this.left = false;
 
         const conn = new Connection(() => this.place);
         this.conn = conn;
