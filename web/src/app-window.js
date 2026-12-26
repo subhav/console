@@ -7,6 +7,7 @@
 import {Actions, MENUS} from "./actions.js";
 import {ALL, beside, localPlace, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
+import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
@@ -139,6 +140,16 @@ export class AppWindow extends Page {
         const {state} = tab.session;
         if (state.is === "lost" && state.detached) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
         this.remove(tab);
+    }
+
+    /**
+     * Beside its console.
+     * @param {Tab} tab
+     * @param {string} uri
+     * @param {Promise<import("./file-tab.js").File>} file
+     */
+    showFile(tab, uri, file) {
+        tab.openPanel(new FileElement(uri, file), false);
     }
 
     /**
