@@ -134,7 +134,7 @@ func TestGoTo(t *testing.T) {
 		if err := h.s.GoTo("a"); err == nil {
 			t.Error("went to a relative path")
 		}
-	}, "bash")
+	})
 }
 
 // The shell's variables: those exported, and those the user set. What each
@@ -148,6 +148,9 @@ func TestVariables(t *testing.T) {
 		case "bash":
 			rc, set = "mine=1\n", "x='a\nb'; export Y=2; arr=(1 'two three'); declare unset_"
 			want = map[string]string{"x": "a\nb", "Y": "x 2", "arr": `([0]="1" [1]="two three")`, "mine": unlisted, "IFS": unlisted, "unset_": unlisted}
+		case "zsh":
+			rc, set = "mine=1\n", "x='a\nb'; export Y=2; arr=(1 'two three'); typeset -A m; m[k]='v w'"
+			want = map[string]string{"x": "a\nb", "Y": "x 2", "arr": "(1 'two three')", "m": "(k 'v w')", "mine": unlisted, "IFS": unlisted}
 		}
 		home := newHome(t, files{rcfile[shell]: rc})
 		want["HOME"] = "x " + home
@@ -175,7 +178,7 @@ func TestVariables(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: "echo $?", stdout: "1\r\n"}) // left alone
-	}, "bash")
+	})
 }
 
 // The variables a session is asked to watch are reported as they change.
@@ -209,7 +212,7 @@ func TestVars(t *testing.T) {
 			}
 		}
 		h.check(step{cmd: `env | sed -n /^RAGGEDY_VARS=/p`}) // commands don't see it
-	}, "bash")
+	})
 }
 
 // A command reaches the shell whole, however long, and whatever is in it.

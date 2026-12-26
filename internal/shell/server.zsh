@@ -28,9 +28,11 @@
 #       (without the eval if it's only comments, which leave $? be)
 #       A trace (set -x) is on only in what's evaluated.
 #   __rc_history
+#   __rc_dir prev|next|/<folder>
+#   __rc_variables
 #
 # Responses:
-#   ready, done   as for bash
+#   ready, done, dir, vars, variables   as for bash
 #   history NUL <count> NUL <entry> NUL ... (newest first)
 #
 # Each command's output is bracketed by markers written to the pty and to the
@@ -47,6 +49,7 @@ fi
 [[ -o aliases ]] && __rc_aliases=1
 builtin unsetopt aliases
 
+typeset -ga __rc_vars=(${=RAGGEDY_VARS})
 unset RAGGEDY_VARS
 
 zmodload zsh/system zsh/parameter
@@ -64,12 +67,20 @@ typeset +x __rc_nonce # which allexport exported
 
 __rc_send() { printf '%s\0' "$@" >&$__rc_resp }
 
+__rc_send_vars() {
+	emulate -L zsh
+	local __rc_name; local -a __rc_values
+	for __rc_name in $__rc_vars; do __rc_values+=("${(P)__rc_name}"); done
+	__rc_send vars "${__rc_dirprev[-1]}" "${__rc_dirnext[-1]}" "${__rc_values[@]}"
+}
+
 __rc_mark() {
 	printf '\e]6973;%s;%s;%s\a' $1 $__rc_nonce $2 >/dev/tty
 	printf '\e]6973;%s;%s;%s\a' $1 $__rc_nonce $2 >&$__rc_err
 }
 
-typeset -g __rc_status=0 __rc_last= __rc_id= __rc_cmd= __rc_again= __rc_xtrace=
+typeset -g __rc_status=0 __rc_last= __rc_id= __rc_cmd= __rc_again= __rc_xtrace= __rc_pwd=$PWD
+typeset -ga __rc_dirprev __rc_dirnext
 
 # __rc_hooks <name> <arg>...: the user's hooks of a name, each with $? as
 # the last command left it, as zsh runs them.
@@ -131,8 +142,81 @@ __rc_finish() {
 	TRY_BLOCK_ERROR=0 TRY_BLOCK_INTERRUPT=0
 	__rc_again=1
 	__rc_hooks precmd
+	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
+	__rc_send_vars
+	return $__rc_status
+}
+
+# __rc_moved_by <dir>: as for bash.
+__rc_moved_by() {
+	emulate -L zsh
+	[[ $PWD == $1 ]] && return
+	__rc_dirprev+=($1)
+	(( $#__rc_dirprev > 25 )) && shift __rc_dirprev
+	__rc_dirnext=()
+	__rc_pwd=$PWD
+}
+
+# __rc_dir prev|next|/<folder>: as for bash, with the user's chpwd hooks too.
+__rc_dir() {
+	if __rc_go $1; then
+		__rc_hooks chpwd
+		__rc_hooks precmd
+	fi
+	__rc_pwd=$PWD
+	__rc_send dir "$PWD"
+	__rc_send_vars
+	return $__rc_status
+}
+
+__rc_go() {
+	emulate -L zsh
+	if [[ $1 == /* ]]; then
+		local from=$PWD
+		builtin cd -q -- $1 2>/dev/null || return
+		__rc_moved_by $from
+		return 0
+	fi
+	local d stack=__rc_dir$1 other=__rc_dirnext
+	[[ $1 == next ]] && other=__rc_dirprev
+	while d=${${(P)stack}[-1]}; [[ -n $d ]]; do
+		shift -p $stack
+		if builtin cd -q -- $d 2>/dev/null; then
+			set -A $other "${(@P)other}" $OLDPWD
+			return 0
+		fi
+	done
+	return 1
+}
+
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+__rc_variables() {
+	emulate -L zsh
+	local __rc_name __rc_kind __rc_x; local -a __rc_list __rc_pairs
+	for __rc_name in ${(ok)parameters}; do
+		__rc_kind=$parameters[$__rc_name]
+		__rc_x=
+		[[ $__rc_kind == *export* ]] && __rc_x=x
+		if [[ -z $__rc_x ]]; then
+			[[ $__rc_name == (__rc_*|_) || $__rc_kind == *(local|special|hide)* ]] && continue
+			(( $+__rc_known[$__rc_name] )) && continue
+		fi
+		__rc_list+=($__rc_name)
+		# An array's as it would be written.
+		case $__rc_kind in
+		array*) [[ -n $__rc_x ]] && __rc_list+=("${(j.:.)${(@P)__rc_name}}") || __rc_list+=("(${(j. .)${(@q-)${(@P)__rc_name}}})") ;;
+		association*)
+			__rc_pairs=("${(@kvP)__rc_name}")
+			__rc_list+=("(${(j. .)${(@q-)__rc_pairs}})")
+			;;
+		*) __rc_list+=("${(P)__rc_name}") ;;
+		esac
+		__rc_list+=("$__rc_x")
+	done
+	__rc_send variables $#__rc_list "${__rc_list[@]}"
 	return $__rc_status
 }
 
@@ -149,7 +233,11 @@ __rc_history() {
 [[ -n ${HISTFILE-} ]] && fc -R 2>/dev/null
 # As before a first prompt: an environment's hook (direnv's, say) loads it.
 __rc_hooks precmd
+typeset -gA __rc_known
+for __rc_name in ${(k)parameters}; do __rc_known[$__rc_name]=1; done
+unset __rc_name
 __rc_send ready "$PWD"
+__rc_send_vars
 [[ -n $__rc_aliases ]] && builtin setopt aliases
 unset __rc_aliases
 
