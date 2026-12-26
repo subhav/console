@@ -39,10 +39,35 @@
  * @typedef {{guard: {contains: string}, find: (text: string, context: Context) => Mark[]}} RangeRecognizer
  */
 
+const DIGITS = "0123456789";
+/** @type {LineRecognizer[]} In order: the first to find something wins. */
+const LINE_RECOGNIZERS = [
+    {guard: {starts: DIGITS}, find: goLog},
+];
+
 /** @type {RangeRecognizer[]} */
 const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
 ];
+
+/** Longer lines aren't log records or diagnostics, or not worth the look. */
+const MAX_RECOGNIZED = 4096;
+
+/**
+ * Line recognizers by the first character of the lines they could match,
+ * in order; and those for a line that starts with any other.
+ * @type {Map<string, LineRecognizer[]>}
+ */
+const BY_START = new Map();
+/** @type {LineRecognizer[]} */
+const ANY_START = LINE_RECOGNIZERS.filter((r) => "contains" in r.guard);
+for (const r of LINE_RECOGNIZERS) {
+    if (!("starts" in r.guard)) continue;
+    for (const ch of r.guard.starts) BY_START.set(ch, []);
+}
+for (const [ch, list] of BY_START) {
+    for (const r of LINE_RECOGNIZERS) if ("contains" in r.guard || r.guard.starts.includes(ch)) list.push(r);
+}
 
 /**
  * @param {string} text a line, without its newline
@@ -51,7 +76,17 @@ const RANGE_RECOGNIZERS = [
  */
 export function recognize(text, context = {}) {
     /** @type {Found} */
-    const found = {kind: null, level: null, marks: []};
+    let found = {kind: null, level: null, marks: []};
+    if (text.length <= MAX_RECOGNIZED) {
+        for (const r of BY_START.get(text[0]) ?? ANY_START) {
+            if ("contains" in r.guard && !text.includes(r.guard.contains)) continue;
+            const kind = r.find(text);
+            if (kind) {
+                found = kind;
+                break;
+            }
+        }
+    }
     /** @type {Mark[]} in order, none overlapping */
     let links = [];
     for (const r of RANGE_RECOGNIZERS) {
@@ -132,6 +167,96 @@ export function annotate(line, marks) {
         pos = end;
     }
     return out;
+}
+
+/** @type {Map<string, Level>} */
+const WORDS = new Map(Object.entries({
+    log: "info", critical: "error", crit: "error", alert: "error", emerg: "error", panic: "error", severe: "error",
+    error: "error", "fatal error": "error", fatal: "error", "err!": "error", err: "error",
+    warning: "warn", warn: "warn",
+    hint: "info", note: "info", info: "info", notice: "info",
+    debug: "debug", trace: "debug",
+}));
+
+/**
+ * What a level's name says, or null if it isn't one. slog's may be offset
+ * ("INFO+2"), and then count as the named level at or below.
+ * @param {string} name in either case
+ * @returns {Level | null}
+ */
+function level(name) {
+    const m = /^(DEBUG|INFO|WARN|ERROR)([+-]\d+)$/i.exec(name);
+    if (!m) return WORDS.get(name.toLowerCase()) ?? null;
+    const base = {debug: -4, info: 0, warn: 4, error: 8}[/** @type {Level} */ (m[1].toLowerCase())];
+    const n = base + Number(m[2]);
+    return n >= 8 ? "error" : n >= 4 ? "warn" : n >= 0 ? "info" : "debug";
+}
+
+/**
+ * What a pattern matched of a line, by its groups' names: the level, and
+ * the parts to mark.
+ * @param {RegExpExecArray | null} m
+ * @returns {Kind | null}
+ */
+function marked(m) {
+    if (!m) return null;
+    /** @type {Mark[]} */
+    const marks = [];
+    for (const part of /** @type {Part[]} */ (["time", "source", "level"])) {
+        const at = m.indices?.groups?.[part];
+        if (at) marks.push({start: at[0], end: at[1], part});
+    }
+    marks.sort((a, b) => a.start - b.start);
+    return {kind: "log", level: level(m.groups?.level ?? ""), marks};
+}
+
+// The log package's header: a date, a time or both (LstdFlags), with
+// microseconds or not, then a file:line (Lshortfile, Llongfile), each
+// optional but at least one of date and time. log/slog's default handler
+// writes through it, adding a level after the header.
+const LOG_HEADER =
+    /^(?<time>(?:\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d|\d{4}\/\d\d\/\d\d|\d\d:\d\d:\d\d)(?:\.\d{6})?) (?:(?<source>\S+\.go:\d+):\s)?(?:(?<level>(?:DEBUG|INFO|WARN|ERROR)(?:[+-]\d+)?) )?/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function goLog(text) {
+    const m = LOG_HEADER.exec(text);
+    const kind = marked(m);
+    // slog's default handler: key=value pairs after the message.
+    if (m && kind?.level) kind.marks.push(...keys(text, m[0].length, false));
+    return kind;
+}
+
+// key=value, with the value quoted when it needs to be.
+const PAIR = /(?<=^| )([^\s="]+)=("(?:[^"\\]|\\.)*"|\S*)/g;
+
+/**
+ * The keys of key=value pairs in text from `from`.
+ * @param {string} text
+ * @param {number} from
+ * @param {boolean} all every key, or only those after the message
+ * @returns {Mark[]}
+ */
+function keys(text, from, all) {
+    PAIR.lastIndex = from; // where matchAll starts
+    const pairs = [...text.matchAll(PAIR)];
+    let first = 0;
+    if (!all) {
+        // In slog's default handler, the message comes first, unquoted: only
+        // pairs that run to the end of the line, one space apart, are its
+        // attributes.
+        first = pairs.length;
+        let end = text.length;
+        while (first > 0) {
+            const m = pairs[first - 1];
+            if (m.index + m[0].length !== end) break;
+            first--;
+            end = m.index - 1;
+        }
+    }
+    return pairs.slice(first).map((m) => ({start: m.index, end: m.index + m[1].length + 1, part: "key"}));
 }
 
 /**
