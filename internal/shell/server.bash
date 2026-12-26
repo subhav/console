@@ -30,6 +30,7 @@
 #       (without the source if it's only comments, which leave $? be)
 #   { <one of these>; } </dev/null >/dev/null 2>&1
 #       __rc_history
+#       __rc_variables
 #       __rc_complete <request id> <cword> <line> <name> <cur> <arg> <words...>
 #
 # Responses:
@@ -38,6 +39,8 @@
 #   history NUL <output of `history`> NUL
 #   vars NUL <value> NUL ...   after ready and done: the variables RAGGEDY_VARS
 #       names, in its order, "" if unset
+#   variables NUL <count of fields> NUL <name> NUL <value> NUL x|"" NUL ...
+#       x: exported
 #   completions NUL <request id> NUL <options> NUL <count> NUL <candidate> NUL ...
 #
 # What we run at the top level has its stderr in /dev/null, where `set -x`
@@ -186,6 +189,30 @@ __rc_adopt_hooks() {
 	done
 	PROMPT_COMMAND=("${ours[@]}")
 	return "$s"
+}
+
+# __rc_variables: sends the variables exported, and those set since the
+# startup files ran (not in __rc_known).
+__rc_variables() {
+	local __rc_name __rc_text __rc_names __rc_list=()
+	mapfile -t __rc_names < <(builtin compgen -e)
+	for __rc_name in "${__rc_names[@]}"; do __rc_list+=("$__rc_name" "${!__rc_name-}" x); done
+	mapfile -t __rc_names < <(builtin compgen -v)
+	for __rc_name in "${__rc_names[@]}"; do
+		case $__rc_name in __rc_* | BASH* | COLUMNS | COMP* | HIST* | LINES | FUNCNAME | MAPFILE | PIPESTATUS | REPLY | _) continue ;; esac
+		[[ $'\n'$__rc_known$'\n' == *$'\n'"$__rc_name"$'\n'* ]] && continue
+		__rc_text=$(declare -p -- "$__rc_name" 2>/dev/null) # declare -ax name=value
+		[[ $__rc_text == *=* ]] || continue # it has none
+		__rc_text=${__rc_text#declare }
+		case ${__rc_text%% "$__rc_name="*} in
+		*x*) continue ;;
+		*[aA]*) __rc_text=${__rc_text#*=} ;; # an array, as it would be written
+		*) __rc_text=${!__rc_name-} ;;
+		esac
+		__rc_list+=("$__rc_name" "$__rc_text" "")
+	done
+	__rc_send variables "${#__rc_list[@]}" "${__rc_list[@]}"
+	return "$__rc_status"
 }
 
 # __rc_history: send the last 1000 history entries. The marker in place of a
@@ -338,6 +365,7 @@ unset __rc_f
 set +o history
 PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
+__rc_known=$(builtin compgen -v)
 
 __rc_send ready "$PWD"
 __rc_send_vars

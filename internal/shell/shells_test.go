@@ -52,6 +52,47 @@ func TestInterrupt(t *testing.T) {
 	})
 }
 
+// The shell's variables: those exported, and those the user set. What each
+// should be has an x first if it's exported, and is "" if it's not listed.
+func TestVariables(t *testing.T) {
+	const unlisted = ""
+	each(t, func(t *testing.T, shell string) {
+		var rc, set string
+		var want map[string]string
+		switch shell {
+		case "bash":
+			rc, set = "mine=1\n", "x='a\nb'; export Y=2; arr=(1 'two three'); declare unset_"
+			want = map[string]string{"x": "a\nb", "Y": "x 2", "arr": `([0]="1" [1]="two three")`, "mine": unlisted, "IFS": unlisted, "unset_": unlisted}
+		}
+		home := newHome(t, files{rcfile[shell]: rc})
+		want["HOME"] = "x " + home
+		h := startIn(t, shell, home)
+		h.run(set + "\nfalse")
+		if err := h.s.Variables(); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, v := range until(h, func(Variables) bool { return true }).Variables {
+			if _, twice := got[v.Name]; twice {
+				t.Errorf("%s is listed twice", v.Name)
+			}
+			got[v.Name] = v.Value
+			if v.Exported {
+				got[v.Name] = "x " + v.Value
+			}
+			if _, ok := want[v.Name]; strings.HasPrefix(v.Name, "__rc") || !ok && !v.Exported {
+				t.Errorf("lists %s=%q", v.Name, v.Value)
+			}
+		}
+		for name, value := range want {
+			if got[name] != value {
+				t.Errorf("%s: %q, want %q", name, got[name], value)
+			}
+		}
+		h.check(step{cmd: "echo $?", stdout: "1\r\n"}) // left alone
+	})
+}
+
 // The variables a session is asked to watch are reported as they change.
 func TestVars(t *testing.T) {
 	const set, unset = `export VIRTUAL_ENV=/p/.venv; name="a b"`, `unset VIRTUAL_ENV`

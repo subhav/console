@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/raggedy/console/internal/termios"
@@ -54,8 +55,22 @@ func (s *Shell) control(kind string, in *responses) Event {
 		}
 		s.lastVars = e
 		return e
+	case "variables":
+		var vars []Variable
+		for fields := in.fields(); len(fields) >= 3; fields = fields[3:] {
+			vars = append(vars, Variable{Name: fields[0], Value: fields[1], Exported: fields[2] != ""})
+		}
+		return Variables{Variables: sorted(vars)}
 	}
 	return s.driver.control(kind, in)
+}
+
+// sorted is vars by name, without regard to case.
+func sorted(vars []Variable) []Variable {
+	slices.SortFunc(vars, func(a, b Variable) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return vars
 }
 
 // saveModes records the terminal's modes for resetModes: those startup files

@@ -18,6 +18,11 @@ func (s *Shell) History() error {
 	return err
 }
 
+// Variables asks for the shell's variables: those exported, and those set
+// since its startup files ran. Answered by a Variables event. Not while a
+// command runs.
+func (s *Shell) Variables() error { return s.request("variables") }
+
 // Complete asks for completions of the last word of before, a line up to
 // the cursor, answered by a Completions event with the same req. The shell
 // can't answer while a command runs.
