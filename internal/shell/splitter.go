@@ -32,6 +32,7 @@ type splitter struct {
 	cur   int
 
 	output func(id int, data []byte)
+	start  func(id int) // optional
 	done   func(id int)
 }
 
@@ -72,6 +73,9 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 	switch kind {
 	case "start":
 		s.cur = id
+		if s.start != nil {
+			s.start(id)
+		}
 	case "done":
 		s.cur = 0
 		s.done(id)

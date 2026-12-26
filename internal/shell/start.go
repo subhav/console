@@ -43,7 +43,9 @@ func Start(opts Options) (*Shell, error) {
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
 		stop:    make(chan struct{}),
+		wake:    make(chan struct{}, 1),
 	}
+	s.watcher.s = s
 	s.driver = &bashDriver{lineDriver{s}}
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
@@ -54,6 +56,7 @@ func Start(opts Options) (*Shell, error) {
 	s.readers.Add(2)
 	go s.readOutput(nonce)
 	go s.readControl()
+	go s.poll()
 	go s.wait()
 	return s, nil
 }

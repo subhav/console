@@ -26,9 +26,21 @@ type (
 
 	// Closed: the shell exited. No events follow.
 	Closed struct{ Code int }
+
+	// Job: the terminal's foreground process group changed while command ID
+	// runs. Pgid is 0 when the shell itself is in the foreground, running a
+	// builtin, function or loop. The shell gives each pipeline its own group,
+	// so a command can go through several. It's polled, so short-lived groups
+	// may never be reported.
+	Job struct {
+		ID   int
+		Pgid int
+		Name string // the group leader's command name, if known
+	}
 )
 
 func (Ready) Command() int    { return 0 }
 func (e Output) Command() int { return e.ID }
 func (e Exit) Command() int   { return e.ID }
 func (Closed) Command() int   { return 0 }
+func (e Job) Command() int    { return e.ID }

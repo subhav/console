@@ -164,6 +164,12 @@ func (h *harness) stdout(id int) string {
 	return h.out[id]["stdout"]
 }
 
+// job waits for a command to run a program.
+func (h *harness) job(id int, name string) {
+	h.t.Helper()
+	until(h, func(e Job) bool { return e.ID == id && e.Name == name })
+}
+
 // read is what's in a file in the home.
 func (h *harness) read(name string) string {
 	b, _ := os.ReadFile(filepath.Join(h.home, name))

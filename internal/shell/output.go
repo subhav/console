@@ -11,8 +11,11 @@ import (
 func (s *Shell) readOutput(nonce string) {
 	defer s.readers.Done()
 	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{
-		newSplitter(nonce, s.output("stdout"), func(id int) { s.signal(id, nil) }),
-		newSplitter(nonce, s.output("stderr"), func(id int) { s.signal(id, nil) }),
+		s.terminalSplitter(nonce),
+		newSplitter(nonce,
+			func(id int, data []byte) { s.output(id, "stderr", data) },
+			func(id int) { s.signal(id, nil) },
+		),
 	})
 }
 
@@ -78,10 +81,22 @@ func inOrder(in [2]<-chan []byte, out [2]*splitter) {
 	}
 }
 
-// output sends what's written to a stream: by a command, or with id 0, by the
-// shell itself.
-func (s *Shell) output(stream string) func(id int, data []byte) {
-	return func(id int, data []byte) {
-		s.emit(Output{ID: id, Stream: stream, Data: string(data)})
+// terminalSplitter sends what commands write to the terminal, and what that
+// says of them.
+func (s *Shell) terminalSplitter(nonce string) *splitter {
+	sp := newSplitter(nonce,
+		func(id int, data []byte) { s.output(id, "stdout", data) },
+		func(id int) { s.signal(id, nil) },
+	)
+	sp.start = func(id int) {
+		s.mu.Lock()
+		s.started = id
+		s.mu.Unlock()
 	}
+	return sp
+}
+
+// output sends what a command wrote, or with id 0, the shell itself.
+func (s *Shell) output(id int, stream string, data []byte) {
+	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
 }

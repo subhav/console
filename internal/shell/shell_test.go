@@ -28,6 +28,23 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+func TestJobEvents(t *testing.T) {
+	h := start(t, "bash")
+	h.run("sleep 0.4; sleep 0.4")
+	groups := map[int]bool{}
+	for _, e := range logged[Job](h) {
+		if e.Pgid != 0 {
+			if e.Name != "sleep" {
+				t.Errorf("job name %q", e.Name)
+			}
+			groups[e.Pgid] = true
+		}
+	}
+	if len(groups) != 2 {
+		t.Errorf("want two foreground groups, got %v; events %+v", groups, h.log)
+	}
+}
+
 // Closing a shell ends what it started, running in the background or the
 // foreground, as closing a terminal does; nohup still keeps a program.
 func TestCloseHangsUpJobs(t *testing.T) {

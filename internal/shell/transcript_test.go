@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Transcripts, testdata/*.txt, are sessions as text: what's done in one, and
@@ -30,7 +31,14 @@ import (
 //	exit 1                  its status, if not 0; ... is any but 0
 //	in ~/src                where it leaves the shell
 //
-// A cell's further lines are indented. Between commands, with the answer indented:
+// A cell's further lines are indented. While a command runs, once
+// what's above is there:
+//
+//	wait                    till it has started; or runs a program, by name
+//	pause 200ms
+//	  got it                more of the cell above, if what's done starts none
+//
+// Between commands, with the answer indented:
 //
 //	read notes.txt
 //	^D, closed 1            ends the shell; its status as it has
@@ -204,6 +212,12 @@ func (p *player) play() {
 		}
 	case "in":
 		p.want.dir = l.rest
+	case "wait", "pause":
+		if p.id == 0 {
+			p.t.Fatalf("%s: no command is running", l.at)
+		}
+		p.await(func() bool { return p.want.cells.match(p.cells(p.id)) })
+		p.act()
 	case "^D":
 		p.finish()
 		if err := p.s.EOF(); err != nil {
@@ -220,6 +234,47 @@ func (p *player) play() {
 			p.t.Errorf("%s: %s", l.at, differ(want, got))
 		}
 	}
+}
+
+// act does something to the command that runs.
+func (p *player) act() {
+	p.t.Helper()
+	what := p.line.rest
+	switch p.line.word {
+	case "pause":
+		d, err := time.ParseDuration(what)
+		if err != nil {
+			p.t.Fatalf("%s: %v", p.line.at, err)
+		}
+		time.Sleep(d)
+	case "wait":
+		p.await(func() bool {
+			job := latest[Job](p.harness)
+			return job.ID == p.id && (what == "" || job.Name == what)
+		})
+	}
+	if more := wanted(p.line.under...); more != "" {
+		if len(p.want.cells) == 0 {
+			p.t.Fatalf("%s: more of no cell", p.line.at)
+		}
+		p.want.cells[len(p.want.cells)-1].text += more
+	}
+}
+
+// await waits for something to be so, by the events there have been.
+func (p *player) await(so func() bool) {
+	p.t.Helper()
+	if !so() {
+		until(p.harness, func(Event) bool { return so() })
+	}
+}
+
+// latest is the last event of type E so far.
+func latest[E Event](h *harness) (e E) {
+	if es := logged[E](h); len(es) > 0 {
+		e = es[len(es)-1]
+	}
+	return e
 }
 
 // ask asks the shell something between commands, for its answer.

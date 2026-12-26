@@ -16,6 +16,12 @@ import (
 // ErrBusy is for what the shell does only between commands.
 var ErrBusy = errors.New("a command is already running")
 
+// Why a command can't be given input or signals.
+var (
+	ErrNotStarted = errors.New("the command hasn't started")
+	ErrNotRunning = errors.New("the command isn't running")
+)
+
 var (
 	errClosed = errors.New("the shell is closed")
 	errNUL    = errors.New("command contains a NUL byte")
@@ -32,12 +38,16 @@ type Shell struct {
 	errR    *os.File // commands' stderr
 	tmp     string   // the folder of its files (see environment)
 	events  chan Event
+	wake    chan struct{} // a command was sent to run: see poll
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
+	watcher watcher // of the running command's terminal
+
 	// mu guards what follows.
 	mu      sync.Mutex
 	closed  bool
 	running int              // ID of the running command, 0 if idle
+	started int              // ID of the command the shell has actually started
 	pending map[int]*pending // commands waiting for all three "done" signals
 }
 
@@ -80,6 +90,10 @@ func (s *Shell) Run(id int, command string) error {
 	}
 	s.running = id
 	s.pending[id] = &pending{}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -91,6 +105,22 @@ func (s *Shell) checkIdle() error {
 	}
 	if s.running != 0 {
 		return ErrBusy
+	}
+	return nil
+}
+
+// checkStarted is why command id can't be given input or signals, or nil once
+// the shell has started it: what reaches the terminal while the shell is
+// still reading the request could interrupt that read (^C), or end up as
+// input to the wrong command.
+func (s *Shell) checkStarted(id int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case id == 0 || id != s.running:
+		return ErrNotRunning
+	case id != s.started:
+		return ErrNotStarted
 	}
 	return nil
 }
