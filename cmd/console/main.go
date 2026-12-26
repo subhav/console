@@ -1,8 +1,14 @@
-// Command console runs shells for the Raggedy Console, each session in a process
-// of its own (see package server).
+// Command console is the Raggedy Console, a shell in a window. It's two
+// programs in one binary, which share no code: the app (see package app),
+// which serves the web client and relays each page's connection to a
+// server; and the server (see package server), which runs a shell, here or
+// on another machine.
 //
+//	console web [flags]     serve the console to a browser
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running; -kill id ends one, -json lists them as JSON
+//
+// Run from the repository root, whose web folder has the client.
 package main
 
 import (
@@ -10,9 +16,13 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/raggedy/console/cmd/console/app"
 )
 
 var (
+	addr     = flag.String("addr", "127.0.0.1:14501", "Address to listen on, host:port")
+	webDir   = flag.String("web_dir", "web", "Serve the client from this directory")
 	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
 	attach   = flag.String("attach", "", "With server: the session to attach to")
@@ -25,7 +35,7 @@ var (
 func init() {
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
-  console server       start a session, on stdin and stdout
+  console web [flags]  serve it to a browser, at the URL it prints
   console sessions     list the sessions running; -kill id ends one
 
 Flags:
@@ -50,6 +60,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch command {
+	case "web":
+		os.Exit(app.Run(appConfig()))
 	case "server":
 		runServer()
 	case "sessions":
@@ -60,4 +72,21 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+}
+
+// serverArgs are the flags for shells given, to pass on to servers:
+// -dir and -shell. Those not given are left to the server, whose home
+// directory, on another machine, may be another.
+func serverArgs() []string {
+	var args []string
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "dir" || f.Name == "shell" {
+			args = append(args, "-"+f.Name+"="+f.Value.String())
+		}
+	})
+	return args
+}
+
+func appConfig() app.Config {
+	return app.Config{Addr: *addr, Client: os.DirFS(*webDir), Args: serverArgs()}
 }

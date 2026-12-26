@@ -20,6 +20,7 @@ import (
 // update is any update, as the tests read them.
 type update struct {
 	Type     string
+	Version  int
 	Session  string
 	Attached bool
 	Command  string
