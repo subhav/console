@@ -11,6 +11,7 @@
  * @typedef {import("lit").LitElement & {
  *     session: import("./session.js").Session<import("./output.js").OutputView>,
  *     scroller: import("./scroller.js").Scroller,
+ *     finder: {show(): void},
  *     commandEl(c: Command): HTMLElement | null,
  *     focusInput(): void,
  *     typeInput(text: string): void,
@@ -132,6 +133,7 @@ export class Selection {
             unfold: () => fold(false, false),
             foldAll: () => fold(true, true),
             unfoldAll: () => fold(false, true),
+            find: () => host.finder.show(),
             unselect: () => this.unselect(true),
         }));
         // Any other character is the start of something to type.

@@ -19,6 +19,7 @@ import {bindings} from "./keymap.js";
 import {baseName} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
+import {Finder} from "./find-bar.js";
 import {inputIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
@@ -63,6 +64,7 @@ export class ConsoleElement extends LitElement {
         this.connectingTo = "";
         this.scroller = new Scroller(this);
         this.selection = new Selection(this);
+        this.finder = new Finder(this);
         /**
          * Keys to leave to what the console is in, such as an editor with
          * keys of its own.
@@ -85,7 +87,7 @@ export class ConsoleElement extends LitElement {
         this.hadSecret = false;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
-        const {view, dispose} = createPrompt({
+        const {view, acceptSuggestion, dispose} = createPrompt({
             onSubmit: (text) => this.submit(text),
             // To the running command, or else ending the shell.
             onEOF: () => session.input("\x04") || session.end(),
@@ -99,6 +101,7 @@ export class ConsoleElement extends LitElement {
             move: (back) => this.move(back),
         });
         this.prompt = view;
+        this.acceptSuggestion = acceptSuggestion;
         this.disposePrompt = dispose;
         session.on("change", () => this.requestUpdate());
         session.on("unread", (text) => this.typeAhead(text));
@@ -150,8 +153,9 @@ export class ConsoleElement extends LitElement {
             onPrompt: () => this.session.emit("change"),
             onRender: () => {
                 this.scroller.follow();
+                this.finder.outputChanged();
             },
-            onLoad() {},
+            onLoad: () => this.finder.highlight(),
         });
     }
 
@@ -210,6 +214,10 @@ export class ConsoleElement extends LitElement {
             // One, however long it's held.
             palette: () => void this.dispatchEvent(new Event("palette")),
             newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),
+            // As in fish, Ctrl-F at the end of the line accepts the suggestion.
+            find: () => (this.prompt.hasFocus && this.acceptSuggestion()) || this.finder.show(),
+            findNext: () => this.finder.again(1),
+            findPrevious: () => this.finder.again(-1),
             interrupt: (e) => this.interrupt(e),
             copy: (e) => this.copyKey(e),
             stop: () => this.session.stop(),
@@ -358,7 +366,7 @@ export class ConsoleElement extends LitElement {
         this.lastMode = session.mode;
         const lost = this.hadSecret && !session.secret;
         this.hadSecret = session.secret;
-        const reading = this.selection.selected || elsewhere();
+        const reading = this.selection.selected || this.finder.open || elsewhere();
         if (session.secret) {
             if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
         } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
@@ -379,6 +387,7 @@ export class ConsoleElement extends LitElement {
     render() {
         const session = this.session;
         return html`
+            ${this.finder.render()}
             <div class="cells" @click=${this.clickCells}>
                 ${this.starting ? this.renderStarting() : html`
                     <div class="commands" role="tree" aria-label="Commands"

@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt" | "list" | "selection"} Context
+ * @typedef {"everywhere" | "prompt" | "list" | "find" | "selection"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -25,6 +25,7 @@ export const CONTEXTS = {
     everywhere: "Everywhere",
     prompt: "At the prompt, and in a running command's input",
     list: "In a completion or history list",
+    find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
 };
 
@@ -33,6 +34,9 @@ export const KEYMAP = {
     everywhere: [
         {keys: ["Ctrl-n", "Ctrl-Shift-n"], mac: ["Mod-n"], action: "newWindow", does: "New window: a new shell on this machine, in the same folder if the window is on it too. (In a browser's tab, the browser keeps these)"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], action: "palette", does: "Command palette: what the window can do, and the sessions and hosts to go to"},
+        {keys: ["Ctrl-f", "Ctrl-Shift-f"], mac: ["Mod-f"], action: "find", does: "Find; on a selected command, in that command only. At the end of the prompt's line with a suggestion after it, accepts that instead (as fish)"},
+        {keys: ["Ctrl-g", "F3"], mac: ["Mod-g", "F3"], action: "findNext", does: "Next match"},
+        {keys: ["Ctrl-Shift-g", "Shift-F3"], mac: ["Mod-Shift-g", "Shift-F3"], action: "findPrevious", does: "Previous match"},
         {keys: ["Ctrl-c"], action: "interrupt", does: "Interrupt the running command (^C). Off a Mac, with text selected, copies it instead. With nothing running, copies the selected command, or else clears the prompt (Ctrl-Z brings it back)"},
         {keys: ["Ctrl-Shift-c"], mac: ["Mod-c"], action: "copy", does: "Copy the selected text, or else the focused command and its output"},
         {keys: ["Ctrl-v", "Ctrl-Shift-v"], mac: ["Mod-v"], does: "Paste"},
@@ -77,6 +81,11 @@ export const KEYMAP = {
         {keys: ["Enter", "Tab"], does: "Choose"},
         {keys: ["Escape"], does: "Close the list"},
     ],
+    find: [
+        {keys: ["Enter", "ArrowDown"], action: "next", does: "Next match"},
+        {keys: ["Shift-Enter", "ArrowUp"], action: "previous", does: "Previous match"},
+        {keys: ["Escape"], action: "close", does: "Close the find bar"},
+    ],
     selection: [
         {keys: ["ArrowDown", "j"], action: "lineDown", does: "Scroll the output down a few lines"},
         {keys: ["ArrowUp", "k"], action: "lineUp", does: "Scroll the output up a few lines"},
@@ -90,6 +99,7 @@ export const KEYMAP = {
         {keys: ["ArrowRight", "l"], action: "unfold", does: "Unfold the output"},
         {keys: ["Shift-ArrowLeft"], action: "foldAll", does: "Fold every command's output"},
         {keys: ["Shift-ArrowRight"], action: "unfoldAll", does: "Unfold every command's output"},
+        {keys: ["/"], action: "find", does: "Find in this command"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
 };

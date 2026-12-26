@@ -311,6 +311,28 @@ rag-console {
 /* One too long to be one: together, they look and copy as if they were. */
 .cell .line.continues, .cell .line.continues + .line { display: inline; }
 
+/* Find (Ctrl-F), over the top right of the output. */
+.find {
+  position: absolute; top: 6px; right: 14px; z-index: 3;
+  display: flex; align-items: baseline; gap: 4px; padding: 4px 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px var(--popup-shadow); font: 12px var(--ui);
+  -webkit-user-select: none; /* but for its input, which is its own */
+  & input {
+    width: 200px; padding: 2px 6px; font: inherit;
+    border: 1px solid var(--border); border-radius: 3px; outline: none;
+    color: var(--fg); background: var(--bg);
+    &:focus { border-color: var(--accent); }
+  }
+  & .find-status { min-width: 64px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  & .icon {
+    padding: 1px 5px; border: 0; border-radius: 3px; background: none; color: var(--dim-fg); cursor: pointer; font: inherit;
+    &:hover { background: var(--button-hover); }
+  }
+}
+::highlight(find) { background-color: var(--find); }
+::highlight(find-current) { background-color: var(--find-current); color: var(--find-current-fg); }
+
 /* Windows' contrast themes, which set backgrounds themselves: what's
    selected is in the theme's colors for it, or outlined. */
 @media (forced-colors: active) {
