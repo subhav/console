@@ -9,24 +9,23 @@ test("commands", {skip}, async (t) => {
 
     await t.test("output and exit status", async () => {
         await c.run("echo hello");
-        assert.equal(await c.lastOutput(), "hello");
+        assert.equal(await c.output(), "hello");
         await c.run("(echo oops >&2; exit 3)");
-        assert.match(await c.page.locator(".command").last().locator(".cell.stderr").innerText(), /oops/);
-        assert.equal(await c.page.locator(".command").last().locator(".exit.failed").innerText(), "3");
+        assert.match(await c.last.locator(".cell.stderr").innerText(), /oops/);
+        assert.equal(await c.last.locator(".exit.failed").innerText(), "3");
         // Its icon is red; the output isn't marked.
         const gutter = (i) => c.page.locator(".command").nth(i).locator(".cell.input > .gutter")
             .evaluate((el) => getComputedStyle(el).color);
         const n = await c.page.locator(".command").count();
         assert.notEqual(await gutter(n - 1), await gutter(n - 2));
-        assert.match(await c.page.locator(".command").last().getAttribute("class"), /\bfailed\b/);
+        assert.match(await c.last.getAttribute("class"), /\bfailed\b/);
     });
 
     await t.test("a long output shows lines near the view, loading others as they're scrolled to", async () => {
         const seq = (n) => Array.from({length: n}, (_, i) => i + 1).join("\n");
-        const cmd = c.page.locator(".command").last();
         await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start
-        const blocks = cmd.locator(".cell.stdout .block");
-        const loaded = cmd.locator(".cell.stdout .block:has(.line)");
+        const blocks = c.last.locator(".cell.stdout .block");
+        const loaded = c.last.locator(".cell.stdout .block:has(.line)");
         assert.equal(await blocks.count(), 75); // of 200 lines
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "15000");
         assert.ok(await loaded.count() < 20, `${await loaded.count()} loaded`);
@@ -49,7 +48,7 @@ test("commands", {skip}, async (t) => {
         // only so tall (2^25 px in Chromium, which crashes trying on some
         // systems).
         await c.run("seq 300000");
-        const height = await cmd.locator(".cell.stdout").evaluate((el) => el.getBoundingClientRect().height);
+        const height = await c.last.locator(".cell.stdout").evaluate((el) => el.getBoundingClientRect().height);
         // A million, by up to a tenth more before it's scaled again, and what's loaded.
         assert.ok(height < 1_200_000, `${height}px`);
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .group:last-child .block:last-child .line:last-child")?.textContent === "300000");
@@ -61,13 +60,12 @@ test("commands", {skip}, async (t) => {
         await c.page.waitForSelector("rag-toast");
         assert.equal(await c.page.evaluate(() => navigator.clipboard.readText()), `$ seq 12000\n${seq(12000)}\n`);
         await c.press("Escape");
-        assert.deepEqual(c.errors, []);
     });
 
     await t.test("folding output loads what it brings into view", async () => {
         await c.run("seq 3000");
         await c.run("seq 3000");
-        const [a, b] = [c.page.locator(".command").nth(-2), c.page.locator(".command").last()];
+        const [a, b] = [c.page.locator(".command").nth(-2), c.last];
         await a.locator(".cell.stdout .block").first().scrollIntoViewIfNeeded();
         await c.page.waitForFunction(() => !document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
         // Nothing scrolls: the output after it moves up.
@@ -75,12 +73,11 @@ test("commands", {skip}, async (t) => {
         await a.locator(".cell.stdout > .gutter").evaluate((el) => el.click());
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .cell.stdout .block")?.childElementCount);
         assert.equal(await b.locator(".cell.stdout .block .line").first().innerText(), "1");
-        assert.deepEqual(c.errors, []);
     });
 
     await t.test("lines the server no longer keeps go, for a line saying so", async () => {
         await c.run("seq 1000");
-        const cell = c.page.locator(".command").last().locator(".cell.stdout");
+        const cell = c.last.locator(".cell.stdout");
         // As the server would tell it, to keep its memory in bounds.
         await c.eval((el) => {
             const command = el.session.commands.at(-1);
@@ -97,7 +94,7 @@ test("commands", {skip}, async (t) => {
         assert.equal(await cell.locator(".block .line").first().innerText(), "451");
         // All of a short one gone, there's nothing to load: it says only that.
         await c.run("seq 6");
-        const short = c.page.locator(".command").last().locator(".cell.stdout");
+        const short = c.last.locator(".cell.stdout");
         await c.eval((el) => {
             const command = el.session.commands.at(-1);
             command.output.range = async () => "These lines are no longer kept.";
@@ -108,7 +105,7 @@ test("commands", {skip}, async (t) => {
 
         // Those it can't load go too, for the line, which says why.
         await c.run("seq 1000");
-        const next = c.page.locator(".command").last().locator(".cell.stdout");
+        const next = c.last.locator(".cell.stdout");
         await c.eval((el) => (el.session.commands.at(-1).output.range = async () => "The connection was lost."));
         await c.page.waitForFunction(() => document.querySelector(".command:last-child .block:last-child .line:last-child")?.textContent === "1000");
         await c.page.waitForTimeout(50); // till it's followed to there
@@ -117,7 +114,6 @@ test("commands", {skip}, async (t) => {
         assert.equal(await next.locator(".line.gone").innerText(), "The connection was lost.");
         const missing = await next.locator(".block:not(:has(.line))").evaluateAll((els) => els.map((e) => e.offsetHeight));
         assert.ok(missing.length && missing.every((h) => h === 0), `${missing}`);
-        assert.deepEqual(c.errors, []);
     });
 
     await t.test("a line too long to be one looks and copies as one", async () => {
@@ -143,7 +139,7 @@ test("commands", {skip}, async (t) => {
     await t.test("a command's text is highlighted as it was typed, its lines too", async () => {
         await c.eval((el) => el.submit("echo 'two\nlines' # <b>"));
         await c.idle();
-        const input = c.page.locator(".command").last().locator(".input-text");
+        const input = c.last.locator(".input-text");
         assert.equal(await input.textContent(), "echo 'two\nlines' # <b>");
         assert.equal(await input.locator(".tok-string").first().textContent(), "'two");
         assert.equal(await input.locator(".tok-comment").textContent(), "# <b>");
@@ -151,13 +147,11 @@ test("commands", {skip}, async (t) => {
 
     await t.test("a form feed starts a new page of output", async () => {
         await c.run(String.raw`printf 'one\ntwo\n\fthree\n\f\ffour\n'`);
-        const cells = c.page.locator(".command").last().locator(".cell.stdout");
+        const cells = c.last.locator(".cell.stdout");
         assert.deepEqual(await cells.locator(".body").allInnerTexts(), ["one\ntwo", "three", "four"]);
         assert.deepEqual(await cells.evaluateAll((els) => els.map((el) => el.classList.contains("page"))), [false, true, true]);
-        if (process.env.SHOTS) {
-            await c.run("seq 30 | pr -l 15 -h numbers");
-            await c.page.screenshot({path: `${process.env.SHOTS}/pages.png`});
-        }
+        await c.run("seq 30 | pr -l 15 -h numbers");
+        await c.shot("pages");
     });
 
     await t.test("Up recalls history, starting with what's typed", async () => {
@@ -167,31 +161,31 @@ test("commands", {skip}, async (t) => {
         await c.press("ArrowUp");
         assert.equal(await c.doc(), "printf second");
         await c.press("Control+a");
-        await c.page.keyboard.type("echo f");
+        await c.type("echo f");
         await c.press("ArrowUp");
         assert.equal(await c.doc(), "echo first");
         await c.press("Escape");
-        await c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
+        await c.clear();
     });
 
     await t.test("Tab completes directories with a slash", async () => {
         await c.run("mkdir -p 'some dir' && touch afile");
         await c.prompt.click();
-        await c.page.keyboard.type("cd so");
+        await c.type("cd so");
         await c.press("Tab");
-        await c.page.waitForFunction(() => document.querySelector("rag-console").prompt.state.doc.toString() !== "cd so");
+        await c.when((el) => el.prompt.state.doc.toString() !== "cd so");
         assert.equal(await c.doc(), "cd some\\ dir/");
-        await c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
+        await c.clear();
     });
 
     await t.test("Ctrl-C interrupts", async () => {
-        await c.run("sleep 30", {wait: false});
+        await c.start("sleep 30");
         await c.page.waitForTimeout(300);
         await c.press("Control+c");
         await c.idle();
-        assert.equal(await c.page.locator(".command").last().locator(".cell.info").innerText(), "interrupted");
+        assert.equal(await c.last.locator(".cell.info").innerText(), "interrupted");
         // Not a failure: no red icon.
-        assert.match(await c.page.locator(".command").last().getAttribute("class"), /\binterrupted\b/);
+        assert.match(await c.last.getAttribute("class"), /\binterrupted\b/);
     });
 
     await t.test("a quick command never shows as running", async () => {
@@ -204,8 +198,6 @@ test("commands", {skip}, async (t) => {
         await c.run("true");
         assert.equal(await c.page.evaluate(() => window.flashed), false);
     });
-
-    assert.deepEqual(c.errors, []);
 
     await t.test("shows lines that come after their cell was drawn with nothing in it", async () => {
         await c.run("echo first");
@@ -251,7 +243,7 @@ test("a command still running, attached to again", {skip}, async (t) => {
 
     await t.test("scrolls up by small steps, as a touchpad does, and back to the end", async () => {
         const atEnd = () => page.waitForFunction(() => {
-            const e = /** @type {Element} */ (document.querySelector(".cells"));
+            const e = document.querySelector(".cells");
             return e.scrollTop > 0 && e.scrollHeight - e.scrollTop - e.clientHeight < 4;
         }, null, {timeout: 5000});
         await atEnd();
@@ -264,5 +256,4 @@ test("a command still running, attached to again", {skip}, async (t) => {
         await page.mouse.wheel(0, 1000);
         await atEnd();
     });
-    assert.deepEqual(c.errors, []);
 });

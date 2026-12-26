@@ -11,11 +11,11 @@ test("a window on another host", {skip}, async () => {
     const w = await openWindow(url);
     const {page, address, offered} = w;
     const host = page.getByRole("button", {name: /^Host/});
-    const selected = () => address.evaluate((e) => { const i = /** @type {HTMLInputElement} */ (e); return i.value.slice(i.selectionStart ?? 0, i.selectionEnd ?? 0); });
+    const selected = () => address.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
     await w.idle();
     await w.run("cd; mkdir src; cd src");
     assert.match(await host.innerText(), /^devbox/);
-    await w.at("~/src");
+    await w.addressed("~/src");
     // From the path, that's selected; from the host, all of it.
     await page.keyboard.press("Alt+d");
     assert.deepEqual([await address.inputValue(), await selected()], ["devbox:~/src", "~/src"]);
@@ -26,13 +26,13 @@ test("a window on another host", {skip}, async () => {
     await address.click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    await w.at("~/src");
+    await w.addressed("~/src");
     await address.click();
     assert.equal(await selected(), "~/src");
     await page.keyboard.type("..");
     assert.equal(await address.inputValue(), "devbox:..");
     await page.keyboard.press("Enter");
-    await w.at("~");
+    await w.addressed("~");
     // After its name, what's typed is a folder there; by itself, that's the
     // host, for another window.
     const rows = () => offered.locator(".text").allInnerTexts();
@@ -50,7 +50,7 @@ test("a window on another host", {skip}, async () => {
     await host.click();
     await page.keyboard.type("devbox:~/src");
     await page.keyboard.press("Enter");
-    await w.at("~/src");
+    await w.addressed("~/src");
     // A tab is on the same host; a window, on this machine; a session, in
     // another tab, though nothing's been done in this one.
     await page.keyboard.press("Control+n");
@@ -65,7 +65,7 @@ test("a window on another host", {skip}, async () => {
     await w.labeled(["src - bash"]);
     assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)));
     // The button says so at once; and when another's gone, as the user's back.
-    const count = (/** @type {string} */ text) => page.waitForFunction((text) => (document.querySelector("rag-tabs .sessions")?.getAttribute("title")?.match(/\d+ detached/)?.[0] ?? "") === text, text);
+    const count = (text) => page.waitForFunction((text) => (document.querySelector("rag-tabs .sessions")?.getAttribute("title")?.match(/\d+ detached/)?.[0] ?? "") === text, text);
     await count("1 detached");
     const other = await open(url);
     await other.detach();
@@ -95,7 +95,7 @@ test("a window on another host", {skip}, async () => {
     await w.sessions.nth(1).waitFor();
     await page.keyboard.press("ArrowDown");
     await page.evaluate(async () => {
-        const nav = /** @type {any} */ (document.querySelector("rag-nav"));
+        const nav = document.querySelector("rag-nav");
         await nav.places.listSessions();
         await nav.updateComplete;
     });
@@ -105,7 +105,6 @@ test("a window on another host", {skip}, async () => {
     // The app's own machine, by name.
     await offered.getByText("This computer").click();
     assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
-    assert.deepEqual(w.errors, []);
 });
 
 test("a window left with its sessions running, and all of them attached to again", {skip}, async () => {
@@ -137,7 +136,7 @@ test("a window left with its sessions running, and all of them attached to again
     await again.idle();
     assert.equal(await again.output(), "in one");
     // One that's open isn't among them.
-    await again.page.keyboard.press("Control+1");
+    await again.press("Control+1");
     await again.menu("Detach window");
     await again.asks("close");
     await again.page.close();
@@ -153,7 +152,6 @@ test("a window left with its sessions running, and all of them attached to again
     await c.page.reload();
     await c.labeled(["one - bash", "two - bash", "three - bash", "project - bash"]);
     await c.idle();
-    assert.deepEqual([...w.errors, ...again.errors, ...c.errors, ...kept.errors], []);
 
     // With none detached, it's a shell; and it may be told of one.
     const none = await startApp({env: {HOME, XDG_RUNTIME_DIR}, args: ["-attach", "all"]});
@@ -184,7 +182,7 @@ test("a connection that's lost", {skip}, async () => {
     await page.waitForFunction(() => /Reconnecting[^]*Connection reset/.test(document.querySelector("rag-nav .host")?.getAttribute("title") ?? ""));
     await w.front.locator(".info", {hasText: "Connection reset"}).waitFor();
     assert.equal(await page.locator("rag-toast.shown").count(), 0, "nor a note at each try");
-    if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/lost.png`});
+    await w.shot("lost");
 
     rmSync(fail);
     await host.locator(".ring").waitFor({state: "detached", timeout: 20_000});
@@ -196,5 +194,4 @@ test("a connection that's lost", {skip}, async () => {
     await page.evaluate(() => document.querySelector("rag-console").session.apply({type: "gone", message: "The session has ended."}));
     await host.locator(".symbol-disconnected").waitFor();
     assert.equal(await host.getAttribute("title"), "The session has ended.");
-    assert.deepEqual(w.errors, []);
 });

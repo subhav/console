@@ -15,10 +15,9 @@ test("$BROWSER", {skip}, async (t) => {
         const popup = c.page.context().waitForEvent("page");
         await c.run(`"$BROWSER" '${page}'`);
         assert.equal((await popup).url(), page);
-        const note = c.page.locator(".command").last().locator(".cell.info");
+        const note = c.last.locator(".cell.info");
         assert.equal(await note.innerText(), `Opened in your browser: ${page}`);
         assert.equal(await note.locator("a.link.web").getAttribute("href"), page);
-        assert.deepEqual(c.errors, []);
     });
 
     await t.test("in the app's window, which asks the app to open it", async () => {

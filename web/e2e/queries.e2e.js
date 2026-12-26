@@ -11,9 +11,8 @@ test("terminal queries", {skip}, async () => {
     const c = await open(url);
     await c.page.emulateMedia({colorScheme: "light"});
     await c.run(ask);
-    assert.match(await c.lastOutput(), /^rgb:ffff\/ffff\/ffff/m);
+    assert.match(await c.output(), /^rgb:ffff\/ffff\/ffff/m);
     await c.page.emulateMedia({colorScheme: "dark"});
     await c.run(ask);
-    assert.match(await c.lastOutput(), /^rgb:1e1e\/1e1e\/1e1e/m);
-    assert.deepEqual(c.errors, []);
+    assert.match(await c.output(), /^rgb:1e1e\/1e1e\/1e1e/m);
 });

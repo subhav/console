@@ -11,16 +11,14 @@ test("a client served elsewhere", {skip}, async (t) => {
     await t.test("connects to the app it's told of", async () => {
         const c = await open(url, {origin: "http://wails.localhost"});
         await c.run("echo hi");
-        assert.equal(await c.lastOutput(), "hi");
+        assert.equal(await c.output(), "hi");
         assert.equal(await c.page.evaluate(() => location.hash), "#~/project", "the folder, in place of the token");
-        assert.deepEqual(c.errors, []);
     });
 
     await t.test("going without a goodbye, as a WebView2 may, leaves no session waiting", async () => {
         const app = new URL(url);
         const token = new URLSearchParams(app.hash.slice(1)).get("token");
-        const ws = new WebSocket(`ws://${app.host}/ws?token=${token}`, /** @type {any} */ ({headers: {origin: "http://wails.localhost"}}));
-        /** @type {string} */
+        const ws = new WebSocket(`ws://${app.host}/ws?token=${token}`, {headers: {origin: "http://wails.localhost"}});
         const id = await new Promise((resolve) => {
             ws.onmessage = (e) => {
                 const u = JSON.parse(e.data);
@@ -36,15 +34,15 @@ test("a client served elsewhere", {skip}, async (t) => {
     await t.test("in console.exe's window, the zoom keys size the text, which the app keeps", async () => {
         const w = await openWindow(url);
         await w.prompt.click();
-        for (const k of ["Control+Equal", "Control+Shift+Equal", "Control+NumpadAdd", "Control+Minus", "Control+NumpadSubtract", "Control+0"]) await w.page.keyboard.press(k);
+        for (const k of ["Control+Equal", "Control+Shift+Equal", "Control+NumpadAdd", "Control+Minus", "Control+NumpadSubtract", "Control+0"]) await w.press(k);
         const sized = ["text:14", "text:15", "text:16", "text:15", "text:14", "text:0"];
         assert.deepEqual(await w.asked("text:"), sized);
         // A program that reads keys doesn't get them, as in a terminal's window.
-        await w.run("bash -c 'read -rsn1 k; echo got $k'", false);
-        await w.page.waitForFunction(() => /** @type {any} */ (document.querySelector("rag-console")).session.raw);
-        for (const k of ["Control+Equal", "Control+Minus"]) await w.page.keyboard.press(k);
+        await w.start("bash -c 'read -rsn1 k; echo got $k'");
+        await w.when((el) => el.session.raw);
+        for (const k of ["Control+Equal", "Control+Minus"]) await w.press(k);
         assert.deepEqual(await w.asked("text:"), [...sized, "text:14", "text:0"]);
-        await w.page.keyboard.press("x");
+        await w.press("x");
         await w.page.getByText("got x").waitFor();
     });
 
@@ -63,7 +61,6 @@ test("a client served elsewhere", {skip}, async (t) => {
         await w.page.reload();
         await w.page.waitForSelector(".cell.current.idle");
         assert.equal(await color(), pink, "kept");
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("isn't let in from another origin", async () => {

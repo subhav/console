@@ -24,7 +24,6 @@ test("selection", {skip}, async (t) => {
         }
         throw new Error(`no line ${text}`);
     }, text);
-    /** @param {string} text */
     const clickLine = async (text) => {
         const r = await line(text);
         await c.page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
@@ -39,10 +38,10 @@ test("selection", {skip}, async (t) => {
     });
 
     await t.test("typing on a selected command types at the prompt", async () => {
-        await c.page.keyboard.type("pwd");
+        await c.type("pwd");
         assert.equal(await c.selected(), null);
         assert.equal(await c.doc(), "pwd");
-        await c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
+        await c.clear();
     });
 
     await t.test("dragging selects text, not the command", async () => {
@@ -62,13 +61,13 @@ test("selection", {skip}, async (t) => {
         await clickLine("55");
         await c.press("Control+f");
         assert.match(await c.page.locator(".find-scope").innerText(), /in:\s*seq 60/);
-        await c.page.keyboard.type("e");
+        await c.type("e");
         await c.page.waitForFunction(() => document.querySelector(".find-status").textContent.startsWith("1 of 1"));
         await c.press("Backspace"); // the query
         await c.press("Backspace"); // the scope
         assert.equal(await c.page.locator(".find-scope").count(), 0);
-        await c.page.keyboard.type("e");
-        await c.page.waitForFunction(() => document.querySelector("rag-console").finder.matches.length > 1);
+        await c.type("e");
+        await c.when((el) => el.finder.matches.length > 1);
         assert.ok(await matches() > 1);
         await c.press("Escape");
     });
@@ -115,13 +114,10 @@ test("selection", {skip}, async (t) => {
     });
 
     await t.test("a click below the prompt, or on its folder, focuses it", async () => {
-        const isPrompt = () => c.page.evaluate(() => document.activeElement?.classList.contains("cm-content"));
         for (const where of [".spacer", ".cell.current .dir", ".cell.current > .gutter"]) {
             await c.page.evaluate(() => document.activeElement.blur());
             await c.page.locator(where).click({position: {x: 2, y: 2}});
-            assert.ok(await isPrompt(), where);
+            assert.ok(await c.focused(), where);
         }
     });
-
-    assert.deepEqual(c.errors, []);
 });

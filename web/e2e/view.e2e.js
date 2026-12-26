@@ -17,7 +17,7 @@ test("files without a desktop", {skip: why}, async (t) => {
      * @returns {Promise<import("playwright").Page>}
      */
     const show = async () => {
-        const link = c.page.locator(".command").last().locator("a.link.file");
+        const link = c.last.locator("a.link.file");
         const [win] = await Promise.all([c.page.waitForEvent("popup"), link.click()]);
         await win.waitForFunction(() => !document.querySelector("main")?.textContent?.startsWith("Loading"));
         return win;
@@ -36,11 +36,11 @@ test("files without a desktop", {skip: why}, async (t) => {
     await t.test("in a browser's tab, it's a tab beside it", async () => {
         await c.page.evaluate(() => {
             const open = window.open;
-            window.open = (...args) => ((/** @type {any} */ (window).opened = args), open.apply(window, args));
+            window.open = (...args) => ((window.opened = args), open.apply(window, args));
         });
         await c.run("echo 'nums.txt:1: here'");
         (await show()).close();
-        assert.deepEqual(await c.page.evaluate(() => /** @type {any} */ (window).opened), ["", "_blank"]);
+        assert.deepEqual(await c.page.evaluate(() => window.opened), ["", "_blank"]);
     });
 
     await t.test("what isn't text isn't shown", async () => {

@@ -7,7 +7,7 @@ test("tabs", {skip}, async (t) => {
     const {url, env} = await startApp();
     const w = await openWindow(url);
     const {page} = w;
-    const press = (/** @type {string} */ k) => page.keyboard.press(k);
+    const press = (k) => page.keyboard.press(k);
 
     await t.test("a new one is in the same folder, and in front", async () => {
         await w.run("mkdir one two; cd one");
@@ -33,7 +33,7 @@ test("tabs", {skip}, async (t) => {
 
     await t.test("says what a command behind does, and how it ended", async () => {
         await press("Control+2");
-        await w.run("sleep 1; false", false);
+        await w.start("sleep 1; false");
         await page.locator("rag-tabs .tab:nth-child(2) .state.busy").waitFor();
         await press("Control+1");
         await page.locator("rag-tabs .tab:nth-child(2) .state.failed").waitFor();
@@ -42,7 +42,7 @@ test("tabs", {skip}, async (t) => {
     });
 
     await t.test("a program reading keys keeps a terminal's, but not Ctrl-Tab", async () => {
-        await w.run("read -rsn1 k; printf %q \"$k\"", false);
+        await w.start("read -rsn1 k; printf %q \"$k\"");
         await page.waitForSelector(".tab-page:not(.behind) .raw-input");
         await press("Control+Tab");
         await w.shows(1);
@@ -54,7 +54,7 @@ test("tabs", {skip}, async (t) => {
     });
 
     await t.test("are dragged to reorder them, and out into a window", async () => {
-        const box = async (/** @type {number} */ n) => /** @type {{x: number, y: number, width: number}} */ (await w.tabs.nth(n).boundingBox());
+        const box = (n) => w.tabs.nth(n).boundingBox();
         let b = await box(1);
         await w.drag([b.x + 30, b.y + 15], [b.x - b.width + 20, b.y + 15]);
         await w.labeled(["two - bash", "one - bash"]);
@@ -115,7 +115,7 @@ test("tabs", {skip}, async (t) => {
         const row = page.locator("rag-picker .choice", {hasText: "Switch to"});
         await row.click();
         await w.shows(1);
-        const id = await page.locator(".tab-page.behind rag-console").evaluate((/** @type {any} */ el) => el.session.id);
+        const id = await page.locator(".tab-page.behind rag-console").evaluate((el) => el.session.id);
         await w.tell("show", id);
         await w.shows(2);
     });
@@ -126,7 +126,6 @@ test("tabs", {skip}, async (t) => {
         await w.tell("frame", {maximized: true});
         await page.getByRole("button", {name: "Restore"}).waitFor();
         assert.equal((await w.asked("m")).join(), "minimize,maximize");
-        assert.deepEqual(w.errors, []);
     });
 });
 
@@ -135,11 +134,10 @@ test("a browser's app window has tabs once there are two", {skip}, async () => {
     const w = await windowOf(await open(url));
     assert.equal(await w.page.locator("rag-tabs").isVisible(), false);
     assert.equal(await w.page.locator("rag-status").count(), 0);
-    await w.page.keyboard.press("Control+t");
+    await w.press("Control+t");
     await w.labeled(["project - bash", "project - bash"]);
     assert.equal(await w.page.locator("rag-tabs").isVisible(), true);
     assert.equal(await w.page.locator(".window-buttons").count(), 0);
-    assert.deepEqual(w.errors, []);
 });
 
 test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
@@ -148,17 +146,17 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     const {page} = w;
     await w.run("seq 1 500");
     const look = () => page.evaluate(() => {
-        const cells = /** @type {HTMLElement} */ (document.querySelector("rag-console .cells"));
+        const cells = document.querySelector("rag-console .cells");
         return {
-            text: getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize,
-            tabs: /** @type {Element} */ (document.querySelector("rag-tabs")).getBoundingClientRect().height,
+            text: getComputedStyle(document.querySelector(".cell.stdout")).fontSize,
+            tabs: document.querySelector("rag-tabs").getBoundingClientRect().height,
             scale: visualViewport?.scale,
             end: cells.scrollHeight - cells.scrollTop - cells.clientHeight,
         };
     });
     const before = await look();
     // As a browser says a pinch: many small ones, with Ctrl.
-    const pinch = (/** @type {number} */ deltaY) => page.evaluate((deltaY) => {
+    const pinch = (deltaY) => page.evaluate((deltaY) => {
         const clientY = innerHeight / 2;
         const e = new WheelEvent("wheel", {deltaY, clientY, ctrlKey: true, bubbles: true, cancelable: true});
         for (let i = 0; i < 10; i++) document.querySelector(".cells")?.dispatchEvent(i ? new WheelEvent("wheel", e) : e);
@@ -174,7 +172,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     const scale = () => page.locator("rag-console .cells").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
     assert.ok(Math.abs(await scale() - 1.49) < 0.01, String(await scale()));
     assert.equal((await look()).text, before.text);
-    await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "19px");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".cell.stdout")).fontSize === "19px");
     await page.waitForTimeout(200);
     assert.equal(await scale(), 1);
     assert.equal(await page.locator(".cell.input > .gutter svg").first().evaluate((el) => el.getBoundingClientRect().width), 15, "the icons are as much larger");
@@ -187,7 +185,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
         await page.evaluate((size) => document.documentElement.style.setProperty("--mono-size", size), size);
         await page.waitForTimeout(100);
         await w.run("printf '%*s' $(tput cols 2>/dev/tty) | tr ' ' x; echo; echo x");
-        const [long, short] = await w.front.locator(".command").last().locator(".cell.stdout .line", {hasText: "x"})
+        const [long, short] = await w.last.locator(".cell.stdout .line", {hasText: "x"})
             .evaluateAll((lines) => lines.map((el) => Math.round(el.getBoundingClientRect().height)));
         assert.equal(long, short, `a line as long as programs are told fits, at ${size}`);
     }
@@ -197,7 +195,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     await page.mouse.wheel(0, -20000);
     await page.waitForTimeout(500);
     const middle = () => page.evaluate(() => {
-        const r = /** @type {Element} */ (document.querySelector(".cells")).getBoundingClientRect();
+        const r = document.querySelector(".cells").getBoundingClientRect();
         return Number(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.textContent);
     });
     const line = await middle();
@@ -213,7 +211,6 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     await w.prompt.click();
     await page.keyboard.press("Control+0");
     assert.equal((await look()).text, before.text);
-    assert.deepEqual(w.errors, []);
 });
 
 test("a middle click closes a tab, and pastes nothing", {skip}, async () => {
@@ -232,7 +229,6 @@ test("a middle click closes a tab, and pastes nothing", {skip}, async () => {
     await tabs.nth(1).waitFor({state: "detached"});
     await page.waitForTimeout(300);
     assert.equal(await page.locator("body[data-pasted]").count(), 0);
-    assert.deepEqual(w.errors, []);
 });
 
 test("a tab behind another stays where it's scrolled to", {skip}, async () => {
@@ -245,14 +241,14 @@ test("a tab behind another stays where it's scrolled to", {skip}, async () => {
     await w.shows(2);
     await w.idle();
     // At the end, which moves on while it's behind.
-    await w.run("sleep 0.5; seq 100; seq 100", false);
+    await w.start("sleep 0.5; seq 100; seq 100");
     await page.keyboard.press("Control+1");
     await w.shows(1);
-    await page.waitForFunction(() => /** @type {any} */ ([...document.querySelectorAll("rag-console")].at(-1)).session.commandList.at(-1)?.done);
+    await page.waitForFunction(() => [...document.querySelectorAll("rag-console")].at(-1).session.commandList.at(-1)?.done);
     await page.keyboard.press("Control+2");
     await w.shows(2);
     await page.waitForFunction(() => {
-        const e = /** @type {Element} */ (document.querySelector(".tab-page:not(.behind) .cells"));
+        const e = document.querySelector(".tab-page:not(.behind) .cells");
         return e.scrollTop > 0 && e.scrollHeight - e.scrollTop - e.clientHeight < 4;
     });
     // Scrolled up, where it stays.
@@ -267,7 +263,6 @@ test("a tab behind another stays where it's scrolled to", {skip}, async () => {
     await w.shows(2);
     await page.waitForTimeout(100);
     assert.deepEqual(await at(), [top, below]);
-    assert.deepEqual(w.errors, []);
 });
 
 test("the tab in front has the pointer, though others come after it", {skip}, async () => {
@@ -291,5 +286,4 @@ test("the tab in front has the pointer, though others come after it", {skip}, as
         const {right, top} = e.getBoundingClientRect();
         return e.contains(document.elementFromPoint(right - 8, top + 150));
     }));
-    assert.deepEqual(w.errors, []);
 });

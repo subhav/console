@@ -4,14 +4,13 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startServer, open, skip} from "./harness.js";
 
-/** @param {import("./harness.js").Console} c */
 function addressOf(c) {
     const {page} = c;
     page.setDefaultTimeout(6000);
     return {
-        /** Waits till the shell is in a folder, and the address says so. @param {string} dir */
+        /** Waits till the shell is in a folder, and the address says so. */
         at: (dir) => page.waitForFunction((dir) => {
-            const {session} = /** @type {any} */ (document.querySelector("rag-console"));
+            const {session} = document.querySelector("rag-console");
             return session.short(session.dir) === dir && !session.running && decodeURIComponent(location.hash) === `#${dir}`;
         }, dir),
         back: () => page.evaluate(() => history.back()),
@@ -75,7 +74,7 @@ test("a browser's address is the folder", {skip}, async (t) => {
         await page.evaluate(() => (location.hash = "#~/nowhere"));
         await page.locator("rag-toast.shown").waitFor();
         await at("~/project/other");
-        await c.run("sleep 100", {wait: false});
+        await c.start("sleep 100");
         await back();
         await page.locator("rag-toast.shown", {hasText: "while a command runs"}).waitFor();
         await page.waitForFunction(() => location.hash === "#~/project/other");
@@ -93,7 +92,6 @@ test("a browser's address is the folder", {skip}, async (t) => {
         await at("~/project");
         await forward();
         await at("~/project/a & b #1");
-        assert.deepEqual(c.errors, []);
     });
 
     /** Asks for a new shell, which opens in another tab. */
@@ -106,29 +104,28 @@ test("a browser's address is the folder", {skip}, async (t) => {
     };
 
     await t.test("detached, it offers the session again, or another shell", async () => {
-        const id = await c.eval((el) => el.session.id);
+        const id = await c.id();
         await c.detach();
         await page.getByRole("button", {name: "Reattach"}).click();
         await page.waitForSelector(".current .cm-content");
-        assert.equal(await c.eval((el) => el.session.id), id);
+        assert.equal(await c.id(), id);
         assert.equal(await page.locator("rag-left").count(), 0);
         await c.detach();
         // Another shell is in a tab of its own: this one is still for that.
         const another = await newShell();
         await another.waitForFunction(() => location.hash === "#~/project/a%20%26%20b%20%231");
-        assert.notEqual(await another.locator("rag-console").evaluate((/** @type {any} */ el) => el.session.id), id);
+        assert.notEqual(await another.locator("rag-console").evaluate((el) => el.session.id), id);
         await another.waitForFunction(() => document.querySelector("rag-status button")?.textContent?.includes("1 detached"));
         await page.getByRole("button", {name: "Reattach"}).click();
         await page.waitForSelector(".current .cm-content");
-        assert.equal(await c.eval((el) => el.session.id), id);
+        assert.equal(await c.id(), id);
     });
 
     await t.test("exited, where the browser won't close it, it offers another", async () => {
-        await c.run("exit 0", {wait: false});
+        await c.start("exit 0");
         await page.getByText("Shell exited.").waitFor();
         await newShell();
         assert.ok(await page.getByText("Shell exited.").isVisible(), "what was done stays");
-        assert.deepEqual(c.errors, []);
     });
 });
 
@@ -145,5 +142,4 @@ test("console web -app shows the app's window in a tab", {skip}, async () => {
     await page.getByRole("button", {name: "Menu"}).click();
     await page.getByRole("menuitem", {name: "New window"}).click();
     await (await opened).locator("rag-nav").waitFor();
-    assert.deepEqual(c.errors, []);
 });

@@ -13,7 +13,7 @@ test("the bar", {skip}, async (t) => {
 
     await t.test("goes to the folder typed, completed, with no command", async () => {
         await w.run("mkdir -p src/web src/webber other");
-        await w.at("~/project");
+        await w.addressed("~/project");
         await menu.click();
         assert.equal(await previous.getAttribute("aria-disabled"), "true");
         await page.keyboard.press("Escape");
@@ -25,7 +25,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Tab"); // what they have in common
         assert.equal(await address.inputValue(), "src/web");
         await page.keyboard.press("Enter");
-        await w.at("~/project/src/web");
+        await w.addressed("~/project/src/web");
         assert.ok(await w.focused());
         assert.equal(await w.front.locator(".command").count(), 1);
         await w.run("pwd");
@@ -35,10 +35,10 @@ test("the bar", {skip}, async (t) => {
     await t.test("the menu goes back through folders, and forward", async () => {
         await menu.click();
         await previous.click();
-        await w.at("~/project");
+        await w.addressed("~/project");
         await menu.click();
         await next.click();
-        await w.at("~/project/src/web");
+        await w.addressed("~/project/src/web");
         await menu.click();
         assert.equal(await next.getAttribute("aria-disabled"), "true");
         await page.keyboard.press("Escape");
@@ -64,19 +64,19 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
-        await w.at("~");
+        await w.addressed("~");
         assert.ok(await w.focused());
         await page.keyboard.press("Alt+d");
         await page.keyboard.type("no/where");
         await page.keyboard.press("Enter");
         await page.locator("rag-toast.shown", {hasText: "no folder no/where"}).waitFor();
-        await w.at("~");
+        await w.addressed("~");
     });
 
     await t.test("says what's typed may be, and Enter does the first", async () => {
         await w.run("mkdir ~/box ~/box/in; cd ~/project");
         await host.click();
-        const typed = async (/** @type {string} */ text, /** @type {string[]} */ want) => {
+        const typed = async (text, want) => {
             await address.fill(text);
             for (let i = 0; i < 50 && String(await rows()) !== String(want); i++) await page.waitForTimeout(50);
             assert.deepEqual(await rows(), want);
@@ -98,7 +98,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+a");
         await page.keyboard.type("~/bo");
         await page.keyboard.press("Enter");
-        await w.at("~/box");
+        await w.addressed("~/box");
         assert.ok(await w.focused());
         await w.run("cd ~");
     });
@@ -121,9 +121,9 @@ test("the bar", {skip}, async (t) => {
         await w.sessions.first().waitFor();
         await page.keyboard.press("Enter");
         await w.shows(2);
-        await w.at("~/project/other");
+        await w.addressed("~/project/other");
         assert.ok(await w.focused());
-        await w.run("exit", false);
+        await w.start("exit");
         await w.labeled(["~ - bash"]);
     });
 
@@ -145,7 +145,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("n"); // New tab
         await page.keyboard.press("ArrowDown"); // New window
         await page.keyboard.press("Enter");
-        assert.deepEqual((await w.newWindow()).dir, await w.front.evaluate((/** @type {any} */ el) => el.session.dir));
+        assert.deepEqual((await w.newWindow()).dir, await w.front.evaluate((el) => el.session.dir));
         assert.ok(await w.focused());
         await menu.click();
         await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
@@ -205,11 +205,10 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.type("hide var");
         await page.keyboard.press("Enter");
         await page.locator("rag-variables").waitFor({state: "detached"});
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("the browser's own menu is for text, not the window's parts", async () => {
-        const offered = (/** @type {string} */ at) => page.evaluate((at) => {
+        const offered = (at) => page.evaluate((at) => {
             const el = [...document.querySelectorAll(at)].find((el) => el.checkVisibility());
             if (!el) throw new Error(`no ${at}`);
             return el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
@@ -223,9 +222,8 @@ test("the bar", {skip}, async (t) => {
         // Whichever this computer has: found by their names, though bash is its default.
         // They're asked for as a session is, whether or not it's a new one.
         await page.reload();
-        await page.waitForFunction(() => /** @type {any} */ (document.querySelector("rag-nav"))?.places.sessions);
-        /** @type {string[]} */
-        const shells = await page.evaluate(() => /** @type {any} */ (document.querySelector("rag-nav")).places.shells);
+        await page.waitForFunction(() => document.querySelector("rag-nav")?.places.sessions);
+        const shells = await page.evaluate(() => document.querySelector("rag-nav").places.shells);
         assert.ok(!shells.includes("bash"), "that's a new tab's anyway");
         const items = page.getByRole("menuitem");
         await page.locator("rag-tabs .new").click({button: "right"});
@@ -233,7 +231,7 @@ test("the bar", {skip}, async (t) => {
         assert.deepEqual(await page.locator("rag-menu:popover-open .item .text").allInnerTexts(), ["New tab", "New window", ...shells.map((s) => `New tab with ${s}`)]);
         await page.keyboard.press("Escape");
         if (!shells.includes("zsh")) return;
-        const kind = (/** @type {number} */ n, /** @type {string} */ shell) => page.locator(`rag-tabs .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();
+        const kind = (n, shell) => page.locator(`rag-tabs .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();
         await page.locator("rag-tabs .new").click({button: "right"});
         await items.filter({hasText: "zsh"}).click();
         await w.shows(2);
@@ -250,6 +248,5 @@ test("the bar", {skip}, async (t) => {
         await w.shows(3);
         await w.idle();
         await kind(2, "zsh");
-        assert.deepEqual(w.errors, []);
     });
 });

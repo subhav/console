@@ -5,17 +5,16 @@ import {startApp, open, openWindow, skip} from "./harness.js";
 
 test("a window looks as its platform's do", {skip}, async (t) => {
     const {url} = await startApp();
-    /** Where things are, from the top. @param {Awaited<ReturnType<typeof openWindow>>} w @param {string[]} names */
+    /** Where things are, from the top. */
     const tops = (w, ...names) => w.page.evaluate((names) => names.map((n) => document.querySelector(n)?.getBoundingClientRect().top), names);
 
     await t.test("Windows: the tabs are the title bar", async () => {
         const w = await openWindow(url);
         assert.deepEqual(await tops(w, "rag-tabs", "rag-nav"), [0, 40]);
-        const height = (/** @type {string} */ b) => w.page.locator(`.window-buttons:visible .${b}`).evaluate((e) => e.getBoundingClientRect().height);
+        const height = (b) => w.page.locator(`.window-buttons:visible .${b}`).evaluate((e) => e.getBoundingClientRect().height);
         assert.deepEqual([await height("minimize"), await height("maximize"), await height("close")], [40, 40, 40]);
         await w.page.getByRole("button", {name: "Menu"}).click();
         assert.match(await w.page.getByRole("menuitem").first().innerText(), /^New tab\s+Ctrl\+T$/);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("Windows: the only tab moves the window, and has its own menu", async () => {
@@ -28,14 +27,14 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.mouse.click(450, 18, {button: "middle"});
         await page.mouse.dblclick(450, 18);
         assert.deepEqual(await w.asked("title-click"), ["title-click:right", "title-click:middle", "title-click:double"]);
-        const drag = async (/** @type {number} */ x, /** @type {number} */ y) => {
+        const drag = async (x, y) => {
             await w.drag([x, y], [x + 20, y]);
             return (await w.asked("drag")).length;
         };
         assert.equal(await drag(450, 18), 2);
         // The bar under it doesn't; nor its buttons.
         assert.equal(await drag(300, 60), 2);
-        const button = /** @type {{x: number, y: number}} */ (await page.getByRole("button", {name: "Minimize"}).boundingBox());
+        const button = await page.getByRole("button", {name: "Minimize"}).boundingBox();
         assert.equal(await drag(button.x + 5, button.y + 10), 2);
         await w.tabs.click({button: "right", position: {x: 30, y: 10}});
         await page.getByRole("menuitem", {name: "Close tab"}).waitFor();
@@ -45,7 +44,6 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.getByRole("button", {name: "New tab"}).click();
         await w.tabs.nth(1).waitFor();
         assert.equal(await drag(60, 25), 2);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("GNOME: the bar is, with the tabs under it once there are two", async () => {
@@ -69,7 +67,6 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+Ctrl\+T$/);
         await page.keyboard.press("Escape");
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("a browser's window, where only the app says there's to be more contrast", async () => {
@@ -81,7 +78,6 @@ test("a window looks as its platform's do", {skip}, async (t) => {
             await w.page.locator(".app-window .tab-page:not(.behind) .current .cm-content").waitFor();
             assert.equal(await contrast(), says === "1");
         }
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("a Linux desktop from before libadwaita: GTK 3's look", async () => {
@@ -93,7 +89,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.reload();
         await page.locator(".tab-page:not(.behind) .current .cm-content").waitFor();
         await page.waitForFunction(() => document.documentElement.matches(".gtk3"));
-        const ground = (/** @type {string} */ color) => page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, color);
+        const ground = (color) => page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, color);
         await ground("rgb(255, 255, 255)");
         await page.waitForTimeout(400); // it fades
         assert.match(await bar(), /^url\("data:image\/png/);
@@ -101,11 +97,11 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const slice = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSlice);
         assert.equal(await slice(), "12 fill");
         const cdp = await page.context().newCDPSession(page);
-        const {width, height} = /** @type {{width: number, height: number}} */ (page.viewportSize());
+        const {width, height} = page.viewportSize();
         const at100 = await bar();
         await cdp.send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 2, mobile: false});
         await page.evaluate(() => dispatchEvent(new Event("resize"))); // or a media query's, neither of which this sends
-        await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector("rag-nav"))).borderImageSlice === "24 fill");
+        await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-nav")).borderImageSlice === "24 fill");
         await page.waitForTimeout(400);
         assert.notEqual(await bar(), at100);
         await cdp.send("Emulation.clearDeviceMetricsOverride");
@@ -120,14 +116,13 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.mouse.move(400, 300);
         await page.mouse.up();
         await page.emulateMedia({reducedMotion: "reduce"});
-        assert.deepEqual(await page.evaluate(() => ["rag-nav", ".address", ".tab", ".tab .close"].map((s) => getComputedStyle(/** @type {Element} */ (document.querySelector(s))).transitionProperty)), Array(4).fill("none"));
+        assert.deepEqual(await page.evaluate(() => ["rag-nav", ".address", ".tab", ".tab .close"].map((s) => getComputedStyle(document.querySelector(s)).transitionProperty)), Array(4).fill("none"));
         await page.emulateMedia({reducedMotion: null});
         // The user changes their theme: the app has drawn it again.
         await page.route("**/gtk3-theme.css?2", (route) => route.fulfill({contentType: "text/css", body: ".gnome.gtk3 { --theme-base: #102030; --bar-height: 60px; }"}));
         for (const theme of [1, 2]) await w.tell("frame", {theme});
         await ground("rgb(16, 32, 48)");
         assert.equal(await page.locator("rag-nav").evaluate((el) => el.getBoundingClientRect().height), 60);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
@@ -139,18 +134,16 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.locator("rag-tabs .tab").nth(1).waitFor();
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("in WebKit, which can't say what moves the window, the page does", async () => {
         const w = await openWindow(url, "gnome", true);
         const {page} = w;
         // Dragged, even by a button, it moves the window, and does nothing else.
-        const home = /** @type {{x: number, y: number}} */ (await page.getByRole("button", {name: "New tab"}).boundingBox());
+        const home = await page.getByRole("button", {name: "New tab"}).boundingBox();
         await w.drag([home.x + 10, home.y + 10], [home.x + 30, home.y + 10]);
         assert.deepEqual(await w.asked("wails:drag"), ["wails:drag"]);
         assert.equal(await w.tabs.count(), 1);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("a window the app says is in use looks so, though its page is without the keyboard", async () => {
@@ -167,7 +160,6 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.equal(await unfocused(), false);
         await w.tell("frame", {active: false});
         assert.equal(await unfocused(), true);
-        assert.deepEqual(w.errors, []);
     });
 
     await t.test("in WebKit, the menus are the system's", async () => {
@@ -195,8 +187,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await w.tabs.first().click({button: "right", position: {x: 30, y: 10}});
         const tab = await last();
         assert.deepEqual([tab.width, tab.height], [0, 0]);
-        await w.tell("menu", tab.items.findIndex((/** @type {{text: string} | null} */ i) => i?.text === "Close Tab"));
+        await w.tell("menu", tab.items.findIndex((i) => i?.text === "Close Tab"));
         await w.tabs.nth(1).waitFor({state: "detached"});
-        assert.deepEqual(w.errors, []);
     });
 });

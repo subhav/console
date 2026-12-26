@@ -18,8 +18,7 @@ test("connecting", {skip}, async () => {
     rmSync(fail);
     await c.page.waitForSelector(".current .cm-content", {timeout: 20_000});
     assert.equal(await starting.count(), 0);
-    assert.ok(await c.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), "the prompt has the focus");
+    assert.ok(await c.focused(), "the prompt has the focus");
     await c.run("echo hi");
-    assert.equal(await c.lastOutput(), "hi");
-    assert.deepEqual(c.errors, []);
+    assert.equal(await c.output(), "hi");
 });

@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {startServer, open, sessions, skip} from "./harness.js";
 
 test("sessions and hosts", {skip}, async (t) => {
-    const {url, home, env} = await startServer();
+    const {url, home} = await startServer();
     mkdirSync(join(home, ".ssh"));
     writeFileSync(join(home, ".ssh", "config"), "Host devbox buildbox\nHost *.internal\n");
     const c = await open(url);
@@ -19,7 +19,7 @@ test("sessions and hosts", {skip}, async (t) => {
     // A session left running, its window lost without a goodbye.
     const other = await open(url);
     await other.run("mkdir left && cd left");
-    await other.run("sleep 100", {wait: false});
+    await other.start("sleep 100");
 
     await t.test("lists them, and narrows to what's typed", async () => {
         await button.click();
@@ -32,12 +32,12 @@ test("sessions and hosts", {skip}, async (t) => {
         assert.match(await chosen(), /^New Window/);
         for (let i = 0; i < 5 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
-        await c.page.keyboard.type("dev");
+        await c.type("dev");
         assert.deepEqual(await rows(), ["devbox", "dev"]);
         assert.equal(await chosen(), "devbox");
         await c.press("Escape");
         assert.equal(await isOpen(), false);
-        await c.page.keyboard.type("x"); // at the prompt again
+        await c.type("x"); // at the prompt again
         assert.equal(await c.doc(), "x");
         await c.press("Backspace");
     });
@@ -45,7 +45,7 @@ test("sessions and hosts", {skip}, async (t) => {
     await t.test("opens a window on another host, from one that's been used", async () => {
         await c.run("true");
         await button.click();
-        await c.page.keyboard.type("me@elsewhere");
+        await c.type("me@elsewhere");
         const opened = c.page.context().waitForEvent("page");
         await c.press("Enter");
         const page = await opened;
@@ -71,7 +71,6 @@ test("sessions and hosts", {skip}, async (t) => {
         await page.waitForFunction(() => document.querySelector("rag-console")?.session.running?.input === "sleep 100");
         assert.equal(await page.locator("rag-status [role=status]").innerText(), "~/project/left");
         assert.ok(await fresh.eval((el) => el.session.connected), "the one it's asked in stays, though it's not been used");
-        assert.deepEqual(fresh.errors, []);
         // Where it was left, a new shell is another tab's too.
         const another = other.page.context().waitForEvent("page");
         await other.page.getByRole("button", {name: "New shell"}).click();
@@ -100,6 +99,5 @@ test("sessions and hosts", {skip}, async (t) => {
         await c.page.locator("rag-status button").click();
         await listed(c.page, "sleep 100");
         await listed(c.page, "devbox");
-        assert.deepEqual(c.errors, []);
     });
 });

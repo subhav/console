@@ -60,7 +60,7 @@ test("the side panel", {skip}, async (t) => {
         assert.equal(await panel.locator(".variable dt", {hasText: /^HOME$/}).count(), 1);
     });
 
-    const box = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await panel.boundingBox());
+    const box = () => panel.boundingBox();
 
     await t.test("has files beside the variables, a tab each", async () => {
         await w.front.locator("a.link.file").first().click();
@@ -108,6 +108,5 @@ test("the side panel", {skip}, async (t) => {
         const {width} = await box();
         await w.drag([width, 200], [60, 200]);
         assert.equal(await panel.count(), 0);
-        assert.deepEqual(w.errors, []);
     });
 });

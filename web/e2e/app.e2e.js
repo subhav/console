@@ -30,7 +30,7 @@ test("app mode", {skip}, async (t) => {
             };
         });
         await c.page.reload();
-        await c.page.waitForSelector(".cell.current .cm-content");
+        await c.prompt.waitFor();
         assert.deepEqual(await c.eval((el) => el.session.commandList.map((c) => c.input)), ["echo hi"], "the same shell");
         await c.page.getByText("hi", {exact: true}).waitFor();
         await c.page.waitForTimeout(4000); // longer than the 3s a reload gets
@@ -39,7 +39,7 @@ test("app mode", {skip}, async (t) => {
         // A connection lost without a goodbye, as when the computer sleeps:
         // the window attaches to the session again, its command still
         // running.
-        await c.run("sleep 100", {wait: false});
+        await c.start("sleep 100");
         await c.page.evaluate(() => {
             window.before = document.querySelector("rag-console").session.running;
             window.sockets.at(-1).close();
@@ -49,7 +49,7 @@ test("app mode", {skip}, async (t) => {
             const s = document.querySelector("rag-console").session;
             return window.sockets.length === 2 && s.connected && s.running?.input === "sleep 100" && s.running !== window.before;
         });
-        await c.page.keyboard.press("Control+c");
+        await c.press("Control+c");
         await c.idle();
         await c.run("echo back");
         await c.page.getByText("back", {exact: true}).waitFor();
@@ -81,17 +81,17 @@ test("a new window starts a shell in the same folder", {skip}, async (t) => {
         await c.press("Control+n");
         const second = await open(await window());
         await second.run("basename \"$PWD\"");
-        assert.equal(await second.lastOutput(), "a & b");
-        assert.notEqual(await second.eval((el) => el.session.id), await c.eval((el) => el.session.id));
+        assert.equal(await second.output(), "a & b");
+        assert.notEqual(await second.id(), await c.id());
 
         // A program reading keys gets Ctrl-N, not Ctrl-Shift-N.
-        await c.run("read -rsn1 k; printf %q \"$k\"", {wait: false});
+        await c.start("read -rsn1 k; printf %q \"$k\"");
         await c.page.waitForSelector(".raw-input");
         await c.press("Control+Shift+N");
         await window();
         await c.press("Control+n");
         await c.idle();
-        assert.equal(await c.lastOutput(), "$'\\016'");
+        assert.equal(await c.output(), "$'\\016'");
         assert.ok(!existsSync(asked));
 
         // One whose folder is gone opens in the nearest that isn't.
@@ -99,8 +99,7 @@ test("a new window starts a shell in the same folder", {skip}, async (t) => {
         await c.press("Control+n");
         const third = await open(await window());
         await third.run("basename \"$PWD\"");
-        assert.equal(await third.lastOutput(), "project");
-        assert.deepEqual([...c.errors, ...second.errors, ...third.errors], []);
+        assert.equal(await third.output(), "project");
     });
 
     await t.test("a tab opens another beside it", async () => {

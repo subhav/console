@@ -1,37 +1,27 @@
 // The console on fish, where it's installed: $FISH, or fish on $PATH.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
-import {startServer, open, skip} from "./harness.js";
+import {startServer, open, skipWithout} from "./harness.js";
 
 const fish = process.env.FISH || "fish";
-const noFish = (() => {
-    try {
-        execFileSync(fish, ["--version"], {stdio: "ignore"});
-        return false;
-    } catch {
-        return "fish isn't installed";
-    }
-})();
 
-test("fish", {skip: skip || noFish}, async (t) => {
+test("fish", {skip: skipWithout(fish)}, async (t) => {
     const {url} = await startServer({args: ["-shell", fish]});
     const c = await open(url);
-    const clear = () => c.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
 
     await t.test("runs commands, and says it's fish", async () => {
         await c.run("set greeting hello; echo $greeting");
-        assert.equal(await c.lastOutput(), "hello");
+        assert.equal(await c.output(), "hello");
         // Shift-Enter for a new line; Enter runs it.
         await c.prompt.click();
         for (const line of ["for f in a b", "    echo item $f"]) {
-            await c.page.keyboard.type(line);
+            await c.type(line);
             await c.press("Shift+Enter");
         }
-        await c.page.keyboard.type("end");
+        await c.type("end");
         await c.press("Enter");
         await c.idle();
-        assert.equal(await c.lastOutput(), "item a\nitem b");
+        assert.equal(await c.output(), "item a\nitem b");
         assert.match(await c.page.locator("rag-status .shell").innerText(), /^fish/);
     });
 
@@ -50,19 +40,19 @@ test("fish", {skip: skip || noFish}, async (t) => {
     await t.test("Tab completes with fish's quoting and descriptions", async () => {
         await c.run("mkdir 'some dir'");
         await c.prompt.click();
-        await c.page.keyboard.type("cd so");
+        await c.type("cd so");
         await c.press("Tab");
-        await c.page.waitForFunction(() => document.querySelector("rag-console").prompt.state.doc.toString() !== "cd so");
+        await c.when((el) => el.prompt.state.doc.toString() !== "cd so");
         assert.equal(await c.doc(), "cd some\\ dir/");
-        await clear();
+        await c.clear();
 
-        await c.page.keyboard.type("ls --c");
+        await c.type("ls --c");
         await c.press("Tab");
         const detail = c.page.locator(".cm-tooltip-autocomplete .cm-completionDetail").first();
         await detail.waitFor();
         assert.notEqual(await detail.innerText(), "");
         await c.press("Escape");
-        await clear();
+        await c.clear();
     });
 
     await t.test("a new session has fish's history", async () => {
@@ -74,19 +64,19 @@ test("fish", {skip: skip || noFish}, async (t) => {
             // A reload attaches to the session it had: not this time.
             await c.page.evaluate(() => sessionStorage.removeItem("places"));
             await c.page.reload();
-            await c.page.waitForFunction(() => document.querySelector("rag-console")?.session.history.length > 0);
-            const last = await c.page.evaluate(() => document.querySelector("rag-console").session.history.at(-1));
+            await c.when((el) => el.session.history.length > 0);
+            const last = await c.eval((el) => el.session.history.at(-1));
             if (last === "mkdir 'some dir'" || i === 4) break;
         }
         await c.prompt.click();
         await c.press("ArrowUp");
         assert.equal(await c.doc(), "mkdir 'some dir'");
-        await clear();
+        await c.clear();
     });
 
     await t.test("suggests from history, as fish does; End or → takes it", async () => {
         await c.prompt.click();
-        await c.page.keyboard.type("set gr");
+        await c.type("set gr");
         const suggestion = c.page.locator(".cm-suggestion");
         await suggestion.waitFor();
         assert.equal(await suggestion.innerText(), "eeting hello; echo $greeting");
@@ -99,14 +89,14 @@ test("fish", {skip: skip || noFish}, async (t) => {
         await c.press("Home");
         await c.press("ArrowRight");
         assert.equal(await c.doc(), "set greeting hello; echo $greeting");
-        await clear();
+        await c.clear();
         // Ctrl-E and Ctrl-F take it too; with none, Ctrl-F finds.
         for (const key of ["Control+e", "Control+f"]) {
-            await c.page.keyboard.type("set gr");
+            await c.type("set gr");
             await suggestion.waitFor();
             await c.press(key);
             assert.equal(await c.doc(), "set greeting hello; echo $greeting", key);
-            await clear();
+            await c.clear();
         }
         await c.press("Control+f");
         assert.equal(await c.eval((el) => el.finder.open), true);
@@ -117,15 +107,11 @@ test("fish", {skip: skip || noFish}, async (t) => {
         for (let i = 0; i < 3; i++) await c.run("seq 30");
         await c.prompt.click();
         await c.press("Control+l");
-        const promptTop = () => c.page.evaluate(() => {
-            const cells = document.querySelector(".cells");
-            return Math.round(document.querySelector(".cell.current").getBoundingClientRect().top - cells.getBoundingClientRect().top);
-        });
-        assert.ok(Math.abs(await promptTop()) <= 1);
-        await c.page.keyboard.type("for f");
+        assert.ok(Math.abs(await c.promptTop()) <= 1);
+        await c.type("for f");
         await c.page.locator(".cm-suggestion").waitFor();
         await c.page.waitForTimeout(100);
-        assert.ok(Math.abs(await promptTop()) <= 1, "not pushed up");
-        await clear();
+        assert.ok(Math.abs(await c.promptTop()) <= 1, "not pushed up");
+        await c.clear();
     });
 });

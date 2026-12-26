@@ -1,11 +1,12 @@
 // End-to-end harness: builds the server, starts it with a throwaway home
 // and working directory, and opens the console in headless Chromium.
 // Run with `npm run e2e`. Needs Go and Playwright (with its Chromium).
-import {spawn, execFileSync} from "node:child_process";
+import {spawn, spawnSync, execFileSync} from "node:child_process";
 import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import assert from "node:assert/strict";
 import {after} from "node:test";
 
 const root = new URL("../..", import.meta.url).pathname;
@@ -21,6 +22,11 @@ export const playwright = (() => {
 
 /** Why the tests are skipped, if they are. */
 export const skip = playwright ? false : "Playwright isn't installed (npm i --no-save playwright && npx playwright install chromium)";
+
+/** Why tests of a shell are, if they are. @param {string} shell */
+export function skipWithout(shell) {
+    return skip || spawnSync(shell, ["--version"]).status !== 0 && `no ${shell}`;
+}
 
 let built = "";
 export function build() {
@@ -133,8 +139,13 @@ export async function startApp({env = {}, args = [], bin = tempDir("bin")} = {})
 }
 
 let browser = /** @type {import("playwright").Browser | null} */ (null);
+/** What pages failed with, that nothing caught. @type {string[]} */
+const errors = [];
 // At the top level: after the whole file, not the test that first opens one.
-after(() => browser?.close());
+after(async () => {
+    await browser?.close();
+    assert.deepEqual(errors, [], "errors in pages");
+});
 
 /**
  * Opens the console on a new page: a new connection, so a new shell.
@@ -167,12 +178,10 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
         url = `${origin}/#${launch}`;
     }
     const page = await context.newPage();
-    /** @type {string[]} */
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
     await page.goto(url);
     if (started) await page.waitForSelector(".current .cm-content");
-    return new Console(page, errors);
+    return new Console(page);
 }
 
 /**
@@ -185,90 +194,36 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
 export async function openWindow(url, platform = "windows", webkit = false) {
     const c = await open(url, {origin: "http://wails.localhost", platform, mac: platform === "mac"});
     await c.page.addInitScript((webkit) => {
-        const w = /** @type {any} */ (window);
-        w.asked = [];
-        const host = {postMessage: (/** @type {string} */ m) => w.asked.push(m)};
-        if (webkit) w.webkit = {messageHandlers: {external: host}};
-        else w.chrome = {webview: host};
+        window.asked = [];
+        const host = {postMessage: (m) => window.asked.push(m)};
+        if (webkit) window.webkit = {messageHandlers: {external: host}};
+        else window.chrome = {webview: host};
     }, webkit);
     await c.page.reload();
     return windowOf(c);
 }
 
-/** @param {Console} c */
-export async function windowOf(c) {
-    const {page} = c;
+/** The app's window, once its tab in front has a prompt. @param {Console} c */
+export async function windowOf({page}) {
     page.setDefaultTimeout(8000);
-    await page.waitForSelector(".tab-page:not(.behind) .current .cm-content");
-    const front = page.locator(".tab-page:not(.behind) rag-console");
-    const prompt = front.locator(".current .cm-content");
-    const w = {
-        page, front, prompt, errors: c.errors,
-        tabs: page.locator("rag-tabs .tab"),
-        address: page.locator("rag-nav input"),
-        offered: page.locator("rag-nav .offered [role=option]"),
-        sessions: page.locator("rag-picker.under [role=option]"),
-        idle: () => page.waitForFunction(() => {
-            const s = /** @type {any} */ (document.querySelector(".tab-page:not(.behind) rag-console")).session;
-            return s.connected && s.dir && !s.running;
-        }),
-        /** @param {string} command */
-        async run(command, wait = true) {
-            await prompt.click();
-            await page.keyboard.type(command);
-            await page.keyboard.press("Enter");
-            if (wait) await w.idle();
-        },
-        output: () => front.locator(".command").last().locator(".cell.stdout > .body").innerText(),
-        /** Waits for a tab to be in front. @param {number} n from 1 */
-        shows: (n) => page.locator(`rag-tabs .tab:nth-child(${n})[aria-selected=true]`).waitFor(),
-        labels: () => page.locator("rag-tabs .tab .label").allInnerTexts(),
-        /** Waits for the tabs' labels. @param {string[]} want */
-        async labeled(want) {
-            await page.waitForFunction((want) => [...document.querySelectorAll("rag-tabs .tab .label")].map((e) => e.textContent).join() === want, want.join(), {timeout: 5000})
-                .catch(async () => assert.deepEqual(await w.labels(), want));
-        },
-        id: () => front.evaluate((/** @type {any} */ el) => el.session.id),
-        /** What the page has asked of the app that starts with m. @param {string} m */
-        asked: (m) => page.evaluate((m) => /** @type {any} */ (window).asked.filter((/** @type {string} */ a) => a.startsWith(m)), m),
-        /** Waits till it has asked for something. @param {string} m */
-        asks: (m) => page.waitForFunction((m) => /** @type {any} */ (window).asked.some((/** @type {string} */ a) => a.startsWith(m)), m),
-        /** The place of the last window it has asked for. */
-        newWindow: async () => Object.fromEntries(new URLSearchParams((await w.asked("new:")).at(-1)?.slice("new:".length))),
-        /** Tells the page something, as the app does: see Told in src/window.js. @param {string} what @param {any} detail */
-        tell: (what, detail) => page.evaluate(([what, detail]) => dispatchEvent(new CustomEvent(what, {detail})), [what, detail]),
-        /** Chooses from the window's menu. @param {string} name */
-        async menu(name) {
-            await page.getByRole("button", {name: "Menu"}).click();
-            await page.getByRole("menuitem", {name}).click();
-        },
-        /** Drags from a place to another. @param {number[]} from @param {number[]} to */
-        async drag([x, y], [toX, toY]) {
-            await page.mouse.move(x, y);
-            await page.mouse.down();
-            await page.mouse.move(toX, toY, {steps: 4});
-            await page.mouse.up();
-        },
-        focused: () => page.evaluate(() => document.activeElement?.closest(".tab-page:not(.behind) .cell.current") !== null),
-        /** The address, as it's shown. @param {string} want */
-        async at(want) {
-            await page.waitForFunction((want) => /** @type {any} */ (document.querySelector("rag-nav input")).value === want, want, {timeout: 5000})
-                .catch(async () => assert.equal(await w.address.inputValue(), want));
-        },
-    };
+    const w = new Window(page);
+    await w.prompt.waitFor();
     return w;
 }
 
-/** A page with the console, and ways to drive it. */
+/** A page with a console, and ways to drive it. */
 export class Console {
     /**
      * @param {import("playwright").Page} page
-     * @param {string[]} errors uncaught page errors
+     * @param {string} [at] where the console is in it
      */
-    constructor(page, errors) {
+    constructor(page, at = "rag-console") {
         this.page = page;
-        this.errors = errors;
-        this.prompt = page.locator(".current .cm-content");
+        this.at = at;
+        this.front = page.locator(at);
+        this.prompt = this.front.locator(".current .cm-content");
+        /** The last command. */
+        this.last = this.front.locator(".command").last();
     }
 
     /**
@@ -278,20 +233,86 @@ export class Console {
      * @param {any} [arg]
      */
     eval(fn, arg) {
-        return this.page.locator("rag-console").evaluate(fn, arg);
+        return this.front.evaluate(fn, arg);
     }
 
-    /** Waits until no command runs. */
+    /**
+     * Waits until fn, in the page, is true of the console element.
+     * @param {(el: any, arg?: any) => any} fn
+     * @param {any} [arg]
+     */
+    when(fn, arg) {
+        return this.page.waitForFunction(`(${fn})(document.querySelector(${JSON.stringify(this.at)}), ${JSON.stringify(arg)})`);
+    }
+
+    /** Waits until there's a shell, and no command runs. */
     idle() {
-        return this.page.waitForFunction(() => !document.querySelector("rag-console").session.running, null, {timeout: 10_000});
+        return this.when((el) => el.session.connected && el.session.dir && !el.session.running);
     }
 
-    /** Types a command at the prompt and runs it; with wait, until it's done. */
-    async run(command, {wait = true} = {}) {
+    /** Types a command at the prompt and runs it. @param {string} command */
+    async start(command) {
         await this.prompt.click();
-        await this.page.keyboard.type(command);
-        await this.page.keyboard.press("Enter");
-        if (wait) await this.idle();
+        await this.type(command);
+        await this.press("Enter");
+    }
+
+    /** Runs a command, until it's done. @param {string} command */
+    async run(command) {
+        await this.start(command);
+        await this.idle();
+    }
+
+    /** Waits for the command that runs to run a program. @param {string} name */
+    job(name) {
+        return this.when((el, name) => el.session.running?.job?.name === name, name);
+    }
+
+    /** Waits until keys go to a program that reads them itself. */
+    raw() {
+        return this.page.waitForFunction(() => document.activeElement?.classList.contains("raw-input"));
+    }
+
+    /** Whether the prompt has the focus. */
+    focused() {
+        return this.prompt.evaluate((el) => el === document.activeElement);
+    }
+
+    /** The prompt's text. */
+    doc() {
+        return this.eval((el) => el.prompt.state.doc.toString());
+    }
+
+    /** Empties the prompt. */
+    clear() {
+        return this.eval((el) => el.prompt.dispatch({changes: {from: 0, to: el.prompt.state.doc.length}}));
+    }
+
+    /** How far the prompt is below the top of the view. */
+    promptTop() {
+        return this.eval((el) => Math.round(el.querySelector(".cell.current").getBoundingClientRect().top - el.querySelector(".cells").getBoundingClientRect().top));
+    }
+
+    /** The text of the last command's output. */
+    async output() {
+        const cells = await this.last.locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts();
+        return cells.map((s) => s.replace(/\n$/, "")).join("\n");
+    }
+
+    /** The last command's cells, but for its input: what each is, and its text. */
+    cells() {
+        return this.last.locator(".cell:not(.input):not([hidden])").evaluateAll((els) =>
+            els.map((el) => [el.classList[1], el.querySelector(".body")?.textContent?.trim()]));
+    }
+
+    /** The selected command's input, or null at the prompt. */
+    selected() {
+        return this.eval((el) => el.selection.selected?.input ?? null);
+    }
+
+    /** The session's id. */
+    id() {
+        return this.eval((el) => el.session.id);
     }
 
     /** Detaches from the session, by the palette. */
@@ -301,23 +322,82 @@ export class Console {
         await this.page.getByText("Detached: the session is still running.").waitFor();
     }
 
-    /** The prompt's text. */
-    doc() {
-        return this.eval((el) => el.prompt.state.doc.toString());
-    }
-
-    /** The text of the last command's output. */
-    lastOutput() {
-        return this.page.locator(".command").last().locator(".cell.stdout > .body, .cell.stderr > .body").allInnerTexts().then((t) => t.map((s) => s.replace(/\n$/, "")).join("\n"));
-    }
-
-    /** The selected command's input, or null at the prompt. */
-    selected() {
-        return this.eval((el) => el.selection.selected?.input ?? null);
-    }
-
     /** @param {string} key as Playwright writes it: "Control+k" */
     press(key) {
         return this.page.keyboard.press(key);
+    }
+
+    /** @param {string} text */
+    type(text) {
+        return this.page.keyboard.type(text);
+    }
+
+    /** Takes a picture to look at, in the folder $SHOTS, if that's set. @param {string} name */
+    async shot(name) {
+        if (process.env.SHOTS) await this.page.screenshot({path: join(process.env.SHOTS, `${name}.png`)});
+    }
+}
+
+/** The app's window: the console is that of the tab in front. */
+export class Window extends Console {
+    /** @param {import("playwright").Page} page */
+    constructor(page) {
+        super(page, ".tab-page:not(.behind) rag-console");
+        this.tabs = page.locator("rag-tabs .tab");
+        this.address = page.locator("rag-nav input");
+        this.offered = page.locator("rag-nav .offered [role=option]");
+        this.sessions = page.locator("rag-picker.under [role=option]");
+    }
+
+    /** Waits for a tab to be in front. @param {number} n from 1 */
+    shows(n) {
+        return this.page.locator(`rag-tabs .tab:nth-child(${n})[aria-selected=true]`).waitFor();
+    }
+
+    /** Waits for the tabs' labels. @param {string[]} want */
+    async labeled(want) {
+        const labels = this.page.locator("rag-tabs .tab .label");
+        await this.page.waitForFunction((want) => [...document.querySelectorAll("rag-tabs .tab .label")].map((e) => e.textContent).join() === want, want.join(), {timeout: 5000})
+            .catch(async () => assert.deepEqual(await labels.allInnerTexts(), want));
+    }
+
+    /** Waits for the address, as it's shown. @param {string} want */
+    async addressed(want) {
+        await this.page.waitForFunction((want) => document.querySelector("rag-nav input")?.value === want, want, {timeout: 5000})
+            .catch(async () => assert.equal(await this.address.inputValue(), want));
+    }
+
+    /** What the page has asked of the app that starts with m. @param {string} m */
+    asked(m) {
+        return this.page.evaluate((m) => window.asked.filter((a) => a.startsWith(m)), m);
+    }
+
+    /** Waits till it has asked for something. @param {string} m */
+    asks(m) {
+        return this.page.waitForFunction((m) => window.asked.some((a) => a.startsWith(m)), m);
+    }
+
+    /** The place of the last window it has asked for. */
+    async newWindow() {
+        return Object.fromEntries(new URLSearchParams((await this.asked("new:")).at(-1)?.slice("new:".length)));
+    }
+
+    /** Tells the page something, as the app does: see Told in src/window.js. @param {string} what @param {any} detail */
+    tell(what, detail) {
+        return this.page.evaluate(([what, detail]) => dispatchEvent(new CustomEvent(what, {detail})), [what, detail]);
+    }
+
+    /** Chooses from the window's menu. @param {string} name */
+    async menu(name) {
+        await this.page.getByRole("button", {name: "Menu"}).click();
+        await this.page.getByRole("menuitem", {name}).click();
+    }
+
+    /** Drags from a place to another. @param {number[]} from @param {number[]} to */
+    async drag([x, y], [toX, toY]) {
+        await this.page.mouse.move(x, y);
+        await this.page.mouse.down();
+        await this.page.mouse.move(toX, toY, {steps: 4});
+        await this.page.mouse.up();
     }
 }
