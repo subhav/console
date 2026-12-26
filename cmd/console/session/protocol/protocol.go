@@ -174,6 +174,7 @@ type (
 		Attached bool   `json:"attached,omitempty"` // the session as it is follows
 		Shell    string `json:"shell"`
 		Dir      string `json:"dir"`
+		Log      string `json:"log,omitempty"` // how to run console log there
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {

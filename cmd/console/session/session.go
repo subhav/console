@@ -289,7 +289,7 @@ func (s *Session) reply(c Client, u protocol.Update) {
 func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Log: logCommand()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:

@@ -155,7 +155,8 @@ export interface Host {
  * session is the session's id, for the app to attach to it again (after a
  * reload, or a lost connection). attached: the client did, and is sent the
  * session as it is: its commands remembered, as "command" updates, each followed
- * by its output and state.
+ * by its output and state. log is how a program there reads what was run
+ * (console log).
  */
 export interface Hello {
   type: "hello";
@@ -164,6 +165,7 @@ export interface Hello {
   attached?: boolean;
   shell: string;
   dir: string;
+  log?: string;
 }
 /**
  * A command run before the client attached: what, where, when (ms since

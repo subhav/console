@@ -195,6 +195,8 @@ export class Session extends EventTarget {
         this.editor = "";
         /** @type {string[]} the extensions of text files that could run if opened there */
         this.scripts = [];
+        /** How a program on the shell's machine reads what was run, if it can: "console log". */
+        this.log = "";
         /** The user's home folder, on the shell's machine. */
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
@@ -317,6 +319,17 @@ export class Session extends EventTarget {
      */
     emit(type, detail) {
         this.dispatchEvent(new CustomEvent(type, {detail}));
+    }
+
+    /**
+     * What to paste to a program on the shell's machine, such as a coding
+     * agent, for it to read a command and its output; or without one, all.
+     * @param {Command<O>} [c]
+     */
+    reference(c) {
+        if (!c) return `What I ran: \`${this.log} ${this.id}\``;
+        const [line, ...more] = c.input.split("\n");
+        return `Output of \`${line}${more.length ? " …" : ""}\`: \`${this.log} ${this.id}/${c.id}\``;
     }
 
     /**
@@ -694,6 +707,7 @@ export class Session extends EventTarget {
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
                 this.shellName = u.shell;
+                this.log = u.log ?? "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});

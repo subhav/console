@@ -175,6 +175,12 @@ func (d *sessionServer) serve(conn net.Conn) {
 		data, _ := json.Marshal(i)
 		conn.Write(append(data, '\n'))
 		conn.Close()
+	case "log":
+		var ask struct{ Command int }
+		json.Unmarshal(first, &ask)
+		data, _ := json.Marshal(logOf(d.s, ask.Command))
+		conn.Write(append(data, '\n'))
+		conn.Close()
 	case "kill":
 		log.Print("killed")
 		d.s.Close()

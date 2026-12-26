@@ -34,6 +34,7 @@ export const ACTIONS = {
     find: {title: "Find…"},
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
+    refer: {title: "Copy session for an agent", about: "A reference, with which one on this host can read what you ran"},
     largerText: {title: "Larger text"},
     smallerText: {title: "Smaller text"},
     usualText: {title: "Usual text size"},

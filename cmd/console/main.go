@@ -12,6 +12,7 @@
 //	console web [flags]     serve the console to a browser, with no window
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
+//	console log SESSION     list the commands run in a session on this machine; or with SESSION/COMMAND, print one and its output
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
@@ -57,6 +58,7 @@ func init() {
   console [flags]      open a window: the console, as an app
   console web [flags]  serve it to a browser, at the URL it prints
   console sessions     list the sessions running (with -ssh, on that host); -kill id ends one
+  console log SESSION  list what was run in a session on this machine; with /COMMAND after it, print that and its output
 
 Flags:
 `)
@@ -91,6 +93,10 @@ func main() {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		command, args = args[0], args[1:]
 	}
+	of := ""
+	if command == "log" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		of, args = args[0], args[1:]
+	}
 	flag.CommandLine.Parse(args)
 	if flag.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "unexpected %q\n", flag.Arg(0))
@@ -103,6 +109,8 @@ func main() {
 		os.Exit(app.Run(appConfig(true)))
 	case "server":
 		runServer()
+	case "log":
+		os.Exit(log(of))
 	case "sessions":
 		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
 			// Where sessions run.

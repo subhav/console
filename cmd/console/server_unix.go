@@ -28,6 +28,8 @@ func runServer() {
 	server.Run(server.Config{Dir: *startDir, Shell: *shellCmd, Attach: *attach, Private: *private})
 }
 
+func log(of string) int { return server.Log(of, os.Stdout) }
+
 func listSessions() int {
 	return server.Sessions(*kill, *asJSON, os.Stdout)
 }
