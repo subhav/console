@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +16,7 @@ var shScript string
 
 // shDriver is a plain sh (see server.sh): it reads requests
 // on stdin, as lines typed at a prompt. What bash and zsh do that it can't,
-// telling variables apart, is done here.
+// completion and telling variables apart, is done here.
 type shDriver struct {
 	lineDriver
 	path string // sh's
@@ -67,6 +68,15 @@ func (sh *shDriver) run(id int, command string) error {
 // with an error sh drops what it has read.
 func (sh *shDriver) started() { sh.sendLine("{ __rc_finish $?; } 2>/dev/null") }
 
+func (sh *shDriver) complete(req int, before string) error {
+	words, cur, _ := splitWords(before)
+	kind := "file"
+	if len(words) == 0 && !strings.Contains(cur.value, "/") {
+		kind = "command"
+	}
+	return sh.askCompletions(req, cur, kind)
+}
+
 func (sh *shDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
@@ -74,8 +84,72 @@ func (sh *shDriver) control(kind string, in *responses) Event {
 	case "set":
 		exported, set, known := parseSet(in.field()), parseSet(in.field()), parseSet(in.field())
 		return Variables{Variables: sorted(shVariables(exported, set, known))}
+	case "completions":
+		req, kind, dir, path, home := in.number(), in.field(), in.field(), in.field(), in.field()
+		w := sh.takeWord(req)
+		var items []Completion
+		if kind == "command" {
+			items = wordCompletions(w, commandsNamed(w.value, dir, path), false, false)
+		} else {
+			items = wordCompletions(w, filesNamed(w, dir, home), true, false)
+		}
+		return Completions{Req: req, Word: w.raw, Items: items}
 	}
 	return nil
+}
+
+// The shell's own commands, that it's of use to complete.
+var shBuiltins = []string{"alias", "command", "exec", "exit", "export", "jobs", "read", "readonly", "trap", "type", "ulimit", "umask", "unalias", "unset", "wait"}
+
+// commandsNamed are the commands whose names start with prefix, in path, a
+// $PATH, for a shell in dir.
+func commandsNamed(prefix, dir, path string) []string {
+	var names []string
+	for _, name := range shBuiltins {
+		if strings.HasPrefix(name, prefix) {
+			names = append(names, name)
+		}
+	}
+	for _, in := range filepath.SplitList(path) {
+		if !filepath.IsAbs(in) {
+			in = filepath.Join(dir, in)
+		}
+		entries, _ := os.ReadDir(in)
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), prefix) {
+				continue
+			}
+			if fi, err := os.Stat(filepath.Join(in, e.Name())); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+				names = append(names, e.Name())
+			}
+		}
+	}
+	return names
+}
+
+// filesNamed are the files whose paths start with w, for a shell in dir, with
+// a "/" after a directory's.
+func filesNamed(w word, dir, home string) []string {
+	parent, prefix := filepath.Split(w.value)
+	in := parent
+	if strings.HasPrefix(w.raw, "~/") {
+		in = home + in[1:]
+	} else if !filepath.IsAbs(in) {
+		in = filepath.Join(dir, in)
+	}
+	entries, _ := os.ReadDir(in)
+	var files []string
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) || strings.HasPrefix(name, ".") && prefix == "" {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(in, name)); err == nil && fi.IsDir() {
+			name += "/"
+		}
+		files = append(files, parent+name)
+	}
+	return files
 }
 
 // parseSet reads what set, or export -p, writes: a variable a line, its value
@@ -123,10 +197,4 @@ func shVariables(exported, set, known []Variable) []Variable {
 		}
 	}
 	return vars
-}
-
-// complete isn't done yet: it has none.
-func (sh *shDriver) complete(req int, _ string) error {
-	go sh.s.emit(Completions{Req: req})
-	return nil
 }

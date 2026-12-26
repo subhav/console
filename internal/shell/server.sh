@@ -29,11 +29,15 @@
 #       __rc_history
 #       __rc_dir prev|next|/<folder>
 #       __rc_variables
+#       __rc_complete <request id> <kind>
+#           Go completes: this only sends what it needs for that. kind is
+#           Go's, "command" or "file", which it has back.
 #
 # Responses:
 #   ready, done, dir, vars   as for bash
 #   history NUL <the last of $HISTFILE> NUL
 #   set NUL <output of `export -p`> NUL <of `set`> NUL <of `set` at first> NUL
+#   completions NUL <request id> NUL <kind> NUL <pwd> NUL <$PATH> NUL <$HOME> NUL
 #
 # Each command's output is bracketed by markers written to the pty and to the
 # stderr pipe, as for bash.
@@ -157,3 +161,7 @@ __rc_variables() {
 	return "$__rc_status"
 }
 
+__rc_complete() {
+	__rc_send completions "$1" "$2" "$PWD" "$PATH" "$HOME"
+	return "$__rc_status"
+}

@@ -72,13 +72,31 @@ startup
 $ yo $FROM
 < yo profile
 
-== History
+== History, and completion
 rc
   HISTFILE=~/hist
 write hist
   from last time
+write my dir/in/x
+write my file
+write .hidden
 $ echo hi
 < hi
 history
   from last time
   echo hi
+complete cat [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete cat ['my]
+  my dir/ => 'my dir/ +
+  my file => 'my file'
+complete cat [~/my\ d]
+  my dir/ => ~/my\ dir/ +
+complete cat [my\ dir/]
+  in/ => my\ dir/in/ +
+complete ls; [mkdi]
+  mkdir
+complete [unali]
+  unalias
+complete cat [nosuch/]
