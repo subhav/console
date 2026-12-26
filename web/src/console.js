@@ -14,15 +14,33 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
+import {baseName} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {inputIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
+/** When a command ran, briefly and in full. (Shared, as a DateTimeFormat takes a while to make.) */
+const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
+const DATE_TIME = new Intl.DateTimeFormat([], {dateStyle: "short", timeStyle: "medium"});
+
 /** Whether the focus is where a console that starts shouldn't take it from: a palette, an address being typed. */
 function elsewhere() {
     return document.activeElement !== document.body && !document.activeElement?.closest("rag-console");
 }
+
+/** @param {number} ms */
+function formatDuration(ms) {
+    if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ${s % 60}s`;
+    return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
+const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
     /** @param {import("./session.js").Session<OutputView>} session */
@@ -40,6 +58,8 @@ export class ConsoleElement extends LitElement {
         this.move = (back) => session.move(back);
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
+        /** Interval that re-renders while a command runs, for its duration. */
+        this.ticker = 0;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         const {view, dispose} = createPrompt({
@@ -67,6 +87,7 @@ export class ConsoleElement extends LitElement {
 
     dispose() {
         this.remove();
+        clearInterval(this.ticker);
         this.scroller.dispose();
         this.disposePrompt();
         for (const c of this.session.commands) c.output.dispose();
@@ -114,6 +135,26 @@ export class ConsoleElement extends LitElement {
     }
 
     /**
+     * Copies a command and all its output, as a transcript.
+     * @param {Command} c
+     */
+    async copy(c) {
+        const {text, why} = await c.output.allText();
+        navigator.clipboard.writeText(`$ ${c.input}\n${text}`.trimEnd() + "\n").then(
+            () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
+            () => this.note("Couldn't copy"));
+    }
+
+    /**
+     * Says something briefly: feedback for an action with nothing else to
+     * show for it.
+     * @param {string} text
+     */
+    note(text) {
+        this.dispatchEvent(new CustomEvent("note", {detail: text, bubbles: true}));
+    }
+
+    /**
      * Enter in the prompt: run a command, or send a line to the running one.
      * @param {string} text
      */
@@ -137,11 +178,19 @@ export class ConsoleElement extends LitElement {
     }
 
     updated() {
+        const session = this.session;
         // The prompt takes the focus once it's drawn: but not from outside
         // the page, if that's in something else, such as an editor.
         if (!this.drawn && !this.starting) {
             this.drawn = true;
             if (document.hasFocus() && !this.behind && !elsewhere()) this.prompt.focus();
+        }
+        // Tick the running command's duration.
+        if (session.running && !this.ticker) {
+            this.ticker = setInterval(() => this.requestUpdate(), 1000);
+        } else if (!session.running && this.ticker) {
+            clearInterval(this.ticker);
+            this.ticker = 0;
         }
     }
 
@@ -189,16 +238,53 @@ export class ConsoleElement extends LitElement {
             this.inputViews.set(c, inputView);
         }
         const hasOutput = c.output.foldable.length > 0;
-        return html`<div class="command" data-id=${c.id}
+        return html`<div class="command ${c.done || !c.slow ? "" : "running"} ${ending(c)}" data-id=${c.id}
                 role="treeitem"
                 aria-expanded=${hasOutput ? String(!c.output.collapsed) : nothing} aria-label=${c.input}>
             <div class="cell input" @dblclick=${(/** @type {MouseEvent} */ e) => this.toggleOutput(e, c)}>
                 <span class="gutter">${inputIcon}</span>
                 <div class="body">${inputView}</div>
+                ${this.renderMarkers(c)}
             </div>
             ${c.output.el}
             ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
+            ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(endedHow(c.exitCode)) : nothing}
         </div>`;
+    }
+
+    /**
+     * Status markers on the right of a command's input, shown on hover, while
+     * it runs, and while it's selected: exit status, duration, the directory
+     * it ran in (in full on hover), time, and copy or stop.
+     * @param {Command} c
+     */
+    renderMarkers(c) {
+        const started = new Date(c.startedAt);
+        const time = html`<span class="dir" title=${c.dir}>${baseName(c.dir)}</span>
+            <span class="time" title=${DATE_TIME.format(started)}>${TIME.format(started)}</span>`;
+        if (!c.done) {
+            return html`<span class="markers">
+                <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>
+                ${time}
+                <button class="icon stop" @click=${() => {
+                    this.session.stop();
+                    this.prompt.focus();
+                }} ?disabled=${c.stopping}
+                    title=${c.stopping ? "Stopping…" : "Stop: signal the program to end (SIGINT, then SIGTERM, then SIGKILL) until it does. Ctrl-C only sends ^C, which programs may ignore."}
+                    aria-label="Stop">${stopIcon}</button>
+            </span>`;
+        }
+        const code = c.exitCode;
+        return html`<span class="markers">
+            ${code === undefined || code === -1 ? nothing : code === 0
+                ? html`<span class="exit ok" title="Exit status 0">✓</span>`
+                : html`<span class="exit failed" title=${`Exit status ${code}`}>${code}</span>`}
+            ${c.endedAt === undefined ? nothing
+                : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
+            ${time}
+            <button class="icon" title="Copy command and output" aria-label="Copy command and output"
+                @click=${() => this.copy(c)}>${copyIcon}</button>
+        </span>`;
     }
 
     renderPrompt() {
@@ -225,6 +311,31 @@ export class ConsoleElement extends LitElement {
  */
 function infoRow(content) {
     return html`<div class="cell info"><span class="gutter"></span><div class="body">${content}</div></div>`;
+}
+
+/** 128 and SIGSTOP or SIGTSTP (^Z), by macOS's numbers and Linux's. */
+const SUSPENDED = [145, 146, 147, 148];
+
+/**
+ * What a nonzero exit status says.
+ * @param {number} code
+ */
+function endedHow(code) {
+    if (code === 130) return "interrupted";
+    return SUSPENDED.includes(code) ? "suspended" : `exit ${code}`;
+}
+
+/**
+ * How a finished command ended, as a class: "failed" for a nonzero exit,
+ * "interrupted" if it was stopped (^C, ^Z, Stop) or lost with its shell, which
+ * aren't failures of the command; "" otherwise.
+ * @param {Command} c
+ */
+function ending(c) {
+    const code = c.exitCode;
+    if (code === undefined || code === 0) return "";
+    if (code === 130 || code === -1 || c.stopping || SUSPENDED.includes(code)) return "interrupted";
+    return "failed";
 }
 
 customElements.define("rag-console", ConsoleElement);

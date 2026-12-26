@@ -151,6 +151,11 @@ rag-console {
 /* A command and its output read as one block: lines go between commands,
    and hovering highlights the whole command. */
 .command { border-bottom: 1px solid var(--border); }
+/* A command that failed says so in its icon (and its exit status, with the
+   markers); its output isn't marked, since plenty of nonzero exits (grep,
+   diff, test) aren't errors. One interrupted (^C, Stop) is just quieter. */
+.command.failed > .cell.input > .gutter { color: var(--err-fg); }
+.command.interrupted > .cell.input > .gutter { color: var(--muted); }
 .command .cell { border-bottom: 0; }
 .command:hover, .command:hover > .cell.input, .command:hover .cell.footer { background: var(--hover); }
 /* What a program keeps at the bottom of the screen stays in view, too, and as
@@ -238,6 +243,28 @@ rag-console {
 /* What a candidate is, as fish describes it: muted, after a gap. */
 .cm-tooltip-autocomplete .cm-completionDetail { font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
+
+/* Status markers on the right of a command's input: shown on hover, while
+   it runs, and while it's selected. */
+.cell.input { grid-template-columns: var(--gutter) 1fr auto; }
+.cell.input .markers {
+  display: flex; align-items: center; gap: 8px; padding: 0 8px; align-self: start;
+  font: 11px/calc(var(--mono-size) * 1.45) var(--ui); color: var(--muted); white-space: nowrap;
+  visibility: hidden;
+}
+.command:hover .markers, .command.running .markers, .command.selected .markers,
+.markers:focus-within { visibility: inherit; }
+.markers .exit.ok { color: var(--ok); }
+.markers .exit.failed { color: var(--err-fg); font-weight: 600; }
+.markers .duration { font-variant-numeric: tabular-nums; }
+.markers .dir { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
+.markers .icon {
+  display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px;
+  background: none; color: inherit; cursor: pointer;
+  &:hover:not(:disabled) { background: var(--button-hover); color: var(--button-hover-fg); }
+  &:disabled { cursor: default; opacity: .5; }
+  &.stop:hover:not(:disabled) { color: var(--err-fg); }
+}
 
 /* Ten characters, hidden, to measure one by, and the room beside a line of output. */
 .measure {
