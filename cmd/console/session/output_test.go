@@ -1,0 +1,124 @@
+package session
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/shell"
+)
+
+// A recorder is a client that keeps what it's sent.
+type recorder struct{ sent *[]protocol.Update }
+
+func (r *recorder) Write(u protocol.Update) { *r.sent = append(*r.sent, u) }
+
+// testSession is a session without a shell, whose updates are kept in sent.
+func testSession(rows uint16) (*Session, *[]protocol.Update) {
+	var sent []protocol.Update
+	s := &Session{shell: &shell.Shell{}, clients: map[Client]bool{}, rows: rows}
+	s.Join(&recorder{&sent})
+	return s, &sent
+}
+
+func (s *Session) events(es ...shell.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range es {
+		if e.Command() != 0 && s.command(e.Command()) == nil {
+			s.add(newCommand(e.Command()))
+		}
+		s.event(e)
+	}
+	s.flush()
+}
+
+func out(stream, data string) shell.Event {
+	return shell.Output{ID: 1, Stream: stream, Data: data}
+}
+
+func texts(ls []lines.Line) string {
+	t := make([]string, len(ls))
+	for i, l := range ls {
+		t[i] = l.Text()
+	}
+	return strings.Join(t, "|")
+}
+
+// summary is the updates sent, briefly.
+func summary(sent []protocol.Update) string {
+	var b strings.Builder
+	for _, u := range sent {
+		switch u := u.(type) {
+		case protocol.Cell:
+			fmt.Fprintf(&b, "cell %d %s", u.Cell, u.Stream)
+		case protocol.Lines:
+			fmt.Fprintf(&b, "lines %d %d: %s", u.Cell, u.From, texts(u.Content))
+		case protocol.Live:
+			fmt.Fprintf(&b, "live %d: %s @%v", u.Cell, texts(u.Content), u.Cursor)
+		default:
+			b.WriteString(protocol.Type(u))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func checkSent(t *testing.T, sent []protocol.Update, want string) {
+	t.Helper()
+	if got := summary(sent); got != want {
+		t.Errorf("sent\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestCells(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(
+		out("stdout", "a\nb\nName: "),
+		out("stdin", "x\n"),
+		out("stdout", "c\n"),
+		shell.Exit{ID: 1},
+	)
+	// A closed cell has no live lines.
+	want := `cell 0 stdout
+lines 0 0: a|b|Name: 
+live 0:  @[0 0]
+cell 1 stdin
+lines 1 0: x
+live 1:  @[0 0]
+cell 2 stdout
+lines 2 0: c
+live 2:  @[0 0]
+exit
+`
+	checkSent(t, *sent, want)
+}
+
+// Each stream is parsed on its own: a sequence it leaves unfinished is
+// finished by its next output, though that's in another cell.
+func TestStreams(t *testing.T) {
+	s, sent := testSession(2)
+	s.events(
+		out("stdout", "a\x1b[3"),
+		out("stderr", "oops\n"),
+		out("stdout", "1mb\n"),
+		shell.Exit{ID: 1},
+	)
+	want := `cell 0 stdout
+lines 0 0: a
+live 0:  @[0 0]
+cell 1 stderr
+lines 1 0: oops
+live 1:  @[0 0]
+cell 2 stdout
+lines 2 0: b
+live 2:  @[0 0]
+exit
+`
+	checkSent(t, *sent, want)
+	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
+		t.Errorf("b is %+v, not red", l)
+	}
+}
