@@ -27,11 +27,14 @@ type (
 	}
 
 	// Mode: command ID's terminal changed its line discipline. A command's
-	// terminal starts with Echo and Canonical on.
+	// terminal starts with Echo and Canonical on. Waiting is set while a
+	// program waits for a line, which is why it's quiet, rather than working
+	// on something.
 	Mode struct {
 		ID        int
 		Echo      bool
 		Canonical bool
+		Waiting   bool
 	}
 
 	// Closed: the shell exited. No events follow.

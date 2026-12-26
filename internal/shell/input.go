@@ -16,6 +16,7 @@ func (s *Shell) Input(id int, data string) error {
 	if err := s.checkStarted(id); err != nil {
 		return err
 	}
+	defer s.stir()
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
 	if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {

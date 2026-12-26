@@ -42,6 +42,7 @@ type Shell struct {
 	tmp     string   // the folder of its files (see environment)
 	events  chan Event
 	wake    chan struct{} // a command was sent to run: see poll
+	stirred chan struct{} // there was output or input: see poll
 	stop    chan struct{} // closed once the shell has exited, after Closed
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal

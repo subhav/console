@@ -44,6 +44,7 @@ func Start(opts Options) (*Shell, error) {
 		pending: make(map[int]*pending),
 		stop:    make(chan struct{}),
 		wake:    make(chan struct{}, 1),
+		stirred: make(chan struct{}, 1),
 	}
 	s.watcher.s = s
 	s.driver = &bashDriver{lineDriver{s}}

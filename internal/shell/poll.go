@@ -17,8 +17,11 @@ import (
 // Polling is crude, but Unix has no notification for either. It's done only
 // while a command runs: between commands there's nothing to watch, and a
 // timer waking the CPU ten times a second for nothing costs battery.
+// It's looked at soon after output or input, too, as a program that prompts
+// then reads, and one that's given a line goes on.
 func (s *Shell) poll() {
 	const every = 100 * time.Millisecond
+	const soon = 10 * time.Millisecond
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -38,6 +41,8 @@ func (s *Shell) poll() {
 		case <-s.stop:
 			return
 		case <-t.C:
+		case <-s.stirred:
+			time.Sleep(soon)
 		}
 		s.mu.Lock()
 		id := s.running
@@ -45,6 +50,14 @@ func (s *Shell) poll() {
 		if s.checkStarted(id) == nil {
 			s.watcher.look(id)
 		}
+	}
+}
+
+// stir has poll look at the terminal soon.
+func (s *Shell) stir() {
+	select {
+	case s.stirred <- struct{}{}:
+	default: // it's about to
 	}
 }
 
@@ -59,11 +72,13 @@ type watcher struct {
 func (w *watcher) look(id int) {
 	pgid, ok := w.s.foreground()
 	if tio, err := termios.Get(w.s.ptyFd); err == nil {
-		w.lookAtMode(Mode{
+		e := Mode{
 			ID:        id,
 			Echo:      tio.Lflag&unix.ECHO != 0,
 			Canonical: tio.Lflag&unix.ICANON != 0,
-		})
+		}
+		e.Waiting = e.Canonical && w.s.beingRead()
+		w.lookAtMode(e)
 	}
 	if !ok {
 		return

@@ -2,9 +2,61 @@ package shell
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
+
+// waited runs a command for a while, and reports whether it was ever said to
+// wait for a line, and whether it still was.
+func waited(t *testing.T, command string, d time.Duration) (ever, last bool) {
+	h := start(t, "bash")
+	h.begin(command)
+	timeout := time.After(d)
+	for {
+		select {
+		case e := <-h.s.Events():
+			switch e := e.(type) {
+			case Mode:
+				last = e.Waiting
+				ever = ever || last
+			case Exit:
+				return ever, false
+			}
+		case <-timeout:
+			return ever, last
+		}
+	}
+}
+
+// A program that waits for a line is told from one that's only quiet.
+func TestWaiting(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only a guess there")
+	}
+	for command, want := range map[string]bool{
+		`read -p "Name: " x`:                        true,
+		`read -s -p "Password: " x`:                 true,
+		`cat | tr a b`:                              true,
+		`printf "Working... "; sleep .3; read x`:    true,
+		`printf "Working... "; sleep 5`:             false,
+		`stty -echo; sleep 5`:                       false,
+		`printf "Working... "; while :; do :; done`: false,
+		`while :; do printf .; sleep .1; done`:      false,
+		`read -n1 x`:                                false, // for a key
+		`sleep 5 | cat`:                             false,
+		`printf abc > f; tail -f f`:                 false,
+		`for i in 1 2 3; do echo $i; done | while read x; do sleep 1; done`: false,
+	} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			if ever, last := waited(t, command, time.Second); last != want || ever != want {
+				t.Errorf("waiting: ever %v, at last %v; want %v", ever, last, want)
+			}
+		})
+	}
+}
 
 // A prompt comes after what the program wrote before it, whichever is on stderr.
 func TestPromptAfterOutput(t *testing.T) {

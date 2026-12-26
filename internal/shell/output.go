@@ -99,4 +99,5 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 // output sends what a command wrote, or with id 0, the shell itself.
 func (s *Shell) output(id int, stream string, data []byte) {
 	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
+	s.stir()
 }
