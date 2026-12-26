@@ -1,6 +1,7 @@
 package session
 
 import (
+	"os"
 	"slices"
 	"time"
 
@@ -154,6 +155,7 @@ type Info struct {
 	ID      string            `json:"id"`
 	Shell   string            `json:"shell"`
 	Dir     string            `json:"dir,omitempty"`     // the shell's folder, once it has started
+	Home    string            `json:"home,omitempty"`    // the user's home folder
 	Command string            `json:"command,omitempty"` // the command running, if any
 	Waiting bool              `json:"waiting,omitempty"` // for the user, that is: it asks for something
 	Prompt  string            `json:"prompt,omitempty"`  // what it asks with, if anything
@@ -165,6 +167,7 @@ func (s *Session) Info() Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := Info{ID: s.id, Shell: s.name, Dir: s.dir()}
+	i.Home, _ = os.UserHomeDir()
 	for _, c := range slices.Backward(s.commands) {
 		if c.id == 0 {
 			continue

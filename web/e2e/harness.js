@@ -148,6 +148,25 @@ after(async () => {
 });
 
 /**
+ * A context of the browser's, which is started for the first.
+ * @param {import("playwright").BrowserContextOptions} options
+ */
+export async function newContext(options) {
+    if (!playwright) throw new Error(String(skip));
+    // As console.exe's window does, whose page, from its own origin,
+    // connects to a server on 127.0.0.1 (see native_windows.go).
+    browser ??= await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks"]});
+    return browser.newContext({permissions: ["clipboard-read", "clipboard-write"], ...options});
+}
+
+/** A page in one. @param {import("playwright").BrowserContext} context */
+export async function newPage(context) {
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
+    return page;
+}
+
+/**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
  * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, platform?: "windows" | "gnome" | "mac", started?: boolean}} [opts]
@@ -156,13 +175,7 @@ after(async () => {
  *     for the shell to start, as it does unless false; platform: whose window it looks as (platform.js)
  */
 export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, platform, started = true} = {}) {
-    if (!playwright) throw new Error(String(skip));
-    if (!browser) {
-        // As console.exe's window does, whose page, from its own origin,
-        // connects to a server on 127.0.0.1 (see native_windows.go).
-        browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks"]});
-    }
-    const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
+    const context = await newContext({viewport, colorScheme});
     if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
     if (platform) await context.addInitScript((name) => sessionStorage.setItem("platform", name), platform);
     if (origin) {
@@ -177,8 +190,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
         launch.delete("gtk"); // which is as this computer's desktop is
         url = `${origin}/#${launch}`;
     }
-    const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
+    const page = await newPage(context);
     await page.goto(url);
     if (started) await page.waitForSelector(".current .cm-content");
     return new Console(page);

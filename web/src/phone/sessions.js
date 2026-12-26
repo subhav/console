@@ -1,0 +1,111 @@
+/**
+ * <rag-sessions>: the host's sessions, those that wait for the user first. The
+ * app has to be asked for them, so while it's in view, the list asks every few
+ * seconds.
+ *
+ * @typedef {import("../app.js").Listed} Listed
+ */
+import {LitElement, html, nothing} from "lit";
+import {listSessions} from "../app.js";
+import {formatDuration} from "../console.js";
+import {computer, label} from "./look.js";
+
+/** How often it asks, in ms. */
+const OFTEN = 3000;
+
+const GROUPS = /** @type {const} */ ({waiting: "Waiting for you", running: "Running", idle: "At the prompt"});
+
+/** @param {Listed} s @returns {keyof typeof GROUPS} */
+const groupOf = (s) => s.waiting ? "waiting" : s.command ? "running" : "idle";
+
+/** When it last began or ended something, in ms since the epoch. @param {Listed} s */
+const changed = ({last, started}) => last?.ended ?? last?.started ?? started ?? 0;
+
+export class SessionsElement extends LitElement {
+    /** @param {() => void} failed called if they can't be listed */
+    constructor(failed) {
+        super();
+        this.failed = failed;
+        /** @type {Listed[] | null} null until it's known */
+        this.sessions = null;
+        this.problem = "";
+        this.timer = 0;
+        this.refresh = this.refresh.bind(this);
+    }
+
+    createRenderRoot() {
+        return this;
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        this.refresh();
+        this.timer = setInterval(this.refresh, OFTEN);
+        document.addEventListener("visibilitychange", this.refresh);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        clearInterval(this.timer);
+        document.removeEventListener("visibilitychange", this.refresh);
+    }
+
+    async refresh() {
+        if (document.visibilityState !== "visible") return;
+        try {
+            const {sessions} = await listSessions();
+            // One that's closing is a window's that has closed, or not opened.
+            this.sessions = sessions.filter((s) => !s.closing).sort((a, b) => changed(b) - changed(a));
+            this.problem = "";
+        } catch (e) {
+            // What the browser says of having no connection is no help.
+            this.problem = e instanceof TypeError ? `${computer()} can't be reached.` : e instanceof Error ? e.message : String(e);
+            this.failed();
+        }
+        this.requestUpdate();
+    }
+
+    render() {
+        const {sessions, problem} = this;
+        return html`
+            <div class="list">
+                <h1>${computer()}</h1>
+                ${problem ? html`<p class="problem" role="status">${problem}</p>` : nothing}
+                ${sessions && !sessions.length && !problem ? html`<p>No sessions are running.</p>` : nothing}
+                ${Object.entries(GROUPS).map(([group, title]) => {
+                    const those = sessions?.filter((s) => groupOf(s) === group) ?? [];
+                    return those.length ? html`<section class=${group}><h2>${title}</h2>${those.map(row)}</section>` : nothing;
+                })}
+            </div>
+            <footer><a class="new" href="#new">${label("New session")}</a></footer>`;
+    }
+}
+
+/** @param {Listed} s */
+function row(s) {
+    const {last, home} = s;
+    const dir = s.dir ?? "";
+    const folder = home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+    // One asked for with echo off may have no words for it.
+    const detail = s.waiting ? s.prompt || "Asks for something hidden, such as a password" : folder;
+    const input = s.command || last?.command;
+    return html`<a class="session" href="#session=${s.id}">
+        <span class="text ${input ? "" : "none"}">${input || s.shell}</span>
+        <span class="detail">${detail}${!s.command && last ? html` · ${ended(last)}` : nothing}</span>
+        <time>${ago(Date.now() - changed(s))}</time>
+    </a>`;
+}
+
+/** How a command ended, and how long it took. @param {NonNullable<Listed["last"]>} last */
+function ended({code, started, ended = started}) {
+    return code ? html`<span class="failed">exit ${code}</span>` : `done, ${formatDuration(ended - started)}`;
+}
+
+/** How long, briefly: "4 min". @param {number} ms */
+function ago(ms) {
+    const minutes = ms / 60_000;
+    const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 48 * 60 ? [minutes / 60, "hour"] : [minutes / 60 / 24, "day"];
+    return n < 1 ? "now" : new Intl.NumberFormat("en", {style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 0, roundingMode: "floor"}).format(n);
+}
+
+customElements.define("rag-sessions", SessionsElement);

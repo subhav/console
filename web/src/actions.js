@@ -43,6 +43,7 @@ export const ACTIONS = {
     closeTab: {title: "Close tab"},
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
+    phones: {title: "Phones…", about: "Use the console from one"},
     about: {title: "About Raggedy Console"},
 };
 

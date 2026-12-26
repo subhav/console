@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- With a keyboard up, what's left is the page's (interactive-widget). -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<title>Console</title>
+<link rel="manifest" href="./static/phone/manifest.webmanifest">
+<link rel="icon" type="image/png" href="./static/favicon@2x.png">
+<link rel="apple-touch-icon" href="./static/phone/icon.png">
+<link rel="stylesheet" href="./vendor/xterm.css">
+<link rel="stylesheet" href="./static/app.css">
+<link rel="stylesheet" href="./static/window.css">
+<link rel="stylesheet" href="./static/phone/phone.css">
+<!-- As index.html's. -->
+<script type="importmap">
+{
+  "imports": {
+    "lit": "./vendor/lit.js",
+    "@vendor/codemirror": "./vendor/codemirror.js",
+    "@vendor/modes": "./vendor/modes.js",
+    "@vendor/xterm": "./vendor/xterm.js"
+  }
+}
+</script>
+<script type="module" src="./src/phone/main.js"></script>
+</head>
+<body>
+</body>
+</html>

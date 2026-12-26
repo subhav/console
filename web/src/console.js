@@ -35,7 +35,7 @@ function textSelected(e) {
 }
 
 /** When a command ran, briefly and in full. (Shared, as a DateTimeFormat takes a while to make.) */
-const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
+export const TIME = new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"});
 const DATE_TIME = new Intl.DateTimeFormat([], {dateStyle: "short", timeStyle: "medium"});
 
 /** The keys left to the browser (see browserKey). */
@@ -67,7 +67,7 @@ function elsewhere() {
 }
 
 /** @param {number} ms */
-function formatDuration(ms) {
+export function formatDuration(ms) {
     if (ms < 10_000) return `${(ms / 1000).toFixed(1)}s`;
     const s = Math.round(ms / 1000);
     if (s < 60) return `${s}s`;
@@ -107,6 +107,14 @@ export class ConsoleElement extends LitElement {
          * @type {string[]}
          */
         this.promptShows = [];
+        /**
+         * Whether the user types on a touch screen's keyboard, which comes up
+         * with the focus: so that goes where the user types only as they ask,
+         * or from there.
+         */
+        this.touch = false;
+        /** Whether it had the focus before the update. */
+        this.hadFocus = false;
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -221,8 +229,13 @@ export class ConsoleElement extends LitElement {
 
     /** The page has the focus: it goes to where the user types, unless it was somewhere in it. */
     pageFocused = () => {
-        if (!this.behind && document.activeElement === document.body) this.focusInput();
+        if (!this.behind && !this.touch && document.activeElement === document.body) this.focusInput();
     };
+
+    /** Whether the user isn't typing, on a touch screen, and the focus is to stay nowhere. */
+    get resting() {
+        return this.touch && !this.hadFocus;
+    }
 
     /**
      * Types text where the user types, as if typed there.
@@ -503,13 +516,17 @@ export class ConsoleElement extends LitElement {
         this.requestUpdate();
     }
 
+    willUpdate() {
+        this.hadFocus = this.contains(document.activeElement);
+    }
+
     updated() {
         const session = this.session;
         // The prompt takes the focus once it's drawn: but not from outside
         // the page, if that's in something else, such as an editor.
         if (!this.drawn && !this.starting) {
             this.drawn = true;
-            if (document.hasFocus() && !this.behind && !elsewhere()) this.prompt.focus();
+            if (document.hasFocus() && !this.behind && !this.resting && !elsewhere()) this.prompt.focus();
         }
         // Tick the running command's duration.
         if (session.running && !this.ticker) {
@@ -576,7 +593,7 @@ export class ConsoleElement extends LitElement {
         this.lastMode = session.mode;
         const lost = this.hadSecret && !session.secret;
         this.hadSecret = session.secret;
-        const reading = this.selection.selected || this.finder.open || elsewhere();
+        const reading = this.selection.selected || this.finder.open || this.resting || elsewhere();
         if (session.raw && modeChanged) {
             // What was typed before the program started reading keys, it
             // gets now, as a terminal would have sent it.
@@ -589,8 +606,8 @@ export class ConsoleElement extends LitElement {
         if (session.raw) {
             if (modeChanged && !reading) this.focusInput();
         } else if (session.secret) {
-            if (!elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
-        } else if (lost || modeChanged && !this.prompt.hasFocus && !reading) {
+            if (!this.resting && !elsewhere()) /** @type {HTMLInputElement | null} */ (this.querySelector(".secret-input"))?.focus();
+        } else if (lost && !this.resting || modeChanged && !this.prompt.hasFocus && !reading) {
             this.prompt.focus();
         }
     }
@@ -657,7 +674,7 @@ export class ConsoleElement extends LitElement {
             </div>
             ${c.output.el}
             ${c.pager?.state === "closed" ? infoRow(`Stopped reading after ${c.pager.lines.toLocaleString()} lines`) : nothing}
-            ${c.opened.map((url) => infoRow(html`Opened in your browser: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
+            ${c.opened.map((url) => infoRow(html`${this.touch ? "Page to open" : "Opened in your browser"}: <a class="link web" href=${url} target="_blank" rel="noopener noreferrer">${url}</a>`))}
             ${c.done && c.exitCode && c.exitCode !== -1 ? infoRow(endedHow(c.exitCode)) : nothing}
         </div>`;
     }
@@ -724,7 +741,7 @@ export class ConsoleElement extends LitElement {
             return html`
                 <div class="cell current raw">
                     <textarea class="raw-input" aria-label=${`Keys for ${name}`} rows="1"
-                        autocapitalize="off" autocomplete="off" spellcheck="false" writingsuggestions="false"
+                        autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" writingsuggestions="false"
                         @keydown=${this.rawKey} @input=${this.rawInput} @compositionend=${this.rawInput}></textarea>
                 </div>`;
         }
@@ -790,7 +807,7 @@ const SUSPENDED = [145, 146, 147, 148];
  * What a nonzero exit status says.
  * @param {number} code
  */
-function endedHow(code) {
+export function endedHow(code) {
     if (code === 130) return "interrupted";
     return SUSPENDED.includes(code) ? "suspended" : `exit ${code}`;
 }

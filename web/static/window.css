@@ -197,6 +197,18 @@ rag-picker.under:popover-open { translate: none; margin-top: 4px; width: min(430
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
 }
+/* A code to pair a phone with, and those that are (phones.js). */
+.phones {
+  width: 360px;
+  & h1 { margin-bottom: 8px; }
+  & .code { min-height: 250px; margin: 16px 0; display: grid; place-content: center; justify-items: center; gap: 8px; }
+  & svg { width: 220px; height: 220px; background: #fff; border-radius: var(--radius); } /* a camera wants it dark on light */
+  & .typed { font-family: var(--mono); -webkit-user-select: text; }
+  & h2 { margin: 16px 0 4px; font-size: 1em; font-weight: 600; }
+  & .phone { display: flex; align-items: center; gap: 8px; padding: 4px 0; & > :first-child { flex: 1; } }
+  & .date { color: var(--text-2); }
+  & button.plain { border: 0; background: none; color: var(--accent); font: inherit; padding: 4px; }
+}
 /* What it asks about, over a button for each answer. */
 .alert {
   width: 340px; text-align: center; text-wrap: balance;

@@ -411,7 +411,7 @@ export class OutputView {
      * @param {() => void} opts.onRender called after the output changes
      * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
      * @param {() => void} opts.onFold called when the user folds or unfolds a cell
-     * @param {() => void} opts.onPrompt called when there's a line in front of the input, or no longer
+     * @param {() => void} opts.onPrompt called when there's a line in front of the input, another, or none
      */
     constructor({isShell, dir, range, onRender, onLoad, onFold, onPrompt}) {
         this.isShell = isShell;
@@ -741,7 +741,7 @@ export class OutputView {
         const had = this.promptText();
         this.promptEl.replaceChildren();
         if (prompt) appendLine(prompt, this.promptEl, this.context);
-        if (Boolean(had) !== Boolean(this.promptText())) this.onPrompt();
+        if (had !== this.promptText()) this.onPrompt();
         this.onRender();
     }
 }

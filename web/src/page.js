@@ -5,10 +5,11 @@
  */
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
-import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {ALL, beside, hasPhones, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
+import {showPhones} from "./phones.js";
 import {menuText} from "./platform.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
@@ -224,6 +225,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
+        phones: {run: () => showPhones(), can: hasPhones},
         about: {run: (tab) => showAbout(() => letLoose(tab))},
     });
 

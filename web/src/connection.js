@@ -55,10 +55,25 @@ export class Connection extends EventTarget {
 
     /** Leaves the session on purpose, as a page that closes does: it won't wait long to be attached to again. */
     leave() {
+        if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
+        this.close();
+    }
+
+    /** Closes it for good, saying nothing of the session. */
+    close() {
         this.stop();
         this.#left.abort();
-        if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
         this.#ws?.close();
+    }
+
+    /** Connects again, as this one seems to be dead: the browser may take minutes to see that. */
+    again() {
+        const ws = this.#ws;
+        if (ws) ws.onopen = ws.onmessage = ws.onclose = null;
+        ws?.close();
+        this.#ws = null;
+        this.dispatchEvent(new Event("close"));
+        if (this.#keep) this.connect();
     }
 
     /** @param {number} delay ms */

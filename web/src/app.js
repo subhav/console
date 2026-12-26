@@ -14,8 +14,10 @@
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead; or ALL
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
- *     a session, as console sessions -json lists it; since is when its last client went
+ * @typedef {{id: string, shell: string, dir?: string, home?: string, command?: string, waiting?: boolean, prompt?: string, last?: import("./protocol").Command,
+ *     attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
+ *     a session, as console sessions -json lists it: command is the one running, which is waiting if it
+ *     asks the user for something, with prompt; last, the last, running or not; and since, when its last client went
  *
  * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
  *     commit the app was built from, and when that was, if it was built from one
@@ -37,7 +39,8 @@ export const ALL = "all";
  * toolbars' buttons made of ("glass"). #text= is the
  * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
  * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css), and #contrast
- * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
+ * for a user of another who needs more. #vscode is for a computer that has VS Code, and
+ * #phones for an app that lets phones use the console. #app is for
  * the app's window, in one of a browser's that the app opened ("window"); or
  * to work on it, in a browser's tab (#app=tab, by console web -app).
  */
@@ -45,7 +48,7 @@ function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
     if (!params.get("token")) return;
     for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
-    for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
+    for (const name of ["contrast", "vscode", "phones"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
     sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
     /** @type {Place} */
     const place = {};
@@ -92,6 +95,11 @@ export function highContrast() {
 /** Whether the user's computer has VS Code, to open a file in. */
 export function hasVSCode() {
     return Boolean(launched("vscode"));
+}
+
+/** Whether phones may use the console, once they're paired (phones.js). */
+export function hasPhones() {
+    return Boolean(launched("phones"));
 }
 
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
@@ -186,7 +194,7 @@ export function placeOf(query) {
 export function pageURL(place) {
     const app = inApp();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token: launched("token"), server: server().host, local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token: launched("token"), server: server().host, local: launched("local"), ...(hasPhones() ? {phones: ""} : {}), ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 
@@ -304,6 +312,30 @@ export function raise(id) {
  */
 export async function openInVSCode(host, file) {
     await post("/vscode", host, file);
+}
+
+/**
+ * A phone that's paired.
+ * @typedef {{id: string, name: string, paired: number}} Phone
+ */
+
+/** @returns {Promise<Phone[]>} */
+export function listPhones() {
+    return get("/phones");
+}
+
+/**
+ * A code to pair a phone with, once, in a link: as a QR code too, a string of
+ * 0s and 1s for each row, unless it's too long. It's good until a time.
+ * @returns {Promise<{link: string, until: number, qr: string[] | null}>}
+ */
+export async function pairingCode() {
+    return (await post("/pair", undefined, "")).json();
+}
+
+/** Has a phone no longer be paired. @param {string} id */
+export async function unpair(id) {
+    await post("/unpair", undefined, id);
 }
 
 /** @param {string} path @param {string | undefined} host @param {string} body */
