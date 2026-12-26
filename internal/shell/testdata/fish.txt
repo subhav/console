@@ -172,3 +172,26 @@ pause 300ms
 exit 130
 $ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
 < fg
+
+# Which then hasn't got the init command, as some configs do. Commands start
+# with the modes fish gives them, not its line editor's.
+== A config that has bash load ~/.profile and exec fish again
+write .profile
+  export FROM_PROFILE=yes
+rc
+  if status --is-login
+          and test -f ~/.profile
+          and not set -q FISH_SOURCED_PROFILE
+      FISH=(status fish-path) exec bash --login -c "FISH_SOURCED_PROFILE=true exec $FISH --login"
+  end
+$ echo $FROM_PROFILE; set -q XDG_DATA_DIRS; or echo unset
+< yes
+  unset
+$ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
+< on
+$ stty -a | string match -q '* echo *'
+$ stty raw
+$ stty -a | string match -q -r -- '(^| )icanon( |$)' && echo on || echo off
+< on
+$ sh -c 'test $(ps -o pgid= -p $$) = $(ps -o tpgid= -p $$) && echo fg || echo bg'
+< fg

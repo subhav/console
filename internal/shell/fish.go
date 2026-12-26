@@ -2,12 +2,17 @@ package shell
 
 import (
 	_ "embed"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 //go:embed server.fish
@@ -50,22 +55,96 @@ type runLater struct {
 	command string
 }
 
+// A config that runs fish again, as one that has bash load ~/.profile and
+// then execs fish does, leaves server.fish behind: the new fish has none of
+// the first one's arguments. It keeps the environment, though, and so the
+// hook below, a vendor_conf.d file found through XDG_DATA_DIRS: at the
+// first prompt, if server.fish hasn't loaded, it loads it.
+
+// fishHook is the hook's file; %s is server.fish's path, quoted.
+const fishHook = `# Raggedy Console: loads its command server in a fish started again without
+# it, as by a config that has bash load ~/.profile and execs fish.
+if set -q RAGGEDY_VARS; and status is-interactive
+    function __rc_late -S --on-event fish_prompt
+        functions -e __rc_late
+        functions -q __rc_send; and return
+        set -g __rc_late
+        source %s
+    end
+end
+`
+
 // launch is fish, to serve, with fds as zsh's. server.fish is the init
-// command, run after the user's config files.
+// command, run after the user's config files; its hook, a file in dir, has
+// fish load it again should a config exec fish.
 func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
+	if err := writeFishHook(l); err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(l.path, "--login", "--init-command", fishScript)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
-	cmd.Env = l.serverEnv()
+	cmd.Env = fishEnv(l.serverEnv(), l.dir)
 	if err := f.givePipes(cmd, l); err != nil {
 		return nil, err
 	}
 	return cmd, f.send(l.nonce)
 }
 
+// writeFishHook writes the hook, and server.fish for it to load, where fishEnv
+// has fish look.
+func writeFishHook(l launch) error {
+	script, err := l.writeFile("server.fish", fishScript)
+	if err != nil {
+		return err
+	}
+	const confd = "fish/vendor_conf.d"
+	if err := os.MkdirAll(filepath.Join(l.dir, confd), 0o700); err != nil {
+		return err
+	}
+	_, err = l.writeFile(confd+"/raggedy-console.fish", fmt.Sprintf(fishHook, fishQuote(script)))
+	return err
+}
+
+// fishEnv has fish find the hook in dir: dir comes first in XDG_DATA_DIRS,
+// which server.fish puts back as it was, in RAGGEDY_XDG_DATA_DIRS if it
+// was set.
+func fishEnv(env []string, dir string) []string {
+	dirs, set := lookupEnv(env, "XDG_DATA_DIRS")
+	env = withoutVars(env, "XDG_DATA_DIRS", "RAGGEDY_XDG_DATA_DIRS")
+	if set {
+		env = append(env, "RAGGEDY_XDG_DATA_DIRS="+dirs)
+	}
+	if dirs == "" {
+		dirs = "/usr/local/share:/usr/share" // the XDG default
+	}
+	return append(env, "XDG_DATA_DIRS="+dir+":"+dirs)
+}
+
+// fishQuote quotes s for fish.
+func fishQuote(s string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(s) + "'"
+}
+
 // ready: fish's startup files have run. Fish 3 serves from its line
 // editor, which has changed the modes (see server.fish): they go back to
 // those saved as its server loaded.
 func (f *fishDriver) ready() { f.s.resetModes() }
+
+// externalModes undoes what fish's line editor does to the terminal's
+// modes, as fish does for the commands it runs (term_fix_shell_modes and
+// term_fix_external_modes): for those commands start with when server.fish
+// loads late, with the line editor's modes in place.
+func externalModes(tio *unix.Termios) *unix.Termios {
+	if tio == nil {
+		return nil
+	}
+	t := *tio
+	t.Lflag = (t.Lflag | unix.ECHO | unix.ICANON | unix.IEXTEN) &^ unix.FLUSHO
+	t.Iflag = (t.Iflag | unix.ICRNL) &^ unix.INLCR
+	t.Cc[unix.VSUSP] = 'Z' & 0x1f
+	t.Cc[unix.VQUIT] = '\\' & 0x1f
+	return &t
+}
 
 // quiet: its line editor's drawing, as it serves from there.
 func (*fishDriver) quiet() bool { return true }
@@ -216,9 +295,12 @@ func fishCompletions(fields []string) []Completion {
 func (f *fishDriver) control(kind string, in *responses) Event {
 	s := f.s
 	switch kind {
-	case "modes": // as its server loads: answered once saved
+	case "modes", "latemodes": // as its server loads: answered once saved
 		s.saveModes()
 		s.mu.Lock()
+		if kind == "latemodes" {
+			s.modes = externalModes(s.modes)
+		}
 		f.send("")
 		s.mu.Unlock()
 	case "interrupted": // serving again after SIGINT

@@ -52,6 +52,7 @@
 # Responses:
 #   ready, done, dir, vars, variables   as for bash
 #   modes NUL      Go saves the terminal's modes, then answers: NUL
+#   latemodes NUL  the same, from the line editor's modes (see the end)
 #   key NUL <key> NUL  Go types the key, which serves (see fish_prompt)
 #   interrupted NUL  serving again, after SIGINT: Go answers resume
 #   exit NUL <status> NUL  fish 3 exits with this status (see exit)
@@ -82,6 +83,14 @@ begin
 end <$__rc_requests
 set -g __rc_vars (string split -n ' ' -- $RAGGEDY_VARS)
 set -e RAGGEDY_VARS
+# Go put its hook first in XDG_DATA_DIRS (see fish.go): commands get it as
+# it was.
+if set -q RAGGEDY_XDG_DATA_DIRS
+    set -gx XDG_DATA_DIRS $RAGGEDY_XDG_DATA_DIRS
+    set -e RAGGEDY_XDG_DATA_DIRS
+else
+    set -e XDG_DATA_DIRS
+end
 # Each command in its own process group, with the terminal, as at a prompt:
 # fish does that only for its line editor's commands otherwise.
 status job-control full
@@ -450,8 +459,8 @@ function __rc_in_double
     string replace -a '\\' '\\\\' -- $argv | string replace -a '"' '\\"' | string replace -a '$' '\\$'
 end
 
-# The line editor runs only after a cancel, or for fish 3; what it draws then
-# should be as little as can be.
+# The line editor runs only after a cancel, before this loads late (see
+# fish.go), or for fish 3; what it draws then should be as little as can be.
 function fish_title
 end
 function fish_right_prompt
@@ -495,10 +504,16 @@ end
 
 # The terminal's modes as config.fish left them, for each command to start
 # with: Go puts them back when this is ready and after each command. The line
-# editor hasn't changed them yet.
-__rc_send modes
+# editor hasn't changed them yet, unless this was loaded late, at the first
+# prompt, by Go's hook (see fish.go): then Go undoes what it changes.
+if set -q __rc_late
+    __rc_send latemodes
+else
+    __rc_send modes
+end
 __rc_answer >/dev/null
-# Fish 4 serves from here; fish 3, from the line editor's prompt.
-if not set -q __rc_fish3
+# Fish 4 serves from here; fish 3, and either loaded late, from the line
+# editor's prompt.
+if not set -q __rc_fish3; and not set -q __rc_late
     __rc_serve
 end
