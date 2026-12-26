@@ -82,6 +82,17 @@ test("other loggers, with a time then a level", () => {
     assert.ok(performance.now() - start < 200);
 });
 
+test("klog, syslog and access logs", () => {
+    assert.deepEqual(shown("E1222 10:00:00.123456      12 main.go:3] lost"),
+        {level: "error", text: "level[E]time[1222 10:00:00.123456]      12 source[main.go:3]] lost"});
+    assert.deepEqual(shown("Dec 22 10:00:00 web1 sshd[123]: Accepted key"),
+        {level: null, text: "time[Dec 22 10:00:00] source[web1 sshd[123]]: Accepted key"});
+    assert.deepEqual(shown('127.0.0.1 - - [22/Dec/2026 10:00:00] "GET / HTTP/1.1" 200 -'),
+        {level: null, text: '127.0.0.1 - - [time[22/Dec/2026 10:00:00]] "GET / HTTP/1.1" 200 -'});
+    assert.deepEqual(shown('::1 - ann [22/Dec/2026:10:00:00 +0000] "GET /x HTTP/1.1" 502 0 "-"'),
+        {level: "error", text: '::1 - ann [time[22/Dec/2026:10:00:00 +0000]] "GET /x HTTP/1.1" level[502] 0 "-"'});
+});
+
 test("other logfmt and JSON logs", () => {
     assert.equal(shown('time="2026-12-22T10:00:00Z" level=warning msg="slow"')?.level, "warn");
     assert.equal(shown("ts=2026-12-22T10:00:00Z caller=main.go:3 level=info msg=up")?.level, "info");

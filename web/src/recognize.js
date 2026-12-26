@@ -42,12 +42,19 @@
 const DIGITS = "0123456789";
 /** The first letters of the level words, either case. */
 const LEVEL_STARTS = "efwhnidpEFWHNIDP";
+/** The first letters of the months. */
+const MONTH_STARTS = "JFMASOND";
+
 /** @type {LineRecognizer[]} In order: the first to find something wins. */
 const LINE_RECOGNIZERS = [
     {guard: {starts: `${DIGITS}[`}, find: timestamped},
+    {guard: {starts: "["}, find: (text) => marked(KERNEL.exec(text))},
     {guard: {starts: DIGITS}, find: goLog},
+    {guard: {starts: "IWEF"}, find: klog},
+    {guard: {starts: MONTH_STARTS}, find: (text) => marked(SYSLOG.exec(text))},
     {guard: {contains: "level="}, find: logfmt},
     {guard: {starts: "{"}, find: logJSON},
+    {guard: {contains: '] "'}, find: accessLog},
     {guard: {starts: `${LEVEL_STARTS}C[`}, find: levelled},
     // A compiler's diagnostic starts with the file it's about.
     {guard: {contains: ": "}, find: (text) => marked(LOCATED.exec(text))},
@@ -363,6 +370,45 @@ function timestamped(text) {
         level: level(text.slice(...lvl)),
         marks: [{start: at.time[0], end: at.time[1], part: "time"}, {start: lvl[0], end: lvl[1], part: "level"}],
     };
+}
+
+// Kubernetes' and Google's logs: "E1222 10:00:00.123456   12 main.go:3] …".
+const KLOG = /^(?<level>[IWEF])(?<time>\d{4} \d\d:\d\d:\d\d\.\d+) +\d+ (?<source>[^\s\]]+:\d+)\] /d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function klog(text) {
+    const kind = marked(KLOG.exec(text));
+    if (kind) kind.level = text[0] === "W" ? "warn" : text[0] === "I" ? "info" : "error";
+    return kind;
+}
+
+// syslog's and journalctl's: "Dec 22 10:00:00 host sshd[123]: …".
+const SYSLOG = /^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d\d:\d\d:\d\d) (?<source>\S+ [^\s:[]+(?:\[\d+\])?):/d;
+
+// The kernel's, from dmesg: seconds since it started.
+const KERNEL = /^\[ *(?<time>\d+\.\d{6})\] /d;
+
+// A web server's access log, as Apache, nginx and Python's http.server have
+// it: '127.0.0.1 - - [22/Dec/2026 10:00:00] "GET / HTTP/1.1" 200 -'.
+const ACCESS_LOG = /^\S+ \S+ \S+ \[(?<time>\d\d\/\w{3}\/\d{4}[: ][^\]]+)\] "[^"]*" (?<status>[1-5]\d\d)\b/d;
+
+/**
+ * @param {string} text
+ * @returns {Kind | null}
+ */
+function accessLog(text) {
+    const m = ACCESS_LOG.exec(text);
+    const kind = marked(m);
+    const status = m?.indices?.groups?.status;
+    if (!kind || !status) return null;
+    // The server's failures are errors, and the client's of note.
+    const of = text[status[0]];
+    kind.level = of === "5" ? "error" : of === "4" ? "warn" : null;
+    if (kind.level) kind.marks.push({start: status[0], end: status[1], part: "level"});
+    return kind;
 }
 
 /**
