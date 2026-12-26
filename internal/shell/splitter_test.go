@@ -1,0 +1,92 @@
+package shell
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// recording is what a splitter makes of what's written to it.
+type recording struct {
+	chunks []string // of output, as they came: "<id>:<data>"
+	log    []string // these, joined where one command's come together, and the rest between
+}
+
+// record writes to a new splitter.
+func record(writes ...string) *recording {
+	r := &recording{}
+	chunk := -1 // the command whose output is last in the log
+	note := func(format string, args ...any) {
+		r.log = append(r.log, fmt.Sprintf(format, args...))
+		chunk = -1
+	}
+	s := newSplitter("n0nce", func(id int, data []byte) {
+		r.chunks = append(r.chunks, fmt.Sprintf("%d:%s", id, data))
+		if chunk == id {
+			r.log[len(r.log)-1] += string(data)
+			return
+		}
+		note("%d:%s", id, data)
+		chunk = id
+	}, func(id int) { note("done %d", id) })
+	for _, w := range writes {
+		s.Write([]byte(w))
+	}
+	return r
+}
+
+func (r *recording) want(t *testing.T, log ...string) {
+	t.Helper()
+	if !slices.Equal(r.log, log) {
+		t.Errorf("got  %.2000q\nwant %.2000q", r.log, log)
+	}
+}
+
+func mark(kind string, id int) string {
+	return fmt.Sprintf("\x1b]6973;%s;n0nce;%d\a", kind, id)
+}
+
+func TestSplitterAttributesOutput(t *testing.T) {
+	record("motd\r\n"+mark("start", 1)+"hello\r\n"+mark("done", 1)+"[1]+ Done\r\n").
+		want(t, "0:motd\r\n", "1:hello\r\n", "done 1", "0:[1]+ Done\r\n")
+}
+
+// Markers are recognized however the writes break them.
+func TestSplitterMarkerSplitAcrossWrites(t *testing.T) {
+	in := mark("start", 7) + "ab" + mark("done", 7)
+	for i := 1; i < len(in); i++ {
+		record(in[:i], in[i:]).want(t, "7:ab", "done 7")
+		if t.Failed() {
+			t.Fatalf("split at %d", i)
+		}
+	}
+}
+
+func TestSplitterUTF8SplitAcrossWrites(t *testing.T) {
+	in := "héllo → 世界"
+	for i := 1; i < len(in); i++ {
+		r := record(in[:i], in[i:])
+		r.want(t, "0:"+in)
+		for _, chunk := range r.chunks {
+			if !utf8.ValidString(chunk) {
+				t.Errorf("split at %d: %q is not valid UTF-8", i, chunk)
+			}
+		}
+	}
+}
+
+// A color sequence split across reads is never split across chunks.
+func TestSplitterHoldsShortSequences(t *testing.T) {
+	if got, want := record("x\x1b[3", "1my").chunks, []string{"0:x", "0:\x1b[31my"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestSplitterIgnoresForeignMarkers(t *testing.T) {
+	const others = "\x1b]6973;done;wrong;1\a\x1b]0;title\a"
+	record(mark("start", 2)+others+"x"+mark("done", 2)).want(t, "2:"+others+"x", "done 2")
+	unterminated := "\x1b]6973;" + strings.Repeat("x", 200)
+	record(unterminated).want(t, "0:"+unterminated)
+}
