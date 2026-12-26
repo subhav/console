@@ -77,6 +77,7 @@ function formatDuration(ms) {
 }
 
 const copyIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1" fill="none" stroke="currentColor"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1" fill="none" stroke="currentColor"/></svg>`;
+const referIcon = html`<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9 4.5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L11 9.5a2.5 2.5 0 0 1-3.5 0M7 11.5l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L5 6.5a2.5 2.5 0 0 1 3.5 0" fill="none" stroke="currentColor"/></svg>`;
 const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 export class ConsoleElement extends LitElement {
@@ -107,6 +108,8 @@ export class ConsoleElement extends LitElement {
          * @type {string[]}
          */
         this.promptShows = [];
+        /** Whether commands have a button to copy a reference to them, for a coding agent there to read. */
+        this.refers = false;
         /** Whether the console has been drawn: see starting. */
         this.drawn = false;
         /** Interval that re-renders while a command runs, for its duration. */
@@ -349,6 +352,16 @@ export class ConsoleElement extends LitElement {
         const {text, why} = await c.output.allText();
         navigator.clipboard.writeText(`$ ${c.input}\n${text}`.trimEnd() + "\n").then(
             () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
+            () => this.note("Couldn't copy"));
+    }
+
+    /**
+     * Copies what an agent on the shell's machine can read a command by, or all of them.
+     * @param {Command} [c]
+     */
+    copyReference(c) {
+        navigator.clipboard.writeText(this.session.reference(c)).then(
+            () => this.note("Copied. Paste it to an agent on this host"),
             () => this.note("Couldn't copy"));
     }
 
@@ -672,10 +685,13 @@ export class ConsoleElement extends LitElement {
         const started = new Date(c.startedAt);
         const time = html`<span class="dir" title=${c.dir}>${baseName(c.dir)}</span>
             <span class="time" title=${DATE_TIME.format(started)}>${TIME.format(started)}</span>`;
+        const refer = this.refers && this.session.log ? html`<button class="icon refer" title="Copy for an agent: a reference, with which one on this host can read the command and its output" aria-label="Copy for an agent"
+            @click=${() => this.copyReference(c)}>${referIcon}</button>` : nothing;
         if (!c.done) {
             return html`<span class="markers">
                 <span class="duration">${formatDuration(Date.now() - c.startedAt)}</span>
                 ${time}
+                ${refer}
                 <button class="icon stop" @click=${() => {
                     this.session.stop();
                     this.prompt.focus();
@@ -692,6 +708,7 @@ export class ConsoleElement extends LitElement {
             ${c.endedAt === undefined ? nothing
                 : html`<span class="duration" title="Duration">${formatDuration(c.endedAt - c.startedAt)}</span>`}
             ${time}
+            ${refer}
             <button class="icon" title="Copy command and output" aria-label="Copy command and output"
                 @click=${() => this.copy(c)}>${copyIcon}</button>
         </span>`;

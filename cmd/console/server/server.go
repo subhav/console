@@ -72,7 +72,8 @@ func say(out io.Writer, u protocol.Update) {
 // The server's own messages are of the session protocol's form, each a
 // JSON object with its type, and no more. The first on a connection to a
 // session's socket says what it's for: "attach", to be a client; "info",
-// to be told what the session is doing (an Info); or "kill", to end it.
+// to be told what the session is doing (an Info); "log", what was run in it (a
+// sessionLog); or "kill", to end it.
 // "bye", from the app, says the client is going on purpose; and "detach",
 // from the client, that it is, and to leave the session running. "private"
 // and "keep", from an editor's extension, make the session private, or not

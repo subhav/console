@@ -266,3 +266,18 @@ func TestFind(t *testing.T) {
 		}
 	}
 }
+
+// What console log prints of a command: each stream's output, input after
+// the prompt it answers, and what's still changing.
+func TestText(t *testing.T) {
+	s, _ := testSession(24)
+	long := strings.Repeat("x", 3000)
+	s.events(out("stdout", "\x1b[31mred\x1b[m\nName: "), out("stdin", "bob\n"), out("stderr", "no\n"), out("stdout", long+"\n10%"), out("stdout", "\r20%"))
+	want := "red\nName: bob\nno\n" + long + "\n20%"
+	if c, text, ok := s.Command(1); !ok || c.Code != nil || text != want {
+		t.Errorf("%+v %v\n%q", c, ok, text)
+	}
+	if _, _, ok := s.Command(2); ok {
+		t.Error("there's a command that wasn't run")
+	}
+}

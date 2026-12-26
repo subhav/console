@@ -15,6 +15,11 @@ func runServer() {
 	os.Exit(2)
 }
 
+func log(string) int {
+	fmt.Fprintln(os.Stderr, "Sessions run on Linux and macOS: read their logs there")
+	return 2
+}
+
 func listSessions() int {
 	fmt.Fprintln(os.Stderr, "Sessions run on Linux and macOS: list them there")
 	return 2

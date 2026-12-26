@@ -181,6 +181,7 @@ type (
 		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
 		// Scripts are the extensions of text files that opening could run.
 		Scripts []string `json:"scripts,omitempty"`
+		Log     string   `json:"log,omitempty"` // how to run console log there
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {

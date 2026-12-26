@@ -313,7 +313,7 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts(), Log: logCommand()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:

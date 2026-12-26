@@ -223,6 +223,7 @@ export class Page {
             can: (tab) => !tab.session.ended,
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
+        refer: {run: (tab) => tab.view.copyReference(), can: (tab) => tab.session.ready && Boolean(tab.session.log)},
         palette: {run: () => this.showPalette()},
         about: {run: (tab) => showAbout(() => letLoose(tab))},
     });

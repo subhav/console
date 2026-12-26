@@ -31,6 +31,7 @@ import (
 
 // update is any update, as the tests read them.
 type update struct {
+	Log      string
 	Type     string
 	Version  int
 	Session  string
@@ -277,6 +278,32 @@ func TestSession(t *testing.T) {
 		t.Errorf("lines %+v", u.Content)
 	}
 	s.next("exit")
+	s.exit(2)
+}
+
+// Another program can read what was run in a session, by what hello says.
+func TestLog(t *testing.T) {
+	s := startServer(t, nil, "-shell", "bash")
+	hello := s.next("hello")
+	if exe, _ := os.Executable(); hello.Log != exe+" log" {
+		t.Errorf("hello says %q", hello.Log)
+	}
+	s.run(1, "echo hi; false")
+	s.next("exit")
+	log := func(of, want string, code int) {
+		t.Helper()
+		cmd := console(nil, "log", of)
+		out, _ := cmd.CombinedOutput()
+		if !regexp.MustCompile(want).Match(out) || cmd.ProcessState.ExitCode() != code {
+			t.Errorf("console log %s: %v\n%s", of, cmd.ProcessState, out)
+		}
+	}
+	id := hello.Session
+	log(id, `(?m)^`+id+`/1 +exit 1 +\ds ago +/.* echo hi; false$`, 0)
+	log(id+"/1", `^In /.*, \ds ago; exit 1:\n\n\$ echo hi; false\nhi\n$`, 0)
+	log(id+"/2", "has no command 2", 1)
+	log("abc", "no session abc", 1)
+	log("", "Usage:", 2)
 	s.exit(2)
 }
 

@@ -53,6 +53,7 @@ export class Tab {
         this.session = client.session;
         this.view = client.view;
         this.view.connectingTo = place.to ?? "";
+        this.view.refers = true;
 
         this.el = document.createElement("div");
         this.el.className = "tab-page behind";

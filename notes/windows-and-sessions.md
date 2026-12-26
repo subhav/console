@@ -182,6 +182,17 @@ till it's detached from, or its client says to keep it.
 `console sessions` lists them, there (with `-ssh`, on that host), and
 `-kill id` ends one.
 
+`console log SESSION` lists what was run in one, on the same machine, and
+`console log SESSION/COMMAND` prints one with its output, as text
+(`cmd/console/server/log.go`). It's for a program that isn't the session's own,
+above all a coding agent: the user copies a reference (`Session.reference`) and
+pastes it in a question, and the agent reads as much as it needs. That needs
+nothing of the agent but that it can run a command. hello says how to run it
+(`log`), as over ssh the console is a copy that isn't on `$PATH`. It reads only,
+but it's no boundary: whoever is the same user can open the socket, and type to the shell.
+It finds nothing for an agent with another `$XDG_RUNTIME_DIR`, or shut in a
+sandbox. What a program drew on the full screen isn't kept, so it isn't there.
+
 Copying the console: over ssh, the app runs a copy of itself, or of the
 `console-<os>-<arch>` beside it, so it's always the same version. Where the copy
 goes, and how it gets there, is in [host-connection.md](host-connection.md).

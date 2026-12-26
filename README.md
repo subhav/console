@@ -120,6 +120,13 @@ You can open one session in several windows, and use it from any of them.
 `console sessions` lists the running sessions, and `console sessions -kill ID`
 ends one. Add `-ssh HOST` for those on another machine.
 
+### With a coding agent
+
+Point at a command, and its link button copies a reference to it. Paste that in
+your question to Claude Code, or another agent on the same machine that can run
+commands, and it can read the command and its output with `console log`. **Copy
+session for an agent**, in the command palette, does the same for all you ran.
+
 ### Over ssh
 
 ```bash
