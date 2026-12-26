@@ -38,7 +38,8 @@ type connection struct {
 // errLost is for a connection that's gone, or went before it answered.
 var errLost = errors.New("the connection was lost")
 
-// connect connects to a host, and waits for it to say it's ready. It gives the child to started, as soon as it runs.
+// connect connects to a host, sending the console there first if it's absent, and
+// waits for it to say it's ready. It gives the child to started, as soon as it runs.
 func connect(console *remote, args []string, started func(*os.Process)) (*connection, error) {
 	cmd := console.run(append([]string{"server", "-mux"}, args...)...)
 	quiet(cmd)
@@ -56,10 +57,14 @@ func connect(console *remote, args []string, started func(*os.Process)) (*connec
 	started(cmd.Process)
 	p := &pipes{Reader: bufio.NewReader(out), Writer: in, cmd: cmd, out: out}
 	ready, err := readMessage(p.Reader)
+	for err == nil && isAbsent(ready) {
+		console.supply(ready, in)
+		ready, err = readMessage(p.Reader)
+	}
 	if err != nil {
 		in.Close()
 		cmd.Wait()
-		return nil, fmt.Errorf("the console didn't start%s", stderr.String())
+		return nil, console.failure(cmd.ProcessState.ExitCode(), stderr.String())
 	}
 	var is struct{ Version int }
 	json.Unmarshal(ready, &is)

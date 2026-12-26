@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -52,6 +53,25 @@ func TestShellQuote(t *testing.T) {
 	} {
 		if got := shellQuote(in); got != want {
 			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// A host gets this console if it can run it, or else a build for it beside
+// this one (console-linux-amd64 beside console.exe).
+func TestBinaryFor(t *testing.T) {
+	exe := filepath.Join("/opt", "console")
+	other := filepath.Join("/opt", "console-plan9-mips")
+	own := filepath.Join("/opt", "console-"+runtime.GOOS+"-"+runtime.GOARCH)
+	for _, c := range []struct{ goos, goarch, there, want string }{
+		{runtime.GOOS, runtime.GOARCH, "", exe},
+		{runtime.GOOS, runtime.GOARCH, own, own},
+		{"plan9", "mips", other, other},
+		{"plan9", "mips", "", ""},
+	} {
+		got, ok := binaryFor(exe, c.goos, c.goarch, func(p string) bool { return p == c.there })
+		if ok != (c.want != "") || ok && got != c.want {
+			t.Errorf("for %s/%s with %q there: %q, %v, want %q", c.goos, c.goarch, c.there, got, ok, c.want)
 		}
 	}
 }

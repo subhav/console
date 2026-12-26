@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -142,12 +143,79 @@ func TestOpen(t *testing.T) {
 // A host that can't start says why.
 func TestConnect(t *testing.T) {
 	for script, want := range map[string]string{
-		`echo '{"type":"ready","version":99}'; cat`: "version 99",
-		`echo it broke >&2; exit 1`:                 "didn't start:\n\nit broke",
+		`echo '{"type":"ready","version":99}'; cat`:              "version 99",
+		`echo it broke >&2; exit 1`:                              "didn't start:\n\nit broke",
+		`echo "flag provided but not defined: -mux" >&2; exit 2`: "older than this one",
 	} {
-		r := relayTo(&remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }})
+		r := relayTo(&remote{run: func(...string) *exec.Cmd { return exec.Command("sh", "-c", script) }, advice: "Update it."})
 		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", script, err, want)
 		}
+	}
+}
+
+// Nor one where the console isn't found: there's none for it, or it's linked to
+// libraries that aren't there.
+func TestConnectNotFound(t *testing.T) {
+	for advice, want := range map[string]string{
+		"Build one for it.": "none here that runs there. Build one for it.",
+		"":                  "CGO_ENABLED=0",
+	} {
+		r := relayTo(&remote{
+			run: func(...string) *exec.Cmd {
+				return exec.Command("sh", "-c", `echo '{"type":"absent","system":"Linux armv7l","cache":"/c"}'; read -r said; exec /nosuch/console`)
+			},
+			send: func(a absent, to io.Writer) (string, error) {
+				if a.arch() != "arm" {
+					t.Errorf("absent: %+v", a)
+				}
+				_, err := io.WriteString(to, "0 -\n")
+				return advice, err
+			},
+		})
+		if _, err := r.open(map[string]any{"type": "start"}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("advice %q: %v, want %q", advice, err, want)
+		}
+	}
+}
+
+// The first page takes the session started ahead, once it has, rather than
+// starting another. A console that's absent is sent what it needs, over the same
+// connection; and what fails is tried again.
+func TestSend(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	tries := 0
+	r := relayTo(&remote{
+		run: func(...string) *exec.Cmd {
+			cmd := fakeHost(started)()
+			cmd.Args = append([]string{"sh", "-c", `echo Welcome; echo '{"type":"absent","system":"Linux x86_64","cache":"/c"}'; read -r said; test "$said" = sent || { echo no room >&2; exit 1; }; exec "$0"`}, cmd.Path)
+			cmd.Path = "/bin/sh"
+			return cmd
+		},
+		send: func(a absent, to io.Writer) (string, error) {
+			if a.os() != "linux" || a.arch() != "amd64" || a.Cache != "/c" {
+				t.Errorf("absent: %+v", a)
+			}
+			if tries++; tries == 1 {
+				return "", errors.New("the console can't be read")
+			}
+			_, err := io.WriteString(to, "sent\n")
+			return "", err
+		},
+	})
+	r.Start()
+	if _, err := r.take(); err == nil || !strings.Contains(err.Error(), "no room") {
+		t.Fatalf("took %v, want the error", err)
+	}
+	for range 2 {
+		s, err := r.take()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.end()
+	}
+	r.Close()
+	if n := len(lines(t, started)); tries != 2 || n != 1 {
+		t.Errorf("sent %d times, want 2, for %d hosts, want 1", tries, n)
 	}
 }

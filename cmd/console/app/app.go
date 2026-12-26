@@ -39,7 +39,7 @@ type Config struct {
 	Args []string
 	// SSH is the host to run sessions on, over ssh, if not here.
 	SSH string
-	// SSHConsole is the console command there, or "" for console.
+	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
 }
 
