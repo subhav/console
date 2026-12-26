@@ -145,3 +145,35 @@ func TestTwoClients(t *testing.T) {
 		t.Error("the one left isn't active")
 	}
 }
+
+// What a list of sessions says of one: whether it waits for the user, and
+// what for.
+func TestInfo(t *testing.T) {
+	s, _ := testSession(24)
+	s.events(shell.Ready{Dir: t.TempDir()})
+	check := func(when, command string, waiting bool, prompt string) {
+		t.Helper()
+		if i := s.Info(); i.Command != command || i.Waiting != waiting || i.Prompt != prompt {
+			t.Errorf("%s: %+v", when, i)
+		}
+	}
+	if s.Info().Last != nil {
+		t.Error("a command, before any")
+	}
+	waits := shell.Mode{ID: 1, Echo: true, Canonical: true, Waiting: true}
+	s.started(s.active, 1, "deploy")
+	s.events(out("stdout", "building\nOverwrite? [y/N] "))
+	check("running", "deploy", false, "")
+	s.events(waits)
+	check("asking", "deploy", true, "Overwrite? [y/N]")
+	s.events(out("stdout", "n\n"))
+	check("waiting, with no prompt", "deploy", false, "") // as cat does
+	waits.Echo = false
+	s.events(waits)
+	check("with echo off", "deploy", true, "")
+	s.events(shell.Exit{ID: 1, Code: 2}, shell.Output{Stream: "stdout", Data: "the shell's own\n"})
+	check("done", "", false, "")
+	if last := s.Info().Last; last == nil || last.Command != "deploy" || last.Code == nil || *last.Code != 2 {
+		t.Errorf("last: %+v", last)
+	}
+}

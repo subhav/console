@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
@@ -373,4 +374,24 @@ func (c *cell) snapshot() []protocol.Update {
 // update is the command, but for its output.
 func (c *command) update() protocol.Command {
 	return protocol.Command{ID: c.id, Command: c.line, Dir: c.dir, Started: c.started, Code: c.code, Ended: c.ended}
+}
+
+// asks reports whether the command seems to ask the user for something, and
+// what with: it waits for a line, after a prompt ("Name: ") or with echo off,
+// as for a password. (The client's prompting, in web/src/session.js, is the
+// same.)
+func (c *command) asks() (prompt string, asks bool) {
+	mode, _ := c.state["mode"].(protocol.Mode)
+	if !mode.Waiting {
+		return "", false
+	}
+	if n := len(c.cells); n > 0 {
+		live := c.cells[n-1].liveLines()
+		if row := live.Cursor[0]; row == len(live.Content)-1 {
+			if text := live.Content[row].Text(); live.Cursor[1] == utf8.RuneCountInString(text) {
+				prompt = strings.TrimSpace(text)
+			}
+		}
+	}
+	return prompt, prompt != "" || mode.Canonical && !mode.Echo
 }

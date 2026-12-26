@@ -151,10 +151,13 @@ func (s *Session) fullScreen() bool {
 
 // Info is what's said of a session in a list of them.
 type Info struct {
-	ID      string `json:"id"`
-	Shell   string `json:"shell"`
-	Dir     string `json:"dir,omitempty"`     // the shell's folder, once it has started
-	Command string `json:"command,omitempty"` // the command running, if any
+	ID      string            `json:"id"`
+	Shell   string            `json:"shell"`
+	Dir     string            `json:"dir,omitempty"`     // the shell's folder, once it has started
+	Command string            `json:"command,omitempty"` // the command running, if any
+	Waiting bool              `json:"waiting,omitempty"` // for the user, that is: it asks for something
+	Prompt  string            `json:"prompt,omitempty"`  // what it asks with, if anything
+	Last    *protocol.Command `json:"last,omitempty"`    // the last command, running or not
 }
 
 // Info says what the session is doing.
@@ -162,10 +165,17 @@ func (s *Session) Info() Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := Info{ID: s.id, Shell: s.name, Dir: s.dir()}
-	for _, c := range s.commands {
-		if c.id != 0 && c.code == nil {
-			i.Command = c.line
+	for _, c := range slices.Backward(s.commands) {
+		if c.id == 0 {
+			continue
 		}
+		last := c.update()
+		i.Last = &last
+		if c.code == nil {
+			i.Command = c.line
+			i.Prompt, i.Waiting = c.asks()
+		}
+		break
 	}
 	return i
 }
