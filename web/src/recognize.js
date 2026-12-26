@@ -67,6 +67,9 @@ const LINE_RECOGNIZERS = [
 /** @type {RangeRecognizer[]} */
 const RANGE_RECOGNIZERS = [
     {guard: {contains: "://"}, find: urls},
+    {guard: {contains: ":"}, find: locations},
+    {guard: {contains: " line "}, find: locations},
+    {guard: {contains: 'File "'}, find: pythonFrame},
 ];
 
 /** Longer lines aren't log records or diagnostics, or not worth the look. */
@@ -496,4 +499,99 @@ function trimURL(url) {
         else if (open && url.split(open).length <= url.split(last).length - 1) url = url.slice(0, -1);
         else return url;
     }
+}
+
+// A file location, as compilers, linters, grep -n, test runners and stack
+// traces write one: path:line or path:line:col. To tell it from a time
+// (10:30:00) or a port (localhost:8080), the path has a slash in it or ends
+// in an extension, though not one that ends a host's name, or is a Makefile
+// or the like. tsc and MSVC write path(line,col), shells "path: line 3: ",
+// and Perl and PHP "path line 3", "path on line 3". It doesn't start in the
+// middle of a word, path or URL.
+//
+// Found from each line number back to the path's start, so the cost is one look
+// at each number written so, not a regex tried at every position.
+const LINE_NUMBER = /:(\d+)(?::(\d+))?(?![\d:]*\d)|\((\d+),(\d+)\)|: line (\d+)(?=: )|(?: on)? line (\d+)\b/g;
+const PATH_CHAR = /[\w.@+\/-]/;
+const PATH = /^(?:(?:[\w.@+-]*\/)+[\w.@+-]+|[\w.@+-]*[\w@+-]\.[A-Za-z]\w{0,9}|(?:GNUm|[Mm])akefile|Dockerfile)$/;
+// With .org and .dev, which files end in too, only as a longer name.
+const HOST = /^[\w.-]+\.(?:com|net|edu|gov|io|local|internal)$|^[\w-]+\.[\w.-]+\.(?:org|dev)$/;
+// Java's stack frames have the file's name, but not where it is:
+// "\tat com.app.Main.run(Main.java:12)".
+const JAVA_FRAME = /^\s+at [\w.$\/<>@-]+\([\w$]+\.\w+:\d+\)/;
+
+/**
+ * File locations in a line's text, as links to the file at that line: a
+ * file:// URI whose fragment is the line and column ("#12" or "#12:5").
+ * @param {string} text
+ * @param {Context} context
+ * @returns {Mark[]}
+ */
+function locations(text, context) {
+    /** @type {Mark[]} */
+    const marks = [];
+    if (JAVA_FRAME.test(text)) return marks;
+    let after = 0; // the end of the last one found
+    for (const m of text.matchAll(LINE_NUMBER)) {
+        let start = m.index;
+        while (start > after && PATH_CHAR.test(text[start - 1])) start--;
+        const path = text.slice(start, m.index);
+        if (!path || text[start - 1] === ":" || !PATH.test(path) || HOST.test(path)) continue;
+        const uri = locationURI(path, m[1] ?? m[3] ?? m[5] ?? m[6], m[2] ?? m[4], context);
+        if (!uri) continue;
+        after = m.index + m[0].length;
+        marks.push({start, end: after, link: uri});
+    }
+    return marks;
+}
+
+/**
+ * @param {string} path
+ * @param {string} line
+ * @param {string | undefined} col
+ * @param {Context} context
+ * @returns {string | null}
+ */
+function locationURI(path, line, col, context) {
+    const full = absolute(path, context.dir);
+    return full && `file://${full.split("/").map(encodeURIComponent).join("/")}#${line}${col ? `:${col}` : ""}`;
+}
+
+// A frame of Python's traceback: '  File "app/db.py", line 12, in connect'.
+// What wasn't in a file is said to be in "<stdin>" or the like.
+const PYTHON_FRAME = /File "([^"<][^"]*)", line (\d+)/g;
+
+/**
+ * @param {string} text
+ * @param {Context} context
+ * @returns {Mark[]}
+ */
+function pythonFrame(text, context) {
+    /** @type {Mark[]} */
+    const marks = [];
+    for (const m of text.matchAll(PYTHON_FRAME)) {
+        const link = locationURI(m[1], m[2], undefined, context);
+        if (link) marks.push({start: m.index + 'File "'.length, end: m.index + m[0].length, link});
+    }
+    return marks;
+}
+
+/**
+ * A path made absolute from dir, without "." and ".." in it; or null if
+ * it's relative and there's no dir.
+ * @param {string} path
+ * @param {string} [dir]
+ */
+function absolute(path, dir) {
+    if (!path.startsWith("/")) {
+        if (!dir) return null;
+        path = `${dir}/${path}`;
+    }
+    /** @type {string[]} */
+    const parts = [];
+    for (const p of path.split("/")) {
+        if (p === "..") parts.pop();
+        else if (p && p !== ".") parts.push(p);
+    }
+    return `/${parts.join("/")}`;
 }

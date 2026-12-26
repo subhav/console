@@ -185,3 +185,44 @@ test("a line's parts and links together", () => {
     assert.deepEqual(pieces, [
         ["2026/12/17 19:20:01", "time", null], [" ", "", null], ["main.go:82", "source", null], [": Open ", "", null], ["http://x.org/a", "", "http://x.org/a"]]);
 });
+
+test("file locations link to the file at the line", () => {
+    /** @param {string} s @param {string} [dir] */
+    const links = (s, dir = "/home/u/proj") => recognize(s, {dir}).marks.filter((m) => m.link).map((m) => [s.slice(m.start, m.end), m.link]);
+    assert.deepEqual(links("./main.go:12:5: undefined: x"), [["./main.go:12:5", "file:///home/u/proj/main.go#12:5"]]);
+    assert.deepEqual(links("src/a b.js:3:const x"), [["b.js:3", "file:///home/u/proj/b.js#3"]]);
+    assert.deepEqual(links("\t/usr/lib/go/src/runtime/panic.go:770 +0x132"), [["/usr/lib/go/src/runtime/panic.go:770", "file:///usr/lib/go/src/runtime/panic.go#770"]]);
+    assert.deepEqual(links("    at Object.<anonymous> (../app/index.js:12:5)"), [["../app/index.js:12:5", "file:///home/u/app/index.js#12:5"]]);
+    assert.deepEqual(links("my dir/a.txt:1"), [["dir/a.txt:1", "file:///home/u/proj/dir/a.txt#1"]]);
+    // Not files: times, ports, versions, URLs (which are links of their own).
+    assert.deepEqual(links("at 10:30:00, localhost:8080 and 127.0.0.1:22, v1.2:3"), []);
+    assert.deepEqual(links("see http://x.org/a.js:12 now"), [["http://x.org/a.js:12", "http://x.org/a.js:12"]]);
+    // Relative paths need a directory to be in.
+    assert.deepEqual(links("main.go:1", ""), []);
+});
+
+test("a log record's source is a link too", () => {
+    const pieces = annotated("main.c:3:5: warning: unused x", "/src").map((p) => [p.span.text, p.parts.join(","), p.span.style?.link ?? null]);
+    assert.deepEqual(pieces.slice(0, 2), [["main.c:3:5", "source", "file:///src/main.c#3:5"], [": ", "", null]]);
+});
+
+test("locations as tracebacks, tsc and shells write them", () => {
+    const links = (text) => recognize(text, {dir: "/w"}).marks.filter((m) => m.link).map((m) => [text.slice(m.start, m.end), m.link]);
+    assert.deepEqual(links('  File "app/my db.py", line 12, in connect'), [['app/my db.py", line 12', "file:///w/app/my%20db.py#12"]]);
+    assert.deepEqual(links('  File "<stdin>", line 1, in <module>'), []);
+    assert.deepEqual(links("src/a.ts(3,5): error TS2322: Type"), [["src/a.ts(3,5)", "file:///w/src/a.ts#3:5"]]);
+    assert.deepEqual(links("./build.sh: line 3: nope: command not found"), [["./build.sh: line 3", "file:///w/build.sh#3"]]);
+    assert.deepEqual(links("bash: line 1: nope: command not found"), []);
+    assert.deepEqual(links("f(1,2)"), []);
+    // Perl, PHP, make and BuildKit.
+    assert.deepEqual(links("Died at lib/a.pl line 7."), [["lib/a.pl line 7", "file:///w/lib/a.pl#7"]]);
+    assert.deepEqual(links("  thrown in /srv/e.php on line 12"), [["/srv/e.php on line 12", "file:///srv/e.php#12"]]);
+    assert.deepEqual(links("make: *** [Makefile:3: x] Error 1"), [["Makefile:3", "file:///w/Makefile#3"]]);
+    assert.deepEqual(links("Dockerfile:12"), [["Dockerfile:12", "file:///w/Dockerfile#12"]]);
+    assert.deepEqual(links("on line 3, the last line 4"), []);
+    // A host and its port; but a name that could be a file's is one.
+    assert.deepEqual(links("* Host registry.npmjs.org:443 was resolved, not example.com:80"), []);
+    assert.deepEqual(links("notes.org:12"), [["notes.org:12", "file:///w/notes.org#12"]]);
+    // Java doesn't say which directory.
+    assert.deepEqual(links("\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)"), []);
+});
