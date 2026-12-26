@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "prompt"} Context
+ * @typedef {"everywhere" | "prompt" | "list"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -24,6 +24,7 @@ import {MAC, menuKey} from "./keys.js";
 export const CONTEXTS = {
     everywhere: "Everywhere",
     prompt: "At the prompt, and in a running command's input",
+    list: "In a completion or history list",
 };
 
 /** @type {Record<Context, Entry[]>} */
@@ -39,6 +40,7 @@ export const KEYMAP = {
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
         {keys: ["Shift-Enter"], action: "newline", does: "New line"},
+        {keys: ["Tab"], action: "complete", does: "Complete the word, as bash does"},
         {keys: ["ArrowUp"], action: "up", does: "Up a line; from the first, the previous command in history (starting with what's typed)"},
         {keys: ["ArrowDown"], action: "down", does: "Down a line; from the last, the next command in history"},
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac"},
@@ -49,6 +51,12 @@ export const KEYMAP = {
             mac: ["Mod-a", "Ctrl-a", "Ctrl-b", "Ctrl-t", "Mod-Backspace", "Mod-z", "Mod-Shift-z"],
             does: "The platform's own editing keys",
         },
+    ],
+    list: [
+        {keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown"], does: "Move through the list"},
+        {keys: ["Ctrl-r"], does: "Next match, in a history search"},
+        {keys: ["Enter", "Tab"], does: "Choose"},
+        {keys: ["Escape"], does: "Close the list"},
     ],
 };
 

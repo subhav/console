@@ -4,11 +4,14 @@
  * the platform. (Keys that work everywhere, like Ctrl-C and Ctrl-L, are the
  * console's: see globalKey.)
  *
+ * @typedef {import("./protocol").Completion} Completion
+ * @typedef {import("./session.js").Completions} Completions
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
     defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
+    autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
 } from "@vendor/codemirror";
 import {bindings} from "./keymap.js";
 import {dark, offAppearance, onAppearance} from "./appearance.js";
@@ -22,25 +25,36 @@ const language = StreamLanguage.define(shell);
  * @param {() => boolean} opts.onSuspend Ctrl-Z on an empty prompt: whether
  *     there was a command to suspend.
  * @param {() => string[]} opts.history entries, oldest first
+ * @param {(before: string) => Promise<Completions | null>} opts.complete
+ *     completions for the text before the cursor, or null for none
  * @returns {{view: EditorView, dispose: () => void}}
  */
-export function createPrompt({onSubmit, onEOF, onSuspend, history: entries}) {
+export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete}) {
     /** @param {EditorView} view */
     const submit = (view) => {
+        if (completionStatus(view.state) === "active") return acceptCompletion(view);
         // Blank text too: a running program may be waiting for Enter.
         const text = view.state.doc.toString();
         view.dispatch({changes: {from: 0, to: view.state.doc.length}});
         onSubmit(text);
         return true;
     };
+    /**
+     * Moves through the open completion list, if there is one.
+     * @param {EditorView} view
+     * @param {boolean} forward
+     */
+    const inList = (view, forward) => completionStatus(view.state) === "active" && moveCompletionSelection(forward)(view);
+    const lists = completions(complete);
     const past = shellHistory(entries);
     /** @type {Record<string, (view: EditorView) => boolean>} */
     const actions = {
         run: submit,
         newline: insertNewline,
-        // Up and Down: between lines, or through history.
-        up: (view) => (past.back(view) || cursorLineUp(view), true),
-        down: (view) => (past.forward(view) || cursorLineDown(view), true),
+        complete: lists.tab,
+        // Up and Down: in a list, between lines, or through history.
+        up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
+        down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
         eof: (view) => !view.state.doc.length && onEOF(),
         suspend: (view) => !view.state.doc.length && onSuspend(),
         deleteWord: deleteGroupBackward,
@@ -50,6 +64,8 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries}) {
         state: EditorState.create({
             extensions: [
                 appearance.of(EditorView.darkTheme.of(dark())),
+                // Before the prompt's keys, so the list's win while it's open.
+                lists.extension,
                 Prec.highest(keymap.of(bindings("prompt", actions))),
                 past.extension,
                 history(),
@@ -93,6 +109,7 @@ const cleared = Annotation.define();
  * @param {EditorView} view
  */
 export function clearLine(view) {
+    closeCompletion(view);
     view.dispatch({
         changes: {from: 0, to: view.state.doc.length},
         // Its own step to undo, not merged with the typing before.
@@ -160,6 +177,64 @@ function shellHistory(entries) {
 }
 
 /**
+ * The completion lists: Tab completes the word before the cursor, as in
+ * bash: one candidate is inserted; several insert their common prefix and
+ * open a list.
+ * @param {(before: string) => Promise<Completions | null>} complete
+ */
+function completions(complete) {
+    /** @type {import("@codemirror/autocomplete").CompletionResult | null} */
+    let pending = null;
+    let clears = 0; // clearLine drops a Tab's answer still to come
+
+    /** @param {EditorView} view */
+    async function completeWord(view) {
+        const pos = view.state.selection.main.head;
+        const before = view.state.sliceDoc(0, pos);
+        const n = clears;
+        const result = await complete(before);
+        // Drop the answer if the text changed while waiting.
+        if (!result?.items.length || n !== clears || view.state.sliceDoc(0, view.state.selection.main.head) !== before) return;
+        const from = pos - result.word.length;
+        const {items} = result;
+        /** @param {Completion} c */
+        const text = (c) => c.insert + (c.nospace ? "" : " ");
+        if (items.length === 1) {
+            insert(view, from, pos, text(items[0]));
+            return;
+        }
+        const prefix = commonPrefix(items.map((c) => c.insert));
+        if (prefix.length > result.word.length) insert(view, from, pos, prefix);
+        pending = {
+            from,
+            options: items.map((c) => ({label: c.insert, displayLabel: c.label, detail: c.detail, apply: text(c)})),
+            validFor: /^\S*$/,
+        };
+        startCompletion(view);
+    }
+
+    return {
+        /** @param {EditorView} view */
+        tab(view) {
+            if (completionStatus(view.state) === "active") return acceptCompletion(view);
+            if (!view.state.selection.main.empty) return false;
+            completeWord(view);
+            return true; // even when nothing comes back: Tab never leaves the prompt
+        },
+        extension: [
+            autocompletion({
+                override: [(context) => (context.explicit ? pending : null)],
+                activateOnTyping: false,
+                icons: false,
+            }),
+            EditorView.updateListener.of((u) => {
+                if (wasCleared(u)) clears++;
+            }),
+        ],
+    };
+}
+
+/**
  * @param {EditorView} view
  * @param {number} from
  * @param {number} to
@@ -167,6 +242,15 @@ function shellHistory(entries) {
  */
 function insert(view, from, to, text) {
     view.dispatch({changes: {from, to, insert: text}, selection: {anchor: from + text.length}});
+}
+
+/** @param {string[]} strings */
+function commonPrefix(strings) {
+    let prefix = strings[0] ?? "";
+    for (const s of strings) {
+        while (!s.startsWith(prefix)) prefix = prefix.slice(0, -1);
+    }
+    return prefix;
 }
 
 /**
