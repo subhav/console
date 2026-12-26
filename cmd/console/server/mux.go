@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"log"
 	"os"
@@ -29,7 +30,7 @@ const MuxVersion = 1
 // and its first line says which: "start", a new one, in dir and
 // with shell if they're given; or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
-// those running.
+// those running, and the shells that others could run, besides the usual.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal, or its closing, is for the app, which says
@@ -100,6 +101,7 @@ func serveStream(s *yamux.Stream, c Config) {
 		json.NewEncoder(s).Encode(map[string]any{
 			"type":     "sessions",
 			"sessions": all,
+			"shells":   otherShells(cmp.Or(c.Shell, defaultShell()), "/etc/shells"),
 		})
 	default:
 		say(s, protocol.Error{Message: "The console there doesn't know " + ask.Type + "."})
