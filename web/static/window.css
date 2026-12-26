@@ -73,6 +73,11 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 /* With how many are detached beside its icon, if any are. It stays pressed as long as its list is open. */
 .sessions { gap: 6px; width: auto; min-width: var(--tool-width); padding: 0 8px; }
 :root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }
+/* In whichever bar the platform has as the title bar, below. */
+.window-buttons {
+  display: none; flex: none;
+  & button { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
+}
 
 /* ---- Tabs ---- */
 
@@ -314,4 +319,12 @@ rag-variables {
     &.open :is(dt, dd) { white-space: pre-wrap; overflow-wrap: anywhere; }
     &.open dd { padding-left: 2ch; }
   }
+}
+
+/* Contrast themes. */
+@media (forced-colors: active) {
+  rag-tabs .tab.front, rag-menu:popover-open .item:focus, rag-nav .offered .choice[aria-selected=true] {
+    forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
+  }
+  rag-tabs .tab { border: 1px solid ButtonBorder; }
 }

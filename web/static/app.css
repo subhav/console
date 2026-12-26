@@ -146,6 +146,13 @@ rag-left {
   & button { font: inherit; }
 }
 
+/* The user's own accent color (main.js), as dark, or in the dark as light,
+   as it must be to read as text: it can be any color. */
+:root.user-accent { --accent: oklch(from var(--user-accent) min(l, 0.53) c h); }
+@media (prefers-color-scheme: dark) {
+  :root.user-accent { --accent: oklch(from var(--user-accent) max(l, 0.72) c h); }
+}
+
 /* What a row does, said of the one selected, or pointed at. */
 .choice:not([aria-selected=true], :hover) > .action { display: none; }
 

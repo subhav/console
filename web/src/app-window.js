@@ -5,7 +5,8 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {ALL, beside, hasVSCode, localPlace, openInVSCode, sameHost} from "./app.js";
+import {appearanceChanged} from "./appearance.js";
+import {ALL, beside, highContrast, hasVSCode, localPlace, openInVSCode, placeOf, sameHost} from "./app.js";
 import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
@@ -18,6 +19,8 @@ import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
+import {moveByTitleBar} from "./title-bar.js";
+import {onTold} from "./window.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
@@ -28,12 +31,18 @@ const TEXT = "rag-console, rag-file, rag-variables, input";
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
+/** The edges a window with no frame of its own is sized by. */
+const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+
 export class AppWindow extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
+        /** The theme and monospace font the desktop had last, to tell when they change. */
+        this.theme = 0;
+        this.mono = "";
         this.text = new TextSize({
             steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
             magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
@@ -76,17 +85,63 @@ export class AppWindow extends Page {
             find: () => this.act("find"),
             note: (text) => this.toast.show(text),
         }, win.frame);
+        onTold("show", (id) => {
+            const tab = this.showing(id);
+            if (tab) this.show(tab);
+        });
+        onTold("take", (place) => this.open(placeOf(place)));
+        onTold("action", (name) => this.act(name));
     }
 
     start() {
+        const {popup, frame} = this.win;
         const root = document.documentElement.classList;
         root.add("app-window", platform);
         // Before the consoles', which take theirs as they're put up.
         addEventListener("keydown", (e) => this.key(e), true);
         addEventListener("contextmenu", (e) => this.contextMenu(e));
+        // The page is without the keyboard as a menu of the system's is
+        // open, or the window's being moved, though the window is still the
+        // one in use: which its own state says, where the app tells it.
+        const seen = () => root.toggle("unfocused", !(frame?.state.active ?? document.hasFocus()));
+        addEventListener("focus", seen);
+        addEventListener("blur", seen);
+        MenuElement.system = popup;
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
+        if (frame) {
+            root.add("own");
+            frame.onState(() => {
+                root.toggle("maximized", Boolean(frame.state.maximized));
+                root.toggle("fullscreen", Boolean(frame.state.fullscreen));
+                seen();
+                this.follow(frame.state);
+                this.strip.requestUpdate();
+                this.nav.requestUpdate();
+            });
+            moveByTitleBar(frame);
+            const {resize} = frame;
+            if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
+        } else root.toggle("contrast", highContrast());
         super.start();
+    }
+
+    /**
+     * Looks as the user has their desktop.
+     * @param {import("./window.js").FrameState} state
+     */
+    follow({buttons, contrast, theme, mono, steady}) {
+        const {classList, style} = document.documentElement;
+        classList.toggle("close-left", Boolean(buttons?.split(":")[0].includes("close")));
+        classList.toggle("contrast", Boolean(contrast));
+        classList.toggle("steady", Boolean(steady));
+        if (mono && mono !== this.mono) {
+            this.mono = mono;
+            style.setProperty("--mono", `"${CSS.escape(mono)}", monospace`);
+            appearanceChanged();
+        }
+        // The first is the one the page has loaded with.
+        this.theme = theme ?? 0;
     }
 
     /**
@@ -333,4 +388,19 @@ function attached({session}) {
 function selected(el) {
     const selection = getSelection();
     return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
+}
+
+/**
+ * A strip along an edge of the window, to size it by.
+ * @param {string} edge
+ * @param {(edge: string) => void} resize
+ */
+function windowEdge(edge, resize) {
+    const el = document.createElement("div");
+    el.className = `window-edge ${edge}`;
+    el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        if (e.button === 0) resize(edge);
+    });
+    return el;
 }

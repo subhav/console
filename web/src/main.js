@@ -4,10 +4,23 @@
  *
  * @license GPL-3.0
  */
+import {accentColor, keepAccent} from "./app.js";
 import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
-import {consoleWindow} from "./window.js";
+import {consoleWindow, onTold} from "./window.js";
 
 const win = consoleWindow();
+
+// The user's accent color, in place of the console's (see app.css).
+/** @param {string} color */
+const setAccent = (color) => {
+    document.documentElement.classList.toggle("user-accent", Boolean(color));
+    document.documentElement.style.setProperty("--user-accent", color);
+};
+setAccent(accentColor());
+onTold("accent", (color) => {
+    keepAccent(color);
+    setAccent(color);
+});
 
 (win.app ? new AppWindow(win) : new BrowserTab(win)).start();

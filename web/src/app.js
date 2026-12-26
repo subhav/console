@@ -69,6 +69,16 @@ function server() {
     return new URL(at ? `http://${at}/` : location.href);
 }
 
+/** The user's accent color, if the app says it: "" for the console's own. */
+export function accentColor() {
+    return launched("accent");
+}
+
+/** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
+export function highContrast() {
+    return Boolean(launched("contrast"));
+}
+
 /** Whether the user's computer has VS Code, to open a file in. */
 export function hasVSCode() {
     return Boolean(launched("vscode"));
@@ -77,6 +87,14 @@ export function hasVSCode() {
 /** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
 export function inApp() {
     return launched("app");
+}
+
+/**
+ * Keeps the accent color for when the page reloads.
+ * @param {string} color
+ */
+export function keepAccent(color) {
+    sessionStorage.setItem("accent", color);
 }
 
 /** The size of the text, in px, if the user has changed it, or 0. */
@@ -140,6 +158,15 @@ export function localPlace() {
  */
 export function placeQuery({host = "", to = "", dir, shell, session}) {
     return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {})}));
+}
+
+/**
+ * The place placeQuery made this of.
+ * @param {string} query
+ * @returns {Place}
+ */
+export function placeOf(query) {
+    return Object.fromEntries(new URLSearchParams(query));
 }
 
 /**
