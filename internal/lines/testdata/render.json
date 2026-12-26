@@ -3,8 +3,18 @@
   {"name":"other ways down","input":"a\u000bb\u001bDc\u001bDd\u001bEe","lines":[[{"text":"a"}],[{"text":" b"}],[{"text":"  c"}],[{"text":"   d"}],[{"text":"e"}]]},
   {"name":"an empty line","input":"a\r\n\r\nb","lines":[[{"text":"a"}],[],[{"text":"b"}]]},
   {"name":"carriage return overwrites","input":"10%\r50%\r100%\r\n","lines":[[{"text":"100%"}]]},
+  {"name":"erase to the end of the line","input":"downloading...\rdone\u001b[K\r\n","lines":[[{"text":"done"}]]},
+  {"name":"erase to the cursor","input":"abcdef\u001b[3D\u001b[1K","lines":[[{"text":"    ef"}]]},
+  {"name":"erasing to the cursor takes the style too","input":"\u001b[4mabcdef\u001b[m\u001b[3D\u001b[1K","lines":[[{"text":"    "},{"text":"ef","style":{"underline":true}}]]},
+  {"name":"erase the line","input":"abc\u001b[2Kd","lines":[[{"text":"   d"}]]},
+  {"name":"erase below","input":"1\r\n2\r\n3\u001b[2A\r\u001b[Jx","lines":[[{"text":"x"}]]},
   {"name":"backspace","input":"ab\bc","lines":[[{"text":"ac"}]]},
   {"name":"tabs","input":"a\tb\tc\r\n12345678\tx","lines":[[{"text":"a       b       c"}],[{"text":"12345678        x"}]]},
+  {"name":"cursor up redraws","input":"1: 0%\r\n2: 0%\r\n\u001b[2A\r1: 50%\r\n2: 75%\r\n","lines":[[{"text":"1: 50%"}],[{"text":"2: 75%"}]]},
+  {"name":"next and previous line","input":"a\u001b[2Eb\u001b[Fc","lines":[[{"text":"a"}],[{"text":"c"}],[{"text":"b"}]]},
+  {"name":"column","input":"abc\u001b[2GX\u001b[6GY","lines":[[{"text":"aXc  Y"}]]},
+  {"name":"right past the end pads","input":"a\u001b[3Cb","lines":[[{"text":"a   b"}]]},
+  {"name":"down past the end","input":"a\u001b[2Bb","lines":[[{"text":"a"}],[],[{"text":" b"}]]},
   {"name":"colors and styles","input":"\u001b[1;31merr\u001b[0m ok \u001b[38;5;208mo\u001b[38;2;1;2;3mx\u001b[m","lines":[[{"text":"err","style":{"bold":true,"fg":"1"}},{"text":" ok "},{"text":"o","style":{"fg":"208"}},{"text":"x","style":{"fg":"#010203"}}]]},
   {"name":"unsupported sequences are dropped","input":"\u001b]0;title\u0007\u001b[?25lhi\u001b[?25h\u001b(B\u001b=ok","lines":[[{"text":"hiok"}]]},
   {"name":"an unterminated string ends at the next sequence","input":"\u001b]0;unterminated\u001b[1mbold","lines":[[{"text":"bold","style":{"bold":true}}]]},
@@ -12,5 +22,6 @@
   {"name":"unicode","input":"世界 é 🙂","lines":[[{"text":"世界 é 🙂"}]]},
   {"name":"hyperlinks","input":"see \u001b]8;;https://example.com/\u001b\\the docs\u001b]8;;\u001b\\ now","lines":[[{"text":"see "},{"text":"the docs","style":{"link":"https://example.com/"}},{"text":" now"}]]},
   {"name":"a hyperlink ended by BEL, with params","input":"\u001b]8;id=1;https://a.test/\u0007x\u001b]8;;\u0007","lines":[[{"text":"x","style":{"link":"https://a.test/"}}]]},
-  {"name":"SGR 0 keeps the link","input":"\u001b]8;;https://a.test/\u0007\u001b[1ma\u001b[0mb\u001b]8;;\u0007","lines":[[{"text":"a","style":{"link":"https://a.test/","bold":true}},{"text":"b","style":{"link":"https://a.test/"}}]]}
+  {"name":"SGR 0 keeps the link","input":"\u001b]8;;https://a.test/\u0007\u001b[1ma\u001b[0mb\u001b]8;;\u0007","lines":[[{"text":"a","style":{"link":"https://a.test/","bold":true}},{"text":"b","style":{"link":"https://a.test/"}}]]},
+  {"name":"a mixed stream","input":"a\u001b[1;31mred\u001b[0m\r\n10%\r100%\u001b]0;t\u0007\r\n世界 é\r\n\u001b[1A\u001b[2Kx\r\n","lines":[[{"text":"a"},{"text":"red","style":{"bold":true,"fg":"1"}}],[{"text":"100%"}],[{"text":"x"}]]}
 ]
