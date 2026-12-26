@@ -75,6 +75,7 @@ type place struct {
 	Dir     string // to start in, and
 	Shell   string // to start, or "" for what Args say
 	Session string // to attach to, instead
+	Agent   bool   // is it for a coding agent, not a session? See agent.go
 }
 
 // session is the one that's asked for.
@@ -114,25 +115,30 @@ func (r *Relay) serve(p page, at place) {
 		}
 		s.end()
 	}()
-	// The page's requests, to the session, a line each.
+	// The page's requests, to the session.
+	if err := fromPage(p, s.stream); err != nil && !errors.Is(err, errLost) {
+		s.bye() // it needn't wait long for the page
+	}
+	s.stream.Close()
+}
+
+// fromPage writes a page's messages to a stream, a line each, until the page
+// goes, which it returns how; or the stream does.
+func fromPage(p page, stream io.Writer) error {
 	for {
 		msg, err := p.Receive()
 		if err != nil {
-			if !errors.Is(err, errLost) {
-				s.bye() // it needn't wait long for the page
-			}
-			break
+			return err
 		}
 		var line bytes.Buffer
 		if json.Compact(&line, msg) != nil {
 			continue
 		}
 		line.WriteByte('\n')
-		if _, err := s.stream.Write(line.Bytes()); err != nil {
-			break
+		if _, err := stream.Write(line.Bytes()); err != nil {
+			return nil
 		}
 	}
-	s.stream.Close()
 }
 
 // sendError tells a page why it has no session.

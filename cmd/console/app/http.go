@@ -87,7 +87,7 @@ func (s *server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	s.serve(socket{conn, r.Context()})
 }
 
-// serve relays a session to a page: the one at the place it says first.
+// serve relays a session to a page, or an agent: the one at the place it says first.
 func (s *server) serve(p page) {
 	defer p.Close()
 	msg, err := p.Receive()
@@ -99,6 +99,10 @@ func (s *server) serve(p page) {
 	relay, err := s.sessions.relay(at.Host)
 	if err != nil {
 		sendError(p, err)
+		return
+	}
+	if at.Agent {
+		relay.serveAgent(p, at.Dir)
 		return
 	}
 	relay.serve(p, at)
