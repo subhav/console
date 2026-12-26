@@ -14,6 +14,7 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted} from "./editor.js";
 import {OutputView} from "./output.js";
+import {Scroller} from "./scroller.js";
 import {inputIcon} from "./icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
@@ -30,6 +31,7 @@ export class ConsoleElement extends LitElement {
         this.session = session;
         /** Where the shell is starting, if it's another machine. */
         this.connectingTo = "";
+        this.scroller = new Scroller(this);
         /**
          * Goes back (or forward) a directory, from an empty line: by the
          * shell, unless what the console is in has a history of its own.
@@ -65,6 +67,7 @@ export class ConsoleElement extends LitElement {
 
     dispose() {
         this.remove();
+        this.scroller.dispose();
         this.disposePrompt();
         for (const c of this.session.commands) c.output.dispose();
     }
@@ -87,7 +90,9 @@ export class ConsoleElement extends LitElement {
             onFold: () => this.requestUpdate(),
             // Whether the session's prompting changed with it.
             onPrompt: () => this.session.emit("change"),
-            onRender() {},
+            onRender: () => {
+                this.scroller.follow();
+            },
             onLoad() {},
         });
     }
@@ -115,6 +120,7 @@ export class ConsoleElement extends LitElement {
     submit(text) {
         if (this.session.line(text)) return;
         if (!this.session.run(text)) return;
+        this.scroller.toEnd();
     }
 
     updated() {
@@ -144,7 +150,9 @@ export class ConsoleElement extends LitElement {
                     <div class="commands" role="tree" aria-label="Commands">
                         ${session.commands.map((c) => this.renderCommand(c))}
                     </div>
-                    ${this.renderPrompt()}`}
+                    ${this.renderPrompt()}
+                    <div class="spacer" aria-hidden="true"></div>`}
+                <span class="measure" aria-hidden="true">0000000000</span>
             </div>`;
     }
 
