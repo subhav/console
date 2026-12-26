@@ -15,6 +15,7 @@ import (
 	"reflect"
 
 	"github.com/raggedy/console/internal/lines"
+	"github.com/raggedy/console/internal/shell"
 )
 
 // Version is the session protocol's, which hello says: an app may relay
@@ -69,6 +70,22 @@ type (
 		Cols uint16 `json:"cols"`
 		Rows uint16 `json:"rows"`
 	}
+	// AskHistory asks for the shell's history, or with ID, the history of
+	// the program that command runs.
+	AskHistory struct {
+		ID int `json:"id,omitempty"`
+	}
+	// Complete asks for completions of Command, the text before the
+	// cursor: the shell's, or with ID, the running program's.
+	Complete struct {
+		Asks
+		Command string `json:"command"`
+		ID      int    `json:"id,omitempty"`
+	}
+	Suggest struct {
+		Asks
+		Command string `json:"command"`
+	}
 	PagerAction struct {
 		ID     int    `json:"id"`
 		Action string `json:"action"` // "more" | "search" | "close"
@@ -95,6 +112,9 @@ func (Interrupt) requestType() string   { return "interrupt" }
 func (Suspend) requestType() string     { return "suspend" }
 func (Stop) requestType() string        { return "stop" }
 func (Resize) requestType() string      { return "resize" }
+func (AskHistory) requestType() string  { return "history" }
+func (Complete) requestType() string    { return "complete" }
+func (Suggest) requestType() string     { return "suggest" }
 func (PagerAction) requestType() string { return "pager" }
 func (EOF) requestType() string         { return "eof" }
 func (Colors) requestType() string      { return "colors" }
@@ -102,8 +122,8 @@ func (AskLines) requestType() string    { return "lines" }
 
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
-	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, PagerAction{},
-	EOF{}, Colors{}, AskLines{},
+	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
+	Complete{}, Suggest{}, PagerAction{}, EOF{}, Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -207,6 +227,19 @@ type (
 		Pgid int    `json:"pgid"`
 		Name string `json:"name,omitempty"`
 	}
+	History struct {
+		ID      int      `json:"id,omitempty"` // the program's, if not the shell's
+		Entries []string `json:"entries,omitempty"`
+	}
+	Completions struct {
+		Answers
+		Word  string             `json:"word,omitempty"`
+		Items []shell.Completion `json:"items,omitempty"`
+	}
+	Suggestion struct {
+		Answers
+		Data string `json:"data,omitempty"`
+	}
 	Pager struct {
 		ID    int    `json:"id"`
 		State string `json:"state"`
@@ -230,26 +263,29 @@ type (
 	}
 )
 
-func (Hello) updateType() string    { return "hello" }
-func (Command) updateType() string  { return "command" }
-func (Output) updateType() string   { return "output" }
-func (Cell) updateType() string     { return "cell" }
-func (Lines) updateType() string    { return "lines" }
-func (Live) updateType() string     { return "live" }
-func (Footer) updateType() string   { return "footer" }
-func (Dropped) updateType() string  { return "dropped" }
-func (Exit) updateType() string     { return "exit" }
-func (Clear) updateType() string    { return "clear" }
-func (Mode) updateType() string     { return "mode" }
-func (Terminal) updateType() string { return "terminal" }
-func (Screen) updateType() string   { return "screen" }
-func (Keys) updateType() string     { return "keys" }
-func (Job) updateType() string      { return "job" }
-func (Pager) updateType() string    { return "pager" }
-func (Range) updateType() string    { return "range" }
-func (Closed) updateType() string   { return "closed" }
-func (Gone) updateType() string     { return "gone" }
-func (Error) updateType() string    { return "error" }
+func (Hello) updateType() string       { return "hello" }
+func (Command) updateType() string     { return "command" }
+func (Output) updateType() string      { return "output" }
+func (Cell) updateType() string        { return "cell" }
+func (Lines) updateType() string       { return "lines" }
+func (Live) updateType() string        { return "live" }
+func (Footer) updateType() string      { return "footer" }
+func (Dropped) updateType() string     { return "dropped" }
+func (Exit) updateType() string        { return "exit" }
+func (Clear) updateType() string       { return "clear" }
+func (Mode) updateType() string        { return "mode" }
+func (Terminal) updateType() string    { return "terminal" }
+func (Screen) updateType() string      { return "screen" }
+func (Keys) updateType() string        { return "keys" }
+func (Job) updateType() string         { return "job" }
+func (History) updateType() string     { return "history" }
+func (Completions) updateType() string { return "completions" }
+func (Suggestion) updateType() string  { return "suggestion" }
+func (Pager) updateType() string       { return "pager" }
+func (Range) updateType() string       { return "range" }
+func (Closed) updateType() string      { return "closed" }
+func (Gone) updateType() string        { return "gone" }
+func (Error) updateType() string       { return "error" }
 
 // Type is an update's type, as it's sent.
 func Type(u Update) string { return u.updateType() }

@@ -126,7 +126,7 @@ func (s *Session) Close() { s.shell.Close() }
 func (s *Session) Handle(c Client, req protocol.Request) {
 	sess, send := s.shell, func(u protocol.Update) { s.reply(c, u) }
 	switch req.(type) {
-	case *protocol.Run, *protocol.Input, *protocol.Interrupt, *protocol.Suspend, *protocol.Stop, *protocol.EOF:
+	case *protocol.Run, *protocol.Input, *protocol.Interrupt, *protocol.Suspend, *protocol.Stop, *protocol.EOF, *protocol.Complete, *protocol.Suggest:
 		s.mu.Lock()
 		if s.active != c {
 			s.activate(c)
@@ -155,6 +155,21 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		sess.Suspend(r.ID)
 	case *protocol.Stop:
 		sess.Stop(r.ID)
+	case *protocol.AskHistory:
+		if r.ID != 0 {
+			sess.ProgramHistory(r.ID) // an error is that it just ended
+		} else if err := sess.History(); err != nil {
+			send(protocol.Error{Message: "history: " + err.Error()})
+		}
+	case *protocol.Complete:
+		// Always answer, so the client isn't left waiting.
+		if err := sess.Complete(r.Req, r.ID, r.Command); err != nil {
+			send(protocol.Completions{Answers: protocol.Answers{Req: r.Req}})
+		}
+	case *protocol.Suggest:
+		if err := sess.Suggest(r.Req, r.Command); err != nil {
+			send(protocol.Suggestion{Answers: protocol.Answers{Req: r.Req}})
+		}
 	case *protocol.EOF:
 		if err := sess.EOF(); err != nil {
 			send(protocol.Error{Message: "eof: " + err.Error()})
@@ -226,6 +241,12 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Keys(e)
 	case shell.Job:
 		return protocol.Job(e)
+	case shell.History:
+		return protocol.History(e)
+	case shell.Completions:
+		return protocol.Completions{Answers: protocol.Answers{Req: e.Req}, Word: e.Word, Items: e.Items}
+	case shell.Suggestion:
+		return protocol.Suggestion{Answers: protocol.Answers{Req: e.Req}, Data: e.Line}
 	case shell.Pager:
 		return protocol.Pager(e)
 	case shell.Closed:
