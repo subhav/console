@@ -72,6 +72,19 @@ func (s *Shell) interrupt(id int) error {
 	return err
 }
 
+// Suspend stops command id's program, as ^Z typed at its terminal does: the
+// command ends, and the shell has a job to go on with (fg, bg). It does
+// nothing while the shell itself runs, in a builtin or function.
+func (s *Shell) Suspend(id int) error {
+	if s.checkStarted(id) != nil {
+		return nil
+	}
+	if pgid, _ := s.foreground(); pgid == 0 {
+		return nil
+	}
+	return signalForeground(s.ptyFd, unix.SIGTSTP)
+}
+
 // foreground returns the pty's foreground process group, or 0 if it's the shell's.
 func (s *Shell) foreground() (int, bool) {
 	pgid, err := unix.IoctlGetInt(s.ptyFd, unix.TIOCGPGRP)

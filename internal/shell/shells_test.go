@@ -2,6 +2,7 @@ package shell
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -48,6 +49,35 @@ func TestInterrupt(t *testing.T) {
 				t.Errorf("%q: %+v", cmd, e)
 			}
 			h.check(step{cmd: "echo $?", stdout: "130\r\n"})
+		}
+	})
+}
+
+// repeater says each line it reads, as cat does; but a Mac's cat fails to
+// read once it has been suspended, in any terminal.
+const repeater = `bash -c 'while read -r x; do echo "$x"; done'`
+
+// A suspended command leaves the shell a job, and it goes on with that.
+func TestSuspend(t *testing.T) {
+	each(t, func(t *testing.T, shell string) {
+		h := start(t, shell)
+		id := h.begin(repeater)
+		h.job(id, "bash")
+		if err := h.s.Suspend(id); err != nil {
+			t.Fatal(err)
+		}
+		if e := h.exit(id); e.Code != 128+int(syscall.SIGTSTP) {
+			t.Errorf("suspended: %+v", e)
+		}
+		id = h.begin("fg")
+		h.job(id, "bash")
+		h.input(id, "hello\n")
+		until(h, func(Output) bool { // in one, or in pieces
+			return strings.HasSuffix(h.stdout(id), "hello\r\n")
+		})
+		h.input(id, "\x04")
+		if e := h.exit(id); e.Code != 0 || !strings.HasSuffix(e.stdout, "hello\r\n") {
+			t.Errorf("resumed: %+v", e)
 		}
 	})
 }
