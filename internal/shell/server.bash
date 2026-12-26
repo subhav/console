@@ -198,6 +198,7 @@ __rc_complete() {
 	shift 6
 	local -a __rc_words=("$@") __rc_reply=() __rc_spec __rc_args=()
 	local __rc_func= __rc_opts= __rc_i __rc_try
+	local __rc_completing=1 # for compopt
 	if ((__rc_cword == 0)) && [[ $__rc_cur != */* ]]; then
 		mapfile -t __rc_reply < <(builtin compgen -c -- "$__rc_cur")
 	elif [[ $__rc_cur == '$'* && $__rc_cur != *[/\ ]* ]]; then
@@ -249,6 +250,68 @@ __rc_complete() {
 	fi
 	__rc_send completions "$__rc_req" "$__rc_opts" "${#__rc_reply[@]}" "${__rc_reply[@]}"
 	return "$__rc_status"
+}
+
+# compopt with no command name changes the options of the completion under
+# way, from inside a completion function: bash-completion's turn on
+# filenames (quoting, and "/" after directories) and nospace that way. Bash
+# allows it only in its own completion, so in ours it changes __rc_opts.
+compopt() {
+	[[ -v __rc_completing ]] || { builtin compopt "$@"; return; }
+	local __rc_args=("$@")
+	while (($#)); do
+		case $1 in
+		-o) __rc_opts+=" $2"; shift 2 ;;
+		+o) __rc_opts=${__rc_opts// "$2"/}; shift 2 ;;
+		-D | -E | -I) shift ;;
+		*) builtin compopt "${__rc_args[@]}"; return ;; # a command's compspec
+		esac
+	done
+}
+
+# During readline's completion, compgen's file and directory actions remove
+# the word's quoting twice: compgen does once, and readline's file name
+# completion again. bash-completion counts on it: it passes the word as typed
+# (my\ fi), quoted again (my\\\ fi). Bash does that only in readline's
+# completion, so in ours, compgen does it here.
+compgen() {
+	[[ -v __rc_completing ]] || { builtin compgen "$@"; return; }
+	local -a __rc_a=("$@")
+	local __rc_n=$# __rc_file= REPLY
+	local __rc_x __rc_prev=
+	for __rc_x; do
+		case $__rc_prev$__rc_x in -f | -d | -Afile | -Adirectory) __rc_file=1 ;; esac
+		[[ $__rc_x == -A ]] && __rc_prev=-A || __rc_prev=
+	done
+	local __rc_w=${__rc_a[__rc_n - 1]}
+	if [[ -n $__rc_file && $__rc_n -gt 1 && ${__rc_a[__rc_n - 2]} == -- && $__rc_w == *[\\\'\"]* ]]; then
+		__rc_dequote "$__rc_w"
+		__rc_dequote "$REPLY"
+		__rc_a[__rc_n - 1]=$REPLY
+	fi
+	builtin compgen "${__rc_a[@]}"
+}
+
+# __rc_dequote <word>: the word with its quotes and backslashes removed, in
+# REPLY, as the shell would read it (no expansions).
+__rc_dequote() {
+	local __rc_s=$1 __rc_q= __rc_c __rc_i
+	REPLY=
+	for ((__rc_i = 0; __rc_i < ${#__rc_s}; __rc_i++)); do
+		__rc_c=${__rc_s:__rc_i:1}
+		if [[ $__rc_q == "'" ]]; then
+			[[ $__rc_c == "'" ]] && __rc_q= || REPLY+=$__rc_c
+		elif [[ $__rc_c == \\ ]]; then
+			((__rc_i++))
+			REPLY+=${__rc_s:__rc_i:1}
+		elif [[ $__rc_q == '"' ]]; then
+			[[ $__rc_c == '"' ]] && __rc_q= || REPLY+=$__rc_c
+		elif [[ $__rc_c == [\'\"] ]]; then
+			__rc_q=$__rc_c
+		else
+			REPLY+=$__rc_c
+		fi
+	done
 }
 
 # Startup files, as for a login shell. They run at the top level so their

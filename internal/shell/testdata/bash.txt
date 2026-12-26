@@ -156,6 +156,12 @@ rc
   complete -W 'start stop status' svc
   _mycomp() { COMPREPLY=(one two "$2-x" "$COMP_CWORD:$3"); }
   complete -F _mycomp my
+  _fd() { local IFS=$'\n'; compopt -o filenames; COMPREPLY=($(compgen -f -- "$2")); }
+  complete -F _fd fd
+  _fq() { local IFS=$'\n' q; printf -v q %q "${COMP_WORDS[COMP_CWORD]}"; compopt -o filenames; COMPREPLY=($(compgen -f -- "$q")); }
+  complete -F _fq fq
+  _ns() { compopt -o nospace; COMPREPLY=(--opt=); }
+  complete -F _ns ns
 write alpha.txt
 write alpha beta.txt
 write adir/x
@@ -168,10 +174,35 @@ complete my [t]
   one
   t-x
   two
+complete cat [al]
+  alpha beta.txt => alpha\ beta.txt
+  alpha.txt
+complete cat ['alpha b]
+  alpha beta.txt => 'alpha beta.txt'
+complete cat [adir/]
+  x => adir/x
+complete cat [ad]
+  adir/ +
 complete echo [$HOM]
   $HOME
 complete ls; [ech]
   echo
+# bash-completion's way: options set by the function with compopt.
+complete ns [-]
+  --opt= +
+complete fd [ad]
+  adir/ +
+complete fd [al]
+  alpha beta.txt => alpha\ beta.txt
+  alpha.txt
+# bash-completion's _filedir: the word as typed (COMP_WORDS), quoted again
+# for compgen, which unquotes it twice, as in readline's completion.
+complete fq [alpha\ ]
+  alpha beta.txt => alpha\ beta.txt
+complete fq ["alpha ]
+  alpha beta.txt => "alpha beta.txt"
+complete fq ['alpha ]
+  alpha beta.txt => 'alpha beta.txt'
 
 == Asking for history or completions neither changes $? nor runs hooks
 rc
