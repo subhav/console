@@ -237,14 +237,14 @@ func parseListing(out []byte) []string {
 func plain(b []byte) string {
 	var sc vt.Scanner
 	var out strings.Builder
-	for _, c := range b {
-		if sc.Step(c) {
-			continue
+	for len(b) > 0 {
+		n, found := sc.Next(b)
+		if c := b[n-1]; found == vt.Text {
+			out.Write(b[:n])
+		} else if found == vt.Control && (c == '\r' || c == '\n') {
+			out.WriteByte(c)
 		}
-		if _, pending := sc.Pending(); pending || (c < 0x20 && c != '\r' && c != '\n') || c == 0x7f {
-			continue
-		}
-		out.WriteByte(c)
+		b = b[n:]
 	}
 	return out.String()
 }

@@ -2,8 +2,7 @@
 // sequences.
 //
 // It is a parser, not a terminal emulator: it says what each piece of output
-// is and where it starts and ends, and leaves acting on it to its callers,
-// such as the renderer (package lines) and the code that finds our markers.
+// is and where it starts and ends, and leaves acting on it to its callers.
 //
 // The states follow the DEC ANSI parser at https://vt100.net/emu/dec_ansi_parser,
 // which defines a transition for every byte in every state, so the scanner
@@ -35,7 +34,7 @@ const (
 const (
 	maxParams        = 64
 	maxIntermediates = 4
-	maxData          = 8192 // for a long URL, in an OSC 8 link or a browse marker
+	maxData          = 8192 // for a long URL, as in a hyperlink
 )
 
 // Scanner finds what's in output, given to it in parts that may end anywhere.
@@ -75,7 +74,7 @@ func (s *Scanner) Next(p []byte) (n int, found Found) {
 		// A string's C0 controls are part of it, but for CAN and SUB.
 		control := c < 0x20 && c != esc && (s.state != str || c == can || c == sub) ||
 			c == del && s.state == ground
-		if s.Step(c) {
+		if s.step(c) {
 			return i + 1, Seq
 		}
 		if control {
@@ -88,9 +87,9 @@ func (s *Scanner) Next(p []byte) (n int, found Found) {
 	return len(p), More
 }
 
-// Step advances by one byte. It reports whether that byte completed a
+// step advances by one byte. It reports whether that byte completed a
 // sequence, which is then described by s.Seq.
-func (s *Scanner) Step(c byte) bool {
+func (s *Scanner) step(c byte) bool {
 	pos := s.pos
 	s.pos++
 
@@ -167,7 +166,7 @@ func (s *Scanner) Step(c byte) bool {
 		// sequence with this byte as its second.
 		s.begin(pos - 1)
 		s.pos--
-		return s.Step(c)
+		return s.step(c)
 	}
 	return false
 }

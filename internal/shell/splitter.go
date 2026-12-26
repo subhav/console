@@ -70,12 +70,14 @@ func newSplitter(nonce string, output func(id int, data []byte), done func(id in
 }
 
 func (s *splitter) Write(p []byte) {
-	for _, c := range p {
-		s.buf = append(s.buf, c)
+	for len(p) > 0 {
+		n, found := s.sc.Next(p)
+		s.buf = append(s.buf, p[:n]...)
 		// One that started in what was passed on already is too long for ours.
-		if s.sc.Step(c) && s.sc.Seq.Start >= s.base {
+		if found == vt.Seq && s.sc.Seq.Start >= s.base {
 			s.sequence(&s.sc.Seq)
 		}
+		p = p[n:]
 	}
 
 	// Emit everything except an unfinished escape sequence that could still

@@ -13,16 +13,18 @@ type seen struct {
 	params, inter, data string
 }
 
+// scan is the sequences in chunks.
 func scan(chunks ...string) []seen {
 	var s Scanner
 	var out []seen
 	for _, chunk := range chunks {
-		for i := 0; i < len(chunk); i++ {
-			if s.Step(chunk[i]) {
-				q := s.Seq
+		for p := []byte(chunk); len(p) > 0; {
+			n, found := s.Next(p)
+			if q := s.Seq; found == Seq {
 				out = append(out, seen{q.Kind, q.Start, q.End, q.Private, q.Final,
 					string(q.Params), string(q.Intermediates), string(q.Data)})
 			}
+			p = p[n:]
 		}
 	}
 	return out
@@ -71,13 +73,12 @@ func TestSequences(t *testing.T) {
 
 func TestPending(t *testing.T) {
 	var s Scanner
-	for _, c := range []byte("ab\x1b]0;ti") {
-		s.Step(c)
-	}
+	s.Next([]byte("ab"))
+	s.Next([]byte("\x1b]0;ti"))
 	if start, ok := s.Pending(); !ok || start != 2 {
 		t.Errorf("Pending() = %d, %v", start, ok)
 	}
-	s.Step('\a')
+	s.Next([]byte("\a"))
 	if _, ok := s.Pending(); ok {
 		t.Error("still pending after BEL")
 	}
@@ -102,12 +103,9 @@ func TestAltScreen(t *testing.T) {
 	} {
 		var s Scanner
 		got := "none"
-		for i := 0; i < len(in); i++ {
-			if s.Step(in[i]) {
-				if on, ok := s.Seq.AltScreen(); ok {
-					got = map[bool]string{true: "on", false: "off"}[on]
-				}
-			}
+		s.Next([]byte(in))
+		if on, ok := s.Seq.AltScreen(); ok {
+			got = map[bool]string{true: "on", false: "off"}[on]
 		}
 		if got != want {
 			t.Errorf("%q: %s, want %s", in, got, want)
@@ -125,17 +123,6 @@ func TestParam(t *testing.T) {
 		s.Next([]byte(in))
 		if got := [3]int{s.Seq.Param(0, 7), s.Seq.Param(1, 7), s.Seq.Param(2, 7)}; got != want {
 			t.Errorf("%q: %v, want %v", in, got, want)
-		}
-	}
-}
-
-func BenchmarkText(b *testing.B) {
-	out := []byte(strings.Repeat("some ordinary output \x1b[32mok\x1b[0m\r\n", 1000))
-	b.SetBytes(int64(len(out)))
-	for i := 0; i < b.N; i++ {
-		var s Scanner
-		for _, c := range out {
-			s.Step(c)
 		}
 	}
 }

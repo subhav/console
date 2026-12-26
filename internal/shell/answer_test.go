@@ -25,10 +25,8 @@ func TestAnswer(t *testing.T) {
 	} {
 		var sc vt.Scanner
 		got := ""
-		for i := 0; i < len(in); i++ {
-			if sc.Step(in[i]) {
-				got += answer(&sc.Seq, 30, colors)
-			}
+		if _, found := sc.Next([]byte(in)); found == vt.Seq {
+			got = answer(&sc.Seq, 30, colors)
 		}
 		if got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
