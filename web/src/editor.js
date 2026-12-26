@@ -5,7 +5,7 @@
  * console's: see globalKey.)
  *
  * @typedef {import("./protocol").Completion} Completion
- * @typedef {{word: string, items: Completion[]}} Completions
+ * @typedef {import("./session.js").Completions} Completions
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,

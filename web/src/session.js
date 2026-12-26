@@ -8,7 +8,7 @@
  * @typedef {import("./protocol").Update} Update
  * @typedef {import("./protocol").Request} Request
  * @typedef {import("./protocol").Stream} Stream
- * @typedef {import("./editor.js").Completions} Completions
+ * @typedef {{word: string, items: import("./protocol").Completion[]}} Completions
  */
 
 /** How long a command runs before it shows as running. */
