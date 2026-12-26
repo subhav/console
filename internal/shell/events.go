@@ -71,8 +71,12 @@ type (
 		Name string // the group leader's command name, if known
 	}
 
-	// History: the shell's history, oldest first, answering History().
-	History struct{ Entries []string }
+	// History: the shell's history, oldest first, answering History(); or
+	// that of the program command ID runs, answering ProgramHistory(ID).
+	History struct {
+		ID      int
+		Entries []string
+	}
 
 	// Completions: candidates answering Complete(Req, ...). Word is the end
 	// of the command line they replace, as typed; each Completion says what
@@ -125,7 +129,7 @@ func (Closed) Command() int      { return 0 }
 func (e Screen) Command() int    { return e.ID }
 func (e Keys) Command() int      { return e.ID }
 func (e Job) Command() int       { return e.ID }
-func (History) Command() int     { return 0 }
+func (e History) Command() int   { return e.ID }
 func (Completions) Command() int { return 0 }
 func (e Pager) Command() int     { return e.ID }
 func (Dir) Command() int         { return 0 }

@@ -2,6 +2,7 @@ package shell
 
 import (
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,11 @@ func TestLinesToReadline(t *testing.T) {
 	h, id := startBC(t)
 	h.input(id, "1+2\n")
 	until(h, func(Output) bool { return strings.Contains(h.stdout(id), "3") })
+	// Lines it's given are its history.
+	h.s.ProgramHistory(id)
+	if e := until(h, func(History) bool { return true }); !slices.Contains(e.Entries, "1+2") {
+		t.Errorf("history %q", e.Entries)
+	}
 	h.input(id, "2*21\nquit\n")
 	e := h.exit(id)
 	if got := h.out[id]["stdin"]; got != "1+2\r\n2*21\r\nquit\r\n" {

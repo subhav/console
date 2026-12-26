@@ -61,6 +61,7 @@ func TestRefused(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 	want("input to a command that's finished", h.s.Input(id, "x"), ErrNotRunning)
+	want("its program's history", h.s.ProgramHistory(id), ErrNotRunning)
 
 	running := h.begin("sleep 5")
 	h.job(running, "sleep")

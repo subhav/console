@@ -64,3 +64,9 @@ func (s *Shell) beingRead() bool {
 	_, err = unix.Read(fd, nil)
 	return err == unix.EAGAIN
 }
+
+// processEnv is a process's environment, if it may be read.
+func processEnv(pid int) ([]string, error) {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	return strings.Split(string(b), "\x00"), err
+}

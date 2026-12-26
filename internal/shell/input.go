@@ -3,6 +3,7 @@ package shell
 import (
 	"errors"
 	"io"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +35,15 @@ func (s *Shell) Input(id int, data string) error {
 			s.mu.Lock()
 			s.typed += data
 			s.mu.Unlock()
+		}
+		// Lines read by a program, as its history; not what's typed
+		// unseen, like passwords.
+		if end := strings.LastIndexByte(data, '\n'); end >= 0 && tio.Lflag&unix.ICANON != 0 && tio.Lflag&unix.ECHO != 0 {
+			if pgid, _ := s.foreground(); pgid != 0 {
+				for _, line := range strings.Split(data[:end], "\n") {
+					remember(pgid, line)
+				}
+			}
 		}
 		data = mapInput(data, tio)
 	}

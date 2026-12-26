@@ -75,6 +75,9 @@ func (s *Shell) typeQueued(id int) error {
 	}
 	s.mu.Unlock()
 	if q.line {
+		if pgid, _ := s.foreground(); pgid != 0 {
+			remember(pgid, q.text)
+		}
 		// Shown before the program has it, and answers.
 		s.emit(Output{ID: id, Stream: "stdin", Data: q.text + "\r\n"})
 		q.text = readline.Line(q.text)

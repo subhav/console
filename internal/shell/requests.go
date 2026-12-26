@@ -27,6 +27,21 @@ func (s *Shell) History() error {
 	return err
 }
 
+// ProgramHistory asks for the history of the program command in runs in
+// its terminal's foreground (see programHistory), answered by a History
+// event with its id.
+func (s *Shell) ProgramHistory(in int) error {
+	if err := s.checkStarted(in); err == ErrNotRunning {
+		return err
+	}
+	var entries []string
+	if pgid, _ := s.foreground(); pgid != 0 {
+		entries = programHistory(pgid)
+	}
+	s.emit(History{ID: in, Entries: entries})
+	return nil
+}
+
 // Move goes back (or forward) through the directories the shell has been
 // in, as fish's prevd and nextd (Alt-Left and Alt-Right) do, as no command:
 // none is run, or added to history. Answered by a Dir event, with the
