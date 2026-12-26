@@ -81,3 +81,10 @@ func (e Screen) Command() int { return e.ID }
 func (e Keys) Command() int   { return e.ID }
 func (e Job) Command() int    { return e.ID }
 func (History) Command() int  { return 0 }
+
+// Completion is one candidate for the word being completed.
+type Completion struct {
+	Label   string `json:"label"`  // as shown: a file name, a command
+	Insert  string `json:"insert"` // replaces Word, quoted as needed
+	NoSpace bool   `json:"nospace,omitempty"`
+}
