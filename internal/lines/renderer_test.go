@@ -2,8 +2,10 @@ package lines
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,6 +167,43 @@ func TestBounded(t *testing.T) {
 	r.write([]byte("\r\n\x1b[999999999B\x1b[999999999E"))
 	if n := r.Final().Len() + len(r.Live()); n > 3*24 {
 		t.Errorf("%d lines", n)
+	}
+}
+
+// A line too long goes on in the next, and says so.
+func TestContinues(t *testing.T) {
+	r := NewRenderer(2)
+	r.write([]byte("\x1b[1m" + strings.Repeat("é", 2*maxCol+1) + "\x1b[0m\r\n" + strings.Repeat("x", maxCol) + "\r\nend"))
+	r.Close(false)
+	var got []string
+	for _, l := range r.Final().Lines(0, r.Final().Len()) {
+		last := l[len(l)-1].Style
+		got = append(got, fmt.Sprint(len([]rune(l.Text())), last != nil && last.Continues))
+	}
+	want := []string{fmt.Sprint(maxCol, true), fmt.Sprint(maxCol, true), "1 false", fmt.Sprint(maxCol, false), "3 false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+// So does one of tabs.
+func TestContinuesTabs(t *testing.T) {
+	r := NewRenderer(24)
+	r.write([]byte(strings.Repeat("\t", maxCol/8+1) + "x"))
+	if live := r.Live(); len(live) != 2 || live[1].Text() != "        x" {
+		t.Errorf("%d lines", len(live))
+	}
+}
+
+// The cursor can be past the end of a line that isn't full.
+func TestContinuesShortLine(t *testing.T) {
+	full := strings.Repeat("x", maxCol)
+	for _, in := range []string{full + "\x1b[2Ky", full + "\x1b[By"} {
+		r := NewRenderer(24)
+		r.write([]byte(in))
+		if live := r.Live(); live[len(live)-1].Text() != "y" {
+			t.Errorf("%.8q: %.40q", in[len(in)-8:], text(live))
+		}
 	}
 }
 

@@ -86,12 +86,28 @@ func (r *Renderer) text(p []byte) {
 
 // put writes a character at the cursor.
 func (r *Renderer) put(ch rune) {
+	if r.col == maxCol {
+		r.continueLine()
+	}
 	line := &r.live[r.row]
 	for len(*line) <= r.col {
 		*line = append(*line, char{' ', nil})
 	}
 	(*line)[r.col] = char{ch, r.style}
 	r.col++
+}
+
+// continueLine goes on to the next line, from the end of a full one.
+func (r *Renderer) continueLine() {
+	// It isn't full if the cursor came from another line, or it was erased.
+	if line := r.live[r.row]; len(line) == maxCol {
+		last := &line[maxCol-1]
+		s := last.style.orPlain()
+		s.Continues = true
+		last.style = r.intern(s)
+	}
+	r.down(1)
+	r.col = 0
 }
 
 // up goes up n lines, but not above the live ones.
@@ -132,6 +148,9 @@ func (r *Renderer) control(c byte) {
 	case '\b':
 		r.col = max(0, r.col-1)
 	case '\t':
+		if r.col == maxCol {
+			r.continueLine()
+		}
 		for stop := (r.col/8 + 1) * 8; r.col < stop; {
 			r.put(' ')
 		}
