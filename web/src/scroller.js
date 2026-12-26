@@ -8,6 +8,7 @@
  * What it scrolls, the console, as far as it needs to know:
  * @typedef {import("lit").LitElement & {
  *     session: import("./session.js").Session<import("./output.js").OutputView>,
+ *     screen: import("./screen.js").Screen | null,
  *     behind: boolean,
  *     selection: {selected: Command | null},
  *     commandEl(c: Command): HTMLElement | null,
@@ -100,6 +101,8 @@ export class Scroller {
             if (prompt) this.promptObserver.observe(prompt);
             this.prompt = prompt;
         }
+        const {terminal, running} = this.host.session;
+        if (terminal) running?.output.screen?.resize(terminal.cols, terminal.rows);
         this.follow();
     }
 
@@ -173,6 +176,15 @@ export class Scroller {
         this.place();
     }
 
+    /**
+     * Holds a command at the top of the view, till the user scrolls.
+     * @param {Command} c
+     */
+    hold(c) {
+        this.keep(c);
+        this.place();
+    }
+
     /** Whether the view is scrolled to the end. */
     atEnd() {
         const cells = this.cells;
@@ -198,7 +210,7 @@ export class Scroller {
         const {cells, spacer} = this;
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
-        let room = Math.round(cells.clientHeight * RESERVE);
+        let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
         spacer.style.height = `${Math.max(0, room - promptHeight)}px`;
         if (this.kept && !this.pressed) {
             const top = this.kept === "end" ? cells.scrollHeight : this.host.commandEl(this.kept)?.offsetTop;
@@ -459,7 +471,16 @@ export class Scroller {
         // a glyph a little wider than the font's, as a progress bar's
         // ▋ from another font is.
         const cols = Math.max(20, Math.floor(room / parseFloat(width) * 10) - 1);
-        const rows = Math.max(5, Math.floor(cells.clientHeight / parseFloat(height)));
+        let rows = Math.max(5, Math.floor(cells.clientHeight / parseFloat(height)));
+        // A program's full screen fills the view below its command's input. It
+        // keeps the size it has till it's drawn, and can be measured: a guess
+        // too small would lose what's at its top.
+        const running = this.host.session.running;
+        const screen = running?.output.screen;
+        const input = running && this.host.commandEl(running)?.querySelector(":scope > .cell.input");
+        if (screen?.term && input instanceof HTMLElement) {
+            rows = screen.rowsFor(cells.clientHeight - (input.offsetHeight - beyond(input)) - 1);
+        }
         this.host.session.resize(cols, rows);
     }
 }

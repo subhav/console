@@ -88,6 +88,10 @@ export class ConsoleElement extends LitElement {
         this.hadSecret = false;
         /** @type {OutputView | null} the output showing its program's cursor */
         this.cursorIn = null;
+        /** @type {import("./screen.js").Screen | null} the running program's full screen */
+        this.screen = null;
+        /** @type {Command | null} the running program, if the size is its full screen's (Scroller.sendSize) */
+        this.sizedFor = null;
         /** @type {WeakMap<Command, HTMLElement>} each command's highlighted input, made once */
         this.inputViews = new WeakMap();
         const {view, acceptSuggestion, dispose} = createPrompt({
@@ -425,7 +429,46 @@ export class ConsoleElement extends LitElement {
         if (cursorIn !== this.cursorIn) this.cursorIn?.setCursor(false);
         cursorIn?.setCursor(true);
         this.cursorIn = cursorIn;
+        this.followScreen();
         this.followMode();
+    }
+
+    /**
+     * A program's full screen takes the view, held at its top, until the
+     * user scrolls away; and the size, once xterm.js can measure it.
+     */
+    followScreen() {
+        const session = this.session;
+        const screen = session.running?.output.screen ?? null;
+        if (screen !== this.screen) {
+            this.screen = screen;
+            if (screen) {
+                // One window answers the program, but any may use the mouse.
+                screen.onData = (data) => {
+                    if (session.active || /^\x1b\[[<M]/.test(data)) session.input(data);
+                };
+                // Clicking it (to select, or for the program's mouse) keeps
+                // keys going to the raw input.
+                screen.el.addEventListener("focusin", () => this.focusInput());
+                this.scroller.hold(/** @type {Command} */ (session.running));
+                screen.ready.then(() => {
+                    this.scroller.sendSize();
+                    // It has its height now, and the browser may have
+                    // scrolled to keep what was in view there.
+                    this.scroller.follow();
+                });
+            } else {
+                this.scroller.toEnd();
+            }
+        }
+        // The size isn't sent again as the program leaves its full screen, but
+        // once it ends: nano, resized, leaves it and takes it again, and would
+        // for ever if that resized it.
+        const sizedFor = session.running?.output.hadScreen ? session.running : null;
+        if (sizedFor !== this.sizedFor) {
+            this.sizedFor = sizedFor;
+            this.scroller.sendSize();
+        }
     }
 
     /**

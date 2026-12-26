@@ -372,6 +372,12 @@ rag-console {
 .cell a.link:hover { text-decoration-color: currentColor; }
 .cell .link.dead { text-decoration: none; cursor: help; }
 
+/* A program's full screen (screen.js), drawn by xterm.js, in place of its
+   output before it. Lined up with output, after the gutter. */
+.output.full-screen > :not(.screen) { display: none; }
+.output > .screen { padding-left: var(--gutter); }
+.output.full-screen { background: var(--bg); } /* pointed at, too */
+
 /* Till the first shell starts (console.js). Shown only if it takes a
    moment, so a local shell, which starts at once, doesn't flash it. */
 .starting {
