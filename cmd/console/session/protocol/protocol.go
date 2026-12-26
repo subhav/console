@@ -104,7 +104,12 @@ type (
 	}
 	AskVariables struct{}
 	EOF          struct{}
-	Read         struct {
+	Open         struct {
+		URI string `json:"uri"` // a file:// link from output, #line:col for a location
+		// Program is set once the user has said to open it, though it's one.
+		Program bool `json:"program"`
+	}
+	Read struct {
 		Asks
 		URI string `json:"uri"`
 	}
@@ -135,6 +140,7 @@ func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
+func (Open) requestType() string         { return "open" }
 func (Read) requestType() string         { return "read" }
 func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
@@ -143,7 +149,7 @@ func (AskLines) requestType() string     { return "lines" }
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
 	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Read{}, Colors{}, AskLines{},
+	EOF{}, Open{}, Read{}, Colors{}, AskLines{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -163,8 +169,9 @@ type (
 		Attached bool   `json:"attached,omitempty"` // the session as it is follows
 		Shell    string `json:"shell"`
 		Dir      string `json:"dir"`
-		Home     string `json:"home,omitempty"` // the user's home folder
-		Host     string `json:"host,omitempty"` // this machine's name, if the user is at another
+		Home     string `json:"home,omitempty"`    // the user's home folder
+		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
+		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {
@@ -298,6 +305,11 @@ type (
 	Variables struct {
 		Variables []shell.Variable `json:"variables,omitempty"`
 	}
+	// Program says a file wasn't opened, as it's a program: path.
+	Program struct {
+		URI  string `json:"uri"` // as it was asked for
+		Path string `json:"path"`
+	}
 	Closed struct {
 		Code int `json:"code"`
 	}
@@ -344,6 +356,7 @@ func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
+func (Program) updateType() string     { return "program" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

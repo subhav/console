@@ -7,14 +7,54 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unicode/utf8"
+
+	"github.com/raggedy/console/cmd/console/session/protocol"
 )
+
+// A programError is why a file doesn't open: it's a program, and the user
+// hasn't been asked.
+type programError struct{ path string }
+
+func (e *programError) Error() string { return filepath.Base(e.path) + " is a program" }
+
+// openFile opens a file:// link from a program's output: one it made
+// (OSC 8), or a location found in it. It opens as a file manager would open
+// it. The program chose where the link points, and the user may see only its
+// text: so what could run is a programError, till they were asked, by its own
+// name.
+func openFile(o protocol.Open) error {
+	path, info, err := linkedFile(o.URI)
+	if err != nil {
+		return err
+	}
+	// What a symbolic link names, whose own name may not say what it is.
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return err
+	}
+	if isProgram(path, info) && !o.Program {
+		return &programError{path}
+	}
+	cmd := opener(path)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	// Its own session, so ^C to the session doesn't reach the application.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			err = fmt.Errorf("%s", msg)
+		}
+		return fmt.Errorf("couldn't open %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
 
 // maxShown bounds the files readFile reads.
 const maxShown = 4 << 20
 
 // readFile is the text of the file a file:// link names, for the client to
-// show: a text file, not too big.
+// show where it can't be opened (see hasDesktop): a text file, not too big.
 func readFile(uri string) (string, error) {
 	path, info, err := linkedFile(uri)
 	switch {

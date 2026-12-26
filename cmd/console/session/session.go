@@ -5,6 +5,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -242,6 +243,16 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		default:
 			send(protocol.Error{Message: "unknown pager action " + strconv.Quote(r.Action)})
 		}
+	case *protocol.Open:
+		// In the background: the application may take a while to start.
+		go func() {
+			err := openFile(*r)
+			if p, ok := errors.AsType[*programError](err); ok {
+				send(protocol.Program{URI: r.URI, Path: p.path})
+			} else if err != nil {
+				send(protocol.Error{Message: err.Error()})
+			}
+		}()
 	case *protocol.Read:
 		go func() {
 			text, err := readFile(r.URI)
@@ -296,7 +307,7 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
 		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop()}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:
