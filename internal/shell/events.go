@@ -41,7 +41,8 @@ type (
 	Closed struct{ Code int }
 
 	// Screen: the program running as command ID switched to or from the
-	// alternate screen. It follows the Output that includes the switch.
+	// full screen: the alternate one, or as top does. It follows the Output
+	// that includes the switch.
 	Screen struct {
 		ID        int
 		Alternate bool

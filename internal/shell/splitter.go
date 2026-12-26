@@ -35,9 +35,17 @@ type splitter struct {
 	start  func(id int) // optional
 	done   func(id int)
 	// screen is called when the running program switches to or from the
-	// alternate screen, after the output up to and including the switch.
+	// full screen, after the output up to and including the switch.
 	// Optional.
+	//
+	// Nearly all such programs use the alternate screen. top doesn't: it
+	// takes the main one, erasing it with the cursor hidden and the arrow
+	// keys set for itself, till it sets them back. Prompts, which erase it at
+	// Ctrl-L, show the cursor; and clear sets nothing.
 	screen func(id int, on bool)
+	full   bool // on the full screen
+	main   bool // which is the main one, taken
+	hidden bool // the cursor
 	// keys is called when the running program changes how it wants keys
 	// sent, after the output up to and including the change. Each command
 	// starts with neither mode. Optional.
@@ -79,22 +87,35 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 		switch kind {
 		case "start":
 			s.cur = id
-			s.keyMode = Keys{ID: id}
+			s.keyMode, s.hidden = Keys{ID: id}, false
 			if s.start != nil {
 				s.start(id)
 			}
 		case "done":
 			s.cur = 0
-			s.keyMode = Keys{}
+			s.full, s.main = false, false // a program that ends on it leaves it
+			s.keyMode, s.hidden = Keys{}, false
 			s.done(id)
 		}
 		return
 	}
 	if on, ok := seq.AltScreen(); ok {
+		s.main = false
 		s.setScreen(seq, on)
 		return
 	}
+	if on, ok := seq.SetsMode("25"); ok {
+		s.hidden = !on
+	}
 	s.setKeys(seq)
+	switch {
+	case !s.full && s.cur != 0 && s.hidden && s.keyMode.AppCursor && seq.ErasesScreen():
+		s.main = true
+		s.setScreen(seq, true)
+	case s.main && !s.keyMode.AppCursor:
+		s.main = false
+		s.setScreen(seq, false)
+	}
 }
 
 // setKeys follows seq's changes to the key modes, if it makes any.
@@ -116,8 +137,9 @@ func (s *splitter) setKeys(seq *vt.Sequence) {
 	}
 }
 
-// setScreen has the program on the alternate screen, or off it, from the end of seq.
+// setScreen has the program on the full screen, or off it, from the end of seq.
 func (s *splitter) setScreen(seq *vt.Sequence, on bool) {
+	s.full = on
 	if s.screen != nil {
 		s.emitTo(seq.End)
 		s.screen(s.cur, on)
