@@ -56,6 +56,44 @@
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
+/* Buttons in the window's own parts, flat until pointed at. */
+.tool, :where(rag-tabs, rag-nav .address) button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--text); font: inherit;
+  &:hover:not(:disabled) { background: var(--hover-fill); }
+  &:active:not(:disabled), &[aria-expanded=true] { background: var(--press-fill); }
+  &:disabled { color: var(--text-off); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
+.tool { width: var(--tool-width); height: var(--tool-height); }
+/* Some that a platform may draw as one. */
+.tools { display: contents; }
+/* With how many are detached beside its icon, if any are. It stays pressed as long as its list is open. */
+.sessions { gap: 6px; width: auto; min-width: var(--tool-width); padding: 0 8px; }
+:root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }
+
+/* ---- Tabs ---- */
+
+rag-tabs {
+  display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
+  color: var(--text); font: var(--chrome-font);
+  -webkit-user-select: none;
+  /* One needs no strip, but as the title bar. */
+  &.alone { display: none; }
+
+  & .strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  & .strip.dragging { overflow: visible; }
+  & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; }
+  & .tab.front { z-index: 1; }
+  & .dragging .tab:not(.dragged) { transition: transform 0.15s cubic-bezier(0, 0, 0, 1); }
+  & .tab.dragged { z-index: 2; }
+  & .tab.out { opacity: 0.5; }
+  & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .state { position: relative; display: flex; flex: none; }
+  & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
+  & .rest { flex: 1; min-width: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { rag-tabs .dragging .tab { transition: none !important; } }
 /* ---- What floats: menus, lists, notes ---- */
 
 rag-menu:popover-open, rag-nav .offered, rag-toast, .app-window rag-picker:popover-open {

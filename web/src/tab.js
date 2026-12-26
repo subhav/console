@@ -10,6 +10,7 @@ import {Connection} from "./connection.js";
 import {clickOpens, openFile} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
+import {baseName} from "./session.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -23,8 +24,12 @@ export class Tab {
         this.place = place;
         this.owner = owner;
         this.title = "";
+        /** @type {"" | "done" | "failed"} how a command ended that did since it was in front */
+        this.unseen = "";
         /** Whether its shell has exited, or its session been left, and it's only here to say so. */
         this.left = false;
+        /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
+        this.ran = undefined;
         /** @type {PanelElement | null} */
         this.panel = null;
 
@@ -80,11 +85,48 @@ export class Tab {
         });
     }
 
+    /** What its shell's folder is called; or till there is one, where it's starting. */
+    get folder() {
+        const {session, place} = this;
+        if (session.dir) return baseName(session.short(session.dir));
+        return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
+    }
+
+    /** The folder, and what's there: the shell, or what has run in it for a while. */
+    get label() {
+        const {session} = this;
+        const program = session.running?.slow ? session.foreground : session.shellName;
+        return [this.folder, program].filter(Boolean).join(" - ");
+    }
+
+    get description() {
+        const {session} = this;
+        const running = session.running?.slow ? session.running.input : "";
+        return [session.where(), running, session.shellName].filter(Boolean).join("\n");
+    }
+
+    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    get state() {
+        const {session} = this;
+        const c = session.running;
+        if (c?.slow && session.prompting) return "asking";
+        // One that reads keys, or lines in an editor of its own, waits for
+        // the user more than it works: vim, a REPL.
+        if (c?.slow && !session.raw && !session.mode.lineEditor) return "busy";
+        return this.unseen;
+    }
+
     get front() {
         return this.owner.front === this;
     }
 
     sessionChanged() {
+        const c = this.session.running;
+        if (c?.slow) this.ran = c;
+        else if (this.ran?.done) {
+            if (!this.front) this.unseen = this.ran.exitCode ? "failed" : "done";
+            this.ran = undefined;
+        }
         this.owner.changed();
     }
 
@@ -122,6 +164,7 @@ export class Tab {
     setFront(front) {
         this.el.classList.toggle("behind", !front);
         if (!front) return;
+        this.unseen = "";
         this.view.finder.highlight();
         this.view.focusInput();
     }
