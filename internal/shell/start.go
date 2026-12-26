@@ -3,13 +3,18 @@ package shell
 import (
 	"crypto/rand"
 	"errors"
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
+	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/termios"
 )
 
@@ -21,6 +26,13 @@ type Options struct {
 	Env   []string // environment; defaults to os.Environ()
 	Cols  uint16
 	Rows  uint16
+	// Pager is the path of a program that runs pager.Main when it's run by
+	// the name pager.Name (pager.Invoked). $PAGER, $GIT_PAGER and $JJ_PAGER
+	// (jj ignores $PAGER) are a link to it by that name (or a copy: see
+	// linkOrCopy), a plain path. Paged output then comes as Output with
+	// Stream "pager", read as far as PagerMore asks; reading no further
+	// holds up the program writing it. Without it, $PAGER is cat.
+	Pager string
 	// Vars names variables whose values in the shell (where commands set
 	// them, as a venv's activate does) come as Vars events, when they
 	// change. Names of letters, digits and _.
@@ -46,7 +58,10 @@ func Start(opts Options) (*Shell, error) {
 	s := &Shell{
 		events:  make(chan Event, 64),
 		pending: make(map[int]*pending),
+		pagerOn: opts.Pager != "",
 		vars:    opts.Vars,
+		pagers:  make(map[int]*pager.Stream),
+		rows:    int(opts.Rows),
 		stop:    make(chan struct{}),
 		wake:    make(chan struct{}, 1),
 		stirred: make(chan struct{}, 1),
@@ -70,7 +85,16 @@ func Start(opts Options) (*Shell, error) {
 // startShell starts the shell's process, on a pty and pipes of its own.
 func (s *Shell) startShell(opts Options, nonce string) error {
 	var err error
-	if s.tmp, err = os.MkdirTemp("", "console-"); err != nil {
+	if s.tmp, err = tempDir(); err != nil {
+		return err
+	}
+	// For what's run as another user (su) to run the pager by its name. The
+	// other files are only this one's to read.
+	if err := os.Chmod(s.tmp, 0o711); err != nil {
+		return err
+	}
+	env, err := s.environment(opts)
+	if err != nil {
 		return err
 	}
 	ch, err := s.openChannel(opts)
@@ -80,7 +104,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	cmd, err := s.driver.launch(launch{
 		channel: ch,
 		path:    opts.Shell,
-		env:     s.environment(opts),
+		env:     env,
 		dir:     s.tmp,
 		nonce:   nonce,
 		vars:    opts.Vars,
@@ -108,6 +132,32 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	return err
 }
 
+// tempDir makes a folder for a shell's files, among them its pager:
+// in the temporary folder, or if programs can't be run from there, as
+// some systems have it (mounted noexec), in the user's cache folder.
+func tempDir() (string, error) {
+	parents := []string{os.TempDir()}
+	if cache, err := os.UserCacheDir(); err == nil {
+		parents = append(parents, filepath.Join(cache, "raggedy-console"))
+	}
+	for _, in := range parents {
+		os.MkdirAll(in, 0o700)
+		dir, err := os.MkdirTemp(in, "console-")
+		if err != nil {
+			continue
+		}
+		probe := filepath.Join(dir, "probe")
+		os.WriteFile(probe, nil, 0o700)
+		runs := unix.Access(probe, unix.X_OK) == nil
+		os.Remove(probe)
+		if runs {
+			return dir, nil
+		}
+		os.Remove(dir)
+	}
+	return os.MkdirTemp("", "console-") // with a pager that can't be run
+}
+
 // openChannel opens the pty and pipes, and returns the shell's
 // ends. For why stderr is a pipe, see notes/stderr.md.
 func (s *Shell) openChannel(opts Options) (channel, error) {
@@ -131,8 +181,9 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 	return ch, err
 }
 
-// environment is the shell's environment.
-func (s *Shell) environment(opts Options) []string {
+// environment is the shell's environment. It writes the files it names into
+// s.tmp: a link to the pager.
+func (s *Shell) environment(opts Options) ([]string, error) {
 	// Startup files do things for the terminal the server was started from,
 	// by its name: macOS's zshrc keeps a history for each of Terminal's.
 	env := withoutVars(opts.Env,
@@ -146,8 +197,17 @@ func (s *Shell) environment(opts Options) []string {
 		env = append(env, "DIALOGOPTS=--keep-tite")
 	}
 
-	// Other pagers would take over the screen.
-	return append(env, "PAGER=cat", "GIT_PAGER=cat", "JJ_PAGER=cat")
+	pagerCommand := "cat" // others would take over the screen
+	if opts.Pager != "" {
+		link := filepath.Join(s.tmp, pager.Name)
+		if err := linkOrCopy(opts.Pager, link); err != nil {
+			return nil, err
+		}
+		pagerCommand = shellWord(link)
+	}
+	env = append(env, "PAGER="+pagerCommand, "GIT_PAGER="+pagerCommand, "JJ_PAGER="+pagerCommand)
+
+	return env, nil
 }
 
 // lookupEnv is the value of a variable in env, as os.LookupEnv is.
@@ -166,4 +226,40 @@ func withoutVars(env []string, names ...string) []string {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(names, name)
 	})
+}
+
+// shellWord quotes a path for sh, if it must be: unquoted, `cmd | $PAGER`
+// works too, as shells don't remove quotes from a variable they expand.
+func shellWord(path string) string {
+	if plainWord.MatchString(path) {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// plainWord matches a word sh reads as itself, needing no quotes.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// linkOrCopy makes a hard link to a program, or else (on another file
+// system) a copy. Not a symbolic link: man, under Ubuntu's AppArmor profile,
+// can't run a program kept on NFS, as a home directory may be, even by a link
+// from elsewhere, though it can run a copy.
+func linkOrCopy(program, path string) error {
+	if os.Link(program, path) == nil {
+		return nil
+	}
+	in, err := os.Open(program)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }

@@ -1,0 +1,149 @@
+package shell
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/raggedy/console/internal/pager"
+)
+
+func startPaged(t *testing.T) *harness {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return startWith(t, Options{Rows: 10, Pager: exe})
+}
+
+func seq(from, to int) string {
+	var b strings.Builder
+	for i := from; i <= to; i++ {
+		fmt.Fprintf(&b, "%d\r\n", i) // through the terminal
+	}
+	return b.String()
+}
+
+// pager waits for a command's pager to be in a state, if it hasn't been.
+func (h *harness) pager(id int, state string) {
+	h.t.Helper()
+	is := func(e Pager) bool { return e.ID == id && e.State == state }
+	if !seen(h, is) {
+		until(h, is)
+	}
+}
+
+// pagerAfter waits for a command's pager to be in a state, having read lines.
+func (h *harness) pagerAfter(id int, state string, lines int) {
+	h.t.Helper()
+	if e := until(h, func(e Pager) bool { return e.ID == id && e.State == state }); e.Lines != lines {
+		h.t.Errorf("%s after %d lines, want %d", state, e.Lines, lines)
+	}
+}
+
+// paged checks what a command has paged.
+func (h *harness) paged(id int, want string) {
+	h.t.Helper()
+	if got := h.out[id]["pager"]; got != want {
+		h.t.Errorf("paged %q, want %q; stderr %q", got, want, h.out[id]["stderr"])
+	}
+}
+
+// noExit fails if command id finishes within a moment.
+func (h *harness) noExit(id int) {
+	h.t.Helper()
+	timeout := time.After(300 * time.Millisecond)
+	for {
+		select {
+		case e := <-h.s.Events():
+			h.got(e)
+			if e, ok := e.(Exit); ok && e.ID == id {
+				h.t.Fatalf("command %d finished; events %+v", id, h.log)
+			}
+		case <-timeout:
+			return
+		}
+	}
+}
+
+func TestPagerReadsAsWanted(t *testing.T) {
+	h := startPaged(t)
+	id := h.begin(`seq 1000000 | sh -c "$PAGER"; echo after $?`)
+	h.pager(id, "open")
+	// Three screens of 10 rows at first, then seq waits.
+	h.pagerAfter(id, "paused", 30)
+	h.noExit(id)
+	h.paged(id, seq(1, 30))
+	h.s.PagerMore(id, 20)
+	h.pagerAfter(id, "paused", 50)
+	h.paged(id, seq(1, 50))
+}
+
+func TestPagerShortOutput(t *testing.T) {
+	h := startPaged(t)
+	id := h.run(`seq 5 | sh -c "$PAGER"`).ID
+	h.paged(id, seq(1, 5))
+	h.pager(id, "end")
+}
+
+func TestPagerOutsideCommandPrints(t *testing.T) {
+	h := startPaged(t)
+	// A pager started in the background, once its command has finished,
+	// isn't anyone's: it prints like cat.
+	h.run(`(sleep 0.3; echo late | sh -c "$PAGER") &`)
+	until(h, func(e Output) bool { return strings.Contains(e.Data, "late") })
+	if seen(h, func(Pager) bool { return true }) {
+		t.Error("pager event for output outside a command")
+	}
+}
+
+func TestPagerIntoFileCopies(t *testing.T) {
+	h := startPaged(t)
+	e := h.run(`seq 3 | sh -c "$PAGER" > f; od -c f | head -2`)
+	if seen(h, func(Pager) bool { return true }) {
+		t.Error("pager event for output into a file")
+	}
+	if strings.Contains(e.stdout, "033") || !strings.Contains(e.stdout, `1  \n   2  \n   3  \n`) {
+		t.Errorf("file %+v", e)
+	}
+}
+
+// The pager is a copy where it can't be a link: across file systems.
+func TestLinkOrCopy(t *testing.T) {
+	for _, dir := range []string{t.TempDir(), "/dev/shm"} {
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		dst, err := os.MkdirTemp(dir, "linkorcopy-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(dst)
+		src := filepath.Join(t.TempDir(), "program")
+		os.WriteFile(src, []byte("#!/bin/sh\necho ran\n"), 0o755)
+		path := filepath.Join(dst, pager.Name)
+		if err := linkOrCopy(src, path); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(path).Output(); err != nil || string(out) != "ran\n" {
+			t.Errorf("in %s: %q, %v", dir, out, err)
+		}
+	}
+}
+
+// A command run as another user can run it too.
+func TestPagerOtherUser(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root, to su")
+	}
+	h := startPaged(t)
+	e := h.run(`su nobody -s /bin/sh -c 'id -un; echo paged | $PAGER'`)
+	if paged := h.out[e.ID]["pager"]; !strings.Contains(paged, "paged") || e.stderr != "" {
+		t.Errorf("paged %q, stderr %q", paged, e.stderr)
+	}
+}

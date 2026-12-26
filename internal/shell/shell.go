@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/raggedy/console/internal/pager"
 )
 
 // ErrBusy is for what the shell does only between commands.
@@ -40,6 +42,7 @@ type Shell struct {
 	respR    *os.File // its responses
 	errR     *os.File // commands' stderr
 	tmp      string   // the folder of its files (see environment)
+	pagerOn  bool     // whether Options.Pager was given
 	vars     []string // Options.Vars
 	lastVars Vars     // as last sent; readControl's
 	events   chan Event
@@ -66,7 +69,10 @@ type Shell struct {
 
 	// The terminal's modes once the shell's startup files have run, which
 	// each command starts with, whatever the last one left behind.
-	modes *unix.Termios
+	modes  *unix.Termios
+	rows   int
+	pagers map[int]*pager.Stream // open pager streams, by command ID
+	paging *paging               // the pager whose output is coming in
 }
 
 // A command has finished once the control channel, the pty and the stderr
@@ -195,6 +201,9 @@ func (s *Shell) wait() {
 	}
 	s.mu.Lock()
 	s.closed = true
+	for _, p := range s.pagers {
+		p.Close()
+	}
 	s.mu.Unlock()
 	// Deliver remaining output, but jobs the shell left running may hold the pty
 	// or stderr pipe open, so don't wait on them forever.

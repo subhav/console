@@ -84,10 +84,10 @@ func inOrder(in [2]<-chan []byte, out [2]*splitter) {
 // terminalSplitter sends what commands write to the terminal, and what that
 // says of them.
 func (s *Shell) terminalSplitter(nonce string) *splitter {
-	sp := newSplitter(nonce,
-		func(id int, data []byte) { s.output(id, "stdout", data) },
-		func(id int) { s.signal(id, nil) },
-	)
+	sp := newSplitter(nonce, s.terminalOutput, func(id int) {
+		s.endPaging() // by a pager that was killed, and never said so
+		s.signal(id, nil)
+	})
 	sp.start = func(id int) {
 		s.mu.Lock()
 		s.started = id
@@ -102,6 +102,15 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 		s.emit(Screen{ID: id, Alternate: on})
 	}
 	sp.keys = func(k Keys) { s.emit(k) }
+	if s.pagerOn {
+		sp.page = func(id, pid int, end bool) {
+			if end {
+				s.endPaging()
+			} else {
+				s.startPaging(id, pid)
+			}
+		}
+	}
 	return sp
 }
 
@@ -109,4 +118,13 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 func (s *Shell) output(id int, stream string, data []byte) {
 	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
 	s.stir()
+}
+
+// terminalOutput sends what a command wrote to the terminal, but for what's
+// a pager's.
+func (s *Shell) terminalOutput(id int, data []byte) {
+	if s.paged(id, data) {
+		return
+	}
+	s.output(id, "stdout", data)
 }

@@ -175,5 +175,8 @@ func (s *Shell) Resize(cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
 		return errors.New("invalid size")
 	}
+	s.mu.Lock()
+	s.rows = int(rows)
+	s.mu.Unlock()
 	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
 }

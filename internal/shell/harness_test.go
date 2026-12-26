@@ -8,7 +8,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/raggedy/console/internal/pager"
 )
+
+// The test binary is also the pager its sessions use.
+func TestMain(m *testing.M) {
+	if pager.Invoked() {
+		os.Exit(pager.Main())
+	}
+	os.Exit(m.Run())
+}
 
 // harness runs commands in a session, and answers questions about them. It
 // numbers commands and requests as they come, from 1.

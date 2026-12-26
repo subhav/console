@@ -12,7 +12,10 @@ func TestDialogOptions(t *testing.T) {
 		{"DIALOGOPTS=--no-mouse", "DIALOGOPTS=--no-mouse"},
 	} {
 		s := &Shell{tmp: t.TempDir()}
-		env := s.environment(Options{Env: []string{c.env}})
+		env, err := s.environment(Options{Env: []string{c.env}})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !slices.Contains(env, c.want) || c.env != "A=b" && slices.Contains(env, "DIALOGOPTS=--keep-tite") {
 			t.Errorf("with %s: %q", c.env, env)
 		}

@@ -10,7 +10,8 @@ import (
 )
 
 // markerID is the OSC number of the sequences written around each command's
-// output (see marker).
+// output (see marker). The pager writes ESC ] 6973 ; page ; <pid> BEL, and the
+// same with page-end, around paged output (see pager.Marker).
 const markerID = "6973"
 
 // maxMarkerLen bounds how long an unfinished escape sequence is held back in
@@ -43,6 +44,9 @@ type splitter struct {
 	// keys set for itself, till it sets them back. Prompts, which erase it at
 	// Ctrl-L, show the cursor; and clear sets nothing.
 	screen func(id int, on bool)
+	// page is called when paged output starts or ends, with the pid the
+	// marker gave (0 if none). Optional.
+	page   func(id, pid int, end bool)
 	full   bool // on the full screen
 	main   bool // which is the main one, taken
 	hidden bool // the cursor
@@ -96,6 +100,8 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 			s.full, s.main = false, false // a program that ends on it leaves it
 			s.keyMode, s.hidden = Keys{}, false
 			s.done(id)
+		case "page", "page-end":
+			s.page(s.cur, id, kind == "page-end")
 		}
 		return
 	}
@@ -158,12 +164,25 @@ func (s *splitter) marker(seq *vt.Sequence) (kind string, id int, ok bool) {
 		return "", 0, false
 	}
 	parts := bytes.Split(seq.Data, []byte(";"))
-	if len(parts) != 4 || string(parts[0]) != markerID || !bytes.Equal(parts[2], s.nonce) {
+	if len(parts) < 2 || string(parts[0]) != markerID {
 		return "", 0, false
 	}
-	kind = string(parts[1])
-	id, err := strconv.Atoi(string(parts[3]))
-	return kind, id, err == nil && (kind == "start" || kind == "done")
+	switch kind = string(parts[1]); {
+	case (kind == "start" || kind == "done") && len(parts) == 4 && bytes.Equal(parts[2], s.nonce):
+		id, err := strconv.Atoi(string(parts[3]))
+		return kind, id, err == nil
+	case (kind == "page" || kind == "page-end") && len(parts) <= 3 && s.page != nil:
+		// The pid is optional.
+		pid := 0
+		if len(parts) == 3 && len(parts[2]) > 0 {
+			var err error
+			if pid, err = strconv.Atoi(string(parts[2])); err != nil || pid < 0 {
+				return "", 0, false
+			}
+		}
+		return kind, pid, true
+	}
+	return "", 0, false
 }
 
 // emitTo emits buffered bytes up to stream offset off.

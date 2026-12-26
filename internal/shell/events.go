@@ -13,7 +13,7 @@ type (
 	// Output is what command ID wrote (0 for output outside any command).
 	Output struct {
 		ID     int
-		Stream string // "stdout", "stderr", or "stdin": input, echoed by us
+		Stream string // "stdout", "stderr", "pager", or "stdin": input, echoed by us
 		Data   string
 	}
 
@@ -80,6 +80,17 @@ type (
 		Items []Completion
 	}
 
+	// Pager: command ID's output went to the pager (Options.Pager), and its
+	// reading changed State: "open" (Output with Stream "pager" follows),
+	// "paused" (read as far as wanted; PagerMore reads on), "end" (read to
+	// the end) or "closed" (the shell closed, before the
+	// end). Lines counts the lines read.
+	Pager struct {
+		ID    int
+		State string
+		Lines int
+	}
+
 	// Dir: the shell went back or forward through the directories it's been
 	// in, or to another, answering Move or GoTo: it's now in Dir.
 	Dir struct{ Dir string }
@@ -105,6 +116,7 @@ func (e Keys) Command() int      { return e.ID }
 func (e Job) Command() int       { return e.ID }
 func (History) Command() int     { return 0 }
 func (Completions) Command() int { return 0 }
+func (e Pager) Command() int     { return e.ID }
 func (Dir) Command() int         { return 0 }
 func (Vars) Command() int        { return 0 }
 func (Variables) Command() int   { return 0 }
