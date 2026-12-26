@@ -166,6 +166,10 @@ func writeFields(pipe *os.File, fields ...string) error {
 	return err
 }
 
+// maxItems bounds the completions and the history entries given, and expected
+// of a shell.
+const maxItems = 1000
+
 // responses reads what the shell answers: NUL-terminated fields. After an
 // error, err, they're empty.
 type responses struct {

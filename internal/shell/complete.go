@@ -98,10 +98,6 @@ func splitWords(before string) (words []word, cur word, line string) {
 	return words, cur, strings.TrimLeft(before[cmdStart:], " \t")
 }
 
-// maxItems bounds the completions and the history entries given, and expected
-// of a shell.
-const maxItems = 1000
-
 // baseName is what a file is shown as, of its path: its name, with a "/"
 // after a directory's.
 func baseName(file string) string {

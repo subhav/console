@@ -86,6 +86,26 @@ func (s *Session) Interrupt(id int) error {
 	return err
 }
 
+// interrupt is ^C to command id: SIGINT to its terminal's foreground job, as
+// the terminal would send, or with signals off (a program reading keys), the
+// key itself. Like Input, only once the command has started.
+func (s *Session) interrupt(id int) error {
+	if err := s.checkStarted(id); err != nil {
+		return err
+	}
+	s.ptyMu.Lock()
+	defer s.ptyMu.Unlock()
+	s.mu.Lock()
+	s.editor.queue = nil // as a terminal drops what's typed ahead
+	s.mu.Unlock()
+	tio, err := termios.Get(s.ptyFd)
+	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
+		return s.driver.interrupt()
+	}
+	_, err = io.WriteString(s.ptmx, "\x03")
+	return err
+}
+
 // Suspend stops command id's program, as ^Z typed at its terminal does: the
 // command ends, and the shell has a job to go on with (fg, bg). It does
 // nothing while the shell itself runs, in a builtin or function.
