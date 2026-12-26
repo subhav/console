@@ -30,13 +30,19 @@
 #   __rc_history
 #   __rc_dir prev|next|/<folder>
 #   __rc_variables
+#   __rc_complete <request id> <command line up to the cursor>
 #
 # Responses:
 #   ready, done, dir, vars, variables   as for bash
 #   history NUL <count> NUL <entry> NUL ... (newest first)
+#   completions NUL <request id> NUL <count of fields> NUL
+#       <candidate> NUL <description> NUL <flags> NUL ...
+#       candidate is a whole word, unquoted; flags has f for a file's name,
+#       and s if no space follows it
 #
 # Each command's output is bracketed by markers written to the pty and to the
-# stderr pipe, as for bash.
+# stderr pipe, as for bash. What's written between those of command -1 isn't
+# shown.
 
 # zsh 5.0 has no sysopen, for one.
 if [[ $ZSH_VERSION == ([0-4]|5.0).* ]]; then
@@ -227,6 +233,86 @@ __rc_history() {
 	entries=("${(@)entries[1,1000]}")
 	__rc_send history $#entries "${entries[@]}"
 	return $__rc_status
+}
+
+# Completion runs in zsh's line editor, which only vared starts here: on a
+# variable no one sees, with the line put in it, and completed, before it
+# reads any key. Its drawing isn't shown. compadd, which completions add
+# matches with, is ours meanwhile, to see them.
+
+# __rc_complete <request id> <line>
+__rc_complete() {
+	emulate -L zsh
+	local __rc_line=$2 __rc_v
+	local -a __rc_found
+	{
+		__rc_mark start -1
+		(( $+functions[_main_complete] )) || __rc_compinit
+		if (( ! $+widgets[__rc_completed] )); then
+			zle -C __rc_completed complete-word __rc_completing
+			zle -N __rc_edit
+		fi
+		vared -i __rc_edit __rc_v
+	} always {
+		TRY_BLOCK_ERROR=0 TRY_BLOCK_INTERRUPT=0
+		__rc_mark done -1
+		__rc_send completions $1 $#__rc_found "${__rc_found[@]}"
+	}
+	return $__rc_status
+}
+
+# Zsh's completions, for a user whose startup files don't load them.
+__rc_compinit() {
+	autoload -Uz compinit
+	compinit -D -u
+}
+
+__rc_edit() {
+	BUFFER=$__rc_line CURSOR=$#__rc_line
+	zle __rc_completed
+	BUFFER=
+	zle .accept-line
+}
+
+__rc_completing() {
+	# As for a command line, not a variable's value.
+	unset 'compstate[vared]'
+	functions[compadd]=$functions[__rc_compadd]
+	{ _main_complete } always { unfunction compadd }
+	compstate[insert]= compstate[list]=
+}
+
+# __rc_compadd: compadd, noting the matches it adds.
+__rc_compadd() {
+	emulate -L zsh
+	local -A __rc_o
+	local -a __rc_hits __rc_shown __rc_args=("$@") __rc_e
+	local __rc_i __rc_word __rc_text __rc_flags
+	zparseopts -E -A __rc_o a k q Q f e n U l 1 2 C P: S: p: s: i: I: W: d: J: V: X: x: r: R: F: M+: o:: A: O: D: E:
+	# Those with -O, -A or -D only ask.
+	if (( $+__rc_o[-O] + $+__rc_o[-A] + $+__rc_o[-D] )); then
+		builtin compadd "$@"
+		return
+	fi
+	(( $+__rc_o[-d] )) && [[ ${(Pt)${__rc_o[-d]}} == array* ]] && __rc_shown=("${(@P)__rc_o[-d]}")
+	builtin compadd -A __rc_hits -D __rc_shown "$@"
+	for (( __rc_i = 1; __rc_i <= $#__rc_hits; __rc_i++ )); do
+		__rc_word=${__rc_hits[__rc_i]}
+		(( $+__rc_o[-Q] )) && __rc_word=${(Q)__rc_word}
+		__rc_word=${(Q)IPREFIX}${(Q)__rc_o[-P]}${(Q)__rc_o[-p]}$__rc_word${__rc_o[-s]}
+		__rc_flags=
+		if (( $+__rc_o[-f] )); then
+			__rc_flags=f
+			__rc_text=${${__rc_o[-W]:+${__rc_o[-W]%/}/}:-${__rc_o[-p]}}${__rc_hits[__rc_i]}
+			[[ -d ${(Q)~__rc_text} ]] && __rc_word=${__rc_word%/}/
+		fi
+		(( $+__rc_o[-S] )) && [[ ${__rc_o[-S]} != ' ' ]] && __rc_flags+=s __rc_word+=${__rc_o[-S]}
+		# Shown as "name  -- what it is".
+		__rc_text=${__rc_shown[__rc_i]}
+		[[ $__rc_text == *' -- '* ]] && __rc_text=${__rc_text#* -- } || __rc_text=
+		__rc_found+=("$__rc_word" "$__rc_text" "$__rc_flags")
+	done
+	builtin compadd "$@"
 }
 
 # Zsh reads the history file only to prompt.

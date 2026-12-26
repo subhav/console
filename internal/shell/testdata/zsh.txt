@@ -84,6 +84,8 @@ $ echo $RC; false
 exit 1
 history
   echo $RC; false
+complete [zcompi]
+  zcompile
 $ precmd_functions=()
 # First, before the first prompt.
 read log
@@ -119,3 +121,52 @@ read .zsh_history
   echo one
   echo two\
   echo three
+
+== Completion
+rc
+  _greet() { _describe greeting '(hello:a\ greeting bye:a\ farewell)' }
+  autoload -Uz compinit; compinit -D -u; compdef _greet greet
+write my dir/sub/x
+write my file
+write a=b
+complete ls [my]
+  my dir/ => my\ dir/ +
+  my file => my\ file
+complete ls ['my f]
+  my file => 'my file'
+complete ls [my\ dir/]
+  sub/ => my\ dir/sub/ +
+complete ls ["my dir/]
+  sub/ => "my dir/sub/ +
+complete ls [~/my]
+  ...
+  my file => ~/my\ file
+complete ls [$HOME/a]
+  a=b => $HOME/a=b
+complete echo x; ls [a]
+  a=b
+complete echo [$HOM]
+  $HOME
+# A builtin and a program, but one name.
+complete [ech]
+  echo
+  echotc
+  echoti
+complete greet []
+  hello -- a greeting
+  bye -- a farewell
+complete [compin]
+  ...
+  compinit
+  ...
+$ echo alive
+< alive
+
+# Nor does it ask the user to make some, or leave files behind.
+== With no startup files, it completes all the same
+$ touch file
+complete ls [f]
+  file
+# But a history, which a Mac's /etc/zshrc asks for.
+$ ls -A | grep -v '^\.zsh_history$'
+< file

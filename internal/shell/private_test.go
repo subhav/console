@@ -21,11 +21,20 @@ _probe() { sh ~/probe ~/completion; }
 complete -F _probe probed
 complete -C 'sh ~/probe ~/completer' probed2
 `
+	const zshrc = `
+sh ~/probe ~/startup
+precmd() { sh ~/probe ~/hook }
+autoload -Uz compinit; compinit -D -u
+_probe() { sh ~/probe ~/completion }
+compdef _probe probed
+setopt allexport
+`
 	for _, c := range []struct {
 		shell, rc string
 		places    []string
 	}{
 		{"bash", bashrc, []string{"startup", "command", "job", "hook", "completion", "completer"}},
+		{"zsh", zshrc, []string{"startup", "command", "job", "hook", "completion"}},
 	} {
 		t.Run(c.shell, func(t *testing.T) {
 			h := startIn(t, c.shell, newHome(t, files{

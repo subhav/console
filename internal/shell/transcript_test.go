@@ -47,7 +47,7 @@ import (
 //
 //	complete ls [my]        completions of the last word, in brackets; each a
 //	  my dir/ => my\ dir/ +  label, what it inserts if that's not the same, + if
-//	  my file               no space follows
+//	  my file -- a file     no space follows, and a description
 //	history
 //	read notes.txt
 //	back, forward           through the folders it has been in
@@ -337,6 +337,9 @@ func (p *player) ask() string {
 			}
 			if c.NoSpace {
 				s += " +"
+			}
+			if c.Detail != "" {
+				s += " -- " + c.Detail
 			}
 			got = append(got, s)
 		}

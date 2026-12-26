@@ -142,6 +142,7 @@ type Completion struct {
 	Label   string `json:"label"`  // as shown: a file name, a command
 	Insert  string `json:"insert"` // replaces Word, quoted as needed
 	NoSpace bool   `json:"nospace,omitempty"`
+	Detail  string `json:"detail,omitempty"` // what it is, if the shell says
 }
 
 // Variable is one of the shell's.

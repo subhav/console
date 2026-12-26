@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 //go:embed server.zsh
@@ -31,6 +32,10 @@ func (z *zshDriver) launch(l launch) (*exec.Cmd, error) {
 	return cmd, z.sendLine(l.nonce)
 }
 
+// send leaves a request the terminal: zsh's line editor, which completes, needs
+// it.
+func (z *zshDriver) send(fields ...string) error { return z.sendLine(z.call(fields...)) }
+
 // run asks zsh to run a command. eval parses all of it before running any.
 // s.mu is held.
 func (z *zshDriver) run(id int, command string) error {
@@ -43,19 +48,48 @@ func (z *zshDriver) run(id int, command string) error {
 	return z.sendLine(line + ` } always { { __rc_finish; __rc_xtrace=${options[xtrace]:#off}; unsetopt xtrace } 2>/dev/null }`)
 }
 
-// control handles zsh's answers to history requests.
+func (z *zshDriver) complete(req int, before string) error {
+	_, cur, _ := splitWords(before)
+	return z.askCompletions(req, cur, before)
+}
+
+// control handles zsh's answers to history and completion requests.
 func (z *zshDriver) control(kind string, in *responses) Event {
 	switch kind {
 	case "history":
 		entries := in.fields()
 		slices.Reverse(entries)
 		return History{Entries: entries}
+	case "completions":
+		req, fields := in.number(), in.fields()
+		w := z.takeWord(req)
+		return Completions{Req: req, Word: w.raw, Items: zshCompletions(w, fields)}
 	}
 	return nil
 }
 
-// complete isn't done yet: it has none.
-func (z *zshDriver) complete(req int, _ string) error {
-	go z.s.emit(Completions{Req: req})
-	return nil
+// zshCompletions makes Completions of w of zsh's matches, three fields each:
+// the whole word, unquoted, what it is, and its flags (see server.zsh). In
+// zsh's order, each once.
+func zshCompletions(w word, fields []string) []Completion {
+	seen := map[string]bool{}
+	var items []Completion
+	for ; len(fields) >= 3 && len(items) < maxItems; fields = fields[3:] {
+		item, detail, flags := fields[0], fields[1], fields[2]
+		if item == "" || seen[item] {
+			continue
+		}
+		seen[item] = true
+		c := Completion{Label: item, Insert: item, Detail: detail}
+		c.NoSpace = strings.Contains(flags, "s") || strings.HasSuffix(item, "/")
+		if strings.Contains(flags, "f") {
+			c.Label = baseName(item)
+		}
+		c.Insert = quoteItem(item, w, !c.NoSpace)
+		if w.quote == 0 {
+			c.Insert = strings.ReplaceAll(c.Insert, `\=`, "=")
+		}
+		items = append(items, c)
+	}
+	return items
 }

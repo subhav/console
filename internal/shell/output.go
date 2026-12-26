@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+// hidden is the command whose output isn't shown: what a shell's line editor
+// draws as it completes (see server.zsh).
+const hidden = -1
+
 // readOutput sends what commands write, to the terminal and to stderr, until
 // all that hold them have closed them.
 func (s *Shell) readOutput(nonce string) {
@@ -122,6 +126,9 @@ func (s *Shell) terminalSplitter(nonce string) *splitter {
 
 // output sends what a command wrote, or with id 0, the shell itself.
 func (s *Shell) output(id int, stream string, data []byte) {
+	if id == hidden {
+		return
+	}
 	s.emit(Output{ID: id, Stream: stream, Data: string(data)})
 	s.stir()
 }
@@ -129,7 +136,7 @@ func (s *Shell) output(id int, stream string, data []byte) {
 // terminalOutput sends what a command wrote to the terminal, but for what's
 // a completion's, a pager's, or an echo.
 func (s *Shell) terminalOutput(id int, data []byte) {
-	if s.captured(id, data) || s.paged(id, data) {
+	if id == hidden || s.captured(id, data) || s.paged(id, data) {
 		return
 	}
 	if data = s.dropEcho(id, data); len(data) == 0 {

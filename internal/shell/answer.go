@@ -73,6 +73,9 @@ func answer(seq *vt.Sequence, rows int, colors Colors) string {
 // answerQuery has a query a command made of the terminal, if seq is one,
 // answered.
 func (s *Shell) answerQuery(id int, seq *vt.Sequence) {
+	if id == hidden {
+		return
+	}
 	s.mu.Lock()
 	a := answer(seq, s.rows, s.colors)
 	s.mu.Unlock()
