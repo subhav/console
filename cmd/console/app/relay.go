@@ -39,7 +39,32 @@ type Relay struct {
 	conn       *connection                // nil at first
 	child      atomic.Pointer[os.Process] // the last run to connect
 	mu         sync.Mutex
+	next       *ahead // started ahead, for the next page
 	running    map[*session]bool
+}
+
+// A session starting ahead of a connection, or that couldn't.
+type ahead struct {
+	done chan struct{}
+	s    *session
+	err  error
+}
+
+// Start starts a session ahead, for the next connection: so that its shell
+// starts as the window opens and the page loads. If it can't, the page is
+// told why.
+func (r *Relay) Start() {
+	a := &ahead{done: make(chan struct{})}
+	r.mu.Lock()
+	r.next = a
+	r.mu.Unlock()
+	go func() {
+		defer close(a.done)
+		a.s, a.err = r.open(map[string]any{"type": "start"})
+		if a.err != nil {
+			log.Print(a.err)
+		}
+	}()
 }
 
 // ServeHTTP relays a session to a page's WebSocket, both ways, for as long
@@ -66,7 +91,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case q.Get("dir") != "" || q.Get("shell") != "":
 		s, err = r.open(map[string]any{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
 	default:
-		s, err = r.open(map[string]any{"type": "start"})
+		s, err = r.take()
 	}
 	if err != nil {
 		sendError(err)
@@ -114,6 +139,20 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	s.stream.Close()
 }
 
+// take is a session for a new connection: the one started ahead, once it
+// has, or else a new one.
+func (r *Relay) take() (*session, error) {
+	r.mu.Lock()
+	a := r.next
+	r.next = nil
+	r.mu.Unlock()
+	if a == nil {
+		return r.open(map[string]any{"type": "start"})
+	}
+	<-a.done
+	return a.s, a.err
+}
+
 // A session is one on the host, on a stream of its connection, which relays
 // it to one page.
 type session struct {
@@ -156,6 +195,15 @@ func (s *session) end() {
 func (r *Relay) Close() {
 	r.mu.Lock()
 	all := slices.Collect(maps.Keys(r.running))
+	if a := r.next; a != nil {
+		r.next = nil
+		go func() {
+			if <-a.done; a.s != nil {
+				a.s.bye()
+				a.s.end()
+			}
+		}()
+	}
 	r.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, s := range all {

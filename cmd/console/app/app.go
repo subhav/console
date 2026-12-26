@@ -34,6 +34,9 @@ type Config struct {
 func Run(c Config) int {
 	log.SetFlags(0)
 	sessions := &Relay{Console: func() (*remote, error) { return remoteConsole(c) }, Args: c.Args}
+	// The first session starts now, while the window opens, which says
+	// it's connecting, and why not, if it can't.
+	sessions.Start()
 	ln, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return failed(err)
