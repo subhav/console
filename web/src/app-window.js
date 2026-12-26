@@ -6,6 +6,9 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {ALL, beside, localPlace, sameHost} from "./app.js";
+import {forProgram, isRawInput} from "./console.js";
+import {bindings} from "./keymap.js";
+import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {Page} from "./page.js";
@@ -16,6 +19,9 @@ import {TextSize} from "./text-size.js";
 
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
+
+/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
+const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 export class AppWindow extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
@@ -66,6 +72,8 @@ export class AppWindow extends Page {
     start() {
         const root = document.documentElement.classList;
         root.add("app-window", platform);
+        // Before the consoles', which take theirs as they're put up.
+        addEventListener("keydown", (e) => this.key(e), true);
         this.text.start();
         document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu);
         super.start();
@@ -206,6 +214,33 @@ export class AppWindow extends Page {
     step(tab, by) {
         const {tabs} = this;
         this.show(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]);
+    }
+
+    /**
+     * The window's keys, wherever the focus is; but a program reading keys
+     * gets those a terminal's would: so not the one that goes to another tab,
+     * or those that size the text.
+     * @param {KeyboardEvent} e
+     */
+    key(e) {
+        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
+        const {tabs} = this;
+        dispatch(e, bindings("window", {
+            // One, however long it's held.
+            newTab: (e) => void (e.repeat || this.act("newTab")),
+            closeTab: (e) => void (e.repeat || this.act("closeTab")),
+            nextTab: () => this.act("nextTab"),
+            previousTab: () => this.act("previousTab"),
+            goToTab: (e) => {
+                const tab = tabs[Number(e.key) - 1];
+                if (tab) this.show(tab);
+            },
+            lastTab: () => this.show(tabs[tabs.length - 1]),
+            address: () => this.act("address"),
+            largerText: () => this.act("largerText"),
+            smallerText: () => this.act("smallerText"),
+            usualText: () => this.act("usualText"),
+        }));
     }
 }
 
