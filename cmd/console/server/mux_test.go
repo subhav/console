@@ -12,7 +12,7 @@ import (
 
 // A file is read, or opened, on a stream of its own.
 func TestFiles(t *testing.T) {
-	dir := t.TempDir()
+	dir, _ := filepath.EvalSymlinks(t.TempDir()) // a Mac's is under a link
 	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hi\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "tool"), nil, 0o755)
 	here, there := net.Pipe()
