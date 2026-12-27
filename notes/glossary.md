@@ -4,7 +4,7 @@ What words mean here, where that's something in particular. Use these in code,
 comments and notes, one word for one thing; and change this page with them.
 
 ```
-page ──WebSocket──▶ app ──stdio──▶ mux ──socket──▶ session ──pty──▶ shell
+page ──messages──▶ app ──stdio──▶ mux ──socket──▶ session ──pty──▶ shell
 └──── here, where the user is ───┘ └──────── on the host ───────────────┘
 ```
 

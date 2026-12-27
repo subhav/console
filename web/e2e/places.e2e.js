@@ -93,11 +93,4 @@ test("sessions and hosts", {skip}, async (t) => {
         assert.ok(b.h > 60 && b.h < 100 && b.l < 0.55, `yellow, darkened: ${b.h} ${b.l}`);
         assert.ok(d.h > 60 && d.h < 100 && d.l > 0.7, `yellow, light: ${d.h} ${d.l}`);
     });
-
-    await t.test("works from a page of another origin", async () => {
-        const c = await open(url, {origin: "http://wails.localhost"});
-        await c.page.locator("rag-status button").click();
-        await listed(c.page, "sleep 100");
-        await listed(c.page, "devbox");
-    });
 });

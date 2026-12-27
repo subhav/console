@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
+
+	"github.com/coder/websocket"
 )
 
 // A server serves the app's pages.
@@ -30,11 +32,12 @@ type server struct {
 	openPage func(asked string)
 }
 
+// handler serves the client, and what its pages ask of the app: as it is, to
+// the app's own windows, in this process.
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", serveClient(s.client))
 	for path, handler := range map[string]http.HandlerFunc{
-		"/ws":           s.serveRelay,
 		"GET /sessions": s.sessions.serveSessions,
 		"GET /file":     s.sessions.serveRead,
 		"POST /file":    s.sessions.serveOpen,
@@ -44,25 +47,60 @@ func (s *server) handler() http.Handler {
 		"GET /shown":    s.serveShown,
 		"GET /build":    serveBuild,
 		"POST /raise":   s.serveRaise,
-		"POST /new":     s.serveNew,
-		"POST /open":    s.serveOpen,
 		"POST /vscode":  s.serveVSCode,
-		"POST /bye":     s.serveBye,
 	} {
-		mux.Handle(path, guard(s.token, handler))
+		mux.Handle(path, handler)
 	}
 	return mux
 }
 
-func (s *server) serveRelay(w http.ResponseWriter, r *http.Request) {
-	relay, err := s.sessions.relay(r.URL.Query().Get("host"))
+// portHandler serves a browser's pages, on a port, which others can reach: all
+// but the client's files are behind guard. What the app's own windows ask of
+// Wails, a browser's ask here.
+func (s *server) portHandler() http.Handler {
+	asked := http.NewServeMux()
+	asked.Handle("/", s.handler())
+	asked.HandleFunc("GET /ws", s.serveSocket)
+	asked.HandleFunc("POST /new", s.serveNew)
+	asked.HandleFunc("POST /open", s.serveOpen)
+	asked.HandleFunc("POST /bye", s.serveBye)
+
+	mux := http.NewServeMux()
+	mux.Handle("/", guard(s.token, asked))
+	for _, path := range []string{"/{$}", "/static/", "/src/", "/vendor/"} {
+		mux.Handle("GET "+path, serveClient(s.client))
+	}
+	return mux
+}
+
+// serveSocket serves a page in a browser's WebSocket.
+func (s *server) serveSocket(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		log.Println(err)
 		return
 	}
+	defer conn.CloseNow()
 	s.open.add()
 	defer s.open.remove()
-	relay.ServeHTTP(w, r)
+	s.serve(socket{conn, r.Context()})
+}
+
+// serve relays a session to a page: the one at the place it says first.
+func (s *server) serve(p page) {
+	defer p.Close()
+	msg, err := p.Receive()
+	if err != nil {
+		return
+	}
+	var at place
+	json.Unmarshal(msg, &at)
+	relay, err := s.sessions.relay(at.Host)
+	if err != nil {
+		sendError(p, err)
+		return
+	}
+	relay.serve(p, at)
 }
 
 // serveRaise brings the window with a session to the front: only one of the
@@ -121,36 +159,35 @@ func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
 	w.Write(list)
 }
 
-// A place is somewhere to run sessions, for a page to offer.
-type place struct {
+// A knownHost is somewhere to run sessions, for a page to offer.
+type knownHost struct {
 	Host string `json:"host"` // as pages name it
 	Name string `json:"name"`
 }
 
-// serveHosts serves the places to run sessions that are known, for a page
+// serveHosts serves the hosts to run sessions on that are known, for a page
 // whose own run on ?host=: this machine (or WSL, on Windows), unless that's
 // where they do, and the hosts ~/.ssh/config names.
 func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
-	places := []place{}
+	known := []knownHost{}
 	at := req.URL.Query().Get("host")
 	if at != thisHost && (at != "" || h.config.SSH != "") {
-		places = append(places, place{Host: thisHost, Name: localName(h.config)})
+		known = append(known, knownHost{Host: thisHost, Name: localName(h.config)})
 	}
 	home, _ := os.UserHomeDir()
 	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
 		defer f.Close()
 		for _, name := range sshHosts(bufio.NewScanner(f)) {
-			places = append(places, place{Host: name, Name: name})
+			known = append(known, knownHost{Host: name, Name: name})
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(places)
+	json.NewEncoder(w).Encode(known)
 }
 
 // guard admits requests that have the token (?token=) and name a loopback
 // host, which defeats DNS rebinding (where Origin and Host both name the
-// attacker). It lets the page of a window of the app's own, which is from
-// another origin, read the answers.
+// attacker).
 func guard(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
@@ -168,21 +205,9 @@ func guard(token string, next http.Handler) http.Handler {
 			http.Error(w, "bad token", http.StatusUnauthorized)
 			return
 		}
-		if fromNative(r) {
-			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
-		}
 		next.ServeHTTP(w, r)
 	})
 }
-
-// nativeOrigins are where a window of the app's own (native.go) has its
-// page from, in-process: Wails', on Windows and elsewhere. They may connect,
-// as well as the pages the app serves, with the token.
-var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}
-
-// fromNative reports whether a request is from the page of a window of the
-// app's own.
-func fromNative(r *http.Request) bool { return slices.Contains(nativeOrigins, r.Header.Get("Origin")) }
 
 // serveClient serves the client's files, to be checked for changes each time:
 // with -web_dir, they change as they're edited.

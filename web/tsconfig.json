@@ -16,6 +16,7 @@
     "paths": {
       "@vendor/codemirror": ["./vendor-src/codemirror.js"],
       "@vendor/modes": ["./vendor-src/modes.js"],
+      "@vendor/wails": ["./node_modules/@wailsio/runtime/types/stream.d.ts"],
       "@vendor/xterm": ["./vendor-src/xterm.js"]
     }
   },

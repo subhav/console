@@ -65,34 +65,58 @@ func Run(c Config) int {
 	log.SetFlags(0)
 	logTo()
 	window := !c.Serve && hasDisplay()
-	var native *native
 	if window {
 		c.Client = desktopIcons(c.Client)
-		native = newNative(c) // or the app running opens the window, and this one exits
 	}
 	sessions := &hosts{config: c}
+	srv := &server{sessions: sessions, client: c.Client}
+	var native *native
+	if window {
+		native = newNative(c, srv) // or the app running opens the window, and this one exits
+	}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
 	first, _ := sessions.relay("")
 	if c.Attach == "" {
 		first.Start()
 	}
-	ln, err := net.Listen("tcp", c.Addr)
-	if err != nil {
-		return failed(err)
-	}
-	ln = sameUser(ln)
 	go exitOnSignal(sessions)
 
 	// What the page is launched with: see launch in web/src/app.js.
-	srv := &server{sessions: sessions, client: c.Client, token: rand.Text()}
-	launch := url.Values{"token": {srv.token}}
+	launch := url.Values{}
 	if to := target(c); to != "" {
 		launch.Set("to", to)
 	}
 	if local := localName(c); local != "" {
 		launch.Set("local", local)
 	}
+	if window {
+		// The app's windows have the user's accent color; a tab, the console's.
+		// A browser tells a page the user's only in an installed web app, so the
+		// app does, and its windows look the same in a browser as in a WebView2.
+		if color := accentColor(); color != "" {
+			launch.Set("accent", color)
+		}
+		desktopLook(launch)
+		if vsCode() != "" {
+			launch.Set("vscode", "")
+		}
+	}
+	if native != nil {
+		native.run(launch)
+		log.Print("the window has closed")
+		sessions.close()
+		return 0
+	}
+
+	// A browser's pages, on a port.
+	ln, err := net.Listen("tcp", c.Addr)
+	if err != nil {
+		return failed(err)
+	}
+	ln = sameUser(ln)
+	srv.token = rand.Text()
+	launch.Set("token", srv.token)
 	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
 	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
 
@@ -101,26 +125,10 @@ func Run(c Config) int {
 			launch.Set("app", "tab") // see launch in web/src/app.js
 		}
 		log.Printf("Open %s", link(pageFor(launch, c.attaching())))
-		log.Print(http.Serve(ln, srv.handler()))
+		log.Print(http.Serve(ln, srv.portHandler()))
 		return 1
 	}
-	// The app's windows have the user's accent color; a tab, the console's.
-	// A browser tells a page the user's only in an installed web app, so the
-	// app does, and its windows look the same in a browser as in a WebView2.
-	if color := accentColor(); color != "" {
-		launch.Set("accent", color)
-	}
-	desktopLook(launch)
-	if vsCode() != "" {
-		launch.Set("vscode", "")
-	}
-	go http.Serve(ln, srv.handler())
-	if native != nil {
-		native.run(ln.Addr().String(), launch, &sessions.shown)
-		log.Print("the window has closed")
-		sessions.close()
-		return 0
-	}
+	go http.Serve(ln, srv.portHandler())
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)

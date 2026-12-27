@@ -145,6 +145,7 @@ func testApp(t *testing.T, dir string, c app.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	conn.Write(ctx, websocket.MessageText, []byte(`{}`)) // wherever it starts
 	var host, hello update
 	if err := wsjson.Read(ctx, conn, &host); err != nil || host.Type != "host" {
 		t.Fatalf("%+v %v", host, err)
