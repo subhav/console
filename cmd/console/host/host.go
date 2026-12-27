@@ -49,10 +49,10 @@ func Open(r protocol.Open, send func(protocol.Update)) {
 
 // Read sends the client a file.
 func Read(r protocol.Read, send func(protocol.Update)) {
-	text, err := readFile(r.URI)
-	u := protocol.File{Answers: protocol.Answers{Req: r.Req}, Data: text}
+	f, err := readFile(r.URI)
+	f.Req = r.Req
 	if err != nil {
-		u.Message = err.Error()
+		f.Message = err.Error()
 	}
-	send(u)
+	send(f)
 }

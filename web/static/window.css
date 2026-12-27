@@ -289,8 +289,9 @@ rag-panel {
   &.right { inset: 4px 4px 4px 60%; } &.left { inset: 4px 60% 4px 4px; } &.bottom { inset: 60% 4px 4px 4px; }
 }
 rag-file {
-  flex: 1; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  flex: 1; min-height: 0; outline: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
   &.message { padding: 12px; color: var(--text-2); }
+  &.picture { overflow: auto; padding: 12px; & img { display: block; max-width: 100%; margin: auto; } }
   & .cm-editor { height: 100%; font: var(--mono-size)/1.45 var(--mono); outline: none !important; }
   & .cm-editor .cm-scroller { font: inherit; }
   & .cm-editor .cm-gutters { background: var(--bg); color: var(--muted); border: 0; }

@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"os"
@@ -66,26 +67,48 @@ func openFile(o protocol.Open) error {
 // maxShown bounds the files readFile reads.
 const maxShown = 4 << 20
 
-// readFile is the text of the file a file:// link names, for the client to
-// show where it can't be opened (see hasDesktop): a text file, not too big.
-func readFile(uri string) (string, error) {
+// pictureKind is what kind of picture a file is, by how it starts, of those that
+// are shown as such; or "" if it isn't one.
+func pictureKind(file []byte) string {
+	starts := func(s string) bool { return bytes.HasPrefix(file, []byte(s)) }
+	switch {
+	case starts("\x89PNG\r\n\x1a\n"):
+		return "image/png"
+	case starts("\xff\xd8\xff"):
+		return "image/jpeg"
+	case starts("GIF8"):
+		return "image/gif"
+	case starts("RIFF") && len(file) >= 12 && string(file[8:12]) == "WEBP":
+		return "image/webp"
+	}
+	return ""
+}
+
+// readFile reads the file a file:// link names, for the client to show where it
+// can't be opened (see hasDesktop): text or a picture, not too big.
+func readFile(uri string) (protocol.File, error) {
+	var f protocol.File
 	path, info, err := linkedFile(uri)
 	switch {
 	case err != nil:
-		return "", err
+		return f, err
 	case !info.Mode().IsRegular():
-		return "", fmt.Errorf("can't show %s: it isn't a file", filepath.Base(path))
+		return f, fmt.Errorf("can't show %s: it isn't a file", filepath.Base(path))
 	case info.Size() > maxShown:
-		return "", fmt.Errorf("can't show %s: it's too big", filepath.Base(path))
+		return f, fmt.Errorf("can't show %s: it's too big", filepath.Base(path))
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return f, err
 	}
-	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
-		return "", fmt.Errorf("can't show %s: it isn't text", filepath.Base(path))
+	if f.Picture = pictureKind(b); f.Picture != "" {
+		f.Data = base64.StdEncoding.EncodeToString(b)
+	} else if utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 {
+		f.Data = string(b)
+	} else {
+		return f, fmt.Errorf("can't show %s: it isn't text or a picture", filepath.Base(path))
 	}
-	return string(b), nil
+	return f, nil
 }
 
 // linkedFile is the file a file:// link names, if it's on this machine and
