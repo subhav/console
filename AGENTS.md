@@ -1,6 +1,7 @@
 # Working on the console
 
-A GUI for a shell: a notebook of commands. It isn't a terminal emulator.
+A GUI for a shell: a notebook of commands. To users it's "a terminal that works
+like a notebook". It isn't a terminal emulator: don't call it one.
 `README.md` lists its parts; `notes/` says how they work, and why.
 `notes/glossary.md` says what its words mean: use those, and only so.
 
