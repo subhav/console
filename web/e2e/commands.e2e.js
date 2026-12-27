@@ -21,6 +21,31 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.last.getAttribute("class"), /\bfailed\b/);
     });
 
+    await t.test("a long output is as tall while its scrollbar is dragged, though lines load", async () => {
+        const c = await open(url);
+        await c.run("seq 100000");
+        const press = (/** @type {string} */ type) => c.page.locator(".cells").dispatchEvent(type);
+        const at = (/** @type {number} */ top) => c.page.evaluate(async (top) => {
+            const cells = /** @type {HTMLElement} */ (document.querySelector(".cells"));
+            const was = cells.scrollHeight;
+            cells.scrollTop = top * was;
+            const put = cells.scrollTop;
+            for (;;) {
+                await new Promise((r) => setTimeout(r, 100));
+                const line = document.elementFromPoint(100, 200)?.closest(".line");
+                if (line) return {grew: cells.scrollHeight - was, moved: cells.scrollTop - put, line: Number(line.textContent)};
+            }
+        }, top);
+        await press("pointerdown");
+        for (const top of [0.75, 0.5, 0.25]) {
+            const {grew, moved, line} = await at(top);
+            assert.deepEqual([grew, moved], [0, 0], `at ${top}`);
+            assert.ok(Math.abs(line - top * 100000) < 3000, `at ${top}, line ${line}`);
+        }
+        await press("pointerup");
+        assert.equal(await c.page.locator(".cells.held").count(), 0);
+    });
+
     await t.test("a long output shows lines near the view, loading others as they're scrolled to", async () => {
         const seq = (n) => Array.from({length: n}, (_, i) => i + 1).join("\n");
         await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start

@@ -128,20 +128,35 @@ export class Scroller {
         }, {capture: true, passive: true, signal: this.gone.signal});
         // Pressed, perhaps to drag the scrollbar or select text, the view
         // stays under the pointer.
-        this.cells.addEventListener("pointerdown", () => {
+        this.cells.addEventListener("pointerdown", (e) => {
             this.pressed = true;
             this.goal = null;
+            if (e.target === this.cells) this.holdHeight(true); // its scrollbar, if anything
         });
         const released = () => {
             if (!this.pressed) return;
             this.noticeScroll(); // it may have been: a click by itself isn't a scroll
             this.pressed = false;
+            this.holdHeight(false);
             this.place();
         };
         for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
         this.resizeObserver.observe(this.cells);
         const text = this.host.querySelector(".measure"); // whose size may change too
         if (text) this.resizeObserver.observe(text);
+    }
+
+    /**
+     * Holds the commands as tall as they are, whatever loads or comes, as the
+     * scrollbar is dragged: Chromium loses some of the drag each time its height
+     * changes, and the thumb falls behind the pointer.
+     * @param {boolean} on
+     */
+    holdHeight(on) {
+        const commands = /** @type {HTMLElement | null | undefined} */ (this.cells?.querySelector(":scope > .commands"));
+        if (!commands) return;
+        commands.style.height = on ? `${commands.getBoundingClientRect().height}px` : "";
+        this.cells?.classList.toggle("held", on);
     }
 
     dispose() {
