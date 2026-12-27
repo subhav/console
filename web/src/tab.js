@@ -42,7 +42,7 @@ export class Tab {
             },
             close: () => owner.ended(this),
             title: (parts) => {
-                this.title = [...parts, "Console"].join(" - ");
+                this.title = [...parts, "Raggedy Console"].join(" - ");
                 owner.changed();
             },
             note: (text) => owner.toast.show(text),

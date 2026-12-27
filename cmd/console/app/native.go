@@ -57,7 +57,7 @@ func newNative(c Config, s *server) *native {
 	runtime.LockOSThread()
 	n := &native{config: c, server: s, page: url.Values{}, ready: make(chan struct{})}
 	options := application.Options{
-		Name:                        "Console",
+		Name:                        "Raggedy Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
 		LogLevel:                    slog.LevelWarn,
 		Assets:                      application.AssetOptions{Handler: s.handler()},
@@ -173,7 +173,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 		page.Set("text", strconv.Itoa(at.Text))
 	}
 	opts := application.WebviewWindowOptions{
-		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
+		Title: "Raggedy Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
 	platformWindow(&opts)
 	if placed {
