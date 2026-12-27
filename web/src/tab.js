@@ -3,11 +3,11 @@
  * if one's open. Tabs not in front stay as they are, unseen: the size their
  * programs draw at, and where they're scrolled to.
  */
-import {localPlace, sameHost} from "./app.js";
+import {localPlace, openFile, readFile, sameHost} from "./app.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
-import {clickOpens, openFile} from "./opening.js";
+import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
 import {baseName} from "./session.js";
@@ -70,10 +70,6 @@ export class Tab {
         this.view.addEventListener("auxclick", click);
 
         this.session.on("change", () => this.sessionChanged());
-        this.session.on("program", async ({uri, path}) => {
-            owner.toast.hide(); // it said it's opening
-            if (await confirmProgram(path)) this.session.send({type: "open", uri, program: true});
-        });
         this.view.addEventListener("selected", () => owner.changed());
         this.view.addEventListener("palette", () => owner.showPalette());
         this.view.addEventListener("newwindow", () => owner.act("newWindow"));
@@ -134,9 +130,20 @@ export class Tab {
      * @param {string} uri a file:// link in its output
      * @param {import("./opening.js").Opener} [opener] if not what a click does
      */
-    openFile(uri, opener = clickOpens(this.session, uri)) {
-        const note = openFile(this.session, uri, opener, (uri, file) => this.owner.showFile(this, uri, file));
-        if (note) this.owner.toast.show(note);
+    async openFile(uri, opener = clickOpens(this.session, uri)) {
+        const {owner, place: {host}} = this;
+        if (opener === "panel") return owner.showFile(this, uri, readFile(host, uri));
+        const {path, line, col} = fileAt(uri);
+        owner.toast.show(`Opening ${positioned({path: baseName(path.replace(/(?<=.)\/$/, "")), line, col})}…`);
+        const link = {uri, editor: opener === "editor"};
+        try {
+            const program = await openFile(host, link);
+            if (!program) return;
+            owner.toast.hide(); // it said it's opening
+            if (await confirmProgram(program)) await openFile(host, {...link, program: true});
+        } catch (e) {
+            owner.toast.show(e instanceof Error ? e.message : String(e));
+        }
     }
 
     /** Whether an address in its output leads to its host, which isn't this computer. @param {string} url */

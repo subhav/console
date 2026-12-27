@@ -273,6 +273,34 @@ export function buildInfo() {
     return get("/build");
 }
 
+/**
+ * What's in the file on a host that a file:// link names, or why it can't be shown.
+ * @param {string | undefined} host
+ * @param {string} uri
+ * @returns {Promise<import("./file-tab.js").File>}
+ */
+export async function readFile(host, uri) {
+    try {
+        const r = await fetch(appURL(`/file?${new URLSearchParams({uri})}`, host));
+        if (!r.ok) return {error: (await r.text()).trim()};
+        const picture = r.headers.get("Content-Type")?.startsWith("image/");
+        return picture ? {picture: URL.createObjectURL(await r.blob())} : {text: await r.text()};
+    } catch (e) {
+        return {error: e instanceof Error ? e.message : String(e)};
+    }
+}
+
+/**
+ * Opens one with the host's default application, or in the user's editor there.
+ * @param {string | undefined} host
+ * @param {{uri: string, editor?: boolean, program?: boolean}} link program is
+ *     set once the user has said to open it, though it's one
+ * @returns {Promise<string>} what program it is, if it wasn't opened as it's one
+ */
+export async function openFile(host, link) {
+    return (await (await post("/file", host, JSON.stringify(link))).json()).program ?? "";
+}
+
 /** @param {string} path @param {string} [host] */
 async function get(path, host) {
     const r = await fetch(appURL(path, host));

@@ -171,7 +171,7 @@ The app and the server are one binary. The app shows the window and runs
 | --- | --- |
 | `cmd/console` | Flags and subcommands |
 | `cmd/console/app` | The app: windows, serving the client, connecting to hosts |
-| `cmd/console/host` | What a client is told and may ask of the host: opening files |
+| `cmd/console/host` | What a client is told of the host, and opening and reading its files |
 | `cmd/console/server` | The server: starts sessions and attaches to them |
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |

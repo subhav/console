@@ -36,6 +36,8 @@ func (s *server) handler() http.Handler {
 	for path, handler := range map[string]http.HandlerFunc{
 		"/ws":           s.serveRelay,
 		"GET /sessions": s.sessions.serveSessions,
+		"GET /file":     s.sessions.serveRead,
+		"POST /file":    s.sessions.serveOpen,
 		"GET /hosts":    s.sessions.serveHosts,
 		"GET /ports":    s.sessions.servePorts,
 		"POST /forward": s.sessions.serveForward,
