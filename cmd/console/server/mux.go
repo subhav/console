@@ -19,6 +19,7 @@ import (
 
 	"github.com/hashicorp/yamux"
 
+	"github.com/raggedy/console/cmd/console/host"
 	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
@@ -43,6 +44,7 @@ func Mux(c Config) {
 	// goodbye to its sessions through this.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGHUP)
 
+	go host.About() // which can take a while, to have it by the first session
 	ready, _ := json.Marshal(map[string]any{"type": "ready", "version": MuxVersion})
 	os.Stdout.Write(append(ready, '\n'))
 	config := yamux.DefaultConfig()

@@ -1,4 +1,4 @@
-package session
+package host
 
 import (
 	"cmp"
@@ -217,4 +217,26 @@ func TestHasDesktop(t *testing.T) {
 	if !hasDesktop() {
 		t.Error("no desktop with a display")
 	}
+}
+
+// tree makes files, or with a / at the end, folders, and is the folder they're in.
+func tree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	top := t.TempDir()
+	for name, text := range files {
+		path, mode := filepath.Join(top, name), os.FileMode(0o644)
+		if strings.HasPrefix(text, "#!") {
+			mode = 0o755
+		}
+		var err error
+		if strings.HasSuffix(name, "/") {
+			err = os.Mkdir(path, 0o755)
+		} else {
+			err = os.WriteFile(path, []byte(text), mode)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return top
 }

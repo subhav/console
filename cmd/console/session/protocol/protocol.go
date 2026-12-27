@@ -2,7 +2,9 @@
 // server: JSON objects, each with its type, a line each over the server's
 // stdio, and a message each over the app's WebSocket. Keep in sync with
 // web/src/protocol.d.ts, which says what each means. (Detach is only there: it
-// ends a connection, so console server takes it, not the session.)
+// ends a connection, so console server takes it, not the session.) Open, Read
+// and what answers them, and Host, are the host's, which console server says
+// and answers on any connection (package host), not the session.
 //
 // Each message is a struct of its own, of the Request or Update union,
 // named as in protocol.d.ts, its type on the wire said by its type method;
@@ -169,18 +171,21 @@ func byType(all ...Request) map[string]reflect.Type {
 // Updates.
 
 type (
+	// Host is what the client is told of the host, before all else.
+	Host struct {
+		Name    string `json:"name,omitempty"`    // this machine's, if the user is at another
+		Home    string `json:"home,omitempty"`    // the user's home folder
+		Desktop bool   `json:"desktop,omitempty"` // files open where the user sees them
+		Editor  string `json:"editor,omitempty"`  // the name of the user's editor there
+		// Scripts are the extensions of text files that opening could run.
+		Scripts []string `json:"scripts,omitempty"`
+	}
 	Hello struct {
 		Version  int    `json:"version"`
 		Session  string `json:"session,omitempty"`  // to attach to again
 		Attached bool   `json:"attached,omitempty"` // the session as it is follows
 		Shell    string `json:"shell"`
 		Dir      string `json:"dir"`
-		Home     string `json:"home,omitempty"`    // the user's home folder
-		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
-		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
-		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
-		// Scripts are the extensions of text files that opening could run.
-		Scripts []string `json:"scripts,omitempty"`
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {
@@ -352,6 +357,7 @@ type Found struct {
 	Count int `json:"count"`
 }
 
+func (Host) updateType() string        { return "host" }
 func (Hello) updateType() string       { return "hello" }
 func (Command) updateType() string     { return "command" }
 func (Output) updateType() string      { return "output" }

@@ -1,4 +1,4 @@
-package session
+package host
 
 import (
 	"os"
@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // An editor opens a file in a window of its own, at a line.
@@ -76,19 +75,6 @@ func findEditor() *editor {
 	}
 	return nil
 }
-
-// editorName is what the user's editor is called, or "" if there's none, or
-// it's not on their desktop. It's looked for once, as on WSL the PATH has
-// Windows' folders, which are slow to look in.
-var editorName = sync.OnceValue(func() string {
-	if !hasDesktop() {
-		return ""
-	}
-	if e := findEditor(); e != nil {
-		return e.name
-	}
-	return ""
-})
 
 // positioned is a place in a file as editors have it: main.go:12:5, without
 // what's 0.

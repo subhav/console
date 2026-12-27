@@ -23,6 +23,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/raggedy/console/cmd/console/host"
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
@@ -51,6 +52,7 @@ func Run(c Config) {
 		runSession(id, c)
 		return
 	}
+	go host.About() // which can take a while, to have it by the time the session is there
 	id := c.Attach
 	if id == "" {
 		var err error
@@ -89,7 +91,7 @@ func messageType(line []byte) string {
 	return head.Type
 }
 
-// relay attaches to session id, and copies between it and in and out, until
+// relay attaches to session id, and relays it to a client, in and out, until
 // either ends. It returns an exit status.
 func relay(id string, in io.Reader, out io.Writer) int {
 	conn, err := dial(id)
@@ -103,12 +105,13 @@ func relay(id string, in io.Reader, out io.Writer) int {
 		say(out, protocol.Gone{Message: "The session has ended."})
 		return 1
 	}
+	c := newClient(out)
 	go func() {
 		// The app's requests; the end of them, its going.
-		io.Copy(conn, in)
+		c.pass(in, conn)
 		conn.(*net.UnixConn).CloseWrite()
 	}()
-	io.Copy(out, conn)
+	io.Copy(c.lines(), conn)
 	return 0
 }
 
