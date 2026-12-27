@@ -1,12 +1,14 @@
 /**
- * WebSocket connection to the console app, speaking JSON.
+ * A page's connection to the console app, speaking JSON.
  *
  * @typedef {import("./protocol").Request} Request
  * @typedef {import("./protocol").Update} Update
  */
-import {sessionURL} from "./app.js";
+import {connect} from "./app.js";
 
 /** @typedef {import("./app.js").Place} Place */
+
+const decoder = new TextDecoder();
 
 /**
  * A connection to the server, which reconnects when it's lost until it's
@@ -14,7 +16,7 @@ import {sessionURL} from "./app.js";
  * backoff, and at once when the window comes back into use.
  */
 export class Connection extends EventTarget {
-    /** @type {WebSocket | null} */
+    /** @type {ReturnType<typeof connect> | null} */
     #ws = null;
     /** @type {Request[]} */
     #queue = [];
@@ -70,11 +72,12 @@ export class Connection extends EventTarget {
 
     connect() {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
-        const ws = new WebSocket(sessionURL(this.place()));
+        const ws = connect();
         this.#ws = ws;
         ws.onopen = () => {
             this.#retries = 0;
             this.#opened = true;
+            ws.send(JSON.stringify(this.place()));
             for (const req of this.#queue.splice(0)) ws.send(JSON.stringify(req));
             this.dispatchEvent(new Event("open"));
         };
@@ -83,9 +86,9 @@ export class Connection extends EventTarget {
             // 0.5s, 1s, 2s, ... up to 15s apart.
             this.#reconnect(Math.min(15000, 500 * 2 ** this.#retries++));
         };
-        ws.onmessage = (e) => {
+        ws.onmessage = (/** @type {MessageEvent} */ e) => {
             /** @type {Update} */
-            const update = JSON.parse(e.data);
+            const update = JSON.parse(typeof e.data === "string" ? e.data : decoder.decode(e.data));
             this.dispatchEvent(new CustomEvent("update", {detail: update}));
         };
     }

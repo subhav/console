@@ -1,4 +1,4 @@
-// The relay: each page's WebSocket, relayed to a session of its own.
+// The relay: each page's connection, relayed to a session of its own.
 
 package app
 
@@ -6,11 +6,11 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"maps"
-	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -19,7 +19,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 )
 
@@ -27,15 +26,13 @@ import (
 // the client speaks.
 const Version = 3
 
-// A Relay relays a session to each page's WebSocket: a new one, or the one
-// the page names, which it had before (reloaded, or reconnecting).
+// A Relay relays a session to each page: a new one, or the one the page names,
+// which it had before (reloaded, or reconnecting).
 type Relay struct {
 	// Console finds the console where sessions run, before the first.
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
 	Args []string
-	// Shown reports whether a window of the app's own shows a session.
-	Shown func(session string) bool
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
@@ -71,46 +68,43 @@ func (r *Relay) Start() {
 	}()
 }
 
-// ServeHTTP relays a session to a page's WebSocket, both ways, for as long
-// as both last: the session it names (?session=), or a new one, in a
-// directory and with a shell it names (?dir=, ?shell=) or else as Args say.
-func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	conn, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: nativeOrigins})
-	if err != nil {
-		log.Println(err)
-		return
-	}
-	defer conn.CloseNow()
-	ctx := req.Context()
-	sendError := func(err error) {
-		log.Print(err)
-		msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
-		conn.Write(ctx, websocket.MessageText, msg)
-	}
+// A place is what a page asks for first: where its session is, or is to start (Place, in
+// web/src/app.js).
+type place struct {
+	Host    string // see hosts.go
+	Dir     string // to start in, and
+	Shell   string // to start, or "" for what Args say
+	Session string // to attach to, instead
+}
 
-	var s *session
-	switch q := req.URL.Query(); {
-	case q.Get("session") != "":
-		s, err = r.open(map[string]any{"type": "attach", "session": q.Get("session")})
-	case q.Get("dir") != "" || q.Get("shell") != "":
-		s, err = r.open(map[string]any{"type": "start", "dir": q.Get("dir"), "shell": q.Get("shell")})
-	default:
-		s, err = r.take()
+// session is the one that's asked for.
+func (r *Relay) session(at place) (*session, error) {
+	switch {
+	case at.Session != "":
+		return r.open(map[string]any{"type": "attach", "session": at.Session})
+	case at.Dir != "" || at.Shell != "":
+		return r.open(map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell})
 	}
+	return r.take()
+}
+
+// serve relays the session at a place to a page, both ways, for as long as both
+// last.
+func (r *Relay) serve(p page, at place) {
+	s, err := r.session(at)
 	if err != nil {
-		sendError(err)
-		conn.Close(websocket.StatusInternalError, "")
+		sendError(p, err)
 		return
 	}
 	// The session's messages, to the page, until it ends.
 	go func() {
-		defer conn.Close(websocket.StatusNormalClosure, "")
+		defer p.Close()
 		for msg := s.first; ; {
 			if err := s.heed(msg); err != nil {
-				sendError(err)
+				sendError(p, err)
 				break
 			}
-			if conn.Write(ctx, websocket.MessageText, msg) != nil {
+			if p.Send(msg) != nil {
 				break
 			}
 			var err error
@@ -122,16 +116,10 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}()
 	// The page's requests, to the session, a line each.
 	for {
-		_, msg, err := conn.Read(ctx)
+		msg, err := p.Receive()
 		if err != nil {
-			if websocket.CloseStatus(err) == websocket.StatusGoingAway || fromNative(req) && !r.shows(s) {
-				// The page went (closed, reloaded): the session needn't
-				// wait long for it. A window of the app's own may go
-				// without saying so, but then it no longer shows the
-				// session. If it does, the connection is lost, as when
-				// the computer sleeps: Chromium closes them all, even
-				// those on this machine. The page will be back for it.
-				s.bye()
+			if !errors.Is(err, errLost) {
+				s.bye() // it needn't wait long for the page
 			}
 			break
 		}
@@ -145,6 +133,13 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	s.stream.Close()
+}
+
+// sendError tells a page why it has no session.
+func sendError(p page, err error) {
+	log.Print(err)
+	msg, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
+	p.Send(msg)
 }
 
 // take is a session for a new connection: the one started ahead, once it
@@ -165,31 +160,20 @@ func (r *Relay) take() (*session, error) {
 // it to one page.
 type session struct {
 	stream *yamux.Stream
-	out    *bufio.Reader          // the stream's
-	first  []byte                 // its first message, read by open
-	id     atomic.Pointer[string] // nil till its hello says it
-	ended  chan struct{}          // closed once the host is done with it
+	out    *bufio.Reader // the stream's
+	first  []byte        // its first message, read by open
+	ended  chan struct{} // closed once the host is done with it
 }
 
-// shows reports whether a window of the app's own shows a session.
-func (r *Relay) shows(s *session) bool {
-	id := s.id.Load()
-	return id != nil && r.Shown(*id)
-}
-
-// heed takes its id from a message of the session's that's its hello, and checks
-// that it speaks the client's version of their protocol. That's its first
-// message, unless its shell has yet to start.
+// heed checks a message of the session's that's its hello: that it speaks the
+// client's version of their protocol. That's its first message, unless its
+// shell has yet to start.
 func (s *session) heed(msg []byte) error {
 	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
 		return nil
 	}
-	var hello struct {
-		Version int
-		Session string
-	}
+	var hello struct{ Version int }
 	json.Unmarshal(msg, &hello)
-	s.id.Store(&hello.Session)
 	if hello.Version != Version {
 		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
 	}

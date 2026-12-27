@@ -8,7 +8,6 @@ import (
 	"log"
 	"log/slog"
 	"maps"
-	"net/http"
 	"net/url"
 	"runtime"
 	"slices"
@@ -26,7 +25,8 @@ import (
 // platform's web view (WebView2, WebKitGTK, WKWebView): one with no browser
 // around it, so its keys are all the console's. Its page is the client
 // (Config.Client: the one built into this program), which Wails serves
-// in-process (from one of nativeOrigins), and which connects to the app.
+// in this process, with what it asks of the app (server.handler); a console's
+// connection is one of Wails' streams (server.serve). So nothing's on a port.
 //
 // One app has all the windows: another that's launched has the one running
 // open its window (single.go).
@@ -38,8 +38,8 @@ import (
 type native struct {
 	config Config
 	app    *application.App
-	page   url.Values // what each page is launched with, besides its place
-	shown  *shown
+	server *server
+	page   url.Values    // what each page is launched with, besides its place
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
 	text   atomic.Int64  // Bounds.Text, as last changed in any
@@ -48,34 +48,33 @@ type native struct {
 // newNative readies the app's windows, on the thread that is to run them.
 // Nil: there's no web view here. If an app is running that can open the
 // window, it's asked to, and this process exits.
-func newNative(c Config) *native {
+func newNative(c Config, s *server) *native {
 	if err := noWebView(); err != nil {
 		log.Printf("%v: opening a browser window", err)
 		return nil
 	}
 	// Windows belong to the thread that made them, or the main one.
 	runtime.LockOSThread()
-	n := &native{config: c, page: url.Values{}, ready: make(chan struct{})}
+	n := &native{config: c, server: s, page: url.Values{}, ready: make(chan struct{})}
 	options := application.Options{
 		Name:                        "Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
 		LogLevel:                    slog.LevelWarn,
-		Assets:                      application.AssetOptions{Handler: http.FileServerFS(c.Client)},
+		Assets:                      application.AssetOptions{Handler: s.handler()},
 		RawMessageHandler:           n.asked,
 	}
 	platformApp(&options, n.page)
 	n.app = n.join(options)
+	n.app.HandleStream("session", func(c *application.StreamConn) { s.serve(c) })
 	platformMenu(n.app)
 	return n
 }
 
-// run opens a window, on a page launched with what launch says, for the app
-// at server (host:port), and others as their pages ask, and returns once all
-// have closed.
-func (n *native) run(server string, launch url.Values, shown *shown) {
+// run opens a window, on a page launched with what launch says, and others as
+// their pages ask, and returns once all have closed.
+func (n *native) run(launch url.Values) {
 	maps.Copy(n.page, launch)
-	n.page.Set("server", server)
-	n.shown = shown
+	n.page.Set("token", "") // it needs none
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
 	n.open(pageFor(n.page, n.config.attaching()), last, placed)
@@ -130,7 +129,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		}
 		platformPopup(n.app, window, m)
 	case "sessions":
-		n.shown.set(raised{window}, strings.Split(rest, ","))
+		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
 		n.openBeside(window, rest)
 	case "drop":
@@ -197,7 +196,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	// destroys the window.
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		log.Print("the window is closing")
-		n.shown.set(raised{window}, nil)
+		n.server.sessions.shown.set(raised{window}, nil)
 		b, ok := n.boundsOf(window)
 		if !ok {
 			// Its place as it was, to go back to.
@@ -241,6 +240,10 @@ func (w raised) Raise(session string) {
 	w.Focus()
 	tell(w.Window, "show", session)
 }
+
+// nativeOrigins are where a window's page is from: Wails', on Windows and
+// elsewhere.
+var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}
 
 // ours reports whether a URL, or an origin, is of a window's page.
 func ours(url string) bool {
