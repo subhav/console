@@ -9,7 +9,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | --- | --- |
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
-| [Where to ask the host for a file](host-requests.md) | Built both ways, to choose from. |
+| [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A settings dialog](settings.md) | Mocked up. The file is built, on `claude/settings`. |

@@ -2,8 +2,8 @@
 
 A console needs two kinds of answer: a session's (run this, more lines) and its
 host's (open this file, read that one). Two designs are built, and pass the same
-tests. **A** is on `claude/prototype` and `claude/acp`. **B** is on
-`claude/host-stream`, for shells and agents.
+tests. **B was chosen**, and is on `claude/prototype` and `claude/acp`. A is as they
+were at `c6b5604` and `78e2f87`.
 
 ## A: the connection answers both
 
@@ -77,8 +77,5 @@ in its folder, and at the front of the stream it always is.
 B. It keeps sessions and agents as streams that nothing has to understand, it's
 less code, and the shell doesn't wait. What it gives up is asking from a
 connection with no mux, which nothing does today.
-
-To take it, the experiment's commits go on `claude/prototype`, and `claude/acp` is
-rebased. To leave it, nothing changes, and the branch can be deleted.
 
 Not tried: Windows, a Mac, or a real ssh connection.
