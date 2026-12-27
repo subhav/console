@@ -10,6 +10,7 @@
  */
 import {blockOf, partOf, pictureOf} from "./agent-files.js";
 import {formOf} from "./agent-form.js";
+import {readMessage} from "./message.js";
 
 /**
  * @typedef {{type: "content", content: import("./agent-files.js").Content} | {type: "diff", path: string, oldText?: string | null, newText: string} | {type: "terminal"}} Content
@@ -82,13 +83,13 @@ class AgentError extends Error {
 /** Says "change" as anything of it does. */
 export class Agent extends EventTarget {
     /**
-     * @param {(dir: string) => URL} urlOf the WebSocket to one that starts in a folder
+     * @param {(dir: string) => ReturnType<typeof import("./app.js").connect>} reach a connection to one that starts in a folder
      * @param {string} dir that folder; "" for the usual one
      * @param {string} [id] a conversation of ours to go on with; or it's a new one
      */
-    constructor(urlOf, dir, id = "") {
+    constructor(reach, dir, id = "") {
         super();
-        this.urlOf = urlOf;
+        this.reach = reach;
         this.dir = dir;
         /** The user's home folder there. */
         this.home = "";
@@ -130,7 +131,7 @@ export class Agent extends EventTarget {
         this.lastId = 0;
         /** @type {Map<number, {resolve: (result: any) => void, reject: (e: Error) => void}>} what it hasn't answered yet */
         this.waiting = new Map();
-        /** @type {WebSocket | null} */
+        /** @type {ReturnType<typeof import("./app.js").connect> | null} */
         this.ws = null;
     }
 
@@ -162,8 +163,8 @@ export class Agent extends EventTarget {
     connect() {
         this.state = "starting";
         this.problem = "";
-        const ws = this.ws = new WebSocket(this.urlOf(this.dir));
-        ws.onmessage = (e) => ws === this.ws && this.receive(JSON.parse(e.data));
+        const ws = this.ws = this.reach(this.dir);
+        ws.onmessage = (/** @type {MessageEvent} */ e) => ws === this.ws && this.receive(readMessage(e));
         ws.onclose = () => ws === this.ws && this.end("The agent has ended.");
         this.changed();
     }

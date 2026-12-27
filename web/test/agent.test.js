@@ -54,7 +54,7 @@ beforeEach(() => {
     sockets = [];
     // @ts-ignore
     globalThis.WebSocket = FakeSocket;
-    agent = new Agent(() => new URL("ws://here"), "/src");
+    agent = new Agent(() => /** @type {any} */ (new FakeSocket()), "/src");
     agent.connect();
 });
 

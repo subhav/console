@@ -214,15 +214,14 @@ export function connect() {
 }
 
 /**
- * The WebSocket to a coding agent that starts on place's host, in a folder.
+ * A connection to a coding agent, which starts on place's host, in a folder.
  * @param {Place} place
  * @param {string} dir
  */
-export function agentURL({host}, dir) {
-    const url = appURL("/agent", host);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("dir", dir);
-    return url;
+export function connectAgent({host}, dir) {
+    const ws = connect();
+    ws.addEventListener("open", () => ws.send(JSON.stringify({host, dir, agent: true})));
+    return ws;
 }
 
 /**

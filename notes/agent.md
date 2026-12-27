@@ -29,7 +29,8 @@ taken out (after 1131a0a) for a simpler thing to build on.
   a stream of the mux may ask for ("agent"). It's run by the user's login shell,
   for the `$PATH` that npm and the like need, and which ssh doesn't give the mux.
   First it says which folder that's in, as the one asked for may be gone.
-- `cmd/console/app/agent.go` relays it to a WebSocket (`/agent`).
+- `cmd/console/app/agent.go` relays it to a page, on a connection as a session's,
+  whose first message says it's for an agent.
 - `web/src/agent.js` is the client, and all that knows ACP: neither the server nor
   the app reads its messages. An `Agent` is one connection at a time, and the
   conversation shown, as turns.

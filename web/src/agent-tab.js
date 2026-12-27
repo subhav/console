@@ -4,7 +4,7 @@
  * it keeps its conversations, and so the tab can come back to one.
  */
 import {Agent} from "./agent.js";
-import {NEW, agentURL, beside} from "./app.js";
+import {NEW, beside, connectAgent} from "./app.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {bindings} from "./keymap.js";
 import {MAC, dispatch} from "./keys.js";
@@ -17,7 +17,7 @@ export class AgentTab extends Tab {
      */
     constructor(place, owner) {
         super(place, owner);
-        this.agent = new Agent((dir) => agentURL(place, dir), place.dir ?? "", place.agent === NEW ? "" : place.agent);
+        this.agent = new Agent((dir) => connectAgent(place, dir), place.dir ?? "", place.agent === NEW ? "" : place.agent);
         this.agent.addEventListener("change", () => this.changed());
         /** Whether it worked when it last changed. */
         this.worked = false;
@@ -115,7 +115,7 @@ export class AgentTab extends Tab {
         if (this.worked && !works && !this.front) this.unseen = agent.problem ? "failed" : "done";
         this.worked = works;
         this.at({dir: agent.dir, agent: agent.id || NEW});
-        this.title = `${this.label} - Console`;
+        this.title = `${this.label} - Raggedy Console`;
         owner.changed();
     }
 
