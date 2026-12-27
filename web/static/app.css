@@ -401,6 +401,9 @@ rag-picker:popover-open {
   font: var(--mono-size)/1.45 var(--mono);
 }
 /* Being pinched (text-size.js): drawn once, and scaled by the compositor. */
+/* As the scrollbar is dragged (Scroller.holdHeight): nor does what's in view stay put as blocks above it load. */
+.cells.held { overflow-anchor: none; & > .commands { overflow: clip; } }
+
 rag-console.magnified { overflow: clip; & .cells { will-change: transform; } }
 
 /* Command output (output.js) */
