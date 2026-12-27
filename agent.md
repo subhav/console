@@ -14,8 +14,9 @@ What has been decided for all of it:
 - A tab shows a conversation; it isn't the agent. The agent keeps its
   conversations, and one that has to go on without a tab is for `claude rc`.
 - The prompt never guesses whether something is a command or English.
-- An agent doesn't run commands in the user's shell: it would change its folder and
-  variables, fill its history, and wait whenever they run something.
+- An agent runs commands in a shell of ours only if it's one both use: the user's, once
+  shared, or one it starts that the user can go on in. For its own use it has its
+  own tool, or tmux.
 
 ## An overview
 
@@ -38,11 +39,29 @@ drawing. Two things might be it:
 To find out first: how it's told of changes without asking git all the time, and
 which of `claude rc`'s conversations are going on.
 
-## An agent in a shell of its own
+## A shell shared with an agent
 
-It may be worth more than looking through what an agent ran: it works in a session
-of ours, as a tab, to watch, type in, and take over. Whether Claude and Codex can be
-had to run their commands in one hasn't been looked into.
+The user hands over a shell as it is, with its folder, variables and logins. The agent
+runs commands in it, and the user goes on from there. Both see one transcript.
+
+- `console log REF` reads it, `console run -in REF 'cmd'` runs a command there, and
+  `console run 'cmd'` does so in a new tab. Any agent can use them.
+- Sharing is apart from "Copy for an agent", so that showing an error doesn't give the
+  shell away. It isn't a security boundary: the agent runs as the user. It's against
+  accidents, and `console run` refuses a shell that isn't shared.
+- If a command is running, the other waits. Either can interrupt it.
+- What says so, by `mock-agent-shared.mjs`: on the tab, by the prompt, and on each
+  command of the agent's.
+
+![What says that it's shared](images/agent-shared.png)
+
+**In place of the agent's own shell tool** it could be had too, from the adapters' code
+(not tried). Claude's (0.119.2) takes `disallowedTools` with a new session, by
+`_meta.claudeCode.options`; both take a client's MCP servers, over the ACP connection
+itself. Codex's (2.18.0) has no such setting for one session, only `CODEX_CONFIG` for
+all, and whether that turns its shell off isn't known. But it's only for agents we
+start, not `claude rc`; a turn can be over 100 commands, which would bury the user's own;
+and it loses the agent's rules for which commands to ask about, and its sandbox.
 
 ## In the tab
 
