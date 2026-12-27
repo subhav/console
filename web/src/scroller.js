@@ -264,7 +264,7 @@ export class Scroller {
      */
     steady(change, y) {
         const {cells} = this;
-        if (!cells || this.kept) return change();
+        if (!cells || this.kept || cells.classList.contains("held")) return change();
         const box = cells.getBoundingClientRect();
         y ??= box.top + box.height / 2;
         const el = document.elementFromPoint(box.left + box.width / 2, y);
@@ -273,7 +273,9 @@ export class Scroller {
         this.unstick(); // it's as tall as it was only till then
         change();
         const is = el.getBoundingClientRect();
-        cells.scrollTop += is.top + is.height * (y - was.top) / was.height - y;
+        const by = is.top + is.height * (y - was.top) / was.height - y;
+        if (by) cells.scrollTop += by;
+        if (this.goal !== null) this.goal += by;
         this.markStuck();
         this.mark();
     }
