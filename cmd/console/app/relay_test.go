@@ -84,7 +84,9 @@ func runFakeHost() {
 			fmt.Fprintf(s, `{"type":"hello","version":%d,"session":%q,"asked":%s}`+"\n", version, ask.Session, strings.TrimSpace(line))
 			said, _ := io.ReadAll(io.TeeReader(in, s))
 			if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
-				os.WriteFile(name+"-"+ask.Session, said, 0o600)
+				name += "-" + ask.Session
+				os.WriteFile(name+".part", said, 0o600)
+				os.Rename(name+".part", name) // there only once it's all there
 			}
 		}()
 	}
