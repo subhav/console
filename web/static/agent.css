@@ -2,9 +2,9 @@
    the agent ran, once it's unfolded, is drawn as a console's commands are
    (app.css). It's all in the interface's font, sized by the console's text. */
 rag-agent {
-  --words: calc(var(--mono-size) * 14.5 / 13)/1.55 var(--ui);
-  --small: calc(var(--mono-size) * 12.5 / 13)/1.5 var(--ui);
-  --side: max(24px, calc(50% - var(--mono-size) * 25)); /* of the column */
+  --words: var(--mono-size)/1.55 var(--ui); /* as the console's own */
+  --small: calc(var(--mono-size) * 12 / 13)/1.5 var(--ui);
+  --side: max(24px, calc(50% - var(--mono-size) * 23)); /* of the column */
   --pad: 14px; /* in its boxes, which stand out by as much */
   min-width: 0; color: var(--fg); background: var(--bg);
   &.dropping { outline: 2px solid var(--accent); outline-offset: -4px; }
@@ -46,7 +46,7 @@ rag-agent {
     & ul, & ol { padding-left: 1.6em; }
     & li > :is(ul, ol) { margin: 0; }
     & h4 { margin: 14px 0 4px; font: inherit; font-weight: 600; }
-    & :not(pre) > code { padding: 1px 4px; border-radius: 3px; background: var(--bar); font: calc(1em * 12.5 / 14.5) var(--mono); }
+    & :not(pre) > code { padding: 1px 4px; border-radius: 3px; background: var(--bar); font: 1em var(--mono); }
     & blockquote { padding-left: 10px; border-left: 2px solid var(--border); color: var(--dim-fg); }
     & hr { border: 0; border-top: 1px solid var(--border); }
     & a { color: var(--accent); }
