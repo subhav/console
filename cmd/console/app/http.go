@@ -81,6 +81,7 @@ func (s *server) serveSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
+	conn.SetReadLimit(64 << 20) // a command may be long: as Wails' streams have it
 	s.open.add()
 	defer s.open.remove()
 	s.serve(socket{conn, r.Context()})
