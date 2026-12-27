@@ -37,13 +37,32 @@ test("commands", {skip}, async (t) => {
             }
         }, top);
         await press("pointerdown");
-        for (const top of [0.75, 0.5, 0.25]) {
+        // The last half is for the last lines, as tall as they are, and the
+        // rest are squeezed into the first (MAX_CELL_HEIGHT).
+        const px = await c.page.locator(".measure").evaluate((el) => el.getBoundingClientRect().height);
+        const tail = 500000 / px;
+        for (const [top, want] of [[0.75, 100000 - tail / 2], [0.25, (100000 - tail) / 2]]) {
             const {grew, moved, line} = await at(top);
             assert.deepEqual([grew, moved], [0, 0], `at ${top}`);
-            assert.ok(Math.abs(line - top * 100000) < 3000, `at ${top}, line ${line}`);
+            assert.ok(Math.abs(line - want) < 3000, `at ${top}, line ${line}, not ${want}`);
         }
         await press("pointerup");
         assert.equal(await c.page.locator(".cells.held").count(), 0);
+
+        // The wheel passes each line, though blocks above and below grow and
+        // shrink as they load and go.
+        const line = () => c.page.evaluate(() => Number(document.elementFromPoint(100, 200)?.closest(".line")?.textContent));
+        for (const by of [-120, 120]) {
+            const from = await line();
+            await c.page.mouse.move(100, 200);
+            for (let i = 0; i < 40; i++) {
+                await c.page.mouse.wheel(0, by);
+                await c.page.waitForTimeout(15);
+            }
+            await c.page.waitForTimeout(200);
+            const passed = await line() - from;
+            assert.ok(Math.abs(passed - 40 * by / px) < 3, `${passed} lines passed, by ${40 * by}px`);
+        }
     });
 
     await t.test("a long output shows lines near the view, loading others as they're scrolled to", async () => {
