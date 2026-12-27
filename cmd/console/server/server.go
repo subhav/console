@@ -91,8 +91,9 @@ func messageType(line []byte) string {
 	return head.Type
 }
 
-// relay attaches to session id, and relays it to a client, in and out, until
-// either ends. It returns an exit status.
+// relay attaches to session id, and copies between it and in and out, until
+// either ends. Before what it says, a client is told of the host. It returns an
+// exit status.
 func relay(id string, in io.Reader, out io.Writer) int {
 	conn, err := dial(id)
 	if err != nil {
@@ -105,13 +106,13 @@ func relay(id string, in io.Reader, out io.Writer) int {
 		say(out, protocol.Gone{Message: "The session has ended."})
 		return 1
 	}
-	c := newClient(out)
+	say(out, host.About())
 	go func() {
 		// The app's requests; the end of them, its going.
-		c.pass(in, conn)
+		io.Copy(conn, in)
 		conn.(*net.UnixConn).CloseWrite()
 	}()
-	io.Copy(c.lines(), conn)
+	io.Copy(out, conn)
 	return 0
 }
 

@@ -36,7 +36,8 @@ const MuxVersion = 1
 // and its first line says which: "start", a new one, in dir and
 // with shell if they're given; or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
-// those running, and the shells that others could run, besides the usual; or
+// those running, and the shells that others could run, besides the usual; to
+// "open" a file, or to "read" one, whose bytes follow the answer; or
 // of a port, whether a program here is "listening", or to "connect" to it.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
@@ -79,8 +80,8 @@ func serveStream(s *yamux.Stream, c Config) {
 		return
 	}
 	var ask struct {
-		Type, Dir, Shell, Session string
-		Port                      int
+		Type, Dir, Shell, Session, URI string
+		Port                           int
 	}
 	json.Unmarshal(line, &ask)
 	switch ask.Type {
@@ -112,6 +113,18 @@ func serveStream(s *yamux.Stream, c Config) {
 			"sessions": all,
 			"shells":   otherShells(cmp.Or(c.Shell, defaultShell()), "/etc/shells"),
 		})
+	case "open":
+		var link host.Link
+		json.Unmarshal(line, &link)
+		answerOpen(s, link)
+	case "read":
+		kind, data, err := host.Read(ask.URI)
+		if err != nil {
+			say(s, protocol.Error{Message: err.Error()})
+			return
+		}
+		json.NewEncoder(s).Encode(map[string]string{"type": "read", "kind": kind})
+		s.Write(data)
 	case "listening":
 		if !listening(ask.Port) {
 			say(s, protocol.Error{Message: notListening(ask.Port)})
@@ -135,6 +148,29 @@ func serveStream(s *yamux.Stream, c Config) {
 		say(s, protocol.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}
 }
+
+// answerOpen opens a file, and says how that went: or if it's a program, that
+// it is, for the user to be asked.
+func answerOpen(out io.Writer, link host.Link) {
+	opened := make(chan error, 1)
+	go func() { opened <- host.Open(link) }()
+	var err error
+	select {
+	case err = <-opened:
+	case <-time.After(openWithin):
+		// It's open, most likely, in what won't return till it's closed.
+	}
+	if p, ok := errors.AsType[*host.ProgramError](err); ok {
+		json.NewEncoder(out).Encode(map[string]string{"type": "open", "program": p.Path})
+	} else if err != nil {
+		say(out, protocol.Error{Message: err.Error()})
+	} else {
+		io.WriteString(out, message("open"))
+	}
+}
+
+// openWithin is how long an application has to say that it can't open a file.
+const openWithin = 5 * time.Second
 
 // dialHere connects to a port of this machine's own, at either of the
 // addresses that localhost is.

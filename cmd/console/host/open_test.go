@@ -2,7 +2,6 @@ package host
 
 import (
 	"cmp"
-	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,11 +10,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
-func TestOpenFile(t *testing.T) {
+func TestOpen(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // a Mac's has one in it
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +40,7 @@ func TestOpenFile(t *testing.T) {
 		"file://localhost" + dir,
 		"file://" + host + text,
 	} {
-		if err := openFile(protocol.Open{URI: uri}); err != nil {
+		if err := Open(Link{URI: uri}); err != nil {
 			t.Errorf("%s: %v", uri, err)
 		}
 	}
@@ -60,7 +57,7 @@ func TestOpenFile(t *testing.T) {
 		"https://example.com/",
 		"file:relative",
 	} {
-		if err := openFile(protocol.Open{URI: uri}); err == nil {
+		if err := Open(Link{URI: uri}); err == nil {
 			t.Errorf("%s: opened", uri)
 		}
 	}
@@ -69,7 +66,7 @@ func TestOpenFile(t *testing.T) {
 	}
 
 	opener = func(string) *exec.Cmd { return exec.Command("sh", "-c", "echo no handler >&2; exit 3") }
-	if err := openFile(protocol.Open{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
+	if err := Open(Link{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
 		t.Errorf("a failing opener: %v", err)
 	}
 }
@@ -94,7 +91,7 @@ func TestWindowsOpener(t *testing.T) {
 
 // On WSL, what Windows would run is a program too, by its name: till the
 // user says to open it.
-func TestOpenFileWSL(t *testing.T) {
+func TestOpenWSL(t *testing.T) {
 	t.Setenv("WSL_DISTRO_NAME", "Debian")
 	defer func(o func(string) *exec.Cmd) { opener = o }(opener)
 	var opened string
@@ -110,14 +107,14 @@ func TestOpenFileWSL(t *testing.T) {
 		"a.exe": "a.exe", "a.lnk": "a.lnk", "a.desktop": "a.desktop", "notes.txt": "a.exe",
 	} {
 		opened = ""
-		o := protocol.Open{URI: "file://" + dir + "/" + name}
-		err := openFile(o)
-		p, ok := errors.AsType[*programError](err)
-		if ok != (program != "") || ok && (filepath.Base(p.path) != program || opened != "") {
+		o := Link{URI: "file://" + dir + "/" + name}
+		err := Open(o)
+		p, ok := errors.AsType[*ProgramError](err)
+		if ok != (program != "") || ok && (filepath.Base(p.Path) != program || opened != "") {
 			t.Errorf("%s: %v, opened %q", name, err, opened)
 		}
 		o.Program = true
-		if err := openFile(o); err != nil || opened != cmp.Or(program, name) {
+		if err := Open(o); err != nil || opened != cmp.Or(program, name) {
 			t.Errorf("%s, once asked: %v, opened %q", name, err, opened)
 		}
 	}
@@ -158,7 +155,7 @@ func TestOpenInEditor(t *testing.T) {
 		if e := findEditor(); e == nil || e.name != c.name {
 			t.Errorf("%+v: found %+v", c, e)
 		}
-		if err := openFile(protocol.Open{URI: "file://" + script + c.position, Editor: true}); err != nil {
+		if err := Open(Link{URI: "file://" + script + c.position, Editor: true}); err != nil {
 			t.Error(err)
 		}
 		if got, _ := os.ReadFile(log); strings.TrimSpace(string(got)) != c.got {
@@ -169,16 +166,16 @@ func TestOpenInEditor(t *testing.T) {
 		}
 	}
 	t.Setenv("EDITOR", "vim")
-	if err := openFile(protocol.Open{URI: "file://" + script + "#1", Editor: true}); err == nil {
+	if err := Open(Link{URI: "file://" + script + "#1", Editor: true}); err == nil {
 		t.Error("opened with no editor")
 	}
 	// A line is only for an editor.
-	if err := openFile(protocol.Open{URI: "file://" + script + "#1"}); err == nil {
+	if err := Open(Link{URI: "file://" + script + "#1"}); err == nil {
 		t.Error("ran a program")
 	}
 }
 
-func TestReadFile(t *testing.T) {
+func TestRead(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, data []byte) string {
 		p := filepath.Join(dir, name)
@@ -188,15 +185,15 @@ func TestReadFile(t *testing.T) {
 		return "file://" + p
 	}
 	text := write("a.go", []byte("package a\n"))
-	if got, err := readFile(text + "#1:3"); got.Data != "package a\n" || got.Picture != "" || err != nil {
-		t.Errorf("a.go: %+v, %v", got, err)
+	if kind, got, err := Read(text + "#1:3"); string(got) != "package a\n" || kind != "text/plain; charset=utf-8" || err != nil {
+		t.Errorf("a.go: %s, %q, %v", kind, got, err)
 	}
 	for start, want := range map[string]string{
 		"\x89PNG\r\n\x1a\n\x00": "image/png", "\xff\xd8\xff\xe0": "image/jpeg", "GIF89a\x00": "image/gif", "RIFF\x00\x01\x00\x00WEBPVP8 ": "image/webp",
 	} {
-		got, err := readFile(write("picture", []byte(start))) // whatever it's called
-		if data, _ := base64.StdEncoding.DecodeString(got.Data); got.Picture != want || string(data) != start || err != nil {
-			t.Errorf("%s: %+v, %v", want, got, err)
+		kind, got, err := Read(write("picture", []byte(start))) // whatever it's called
+		if kind != want || string(got) != start || err != nil {
+			t.Errorf("%s: %s, %q, %v", want, kind, got, err)
 		}
 	}
 	for _, uri := range []string{
@@ -208,7 +205,7 @@ func TestReadFile(t *testing.T) {
 		"file://" + dir + "/missing",
 		"file://elsewhere.example" + strings.TrimPrefix(text, "file://"),
 	} {
-		if _, err := readFile(uri); err == nil {
+		if _, _, err := Read(uri); err == nil {
 			t.Errorf("%s: read", uri)
 		}
 	}

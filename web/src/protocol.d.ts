@@ -18,13 +18,13 @@ import type {Line} from "./style.js";
 export type Request =
   | Run | Input | Interrupt | Suspend | Stop | Resize | Colors | AskLines | Find
   | AskHistory | Complete | Suggest | PagerAction | Move | AskFolders | AskVariables | EOF
-  | Open | Read | Detach;
+  | Detach;
 
 /** Server → client */
 export type Update =
   | Host | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
-  | Range | FoundIn | File | Folders | Variables | Program | Closed | Gone | Error;
+  | Range | FoundIn | Folders | Variables | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
 export interface Asks {
@@ -129,17 +129,6 @@ export interface AskVariables {type: "variables"}
 export interface EOF {type: "eof"}
 /** Go, leaving the session running, however long: it answers gone. */
 export interface Detach {type: "detach"}
-/**
- * Open a file:// link from output with the desktop's default application;
- * or with editor, in the editor host named, at the line in the link's
- * fragment ("#12" or "#12:5"), as a file location found in output has.
- * Answered only if it can't be, by an "error"; or by "program" if it could
- * run, to ask the user, and then again with program. Only if host said
- * desktop: elsewhere, the file is read to be shown.
- */
-export interface Open {type: "open"; uri: string; editor?: boolean; program?: boolean}
-/** Read a file a file:// link names, text or a picture, to show it. Answered by "file". */
-export interface Read extends Asks {type: "read"; uri: string}
 
 // Updates.
 
@@ -299,15 +288,8 @@ export interface Range extends Answers {type: "range"; content?: Line[]; message
  * matches.
  */
 export interface FoundIn extends Answers {type: "found"; found?: Found[]}
-/**
- * The file asked for: its text; or if it's a picture, what kind ("image/png"),
- * and data is in base64. Or why it can't be shown (message).
- */
-export interface File extends Answers {type: "file"; data?: string; picture?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
-/** A file the client asked to open, uri, is a program, path: it wasn't opened. */
-export interface Program {type: "program"; uri: string; path: string}
 /** The session can't be attached to, or no longer is: it has ended, say. Nothing follows. */
 export interface Gone {type: "gone"; message: string}
 /** Something went wrong: with command id, if it's about one. */

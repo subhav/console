@@ -106,16 +106,6 @@ type (
 	}
 	AskVariables struct{}
 	EOF          struct{}
-	Open         struct {
-		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
-		Editor bool   `json:"editor"` // in the user's editor
-		// Program is set once the user has said to open it, though it's one.
-		Program bool `json:"program"`
-	}
-	Read struct {
-		Asks
-		URI string `json:"uri"`
-	}
 	// Colors are the client's text and background, #rrggbb.
 	Colors struct {
 		Fg string `json:"fg"`
@@ -147,8 +137,6 @@ func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
-func (Open) requestType() string         { return "open" }
-func (Read) requestType() string         { return "read" }
 func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
 func (Find) requestType() string         { return "find" }
@@ -157,7 +145,7 @@ func (Find) requestType() string         { return "find" }
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
 	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Open{}, Read{}, Colors{}, AskLines{}, Find{},
+	EOF{}, Colors{}, AskLines{}, Find{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -303,12 +291,6 @@ type (
 		Answers
 		Found []Found `json:"found,omitempty"`
 	}
-	File struct {
-		Answers
-		Data    string `json:"data,omitempty"`    // its text; or as a picture is, in base64
-		Picture string `json:"picture,omitempty"` // the kind it is: "image/png"
-		Message string `json:"message,omitempty"` // why there's none
-	}
 	Status struct {
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
@@ -323,11 +305,6 @@ type (
 	// Variables are the shell's, by name: those exported, and those set since it started.
 	Variables struct {
 		Variables []shell.Variable `json:"variables,omitempty"`
-	}
-	// Program says a file wasn't opened, as it's a program: path.
-	Program struct {
-		URI  string `json:"uri"` // as it was asked for
-		Path string `json:"path"`
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -382,11 +359,9 @@ func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
 func (FoundIn) updateType() string     { return "found" }
-func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
-func (Program) updateType() string     { return "program" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

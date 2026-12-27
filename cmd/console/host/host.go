@@ -1,10 +1,9 @@
-// Package host is what a client is told and may ask of the host it's connected
-// to, whatever else its connection is for: about the user's desktop and editor
-// there, and to open and read files.
+// Package host is what a client is told of the host it's connected to, as of the
+// user's desktop and editor there; and what the app may ask of it: to open and
+// read files.
 package host
 
 import (
-	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -34,25 +33,4 @@ func remoteName() string {
 	name, _ := os.Hostname()
 	name, _, _ = strings.Cut(name, ".")
 	return name
-}
-
-// Open opens a file, and tells the client if it doesn't. The application may
-// take a while to start.
-func Open(r protocol.Open, send func(protocol.Update)) {
-	err := openFile(r)
-	if p, ok := errors.AsType[*programError](err); ok {
-		send(protocol.Program{URI: r.URI, Path: p.path})
-	} else if err != nil {
-		send(protocol.Error{Message: err.Error()})
-	}
-}
-
-// Read sends the client a file.
-func Read(r protocol.Read, send func(protocol.Update)) {
-	f, err := readFile(r.URI)
-	f.Req = r.Req
-	if err != nil {
-		f.Message = err.Error()
-	}
-	send(f)
 }

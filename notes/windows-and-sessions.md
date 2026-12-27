@@ -27,11 +27,13 @@ one thing they agree on, and the app keeps a copy of them.
   (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
   and the session's ID.
-- What's of the **host**, not of a session, the server says and answers itself, on
-  any connection, whatever that's for (`cmd/console/server/client.go`, `cmd/console/host`):
-  first whether files open where the user sees them, and in what editor (`host`),
-  and then to `open` or `read` one. So the session doesn't see those, and one
-  that's attached to from another desktop opens its files on that.
+- What's of the **host**, not of a session, the session doesn't see
+  (`cmd/console/host`). Any connection to one starts
+  with what the host is (`host`: its home folder, and whether files open where the
+  user sees them, and in what editor); after that it's only copied. To open or read
+  a file, the page asks the app (`/file`), and that the host, on a stream of the mux's
+  of its own (`cmd/console/app/files.go`), as for ports. So a big one doesn't hold
+  up what else is said. VS Code has no mux, and opens files itself.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read

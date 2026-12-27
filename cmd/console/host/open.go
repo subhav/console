@@ -2,7 +2,6 @@ package host
 
 import (
 	"bytes"
-	"encoding/base64"
 	"fmt"
 	"net/url"
 	"os"
@@ -12,23 +11,29 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
-
-	"github.com/raggedy/console/cmd/console/session/protocol"
 )
 
-// A programError is why a file doesn't open: it's a program, and the user
+// A Link is a file:// link to open.
+type Link struct {
+	URI     string // its fragment may be a line and column: "#12:5"
+	Editor  bool   // in the user's editor
+	Program bool   // though it's a program, as the user has said to
+}
+
+// A ProgramError is why a file doesn't open: it's a program, Path, and the user
 // hasn't been asked.
-type programError struct{ path string }
+type ProgramError struct{ Path string }
 
-func (e *programError) Error() string { return filepath.Base(e.path) + " is a program" }
+func (e *ProgramError) Error() string { return filepath.Base(e.Path) + " is a program" }
 
-// openFile opens a file:// link from a program's output: one it made
+// Open opens a file:// link from a program's output: one it made
 // (OSC 8), or a location such as main.go:12:5 found in it, whose fragment
 // is the line and column ("#12:5"). It opens as a file manager would open it,
 // or in the user's editor. The program chose where the link points, and the
-// user may see only its text: so what could run is a programError, till they
-// were asked, by its own name.
-func openFile(o protocol.Open) error {
+// user may see only its text: so what could run is a ProgramError, till they
+// were asked, by its own name. It returns once the application does, which for
+// some is as the user closes the file.
+func Open(o Link) error {
 	path, info, err := linkedFile(o.URI)
 	if err != nil {
 		return err
@@ -47,7 +52,7 @@ func openFile(o protocol.Open) error {
 			return err
 		}
 		if isProgram(path, info) && !o.Program {
-			return &programError{path}
+			return &ProgramError{path}
 		}
 		cmd = opener(path)
 	}
@@ -64,7 +69,7 @@ func openFile(o protocol.Open) error {
 	return nil
 }
 
-// maxShown bounds the files readFile reads.
+// maxShown bounds the files Read reads.
 const maxShown = 4 << 20
 
 // pictureKind is what kind of picture a file is, by how it starts, of those that
@@ -84,31 +89,29 @@ func pictureKind(file []byte) string {
 	return ""
 }
 
-// readFile reads the file a file:// link names, for the client to show where it
-// can't be opened (see hasDesktop): text or a picture, not too big.
-func readFile(uri string) (protocol.File, error) {
-	var f protocol.File
+// Read reads the file a file:// link names, for the client to show where it
+// can't be opened (see hasDesktop): text or a picture, not too big. It says which,
+// as a MIME type.
+func Read(uri string) (kind string, data []byte, err error) {
 	path, info, err := linkedFile(uri)
 	switch {
 	case err != nil:
-		return f, err
+		return "", nil, err
 	case !info.Mode().IsRegular():
-		return f, fmt.Errorf("can't show %s: it isn't a file", filepath.Base(path))
+		return "", nil, fmt.Errorf("can't show %s: it isn't a file", filepath.Base(path))
 	case info.Size() > maxShown:
-		return f, fmt.Errorf("can't show %s: it's too big", filepath.Base(path))
+		return "", nil, fmt.Errorf("can't show %s: it's too big", filepath.Base(path))
 	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return f, err
+	if data, err = os.ReadFile(path); err != nil {
+		return "", nil, err
 	}
-	if f.Picture = pictureKind(b); f.Picture != "" {
-		f.Data = base64.StdEncoding.EncodeToString(b)
-	} else if utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 {
-		f.Data = string(b)
-	} else {
-		return f, fmt.Errorf("can't show %s: it isn't text or a picture", filepath.Base(path))
+	if kind = pictureKind(data); kind != "" {
+		return kind, data, nil
 	}
-	return f, nil
+	if utf8.Valid(data) && bytes.IndexByte(data, 0) < 0 {
+		return "text/plain; charset=utf-8", data, nil
+	}
+	return "", nil, fmt.Errorf("can't show %s: it isn't text or a picture", filepath.Base(path))
 }
 
 // linkedFile is the file a file:// link names, if it's on this machine and

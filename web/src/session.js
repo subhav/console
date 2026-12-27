@@ -136,7 +136,6 @@ export function paging(c) {
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
  * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
- * @property {import("./protocol").Program} program a file to open is a program, which wasn't
  * @property {undefined} exited the shell exited (see State)
  */
 
@@ -161,7 +160,6 @@ export function paging(c) {
  * @property {import("./protocol").Suggestion} suggest
  * @property {import("./protocol").Range} lines
  * @property {import("./protocol").FoundIn} find
- * @property {import("./protocol").File} read
  * @property {import("./protocol").Folders} folders
  */
 
@@ -605,16 +603,6 @@ export class Session extends EventTarget {
     }
 
     /**
-     * What's in the file a file:// link names, or why it can't be shown.
-     * @param {string} uri
-     * @returns {Promise<import("./file-tab.js").File>}
-     */
-    async read(uri) {
-        const {message, picture, data = ""} = await this.ask("read", {uri}) ?? {message: LOST};
-        return message ? {error: message} : picture ? {picture: `data:${picture};base64,${data}`} : {text: data};
-    }
-
-    /**
      * Finds query in all the output the server keeps.
      * @param {string} query
      * @returns {Promise<import("./protocol").Found[]>}
@@ -723,7 +711,6 @@ export class Session extends EventTarget {
             case "suggestion":
             case "range":
             case "found":
-            case "file":
             case "folders":
                 this.asking.get(u.req)?.(u);
                 this.asking.delete(u.req);
@@ -827,9 +814,6 @@ export class Session extends EventTarget {
                 this.placePrompt();
                 break;
             }
-            case "program":
-                this.emit("program", u);
-                return;
             case "closed":
                 this.answerAll();
                 this.state = {is: "exited", code: u.code};
