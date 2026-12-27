@@ -2,7 +2,8 @@
 
 The page of a window of the app's own has always come from the app in-process, but
 everything it then asks went to a loopback port, with a token. Wails 3.1 has streams,
-which are like a WebSocket but in-process. Built to try, on `claude/wails-streams`.
+which are like a WebSocket but in-process. **Decided: adopted**, on
+`claude/prototype`; an agent's connection too, on `claude/acp`.
 
 ## Two routes, one of each thing
 
@@ -42,15 +43,16 @@ there's nothing to lose. On a Mac, other users can't see a token if there's none
 46 more lines, not fewer, without tests. And, in ms, with a WebSocket beside it, medians
 of two runs each:
 
-| | GitHub's Macs, stream | socket | WebKitGTK here, stream | socket |
-|---|---|---|---|---|
-| A request the session answers at once | 1–2 | 1 | 3–4 | 0–1 |
-| A key, till it's shown | 24–33 | 23–34 | 34–40 | 32 |
-| 20,000 lines, asked for | 15–21 | 14–20 | 36–43 | 21–28 |
-| A request, as another tab runs `yes` | 2–3 | 1 | (drawn in software: too slow to say) | |
+| | Windows, stream | socket | GitHub's Macs, stream | socket | WebKitGTK, stream | socket |
+|---|---|---|---|---|---|---|
+| A request the session answers at once | 2.3–2.4 | 0.7 | 1–2 | 1 | 3–4 | 0–1 |
+| A key, till it's shown | 28–30 | 24–27 | 24–33 | 23–34 | 34–40 | 32 |
+| 20,000 lines, asked for | 18–24 | 20–26 | 15–21 | 14–20 | 36–43 | 21–28 |
+| A request, as another tab runs `yes` | 4–5 | 1 | 2–3 | 1 | (drawn in software: too slow to say) | |
 
 Each message of the page's is a request, and all a window's connections share one that
-waits for answers: a millisecond or two, that a key doesn't show.
+waits for answers: a few milliseconds.
 
-**Not tried: Windows**, where it could differ most: Wails puts each answer together whole,
-and hands it over on the window's thread. `tools/streams/time.sh`, from WSL, times both.
+`tools/streams/time.sh`, on `claude/wails-streams`, is what times both; from WSL, on
+Windows. Close every other console first: WebView2 seems to refuse a window whose
+options differ from those of one that's open, and two builds' may.
