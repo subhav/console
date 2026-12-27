@@ -28,7 +28,7 @@ test("tabs", {skip}, async (t) => {
         assert.equal((await w.prompt.innerText()).trim(), "");
         await press("Control+Shift+Tab");
         await press("Backspace");
-        await page.waitForFunction(() => document.title === "one - bash - Console");
+        await page.waitForFunction(() => document.title === "one - bash - Raggedy Console");
     });
 
     await t.test("says what a command behind does, and how it ended", async () => {
