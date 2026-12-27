@@ -23,9 +23,11 @@ const BLOCK_LINES = 200;
 /** How many blocks are together in a group, so that as more come, the browser lays out only the last one again. */
 const GROUP_BLOCKS = 100;
 /**
- * How tall a cell's blocks that aren't loaded can make it, in px: past
- * that, they're shorter than their lines would be. (Chromium can't lay out
- * a page taller than 2^25 px, and on some systems crashes trying.)
+ * How tall a cell's blocks that aren't loaded can make it, in px: past that,
+ * the last lines, in half of it, are as tall as they are, and all before them
+ * are squeezed into the rest. So the scrollbar is as fine as it can be where the
+ * user mostly is. (Chromium can't lay out a page taller than 2^25 px, and on
+ * some systems crashes trying.)
  */
 const MAX_CELL_HEIGHT = 1_000_000;
 /** How near the view blocks are loaded, in px. */
@@ -149,7 +151,9 @@ class Cell {
         this.noteEl.className = "line gone";
         this.noteEl.hidden = true;
         this.final.append(this.noteEl);
-        /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
+        /** The first block that isn't squeezed: see MAX_CELL_HEIGHT. */
+        this.tail = 0;
+        /** How much shorter those before it are than their lines, unless they're loaded. */
         this.scale = 1;
         /** @type {HTMLElement[]} from first on */
         this.blocks = [];
@@ -304,11 +308,22 @@ class Cell {
             if (this.loaded.has(b)) this.blocks[b].appendChild(this.lineEl(lines[i - from], i));
         }
         this.total = end;
-        // A long cell's blocks shrink, all of them, as it grows.
-        const scale = Math.min(1, MAX_CELL_HEIGHT / ((end - this.dropped) * lineHeight()));
-        const all = scale < this.scale * 0.9;
-        if (all) this.scale = scale;
+        const all = this.squeeze();
         for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);
+    }
+
+    /**
+     * Has more of its blocks squeezed, and by more, if it's grown too tall, by a
+     * tenth so that it's not all the time. Returns whether it did.
+     */
+    squeeze() {
+        const max = MAX_CELL_HEIGHT / lineHeight();
+        const before = () => Math.max(0, this.tail * BLOCK_LINES - this.dropped); // lines kept, before the tail
+        const height = before() * this.scale + this.total - this.dropped - before();
+        if (height < max * 1.1) return false;
+        this.tail = Math.ceil((this.total - max / 2) / BLOCK_LINES);
+        this.scale = max / 2 / before();
+        return true;
     }
 
     /**
@@ -342,8 +357,8 @@ class Cell {
 
     /**
      * Gives block b, not loaded, the height its lines would have: as it had
-     * when full, or as many lines without wrapping; in a long cell, scaled
-     * down. It's in lines, whose size may change (text-size.js).
+     * when full, or as many lines without wrapping; or less, if it's
+     * squeezed. It's in lines, whose size may change (text-size.js).
      * @param {number} b
      */
     place(b) {
@@ -351,7 +366,7 @@ class Cell {
         if (this.loaded.has(b)) return;
         const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
         const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines;
-        block.style.height = `${height * this.scale}lh`;
+        block.style.height = `${b < this.tail ? height * this.scale : height}lh`;
     }
 
     /**
