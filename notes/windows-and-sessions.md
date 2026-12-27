@@ -240,7 +240,7 @@ Later, maybe
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.
 - Wails' streams in place of the app's loopback port, in its own windows: no port,
-  token, origin rule or Local Network Access exception. Since 3.1 (`stream.go`)
+  token, origin rule or Local Network Access exception. In 3.1 (`stream.go`)
   they're like a WebSocket, but in-process: what the app says is the answer to
   a request that's held till there's some, and what the page says is a request
   each. (Read, not tried.) A browser's window needs the port still, so the client would
