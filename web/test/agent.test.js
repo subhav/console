@@ -36,7 +36,8 @@ class FakeSocket {
         await settled();
     }
     async greets() {
-        this.says({type: "agent", dir: "/src", home: "/home/me"});
+        this.says({type: "host", home: "/home/me"});
+        this.says({type: "agent", dir: "/src"});
         await this.answers("initialize", {protocolVersion: 1, agentInfo: {title: "Fake Agent"}, agentCapabilities: {loadSession: true, sessionCapabilities: {list: {}}}});
     }
     /** @param {string} sessionId @param {object} update */

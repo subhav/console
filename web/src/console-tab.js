@@ -2,12 +2,8 @@
  * A tab with a console, connected to a session of its own. Not in front, it
  * stays as it is: the size its programs draw at, and where it's scrolled to.
  */
-import {openFile, readFile} from "./app.js";
 import {Client} from "./client.js";
-import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
-import {clickOpens, fileAt, positioned} from "./opening.js";
-import {baseName} from "./session.js";
 import {Tab} from "./tab.js";
 import {VariablesElement} from "./variables.js";
 
@@ -183,24 +179,8 @@ export class ConsoleTab extends Tab {
         this.owner.changed();
     }
 
-    /**
-     * @param {string} uri a file:// link in its output
-     * @param {import("./opening.js").Opener} [opener] if not what a click does
-     */
-    async openFile(uri, opener = clickOpens(this.session, uri)) {
-        const {owner, place: {host}} = this;
-        if (opener === "panel") return owner.showFile(this, uri, readFile(host, uri));
-        const {path, line, col} = fileAt(uri);
-        owner.toast.show(`Opening ${positioned({path: baseName(path.replace(/(?<=.)\/$/, "")), line, col})}…`);
-        const link = {uri, editor: opener === "editor"};
-        try {
-            const program = await openFile(host, link);
-            if (!program) return;
-            owner.toast.hide(); // it said it's opening
-            if (await confirmProgram(program)) await openFile(host, {...link, program: true});
-        } catch (e) {
-            owner.toast.show(e instanceof Error ? e.message : String(e));
-        }
+    get about() {
+        return this.session.about;
     }
 
     /** @param {boolean} front */

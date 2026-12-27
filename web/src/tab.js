@@ -4,7 +4,9 @@
  * open. Here is what the page and its bars ask of any. Tabs not in front stay
  * as they are, unseen.
  */
-import {localPlace, sameHost} from "./app.js";
+import {localPlace, openFile, readFile, sameHost} from "./app.js";
+import {confirmProgram} from "./confirm.js";
+import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
 import {baseName, shortDir} from "./session.js";
@@ -40,10 +42,13 @@ export class Tab {
 
         // Other links are the window's to open.
         const click = (/** @type {MouseEvent} */ e) => {
-            const link = /** @type {Element} */ (e.target).closest("a.link.web");
-            if (!(link instanceof HTMLAnchorElement) || e.button > 1 || !this.elsewhere(link.href)) return;
+            const link = /** @type {Element} */ (e.target).closest("a.link");
+            if (!(link instanceof HTMLAnchorElement) || e.button > 1) return;
+            const file = link.matches(".file"); // which the browser wouldn't open
+            if (!file && !this.elsewhere(link.href)) return;
             e.preventDefault();
-            this.openURL(link.href);
+            if (file) this.openFile(link.href);
+            else this.openURL(link.href);
         };
         this.el.addEventListener("click", click);
         this.el.addEventListener("auxclick", click);
@@ -73,6 +78,31 @@ export class Tab {
     /** Its host's own name, if the user is at another. @abstract @returns {string} */
     get host() {
         return "";
+    }
+
+    /** What its host says of itself. @abstract @returns {import("./protocol").Host} */
+    get about() {
+        return {type: "host"};
+    }
+
+    /**
+     * @param {string} uri a file:// link in it
+     * @param {import("./opening.js").Opener} [opener] if not what a click does
+     */
+    async openFile(uri, opener = clickOpens(this.about, uri)) {
+        const {owner, place: {host}} = this;
+        if (opener === "panel") return owner.showFile(this, uri, readFile(host, uri));
+        const {path, line, col} = fileAt(uri);
+        owner.toast.show(`Opening ${positioned({path: baseName(path.replace(/(?<=.)\/$/, "")), line, col})}…`);
+        const link = {uri, editor: opener === "editor"};
+        try {
+            const program = await openFile(host, link);
+            if (!program) return;
+            owner.toast.hide(); // it said it's opening
+            if (await confirmProgram(program)) await openFile(host, {...link, program: true});
+        } catch (e) {
+            owner.toast.show(e instanceof Error ? e.message : String(e));
+        }
     }
 
     /** Its session's id, if it has one. @returns {string} */

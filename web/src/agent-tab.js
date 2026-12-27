@@ -53,6 +53,10 @@ export class AgentTab extends Tab {
         return this.agent.host;
     }
 
+    get about() {
+        return this.agent.about;
+    }
+
     get label() {
         return `${this.agent.called} - ${this.program}`;
     }

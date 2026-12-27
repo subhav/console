@@ -88,7 +88,7 @@ test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
         const w = await start(["-ssh", "devbox"]);
         await w.page.evaluate(() => {
             // As there, with no display.
-            Object.assign(document.querySelector("rag-console").session, {desktop: false, editor: ""});
+            Object.assign(document.querySelector("rag-console").session.about, {desktop: false, editor: ""});
         });
         assert.deepEqual(await w.menuOf("line"), ["Open in side panel", "Open in VS Code", "Copy path"]);
         await w.choose("Open in VS Code");

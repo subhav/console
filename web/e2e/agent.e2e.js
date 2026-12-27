@@ -1,9 +1,9 @@
 // Conversations with a coding agent: a fake one (fake-agent.js), in its place.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, writeFileSync} from "node:fs";
+import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
-import {startServer, openWindow, skip} from "./harness.js";
+import {startServer, openWindow, PIXEL, skip} from "./harness.js";
 
 const fake = `${process.execPath} ${new URL("fake-agent.js", import.meta.url).pathname}`;
 
@@ -358,6 +358,43 @@ test("files go with a question", {skip}, async (t) => {
         assert.deepEqual(await agent.locator(".asked .question").allInnerTexts(), ["What’s this?"]);
         assert.deepEqual((await agent.locator(".asked .file .name").allInnerTexts()).toSorted(), ["Pasted text", "Pasted text", "Picture", "main.go"]);
     });
+});
+
+test("files the agent names open, as a console's do", {skip}, async () => {
+    const {url, home} = await startServer({args: ["-agent", fake]});
+    const w = await openWindow(url);
+    const {page} = w;
+    const {agent, last, ask, idle} = conversation(page);
+    const panel = page.locator("rag-panel");
+    const line = panel.locator(".cm-activeLine");
+    const dir = join(home, "project", "deep");
+    mkdirSync(dir, {recursive: true});
+    writeFileSync(join(dir, "cache.go"), "one\ntwo\nthree\n");
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode").waitFor();
+    await ask("Where is it?");
+    await idle();
+    // One without its folder is the one it has read.
+    assert.deepEqual(await last.locator(".words a").evaluateAll((all) => all.map((a) => [a.textContent, a.title.replace(/.*\/project\//, "")])),
+        [["cache.go", "deep/cache.go"], ["its end", "deep/cache.go:3"], ["cache.go:2", "deep/cache.go:2"], ["deep/none.go", "deep/none.go"]]);
+    for (const [name, text] of [["cache.go", "one"], ["its end", "three"], ["cache.go:2", "two"]]) {
+        await last.locator(".words").getByRole("link", {name, exact: true}).click();
+        await line.getByText(text, {exact: true}).waitFor();
+    }
+    await last.getByRole("link", {name: "deep/none.go"}).click();
+    await panel.getByText(/there's no .*none\.go/).waitFor();
+    // A picture by that name, by the time it's asked for.
+    writeFileSync(join(dir, "none.go"), Buffer.from(PIXEL, "base64"));
+    await last.getByRole("link", {name: "deep/none.go"}).click();
+    await page.waitForFunction(() => /** @type {HTMLImageElement | null} */ (document.querySelector("rag-file img"))?.naturalWidth === 1);
+    // By what it did, too, and what that said.
+    await last.locator(".fold").click();
+    assert.equal(await last.locator(".unfolded .did a").count(), 1);
+    await last.getByRole("link", {name: "deep/cache.go:2:1"}).click();
+    await line.getByText("two", {exact: true}).waitFor();
+    // The agent goes on, none the wiser.
+    await ask("Explain this");
+    await agent.getByText("It says").waitFor();
 });
 
 test("pictures the agent has are shown, and open beside it", {skip}, async () => {

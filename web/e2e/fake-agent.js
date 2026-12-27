@@ -142,6 +142,12 @@ const turns = {
         update({sessionUpdate: "agent_message_chunk", content: {type: "image", mimeType: "image/png", data: said}});
         say("Here it is. ![Elsewhere](https://example.com/a.png)");
     },
+    // Files, named in each of the ways there are.
+    "Where is it?": () => {
+        read(`${cwd}/deep/cache.go`);
+        runs("go vet ./...", ["deep/cache.go:2:1: unused\n"], 1);
+        say("In `cache.go`, at [its end](deep/cache.go:3), as cache.go:2 says. Not `os.Exit`, nor `deep/none.go`.");
+    },
     exit: () => process.exit(3),
 };
 

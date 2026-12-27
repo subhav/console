@@ -94,6 +94,10 @@ export class Agent extends EventTarget {
         this.home = "";
         /** The host's name, if the user is at another. */
         this.host = "";
+        /** @type {import("./protocol").Host} what its host says of itself */
+        this.about = {type: "host"};
+        /** @type {Set<string>} the files it has read or changed, by their paths as it has them, the last last */
+        this.touched = new Set();
         this.id = id;
         this.name = "Agent";
         /** @type {"starting" | "ready" | "working" | "ended"} */
@@ -185,16 +189,26 @@ export class Agent extends EventTarget {
         this.connect();
     }
 
-    /** @param {any} message of JSON-RPC, or the app's own, which has a type */
+    /**
+     * @param {any} message of the agent's, JSON-RPC; or the console's own, which
+     *     has a type: of the host, as a session's client has them too (protocol.d.ts),
+     *     or what became of the agent
+     */
     receive(message) {
         const {type, id, method, params, result, error} = message;
-        if (type === "agent") {
-            this.dir = message.dir;
-            this.home = message.home;
-            this.host = message.host ?? "";
-            this.attempt(this.start());
-        } else if (type === "error") this.end(message.message);
-        else if (method && id !== undefined) this.asked(id, method, params);
+        if (type) switch (type) {
+            case "host":
+                this.home = message.home ?? "";
+                this.host = message.name ?? "";
+                this.about = message;
+                return;
+            case "agent":
+                this.dir = message.dir;
+                return this.attempt(this.start());
+            case "error": return this.end(message.message);
+            default: return;
+        }
+        if (method && id !== undefined) this.asked(id, method, params);
         else if (method === "session/update") {
             if (params.sessionId === this.sessionId) this.update(params.update);
         } else if (method === "$/cancel_request") this.withdrawn(params.requestId);
@@ -273,6 +287,7 @@ export class Agent extends EventTarget {
         this.state = "starting";
         this.replaying = false;
         this.turns = [];
+        this.touched.clear();
         this.title = "";
         this.asOf = "";
         this.sessionId = "";
@@ -514,6 +529,10 @@ export class Agent extends EventTarget {
         const over = ["completed", "failed"].includes(call.status ?? "");
         if (over && !this.replaying) did.ended ??= Date.now();
         did.call = {...did.call, ...call};
+        for (const {path} of call.locations ?? []) {
+            this.touched.delete(path);
+            this.touched.add(path);
+        }
         if (_meta?.terminal_output) did.output = _meta.terminal_output.data;
         if (_meta?.terminal_output_delta) did.output += _meta.terminal_output_delta.data;
         did.exitCode = _meta?.terminal_exit?.exit_code ?? did.exitCode;

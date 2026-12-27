@@ -13,14 +13,16 @@ import {LitElement, html, noChange, nothing} from "lit";
 import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
 import {attach, isLong, sizeOf, urlOf} from "./agent-files.js";
 import {answersOf, choiceOf} from "./agent-form.js";
+import {codeLink, hrefLink} from "./agent-links.js";
 import {commandOf, doing, edited, outline, outputOf, picturesOf, summary, textOf} from "./agent-work.js";
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
 import {appendLine} from "./line.js";
-import {markdown} from "./markdown.js";
+import {fileLink, markdown} from "./markdown.js";
 import {menuText, platform} from "./platform.js";
+import {locationURI, locations} from "./recognize.js";
 import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
@@ -325,9 +327,26 @@ export class AgentElement extends LitElement {
 
     /** @param {string} text */
     markdown(text) {
-        return html`<div class="words">${markdown(text, (code) => html`<div class="code"><pre>${code}</pre><div class="does">
-            <button type="button" @click=${() => navigator.clipboard.writeText(code)}>Copy</button>
-        </div></div>`)}</div>`;
+        const {agent} = this;
+        return html`<div class="words">${markdown(text, {
+            block: (code) => html`<div class="code"><pre>${code}</pre><div class="does">
+                <button type="button" @click=${() => navigator.clipboard.writeText(code)}>Copy</button>
+            </div></div>`,
+            file: (href) => hrefLink(href, agent),
+            named: (code) => codeLink(code, agent),
+            words: (text) => {
+                /** @type {unknown[]} */
+                const drawn = [];
+                let at = 0;
+                for (const {start, end} of locations(text, agent)) {
+                    const place = text.slice(start, end), uri = codeLink(place, agent);
+                    if (!uri) continue;
+                    drawn.push(text.slice(at, start), fileLink(uri, place));
+                    at = end;
+                }
+                return [...drawn, text.slice(at)];
+            },
+        })}</div>`;
     }
 
     /**
@@ -354,7 +373,7 @@ export class AgentElement extends LitElement {
         const el = this.once(did, `${more} ${text}`, () => {
             const el = document.createElement("div");
             for (const line of lines.reverse()) {
-                appendLine([{text: line}], el, {});
+                appendLine([{text: line}], el, {dir: this.agent.dir});
                 el.append("\n");
             }
             return el;
@@ -431,7 +450,9 @@ export class AgentElement extends LitElement {
         const title = call.title ?? "";
         const failed = call.status === "failed" || Boolean(exitCode);
         const changes = this.changes(did, turn);
-        if (!command && !changes.length) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${title}${failed ? " (failed)" : ""}${answered ? html`: <b>${answered}</b>` : nothing}${this.pictures(picturesOf(did))}</div></div>`;
+        const [at] = call.locations ?? [];
+        const uri = at && locationURI(at.path, at.line ? String(at.line) : "", "", this.agent);
+        if (!command && !changes.length) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${uri ? fileLink(uri, title) : title}${failed ? " (failed)" : ""}${answered ? html`: <b>${answered}</b>` : nothing}${this.pictures(picturesOf(did))}</div></div>`;
         const over = call.status === "completed" || call.status === "failed";
         return html`<div class="command does ${failed ? "failed" : ""} ${over ? "" : "running"}" role="group" aria-label=${command || title}>
             <div class="cell input">

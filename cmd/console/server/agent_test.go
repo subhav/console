@@ -8,13 +8,11 @@ import (
 	"time"
 )
 
-// An agent is what's between "agent", which says it started, and an error, if
-// it fails.
+// An agent is what's between "agent", which says it started, after what's said
+// of the host, and an error, if it fails.
 func TestAgent(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
-	t.Setenv("HOME", "/home/me")
-	t.Setenv("SSH_CONNECTION", "")
-	const hello = `{"type":"agent","dir":"/","home":"/home/me"}` + "\n"
+	const hello = "}\n" + `{"type":"agent","dir":"/"}` + "\n"
 	for _, test := range []struct{ name, command, in, want string }{
 		{"relayed", "cat", `{"id":1}` + "\n", hello + `{"id":1}` + "\n"},
 		{"in its folder", "pwd", "", hello + "/\n"},
@@ -25,7 +23,7 @@ func TestAgent(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var out strings.Builder
 			serveAgent(test.command, "/gone/since", strings.NewReader(test.in), &out)
-			if got := out.String(); !strings.Contains(got, test.want) {
+			if got := out.String(); !strings.HasPrefix(got, `{"type":"host"`) || !strings.Contains(got, test.want) {
 				t.Errorf("got %q, want %q", got, test.want)
 			}
 		})
@@ -44,6 +42,7 @@ func TestAgentEnds(t *testing.T) {
 		close(done)
 	}()
 	lines := bufio.NewReader(out)
+	lines.ReadString('\n') // of the host
 	hello, _ := lines.ReadString('\n')
 	pid, _ := lines.ReadString('\n')
 	client.Close()

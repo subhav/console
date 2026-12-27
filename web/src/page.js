@@ -78,7 +78,7 @@ export class Page {
     /**
      * Shows a file a link names, which the server can't open.
      * @abstract
-     * @param {Tab} tab
+     * @param {import("./tab.js").Tab} tab
      * @param {string} uri
      * @param {Promise<import("./file-tab.js").File>} file
      */

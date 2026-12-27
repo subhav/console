@@ -10,11 +10,11 @@
  * What a click opens a file in: the editor, if the link has a line, to go to
  * that; and here, where there's no desktop. A script that would run opens to
  * be read: in the editor, or if there's none, here.
- * @param {{desktop: boolean, editor: string, scripts: string[]}} host what it has: see Host (protocol.d.ts)
+ * @param {import("./protocol").Host} host its
  * @param {string} uri its fragment may be a line and column: "#12:5"
  * @returns {Opener}
  */
-export function clickOpens({desktop, editor, scripts}, uri) {
+export function clickOpens({desktop, editor, scripts = []}, uri) {
     if (!desktop) return "panel";
     const {path, line} = fileAt(uri);
     // Windows doesn't see dots and spaces at the end.

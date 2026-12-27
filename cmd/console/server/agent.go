@@ -28,27 +28,23 @@ const installAgent = "npm install -g @agentclientprotocol/claude-agent-acp"
 // a second after its connection does.
 const agentGrace = 500 * time.Millisecond
 
-// An agentHello is what a client is told as its agent starts: the folder it's
-// in, and of the host, what a session's Hello says of it.
+// An agentHello is what a client is told as its agent starts: the folder it's in.
 type agentHello struct {
 	Type string `json:"type"` // "agent"
 	Dir  string `json:"dir"`
-	Home string `json:"home"`
-	Host string `json:"host,omitempty"`
 }
 
 // serveAgent runs a coding agent for one client, in dir, or the nearest folder
 // above it that's there: a program that speaks the Agent Client Protocol,
 // JSON-RPC, a message a line, on its stdin and stdout, which in and out are,
-// after an agentHello. What's said is between it and the client. If it fails, an
-// error follows.
+// after what's said of the host, and an agentHello. What's said is between it and
+// the client. If it fails, an error follows.
 //
 // command is a line of shell, for the user's login shell, which has the $PATH
 // that their startup files set: over ssh, this process hasn't.
 func serveAgent(command, dir string, in io.Reader, out io.Writer) {
 	command = cmp.Or(command, defaultAgent)
-	hello := agentHello{Type: "agent", Dir: existing(dir), Host: host.About().Name}
-	hello.Home, _ = os.UserHomeDir()
+	hello := agentHello{Type: "agent", Dir: existing(dir)}
 	if hello.Dir == "" {
 		hello.Dir, _ = os.Getwd()
 	}
@@ -61,6 +57,7 @@ func serveAgent(command, dir string, in io.Reader, out io.Writer) {
 	stdin, err := cmd.StdinPipe()
 	if err == nil {
 		// Before it can say anything itself.
+		say(out, host.About())
 		json.NewEncoder(out).Encode(hello)
 		err = cmd.Start()
 	}

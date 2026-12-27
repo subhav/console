@@ -529,7 +529,7 @@ const JAVA_FRAME = /^\s+at [\w.$\/<>@-]+\([\w$]+\.\w+:\d+\)/;
  * @param {Context} context
  * @returns {Mark[]}
  */
-function locations(text, context) {
+export function locations(text, context) {
     /** @type {Mark[]} */
     const marks = [];
     if (JAVA_FRAME.test(text)) return marks;
@@ -547,16 +547,20 @@ function locations(text, context) {
     return marks;
 }
 
+/** Whether text could be a file's path, by its shape. @param {string} text */
+export const isPath = (text) => PATH.test(text) && !HOST.test(text);
+
 /**
+ * A place in a file, as a link.
  * @param {string} path
- * @param {string} line
+ * @param {string | undefined} line
  * @param {string | undefined} col
  * @param {Context} context
  * @returns {string | null}
  */
-function locationURI(path, line, col, context) {
+export function locationURI(path, line, col, context) {
     const full = absolute(path, context.dir);
-    return full && `file://${full.split("/").map(encodeURIComponent).join("/")}#${line}${col ? `:${col}` : ""}`;
+    return full && `file://${full.split("/").map(encodeURIComponent).join("/")}${line ? `#${line}${col ? `:${col}` : ""}` : ""}`;
 }
 
 // A frame of Python's traceback: '  File "app/db.py", line 12, in connect'.

@@ -80,7 +80,7 @@ export class AppWindow extends Page {
         /** The link linkMenu was opened on. */
         this.link = "";
         this.linkMenu = new MenuElement(() => !this.front ? []
-            : this.link.startsWith("file:") ? this.front instanceof ConsoleTab ? this.fileItems(this.front, this.link) : [] : this.addressItems(this.front, this.link));
+            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             newTab: () => this.act("newTab"),
@@ -234,8 +234,8 @@ export class AppWindow extends Page {
     }
 
     /**
-     * Beside its console.
-     * @param {ConsoleTab} tab
+     * Beside what links to it.
+     * @param {Tab} tab
      * @param {string} uri
      * @param {Promise<import("./file-tab.js").File>} file
      */
@@ -244,20 +244,20 @@ export class AppWindow extends Page {
     }
 
     /**
-     * What can be done with a file a link in output names: what it opens in,
+     * What can be done with a file a link names: what it opens in,
      * with what a click does first. Another host's files open in this
      * computer's VS Code, if there's no editor there.
-     * @param {ConsoleTab} tab
+     * @param {Tab} tab
      * @param {string} uri
      * @returns {(import("./menu.js").MenuItem | null)[]}
      */
     fileItems(tab, uri) {
-        const {session, place} = tab;
-        const editor = {text: `Open in ${session.editor}`, run: () => tab.openFile(uri, "editor")};
+        const {about, place} = tab;
+        const editor = {text: `Open in ${about.editor}`, run: () => tab.openFile(uri, "editor")};
         const vscode = {text: "Open in VS Code", run: () => this.openInVSCode(place, uri)};
-        const {[clickOpens(session, uri)]: first, ...others} = {
-            app: session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
-            editor: session.editor ? editor : hasVSCode() && !sameHost(place, localPlace()) && vscode,
+        const {[clickOpens(about, uri)]: first, ...others} = {
+            app: about.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
+            editor: about.editor ? editor : hasVSCode() && !sameHost(place, localPlace()) && vscode,
             panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
         };
         return [

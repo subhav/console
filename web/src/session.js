@@ -198,12 +198,8 @@ export class Session extends EventTarget {
         this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
-        /** Whether a file the server opens opens where the user sees it. */
-        this.desktop = false;
-        /** What the user's editor there is called, if they have one that opens files. */
-        this.editor = "";
-        /** @type {string[]} the extensions of text files that could run if opened there */
-        this.scripts = [];
+        /** @type {import("./protocol").Host} what its host says of itself */
+        this.about = {type: "host"};
         /** How a program on the shell's machine reads what was run, if it can: "console log". */
         this.log = "";
         /** The user's home folder, on the shell's machine. */
@@ -704,9 +700,7 @@ export class Session extends EventTarget {
     apply(u) {
         switch (u.type) {
             case "host":
-                this.desktop = u.desktop ?? false;
-                this.editor = u.editor ?? "";
-                this.scripts = u.scripts ?? [];
+                this.about = u;
                 this.home = u.home ?? "";
                 this.host = u.name ?? "";
                 break;

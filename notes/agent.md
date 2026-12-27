@@ -105,6 +105,18 @@ The session protocol has nothing of it.
 - They're there again when the conversation is, by how the agents keep them (`partOf`):
   but for the names of pictures, which they don't.
 
+## Files it names
+
+- They open as those in a shell's output do, by the same code (`tab.js`), as they're
+  the host's: they aren't asked for on the agent's connection, which has only ACP,
+  after what's said of the host and of the agent's folder.
+- A link in Markdown that isn't to the web is to a file. So is code that has the
+  name of one it has read or changed, wherever that is; or has a line, or a folder
+  and an extension (`agent-links.js`). Others, such as `os.Exit`, only look like one.
+  None is looked for till it's clicked.
+- What it read is a link, and so are places in what its commands print, which are
+  taken to be from the conversation's folder.
+
 ## Pictures of the agent's
 
 - **What it looked at, or a tool gave it,** is by that step, and small. While that's
@@ -130,7 +142,7 @@ The session protocol has nothing of it.
   would be kept by the mux, or be a session as shells' are.
 - One that's going on in another program is shown as it was, and doesn't follow.
   Claude's adapter has a way to (`_session/read`), which hasn't been tried.
-- Find doesn't look in a conversation, and files it names aren't links.
+- Find doesn't look in a conversation.
 - Its thoughts and slash commands aren't shown, nor a choice of model. It can't ask
   one to open a page (a form's `url` mode).
 - When an old turn was, or how long it took, isn't known: ACP doesn't say.

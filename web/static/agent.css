@@ -30,7 +30,7 @@ rag-agent {
   /* Files that go with it. */
   & .files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   & .question + .files { margin-top: 6px; }
-  & .file {
+  & .files > .file {
     display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font: var(--small);
     & > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; &:hover { background: var(--hover); } }
     & .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } & small { font-size: inherit; color: var(--muted); white-space: nowrap; }
@@ -50,6 +50,8 @@ rag-agent {
     & blockquote { padding-left: 10px; border-left: 2px solid var(--border); color: var(--dim-fg); }
     & hr { border: 0; border-top: 1px solid var(--border); }
     & a { color: var(--accent); }
+    & a:has(> code) { text-decoration: none; &:hover { text-decoration: underline; } }
+    & a > code { color: inherit; }
     & .table { overflow-x: auto; margin: 0 0 8px; }
     & table { border-collapse: collapse; } & th, & td { padding: 2px 14px 2px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
   }
