@@ -1,6 +1,6 @@
 /**
  * <rag-file>: a file a link in output names, to read beside the console: its
- * lines, numbered and colored, with the one the link is at in view.
+ * lines, numbered and colored, with the one the link is at in view; or a picture.
  */
 import {EditorState, EditorView, StreamLanguage, classHighlighter, defaultKeymap, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, syntaxHighlighting} from "@vendor/codemirror";
 import {dark} from "./appearance.js";
@@ -14,6 +14,7 @@ export class FileElement extends HTMLElement {
     constructor(uri, file) {
         super();
         const {path, line = 1, col = 1} = fileAt(uri);
+        this.tabIndex = -1; // to scroll a picture by, or read a message
         this.heading = path.split("/").at(-1) || path;
         this.description = path;
         /** @type {EditorView | null} */
@@ -31,6 +32,11 @@ export class FileElement extends HTMLElement {
         if ("error" in f) {
             this.textContent = f.error;
             this.classList.add("message");
+            return;
+        }
+        if ("picture" in f) {
+            this.append(Object.assign(new Image(), {src: f.picture, alt: this.heading}));
+            this.classList.add("picture");
             return;
         }
         const mode = await language(this.heading, f.text).catch(() => null); // plain, without
@@ -53,7 +59,8 @@ export class FileElement extends HTMLElement {
     }
 
     focus() {
-        this.view?.focus();
+        if (this.view) this.view.focus();
+        else super.focus();
     }
 
     disconnectedCallback() {

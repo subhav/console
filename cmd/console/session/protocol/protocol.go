@@ -305,7 +305,8 @@ type (
 	}
 	File struct {
 		Answers
-		Data    string `json:"data,omitempty"`
+		Data    string `json:"data,omitempty"`    // its text; or as a picture is, in base64
+		Picture string `json:"picture,omitempty"` // the kind it is: "image/png"
 		Message string `json:"message,omitempty"` // why there's none
 	}
 	Status struct {

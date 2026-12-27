@@ -138,7 +138,7 @@ export interface Detach {type: "detach"}
  * desktop: elsewhere, the file is read to be shown.
  */
 export interface Open {type: "open"; uri: string; editor?: boolean; program?: boolean}
-/** Read a text file a file:// link names, to show it. Answered by "file". */
+/** Read a file a file:// link names, text or a picture, to show it. Answered by "file". */
 export interface Read extends Asks {type: "read"; uri: string}
 
 // Updates.
@@ -299,8 +299,11 @@ export interface Range extends Answers {type: "range"; content?: Line[]; message
  * matches.
  */
 export interface FoundIn extends Answers {type: "found"; found?: Found[]}
-/** The text of the file asked for (data), or why it can't be (message). */
-export interface File extends Answers {type: "file"; data?: string; message?: string}
+/**
+ * The file asked for: its text; or if it's a picture, what kind ("image/png"),
+ * and data is in base64. Or why it can't be shown (message).
+ */
+export interface File extends Answers {type: "file"; data?: string; picture?: string; message?: string}
 /** The shell exited. Nothing follows. */
 export interface Closed {type: "closed"; code: number}
 /** A file the client asked to open, uri, is a program, path: it wasn't opened. */

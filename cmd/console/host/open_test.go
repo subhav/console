@@ -2,6 +2,7 @@ package host
 
 import (
 	"cmp"
+	"encoding/base64"
 	"errors"
 	"os"
 	"os/exec"
@@ -187,12 +188,21 @@ func TestReadFile(t *testing.T) {
 		return "file://" + p
 	}
 	text := write("a.go", []byte("package a\n"))
-	if got, err := readFile(text + "#1:3"); got != "package a\n" || err != nil {
-		t.Errorf("a.go: %q, %v", got, err)
+	if got, err := readFile(text + "#1:3"); got.Data != "package a\n" || got.Picture != "" || err != nil {
+		t.Errorf("a.go: %+v, %v", got, err)
+	}
+	for start, want := range map[string]string{
+		"\x89PNG\r\n\x1a\n\x00": "image/png", "\xff\xd8\xff\xe0": "image/jpeg", "GIF89a\x00": "image/gif", "RIFF\x00\x01\x00\x00WEBPVP8 ": "image/webp",
+	} {
+		got, err := readFile(write("picture", []byte(start))) // whatever it's called
+		if data, _ := base64.StdEncoding.DecodeString(got.Data); got.Picture != want || string(data) != start || err != nil {
+			t.Errorf("%s: %+v, %v", want, got, err)
+		}
 	}
 	for _, uri := range []string{
 		write("bin", []byte("\x7fELF\x00")),
 		write("latin1.txt", []byte("caf\xe9")),
+		write("a.wav", []byte("RIFF\x00\x01\x00\x00WAVE")),
 		write("big.txt", make([]byte, maxShown+1)),
 		"file://" + dir,
 		"file://" + dir + "/missing",

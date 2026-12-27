@@ -401,3 +401,6 @@ export class Window extends Console {
         await this.page.mouse.up();
     }
 }
+
+/** A picture of a pixel: a PNG, in base64. */
+export const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";

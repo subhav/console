@@ -3,7 +3,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {startServer, open, skip} from "./harness.js";
+import {startServer, open, skip, PIXEL} from "./harness.js";
 
 // Linux says it has a desktop by its display; WSL always has Windows'.
 const why = skip || (process.platform !== "linux" || existsSync("/proc/sys/fs/binfmt_misc/WSLInterop")) && "only Linux, outside WSL, has no desktop without a display";
@@ -43,10 +43,18 @@ test("files without a desktop", {skip: why}, async (t) => {
         assert.deepEqual(await c.page.evaluate(() => window.opened), ["", "_blank"]);
     });
 
-    await t.test("what isn't text isn't shown", async () => {
+    await t.test("a picture is shown", async () => {
+        // As big as they may be: after its end, whatever's there is passed over.
+        await c.run(`(echo ${PIXEL} | base64 -d; head -c 4100000 /dev/zero) > dot.png && echo 'dot.png:1: here'`);
+        const win = await show();
+        await win.waitForFunction(() => document.querySelector("img")?.naturalWidth === 1);
+        await win.close();
+    });
+
+    await t.test("what's neither isn't shown", async () => {
         await c.run(String.raw`printf '\0\1' > bin.dat && echo 'bin.dat:1: here'`);
         const win = await show();
-        assert.match(await win.locator("main").innerText(), /isn't text/);
+        assert.match(await win.locator("main").innerText(), /isn't text or a picture/);
         await win.close();
     });
 });

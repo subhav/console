@@ -605,14 +605,13 @@ export class Session extends EventTarget {
     }
 
     /**
-     * The text of the file a file:// link names, or why it can't be shown.
+     * What's in the file a file:// link names, or why it can't be shown.
      * @param {string} uri
-     * @returns {Promise<{text: string} | {error: string}>}
+     * @returns {Promise<import("./file-tab.js").File>}
      */
     async read(uri) {
-        const u = await this.ask("read", {uri});
-        const error = u ? u.message : LOST;
-        return error ? {error} : {text: u?.data ?? ""};
+        const {message, picture, data = ""} = await this.ask("read", {uri}) ?? {message: LOST};
+        return message ? {error: message} : picture ? {picture: `data:${picture};base64,${data}`} : {text: data};
     }
 
     /**
