@@ -66,6 +66,13 @@ const waits = () => new Promise((resolve) => cancel = () => resolve("cancelled")
 
 const FIX = {path: "cache/cache.go", oldText: "\te, ok := c.m[k]\n\treturn e.value, ok\n}\n", newText: "\te, ok := c.m[k]\n\tif !ok || c.now().After(e.expires) {\n\t\treturn nil, false\n\t}\n\treturn e.value, true\n}\n"};
 
+/** Pictures of a pixel. */
+const PIXELS = {
+    red: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    green: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaGAAAAEEAIFw9selAAAAAElFTkSuQmCC",
+    blue: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+};
+
 const turns = {
     "Explain this": () => {
         update({sessionUpdate: "agent_thought_chunk", content: {type: "text", text: "Hmm"}});
@@ -126,6 +133,14 @@ const turns = {
         update({sessionUpdate: "plan", entries: [{content: "Read it", status: "completed"}, {content: "Make Len agree", status: "in_progress"}, {content: "Test it", status: "pending"}]});
         say("Looking");
         return waits();
+    },
+    // Pictures: read, come of a tool as Codex has them, and said; and one that isn't its own.
+    "Draw it": () => {
+        const [read, made, said] = [PIXELS.red, PIXELS.green, PIXELS.blue];
+        did(does("read", "Read shot.png", {locations: [{path: "/tmp/shot.png"}]}), {content: [{type: "content", content: {type: "image", mimeType: "image/png", data: read}}]});
+        did(does("other", "Take a screenshot"), {content: [{type: "content", content: {type: "resource_link", name: "image", uri: `data:image/png;base64,${made}`}}]});
+        update({sessionUpdate: "agent_message_chunk", content: {type: "image", mimeType: "image/png", data: said}});
+        say("Here it is. ![Elsewhere](https://example.com/a.png)");
     },
     exit: () => process.exit(3),
 };

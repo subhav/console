@@ -105,6 +105,16 @@ The session protocol has nothing of it.
 - They're there again when the conversation is, by how the agents keep them (`partOf`):
   but for the names of pictures, which they don't.
 
+## Pictures of the agent's
+
+- **What it looked at, or a tool gave it,** is by that step, and small. While that's
+  folded they stay under its line, the last six, as they're often what it was for.
+  One that's part of what it says is larger. All open in the panel.
+- They come as what's in them, or, some of Codex's, as a link with it all in
+  its address. One that's only a path, as Codex's of a picture it views, isn't shown.
+- **One on the web is a link.** To get it would tell its host, and an address that
+  the agent was tricked into writing can have in it what it knows.
+
 ## What it's told, and may do
 
 - It has the host's files and programs by itself; the console offers it no

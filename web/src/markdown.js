@@ -1,7 +1,8 @@
 /**
  * Draws Markdown, as an agent writes it: safely, as whatever's in it that
  * isn't Markdown, such as HTML, is only text, and a link that isn't to a web
- * page is only its words.
+ * page is only its words. A picture that's on the web is a link, as getting
+ * it would tell whoever has it that it was looked at, and what's in its address.
  */
 import {html, nothing} from "lit";
 import {lexer} from "@vendor/marked";
@@ -43,6 +44,10 @@ export function markdown(text, drawCode) {
             case "link": {
                 const target = linkTarget(t.href);
                 return target?.kind === "web" ? html`<a class="link web" href=${target.href} title=${target.href} target="_blank" rel="noopener noreferrer">${all(t.tokens)}</a>` : all(t.tokens);
+            }
+            case "image": {
+                const target = linkTarget(t.href);
+                return target?.kind === "web" ? html`<a class="link web" href=${target.href} title=${target.href} target="_blank" rel="noopener noreferrer">${t.text || target.href}</a>` : t.raw;
             }
             case "text": return "tokens" in t && t.tokens ? all(t.tokens) : t.text;
             case "escape": return t.text;

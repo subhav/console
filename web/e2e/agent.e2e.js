@@ -360,6 +360,39 @@ test("files go with a question", {skip}, async (t) => {
     });
 });
 
+test("pictures the agent has are shown, and open beside it", {skip}, async () => {
+    const {url} = await startServer({args: ["-agent", fake]});
+    const w = await openWindow(url);
+    const {page} = w;
+    const {agent, last, ask, idle} = conversation(page);
+    /** @type {string[]} */
+    const fetched = [];
+    page.on("request", (r) => fetched.push(r.url()));
+    const names = () => last.locator(".pictures button").evaluateAll((all) => all.map((b) => b.title));
+    const seen = async () => {
+        // By what it did, what's of it stays in sight as it's folded; then what it says.
+        await last.locator(".fold + .pictures").waitFor();
+        assert.deepEqual(await names(), ["shot.png", "Take a screenshot", "Picture"]);
+        assert.ok(await last.locator(".pictures img").evaluateAll((all) => all.every((i) => /** @type {HTMLImageElement} */ (i).naturalWidth === 1)));
+    };
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode").waitFor();
+    await ask("Draw it");
+    await idle();
+    await seen();
+    await last.locator(".fold").click();
+    assert.equal(await last.locator(".fold + .pictures").count(), 0);
+    assert.equal(await last.locator(".unfolded .pictures").count(), 2);
+    await last.getByRole("button", {name: "shot.png"}).click();
+    await page.locator("rag-panel .picture img[alt='shot.png']").waitFor();
+    // One on the web is only linked.
+    assert.equal(await last.getByRole("link", {name: "Elsewhere"}).getAttribute("href"), "https://example.com/a.png");
+    assert.deepEqual(fetched.filter((u) => u.includes("example.com")), []);
+    await page.reload();
+    await page.locator("rag-tabs .tab", {hasText: "Draw it"}).click();
+    await seen();
+});
+
 test("what it changed is reviewed beside it", {skip}, async () => {
     const {url} = await startServer({args: ["-agent", fake]});
     const w = await openWindow(url);

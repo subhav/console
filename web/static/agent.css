@@ -81,6 +81,15 @@ rag-agent {
     & .in_progress { color: var(--fg); &::before { content: "●"; color: var(--accent); } } & .completed::before { content: "✓"; color: var(--ok); }
   }
 
+  /* Pictures of its own: small by what it did, larger if they're what it says. */
+  & .pictures {
+    display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 6px 0 10px;
+    & > button:not(.more) { display: flex; max-width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: none; &:hover { border-color: var(--dim-fg); } }
+    & img { display: block; max-width: 100%; height: auto; max-height: 96px; }
+  }
+  & .command.does > .pictures { margin-inline: 8px; }
+  & .drew img { max-height: 320px; }
+
   /* What it ran, or changed. */
   & .cell.info.did { font: var(--small); border: 0; grid-template-columns: 1fr; & > .gutter { display: none; } & b { font-weight: 400; color: var(--fg); } }
   & .command.does {

@@ -13,7 +13,7 @@ import {LitElement, html, noChange, nothing} from "lit";
 import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
 import {attach, isLong, sizeOf, urlOf} from "./agent-files.js";
 import {answersOf, choiceOf} from "./agent-form.js";
-import {commandOf, doing, edited, outline, outputOf, summary, textOf} from "./agent-work.js";
+import {commandOf, doing, edited, outline, outputOf, picturesOf, summary, textOf} from "./agent-work.js";
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
@@ -31,6 +31,8 @@ const RECENT = 8;
 const LINES = {output: 8, change: 24};
 /** How many of the files that were changed are listed; all are in the panel. */
 const FILES = 6;
+/** How many of the pictures there were in what is folded are shown, the last. */
+const PICTURES = 6;
 
 const attachIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 7.5l-5 5a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.6 10.9a1 1 0 0 1-1.5-1.5L10 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const fileIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10H4zM9.5 1.5v3h3M6 8h4.5M6 10.5h4.5" fill="none" stroke="currentColor"/></svg>`;
@@ -429,7 +431,7 @@ export class AgentElement extends LitElement {
         const title = call.title ?? "";
         const failed = call.status === "failed" || Boolean(exitCode);
         const changes = this.changes(did, turn);
-        if (!command && !changes.length) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${title}${failed ? " (failed)" : ""}${answered ? html`: <b>${answered}</b>` : nothing}</div></div>`;
+        if (!command && !changes.length) return html`<div class="cell info did"><span class="gutter"></span><div class="body">${title}${failed ? " (failed)" : ""}${answered ? html`: <b>${answered}</b>` : nothing}${this.pictures(picturesOf(did))}</div></div>`;
         const over = call.status === "completed" || call.status === "failed";
         return html`<div class="command does ${failed ? "failed" : ""} ${over ? "" : "running"}" role="group" aria-label=${command || title}>
             <div class="cell input">
@@ -441,7 +443,7 @@ export class AgentElement extends LitElement {
                     ${did.answer || !command || !began ? nothing : html`<span class="duration" title="Duration">${formatDuration((over ? ended ?? Date.now() : Date.now()) - began)}</span>`}
                 </span>
             </div>
-            ${changes}${this.output(did, turn)}
+            ${changes}${this.output(did, turn)}${this.pictures(picturesOf(did))}
         </div>`;
     }
 
@@ -449,6 +451,7 @@ export class AgentElement extends LitElement {
     shown(p, turn) {
         switch (p.is) {
             case "said": return this.markdown(p.text);
+            case "drew": return html`<div class="drew">${this.pictures(picturesOf(p))}</div>`;
             case "note": return html`<p class="note">${p.text}</p>`;
             case "did": return p.answer ? this.asks(p, turn) : this.did(p, turn);
             case "folded": {
@@ -456,11 +459,18 @@ export class AgentElement extends LitElement {
                 const [key] = p.parts;
                 const open = this.unfolded.has(key);
                 const {began, ended, over} = turn;
+                const all = p.parts.flatMap(picturesOf), few = all.slice(-PICTURES);
                 return html`<button type="button" class="fold" aria-expanded=${String(open)} @click=${() => this.toggle(this.unfolded, key, turn)}>${summary(p.parts)}${
                     over && began && ended ? ` · ${formatDuration(ended - began)}` : ""}${inputIcon}</button>
-                    ${open ? html`<div class="unfolded">${p.parts.map((q) => this.shown(q, turn))}</div>` : nothing}`;
+                    ${open ? html`<div class="unfolded">${p.parts.map((q) => this.shown(q, turn))}</div>`
+                        : this.pictures(few, all.length > few.length ? html`<button type="button" class="more" @click=${() => this.toggle(this.unfolded, key, turn)}>${all.length - few.length} more</button>` : nothing)}`;
             }
         }
+    }
+
+    /** Pictures of the agent's, each to see in full in the panel. @param {import("./agent-files.js").Picture[]} all @param {unknown} [more] */
+    pictures(all, more = nothing) {
+        return all.length ? html`<div class="pictures">${all.map((p) => html`<button type="button" title=${p.name} aria-label=${p.name} @click=${() => this.open(p)}><img alt="" src=${urlOf(p)}></button>`)}${more}</div>` : nothing;
     }
 
     /** Files that go, or went, with a question. @param {Attachment[]} files @param {(a: Attachment) => void} [drop] leaves one out */

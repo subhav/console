@@ -10,6 +10,7 @@
  * @typedef {Part | {is: "folded", parts: Part[]}} Shown
  * @typedef {{path: string, changes: import("./diff.js").DiffLine[][], added: number, removed: number}} Edited a file, with its changes in order
  */
+import {pictureOf} from "./agent-files.js";
 import {diffLines} from "./diff.js";
 
 /**
@@ -107,6 +108,20 @@ export function commandOf({call}) {
  */
 export function textOf({call}) {
     return (call.content ?? []).flatMap((c) => c.type === "content" && c.content.text ? [c.content.text] : []).join("\n\n");
+}
+
+/** @type {WeakMap<object, import("./agent-files.js").Picture[]>} by what they came in, as they're large */
+const pictures = new WeakMap();
+
+/** The pictures it looked at, or that came of it. @param {Part} part */
+export function picturesOf(part) {
+    if (part.is === "drew") return [part.picture];
+    const {content, locations, title} = part.is === "did" ? part.call : {};
+    if (!content) return [];
+    const name = locations?.[0]?.path.replace(/.*[/\\]/, "") || title || "Picture";
+    const known = pictures.get(content) ?? content.flatMap((c) => c.type === "content" ? pictureOf(c.content, name) ?? [] : []);
+    pictures.set(content, known);
+    return known;
 }
 
 /** What came out of a command. @param {Did} did */

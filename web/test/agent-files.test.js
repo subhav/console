@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {blockOf, isLong, partOf, sizeOf} from "../src/agent-files.js";
+import {blockOf, isLong, partOf, pictureOf, sizeOf} from "../src/agent-files.js";
 import {answersOf, choiceOf, formOf} from "../src/agent-form.js";
 
 test("a file comes back as it went, however the agent keeps it", () => {
@@ -38,4 +38,11 @@ test("what's filled in a form is as it asked", () => {
     const data = new FormData();
     for (const [k, v] of [["n", "3"], ["some", "a"], ["empty", " "]]) data.append(k, v);
     assert.deepEqual(answersOf(form, data), {n: 3, y: false, some: ["a"]});
+});
+
+test("a picture of the agent's, as such or in a link", () => {
+    const png = {name: "a", mimeType: "image/png", data: "AA=="};
+    assert.deepEqual(pictureOf({type: "image", mimeType: "image/png", data: "AA=="}, "a"), png);
+    assert.deepEqual(pictureOf({type: "resource_link", uri: "data:image/png;base64,AA=="}, "a"), png);
+    for (const c of [{type: "resource_link", uri: "/tmp/a.png"}, {type: "resource_link", uri: "data:text/html;base64,AA=="}, {type: "image", data: "", uri: "https://example.com/a.png"}, {type: "text", text: "a"}]) assert.equal(pictureOf(c, "a"), null);
 });

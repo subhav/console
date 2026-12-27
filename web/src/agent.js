@@ -8,11 +8,11 @@
  *
  * A conversation is turns: what the user asks, and all the agent does about it.
  */
-import {blockOf, partOf} from "./agent-files.js";
+import {blockOf, partOf, pictureOf} from "./agent-files.js";
 import {formOf} from "./agent-form.js";
 
 /**
- * @typedef {{type: "content", content: {type: string, text?: string}} | {type: "diff", path: string, oldText?: string | null, newText: string} | {type: "terminal"}} Content
+ * @typedef {{type: "content", content: import("./agent-files.js").Content} | {type: "diff", path: string, oldText?: string | null, newText: string} | {type: "terminal"}} Content
  *
  * @typedef {object} ToolCall something the agent does, as it says it
  * @property {string} toolCallId
@@ -40,7 +40,7 @@ import {formOf} from "./agent-form.js";
  *     with an option, or what was filled in, or null to say no more than that one won't; or none, to call it off
  * @property {string} [answered] what was, in words, to a form
  *
- * @typedef {Said | Did | {is: "note", text: string}} Part
+ * @typedef {Said | Did | {is: "note", text: string} | {is: "drew", picture: import("./agent-files.js").Picture}} Part
  *
  * @typedef {{text: string, files: import("./agent-files.js").Attachment[]}} Question
  *
@@ -553,8 +553,13 @@ export class Agent extends EventTarget {
         if (this.state === "ready") this.mark(); // that's its own doing, such as a title
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
-                if (update.content.type !== "text") return;
                 const turn = this.current();
+                const picture = pictureOf(update.content, "Picture");
+                if (picture) {
+                    turn.parts.push({is: "drew", picture});
+                    turn.version++;
+                }
+                if (update.content.type !== "text") break;
                 const last = turn.parts.at(-1);
                 const message = update.messageId ?? undefined;
                 if (last?.is === "said" && last.message === message) last.text += update.content.text;

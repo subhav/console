@@ -7,7 +7,7 @@
  * @typedef {{name: string, mimeType: string, data: string}} Picture data is in base64
  * @typedef {TextFile | Picture} Attachment
  *
- * @typedef {{type: string, text?: string, mimeType?: string, data?: string}} Content of a message
+ * @typedef {{type: string, text?: string, mimeType?: string, data?: string, uri?: string | null}} Content of a message
  */
 
 /** A paste of more than this is a file, so that the question can still be seen. */
@@ -29,6 +29,18 @@ export function sizeOf(a) {
     if (!("text" in a)) return "";
     const lines = a.text.replace(/\n$/, "").split("\n").length;
     return `${lines.toLocaleString()} ${lines === 1 ? "line" : "lines"}`;
+}
+
+/**
+ * The picture that a part of what the agent sends is, if it is one: as such,
+ * or, as Codex has some, a link with all of it in its address.
+ * @param {Content} content @param {string} name
+ * @returns {Picture | null}
+ */
+export function pictureOf({type, mimeType = "", data, uri}, name) {
+    if (type === "image" && data) return {name, mimeType, data};
+    const [, kind, inside] = type === "resource_link" && /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(uri ?? "") || [];
+    return inside ? {name, mimeType: kind, data: inside} : null;
 }
 
 /** @param {Picture} p */
@@ -97,8 +109,10 @@ export function blockOf(a, embeds) {
  * @param {Content} content
  * @returns {{text: string} | {file: Attachment} | null} null for no more than an address
  */
-export function partOf({type, text = "", mimeType = "", data}) {
-    if (type === "image" && data) return {file: {name: "Picture", mimeType, data}};
+export function partOf(content) {
+    const {type, text = ""} = content;
+    const file = pictureOf(content, "Picture");
+    if (file) return {file};
     if (/^console:\S+$/.test(text)) return null;
     const [, uri, inside] = /^(?:console:\S+)?\s*<context ref="console:([^"]+)">\n([\s\S]*)\n<\/context>\s*$/.exec(text) ?? [];
     if (uri) return {file: {name: decodeURIComponent(uri.replace(/^file\//, "")), text: inside}};
