@@ -27,6 +27,11 @@ one thing they agree on, and the app keeps a copy of them.
   (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
   and the session's ID.
+- What's of the **host**, not of a session, the server says and answers itself, on
+  any connection, whatever that's for (`cmd/console/server/client.go`, `cmd/console/host`):
+  first whether files open where the user sees them, and in what editor (`host`),
+  and then to `open` or `read` one. So the session doesn't see those, and one
+  that's attached to from another desktop opens its files on that.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read

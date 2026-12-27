@@ -22,7 +22,7 @@ export type Request =
 
 /** Server → client */
 export type Update =
-  | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
+  | Host | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
   | Range | FoundIn | File | Folders | Variables | Program | Closed | Gone | Error;
 
@@ -131,10 +131,10 @@ export interface EOF {type: "eof"}
 export interface Detach {type: "detach"}
 /**
  * Open a file:// link from output with the desktop's default application;
- * or with editor, in the editor hello named, at the line in the link's
+ * or with editor, in the editor host named, at the line in the link's
  * fragment ("#12" or "#12:5"), as a file location found in output has.
  * Answered only if it can't be, by an "error"; or by "program" if it could
- * run, to ask the user, and then again with program. Only if hello said
+ * run, to ask the user, and then again with program. Only if host said
  * desktop: elsewhere, the file is read to be shown.
  */
 export interface Open {type: "open"; uri: string; editor?: boolean; program?: boolean}
@@ -144,18 +144,29 @@ export interface Read extends Asks {type: "read"; uri: string}
 // Updates.
 
 /**
+ * What's so of the host, whatever the connection is for: said first. home is
+ * the user's home folder; name, this machine's, if the user is at another (over
+ * ssh). desktop: a file opened by the server opens where the user sees it; it
+ * doesn't on a server over ssh, without a display. editor is the name of the
+ * user's editor there, if they have one that opens a file at a line; scripts, the
+ * extensions (".py") of text files that could run if opened, as Windows does
+ * those.
+ */
+export interface Host {
+  type: "host";
+  name?: string;
+  home?: string;
+  desktop?: boolean;
+  editor?: string;
+  scripts?: string[];
+}
+/**
  * The shell is ready. version is the protocol's, which changes when a
  * client and server of different versions wouldn't understand each other.
- * home is the user's home folder; host, this machine's name, if the user
- * is at another (over ssh). desktop: a file opened by the server opens
- * where the user sees it; it doesn't on a server over ssh, without a
- * display. editor is the name of the user's editor there, if they have one
- * that opens a file at a line; scripts, the extensions (".py") of text files
- * that could run if opened, as Windows does those. session is the session's
- * id, for the app to attach to it again (after a reload, or a lost
- * connection). attached: the client did, and is sent the session as it is: its
- * commands remembered, as "command" updates, each followed by its output and
- * state.
+ * session is the session's id, for the app to attach to it again (after a
+ * reload, or a lost connection). attached: the client did, and is sent the
+ * session as it is: its commands remembered, as "command" updates, each followed
+ * by its output and state.
  */
 export interface Hello {
   type: "hello";
@@ -164,11 +175,6 @@ export interface Hello {
   attached?: boolean;
   shell: string;
   dir: string;
-  home?: string;
-  host?: string;
-  desktop?: boolean;
-  editor?: string;
-  scripts?: string[];
 }
 /**
  * A command run before the client attached: what, where, when (ms since

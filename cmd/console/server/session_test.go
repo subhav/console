@@ -51,14 +51,14 @@ func (d *sessionServer) ended(within time.Duration) bool {
 }
 
 // client is a connection to a session.
-type client struct {
+type testClient struct {
 	*net.UnixConn
 	t *testing.T
 	r *bufio.Reader
 }
 
 // ask connects to a session, asking for something.
-func ask(t *testing.T, d *sessionServer, what string) *client {
+func ask(t *testing.T, d *sessionServer, what string) *testClient {
 	t.Helper()
 	conn, err := net.Dial("unix", d.ln.Addr().String())
 	if err != nil {
@@ -66,11 +66,11 @@ func ask(t *testing.T, d *sessionServer, what string) *client {
 	}
 	t.Cleanup(func() { conn.Close() })
 	io.WriteString(conn, message(what))
-	return &client{conn.(*net.UnixConn), t, bufio.NewReader(conn)}
+	return &testClient{conn.(*net.UnixConn), t, bufio.NewReader(conn)}
 }
 
 // next is the next message of a type, past any others.
-func (c *client) next(want string) []byte {
+func (c *testClient) next(want string) []byte {
 	c.t.Helper()
 	c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	for {
@@ -85,7 +85,7 @@ func (c *client) next(want string) []byte {
 }
 
 // attach attaches a client to a session.
-func attach(t *testing.T, d *sessionServer) *client {
+func attach(t *testing.T, d *sessionServer) *testClient {
 	t.Helper()
 	c := ask(t, d, "attach")
 	c.next("hello")

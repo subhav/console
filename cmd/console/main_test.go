@@ -145,7 +145,10 @@ func testApp(t *testing.T, dir string, c app.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hello update
+	var host, hello update
+	if err := wsjson.Read(ctx, conn, &host); err != nil || host.Type != "host" {
+		t.Fatalf("%+v %v", host, err)
+	}
 	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != protocol.Version {
 		t.Fatalf("%+v %v", hello, err)
 	}

@@ -5,10 +5,8 @@
 package session
 
 import (
-	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -63,7 +61,6 @@ func Start(id string, opts shell.Options) (*Session, error) {
 	}
 	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
 		clients: map[Client]*view{}, cols: 80, rows: 24, delay: flushDelay}
-	go editorName() // for when the shell is ready
 	go s.forward()
 	return s, nil
 }
@@ -245,25 +242,6 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		default:
 			send(protocol.Error{Message: "unknown pager action " + strconv.Quote(r.Action)})
 		}
-	case *protocol.Open:
-		// In the background: the application may take a while to start.
-		go func() {
-			err := openFile(*r)
-			if p, ok := errors.AsType[*programError](err); ok {
-				send(protocol.Program{URI: r.URI, Path: p.path})
-			} else if err != nil {
-				send(protocol.Error{Message: err.Error()})
-			}
-		}()
-	case *protocol.Read:
-		go func() {
-			text, err := readFile(r.URI)
-			u := protocol.File{Answers: protocol.Answers{Req: r.Req}, Data: text}
-			if err != nil {
-				u.Message = err.Error()
-			}
-			send(u)
-		}()
 	case *protocol.Resize:
 		s.look(c, func(v *view) { v.cols, v.rows = r.Cols, r.Rows })
 	case *protocol.AskLines:
@@ -296,24 +274,12 @@ func (s *Session) reply(c Client, u protocol.Update) {
 	c.Write(u)
 }
 
-// remoteHost is this machine's name, if the user is at another, here over
-// ssh; or "" if they're at this one.
-func remoteHost() string {
-	if os.Getenv("SSH_CONNECTION") == "" {
-		return ""
-	}
-	name, _ := os.Hostname()
-	name, _, _ = strings.Cut(name, ".")
-	return name
-}
-
 // toUpdate is what clients are told of an event. Most updates have its very
 // fields.
 func (s *Session) toUpdate(e shell.Event) protocol.Update {
 	switch e := e.(type) {
 	case shell.Ready:
-		home, _ := os.UserHomeDir()
-		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir, Home: home, Host: remoteHost(), Desktop: hasDesktop(), Editor: editorName(), Scripts: scripts()}
+		return protocol.Hello{Version: protocol.Version, Session: s.id, Shell: s.name, Dir: e.Dir}
 	case shell.Exit:
 		return protocol.Exit(e)
 	case shell.Mode:

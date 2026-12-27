@@ -695,16 +695,18 @@ export class Session extends EventTarget {
     /** @param {Update} u */
     apply(u) {
         switch (u.type) {
+            case "host":
+                this.desktop = u.desktop ?? false;
+                this.editor = u.editor ?? "";
+                this.scripts = u.scripts ?? [];
+                this.home = u.home ?? "";
+                this.host = u.name ?? "";
+                break;
             case "hello":
                 if (u.attached) this.reset();
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
                 this.shellName = u.shell;
-                this.desktop = u.desktop ?? false;
-                this.editor = u.editor ?? "";
-                this.scripts = u.scripts ?? [];
-                this.home = u.home ?? "";
-                this.host = u.host ?? "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});
