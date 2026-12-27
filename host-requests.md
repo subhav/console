@@ -48,7 +48,7 @@ picture. Middle of five; the five were within 10% of each other.
 | `echo`, while the picture comes | 3.6 s | 0.17 s |
 | Till the picture shows | 3.7 s | 3.3 s |
 | Reading a file, behind 8 viewers that don't return | 0.4 s | 5.2 s |
-| Code, without tests | | 121 lines fewer |
+| Code, without tests | | 117 lines fewer |
 
 - **While a file comes, A's shell stands still.** Its output waits behind the file.
   Over a fast link, or for a small file, nobody would notice.
@@ -64,7 +64,7 @@ picture. Middle of five; the five were within 10% of each other.
 | --- | --- | --- |
 | One more thing to ask the host | A message, in the protocol of every connection | A stream, and a path of the app's |
 | Something for VS Code to ask, too | Works | Needs a mux there, or a way of its own |
-| A command that shows a file | it asks through the session, as `$BROWSER` does, and the page then reads the file | The same |
+| A command that shows a file | It asks through the session, as `$BROWSER` does, and the page then reads the file | The same |
 | Bigger files, or folders to browse | Hold up the shell more | Don't |
 | Another way to serve a session | It must answer the host's requests as well | It only copies |
 
