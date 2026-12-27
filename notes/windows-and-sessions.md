@@ -239,10 +239,14 @@ Later, maybe
   millisecond more to start): the packages are already apart.
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.
-- WebView2's message channel in place of the app's loopback port: no
-  port, token, origin rule or Local Network Access exception. But the
-  client needs a second kind of connection, and each output chunk crosses
-  the JavaScript bridge as a string: measure that first.
+- Wails' streams in place of the app's loopback port, in its own windows: no port,
+  token, origin rule or Local Network Access exception. Since 3.1 (`stream.go`)
+  they're like a WebSocket, but in-process: what the app says is the answer to
+  a request that's held till there's some, and what the page says is a request
+  each. (Read, not tried.) A browser's window needs the port still, so the client would
+  have two kinds of connection. Measure first how long a key takes to be shown, and
+  a lot of output: on Windows each answer is put together whole, up to 1 MB, and
+  handed over on the window's thread.
 - A single-file `console.exe` with the Linux build embedded: needs the
   Linux build first, so a build program, not `go generate` (which `go
   build` never runs, and a binary that can't be committed would leave a
