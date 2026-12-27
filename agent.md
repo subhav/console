@@ -39,7 +39,31 @@ drawing. Two things might be it:
 To find out first: how it's told of changes without asking git all the time, and
 which of `claude rc`'s conversations are going on.
 
+## Beside a shell
+
+Mostly one asks for advice on a project, not about a command that failed. So what
+matters is how fast one gets to an agent and back, with both in sight. The first
+three ideas each had the agent belong to something: an app of its own, the shell, or
+the prompt.
+
+![The first three](images/agent.png)
+
+Not decided, by `mock-agent-beside.mjs` (for `claude/acp`):
+
+![Side by side, and over a shell](images/agent-beside.png)
+
+- **Two tabs side by side**, as browsers have them. Neither belongs to the other, and
+  it isn't about agents: two shells can be too. Two at most, not tiles.
+- **What's beside it is what it sees.** An agent can read the shell it's beside, and
+  says so by its prompt; "Shell" on a command puts it in that shell's prompt. Apart,
+  neither. So nothing is shared, stopped, or pasted.
+- **A question over whatever is there**, by a key: for a short one. It's an ordinary
+  conversation, which can be opened beside or as a tab.
+- To find out: a window too narrow for two, and which half the address bar is about.
+
 ## A shell shared with an agent
+
+Put aside while the above is thought through, which may do for most of it.
 
 The user hands over a shell as it is, with its folder, variables and logins. The agent
 runs commands in it, and the user goes on from there. Both see one transcript.
