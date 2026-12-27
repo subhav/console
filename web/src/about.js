@@ -25,7 +25,7 @@ export function showAbout(letLoose) {
         <div class="logo" role="presentation" @click=${letGo}></div>
         <h1>Raggedy Console</h1>
         <p class="build">${build}</p>
-        <p>A shell with a GUI, not a terminal emulator.</p>
+        <p>A terminal that works like a notebook.</p>
         <p>Free software, with no warranty, under the
             <a class="link web" href="${SOURCE}/blob/HEAD/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL, version 3</a>.</p>
         <p><a class="link web" href=${SOURCE} target="_blank" rel="noopener noreferrer">Source code</a></p>

@@ -5,9 +5,9 @@
 
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. It's a notebook of commands, each
-with its input, its output, its exit status and how long it took. You can fold, search,
-select and copy output like any other text.
+A terminal that works like a notebook. Each command keeps its own output, exit
+status and time, and you can fold, search, select and copy it like any other
+text. It runs your own shell, with your own setup, here or over ssh.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="notes/images/console-dark.png">
@@ -23,8 +23,8 @@ select and copy output like any other text.
 - Uses your platform's keyboard shortcuts first, and a terminal's where they
   don't clash. See [keyboard.md](notes/keyboard.md).
 
-Full-screen programs such as `vim` and `top` run in a terminal in place of
-their output. This is still basic.
+Full-screen programs such as `vim` and `top` run too, in place of their output.
+This is still basic.
 
 ## Quick start
 
