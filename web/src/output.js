@@ -408,15 +408,17 @@ export class OutputView {
      * @param {string} opts.dir the directory it ran in, for relative paths in it
      * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} opts.range
      *     a cell's final lines, from the server; or why not
+     * @param {(change: () => void) => void} opts.steady makes a change to how tall it is, with what's in view staying put
      * @param {() => void} opts.onRender called after the output changes
      * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
      * @param {() => void} opts.onFold called when the user folds or unfolds a cell
      * @param {() => void} opts.onPrompt called when there's a line in front of the input, or no longer
      */
-    constructor({isShell, dir, range, onRender, onLoad, onFold, onPrompt}) {
+    constructor({isShell, dir, range, steady, onRender, onLoad, onFold, onPrompt}) {
         this.isShell = isShell;
         this.context = {dir};
         this.range = range;
+        this.steady = steady;
         this.onRender = onRender;
         this.onLoad = onLoad;
         this.onFold = () => {
@@ -471,7 +473,8 @@ export class OutputView {
         const blocks = [];
         for (const cell of this.cells) {
             const near = shown ? cell.near() : [];
-            for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
+            const gone = [...cell.loaded].filter((b) => !near.includes(b));
+            if (gone.length) this.steady(() => gone.forEach((b) => cell.unload(b)));
             for (const b of near) blocks.push([cell, b]);
         }
         this.load(blocks);
@@ -503,7 +506,7 @@ export class OutputView {
         if (typeof got === "string") {
             cell.lose(got);
         } else {
-            cell.fill(b, got);
+            this.steady(() => cell.fill(b, got));
             this.onLoad();
         }
         this.check();
