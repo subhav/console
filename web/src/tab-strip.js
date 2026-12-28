@@ -34,6 +34,7 @@ const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Fin
  * sheet animates.
  * @typedef {object} Drag
  * @property {any} tab
+ * @property {boolean} [guest] it's another window's, shown here as it would be
  * @property {number} count how many tabs there were
  * @property {number} from which it was
  * @property {number} to which it would be
@@ -53,6 +54,7 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T) => void} on.show
      * @param {(tab: T) => void} on.close
      * @param {(tab: T, to: number) => void} on.move to another place in the strip
+     * @param {(tab: T | null, x: number, y: number) => void} on.carry out of it, over there from the window's corner; null: it's back
      * @param {(tab: T, x: number, y: number) => void} on.moveOut of it: where it was let go, from the window's corner
      * @param {(tab: T, e: PointerEvent) => Element | undefined} on.over a button that would put it aside, if that's where it's dragged to
      * @param {(tab: T) => void} on.putAside let go there
@@ -87,15 +89,20 @@ export class TabStripElement extends LitElement {
 
     willUpdate() {
         // One has come or gone meanwhile, maybe the one dragged: it's called off.
-        if (this.drag && this.drag.count !== this.tabs.length) this.drag = null;
+        const d = this.drag;
+        if (!d || d.count === this.all.length) return;
+        this.drag = null;
+        if (d.out && !d.guest) this.on.carry(null, 0, 0);
     }
 
     updated() {
         const {classList} = this;
+        this.bar?.classList.toggle("alone", this.all.length < 2);
         if (!this.drag) classList.remove("dragging", "parting");
         else if (!classList.contains("dragging")) {
             classList.add("dragging");
-            this.offsetWidth; // the room it had is there from the start: only from now on do they move
+            // The room it had is there from the start: only from now on do they move. Another window's had none.
+            if (!this.drag.guest) this.offsetWidth;
             classList.add("parting");
         }
         this.arrive();
@@ -142,10 +149,11 @@ export class TabStripElement extends LitElement {
     slide(e) {
         const d = this.drag;
         if (!d) return;
-        const {rest, held, first, step, count} = d;
+        const {rest, held} = d;
         const strip = this.getBoundingClientRect();
         const over = this.on.over(d.tab, e);
         const out = Boolean(over) || e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
+        const carried = d.out && !d.over;
         if (out !== d.out) this.leap(d.tab);
         Object.assign(d, {over, out});
         const x = e.clientX - strip.left, y = e.clientY - strip.top;
@@ -153,24 +161,89 @@ export class TabStripElement extends LitElement {
             // As far along it as it was held.
             const width = Math.min(rest.width, PIECE);
             d.at = {left: x - held.x * width / rest.width, top: y - held.y, width};
+        } else this.along(d, x);
+        if (out && !over) this.on.carry(d.tab, e.clientX, e.clientY);
+        else if (carried) this.on.carry(null, 0, 0);
+        this.requestUpdate();
+    }
+
+    /** Has a tab be along the strip, no further than its ends. @param {Drag} d @param {number} x the pointer, in the strip */
+    along(d, x) {
+        const {first, step, count, rest} = d;
+        const left = Math.max(first, Math.min(first + step * (count - 1), x - d.held.x));
+        d.at = {left, top: rest.y, width: rest.width};
+        d.to = Math.round((left - first) / step);
+    }
+
+    /**
+     * Shows a tab of another window's, dragged over this one, as if it were one
+     * of these; or no more, and they close up.
+     * @param {string | undefined} label
+     * @param {number} x the pointer, in the window
+     */
+    offer(label, x) {
+        let d = this.drag;
+        if (d && !d.guest) return;
+        if (label === undefined) {
+            if (!d) return;
+            d.out = true;
+            setTimeout(() => {
+                if (this.drag !== d || !d?.out) return;
+                this.drag = null;
+                this.requestUpdate();
+            }, 200); // once they have
         } else {
-            // Along the strip, no further than its ends.
-            const left = Math.max(first, Math.min(first + step * (count - 1), x - held.x));
-            d.at = {left, top: rest.y, width: rest.width};
-            d.to = Math.round((left - first) / step);
+            d ??= this.drag = this.guest(label);
+            d.out = false;
+            this.along(d, x - this.getBoundingClientRect().left);
         }
         this.requestUpdate();
+    }
+
+    /** What it's in, which is styled by whether there's one alone. */
+    get bar() {
+        return this.closest("rag-tabs");
+    }
+
+    /** One like the last here, as wide as they'd be with one more. @param {string} label @returns {Drag} */
+    guest(label) {
+        this.bar?.classList.remove("alone"); // some don't show it then: it's to be measured
+        const {elements} = this, n = elements.length;
+        const el = elements[n - 1];
+        const first = elements[0].offsetLeft;
+        const gap = n > 1 ? el.offsetLeft - elements[n - 2].offsetLeft - elements[n - 2].offsetWidth : 0;
+        const free = this.bar?.querySelector(".rest")?.clientWidth ?? 0;
+        const step = Math.min(el.offsetWidth + gap, (el.offsetLeft - first + el.offsetWidth + gap + free) / (n + 1));
+        const rest = new DOMRect(0, el.offsetTop, step - gap, el.offsetHeight);
+        return {
+            guest: true, tab: {label, state: "", description: ""}, count: n + 1, from: n, to: n, out: false,
+            first, step, rest, held: {x: rest.width / 2, y: 0}, at: {left: 0, top: rest.y, width: rest.width},
+        };
+    }
+
+    /** Which another window's would be, if there's one shown. */
+    get offered() {
+        const d = this.drag;
+        return d?.guest && !d.out ? d.to : undefined;
+    }
+
+    /** The tabs, and another window's, last. @returns {T[]} */
+    get all() {
+        return this.drag?.guest ? [...this.tabs, this.drag.tab] : this.tabs;
     }
 
     /** @param {PointerEvent} e @param {boolean} dropped */
     release(e, dropped) {
         const d = this.drag;
         if (!d) return;
-        if (dropped) this.slide(e); // WebKitGTK says nothing of the pointer outside the window till it's let go
+        if (dropped) this.slide(e); // where it is: WebKitGTK's last move, as it's let go outside the window, is at the window's edge
         this.leap(d.tab);
         this.drag = null;
         this.requestUpdate();
-        if (!dropped) return;
+        if (!dropped) {
+            if (d.out && !d.over) this.on.carry(null, 0, 0);
+            return;
+        }
         if (d.over) this.on.putAside(d.tab);
         else if (d.out) this.on.moveOut(d.tab, e.clientX, e.clientY);
         else if (d.to !== d.from) this.on.move(d.tab, d.to);
@@ -214,10 +287,10 @@ export class TabStripElement extends LitElement {
 
     /** @param {T} tab @param {number} i */
     renderTab(tab, i) {
-        const front = tab === this.front;
+        const front = tab === (this.offered === undefined ? this.front : this.drag?.tab); // as it will be, once here
         const dragged = this.drag?.tab === tab;
         const state = STATES[tab.state];
-        return html`<div class="tab ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""}"
+        return html`<div class="tab ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""} ${dragged && this.drag?.guest ? "guest" : ""}"
                 role="tab" aria-selected=${String(front)} aria-label=${[tab.label, state].filter(Boolean).join(", ")} title=${tab.description}
                 style=${this.place(i)}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.press(e, tab)}
@@ -236,7 +309,7 @@ export class TabStripElement extends LitElement {
     }
 
     render() {
-        return this.tabs.map((tab, i) => this.renderTab(tab, i));
+        return this.all.map((tab, i) => this.renderTab(tab, i));
     }
 }
 

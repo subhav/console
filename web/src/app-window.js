@@ -61,8 +61,9 @@ export class AppWindow extends Page {
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
             move: (tab, to) => this.move(tab, to),
+            carry: (tab, x, y) => win.carry(tab && tab.session.id ? {place: tab.place, label: tab.label, x, y} : null),
             moveOut: (tab, x, y) => {
-                this.moveOut(tab, (place) => win.dropAt(place, x, y));
+                this.moveOut(tab, (place) => win.carry({place, label: tab.label, x, y, dropped: true}));
                 this.update(this.front ?? tab);
             },
             over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
@@ -102,7 +103,11 @@ export class AppWindow extends Page {
             const tab = this.showing(id);
             if (tab) this.show(tab);
         });
-        onTold("take", (place) => this.open(placeOf(place)));
+        onTold("offer", (tab) => {
+            const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
+            this.strip.offer(ours ? tab.label : undefined, tab?.x ?? 0);
+        });
+        onTold("take", (place) => this.open(placeOf(place), this.strip.offered));
         onTold("action", (name) => this.act(name));
     }
 
