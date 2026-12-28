@@ -11,6 +11,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [in-process.md](in-process.md) | The app's own windows reach the app with no port, through Wails' streams | Decided: adopted, and built. |
+| [A cell as an element of its own](cells.md) | Later, with a second kind of cell. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A settings dialog](settings.md) | Mocked up. The file is built, on `claude/settings`. |
