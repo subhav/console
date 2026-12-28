@@ -9,7 +9,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | --- | --- |
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
-| [Unified vertical tabs](vertical-tabs.md) | Mocked up. What closing a window would do is open. |
+| [A sidebar for sessions](sidebar.md), and tabs side by side | Mocked up. What closing a window would do is open. |
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [The app's own windows with no port](in-process.md) | Decided: adopted, and built. |
 | [A cell as an element of its own](cells.md) | Later, with a second kind of cell. |
@@ -35,7 +35,8 @@ cd web && node --test --test-force-exit mock.mjs
 
 The other `mock-*.mjs` work the same way; the agents' need `claude/acp`, as it was at
 `1131a0a`, and the settings' any,
-and the vertical tabs' `claude/acp` at `962a80c`. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
+and the sidebar's and tab bars' `claude/acp` at `962a80c`. The sidebar's draws a film's
+frames, as it says at its top. The pictures go in `web/mockups`. Set `SEGOE_ICONS` to a copy of Segoe
 Fluent Icons to have Windows' icons in them. `mock.mjs` relies on the page as it
 was at `3dee2d3`, so it may need changes later.
 

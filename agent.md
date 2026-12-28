@@ -39,7 +39,7 @@ drawing. Two things might be it:
 To find out first: how it's told of changes without asking git all the time, and
 which of `claude rc`'s conversations are going on.
 
-[Vertical tabs](vertical-tabs.md) may do for the first: a list of every session, agents'
+[A sidebar](sidebar.md) may do for the first: a list of the sessions put aside, agents'
 among them, that says which need one.
 
 ## Beside a shell
@@ -56,7 +56,8 @@ Not decided, by `mock-agent-beside.mjs` (for `claude/acp`):
 ![Side by side, and over a shell](images/agent-beside.png)
 
 - **Two tabs side by side**, as browsers have them. Neither belongs to the other, and
-  it isn't about agents: two shells can be too. Two at most, not tiles.
+  it isn't about agents: two shells can be too. Two at most, not tiles. Drawn since, with
+  a tab bar for each: [Side by side](sidebar.md#side-by-side).
 - **What's beside it is what it sees.** An agent can read the shell it's beside, and
   says so by its prompt; "Shell" on a command puts it in that shell's prompt. Apart,
   neither. So nothing is shared, stopped, or pasted.
