@@ -19,10 +19,11 @@ What's there
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of
   the host's sessions are detached beside it, if any are. It lists the others
-  there (`places.js`), those left running first, each by its command, or the
-  folder it's idle in: a session that's detached, open elsewhere, or in
-  another window, and what choosing it does. This window's own are its tabs;
-  the palette has those too.
+  there (`places.js`), those left running first, from the last one left, each as its tab would be: by its
+  command, with the folder under it, or, dimmed, the folder it's idle in, in full
+  only if another's is called the same. It says how long ago one was detached, or
+  that it's in another window, which choosing it goes to. This window's own are its
+  tabs; the palette has those too, and says what choosing each does.
 - **The bar** (`nav.js`): an address, with the host, the folder, and the
   shell's state worth showing (the branch): see The address; then a button for
   the host's ports that are forwarded, while there are any, one to find text,

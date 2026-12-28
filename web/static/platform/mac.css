@@ -78,7 +78,7 @@
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
   & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
-    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .action, .close) { color: inherit; }
+    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
   }
 }
 

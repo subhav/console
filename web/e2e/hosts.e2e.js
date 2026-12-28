@@ -83,8 +83,8 @@ test("a window on another host", {skip}, async () => {
     await button.click();
     const row = w.sessions.filter({hasText: "just now"});
     await row.hover();
-    assert.match(await row.innerText(), /^~\s+just now\s+Attach$/);
-    assert.equal(await page.locator("rag-picker.under .group").first().innerText(), "Detached on devbox");
+    assert.match(await row.innerText(), /^~\s+just now$/);
+    assert.equal(await page.locator("rag-picker.under .group").first().innerText(), "Other sessions on devbox");
     await row.click();
     await w.labeled(["src - bash", "src - bash", "~ - bash"]);
     await w.idle();
@@ -99,6 +99,7 @@ test("a window on another host", {skip}, async () => {
     }
     await button.click();
     await w.sessions.nth(1).waitFor();
+    assert.deepEqual(await w.sessions.locator(".text").allInnerTexts(), ["~/src", "~/src"], "their names don't tell them apart");
     await page.keyboard.press("ArrowDown");
     await page.evaluate(async () => {
         const nav = document.querySelector("rag-nav");
