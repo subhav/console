@@ -3,7 +3,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {startServer, open, skip, PIXEL} from "./harness.js";
+import {freed, startServer, open, skip, PIXEL} from "./harness.js";
 
 // Linux says it has a desktop by its display; WSL always has Windows'.
 const why = skip || (process.platform !== "linux" || existsSync("/proc/sys/fs/binfmt_misc/WSLInterop")) && "only Linux, outside WSL, has no desktop without a display";
@@ -48,7 +48,10 @@ test("files without a desktop", {skip: why}, async (t) => {
         await c.run(`(echo ${PIXEL} | base64 -d; head -c 4100000 /dev/zero) > dot.png && echo 'dot.png:1: here'`);
         const win = await show();
         await win.waitForFunction(() => document.querySelector("img")?.naturalWidth === 1);
+        const src = await win.locator("img").getAttribute("src");
+        assert.ok(!await freed(c.page, src));
         await win.close();
+        assert.ok(await freed(c.page, src), "it's still in memory");
     });
 
     await t.test("what's neither isn't shown", async () => {

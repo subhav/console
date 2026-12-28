@@ -7,7 +7,7 @@
  */
 import {fileAt} from "./opening.js";
 
-/** @typedef {{text: string} | {picture: string} | {error: string}} File the text, or a picture's address, or why there's neither */
+/** @typedef {{text: string} | {picture: string} | {error: string}} File the text, or a picture as a blob: address, for who shows it to revoke, or why there's neither */
 
 const STYLE = `
 :root {
@@ -69,6 +69,9 @@ export async function showFile(win, uri, file) {
         return;
     }
     if ("picture" in f) {
+        const free = () => URL.revokeObjectURL(f.picture);
+        if (win.closed) return free();
+        win.addEventListener("pagehide", free);
         const image = doc.createElement("img");
         Object.assign(image, {src: f.picture, alt: path});
         return main.replaceChildren(image);
