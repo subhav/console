@@ -1,7 +1,7 @@
 // The app's window: its side panel, with files and the shell's variables.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startServer, openWindow, PIXEL, skip} from "./harness.js";
+import {freed, startServer, openWindow, PIXEL, skip} from "./harness.js";
 
 test("the side panel", {skip}, async (t) => {
     // A server with no desktop, so that files show here.
@@ -114,8 +114,10 @@ test("the side panel", {skip}, async (t) => {
         await w.run(`echo ${PIXEL} | base64 -d > dot.png; printf '\\e]8;;file://%s/dot.png\\adot\\e]8;;\\a\\n' "$PWD"`);
         await w.front.locator("a.link.file", {hasText: "dot"}).click();
         await page.waitForFunction(() => /** @type {HTMLImageElement | null} */ (document.querySelector("rag-panel img[alt='dot.png']"))?.naturalWidth === 1);
+        const src = await panel.locator("img").getAttribute("src");
         await panel.locator("img").click();
         await page.keyboard.press("Escape");
         assert.equal(await panel.count(), 0);
+        assert.ok(await freed(page, src), "it's still in memory");
     });
 });

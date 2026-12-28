@@ -396,3 +396,10 @@ export class Window extends Console {
 
 /** A picture of a pixel: a PNG, in base64. */
 export const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+/**
+ * Whether what a blob: address names is no longer kept.
+ * @param {import("playwright").Page} page
+ * @param {string | null} src
+ */
+export const freed = (page, src) => page.evaluate((src) => fetch(src ?? "").then(() => false, () => true), src);

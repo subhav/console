@@ -19,6 +19,8 @@ export class FileElement extends HTMLElement {
         this.description = path;
         /** @type {EditorView | null} */
         this.view = null;
+        /** A picture's address, till it's closed. */
+        this.picture = "";
         this.show(file, line, col);
     }
 
@@ -35,6 +37,8 @@ export class FileElement extends HTMLElement {
             return;
         }
         if ("picture" in f) {
+            if (!this.isConnected) return URL.revokeObjectURL(f.picture); // closed meanwhile
+            this.picture = f.picture;
             this.append(Object.assign(new Image(), {src: f.picture, alt: this.heading}));
             this.classList.add("picture");
             return;
@@ -66,6 +70,7 @@ export class FileElement extends HTMLElement {
     disconnectedCallback() {
         this.view?.destroy();
         this.view = null;
+        URL.revokeObjectURL(this.picture);
     }
 }
 
