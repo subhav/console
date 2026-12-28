@@ -285,6 +285,8 @@ What they don't have:
   and not the bars.
 - On Wayland, tabs dropped onto another window: a program can't know where its
   windows are. They open a window of their own.
+- On Linux, a tab going with the pointer past the window's sides: WebKitGTK says
+  nothing of the pointer there till it's let go. It's dropped where that is.
 - On Windows, menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and

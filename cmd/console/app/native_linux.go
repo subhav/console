@@ -337,3 +337,6 @@ func tellFrames() {
 
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
+
+// platformOverTabs isn't known: it's worked out from where the windows are.
+func platformOverTabs(application.Window) (over, known bool) { return false, false }

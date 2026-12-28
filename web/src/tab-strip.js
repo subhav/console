@@ -53,7 +53,7 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T) => void} on.show
      * @param {(tab: T) => void} on.close
      * @param {(tab: T, to: number) => void} on.move to another place in the strip
-     * @param {(tab: T, x: number, y: number) => void} on.moveOut of it: where it was let go, on the screen
+     * @param {(tab: T, x: number, y: number) => void} on.moveOut of it: where it was let go, from the window's corner
      * @param {(tab: T, e: PointerEvent) => Element | undefined} on.over a button that would put it aside, if that's where it's dragged to
      * @param {(tab: T) => void} on.putAside let go there
      * @param {(tab: T, e: MouseEvent) => void} on.menu
@@ -166,12 +166,13 @@ export class TabStripElement extends LitElement {
     release(e, dropped) {
         const d = this.drag;
         if (!d) return;
+        if (dropped) this.slide(e); // WebKitGTK says nothing of the pointer outside the window till it's let go
         this.leap(d.tab);
         this.drag = null;
         this.requestUpdate();
         if (!dropped) return;
         if (d.over) this.on.putAside(d.tab);
-        else if (d.out) this.on.moveOut(d.tab, e.screenX, e.screenY);
+        else if (d.out) this.on.moveOut(d.tab, e.clientX, e.clientY);
         else if (d.to !== d.from) this.on.move(d.tab, d.to);
     }
 
