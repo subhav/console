@@ -61,9 +61,15 @@ export class AppWindow extends Page {
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
             move: (tab, to) => this.move(tab, to),
-            moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
+            moveOut: (tab, x, y) => {
+                this.moveOut(tab, (place) => win.dropAt(place, x, y));
+                this.update(this.front ?? tab);
+            },
             over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
-            putAside: (tab) => this.actions.run("detach", tab),
+            putAside: (tab) => {
+                this.actions.run("detach", tab);
+                this.update(this.front ?? tab); // now: the strip has let go of it
+            },
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
@@ -218,7 +224,7 @@ export class AppWindow extends Page {
     update(front) {
         super.update(front);
         const {tabs, strip, bar, nav} = this;
-        strip.tabs = [...tabs];
+        strip.tabs = tabs.filter((t) => t.session.leaving !== "detach"); // it goes once the host has said
         strip.front = front;
         strip.requestUpdate();
         bar.requestUpdate();

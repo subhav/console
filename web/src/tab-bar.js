@@ -32,7 +32,7 @@ export class TabBarElement extends LitElement {
     }
 
     updated() {
-        this.classList.toggle("alone", this.strip.tabs.length === 1);
+        this.classList.toggle("alone", this.strip.tabs.length < 2);
     }
 
     render() {

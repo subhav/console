@@ -14,7 +14,8 @@ What's there
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own; or onto the sessions
   button, to detach. Out of the strip, the tab goes with the pointer as far as
-  the window's edge: it's drawn by the page. One that's closed can be
+  the window's edge, as it's drawn by the page, and the others close up, and part
+  again as it's back. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of
   the host's sessions are detached beside it, if any are. It lists the others

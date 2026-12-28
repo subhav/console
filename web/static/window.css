@@ -90,21 +90,22 @@ rag-tabs {
   /* One needs no strip, but as the title bar. */
   &.alone { display: none; }
 
-  & .strip { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   & .strip.dragging { overflow: visible; }
   & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; }
   & .tab.front { z-index: 1; }
-  & .dragging .tab:not(.dragged) { transition: transform 0.15s cubic-bezier(0, 0, 0, 1); }
-  & .tab.dragged { z-index: 2; }
-  /* Out of the strip, it goes with the pointer; over a button that takes it, it goes into that. */
-  & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); transition: opacity 0.15s; }
-  & .tab.over { opacity: 0; }
+  /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
+  & .strip.parting .tab { transition: margin 0.2s cubic-bezier(0, 0, 0, 1), width 0.2s cubic-bezier(0, 0, 0, 1), scale 0.2s cubic-bezier(0, 0, 0, 1), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s; }
+  & .strip.dragging .tab.dragged { position: absolute; z-index: 2; margin: 0; min-width: 0; }
+  /* Out of the strip, it's by itself; over a button that takes it, it goes into that. */
+  & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); }
+  & .strip.dragging .tab.dragged.over { scale: 0.2; opacity: 0; }
   & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .state { position: relative; display: flex; flex: none; }
   & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
   & .rest { flex: 1; min-width: 32px; }
 }
-@media (prefers-reduced-motion: reduce) { rag-tabs .dragging .tab { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { rag-tabs .strip .tab { transition: none !important; } }
 
 /* ---- The bar ---- */
 
