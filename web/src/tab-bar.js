@@ -1,0 +1,49 @@
+/**
+ * <rag-tabs>: the bar the window's tabs are in, with what's beside them: the
+ * host's sessions, a new tab, and the window's buttons. It's the window's
+ * title bar, or under the bar that is (nav.js), as the platform's style sheet
+ * has it.
+ */
+import {LitElement, html} from "lit";
+import {newTabButton, sessionsButton} from "./buttons.js";
+import {windowButtons} from "./title-bar.js";
+
+export class TabBarElement extends LitElement {
+    /**
+     * @param {import("./tab-strip.js").TabStripElement<any>} strip
+     * @param {import("./places.js").Places} places
+     * @param {import("./picker.js").PickerElement} sessions the list of them
+     * @param {object} on
+     * @param {() => void} on.newTab
+     * @param {(e: MouseEvent) => void} on.newMenu
+     * @param {import("./window.js").Frame} [frame] if the page draws the title bar
+     */
+    constructor(strip, places, sessions, on, frame) {
+        super();
+        this.strip = strip;
+        this.places = places;
+        this.sessions = sessions;
+        this.on = on;
+        this.frame = frame;
+    }
+
+    createRenderRoot() {
+        return this;
+    }
+
+    updated() {
+        this.classList.toggle("alone", this.strip.tabs.length === 1);
+    }
+
+    render() {
+        return html`
+            ${windowButtons(this.frame, "left")}
+            ${sessionsButton(this.places, this.sessions)}
+            ${this.strip}
+            ${newTabButton(this.on.newTab, this.on.newMenu)}
+            <div class="rest"></div>
+            ${windowButtons(this.frame, "right")}`;
+    }
+}
+
+customElements.define("rag-tabs", TabBarElement);

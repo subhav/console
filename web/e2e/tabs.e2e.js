@@ -287,3 +287,33 @@ test("the tab in front has the pointer, though others come after it", {skip}, as
         return e.contains(document.elementFromPoint(right - 8, top + 150));
     }));
 });
+
+test("a tab is dragged along the others, and the drag is called off if one goes", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url);
+    const {page, tabs} = w;
+    for (const name of ["a", "b", "c"]) {
+        if (name !== "a") await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.run(`mkdir -p ~/${name} && cd ~/${name}`);
+    }
+    const folders = () => tabs.locator(".label").evaluateAll((all) => all.map((e) => e.textContent?.split(" ")[0]));
+    /** Presses a tab, and moves by a tab's width. */
+    const pull = async (n) => {
+        const {x, y, width, height} = await tabs.nth(n).boundingBox();
+        await page.mouse.move(x + 40, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + 40 + width, y + height / 2, {steps: 4});
+    };
+    await pull(0);
+    assert.deepEqual(await folders(), ["a", "b", "c"]);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "a", "c"]);
+    // It's in front, and its shell exits as it's held.
+    await w.start("sleep 1; exit");
+    await pull(1);
+    await tabs.nth(2).waitFor({state: "detached"});
+    assert.equal(await page.locator(".strip.dragging").count(), 0);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "c"]);
+});
