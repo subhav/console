@@ -101,6 +101,16 @@ func (s *Session) event(e shell.Event) {
 	if c != nil {
 		c.event(e)
 	}
+	if e, ok := e.(shell.Job); ok {
+		// A loop may start hundreds a second: it's sent with the output, as
+		// often as that is.
+		if c != nil {
+			c.keep(protocol.Job(e))
+			c.job, c.changed = true, true
+			s.flushSoon()
+		}
+		return
+	}
 	s.flush()
 	u := s.toUpdate(e)
 	s.emit(u)
@@ -108,7 +118,7 @@ func (s *Session) event(e shell.Event) {
 	case protocol.Hello:
 		s.hello = &u
 		s.status()
-	case protocol.Mode, protocol.Keys, protocol.Job, protocol.Pager:
+	case protocol.Mode, protocol.Keys, protocol.Pager:
 		if c != nil {
 			c.keep(u)
 		}
@@ -288,8 +298,6 @@ func (s *Session) toUpdate(e shell.Event) protocol.Update {
 		return protocol.Screen(e)
 	case shell.Keys:
 		return protocol.Keys(e)
-	case shell.Job:
-		return protocol.Job(e)
 	case shell.History:
 		return protocol.History(e)
 	case shell.Completions:
