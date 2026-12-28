@@ -133,15 +133,17 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "new":
 		n.openBeside(window, rest)
 	case "drop":
-		// A tab, let go of there: for the window whose tabs are
-		// there, or a new one, under the pointer.
+		// A tab, let go of there, from this window's corner: for the window
+		// whose tabs are there, or a new one, under the pointer.
 		var x, y int
 		at, place, _ := strings.Cut(rest, ":")
 		if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
 			return
 		}
+		left, top := window.Position()
+		x, y = left+x, top+y
 		for _, w := range n.app.Window.GetAll() {
-			if b, ok := n.boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
+			if w.ID() != window.ID() && !w.IsMinimised() && tabsAt(w, x, y) {
 				tell(w, "take", place)
 				w.Focus()
 				return
@@ -155,6 +157,18 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "open":
 		openAddress(rest) // a link's, not in a window of ours
 	}
+}
+
+// tabsAt reports whether a place on the screen, where the pointer is, is over
+// a window's tabs.
+func tabsAt(window application.Window, x, y int) bool {
+	if over, known := platformOverTabs(window); known {
+		return over
+	}
+	var b Bounds
+	b.X, b.Y = window.Position()
+	b.Width, b.Height = window.Size()
+	return b.overTabs(x, y)
 }
 
 // openBeside opens a window at a place (see pageFor), a little down from

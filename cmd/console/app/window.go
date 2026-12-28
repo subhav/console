@@ -38,9 +38,11 @@ func (b Bounds) valid() bool {
 // overTabs reports whether a place on the screen is over the tabs at the top
 // of a window there, or near enough.
 func (b Bounds) overTabs(x, y int) bool {
-	const height = 90 // with the bar's
-	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+height
+	return x >= b.X && x < b.X+b.Width && y >= b.Y && y < b.Y+tabsHeight
 }
+
+// tabsHeight is how far down a window its tabs may be, with the bar's.
+const tabsHeight = 90
 
 // loadWindow returns the last window's bounds, if there are any.
 func loadWindow(path string) (Bounds, bool) {

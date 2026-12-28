@@ -66,7 +66,7 @@ test("tabs", {skip}, async (t) => {
         await w.labeled(["one - bash", "two - bash"]);
         // The window whose tabs are there takes it, or a new one.
         const [, at, place] = /^drop:(-?\d+,-?\d+):(.*)$/.exec((await w.asked("drop:"))[0]) ?? [];
-        assert.match(at, /^\d+,\d+$/);
+        assert.equal(at, [b.x + 60, b.y + 200].map(Math.round).join());
         assert.equal(new URLSearchParams(place).get("session"), id);
         const n = await w.tabs.count();
         await w.tell("take", place);
@@ -319,6 +319,29 @@ test("the tab in front has the pointer, though others come after it", {skip}, as
         const {right, top} = e.getBoundingClientRect();
         return e.contains(document.elementFromPoint(right - 8, top + 150));
     }));
+});
+
+// WebKitGTK says nothing of the pointer outside the window until it's let go.
+test("a tab is dropped where the pointer is let go, wherever it was last seen", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "windows");
+    const {page, tabs} = w;
+    await w.idle();
+    await page.keyboard.press("Control+t");
+    await w.idle();
+    const b = await tabs.nth(0).boundingBox();
+    const y = Math.round(b.y + 15);
+    await page.mouse.move(b.x + 30, y);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 60, y);
+    const x = await page.evaluate((y) => {
+        const clientX = innerWidth + 400;
+        dispatchEvent(new PointerEvent("pointerup", {pointerId: 1, clientX, clientY: y}));
+        return clientX;
+    }, y);
+    await tabs.nth(1).waitFor({state: "detached"});
+    assert.match((await w.asked("drop:"))[0], new RegExp(`^drop:${x},${y}:`));
+    await page.mouse.up();
 });
 
 test("a tab is dragged along the others, and the drag is called off if one goes", {skip}, async () => {

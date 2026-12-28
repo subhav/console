@@ -16,7 +16,7 @@ import {menuText} from "./platform.js";
  * @property {(place: import("./app.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
  * @property {(place: import("./app.js").Place, x: number, y: number) => void} dropAt
- *     has the window whose tabs are at a place on the screen take one, or a
+ *     has the window whose tabs are at a place, from this one's corner, take one, or a
  *     new window there, if it can tell
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
