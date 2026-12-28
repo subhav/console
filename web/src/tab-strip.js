@@ -20,8 +20,31 @@ import {tip} from "./platform.js";
 /** How far out of the strip a tab is dragged before it leaves it. */
 const OUT = 32;
 
+/** How wide a tab is out of it, at most: where they fill the strip, one can be as wide as the window. */
+const PIECE = 200;
+
+const steady = matchMedia("(prefers-reduced-motion: reduce)");
+
 /** What a state is, said and on hover. */
 const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Finished", failed: "Failed"};
+
+/**
+ * The tab dragged. It's taken out of the row, and goes with the pointer; the
+ * others make room for it where it would be, by their margins, which the style
+ * sheet animates.
+ * @typedef {object} Drag
+ * @property {any} tab
+ * @property {number} count how many tabs there were
+ * @property {number} from which it was
+ * @property {number} to which it would be
+ * @property {boolean} out of the strip: there's no room for it then
+ * @property {Element} [over] the button it's over
+ * @property {number} first where the first tab is, in the strip
+ * @property {number} step from one tab to the next; they're of one width, or nearly
+ * @property {{x: number, y: number}} held where in the tab it's held
+ * @property {DOMRect} rest where and how large it was, in the strip
+ * @property {{left: number, top: number, width: number}} at where it is now
+ */
 
 /** @template {TabLike} T */
 export class TabStripElement extends LitElement {
@@ -44,15 +67,12 @@ export class TabStripElement extends LitElement {
         this.front = undefined;
         /** @type {Element | null} the front tab, as last drawn */
         this.shown = null;
-        /**
-         * The tab dragged: by how much, from where, and to where; whether
-         * that's out of the strip, and over which button. Lefts and widths
-         * are the tabs', as they were.
-         * @type {{tab: T, by: number, down: number, from: number, to: number, out: boolean, over?: Element, lefts: number[], widths: number[]} | null}
-         */
+        /** @type {Drag | null} */
         this.drag = null;
         /** @type {Element | undefined} the button shown to take it */
         this.taking = undefined;
+        /** @type {{tab: T, at: DOMRect} | null} one about to be somewhere else at once, and where it was, to go there from */
+        this.moved = null;
         this.className = "strip";
         this.role = "tablist";
         this.ariaLabel = "Tabs";
@@ -67,11 +87,18 @@ export class TabStripElement extends LitElement {
 
     willUpdate() {
         // One has come or gone meanwhile, maybe the one dragged: it's called off.
-        if (this.drag && this.drag.lefts.length !== this.tabs.length) this.drag = null;
+        if (this.drag && this.drag.count !== this.tabs.length) this.drag = null;
     }
 
     updated() {
-        this.classList.toggle("dragging", Boolean(this.drag));
+        const {classList} = this;
+        if (!this.drag) classList.remove("dragging", "parting");
+        else if (!classList.contains("dragging")) {
+            classList.add("dragging");
+            this.offsetWidth; // the room it had is there from the start: only from now on do they move
+            classList.add("parting");
+        }
+        this.arrive();
         this.taking?.classList.remove("taking");
         this.taking = this.drag?.over;
         this.taking?.classList.add("taking");
@@ -88,38 +115,50 @@ export class TabStripElement extends LitElement {
         this.on.show(tab);
         if (this.tabs.length < 2) return; // it moves the window (title-bar.js)
         drag(e, {
-            start: () => this.lift(tab),
-            move: (now) => this.slide(now, now.clientX - e.clientX, now.clientY - e.clientY),
+            start: () => this.lift(e, tab),
+            move: (now) => this.slide(now),
             done: (now, dropped) => this.release(now, dropped),
         });
     }
 
-    /** @param {T} tab */
-    lift(tab) {
+    /** @param {PointerEvent} e as it was pressed @param {T} tab */
+    lift(e, tab) {
         const from = this.tabs.indexOf(tab);
-        if (from < 0) return; // it's gone since it was pressed
-        const all = /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".tab")]);
-        this.drag = {tab, by: 0, down: 0, from, to: from, out: false, lefts: all.map((t) => t.offsetLeft), widths: all.map((t) => t.offsetWidth)};
+        const all = this.elements;
+        const el = all[from];
+        if (!el) return; // it's gone since it was pressed
+        // Measured where they stay, not on their way there from the last drag.
+        for (const t of all) for (const a of t.getAnimations()) a.finish();
+        const {left, top} = el.getBoundingClientRect();
+        const rest = new DOMRect(el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight);
+        this.drag = {
+            tab, from, to: from, out: false, rest, held: {x: e.clientX - left, y: e.clientY - top},
+            count: all.length, first: all[0].offsetLeft, step: all[1].offsetLeft - all[0].offsetLeft,
+            at: {left: rest.x, top: rest.y, width: rest.width},
+        };
     }
 
-    /** @param {PointerEvent} e @param {number} by @param {number} down */
-    slide(e, by, down) {
+    /** @param {PointerEvent} e */
+    slide(e) {
         const d = this.drag;
         if (!d) return;
+        const {rest, held, first, step, count} = d;
         const strip = this.getBoundingClientRect();
-        d.over = this.on.over(d.tab, e);
-        d.out = Boolean(d.over) || e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
-        // Along the strip, no further than its ends.
-        const last = d.lefts.length - 1;
-        const end = d.lefts[last] + d.widths[last] - d.widths[d.from];
-        const left = Math.max(d.lefts[0], Math.min(end, d.lefts[d.from] + by));
-        d.by = left - d.lefts[d.from];
-        // Where its middle is. The tabs are of one width, or nearly.
-        const middle = left + d.widths[d.from] / 2;
-        d.to = d.lefts.findIndex((l, i) => middle < l + d.widths[i] || i === last);
-        // Out of it, wherever the pointer goes.
-        if (d.out) d.by = by;
-        d.down = d.out ? down : 0;
+        const over = this.on.over(d.tab, e);
+        const out = Boolean(over) || e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
+        if (out !== d.out) this.leap(d.tab);
+        Object.assign(d, {over, out});
+        const x = e.clientX - strip.left, y = e.clientY - strip.top;
+        if (out) {
+            // As far along it as it was held.
+            const width = Math.min(rest.width, PIECE);
+            d.at = {left: x - held.x * width / rest.width, top: y - held.y, width};
+        } else {
+            // Along the strip, no further than its ends.
+            const left = Math.max(first, Math.min(first + step * (count - 1), x - held.x));
+            d.at = {left, top: rest.y, width: rest.width};
+            d.to = Math.round((left - first) / step);
+        }
         this.requestUpdate();
     }
 
@@ -127,6 +166,7 @@ export class TabStripElement extends LitElement {
     release(e, dropped) {
         const d = this.drag;
         if (!d) return;
+        this.leap(d.tab);
         this.drag = null;
         this.requestUpdate();
         if (!dropped) return;
@@ -135,30 +175,50 @@ export class TabStripElement extends LitElement {
         else if (d.to !== d.from) this.on.move(d.tab, d.to);
     }
 
+    /** The tabs' elements, in order. */
+    get elements() {
+        return /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".tab")]);
+    }
+
+    /** A tab is about to be elsewhere: it goes there from where it is. @param {T} tab */
+    leap(tab) {
+        const el = this.elements[this.tabs.indexOf(tab)];
+        if (el) this.moved = {tab, at: el.getBoundingClientRect()};
+    }
+
+    /** Has the tab that has moved go to where it's now drawn, from where it was. */
+    arrive() {
+        const {moved} = this;
+        this.moved = null;
+        const el = moved && this.elements[this.tabs.indexOf(moved.tab)];
+        if (!el || steady.matches) return;
+        const {left, top} = el.getBoundingClientRect();
+        el.animate({translate: [`${moved.at.left - left}px ${moved.at.top - top}px`, "0 0"]}, {duration: 200, easing: "cubic-bezier(0, 0, 0, 1)"});
+    }
+
     /**
-     * How far a tab is moved aside while one's dragged.
+     * Where a tab is while one's dragged: that one, with the pointer; and the
+     * others, with room for it before the one it would be before, or after them all.
      * @param {number} i
      */
-    shift(i) {
+    place(i) {
         const d = this.drag;
-        if (!d) return 0;
-        if (i === d.from) return d.by;
-        if (d.out) return 0;
-        const step = d.lefts[1] - d.lefts[0];
-        if (i > d.from && i <= d.to) return -step;
-        if (i < d.from && i >= d.to) return step;
-        return 0;
+        if (!d) return nothing;
+        if (i === d.from) return `left: ${d.at.left}px; top: ${d.at.top}px; width: ${d.at.width}px; height: ${d.rest.height}px; transform-origin: ${d.held.x * d.at.width / d.rest.width}px ${d.held.y}px`;
+        if (d.out) return nothing;
+        const at = i < d.from ? i : i - 1;
+        if (at === d.to) return `margin-left: ${d.step}px`;
+        return at === d.count - 2 && d.to === d.count - 1 ? `margin-right: ${d.step}px` : nothing;
     }
 
     /** @param {T} tab @param {number} i */
     renderTab(tab, i) {
         const front = tab === this.front;
         const dragged = this.drag?.tab === tab;
-        const by = this.shift(i), down = dragged && this.drag?.down || 0;
         const state = STATES[tab.state];
         return html`<div class="tab ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""}"
                 role="tab" aria-selected=${String(front)} aria-label=${[tab.label, state].filter(Boolean).join(", ")} title=${tab.description}
-                style=${by || down ? `transform: translate(${by}px, ${down}px)` : nothing}
+                style=${this.place(i)}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.press(e, tab)}
                 @auxclick=${(/** @type {MouseEvent} */ e) => e.button === 1 && this.on.close(tab)}
                 @contextmenu=${(/** @type {MouseEvent} */ e) => {

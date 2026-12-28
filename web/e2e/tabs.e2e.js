@@ -331,6 +331,22 @@ test("a tab is dragged along the others, and the drag is called off if one goes"
     assert.deepEqual(await folders(), ["a", "b", "c"]);
     await page.mouse.up();
     assert.deepEqual(await folders(), ["b", "a", "c"]);
+    // Out of the row, the others close up; back in it, they part.
+    const apart = (yes) => page.waitForFunction((yes) => {
+        const [b, a, c] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
+        return Math.abs(c.left - b.right - (yes ? a.width : 0)) < 1;
+    }, yes, {timeout: 3000});
+    await pull(1);
+    await page.mouse.move(300, 200);
+    await apart(false);
+    await page.mouse.move(300, 210);
+    const held = await tabs.nth(1).boundingBox();
+    assert.ok(held.x < 300 && held.x + held.width > 300 && held.y < 210 && held.y + held.height > 210, "it's under the pointer");
+    const {x, y} = await tabs.nth(0).boundingBox();
+    await page.mouse.move(x + 200, y + 10);
+    await apart(true);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "a", "c"]);
     // It's in front, and its shell exits as it's held.
     await w.start("sleep 1; exit");
     await pull(1);
