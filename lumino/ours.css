@@ -1,0 +1,3 @@
+#work > * { position: absolute; box-sizing: border-box } .view[hidden] { display: none } rag-strip { z-index: 1 } rag-strip.other > * { opacity: .5 }
+.divider { z-index: 2; background: var(--line) } .divider::after { content: ""; position: absolute; inset: -4px } .divider.beside { cursor: ew-resize } .divider.below { cursor: ns-resize }
+.mark { display: none; z-index: 3; pointer-events: none; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1.5px solid var(--accent); border-radius: 6px } .ghost { display: none; position: fixed; z-index: 9; pointer-events: none; padding: 6px 12px; background: var(--bg); border-radius: 6px; box-shadow: 0 4px 14px #0003 }

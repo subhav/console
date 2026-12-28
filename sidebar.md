@@ -57,6 +57,7 @@ tab out of it closes it. There's no button or mode for it. Two at most.
   it, tabs fill the width, and two bars would look like one but for a gap.
 - With one tab in each half, both still need their bar, to say what they are.
 - Half of a small window is tight, more so with the sidebar open.
+- [Lumino](lumino.md)'s dock panel could do this, and a whole grid for the same code.
 
 ## Closing and detaching
 

@@ -10,6 +10,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
 | [A sidebar for sessions](sidebar.md), and tabs side by side | Mocked up. What closing a window would do is open. |
+| [Lumino](lumino.md), for tabs side by side | Tried in throwaway code, and looks good for docking. Dragging between windows is still to be tried. |
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [The app's own windows with no port](in-process.md) | Decided: adopted, and built. |
 | [A cell as an element of its own](cells.md) | Later, with a second kind of cell. |
