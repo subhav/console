@@ -118,7 +118,7 @@ test("the bar", {skip}, async (t) => {
         await w.labeled(["~ - bash"]);
         await button.click();
         // What was last known, till the host says.
-        await w.sessions.filter({hasText: /other[^]*Attach/}).waitFor();
+        await w.sessions.filter({hasText: /other[^]*just now/}).waitFor();
         await button.click(); // which closes it, too
         await w.sessions.first().waitFor({state: "hidden"});
         await page.keyboard.type("x"); // back at the prompt

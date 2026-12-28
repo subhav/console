@@ -97,6 +97,17 @@ test("tabs", {skip}, async (t) => {
         await page.getByRole("button", {name: "Sessions, 1 detached"}).waitFor();
         assert.match(sessions(env).find((l) => l.startsWith(id)) ?? "", /detached/);
         assert.equal((await w.asked("drop:")).length, asked, "not to a window");
+        // The last one put aside is first in its list.
+        await w.tabs.first().click({button: "right"});
+        await page.getByRole("menuitem", {name: "New tab"}).click();
+        await w.idle();
+        await w.run("mkdir -p ~/later; cd ~/later");
+        await page.locator("rag-tabs .tab.front").click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await page.getByRole("button", {name: "Sessions, 2 detached"}).click();
+        await w.sessions.filter({hasText: "later"}).waitFor();
+        assert.equal(await w.sessions.locator(".text").first().innerText(), "later");
+        await page.keyboard.press("Escape");
     });
 
     await t.test("stay as they were when the page reloads", async () => {

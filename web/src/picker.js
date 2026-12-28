@@ -8,6 +8,8 @@
  * @typedef {object} Choice
  * @property {string} text
  * @property {string} [detail] more about it, beside it
+ * @property {string} [under] and under it
+ * @property {"busy" | "idle"} [icon] of a session, as its tab would have
  * @property {string} [group] the heading it's under, with those beside it
  * @property {string} [id] what tells it from others with the same text
  * @property {string} [action] what choosing it does, if that's not plain:
@@ -18,7 +20,7 @@
  *     button at its end, as a tab has, or the Delete key; the list stays
  */
 import {LitElement, html, nothing} from "lit";
-import {symbol} from "./icons.js";
+import {ring, symbol} from "./icons.js";
 
 export class PickerElement extends LitElement {
     /**
@@ -169,7 +171,8 @@ export function choiceRows(choices, at, id, choose) {
 
 /** @param {Choice} c */
 function choiceParts(c) {
-    return html`<span class="text">${c.text}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
+    return html`${c.icon ? html`<span class="icon">${c.icon === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${c.text}${
+        c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
         c.action ? html`<span class="action">${c.action}</span>` : nothing}${
         c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {
             e.stopPropagation();

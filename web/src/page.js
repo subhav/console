@@ -174,7 +174,7 @@ export class Page {
      * @returns {import("./picker.js").Choice[]}
      */
     offered(tab, typed) {
-        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(true), ...this.places.hostChoices(typed)];
+        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
     }
 
     /**
