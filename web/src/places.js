@@ -179,7 +179,9 @@ export class Places {
      */
     portChoices() {
         const tab = this.front();
+        const group = `Port forwarding from ${this.shortHost}`;
         return this.ports.map(({there, here}) => ({
+            group,
             text: `localhost:${here}`, detail: here === there ? "" : `from port ${there}`, id: String(there),
             run: () => tab.openURL(this.pages.get(there) ?? `http://localhost:${there}/`),
             close: {
