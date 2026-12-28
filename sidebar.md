@@ -53,7 +53,8 @@ tab out of it closes it. There's no button or mode for it. Two at most.
 - **The address bar** is above both, and is about the half with the focus.
 - **Which half has the focus:** the other's tabs are dimmed, as an unfocused window's are
   now. That's from the app itself, in the picture above; the video doesn't have it.
-- On macOS the two bars look like one with four tabs. They need a gap.
+- On macOS 26 each half's tabs have a track of their own, so they're plainly two. Before
+  it, tabs fill the width, and two bars would look like one but for a gap.
 - With one tab in each half, both still need their bar, to say what they are.
 - Half of a small window is tight, more so with the sidebar open.
 
