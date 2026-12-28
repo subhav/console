@@ -17,6 +17,7 @@ import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
+import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
@@ -56,18 +57,22 @@ export class AppWindow extends Page {
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";
         /** @type {TabStripElement<Tab>} */
-        this.strip = new TabStripElement(this.places, this.sessions, {
+        this.strip = new TabStripElement({
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
-            new: () => this.act("newTab"),
-            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             move: (tab, to) => this.move(tab, to),
             moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
-        }, win.frame);
+        });
+        /** For the buttons by the tabs, or in the bar. */
+        const opens = {
+            newTab: () => this.act("newTab"),
+            newMenu: (/** @type {MouseEvent} */ e) => this.newMenu.showAt(e.clientX, e.clientY),
+        };
+        this.bar = new TabBarElement(this.strip, this.places, this.sessions, opens, win.frame);
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
@@ -82,8 +87,7 @@ export class AppWindow extends Page {
             : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
-            newTab: () => this.act("newTab"),
-            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
+            ...opens,
             find: () => this.act("find"),
             note: (text) => this.toast.show(text),
         }, win.frame);
@@ -119,7 +123,7 @@ export class AppWindow extends Page {
         MenuElement.system = popup;
         followScale();
         this.text.start();
-        document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
+        document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
         if (frame) {
             root.add("own");
             frame.onState(() => {
@@ -127,7 +131,7 @@ export class AppWindow extends Page {
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));
                 seen();
                 this.follow(frame.state);
-                this.strip.requestUpdate();
+                this.bar.requestUpdate();
                 this.nav.requestUpdate();
             });
             moveByTitleBar(frame);
@@ -195,10 +199,11 @@ export class AppWindow extends Page {
     /** @param {Tab} front */
     update(front) {
         super.update(front);
-        const {tabs, strip, nav} = this;
+        const {tabs, strip, bar, nav} = this;
         strip.tabs = [...tabs];
         strip.front = front;
         strip.requestUpdate();
+        bar.requestUpdate();
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();

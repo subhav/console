@@ -8,7 +8,7 @@ the same: see [In a browser's tab](#in-a-browsers-tab).
 What's there
 ------------
 
-- **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
+- **Tabs** (`tab-strip.js`, in `tab-bar.js`; `tab.js`). Each is a console, with a session of
   its own, all on the window's host (see One host for a window). The label is the
   folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
