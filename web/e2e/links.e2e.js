@@ -119,6 +119,7 @@ test("a web page on another host's localhost opens here", {skip}, async () => {
     const button = w.page.getByRole("button", {name: `Forwarding port ${port} from devbox`});
     await button.click();
     const row = w.page.locator("#ports .choice");
+    assert.equal(await w.page.locator("#ports .group").innerText(), "Port forwarding from devbox");
     assert.match(await row.innerText(), new RegExp(`^localhost:${url.port}\\s+from port ${port}`));
     await row.click();
     assert.equal(await w.page.locator("#ports").isVisible(), false);
