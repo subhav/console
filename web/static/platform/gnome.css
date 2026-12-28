@@ -112,7 +112,7 @@
   & [aria-haspopup=menu] { anchor-name: --menu-button; }
   & rag-panel { anchor-scope: --menu-button; }
   & rag-menu:popover-open {
-    padding: 6px; min-width: 120px; overflow: visible;
+    padding: 6px; min-width: 120px;
     & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
     & .line { margin: 6px 0; }
     /* Its arrow, to the button it's of. */

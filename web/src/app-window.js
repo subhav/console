@@ -26,8 +26,8 @@ import {onTold} from "./window.js";
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
 
-/** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
-const TEXT = "rag-console, rag-file, rag-variables, input";
+/** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
+const TYPED = "input, textarea, .cm-content, .xterm";
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
@@ -62,6 +62,8 @@ export class AppWindow extends Page {
             close: (tab) => this.close(tab),
             move: (tab, to) => this.move(tab, to),
             moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
+            over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
+            putAside: (tab) => this.actions.run("detach", tab),
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
@@ -81,10 +83,9 @@ export class AppWindow extends Page {
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
-        /** The link linkMenu was opened on. */
-        this.link = "";
-        this.linkMenu = new MenuElement(() => !this.front ? []
-            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
+        /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
+        this.textItems = [];
+        this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             ...opens,
@@ -123,7 +124,7 @@ export class AppWindow extends Page {
         MenuElement.system = popup;
         followScale();
         this.text.start();
-        document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
+        document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
             root.add("own");
             frame.onState(() => {
@@ -161,19 +162,36 @@ export class AppWindow extends Page {
     }
 
     /**
-     * The browser's own menu is only for text. Elsewhere there's the window's,
-     * or none; and a link in a console has one, as the browser would open it
-     * here, or can't.
+     * The browser's own menu is only for where one types: the rest of it is
+     * for web pages. A Mac's is for selected text too, as it has more for that.
+     * Elsewhere there's the window's, or none.
      * @param {MouseEvent} e
      */
     contextMenu(e) {
         const target = /** @type {Element} */ (e.target);
-        const link = target.closest("rag-console a.link");
-        if (link instanceof HTMLAnchorElement && !selected(link)) {
-            e.preventDefault();
-            this.link = link.href;
-            this.linkMenu.showAt(e.clientX, e.clientY);
-        } else if (!target.closest(TEXT)) e.preventDefault();
+        const text = target.closest("rag-console, rag-file, rag-variables") && selectedIn(target);
+        if (e.defaultPrevented || target.closest(TYPED) || text && platform === "mac") return;
+        e.preventDefault();
+        this.textItems = text ? [{text: "Copy", run: () => void this.win.copy(text)}] : this.consoleItems(target);
+        if (this.textItems.length) this.textMenu.showAt(e.clientX, e.clientY);
+    }
+
+    /**
+     * What can be done with a part of a console: a link, or a command.
+     * @param {Element} el
+     * @returns {(import("./menu.js").MenuItem | null)[]}
+     */
+    consoleItems(el) {
+        const tab = this.front;
+        if (!tab || !el.closest("rag-console .cells")) return [];
+        const link = el.closest("a.link");
+        if (link instanceof HTMLAnchorElement) return link.protocol === "file:" ? this.fileItems(tab, link.href) : this.addressItems(tab, link.href);
+        const command = el.closest(".command");
+        const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
+        return [
+            ...c ? [{text: "Copy command and output", run: () => void tab.view.copy(c)}] : [],
+            ...this.actions.menu([["find"]], tab),
+        ];
     }
 
     /**
@@ -401,10 +419,10 @@ function attached({session}) {
     return session.ready && Boolean(session.id);
 }
 
-/** Whether an element has any of the text selected, to copy. @param {Element} el */
-function selected(el) {
+/** The text selected, if any of it's in an element. @param {Element} el */
+function selectedIn(el) {
     const selection = getSelection();
-    return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
+    return selection && !selection.isCollapsed && selection.containsNode(el, true) ? selection.toString() : "";
 }
 
 /**
