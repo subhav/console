@@ -15,7 +15,8 @@ What's there
   window's tabs, or out into a window of their own; or onto the sessions
   button, to detach. Out of the strip, the tab goes with the pointer as far as
   the window's edge, as it's drawn by the page, and the others close up, and part
-  again as it's back. One that's closed can be
+  again as it's back. Another window shows one that's over its tabs as if it were one
+  of them, where it would be once dropped (`offer`; the app says which window: `carried` in `native.go`). One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of
   the host's sessions are detached beside it, if any are. It lists the others
@@ -285,8 +286,6 @@ What they don't have:
   and not the bars.
 - On Wayland, tabs dropped onto another window: a program can't know where its
   windows are. They open a window of their own.
-- On Linux, a tab going with the pointer past the window's sides: WebKitGTK says
-  nothing of the pointer there till it's let go. It's dropped where that is.
 - On Windows, menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and

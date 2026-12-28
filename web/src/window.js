@@ -15,9 +15,9 @@ import {menuText} from "./platform.js";
  * @property {() => void} close as the shell exits
  * @property {(place: import("./app.js").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
- * @property {(place: import("./app.js").Place, x: number, y: number) => void} dropAt
- *     has the window whose tabs are at a place, from this one's corner, take one, or a
- *     new window there, if it can tell
+ * @property {(tab: Carried | null) => void} carry says where a tab dragged
+ *     out of the strip is, for the window whose tabs are there to show it; null: it's
+ *     back. Dropped, that window takes it, or a new one there, if the app can tell
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
@@ -38,9 +38,20 @@ import {menuText} from "./platform.js";
  */
 
 /**
+ * @typedef {object} Carried
+ * @property {import("./app.js").Place} place
+ * @property {string} label
+ * @property {number} x the pointer, from the window's corner
+ * @property {number} y
+ * @property {boolean} [dropped]
+ */
+
+/**
  * What the app tells the page of a window of its own, as events.
  * @typedef {object} Told
  * @property {string} show a session here, asked for in another window
+ * @property {{x: number, label: string, place: string} | null} offer a tab of
+ *     another window's is dragged over the tabs here, and how far along; null: no more
  * @property {string} take a tab another window has let go of here (see placeOf)
  * @property {import("./actions.js").ActionName} action chosen in a Mac's menu bar
  * @property {string} accent the color, as the user chooses another
@@ -111,8 +122,8 @@ export function consoleWindow() {
         app: Boolean(inApp()),
         showing() {},
         keepTextSize() {},
-        dropAt(place) {
-            this.open(place);
+        carry(tab) {
+            if (tab?.dropped) this.open(tab.place);
         },
         copy: (text) => navigator.clipboard.writeText(text),
         // The app opens its windows. A tab opens another beside it.
@@ -173,6 +184,7 @@ function ownWindow(app, grip) {
             changed();
         }),
     };
+    let carries = 0; // they may not arrive in order
     return {
         setTitle(title) {
             document.title = title;
@@ -182,7 +194,12 @@ function ownWindow(app, grip) {
         app: true,
         showing: (ids) => app.postMessage(`sessions:${ids.join(",")}`),
         frame,
-        dropAt: (place, x, y) => app.postMessage(`drop:${Math.round(x)},${Math.round(y)}:${placeQuery(place)}`),
+        carry(tab) {
+            carries++;
+            app.postMessage(`carry:${JSON.stringify(tab
+                ? {n: carries, out: true, dropped: Boolean(tab.dropped), x: Math.round(tab.x), y: Math.round(tab.y), label: tab.label, place: placeQuery(tab.place)}
+                : {n: carries})}`);
+        },
         keepTextSize: (size) => app.postMessage(`text:${size}`),
         open: (place) => app.postMessage(`new:${placeQuery(place)}`),
         openURL: (url) => app.postMessage(`open:${url}`),

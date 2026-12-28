@@ -31,10 +31,6 @@ export class TabBarElement extends LitElement {
         return this;
     }
 
-    updated() {
-        this.classList.toggle("alone", this.strip.tabs.length < 2);
-    }
-
     render() {
         return html`
             ${windowButtons(this.frame, "left")}

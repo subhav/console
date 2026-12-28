@@ -43,6 +43,7 @@ type native struct {
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
 	text   atomic.Int64  // Bounds.Text, as last changed in any
+	carry  carry
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
@@ -132,26 +133,12 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
 		n.openBeside(window, rest)
-	case "drop":
-		// A tab, let go of there, from this window's corner: for the window
-		// whose tabs are there, or a new one, under the pointer.
-		var x, y int
-		at, place, _ := strings.Cut(rest, ":")
-		if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
+	case "carry":
+		var c carried
+		if err := json.Unmarshal([]byte(rest), &c); err != nil {
 			return
 		}
-		left, top := window.Position()
-		x, y = left+x, top+y
-		for _, w := range n.app.Window.GetAll() {
-			if w.ID() != window.ID() && !w.IsMinimised() && tabsAt(w, x, y) {
-				tell(w, "take", place)
-				w.Focus()
-				return
-			}
-		}
-		b, placed := n.boundsOf(window)
-		b.X, b.Y = x-100, y-20
-		n.open(pageFor(n.page, place), b, placed)
+		n.carried(window, c)
 	case "title":
 		window.SetTitle(rest)
 	case "open":
@@ -159,16 +146,89 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	}
 }
 
+// carried is a tab dragged out of a window's strip, as its page says.
+type carried struct {
+	N       int    `json:"n"`   // which message about it this is: Wails doesn't keep them in order
+	Out     bool   `json:"out"` // false: it's back, or put aside
+	Dropped bool   `json:"dropped"`
+	X       int    `json:"x"` // the pointer, from the window's corner
+	Y       int    `json:"y"`
+	Label   string `json:"label"`
+	Place   string `json:"place"`
+}
+
+// offer is a tab dragged over a window, as its page is told: see Told in
+// web/src/window.js.
+type offer struct {
+	X     int    `json:"x"`
+	Label string `json:"label"`
+	Place string `json:"place"`
+}
+
+// carry is what windows know of a tab dragged from one of them.
+type carry struct {
+	sync.Mutex
+	from uint               // the window it's from
+	n    int                // the last message about it
+	over application.Window // which shows it, as it would have it; or nil
+}
+
+// carried has the window whose tabs are under the pointer show a tab dragged
+// from another; and once it's dropped, take it, or if there's none, opens one there.
+func (n *native) carried(window application.Window, c carried) {
+	n.carry.Lock()
+	defer n.carry.Unlock()
+	if window.ID() == n.carry.from && c.N < n.carry.n {
+		return
+	}
+	n.carry.from, n.carry.n = window.ID(), c.N
+
+	left, top := window.Position()
+	x, y := left+c.X, top+c.Y
+	var over application.Window
+	var at int
+	if c.Out {
+		for _, w := range n.app.Window.GetAll() {
+			if w.ID() == window.ID() || w.IsMinimised() {
+				continue
+			}
+			if tabsX, ok := tabsAt(w, x, y); ok {
+				over, at = w, tabsX
+				break
+			}
+		}
+	}
+	if was := n.carry.over; was != nil && (over == nil || over.ID() != was.ID()) {
+		tell(was, "offer", nil)
+	}
+	n.carry.over = over
+	if over != nil {
+		tell(over, "offer", offer{at, c.Label, c.Place})
+	}
+	if !c.Dropped {
+		return
+	}
+	n.carry.over = nil
+	if over != nil {
+		tell(over, "take", c.Place)
+		over.Focus()
+		return
+	}
+	b, placed := n.boundsOf(window)
+	b.X, b.Y = x-100, y-20
+	n.open(pageFor(n.page, c.Place), b, placed)
+}
+
 // tabsAt reports whether a place on the screen, where the pointer is, is over
-// a window's tabs.
-func tabsAt(window application.Window, x, y int) bool {
-	if over, known := platformOverTabs(window); known {
-		return over
+// a window's tabs, and how far along the window.
+func tabsAt(window application.Window, x, y int) (int, bool) {
+	if at, over, known := platformOverTabs(window); known {
+		return at, over
 	}
 	var b Bounds
 	b.X, b.Y = window.Position()
 	b.Width, b.Height = window.Size()
-	return b.overTabs(x, y)
+	return x - b.X, b.overTabs(x, y)
 }
 
 // openBeside opens a window at a place (see pageFor), a little down from

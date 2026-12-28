@@ -339,4 +339,4 @@ func tellFrames() {
 func platformDrag(application.Window) {}
 
 // platformOverTabs isn't known: it's worked out from where the windows are.
-func platformOverTabs(application.Window) (over, known bool) { return false, false }
+func platformOverTabs(application.Window) (along int, over, known bool) { return 0, false, false }

@@ -166,7 +166,7 @@ func platformPopup(app *application.App, window application.Window, p popup) {
 func platformDrag(application.Window) {}
 
 // platformOverTabs isn't known: it's worked out from where the windows are.
-func platformOverTabs(application.Window) (over, known bool) { return false, false }
+func platformOverTabs(application.Window) (along int, over, known bool) { return 0, false, false }
 
 // platformTitleClick does what a click of the title bar does: a second.
 func platformTitleClick(window application.Window, click string) {

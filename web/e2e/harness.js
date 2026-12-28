@@ -364,6 +364,11 @@ export class Window extends Console {
         return this.page.evaluate((m) => window.asked.filter((a) => a.startsWith(m)), m);
     }
 
+    /** What it has said of a tab dragged out of its strip, in order. */
+    async carried() {
+        return (await this.asked("carry:")).map((m) => JSON.parse(m.slice("carry:".length)));
+    }
+
     /** Waits till it has asked for something. @param {string} m */
     asks(m) {
         return this.page.waitForFunction((m) => window.asked.some((a) => a.startsWith(m)), m);
