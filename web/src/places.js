@@ -53,6 +53,11 @@ export class Places {
         return this.front().place.to || this.session.host;
     }
 
+    /** Without its domain, "devbox" of "devbox.example.com", unless it's an address. */
+    get shortHost() {
+        return this.host.replace(/([^.@]+)\.[^@]*[^.\d@][^@]*$/, "$1");
+    }
+
     /** Whether it's another machine than the user's. */
     get remote() {
         return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());

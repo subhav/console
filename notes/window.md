@@ -86,6 +86,9 @@ Mac's app menu has the system's own, in a window, besides.
 The address
 -----------
 
+The host is shown without its domain, which is in its tooltip, and in the box
+once it's edited. A numeric address is shown whole.
+
 It's edited as one, `[user@]host:folder`, from either part:
 
 - From the folder (a click, Alt-D, the chevron), the folder is selected, to

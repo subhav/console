@@ -6,7 +6,7 @@
  * finds text in it; and the window's menu.
  *
  * The address is the host, if it's not the user's machine, and the folder
- * commands run in. It's edited as one, "devbox:~/src": from the folder, that
+ * commands run in. The host is shown without its domain. It's edited as one, "devbox:~/src": from the folder, that
  * much is selected, to go to another, which runs no command; from the host's
  * button, all of it, to go to another host, in a window of its own. Before
  * anything's typed, the one offers folders the shell has been in, and the
@@ -325,6 +325,7 @@ export class NavElement extends LitElement {
         const s = client.session;
         const {editing, open, from, places} = this;
         const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
+        const shown = host && places.shortHost;
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
         const lost = s.state.is === "lost";
@@ -334,8 +335,8 @@ export class NavElement extends LitElement {
             ${sessionsButton(this.places, this.sessions)}
             ${platform === "mac" ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy || lost ? s.why : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
+                <button type="button" class="host" title=${busy || lost ? s.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
