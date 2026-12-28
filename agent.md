@@ -39,6 +39,9 @@ drawing. Two things might be it:
 To find out first: how it's told of changes without asking git all the time, and
 which of `claude rc`'s conversations are going on.
 
+[Vertical tabs](vertical-tabs.md) may do for the first: a list of every session, agents'
+among them, that says which need one.
+
 ## Beside a shell
 
 Mostly one asks for advice on a project, not about a command that failed. So what
