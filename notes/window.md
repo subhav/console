@@ -20,7 +20,8 @@ What's there
   the host's sessions are detached beside it, if any are. It lists the others
   there (`places.js`), those left running first, each by its command, or the
   folder it's idle in: a session that's detached, open elsewhere, or in
-  another tab or window, and what choosing it does.
+  another window, and what choosing it does. This window's own are its tabs;
+  the palette has those too.
 - **The bar** (`nav.js`): an address, with the host, the folder, and the
   shell's state worth showing (the branch): see The address; then a button for
   the host's ports that are forwarded, while there are any, one to find text,

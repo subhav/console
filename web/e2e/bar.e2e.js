@@ -110,9 +110,15 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+1");
         const button = page.getByRole("button", {name: "Sessions"});
         await button.click();
+        // This window's other tab isn't among them.
+        await w.sessions.filter({hasText: "No other sessions"}).waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("rag-tabs .tab", {hasText: "other"}).click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await w.labeled(["~ - bash"]);
+        await button.click();
         // What was last known, till the host says.
-        await w.sessions.filter({hasText: /other[^]*Switch to/}).waitFor();
-        assert.equal(await page.locator("rag-picker.under .group").innerText(), "In this window");
+        await w.sessions.filter({hasText: /other[^]*Attach/}).waitFor();
         await button.click(); // which closes it, too
         await w.sessions.first().waitFor({state: "hidden"});
         await page.keyboard.type("x"); // back at the prompt
