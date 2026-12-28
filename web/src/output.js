@@ -348,8 +348,8 @@ class Cell {
     unload(b) {
         const block = this.blocks[b];
         if (!this.loaded.has(b) || this.lost) return;
-        const height = block.getBoundingClientRect().height;
-        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height / lineHeight());
+        const height = block.children.length === BLOCK_LINES && block.getBoundingClientRect().height;
+        if (height) block.dataset.height = String(height / lineHeight());
         block.replaceChildren();
         this.loaded.delete(b);
         this.place(b);
@@ -445,6 +445,8 @@ export class OutputView {
         this.el.className = "output";
         /** @type {Cell[]} */
         this.cells = [];
+        /** @type {Map<number, Cell>} the server's, by their numbers */
+        this.numbered = new Map();
         /** @type {Cell | null} rows the program keeps at the bottom, after the cells and not one of them */
         this.footer = null;
         /** @type {Set<Cell>} */
@@ -484,14 +486,14 @@ export class OutputView {
         // What came since it was drawn may show a cell that had nothing to.
         if (this.dirty.size) this.flush();
         const shown = this.el.isConnected && nearView([this.el]).length > 0;
-        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
-        const blocks = [];
-        for (const cell of this.cells) {
-            const near = shown ? cell.near() : [];
-            const gone = [...cell.loaded].filter((b) => !near.includes(b));
-            if (gone.length) this.steady(() => gone.forEach((b) => cell.unload(b)));
-            for (const b of near) blocks.push([cell, b]);
-        }
+        // Of what may be thousands of cells, only those near the view are
+        // measured; and all of them before any changes, or the browser would
+        // lay it all out again for each.
+        const cells = shown ? this.cells.filter((c) => !c.el.hidden) : [];
+        const blocks = nearView(cells.map((c) => c.el)).flatMap((i) => cells[i].near().map((b) => ({cell: cells[i], b})));
+        const near = new Set(blocks.map(({cell, b}) => cell.blocks[b]));
+        const gone = this.cells.flatMap((cell) => [...cell.loaded].filter((b) => !near.has(cell.blocks[b])).map((b) => ({cell, b})));
+        if (gone.length) this.steady(() => gone.forEach(({cell, b}) => cell.unload(b)));
         this.load(blocks);
     }
 
@@ -499,22 +501,22 @@ export class OutputView {
      * Loads the block near the view that's nearest its middle, of those that
      * aren't loaded; then, as that moved the others, finds which are near
      * again, and so on.
-     * @param {[Cell, number][]} near
+     * @param {{cell: Cell, b: number}[]} near blocks: a cell, and which of its
      */
     async load(near) {
         if (this.loading) return;
         const middle = innerHeight / 2;
-        /** @type {[Cell, number] | null} */
+        /** @type {{cell: Cell, b: number} | null} */
         let next = null;
         let distance = Infinity;
-        for (const [cell, b] of near) {
+        for (const {cell, b} of near) {
             if (!cell.loadable(b)) continue;
             const box = cell.blocks[b].getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
-            if (d < distance) [next, distance] = [[cell, b], d];
+            if (d < distance) [next, distance] = [{cell, b}, d];
         }
         if (!next) return;
-        const [cell, b] = next;
+        const {cell, b} = next;
         this.loading = true;
         const got = await this.range(cell.n, cell.start(b), cell.end(b));
         this.loading = false;
@@ -575,7 +577,7 @@ export class OutputView {
 
     /** @param {number} n its number */
     cell(n) {
-        return this.cells.find((c) => c.n === n);
+        return this.numbered.get(n);
     }
 
     get empty() {
@@ -688,6 +690,7 @@ export class OutputView {
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
+        if (n >= 0) this.numbered.set(n, cell);
         this.el.insertBefore(cell.el, this.footer?.el ?? null);
         this.dirty.add(cell);
         return cell;
