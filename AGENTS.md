@@ -18,6 +18,8 @@ Settled, and easy to undo by accident:
 - A session knows only its own shell. What's about the host, or other
   sessions, is asked of the host's connection.
 - A console has one CodeMirror editor, the prompt. Past commands are plain text.
+- The console looks the same on every platform, but for its fonts and colors.
+  Only the window around it is native.
 - `web/` has no build step: it's JavaScript as served, with types in JSDoc.
 
 ## Code
