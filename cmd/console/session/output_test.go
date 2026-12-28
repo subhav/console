@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/lines"
@@ -94,19 +95,15 @@ func TestCells(t *testing.T) {
 		out("stdout", "c\fd\n"),
 		shell.Exit{ID: 1},
 	)
-	// A closed cell has no live lines.
+	// A cell that's closed by now has no live lines.
 	want := `cell 0 stdout
 lines 0 0: a|b
-live 0:  @[0 0]
 cell 1 stdin lead "Name: "
 lines 1 0: x
-live 1:  @[0 0]
 cell 2 stdout
 lines 2 0: c
-live 2:  @[0 0]
 cell 3 stdout page
 lines 3 0: d
-live 3:  @[0 0]
 exit
 `
 	checkSent(t, *sent, want)
@@ -119,7 +116,6 @@ func TestClear(t *testing.T) {
 	want := `clear
 cell 0 stdout
 lines 0 0: a|b
-live 0:  @[0 0]
 exit
 `
 	checkSent(t, *sent, want)
@@ -137,17 +133,14 @@ func TestStreams(t *testing.T) {
 	)
 	want := `cell 0 stdout
 lines 0 0: a
-live 0:  @[0 0]
 cell 1 stderr
 lines 1 0: oops
-live 1:  @[0 0]
 cell 2 stdout
 lines 2 0: b
-live 2:  @[0 0]
 exit
 `
 	checkSent(t, *sent, want)
-	if l := (*sent)[7].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
+	if l := (*sent)[5].(protocol.Lines).Content[0]; l[0].Style == nil || l[0].Style.Fg != "1" {
 		t.Errorf("b is %+v, not red", l)
 	}
 }
@@ -187,7 +180,6 @@ func TestInteractive(t *testing.T) {
 	s.events(out("stdout", "Reading\nContinue? "), mode(true), out("stdout", "y\n"), mode(false), out("stdout", "done\n"))
 	want := `cell 0 stdout
 lines 0 0: Reading
-live 0:  @[0 0]
 cell 1 stdout interactive
 live 1: Continue?  @[0 10]
 mode
@@ -220,6 +212,49 @@ func TestFlood(t *testing.T) {
 	got, ok := s.lineRange(protocol.CellOf{ID: 1}, 10, 13)
 	if !ok || texts(got) != "10|11|12" {
 		t.Errorf("range %q %v", texts(got), ok)
+	}
+}
+
+// So are those of many cells, taken together, but not the cells.
+func TestFloodOfCells(t *testing.T) {
+	s, sent := testSession(24)
+	page := strings.Repeat("x\n", 100) + "\f"
+	s.events(out("stdout", strings.Repeat(page, 30)))
+	cells, sentLines := 0, 0
+	for _, u := range *sent {
+		switch u := u.(type) {
+		case protocol.Cell:
+			cells++
+		case protocol.Lines:
+			sentLines += len(u.Content)
+		}
+	}
+	if cells != 30 || sentLines != maxSend || s.delay != floodDelay {
+		t.Errorf("%d cells, %d lines, next flush in %v", cells, sentLines, s.delay)
+	}
+}
+
+// A loop's processes come faster than is worth telling: only the last is, with
+// the output.
+func TestJobs(t *testing.T) {
+	s, sent := testSession(2)
+	s.delay = time.Hour // only when asked to
+	s.add(newCommand(1, "", ""))
+	s.event(shell.Job{ID: 1, Pgid: 7, Name: "seq"})
+	s.event(out("stdout", "a\n"))
+	s.event(shell.Job{ID: 1, Pgid: 8, Name: "seq"})
+	if len(*sent) > 0 {
+		t.Errorf("sent at once\n%s", summary(*sent))
+	}
+	s.flush()
+	if n := len(*sent); n == 0 || (*sent)[n-1] != (protocol.Job{ID: 1, Pgid: 8, Name: "seq"}) {
+		t.Errorf("sent\n%s", summary(*sent))
+	}
+	*sent = nil
+	s.write(1, "stdout", "b\n")
+	s.flush()
+	if strings.Contains(summary(*sent), "job") {
+		t.Error("sent again")
 	}
 }
 

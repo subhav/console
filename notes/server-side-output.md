@@ -22,6 +22,11 @@ How it works
   they change, at most 60 times a second. Of what comes faster than it can be
   drawn it's sent the last, and asks for others, by range, if they're scrolled
   to, jumped to or copied.
+- That's counted over all of a command's cells together, as a loop may start
+  thousands. A loop's processes are told of with its output, not each at once: a
+  page sent more than it can draw goes on drawing long after ^C. One can still
+  be: `while :; do echo a; echo b >&2; done` starts a cell for every line, and
+  no cell is skipped.
 - All the lines kept are in memory, compactly (`lines.Store`), up to 64 MiB for
   a session. Past that the oldest go, and the page says so.
 - Finding is a request to the session, which has every line. It answers with the
