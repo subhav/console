@@ -52,7 +52,7 @@ export class AppWindow extends Page {
             keep: (size) => win.keepTextSize(size),
         });
 
-        this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(), {box: false, none: "No other sessions"});
+        this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(false), {box: false, none: "No other sessions"});
         this.sessions.id = "sessions";
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";

@@ -101,15 +101,17 @@ export class Places {
     /**
      * The other sessions on its host, those left running first, each by its
      * command, or the folder it's idle in; or why there are none to show.
+     * @param {boolean} here with those in this window's other tabs
      * @returns {Choice[]}
      */
-    sessionChoices() {
+    sessionChoices(here) {
         const {session, others, on, host} = this;
         if (this.problem) return [{group: "Sessions", text: this.problem.split("\n")[0]}];
         if (!others) return [{group: "Sessions", text: "Looking for sessions…"}];
         /** @type {Record<string, Choice[]>} */
         const groups = {detached: [], window: [], elsewhere: [], here: []};
         for (const s of others) {
+            if (!here && on.shows(s.id)) continue;
             const [where, group, action] = on.shows(s.id) ? ["here", "In this window", "Switch to"]
                 : this.shown.includes(s.id) ? ["window", "In another window", "Switch to"]
                 : s.attached ? ["elsewhere", "Open elsewhere", "Open"]

@@ -91,6 +91,11 @@ test("a window on another host", {skip}, async () => {
     assert.equal(await w.output(), "kept");
     // The one selected stays so as they're listed again, though another is
     // in the same folder.
+    for (const rest of [["src - bash", "~ - bash"], ["~ - bash"]]) {
+        await w.tabs.first().click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await w.labeled(rest);
+    }
     await button.click();
     await w.sessions.nth(1).waitFor();
     await page.keyboard.press("ArrowDown");
