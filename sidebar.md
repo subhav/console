@@ -78,6 +78,11 @@ tab out of it closes it. There's no button or mode for it. Two at most.
 - If it goes on ending them, detaching stays as it is, with a better list.
 - Ending only the idle ones was passed over: what closing does would depend on what
   happened to be running.
+- **With one tab there's no tab bar, so only the window's × is in sight.** If closing a
+  window and closing a tab mean different things, only one of them can be done there, but
+  by a key, a menu, or `exit`. If they mean the same, it's detaching that has nothing in
+  sight: there's no tab to drag to the sidebar. Keeping the bar for one tab would show
+  both, but takes the row that having none saves. It's not clear which is right.
 
 **The order of the rows**, once they can be dragged: whether it's each window's or the
 host's, and who keeps it.
