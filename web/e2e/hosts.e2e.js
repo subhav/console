@@ -38,6 +38,7 @@ test("a window on another host", {skip}, async () => {
     const rows = () => offered.locator(".text").allInnerTexts();
     await page.keyboard.press("Alt+d");
     await page.keyboard.type("stag");
+    await offered.getByText("stag", {exact: true}).waitFor(); // not what "sta" may be
     await page.locator("rag-nav .group", {hasText: "Go to folder on devbox"}).waitFor();
     assert.deepEqual([await address.inputValue(), await rows()], ["devbox:stag", ["stag"]]);
     await host.click();
@@ -110,6 +111,23 @@ test("a window on another host", {skip}, async () => {
     // The app's own machine, by name.
     await offered.getByText("This computer").click();
     assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
+});
+
+test("a host is shown without its domain, till the address is edited", {skip}, async () => {
+    const name = "first.last@devbox.example.com";
+    const {url} = await startServer({bin: fakeSSH().bin, args: ["-app", "-ssh", name]});
+    const w = await openWindow(url);
+    const host = w.page.locator("rag-nav .host");
+    await w.idle();
+    assert.equal((await host.innerText()).trim(), "first.last@devbox");
+    assert.match(await host.getAttribute("title") ?? "", /^first\.last@devbox\.example\.com\n/);
+    await host.click();
+    assert.ok((await w.address.inputValue()).startsWith(`${name}:`));
+    const short = (/** @type {string} */ to) => w.page.evaluate((to) => {
+        const {places} = document.querySelector("rag-nav");
+        return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(places), "shortHost")?.get?.call({host: to});
+    }, to);
+    for (const [to, want] of [["devbox", "devbox"], ["devbox.corp.example.com", "devbox"], ["me@10.0.0.12", "me@10.0.0.12"], ["::1", "::1"], ["first.last@devbox", "first.last@devbox"]]) assert.equal(await short(to), want);
 });
 
 test("a window left with its sessions running, and all of them attached to again", {skip}, async () => {
