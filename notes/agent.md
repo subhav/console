@@ -64,6 +64,15 @@ The session protocol has nothing of it.
   one that's open elsewhere, and we say so. Claude's does only for JetBrains' client
   (`sessionWriterGuard`); asking for that has it take us for that client in all else,
   too, with no exit statuses but 1.
+- **It may be asked things elsewhere, through the same agent**: `/remote-control` has
+  Claude's be on the web and a phone too (for good: `remoteControlAtStartup`, in its
+  own settings). The adapter tells us of them as they come, so such a question is
+  shown as one of ours, and what it needs allowed can be, here too. It doesn't say
+  when that turn is done, so the tab doesn't say that one is going on, nor can it be
+  stopped from here, but as something it asks is answered. From then on the agent
+  isn't started again to read what's new, as that would end the sharing. A question
+  from elsewhere while one of ours is being answered isn't shown till it's loaded
+  again. It's from the adapter's code, and not tried with a real Claude yet.
 - An agent that can't list or load them has no Recent, and a new conversation after
   a reload.
 

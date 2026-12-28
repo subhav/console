@@ -126,6 +126,11 @@ export class Agent extends EventTarget {
         this.checking = false;
         /** Whether it's telling us of what was before. */
         this.replaying = false;
+        /**
+         * Whether it's asked things elsewhere too, by its own means, as by Claude's
+         * Remote Control. It tells us of them, but not of when it's done.
+         */
+        this.shared = false;
         /** Counts the conversations that have been shown. */
         this.shown = 0;
         this.lastId = 0;
@@ -163,6 +168,7 @@ export class Agent extends EventTarget {
     connect() {
         this.state = "starting";
         this.problem = "";
+        this.shared = false;
         const ws = this.ws = this.reach(this.dir);
         ws.onmessage = (/** @type {MessageEvent} */ e) => ws === this.ws && this.receive(readMessage(e));
         ws.onclose = () => ws === this.ws && this.end("The agent has ended.");
@@ -353,12 +359,13 @@ export class Agent extends EventTarget {
     /**
      * Has the conversation be as it's kept, before it's gone on with: another
      * program, such as Claude Code in a terminal, may have since. The agent
-     * itself reads it only as it starts, so it's started again.
+     * itself reads it only as it starts, so it's started again; but not if it's
+     * shared, as what's new may well have come by it, and that would end the sharing.
      */
     async catchUp() {
         if (this.state !== "ready" || this.checking) return;
         const {shown, asOf} = this;
-        if (asOf) {
+        if (asOf && !this.shared) {
             this.checking = true;
             const at = await this.changedAt().catch(() => "");
             this.checking = false;
@@ -404,6 +411,8 @@ export class Agent extends EventTarget {
 
     /** @param {Question} question */
     async turn(question) {
+        const last = this.turns.at(-1);
+        if (last && !last.over) this.over(last); // one asked elsewhere
         /** @type {Turn} */
         const turn = {...question, parts: [], over: false, began: Date.now(), version: 0};
         this.turns.push(turn);
@@ -466,7 +475,7 @@ export class Agent extends EventTarget {
     }
 
     cancel() {
-        if (this.state !== "working") return;
+        if (this.state !== "working" && !this.asks) return;
         this.send({method: "session/cancel", params: {sessionId: this.sessionId}});
         for (const p of this.turns.at(-1)?.parts ?? []) if (p.is === "did") p.answer?.();
     }
@@ -494,7 +503,7 @@ export class Agent extends EventTarget {
         const reply = (answer) => this.send({id, result: allow
             ? {outcome: answer === undefined ? {outcome: "cancelled"} : {outcome: "selected", optionId: answer}}
             : answer === undefined ? {action: "cancel"} : answer ? {action: "accept", content: answer} : {action: "decline"}});
-        if (params.sessionId !== this.sessionId || this.state !== "working" || !allow && params.mode !== "form") return reply(undefined);
+        if (params.sessionId !== this.sessionId || !["ready", "working"].includes(this.state) || !allow && params.mode !== "form") return reply(undefined);
         // A form may be of something it has said it does, or come by itself.
         const toolCallId = params.toolCallId ?? `form-${id}`;
         const {turn, did} = this.did(allow ? params.toolCall : this.find(toolCallId) ? {toolCallId} : {toolCallId, title: params.message});
@@ -588,7 +597,10 @@ export class Agent extends EventTarget {
                 break;
             }
             case "user_message_chunk":
-                if (!this.replaying) return; // we know what we've asked
+                if (!this.replaying) {
+                    if (this.state !== "ready") return; // we know what we've asked
+                    this.shared = true;
+                }
                 this.wasAsked(partOf(update.content), update.messageId ?? undefined);
                 break;
             case "tool_call":
@@ -614,13 +626,13 @@ export class Agent extends EventTarget {
     }
 
     /**
-     * A part of a question from before: of the last, unless there's more after
+     * A part of a question from before, or elsewhere: of the last, unless there's more after
      * that, or it's another's.
      * @param {ReturnType<typeof partOf>} part @param {string} [message]
      */
     wasAsked(part, message) {
         let turn = this.turns.at(-1);
-        if (!turn || turn.parts.length || turn.message !== message) {
+        if (!turn || turn.over || turn.parts.length || turn.message !== message) {
             if (turn) this.over(turn);
             turn = {text: "", files: [], message, parts: [], over: false, version: 0};
             this.turns.push(turn);

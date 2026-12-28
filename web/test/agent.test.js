@@ -151,3 +151,33 @@ test("what's asked as it starts is asked once it can be; and when it has ended, 
     await sockets[1].answers("session/load", {});
     assert.deepEqual(sockets[1].sent.at(-1).params.prompt, [{type: "text", text: "again"}]);
 });
+
+test("what it's asked elsewhere, as by Remote Control, is shown, and what that needs allowed can be", async () => {
+    const [s] = sockets;
+    await opened(s, "9:00");
+    s.updates("old", says("and from a phone?", "user"));
+    s.updates("old", says("Let me see."));
+    s.updates("old", {sessionUpdate: "tool_call", toolCallId: "t1", title: "Edit", kind: "edit", status: "pending"});
+    const ask = (/** @type {string} */ id) => s.says({jsonrpc: "2.0", id, method: "session/request_permission",
+        params: {sessionId: "old", toolCall: {toolCallId: "t1"}, options: [{optionId: "yes", name: "Allow", kind: "allow_once"}]}});
+    ask("p7");
+    assert.deepEqual(agent.turns.map((t) => t.text).slice(-1), ["and from a phone?"]);
+    assert.ok(!s.sent.some((m) => m.id === "p7"), "it waits for an answer");
+    agent.asks?.answer?.("yes");
+    assert.deepEqual(s.sent.at(-1).result, {outcome: {outcome: "selected", optionId: "yes"}});
+
+    // Answered there instead.
+    ask("p8");
+    s.says({jsonrpc: "2.0", method: "$/cancel_request", params: {requestId: "p8"}});
+    assert.equal(agent.asks, undefined);
+
+    // Told something else, in place of an answer: in the same agent, though the conversation has changed.
+    ask("p9");
+    agent.ask("no, stop");
+    await settled();
+    assert.ok(s.sent.some((m) => m.method === "session/cancel"));
+    assert.deepEqual(s.sent.find((m) => m.id === "p9").result, {outcome: {outcome: "cancelled"}});
+    assert.equal(s.sent.at(-1).method, "session/prompt");
+    assert.equal(sockets.length, 1);
+    assert.ok(agent.turns.at(-2)?.over);
+});
