@@ -12,7 +12,9 @@ What's there
   its own, all on the window's host (see One host for a window). The label is the
   folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
-  window's tabs, or out into a window of their own. One that's closed can be
+  window's tabs, or out into a window of their own; or onto the sessions
+  button, to detach. Out of the strip, the tab goes with the pointer as far as
+  the window's edge: it's drawn by the page. One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of
   the host's sessions are detached beside it, if any are. It lists the others
@@ -338,12 +340,14 @@ It's ours, not a library's, as it's small: there are no plugins to add to
 it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
-The browser's own context menu is only for text, in a console or a panel, and for
-fields. The window's other parts have a menu of ours, or none. So do links in
-a console: the browser can't open a file, and would open a web page in a window
-of the app's. That menu is the window's too (`app-window.js`), and the console
-doesn't know of it. If the link is in what's selected, the menu is the
-browser's, to copy it.
+The browser's own context menu is only for where one types: fields, the prompt,
+and a program's screen, as it can paste. The rest of what it has is for web
+pages, such as Reload. A console's output has the window's menu (`app-window.js`):
+Copy, for what's selected, or else what can be done with the link or the command
+there. The console doesn't know of it, as in VS Code or a browser's tab it has
+theirs. On a Mac, selected text has the system's, for Look Up and Services; and a
+right-click there selects the word it's on.
+The window's other parts have a menu of ours, or none.
 
 A file's menu has what it can open in, each meaning one thing wherever the file
 is, with what a click does first:

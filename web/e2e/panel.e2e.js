@@ -38,12 +38,9 @@ test("the side panel", {skip}, async (t) => {
         await page.getByRole("menuitem", {name: "Copy path"}).click();
         await page.waitForFunction(async () => /^\/.*\/main\.go$/.test(await navigator.clipboard.readText()), undefined, {timeout: 5000});
 
-        /** Whether the browser's menu would open. */
-        const browsers = () => link.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
         await link.evaluate((el) => getSelection()?.selectAllChildren(el));
-        assert.equal(await browsers(), true);
-        await page.evaluate(() => getSelection()?.removeAllRanges());
-        assert.equal(await browsers(), false);
+        await link.click({button: "right"});
+        assert.deepEqual(await items(), ["Copy"]);
         await page.keyboard.press("Escape");
     });
 

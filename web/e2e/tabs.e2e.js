@@ -77,6 +77,28 @@ test("tabs", {skip}, async (t) => {
         await w.labeled(["one - bash", "two - bash"]);
     });
 
+    await t.test("are put aside, dropped on the sessions button", async () => {
+        await press("Control+t");
+        await w.idle();
+        await w.run("echo aside");
+        const id = await w.id();
+        const n = await w.tabs.count(), asked = (await w.asked("drop:")).length;
+        const b = await w.tabs.nth(n - 1).boundingBox();
+        const button = page.locator(".sessions:visible");
+        const s = await button.boundingBox();
+        await page.mouse.move(b.x + 30, b.y + 15);
+        await page.mouse.down();
+        await page.mouse.move(s.x + 5, s.y + 5, {steps: 4});
+        await page.locator(".sessions.taking").waitFor();
+        await page.mouse.move(s.x + 5, s.y + 15); // still
+        await page.mouse.up();
+        await w.labeled(["one - bash", "two - bash"]);
+        await page.locator(".sessions.taking").waitFor({state: "detached"});
+        await page.getByRole("button", {name: "Sessions, 1 detached"}).waitFor();
+        assert.match(sessions(env).find((l) => l.startsWith(id)) ?? "", /detached/);
+        assert.equal((await w.asked("drop:")).length, asked, "not to a window");
+    });
+
     await t.test("stay as they were when the page reloads", async () => {
         await w.run("echo kept");
         const id = await w.id();

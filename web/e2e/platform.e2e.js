@@ -49,7 +49,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("Windows: a menu unrolls from where it opens, unless the user wants no animations", async () => {
         const {page} = await openWindow(url);
         const at = (y) => page.evaluate(async (y) => {
-            const menu = [...document.querySelectorAll("rag-menu")].find((m) => m.matches(".under")); // of many items
+            const menu = [...document.querySelectorAll("rag-menu")].find((m) => !m.matches(".under") && m.items().length);
             await menu.showAt(100, y);
             return getComputedStyle(menu).animationName;
         }, y);
@@ -57,6 +57,16 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.deepEqual([await at(100), await at(height - 20), await at(100)], ["unroll", "unroll-up", "unroll"]);
         await page.emulateMedia({reducedMotion: "reduce"});
         assert.equal(await at(100), "none");
+    });
+
+    await t.test("a Mac's own menu is for selected text, and ours for the rest", async () => {
+        const w = await openWindow(url, "mac");
+        await w.run("echo hi");
+        const line = w.last.locator(".line", {hasText: "hi"});
+        const browsers = () => line.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
+        assert.equal(await browsers(), false);
+        await line.evaluate((el) => getSelection()?.selectAllChildren(el));
+        assert.equal(await browsers(), true);
     });
 
     await t.test("GNOME: the bar is, with the tabs under it once there are two", async () => {
