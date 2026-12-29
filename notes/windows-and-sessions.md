@@ -167,7 +167,8 @@ The page keeps the session's ID (`hello`), or its tabs', for the window, in
 attaches to it, and the session
 sends it all it needs to show the session as it is: `hello` (`attached`),
 the commands it remembers (`command`), each with its cells' last lines, and
-its state. A program on the full screen draws it again, made to by a
+its state; and which cleared the terminal (`clear`), so the view starts where it
+did. (Ctrl-L is the page's own, and isn't kept.) A program on the full screen draws it again, made to by a
 change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
 

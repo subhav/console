@@ -223,7 +223,8 @@ type (
 		Dir    string `json:"dir"`
 		Unread string `json:"unread,omitempty"` // lines typed to it that it didn't read
 	}
-	// Clear: a command cleared the terminal, scrollback and all.
+	// Clear: a command cleared the terminal, scrollback and all; for a client
+	// that joins, after its output.
 	Clear struct {
 		ID int `json:"id"`
 	}

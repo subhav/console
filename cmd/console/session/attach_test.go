@@ -22,13 +22,15 @@ func TestAttach(t *testing.T) {
 	s.started(s.active, 1, "echo a")
 	s.events(out("stdout", "a\nb\n"), shell.Exit{ID: 1, Code: 3, Dir: dir + "/x"})
 	s.events(shell.Output{ID: 0, Stream: "stdout", Data: "between\n"})
-	s.started(s.active, 2, "vim")
+	s.started(s.active, 2, "clear")
+	s.events(shell.Output{ID: 2, Stream: "stdout", Data: "\x1b[H\x1b[2J\x1b[3J"}, shell.Exit{ID: 2, Dir: dir + "/x"})
+	s.started(s.active, 3, "vim")
 	s.events(
-		shell.Mode{ID: 2},
-		shell.Screen{ID: 2, Alternate: true},
+		shell.Mode{ID: 3},
+		shell.Screen{ID: 3, Alternate: true},
 	)
 	// The cursor hidden, and the mouse taken, then not.
-	s.events(shell.Output{ID: 2, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
+	s.events(shell.Output{ID: 3, Stream: "stdout", Data: "\x1b[?25l\x1b[?1000;1006h~\x1b[?1000l"})
 	s.Leave(s.active)
 	*sent = nil
 	var again []protocol.Update
@@ -69,9 +71,12 @@ command 1 "echo a" 3
 1 lines 0 0: a|b
 0 cell 1 stdout
 0 lines 1 0: between
-command 2 "vim"
+command 2 "clear" 0
+2 cell 0 stdout
+clear
+command 3 "vim"
 screen
-2 "\x1b[?1000l\x1b[?1006h\x1b[?25l"
+3 "\x1b[?1000l\x1b[?1006h\x1b[?25l"
 mode
 `
 	if got := b.String(); got != want {

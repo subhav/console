@@ -736,11 +736,14 @@ export class Session extends EventTarget {
                 this.dir = u.dir;
                 if (u.unread && this.active) this.emit("unread", u.unread);
                 break;
-            case "clear":
-                if (this.running?.id !== u.id) return;
-                this.running.cleared = true;
-                this.emit("clear", this.running);
+            case "clear": {
+                const c = u.id && this.find(u.id);
+                if (!c) return;
+                c.cleared = true;
+                c.output.flush(); // it matters if there's any
+                this.emit("clear", c);
                 return;
+            }
             case "command": {
                 if (u.new) {
                     this.begin(u.id, u.command, u.started, u.dir ?? "");

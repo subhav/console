@@ -43,6 +43,7 @@ type command struct {
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
 	modes       map[string]bool        // the terminal's private modes set, or reset
 	paging      bool                   // its paged output is still being read
+	cleared     bool                   // it cleared the terminal, scrollback and all
 
 	changed bool // since changes
 	job     bool // its state's job did
@@ -149,6 +150,7 @@ func (c *command) write(stream, data string, rows int) (cleared bool) {
 		}
 		p = p[n:]
 	}
+	c.cleared = c.cleared || cleared
 	return cleared
 }
 
@@ -371,6 +373,9 @@ func (c *command) snapshot() []protocol.Update {
 				updates = append(updates, c.restoreModes())
 			}
 		}
+	}
+	if c.id != 0 && c.cleared {
+		updates = append(updates, protocol.Clear{ID: c.id})
 	}
 	return updates
 }
