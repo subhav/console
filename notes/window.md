@@ -18,7 +18,7 @@ What's there
   which the page makes as the drag starts (`tab-picture.js`).
   On Windows that's in a small window that isn't a web view, which would take 22 MB
   (`picture_windows.go`), and both are there for a few frames as one takes over from
-  the other. On Linux, GTK drags the tab as soon as it's out of the strip, with the
+  the other. On Linux, GTK drags the tab as soon as it's out of the strip and has come to the pointer, with the
   picture as its icon (`drag_linux.go`), as libadwaita does: on Wayland, only the
   desktop knows which window it's over. The page is told where the pointer is
   from then on, as it no longer has it, and does the rest as elsewhere. On a Mac, or on X11
