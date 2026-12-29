@@ -89,7 +89,9 @@ export class Scroller {
         });
         /** @type {HTMLElement | null} the current cell: the prompt, or a running command's input */
         this.prompt = null;
-        this.promptObserver = new ResizeObserver(() => this.follow());
+        /** @type {HTMLElement[]} what it watches the size of */
+        this.sized = [];
+        this.sizeObserver = new ResizeObserver(() => this.follow());
         host.addController(this);
     }
 
@@ -99,14 +101,14 @@ export class Scroller {
         // through all of the output before them.
         const child = (/** @type {string} */ name) => /** @type {HTMLElement | null} */ ([...this.cells?.children ?? []].find((el) => el.classList.contains(name)) ?? null);
         this.spacer = child("spacer");
-        const prompt = child("current");
-        // The prompt grows and shrinks with no update of ours: a line, a
-        // suggestion. The room below it follows.
-        if (prompt !== this.prompt) {
-            if (this.prompt) this.promptObserver.unobserve(this.prompt);
-            if (prompt) this.promptObserver.observe(prompt);
-            this.prompt = prompt;
-        }
+        // These grow and shrink with no update of ours: the prompt with a line,
+        // or a suggestion, and the commands as their output comes into view, as
+        // till then how tall it is is a guess. The view follows.
+        const sized = [child("current"), child("commands")];
+        for (const el of this.sized) if (!sized.includes(el)) this.sizeObserver.unobserve(el);
+        for (const el of sized) if (el && !this.sized.includes(el)) this.sizeObserver.observe(el);
+        this.sized = sized.filter((el) => el !== null);
+        this.prompt = sized[0];
         const {terminal, running} = this.host.session;
         if (terminal) running?.output.screen?.resize(terminal.cols, terminal.rows);
         this.follow();
@@ -162,7 +164,7 @@ export class Scroller {
     dispose() {
         this.gone.abort();
         this.resizeObserver.disconnect();
-        this.promptObserver.disconnect();
+        this.sizeObserver.disconnect();
     }
 
     /**
@@ -212,10 +214,10 @@ export class Scroller {
         this.toEnd();
     }
 
-    /** Whether the view is scrolled to the end. */
+    /** Whether the view is scrolled to the end. (Its scrollHeight and clientHeight are each rounded, and can be a pixel out.) */
     atEnd() {
-        const cells = this.cells;
-        return !cells || cells.scrollHeight - cells.scrollTop - cells.clientHeight < 1;
+        const {cells, spacer} = this;
+        return !cells || !spacer || spacer.getBoundingClientRect().bottom - cells.getBoundingClientRect().bottom < 1;
     }
 
     /** Keeps the view where it's kept, as what's in it changes; unless the user has scrolled. */
