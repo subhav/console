@@ -114,7 +114,9 @@ var gtk struct {
 	textureGetWidth           func(texture uintptr) int32                                                    `c:"gdk_texture_get_width"`
 	textureGetHeight          func(texture uintptr) int32                                                    `c:"gdk_texture_get_height"`
 	pictureNew                func(paintable uintptr) uintptr                                                `c:"gtk_picture_new_for_paintable"`
-	widgetSetSizeRequest      func(widget uintptr, width, height int32)                                      `c:"gtk_widget_set_size_request"`
+	snapshotNew               func() uintptr                                                                 `c:"gtk_snapshot_new"`
+	snapshotAppendTexture     func(snapshot, texture uintptr, bounds *[4]float32)                            `c:"gtk_snapshot_append_texture"`
+	snapshotFreeToPaintable   func(snapshot uintptr, size *[2]float32) uintptr                               `c:"gtk_snapshot_free_to_paintable"`
 	widgetSetOpacity          func(widget uintptr, opacity float64)                                          `c:"gtk_widget_set_opacity"`
 	displayGetDefaultSeat     func(display uintptr) uintptr                                                  `c:"gdk_display_get_default_seat"`
 	displayIsComposited       func(display uintptr) bool                                                     `c:"gdk_display_is_composited"`
