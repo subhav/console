@@ -171,6 +171,10 @@ It's in layers, so a platform can be changed without the others:
 
 - `static/window.css` lays the parts out, for any platform. How they look is
   variables at its top, whose defaults are the console's own colors.
+  Beside colors, they're a design system's scale: its text styles by what they're
+  for (`--body`, `--strong`, `--caption`, `--title`, `--display`), how tall a control
+  is, how round, the ring of what has the focus, and how things move. A rule asks for
+  one of these, not for a size of its own; a number is for what's a single part's.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
   have what only that one does, all under a class of the page's root. A value
   has the name the platform has for it beside it, to look up when it changes.

@@ -18,6 +18,7 @@
   --line: color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg)); --stroke: var(--line); /* borders */
   --radius: 5px; --float-radius: 9px;
   --float-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --title: 700 1.2em/1.25 var(--ui);
   --bar-padding: 0 6px;
   --item-padding: 4px 6px;
   --bg: var(--theme-base); --fg: var(--theme-text);
@@ -93,10 +94,10 @@
     & .message { display: grid; grid-template-columns: 72px 1fr; column-gap: 30px; padding: 0 35px; }
     & .message::before { content: ""; grid-row: span 2; width: 48px; height: 48px; margin: 0 auto; background: currentColor; mask: url(gnome/warning.svg) center / contain no-repeat; }
     & #alert-text { grid-column: 2; }
-    & h1 { font-size: 1.2em; font-weight: 700; text-align: center; }
+    & h1 { text-align: center; }
     & .buttons { gap: 0; margin-top: 25px; }
     & .push {
-      height: var(--gtk-answer-height); min-height: 0; padding: 0; font-weight: 400; --picture: var(--gtk-answer); --fade: var(--gtk-answer-fade); color: var(--gtk-answer-text);
+      --control-height: var(--gtk-answer-height); padding: 0; font: var(--body); --picture: var(--gtk-answer); --fade: var(--gtk-answer-fade); color: var(--gtk-answer-text);
       &:hover { background: none; --picture: var(--gtk-answer-hover); --fade: var(--gtk-answer-hover-fade); color: var(--gtk-answer-hover-text); }
       &:active { background: none; --picture: var(--gtk-answer-active); --fade: var(--gtk-answer-active-fade); color: var(--gtk-answer-active-text); }
       &:focus-visible { outline: 1px solid color-mix(in srgb, var(--theme-selected) 70%, transparent); outline-offset: -4px; }
@@ -118,5 +119,5 @@
   }
   & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
   & input::selection { background: var(--theme-selected); color: var(--theme-selected-text); }
-  & .field { border: 1px solid var(--stroke); transition: border-color 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94), box-shadow 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94); &:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); } }
+  & .field { border: 1px solid var(--stroke); transition: border-color var(--ring), box-shadow var(--ring); &:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); } }
 }

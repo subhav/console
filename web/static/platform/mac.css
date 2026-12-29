@@ -3,7 +3,12 @@
    buttons. Colors are those AppKit names. This is the look from macOS 11 to
    15; 26's is at the end. */
 .mac {
-  --chrome-font: 13px/16px var(--ui);        /* Body, in the guidelines' text styles */
+  /* Body, in the guidelines' text styles, and that emphasized; Subheadline, and Headline */
+  --body: 13px/16px var(--ui); --strong: 600 13px/16px var(--ui); --caption: 11px/14px var(--ui); --title: 700 13px/16px var(--ui);
+  --control-height: 22px; --control-padding: 6px;
+  --focus: color-mix(in srgb, var(--accent) 50%, transparent);
+  --ease: ease-in-out;
+  --ground: light-dark(#ececec, #2a2a2a);
   --window-bg: #f6f6f6; --chrome: var(--window-bg);
   --panel: #f0f0f0; --menu: rgb(240 240 240 / 90%);
   --text: rgb(0 0 0 / 85%); --text-2: rgb(0 0 0 / 50%); --text-off: rgb(0 0 0 / 25%); /* labelColor, secondary, tertiary */
@@ -37,14 +42,13 @@
     order: -1; border-bottom: 1px solid var(--line);
     & .address { max-width: 760px; margin: 0 auto; }
     & .tool { color: var(--symbol); & .symbol { width: 21px; height: 21px; } }
-    & .states { font-size: 11px; }
+    & .states { font: var(--caption); }
     & .host .symbol { width: 14px; height: 14px; }
   }
   /* After the window's own buttons, which full screen hides. */
   &.own:not(.fullscreen) rag-nav { padding-left: 88px; }
   & rag-tabs {
-    --tab-ease: ease-in-out;
-    background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font-size: 11px;
+    background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font: var(--caption);
     & .strip { flex: 1; }
     & :is(.rest, .new, .sessions) { display: none; }
     & .tab { flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2); &:hover:not(.front) { background: var(--hover-fill); } &.front { background: var(--window-bg); color: var(--text); } & + & { border-left: 1px solid var(--line); } }
@@ -59,19 +63,19 @@
   &.unfocused rag-tabs > * { opacity: 0.7; }
   &.unfocused rag-nav .tool { color: var(--symbol-off); }
   /* The focus is a ring around it. */
-  & .address:focus-within, & .find input:focus, & .field:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
+  & .address:focus-within, & .find input:focus, & .field:focus { outline: 3px solid var(--focus); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
   & dialog::backdrop { background: rgb(0 0 0 / 20%); }
   /* An NSAlert: the app's icon over it. */
-  & .push { height: 28px; padding: 0 16px; border: 0; }
+  & dialog { --control-height: 28px; }
+  & .push { border: 0; }
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px; text-wrap: wrap;
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
-    & h1 { font-size: 13px; line-height: 16px; font-weight: 700; }
-    & p { font-size: 11px; line-height: 14px; }
+    & p { font: var(--caption); }
     & :is(h1, p) { margin-inline: 6px; }
     & .buttons { margin-top: 16px; }
     & .push { padding: 0; }
@@ -79,10 +83,8 @@
   /* As System Settings has them: each group in a box, with lines between. */
   & .settings {
     --row-height: 36px;
-    body:has(> &) { --settings-bg: light-dark(#ececec, #2a2a2a); }
-    & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%)); border-radius: 6px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 4%)); }
+    & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 4%)); }
     & label + label { border-top: 1px solid var(--line); }
-    & .field { height: 22px; padding: 0 6px; border-radius: 5px; }
   }
   & [role=switch] {
     --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
@@ -160,7 +162,7 @@
     text-align: left;
     &::before { display: none; }
     & h1 { margin-bottom: 16px; }
-    & p { font-size: 13px; line-height: 16px; }
+    & p { font: var(--body); }
   }
 }
 @media (prefers-color-scheme: dark) {
