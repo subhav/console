@@ -65,6 +65,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const line = w.last.locator(".line", {hasText: "hi"});
         const browsers = () => line.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
         assert.equal(await browsers(), false);
+        await w.page.keyboard.press("Escape");
         await line.evaluate((el) => getSelection()?.selectAllChildren(el));
         assert.equal(await browsers(), true);
     });
