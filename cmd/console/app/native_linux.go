@@ -339,4 +339,9 @@ func tellFrames() {
 func platformDrag(application.Window) {}
 
 // platformOverTabs isn't known: it's worked out from where the windows are.
-func platformOverTabs(application.Window) (along int, over, known bool) { return 0, false, false }
+func platformOverTabs(application.Window) (at point, over, known bool) { return point{}, false, false }
+
+// platformPicture isn't asked for: outside its window, a dragged tab isn't seen.
+func platformPicture([]byte, int, int) error { return nil }
+
+func platformFloat(bool) {}

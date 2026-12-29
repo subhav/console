@@ -87,7 +87,7 @@
        Each is drawn over the ends of those two, which are seen through it
        till the curve leaves them: the lines are translucent, so they'd be
        darker where they're drawn twice. */
-    & .tab.front::after {
+    & .tab.front:not(.out)::after {
       --foot: calc(4px + var(--hairline));
       --curve: transparent 4px, var(--line) 4px var(--foot), transparent var(--foot);
       --under: transparent var(--foot), var(--chrome) var(--foot);

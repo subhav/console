@@ -101,6 +101,7 @@ rag-tabs {
   & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); }
   & .strip.dragging .tab.dragged.over { scale: 0.2; opacity: 0; }
   & .tab.guest { pointer-events: none; }
+  & .strip .tab.gone { visibility: hidden; }
   & .strip .tab.guest.out { display: none; }
   & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .state { position: relative; display: flex; flex: none; }

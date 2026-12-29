@@ -28,9 +28,9 @@ var (
 )
 
 // platformOverTabs reports whether the pointer is over the window's tabs, and
-// how far along the window: Windows knows which window is in front there, and where, on screens of any
-// scale.
-func platformOverTabs(window application.Window) (along int, over, known bool) {
+// where in the window: Windows knows which window is in front there, and
+// where, on screens of any scale.
+func platformOverTabs(window application.Window) (at point, over, known bool) {
 	application.InvokeSync(func() {
 		const root = 2 // GA_ROOT
 		x, y, ok := w32.GetCursorPos()
@@ -38,13 +38,14 @@ func platformOverTabs(window application.Window) (along int, over, known bool) {
 		if !ok || hwnd == 0 {
 			return
 		}
-		at, _, _ := windowFromPoint.Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32) // a POINT
-		at, _, _ = getAncestor.Call(at, root)                                         // not the page's in it
+		under, _, _ := windowFromPoint.Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32) // a POINT
+		under, _, _ = getAncestor.Call(under, root)                                      // not the page's in it
 		x, y, known = w32.ScreenToClient(hwnd, x, y)
 		dpi := int(w32.GetDpiForWindow(hwnd))
-		along, over = x*96/dpi, at == uintptr(hwnd) && y*96/dpi < tabsHeight
+		at = point{x * 96 / dpi, y * 96 / dpi}
+		over = under == uintptr(hwnd) && at.Y < tabsHeight
 	})
-	return along, over, known
+	return at, over, known
 }
 
 // platformTitleClick does what a click of the title bar does: a second, and

@@ -13,8 +13,12 @@ What's there
   folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own; or onto the sessions
-  button, to detach. Out of the strip, the tab goes with the pointer as far as
-  the window's edge, as it's drawn by the page, and the others close up, and part
+  button, to detach. Out of the strip, the tab goes with the pointer. The page
+  draws it as far as the window's edge. Past it, on Windows, the app shows a
+  picture of it (`picture_windows.go`), in a small window that isn't a web view, which
+  would take 22 MB; the page makes the picture as the drag starts (`tab-picture.js`),
+  and both are there for a few frames as one takes over from the other. On Linux and a
+  Mac it isn't seen past the edge. Meanwhile the others close up, and part
   again as it's back. Another window shows one that's over its tabs as if it were one
   of them, where it would be once dropped (`offer`; the app says which window: `carried` in `native.go`). One that's closed can be
   reopened, shell and all, while its session waits (a minute).

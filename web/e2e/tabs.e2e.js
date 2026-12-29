@@ -348,6 +348,42 @@ test("a tab is dropped where the pointer is let go, wherever it was last seen", 
     await page.mouse.up();
 });
 
+test("a tab partly outside the window is the app's to draw, once it has a picture", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "windows");
+    const {page, tabs} = w;
+    await w.idle();
+    await page.keyboard.press("Control+t");
+    await w.idle();
+    const {width} = page.viewportSize();
+    const b = await tabs.nth(0).boundingBox();
+    await page.mouse.move(b.x + 30, b.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 40, b.y + 15);
+    await w.asks("picture:");
+    const {n, png, x, y} = JSON.parse((await w.asked("picture:"))[0].slice("picture:".length));
+    const [wide, high] = await page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        return [image.width, image.height];
+    }, png);
+    assert.ok(wide > 200 && high > b.height && x > 0 && x < wide && y > 0 && y < high, `${wide} by ${high}, held at ${x}, ${y}`);
+    const gone = page.locator(".tab.gone");
+    const apart = async () => (await w.carried()).at(-1).apart;
+    await page.mouse.move(width - 20, 200);
+    assert.equal(await apart(), false, "not yet: it has no picture");
+    await w.tell("pictured", n);
+    await page.mouse.move(width - 20, 210);
+    assert.equal(await apart(), true);
+    await gone.waitFor({state: "attached"});
+    // All of it is inside again.
+    await page.mouse.move(300, 200);
+    assert.equal(await apart(), false);
+    assert.equal(await gone.count(), 0);
+    await page.mouse.up();
+});
+
 test("a tab of another window's is shown where it would be", {skip}, async () => {
     const {url} = await startApp();
     for (const platform of ["windows", "gnome", "mac"]) {
@@ -359,10 +395,10 @@ test("a tab of another window's is shown where it would be", {skip}, async () =>
         const {width} = page.viewportSize();
         const guest = page.locator("rag-strip .guest");
         // Another host's would get a window.
-        await w.tell("offer", {x: 5, label: "it - bash", place: "to=elsewhere"});
+        await w.tell("offer", {x: 5, y: 20, held: {x: 30, y: 10}, label: "it - bash", place: "to=elsewhere"});
         assert.equal(await guest.count(), 0);
         // Beside the only one, and then before it.
-        await w.tell("offer", {x: width, label: "it - bash", place});
+        await w.tell("offer", {x: width, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
         await guest.waitFor();
         const at = () => page.waitForFunction(() => {
             const [own, it] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
@@ -370,18 +406,19 @@ test("a tab of another window's is shown where it would be", {skip}, async () =>
             return it.left >= own.right - 1 ? "after" : it.right <= own.left + 1 ? "before" : false;
         }, null, {timeout: 3000}).then((h) => h.jsonValue());
         assert.equal(await at(), "after", platform);
-        await w.tell("offer", {x: 0, label: "it - bash", place});
+        await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
         await page.waitForFunction(() => {
             const [own, it] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
             return it.right <= own.left + 1;
         }, null, {timeout: 3000});
+        assert.equal(await page.evaluate(() => document.querySelector("rag-strip").getBoundingClientRect().left >= 0), true, "not scrolled to it, on its way");
         // Gone on, there's nothing left of it.
         await w.tell("offer", null);
         await guest.waitFor({state: "detached"});
         assert.equal(await tabs.count(), 1);
         assert.equal(await page.locator("rag-tabs.alone").count(), 1);
         // Taken, it's where it was shown.
-        await w.tell("offer", {x: 0, label: "it - bash", place});
+        await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
         await w.tell("take", place);
         await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab").length === 2);
         assert.equal(await guest.count(), 0);

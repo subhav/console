@@ -139,6 +139,16 @@ func (n *native) asked(window application.Window, msg string, from *application.
 			return
 		}
 		n.carried(window, c)
+	case "picture":
+		var p tabPicture
+		if err := json.Unmarshal([]byte(rest), &p); err != nil {
+			return
+		}
+		if err := platformPicture(p.PNG, p.X, p.Y); err != nil {
+			log.Print(err)
+			return
+		}
+		tell(window, "pictured", p.N)
 	case "title":
 		window.SetTitle(rest)
 	case "open":
@@ -151,16 +161,33 @@ type carried struct {
 	N       int    `json:"n"`   // which message about it this is: Wails doesn't keep them in order
 	Out     bool   `json:"out"` // false: it's back, or put aside
 	Dropped bool   `json:"dropped"`
-	X       int    `json:"x"` // the pointer, from the window's corner
+	Apart   bool   `json:"apart"` // some of it is outside the window, so the page doesn't draw it
+	X       int    `json:"x"`     // the pointer, from the window's corner
 	Y       int    `json:"y"`
+	Held    point  `json:"held"` // and from the tab's
 	Label   string `json:"label"`
 	Place   string `json:"place"`
+}
+
+type point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// tabPicture is one of a tab that's about to be dragged out of its window.
+type tabPicture struct {
+	N   int    `json:"n"` // which, for the page to know that it's here
+	PNG []byte `json:"png"`
+	X   int    `json:"x"` // where in it the pointer has it
+	Y   int    `json:"y"`
 }
 
 // offer is a tab dragged over a window, as its page is told: see Told in
 // web/src/window.js.
 type offer struct {
 	X     int    `json:"x"`
+	Y     int    `json:"y"`
+	Held  point  `json:"held"`
 	Label string `json:"label"`
 	Place string `json:"place"`
 }
@@ -186,14 +213,14 @@ func (n *native) carried(window application.Window, c carried) {
 	left, top := window.Position()
 	x, y := left+c.X, top+c.Y
 	var over application.Window
-	var at int
+	var at point
 	if c.Out {
 		for _, w := range n.app.Window.GetAll() {
 			if w.ID() == window.ID() || w.IsMinimised() {
 				continue
 			}
-			if tabsX, ok := tabsAt(w, x, y); ok {
-				over, at = w, tabsX
+			if p, ok := tabsAt(w, x, y); ok {
+				over, at = w, p
 				break
 			}
 		}
@@ -203,8 +230,9 @@ func (n *native) carried(window application.Window, c carried) {
 	}
 	n.carry.over = over
 	if over != nil {
-		tell(over, "offer", offer{at, c.Label, c.Place})
+		tell(over, "offer", offer{at.X, at.Y, c.Held, c.Label, c.Place})
 	}
+	platformFloat(c.Out && c.Apart && over == nil && !c.Dropped)
 	if !c.Dropped {
 		return
 	}
@@ -220,15 +248,15 @@ func (n *native) carried(window application.Window, c carried) {
 }
 
 // tabsAt reports whether a place on the screen, where the pointer is, is over
-// a window's tabs, and how far along the window.
-func tabsAt(window application.Window, x, y int) (int, bool) {
+// a window's tabs, and where in the window.
+func tabsAt(window application.Window, x, y int) (point, bool) {
 	if at, over, known := platformOverTabs(window); known {
 		return at, over
 	}
 	var b Bounds
 	b.X, b.Y = window.Position()
 	b.Width, b.Height = window.Size()
-	return x - b.X, b.overTabs(x, y)
+	return point{x - b.X, y - b.Y}, b.overTabs(x, y)
 }
 
 // openBeside opens a window at a place (see pageFor), a little down from
