@@ -144,7 +144,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		if err := json.Unmarshal([]byte(rest), &p); err != nil {
 			return
 		}
-		if err := platformPicture(p.PNG, p.X, p.Y); err != nil {
+		if err := platformPicture(p); err != nil {
 			log.Print(err)
 			return
 		}
@@ -161,7 +161,7 @@ type carried struct {
 	N       int    `json:"n"`   // which message about it this is: Wails doesn't keep them in order
 	Out     bool   `json:"out"` // false: it's back, or put aside
 	Dropped bool   `json:"dropped"`
-	Apart   bool   `json:"apart"` // some of it is outside the window, so the page doesn't draw it
+	Apart   bool   `json:"apart"` // it's for the app to draw
 	X       int    `json:"x"`     // the pointer, from the window's corner
 	Y       int    `json:"y"`
 	Held    point  `json:"held"` // and from the tab's
@@ -176,10 +176,11 @@ type point struct {
 
 // tabPicture is one of a tab that's about to be dragged out of its window.
 type tabPicture struct {
-	N   int    `json:"n"` // which, for the page to know that it's here
-	PNG []byte `json:"png"`
-	X   int    `json:"x"` // where in it the pointer has it
-	Y   int    `json:"y"`
+	N     int     `json:"n"` // which, for the page to know that it's here
+	PNG   []byte  `json:"png"`
+	X     int     `json:"x"` // where in it the pointer has it
+	Y     int     `json:"y"`
+	Scale float64 `json:"scale"` // pixels to one of the page's
 }
 
 // offer is a tab dragged over a window, as its page is told: see Told in
@@ -232,7 +233,7 @@ func (n *native) carried(window application.Window, c carried) {
 	if over != nil {
 		tell(over, "offer", offer{at.X, at.Y, c.Held, c.Label, c.Place})
 	}
-	platformFloat(c.Out && c.Apart && over == nil && !c.Dropped)
+	platformFloat(window, c.Out && c.Apart && over == nil && !c.Dropped)
 	if !c.Dropped {
 		return
 	}

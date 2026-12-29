@@ -14,11 +14,15 @@ What's there
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own; or onto the sessions
   button, to detach. Out of the strip, the tab goes with the pointer. The page
-  draws it as far as the window's edge. Past it, on Windows, the app shows a
-  picture of it (`picture_windows.go`), in a small window that isn't a web view, which
-  would take 22 MB; the page makes the picture as the drag starts (`tab-picture.js`),
-  and both are there for a few frames as one takes over from the other. On Linux and a
-  Mac it isn't seen past the edge. Meanwhile the others close up, and part
+  draws it as far as the window's edge. Past it, the app shows a picture of it,
+  which the page makes as the drag starts (`tab-picture.js`).
+  On Windows that's in a small window that isn't a web view, which would take 22 MB
+  (`picture_windows.go`), and both are there for a few frames as one takes over from
+  the other. On Linux, GTK drags the tab as soon as it's out of the strip, with the
+  picture as its icon (`drag_linux.go`), as libadwaita does: on Wayland, only the
+  desktop knows which window it's over. The page is told where the pointer is
+  from then on, as it no longer has it, and does the rest as elsewhere. On a Mac, or on X11
+  with no compositor, it isn't seen past the edge. Meanwhile the others close up, and part
   again as it's back. One that's opened grows into its place, and one that's closed shrinks
   away, as in libadwaita (`tab-motion.js`); closed by the pointer, the rest keep
   their width till that leaves them. Another window shows one that's over its tabs as if it were one
@@ -290,8 +294,9 @@ What they don't have:
   that's only chosen in the settings, which they ignore; but colors in
   `~/.config/gtk-4.0/gtk.css`, or a theme forced with `GTK_THEME`, change the menus
   and not the bars.
-- On Wayland, tabs dropped onto another window: a program can't know where its
-  windows are. They open a window of their own.
+- On Wayland, calling off a tab's drag with Escape while it's over none of the
+  app's windows: it gets a window of its own. GTK is told the same as when it's let
+  go over another app's window.
 - On Windows, menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and

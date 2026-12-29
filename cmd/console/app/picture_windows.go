@@ -30,8 +30,8 @@ var floating struct {
 
 // platformPicture has the picture for when it's shown: a PNG, and where in it
 // the pointer has it.
-func platformPicture(data []byte, x, y int) (err error) {
-	src, err := png.Decode(bytes.NewReader(data))
+func platformPicture(p tabPicture) (err error) {
+	src, err := png.Decode(bytes.NewReader(p.PNG))
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func platformPicture(data []byte, x, y int) (err error) {
 	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Src)
 	floating.Lock()
 	defer floating.Unlock()
-	floating.x, floating.y = x, y
+	floating.x, floating.y = p.X, p.Y
 	application.InvokeSync(func() { // a window is its thread's, which has to see to its messages
 		if floating.window == 0 {
 			// Under the pointer, but never what it's over, for Windows or for platformOverTabs.
@@ -85,7 +85,7 @@ func setPicture(window w32.HWND, img *image.RGBA) bool {
 }
 
 // platformFloat shows the picture at the pointer, or no longer.
-func platformFloat(on bool) {
+func platformFloat(_ application.Window, on bool) {
 	floating.Lock()
 	defer floating.Unlock()
 	floating.on = on && floating.window != 0

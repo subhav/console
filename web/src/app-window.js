@@ -62,6 +62,7 @@ export class AppWindow extends Page {
             close: (tab) => this.close(tab),
             move: (tab, to) => this.move(tab, to),
             picture: win.picture,
+            drags: win.drags,
             carry: (tab, at) => win.carry(tab?.session.id && at ? {place: tab.place, label: tab.label, ...at} : null),
             moveOut: (tab, at) => {
                 this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
@@ -108,6 +109,7 @@ export class AppWindow extends Page {
             const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
             this.strip.offer(ours ? tab : null);
         });
+        onTold("dragged", (at) => this.strip.dragged(at));
         onTold("take", (place) => this.open(placeOf(place), this.strip.offered));
         onTold("action", (name) => this.act(name));
     }

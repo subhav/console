@@ -48,11 +48,13 @@ const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Fin
  * @property {DOMRect} rest where and how large it was, in the strip
  * @property {{left: number, top: number, width: number}} at where it is now
  * @property {boolean} [pictured] the app has a picture of it, to show where it's apart
- * @property {boolean} [apart] some of it is outside the window: that's shown
+ * @property {boolean} [apart] some of it is outside the window, or the app drags it: that's shown
  * @property {boolean} [gone] and it isn't drawn here
  */
 
 /** @typedef {{x: number, y: number, held: {x: number, y: number}, apart?: boolean}} At where the pointer has a tab: from the window's corner, and from the tab's */
+
+/** @typedef {{clientX: number, clientY: number}} Pointer where it is in the window */
 
 /** @template {TabLike} T */
 export class TabStripElement extends LitElement {
@@ -63,8 +65,9 @@ export class TabStripElement extends LitElement {
      * @param {(tab: T, to: number) => void} on.move to another place in the strip
      * @param {(tab: T | null, at?: At) => void} on.carry out of it; null: it's back
      * @param {(tab: HTMLElement, width: number, held: {x: number, y: number}) => Promise<void>} [on.picture] has the app have one, for where it's apart
+     * @param {boolean} [on.drags] the app then drags it itself, out of the strip: see dragged
      * @param {(tab: T, at: At) => void} on.moveOut of it: where it was let go
-     * @param {(tab: T, e: PointerEvent) => Element | undefined} on.over a button that would put it aside, if that's where it's dragged to
+     * @param {(tab: T, e: Pointer) => Element | undefined} on.over a button that would put it aside, if that's where it's dragged to
      * @param {(tab: T) => void} on.putAside let go there
      * @param {(tab: T, e: MouseEvent) => void} on.menu
      */
@@ -79,6 +82,8 @@ export class TabStripElement extends LitElement {
         this.shown = null;
         /** @type {Drag | null} */
         this.drag = null;
+        /** Lets go of the pointer that drags it. */
+        this.letGo = () => {};
         /** @type {Element | undefined} the button shown to take it */
         this.taking = undefined;
         /** @type {{tab: T, at: DOMRect} | null} one about to be somewhere else at once, and where it was, to go there from */
@@ -139,7 +144,7 @@ export class TabStripElement extends LitElement {
         if (e.button !== 0 || /** @type {Element} */ (e.target).closest("button")) return;
         this.on.show(tab);
         if (this.tabs.length < 2) return; // it moves the window (title-bar.js)
-        drag(e, {
+        this.letGo = drag(e, {
             start: () => this.lift(e, tab),
             move: (now) => this.slide(now),
             done: (now, dropped) => this.release(now, dropped),
@@ -176,7 +181,19 @@ export class TabStripElement extends LitElement {
         return {x: d.held.x * this.piece(d) / d.rest.width, y: d.held.y};
     }
 
-    /** @param {PointerEvent} e */
+    /**
+     * The app drags it from now on (null), and says where it is, or was let go:
+     * the page has no more of the pointer.
+     * @param {import("./window.js").Dragged | null} at
+     */
+    dragged(at) {
+        if (!at) return this.letGo();
+        const e = {clientX: at.x, clientY: at.y};
+        if (at.end) this.release(e, at.end === "dropped");
+        else this.slide(e);
+    }
+
+    /** @param {Pointer} e */
     slide(e) {
         const d = this.drag;
         if (!d) return;
@@ -197,17 +214,17 @@ export class TabStripElement extends LitElement {
         this.requestUpdate();
     }
 
-    /** @param {Drag} d @param {PointerEvent} e @returns {At} */
+    /** @param {Drag} d @param {Pointer} e @returns {At} */
     pointer(d, e) {
         return {x: e.clientX, y: e.clientY, held: this.heldOut(d), apart: d.apart};
     }
 
-    /** Has it be drawn by the app if some of it would be outside the window, or else here. @param {Drag} d @param {PointerEvent} e */
+    /** Has it be drawn by the app if some of it would be outside the window, or it's what drags it; or else here. @param {Drag} d @param {Pointer} e */
     handOver(d, e) {
         const {x, y} = this.heldOut(d);
         const left = e.clientX - x, top = e.clientY - y;
         const inside = left >= 0 && top >= 0 && left + this.piece(d) <= innerWidth && top + d.rest.height <= innerHeight;
-        const apart = Boolean(d.pictured && d.out && !d.over && !inside);
+        const apart = Boolean(d.pictured && d.out && !d.over && (this.on.drags || !inside));
         if (apart === Boolean(d.apart)) return;
         d.apart = apart;
         d.gone = false;
@@ -286,7 +303,7 @@ export class TabStripElement extends LitElement {
         return this.drag?.guest ? [...this.tabs, this.drag.tab] : this.tabs;
     }
 
-    /** @param {PointerEvent} e @param {boolean} dropped */
+    /** @param {Pointer} e @param {boolean} dropped */
     release(e, dropped) {
         const d = this.drag;
         if (!d) return;
