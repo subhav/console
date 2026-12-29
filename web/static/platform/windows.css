@@ -7,19 +7,23 @@
   /* BodyTextBlockStyle, BodyStrong-, Caption-, and Subtitle-, which is a ContentDialog's too */
   --body: 14px/20px var(--face); --strong: 600 14px/20px var(--face); --caption: 12px/16px var(--face);
   --title: 600 20px/28px var(--face); --display: var(--title);
-  --title-bar: #dadada;                      /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
-  --chrome: #f9f9f9;                         /* TabViewItemHeaderBackgroundSelected */
-  --panel: #f9f9f9;
-  --menu: #f9f9f9;                           /* AcrylicBackgroundFillColorDefault, without the blur */
-  --field: rgb(255 255 255 / 70%);           /* TextControlBackground */
-  --field-hover: rgb(249 249 249 / 50%); --field-focus: #fff;
-  --text: rgb(0 0 0 / 89.4%); --text-2: rgb(0 0 0 / 62%); --text-off: rgb(0 0 0 / 36%); /* TextFillColor… */
-  --hover-fill: rgb(0 0 0 / 3.5%); --press-fill: rgb(0 0 0 / 2.4%); /* SubtleFillColorSecondary, Tertiary */
-  --tab-hover: rgb(0 0 0 / 3.9%);            /* LayerOnMicaBaseAltFillColorSecondary */
-  --line: rgb(0 0 0 / 5.9%);                 /* DividerStrokeColorDefault */
-  --stroke: rgb(0 0 0 / 5.9%);               /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
-  --stroke-strong: rgb(0 0 0 / 44.7%);       /* ControlStrongStrokeColorDefault */
-  --float-shadow: 0 8px 16px rgb(0 0 0 / 14%);
+  --title-bar: light-dark(#dadada, #0a0a0a); /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
+  --chrome: light-dark(#f9f9f9, #282828);    /* TabViewItemHeaderBackgroundSelected */
+  --panel: var(--chrome);
+  --menu: light-dark(#f9f9f9, #2c2c2c);      /* AcrylicBackgroundFillColorDefault, without the blur */
+  --field: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)); /* TextControlBackground */
+  --field-hover: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%));
+  --field-focus: light-dark(#fff, rgb(30 30 30 / 70%));
+  --text: light-dark(rgb(0 0 0 / 89.4%), #fff); /* TextFillColor… */
+  --text-2: light-dark(rgb(0 0 0 / 62%), rgb(255 255 255 / 77.3%));
+  --text-off: light-dark(rgb(0 0 0 / 36%), rgb(255 255 255 / 36.5%));
+  --hover-fill: light-dark(rgb(0 0 0 / 3.5%), rgb(255 255 255 / 5.9%)); /* SubtleFillColorSecondary, Tertiary */
+  --press-fill: light-dark(rgb(0 0 0 / 2.4%), rgb(255 255 255 / 3.9%));
+  --tab-hover: light-dark(rgb(0 0 0 / 3.9%), rgb(255 255 255 / 5.9%)); /* LayerOnMicaBaseAltFillColorSecondary */
+  --line: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 8.2%)); /* DividerStrokeColorDefault */
+  --stroke: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7.1%)); /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
+  --stroke-strong: light-dark(rgb(0 0 0 / 44.7%), rgb(255 255 255 / 54.5%)); /* ControlStrongStrokeColorDefault */
+  --float-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 26%));
   --control-height: 32px; --control-padding: 11px; /* TextControlThemeMinHeight, ButtonPadding */
   --focus: var(--text);                      /* FocusStrokeColorOuter */
   --ground: light-dark(#f3f3f3, #202020);    /* SolidBackgroundFillColorBase */
@@ -28,18 +32,7 @@
   --tool-width: 36px; --tool-height: var(--control-height);
   --strip-height: 40px;
   --item-padding: 4px 11px 5px;              /* MenuFlyoutItemThemePaddingNarrow */
-  --vcs: #0f7b0f;                            /* SystemFillColorSuccess */
-}
-@media (prefers-color-scheme: dark) {
-  .windows {
-    --title-bar: #0a0a0a; --chrome: #282828; --panel: #282828; --menu: #2c2c2c;
-    --field: rgb(255 255 255 / 5.9%); --field-hover: rgb(255 255 255 / 8.2%); --field-focus: rgb(30 30 30 / 70%);
-    --text: #fff; --text-2: rgb(255 255 255 / 77.3%); --text-off: rgb(255 255 255 / 36.5%);
-    --hover-fill: rgb(255 255 255 / 5.9%); --press-fill: rgb(255 255 255 / 3.9%); --tab-hover: rgb(255 255 255 / 5.9%);
-    --line: rgb(255 255 255 / 8.2%); --stroke: rgb(255 255 255 / 7.1%); --stroke-strong: rgb(255 255 255 / 54.5%);
-    --float-shadow: 0 8px 16px rgb(0 0 0 / 26%);
-    --vcs: #6ccb5f;
-  }
+  --vcs: light-dark(#0f7b0f, #6ccb5f);       /* SystemFillColorSuccess */
 }
 /* Mica Alt, which Windows draws behind the page (native_windows.go). */
 .windows.mica { --title-bar: transparent; }
@@ -172,8 +165,8 @@
     & .state:is(.asking, .done, .failed)::after {
       content: ""; position: absolute; right: -4px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
     }
-    & .state.failed::after { background: #c42b1c; }
-    & .state.asking::after { background: #9d5d00; }
+    & .state.failed::after { background: light-dark(#c42b1c, #ff99a4); }
+    & .state.asking::after { background: light-dark(#9d5d00, #fce100); }
     & :is(.new, .sessions) { display: inline-flex; }
     & .new { width: 32px; height: 24px; margin: 0 4px 4px 7px; }
     & .sessions { height: 24px; margin: 0 7px 4px 0; & .symbol { font-size: 14px; } }
@@ -193,7 +186,6 @@
     display: flex; --grip: move;
     & button, &:not(.alone) .tab { --grip: none; }
   }
-  @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
   /* Another window is in use. */
