@@ -143,6 +143,13 @@ kill $console
 cat pictures/app.log
 
 within 120 swift cmd/console/app/testdata/appkit.swift pictures
+swiftc -o /tmp/form -framework SwiftUI cmd/console/app/testdata/form.swift && {
+	/tmp/form &
+	form=$!
+	sleep 3
+	picture form
+	kill $form
+}
 swiftc -o /tmp/controls cmd/console/app/testdata/controls.swift
 /tmp/controls cmd/console/app/testdata/controls.html &
 controls=$!
