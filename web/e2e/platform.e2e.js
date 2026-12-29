@@ -75,6 +75,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.equal(await page.locator("rag-tabs").isVisible(), false);
         await page.getByRole("button", {name: "New tab"}).click();
         await page.locator("rag-tabs .tab").nth(1).waitFor();
+        await page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations().length);
         assert.deepEqual(await tops(w, "rag-nav", "rag-tabs"), [0, 46]);
         // The user's own arrangement of its buttons.
         await w.tell("frame", {buttons: "close:"});

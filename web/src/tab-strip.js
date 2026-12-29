@@ -11,11 +11,13 @@
  *     one not in front, a command that has ended since it was
  */
 import {LitElement, html, nothing} from "lit";
+import {repeat} from "lit/directives/repeat.js";
 import {keepFocus} from "./buttons.js";
 import {drag} from "./drag.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
+import {TabMotion} from "./tab-motion.js";
 
 /** How far out of the strip a tab is dragged before it leaves it. */
 const OUT = 32;
@@ -81,11 +83,14 @@ export class TabStripElement extends LitElement {
         this.taking = undefined;
         /** @type {{tab: T, at: DOMRect} | null} one about to be somewhere else at once, and where it was, to go there from */
         this.moved = null;
+        /** @type {TabMotion<T>} how they come and go */
+        this.motion = new TabMotion(this);
         this.className = "strip";
         this.role = "tablist";
         this.ariaLabel = "Tabs";
         // Pressing any of it leaves the focus where the user types.
         this.addEventListener("mousedown", keepFocus);
+        this.addEventListener("pointerleave", () => this.motion.thaw());
         this.addEventListener("wheel", (e) => (this.scrollLeft += e.deltaY), {passive: true});
     }
 
@@ -96,9 +101,11 @@ export class TabStripElement extends LitElement {
     willUpdate() {
         // One has come or gone meanwhile, maybe the one dragged: it's called off.
         const d = this.drag;
-        if (!d || d.count === this.all.length) return;
-        this.drag = null;
-        if (d.out && !d.guest) this.on.carry(null);
+        if (d && d.count !== this.all.length) {
+            this.drag = null;
+            if (d.out && !d.guest) this.on.carry(null);
+        }
+        this.motion.before();
     }
 
     updated() {
@@ -111,6 +118,7 @@ export class TabStripElement extends LitElement {
             if (!this.drag.guest) this.offsetWidth;
             classList.add("parting");
         }
+        this.motion.after();
         this.arrive();
         this.taking?.classList.remove("taking");
         this.taking = this.drag?.over;
@@ -118,8 +126,12 @@ export class TabStripElement extends LitElement {
         const front = this.querySelector(".tab.front");
         if (front !== this.shown && !this.drag) { // which may be anywhere
             this.shown = front;
-            front?.scrollIntoView({block: "nearest", inline: "nearest"});
+            this.showFront();
         }
+    }
+
+    showFront() {
+        this.shown?.scrollIntoView({block: "nearest", inline: "nearest"});
     }
 
     /** @param {PointerEvent} e @param {T} tab */
@@ -244,7 +256,7 @@ export class TabStripElement extends LitElement {
 
     /** What it's in, which is styled by whether there's one alone. */
     get bar() {
-        return this.closest("rag-tabs");
+        return /** @type {HTMLElement | null} */ (this.closest("rag-tabs"));
     }
 
     /** One like the last here, as wide as they'd be with one more. @param {string} label @returns {Drag} */
@@ -291,9 +303,9 @@ export class TabStripElement extends LitElement {
         else if (d.to !== d.from) this.on.move(d.tab, d.to);
     }
 
-    /** The tabs' elements, in order. */
+    /** The tabs' elements, in order; but for those on their way out. */
     get elements() {
-        return /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".tab")]);
+        return /** @type {HTMLElement[]} */ ([...this.querySelectorAll(".tab:not(.going)")]);
     }
 
     /** A tab is about to be elsewhere: it goes there from where it is. @param {T} tab */
@@ -319,22 +331,23 @@ export class TabStripElement extends LitElement {
      */
     place(i) {
         const d = this.drag;
-        if (!d) return nothing;
+        if (!d) return "";
         if (i === d.from) return `left: ${d.at.left}px; top: ${d.at.top}px; width: ${d.at.width}px; height: ${d.rest.height}px; transform-origin: ${d.held.x * d.at.width / d.rest.width}px ${d.held.y}px`;
-        if (d.out) return nothing;
+        if (d.out) return "";
         const at = i < d.from ? i : i - 1;
         if (at === d.to) return `margin-left: ${d.step}px`;
-        return at === d.count - 2 && d.to === d.count - 1 ? `margin-right: ${d.step}px` : nothing;
+        return at === d.count - 2 && d.to === d.count - 1 ? `margin-right: ${d.step}px` : "";
     }
 
-    /** @param {T} tab @param {number} i */
-    renderTab(tab, i) {
+    /** @param {T} tab */
+    renderTab(tab) {
+        const i = this.all.indexOf(tab); // -1: it's going
         const front = tab === (this.offered === undefined ? this.front : this.drag?.tab); // as it will be, once here
         const dragged = this.drag?.tab === tab;
         const state = STATES[tab.state];
-        return html`<div class="tab ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""} ${dragged && this.drag?.guest ? "guest" : ""} ${dragged && this.drag?.gone ? "gone" : ""}"
+        return html`<div class="tab ${i < 0 ? "going" : ""} ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""} ${dragged && this.drag?.guest ? "guest" : ""} ${dragged && this.drag?.gone ? "gone" : ""}"
                 role="tab" aria-selected=${String(front)} aria-label=${[tab.label, state].filter(Boolean).join(", ")} title=${tab.description}
-                style=${this.place(i)}
+                style=${this.motion.width(tab) + this.place(i) || nothing}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.press(e, tab)}
                 @auxclick=${(/** @type {MouseEvent} */ e) => e.button === 1 && this.on.close(tab)}
                 @contextmenu=${(/** @type {MouseEvent} */ e) => {
@@ -351,7 +364,7 @@ export class TabStripElement extends LitElement {
     }
 
     render() {
-        return this.all.map((tab, i) => this.renderTab(tab, i));
+        return repeat(this.motion.rows, (tab) => tab, (tab) => this.renderTab(tab));
     }
 }
 

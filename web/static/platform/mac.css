@@ -43,6 +43,7 @@
   /* After the window's own buttons, which full screen hides. */
   &.own:not(.fullscreen) rag-nav { padding-left: 88px; }
   & rag-tabs {
+    --tab-ease: ease-in-out;
     background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font-size: 11px;
     & .strip { flex: 1; }
     & :is(.rest, .new, .sessions) { display: none; }
