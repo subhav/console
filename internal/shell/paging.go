@@ -134,9 +134,12 @@ func (s *Shell) closePager(id int) {
 	}
 }
 
-// closePagers closes every pager stream. s.mu is held.
+// closePagers closes every pager stream that's still written to: the rest are
+// about to be read to the end. s.mu is held.
 func (s *Shell) closePagers() {
-	for id := range s.pagers {
-		s.closePager(id)
+	for id, p := range s.pagers {
+		if !p.Ended() {
+			s.closePager(id)
+		}
 	}
 }

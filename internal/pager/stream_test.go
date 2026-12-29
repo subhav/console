@@ -103,7 +103,7 @@ func write(s *Stream, out string) {
 
 func TestStreamReadsAsWanted(t *testing.T) {
 	s := NewStream(10)
-	go write(s, lines(100))
+	s.Write([]byte(lines(100)))
 	r := read(s)
 	if got := next(t, r.paused); got != 10 || r.text() != lines(10) {
 		t.Fatalf("paused at %d lines, want 10, with %q", got, r.text())
@@ -112,7 +112,8 @@ func TestStreamReadsAsWanted(t *testing.T) {
 	if got := next(t, r.paused); got != 15 {
 		t.Fatalf("paused at %d lines, want 15", got)
 	}
-	s.More(1000)
+	// Once it has all been written, the rest comes unasked.
+	s.EndInput()
 	if got := next(t, r.done); got != (end{true, 100}) || r.text() != lines(100) {
 		t.Errorf("ended %v, want all 100 lines, with %q", got, r.text())
 	}
@@ -123,12 +124,11 @@ func TestStreamBuffers(t *testing.T) {
 	r := read(s)
 	// Output that fits in the buffer doesn't block its writer.
 	s.Write([]byte(lines(1000)))
-	s.EndInput()
 	next(t, r.paused)
 	if got := r.text(); got != lines(10) {
 		t.Errorf("handed on %q, want 10 lines", got)
 	}
-	s.More(1000)
+	s.EndInput()
 	if got := next(t, r.done); got != (end{true, 1000}) || r.text() != lines(1000) {
 		t.Errorf("ended %v", got)
 	}
@@ -161,7 +161,7 @@ func TestStreamWriteBlocksWhenFull(t *testing.T) {
 func TestSearchReadsOnToTheMatch(t *testing.T) {
 	s := NewStream(10)
 	// Colored, as git's is: the match must ignore the escapes.
-	go write(s, lines(500)+"\x1b[33mcommit\x1b[m Needle here\n"+lines(5000))
+	s.Write([]byte(lines(500) + "\x1b[33mcommit\x1b[m Needle here\n" + lines(5000)))
 	r := read(s)
 	next(t, r.paused)
 	s.Search("needle", 100000, 3)
@@ -188,10 +188,9 @@ func TestSearchReadsOnToTheMatch(t *testing.T) {
 
 func TestSearchToTheEnd(t *testing.T) {
 	s := NewStream(5)
+	s.Search("no newline", 1000, 10)
 	go write(s, lines(50)+"last line, no newline")
 	r := read(s)
-	next(t, r.paused)
-	s.Search("no newline", 1000, 10)
 	if line := next(t, r.found); line != 50 {
 		t.Errorf("found at line %d, want the partial line after line 50", line)
 	}

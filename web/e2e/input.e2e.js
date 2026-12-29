@@ -83,6 +83,34 @@ test("input to running commands", {skip}, async (t) => {
         assert.doesNotMatch(await current(), /paused/);
     });
 
+    await t.test("paged output is all there once its program has ended, so the prompt is where it's gone to", async () => {
+        await c.start("seq 20000 | $PAGER");
+        await c.when((el) => el.session.commands.at(-1).pager?.state === "end");
+        assert.ok(!await c.focused(), "it's to be read, from its top");
+        assert.equal(await c.eval((el) => el.querySelector(".command:last-child").getBoundingClientRect().top >= el.querySelector(".cells").getBoundingClientRect().top - 1), true);
+        const atEnd = () => c.eval((el) => {
+            const cells = el.querySelector(".cells");
+            return cells.scrollHeight - cells.scrollTop - cells.clientHeight < 1 && cells.scrollHeight > 100000;
+        });
+        await c.press("Control+j");
+        await c.page.waitForTimeout(300);
+        assert.ok(await c.focused());
+        assert.ok(await atEnd());
+        await c.last.getByText("20000", {exact: true}).first().waitFor();
+        // And what's between is fetched as it's come to.
+        await c.eval((el) => (el.querySelector(".cells").scrollTop /= 2));
+        await c.page.waitForFunction(() => {
+            const box = document.querySelector(".cells").getBoundingClientRect();
+            return /^\d{4,5}$/m.test(document.elementFromPoint(box.left + 60, box.top + 100)?.textContent ?? "");
+        });
+        // Ctrl-L goes there too.
+        await c.press("Control+l");
+        await c.press("Control+l");
+        await c.page.waitForTimeout(300);
+        assert.ok(await atEnd());
+        await c.clear();
+    });
+
     await t.test("a program reading keys gets each as typed, and shows its cursor", async () => {
         // One key, no Enter: shown after its prompt, as typed.
         await c.start('read -n1 -p "Continue? [y/n] " k; echo; echo "got $k"');
