@@ -39,7 +39,7 @@ export function lineHeight() {
 
 /** The colors of the text and the background, as #rrggbb. */
 export function colors() {
-    return {fg: hex(property("--fg")), bg: hex(property("--bg"))};
+    return {fg: hex("var(--fg)"), bg: hex("var(--bg)")};
 }
 
 /**
@@ -48,11 +48,15 @@ export function colors() {
  * @param {string[]} layers
  */
 export function hex(...layers) {
-    if (layers.length === 1 && /^#[0-9a-f]{6}$/i.test(layers[0])) return layers[0];
+    const el = document.documentElement.appendChild(document.createElement("i"));
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const c = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
-    for (c.fillStyle of layers) c.fillRect(0, 0, 1, 1);
+    for (el.style.color of layers) {
+        c.fillStyle = getComputedStyle(el).color;
+        c.fillRect(0, 0, 1, 1);
+    }
+    el.remove();
     const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }

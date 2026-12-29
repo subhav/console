@@ -6,15 +6,17 @@
   --body: 11pt var(--ui);                    /* GNOME's own size, as browsers don't say the user's */
   /* .heading, .caption, .title-2 and .title-1, which are so much of that */
   --strong: 700 1em var(--ui); --caption: 0.82em var(--ui); --title: 800 1.36em/1.25 var(--ui); --display: 800 1.81em/1.3 var(--ui);
-  --window-bg: #fafafb;
+  --window-bg: light-dark(#fafafb, #222226);
   --chrome: var(--window-bg);                /* a flat header bar's */
-  --panel: #ebebed;                          /* sidebar-bg-color */
-  --menu: #fff;                              /* popover-bg-color */
-  --text: rgb(0 0 6 / 80%); --text-2: color-mix(in srgb, var(--text) 55%, transparent); --text-off: color-mix(in srgb, var(--text) 25%, transparent);
+  --panel: light-dark(#ebebed, #2e2e32);     /* sidebar-bg-color */
+  --menu: light-dark(#fff, #36363a);         /* popover-bg-color */
+  --text: light-dark(rgb(0 0 6 / 80%), #fff);
+  --text-2: color-mix(in srgb, var(--text) 55%, transparent);
+  --text-off: color-mix(in srgb, var(--text) 25%, transparent);
   --field: color-mix(in srgb, var(--text) 10%, transparent); /* $button_color */
   --hover-fill: color-mix(in srgb, var(--text) 7%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
   --front: color-mix(in srgb, var(--text) 10%, transparent); --front-hover: color-mix(in srgb, var(--text) 13%, transparent); /* $selected_color */
-  --line: rgb(0 0 6 / 7%);                   /* shade-color */
+  --line: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 25%)); /* shade-color */
   --stroke: rgb(0 0 0 / 5%);
   --radius: 9px; --float-radius: 15px;       /* $button_radius, $popover_radius */
   --control-height: 34px;
@@ -27,20 +29,13 @@
   --tool-width: 34px; --tool-height: 34px;
   --strip-height: 40px;
   --item-padding: 6px 12px;
-  --vcs: #1b8553;
+  --vcs: light-dark(#1b8553, #78e9ab);
   --icon-line: 1.5px;
+  /* What the console shows goes with it in the dark. In the light, it's as ever:
+     libadwaita's gray is faint at this size, as WebKitGTK draws text. */
+  --bg: light-dark(#fff, #1d1d20); --fg: light-dark(#1b1b1b, #e3e3e6);
 }
 .gnome.own { --body: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
-@media (prefers-color-scheme: dark) {
-  .gnome {
-    --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
-    --line: rgb(0 0 6 / 25%);
-    --vcs: #78e9ab;
-    /* What the console shows goes with it. In the light, it's as ever: libadwaita's
-       gray is faint at this size, as WebKitGTK draws text. */
-    --bg: #1d1d20; --fg: #e3e3e6;
-  }
-}
 
 .gnome {
   /* ---- Icons ---- */
@@ -184,10 +179,9 @@
   & rag-picker.under [role=listbox] { padding: 6px; }
   /* A toast is dark, in either appearance. */
   & rag-toast {
-    border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%);
+    border-color: transparent; border-radius: 150px; padding: 9px 18px; background: light-dark(rgb(0 0 6 / 80%), rgb(80 80 86 / 95%)); color: #fff; --hover-fill: rgb(255 255 255 / 10%);
     & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; }
   }
-  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
 
   /* ---- Dialogs ---- */
 
