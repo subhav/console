@@ -49,7 +49,8 @@ func (h *harness) pagerAfter(id int, state string, lines int) {
 // paged checks what a command has paged.
 func (h *harness) paged(id int, want string) {
 	h.t.Helper()
-	if got := h.out[id]["pager"]; got != want {
+	// A Mac's terminal writes a \r again if its queue was full just after it.
+	if got := strings.ReplaceAll(h.out[id]["pager"], "\r\r\n", "\r\n"); got != want {
 		h.t.Errorf("paged %q, want %q; stderr %q", got, want, h.out[id]["stderr"])
 	}
 }
