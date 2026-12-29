@@ -85,7 +85,7 @@
           "items": {"type": "string", "enum": ["git", "jj", "venv", "conda", "nix", "container"]},
           "uniqueItems": true,
           "default": ["venv", "conda", "nix", "container"],
-          "markdownDescription": "What the prompt shows of the shell's state, at its right, while there's any: the `git` branch or `jj` change, the Python `venv` or `conda` environment, a `nix` shell, or the `container` it's in."
+          "markdownDescription": "Shell status to show at the right of the prompt: the `git` branch or `jj` change, the Python `venv` or `conda` environment, a `nix` shell, or the `container` it's in."
         },
         "raggedyConsole.keepSessions": {
           "type": "string",

@@ -29,6 +29,7 @@ var iconFiles = map[string]string{
 	"new-tab.svg":      "tab-new",
 	"close.svg":        "window-close",
 	"chevron.svg":      "pan-down",
+	"check.svg":        "object-select",
 	"console.svg":      "utilities-terminal",
 	"host.svg":         "computer",
 	"disconnected.svg": "computer-fail",

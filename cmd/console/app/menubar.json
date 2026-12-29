@@ -4,7 +4,7 @@
     "items": [
       {
         "action": "settings",
-        "title": "Settings…",
+        "title": "Settings",
         "key": "CmdOrCtrl+,"
       }
     ]
@@ -79,7 +79,7 @@
       },
       {
         "action": "usualText",
-        "title": "Usual Text Size",
+        "title": "Reset Text Size",
         "key": "CmdOrCtrl+0"
       }
     ]

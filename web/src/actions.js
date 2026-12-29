@@ -36,14 +36,14 @@ export const ACTIONS = {
     variables: {title: "Show or hide variables"},
     largerText: {title: "Larger text"},
     smallerText: {title: "Smaller text"},
-    usualText: {title: "Usual text size"},
+    usualText: {title: "Reset text size"},
     nextTab: {title: "Next tab"},
     previousTab: {title: "Previous tab"},
     moveOut: {title: "Move to new window"},
     closeTab: {title: "Close tab"},
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
-    settings: {title: "Settings…"},
+    settings: {title: "Settings"},
     about: {title: "About Raggedy Console"},
 };
 

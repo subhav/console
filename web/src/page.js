@@ -12,9 +12,8 @@ import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
-import {menuText, platform} from "./platform.js";
-import {SETTINGS_NAME, showSettings} from "./settings-dialog.js";
-import {onSettings, settings, trouble} from "./settings-file.js";
+import {menuText} from "./platform.js";
+import {onSettings, statusIn, trouble} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
@@ -79,9 +78,10 @@ export class Page {
     /** Has the page be as the settings say, but for what style sheets do. */
     settle() {
         for (const {view} of this.tabs) {
-            view.promptShows = settings.prompt;
+            view.promptShows = statusIn("prompt");
             view.requestUpdate();
         }
+        this.changed();
         if (trouble) this.toast.show(trouble);
     }
 
@@ -115,7 +115,7 @@ export class Page {
      */
     add(place, at = this.tabs.length) {
         const tab = new Tab(place, this);
-        tab.view.promptShows = settings.prompt;
+        tab.view.promptShows = statusIn("prompt");
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);
@@ -262,7 +262,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
-        settings: {run: () => void showSettings(), title: () => platform === "gnome" ? SETTINGS_NAME : `${SETTINGS_NAME}…`},
+        settings: {run: () => this.win.openSettings()},
         about: {run: (tab) => showAbout(() => letLoose(tab))},
     });
 

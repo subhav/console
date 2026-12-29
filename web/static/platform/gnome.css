@@ -130,32 +130,54 @@
     box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
     &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
   }
-  /* Closed as a window is. */
-  & :is(.about, .settings) {
-    & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
-    .close-left & .window-buttons { right: auto; left: 7px; }
-    & .buttons { display: none; }
-  }
-  /* An AdwPreferencesDialog: its groups are boxed lists. */
+  /* As an AdwPreferencesPage has them: its groups are boxed lists. */
   & .settings {
-    --row-height: 50px; --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
-    & header { padding: 13px; text-align: center; & h1 { font-size: 1em; line-height: 20px; font-weight: 700; } }
-    & form[name] { padding: 6px 24px 12px; }
+    --row-height: 50px;
+    body:has(> &) { --settings-bg: var(--window-bg); }
     & h2 { font-weight: 700; }
     & .rows { border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
     & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
-    & [role=switch]::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
   }
+  & [role=switch] {
+    --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
+    --slide: 0.1s cubic-bezier(0.215, 0.61, 0.355, 1); /* GtkSwitch's: ease-out, cubic */
+    &:not(:checked) { &:hover { --switch: color-mix(in srgb, currentColor 20%, transparent); } &:active { --switch: color-mix(in srgb, currentColor 25%, transparent); } }
+    &:checked { &:hover { background-image: linear-gradient(rgb(255 255 255 / 10%) 0 0); } &:active { background-image: linear-gradient(rgb(0 0 0 / 20%) 0 0); } }
+    &::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
+  }
+  /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
+  & .select {
+    width: auto;
+    & select { background: none; text-align: right; }
+    & rag-menu:popover-open {
+      inset: anchor(bottom) auto auto; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
+      &::before {
+        content: ""; position: fixed; position-anchor: --select; top: calc(anchor(bottom) - 1px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
+        background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+      }
+      & .item { min-height: 34px; gap: 6px; padding: 0 12px; }
+      & .item::before { display: none; }
+      & .item::after { content: ""; width: 16px; height: 16px; }
+      & .item[aria-checked=true]::after { background: currentColor; mask: url(gnome/check.svg) center / contain no-repeat; }
+    }
+  }
+  /* What has the focus gets its ring from around it ($focus_transition). */
+  & :is(.field, [role=switch]):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
+  & :is(.field, [role=switch]) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); --ring: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+  & [role=switch]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
   & .about {
     & h1 { font-size: 1.81em; font-weight: 800; }
     & .logo { margin-top: 18px; }
+    & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
+    .close-left & .window-buttons { right: auto; left: 7px; }
+    & .buttons { display: none; }
   }
   /* An AdwAlertDialog (_message-dialog.scss). */
   & .alert {
     width: fit-content; min-width: 300px; max-width: min(372px, 100vw - 32px); padding: 32px 24px 24px; border-radius: 18px;
     & h1 { margin-bottom: 10px; font-size: 1.36em; line-height: 1.25; font-weight: 800; } /* .title-2 */
     & .buttons { gap: 12px; margin-top: 21px; }
-    & .buttons button {
+    & .push {
       min-height: 44px; padding: 10px 20px; border: 0; border-radius: 12px; font-weight: 700; background: color-mix(in srgb, currentColor 10%, transparent);
       &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
       &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
@@ -175,5 +197,5 @@
 .gnome.contrast {
   --line: color-mix(in srgb, var(--text) 50%, transparent); --stroke: var(--line);
   --text-2: color-mix(in srgb, var(--text) 90%, transparent);
-  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .buttons button) { box-shadow: inset 0 0 0 1px var(--stroke); }
+  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .push) { box-shadow: inset 0 0 0 1px var(--stroke); }
 }

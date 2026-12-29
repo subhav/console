@@ -322,13 +322,21 @@ the list's style.
 What the window's parts are made of
 -----------------------------------
 
-As far as they can be, of plain HTML, which the style sheets draw as the platform does:
+As far as they can be, of plain HTML, in layers. `window.css` has the elements themselves, styled as
+little as makes them alike in every browser. A platform's sheet says how each is there: of
+the element, not of where it's used. And in a window of the app's own, the app may show one
+of the system's instead, as with menus (`MenuElement.system`); the page's is there without it.
 
 - **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
   at, with nothing to ask for that; the sheets say what's different of some. Those with
-  only an icon are `toolButton`s (`buttons.js`).
+  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it.
+- **A drop-down** is a `<select>` in a `.select`. The browser's own list is out of place
+  everywhere but on a Mac, so `dropDown` (`dropdown.js`) has a menu for it: over the
+  box in WinUI and GTK 3, under it with a check in libadwaita.
+- **A switch** is a checkbox with `role=switch`. How it moves is its platform's: sizes and
+  times are WinUI's own (`ToggleSwitch`), and GtkSwitch's; a Mac's are by eye.
 - **What floats** is a popover, which the browser has on top, and closes.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
