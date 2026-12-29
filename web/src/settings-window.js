@@ -40,12 +40,12 @@ export function showSettings(win) {
                         <option value="prompt">Prompt</option>
                     </select>${symbol("chevron")}</span>
                 </label>
-                <label>Git branch <input name="status" value="git" type="checkbox" role="switch"></label>
-                <label>Jujutsu change <input name="status" value="jj" type="checkbox" role="switch"></label>
-                <label>Python virtual environment <input name="status" value="venv" type="checkbox" role="switch"></label>
-                <label>Conda environment <input name="status" value="conda" type="checkbox" role="switch"></label>
-                <label>Nix shell <input name="status" value="nix" type="checkbox" role="switch"></label>
-                <label>Container <input name="status" value="container" type="checkbox" role="switch"></label>
+                <label>Git branch <input name="status" value="git" type="checkbox" switch role="switch"></label>
+                <label>Jujutsu change <input name="status" value="jj" type="checkbox" switch role="switch"></label>
+                <label>Python virtual environment <input name="status" value="venv" type="checkbox" switch role="switch"></label>
+                <label>Conda environment <input name="status" value="conda" type="checkbox" switch role="switch"></label>
+                <label>Nix shell <input name="status" value="nix" type="checkbox" switch role="switch"></label>
+                <label>Container <input name="status" value="container" type="checkbox" switch role="switch"></label>
             </div>
             <button type="button" class="link" @click=${openFile}>Open settings.json</button>
             <output name="trouble"></output>

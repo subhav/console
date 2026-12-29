@@ -63,7 +63,7 @@
   &.unfocused rag-tabs > * { opacity: 0.7; }
   &.unfocused rag-nav .tool { color: var(--symbol-off); }
   /* The focus is a ring around it. */
-  & .address:focus-within, & .find input:focus, & .field:focus { outline: 3px solid var(--focus); outline-offset: -1px; }
+  & .address:focus-within, & .find input:focus, & .field:not(select):focus { outline: 3px solid var(--focus); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
@@ -86,10 +86,14 @@
     & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 4%)); }
     & label + label { border-top: 1px solid var(--line); }
   }
+  /* The system's own, box and all: where its list goes is by the box's insets. */
+  & .select { & select { all: revert; flex: 1; min-width: 0; font: var(--body); } & .symbol { display: none; } }
   & [role=switch] {
     --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
     &::before { box-shadow: 0 1px 1px rgb(0 0 0 / 25%); }
   }
+  /* In the app, the system's: WebKit draws one for its switch attribute, which other browsers don't know. */
+  &.own [role=switch] { all: revert; margin: 0; &::before { content: none; } }
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
   & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
@@ -105,7 +109,7 @@
     & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
     /* AppKit's ring closes in on what gets the focus; it goes at once. By eye, as is how a switch slides. */
-    & :is(.field, [role=switch]):focus-visible { animation: ring 0.25s ease-out; }
+    & .field:not(select):focus-visible, &:not(.own) [role=switch]:focus-visible { animation: ring 0.25s ease-out; }
   }
 }
 @keyframes ring { from { outline-width: 8px; outline-color: transparent; } }
@@ -117,7 +121,7 @@
    its buttons are drops of glass on it. Sizes and colors are those of a window
    of AppKit's own beside it (app/testdata/appkit.swift). */
 .mac.glass {
-  --window-bg: var(--bg); --panel: #f7f7f7;
+  --window-bg: var(--bg); --ground: var(--bg); --panel: #f7f7f7;
   --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;
   --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;
