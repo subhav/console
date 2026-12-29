@@ -14,6 +14,7 @@ import (
 )
 
 func platformApp(options *application.Options, _ url.Values) {
+	options.Linux.ProgramName = "raggedy-console" // as the desktop entry is called: see install.sh
 	if gtk3Look() {
 		gtk.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what styleString writes: see fade
 		if gtk.initCheck() {                // sooner than Wails does

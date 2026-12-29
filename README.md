@@ -52,6 +52,16 @@ CGO_ENABLED=0 go build ./cmd/console
 This console's window is Chrome, Edge, Chromium or Brave in app mode, or a tab
 in your default browser if you have none of them.
 
+### Install it
+
+On Linux, this builds the console with a native window (below) into
+`~/.local/bin` and adds it to your desktop's apps. In WSL, it builds the
+Windows app into `%LocalAppData%\raggedy-console`. Run it again to update.
+
+```bash
+./install.sh
+```
+
 ### With a native window
 
 On Linux this uses GTK 4 and WebKitGTK 6.0, and a browser if they aren't
