@@ -99,7 +99,8 @@
   }
   /* ComboBox: its list opens from the one that's chosen, which has a pill. */
   & .select {
-    & rag-menu:popover-open {
+    & rag-menu {
+      --split: inset(calc(7px + 36px * var(--chosen)) -32px calc(100% - 39px - 36px * var(--chosen))); /* the one that's chosen, alone */
       top: calc(anchor(top) - 7px - 36px * var(--chosen)); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px;
       & .item {
         position: relative; box-sizing: border-box; height: var(--control-height); margin: 2px 0; padding: 5px var(--control-padding) 7px;
@@ -218,7 +219,7 @@
 
   /* ---- What floats ---- */
 
-  & rag-menu:popover-open {
+  & rag-menu {
     padding: 2px 4px; line-height: 19px;
     & .item { margin-block: 2px; }
     & .item + .item { margin-top: 4px; }
@@ -276,23 +277,23 @@
 
 /* Motion, in WinUI's three durations and one curve (ControlNormal-, -Fast- and
    -FasterAnimationDuration, ControlFastOutSlowInKeySpline). Its buttons fade,
-   but its tabs and a menu's items don't. How a menu or a flyout moves isn't in
+   but its tabs and a menu's items don't. What closes fades, and a drop-down
+   closes back to the one that's chosen. How a menu or a flyout moves isn't in
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
+    & :is(rag-menu, rag-picker, dialog) { --leave: var(--faster); }
+    & .select rag-menu { --leave: var(--fast); clip-path: inset(-32px); &:not(:popover-open) { clip-path: var(--split); } }
     & .select rag-menu:popover-open { animation: split var(--normal) var(--ease); }
     & .tool, & .push { transition: background-color var(--faster) linear; }
-    & dialog { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; }
+    & dialog[open] { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; &::backdrop { animation: seen var(--faster) linear; } }
+    & dialog:not([open]) { scale: 1.02; } /* on its way to 1.05, which it takes longer for than to fade */
     & rag-menu:popover-open { animation: unroll var(--normal) var(--ease); &.up { animation-name: unroll-up; } }
     & rag-picker:popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
   }
 }
 @keyframes dialog-in { from { scale: 1.05; } }
-@keyframes split {
-  from { clip-path: inset(calc(7px + 36px * var(--chosen)) -32px calc(100% - 39px - 36px * var(--chosen))); }
-  to { clip-path: inset(-32px); }
-}
-@keyframes seen { from { opacity: 0; } }
+@keyframes split { from { clip-path: var(--split); } }
 @keyframes slide { from { transform: translateY(-12px); } }
 /* From behind the edge it opens at, half of it there already; with room for its shadow. */
 @keyframes unroll { from { transform: translateY(-50%); clip-path: inset(50% -32px -32px); } to { clip-path: inset(0 -32px -32px); } }

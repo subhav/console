@@ -21,6 +21,6 @@ export async function showDialog(markup) {
     dialog.showModal();
     if (!dialog.querySelector("[autofocus]")) dialog.focus();
     await new Promise((closed) => dialog.addEventListener("close", closed));
-    place.remove();
+    void Promise.allSettled(dialog.getAnimations().map((a) => a.finished)).then(() => place.remove()); // it may fade
     return dialog.returnValue;
 }

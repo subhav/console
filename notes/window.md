@@ -344,7 +344,11 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   a browser other than Safari. Else `drawControls` (`controls.js`) gives it the class that the
   sheets draw, and a drop-down its list: over the box in WinUI and GTK 3, under it with a
   check in libadwaita. How a switch moves is WinUI's (`ToggleSwitch`) and GtkSwitch's.
-- **What floats** is a popover, which the browser has on top, and closes.
+- **What floats** is a popover, which the browser has on top, and closes. How it comes is an
+  animation of its platform's sheet, and how it goes, a transition to how it looks closed
+  (`--leave`, for how long). WinUI's fade, and its drop-down closes back to what's chosen;
+  libadwaita's dialogs spring in and shrink away, as filmed of one, while GTK's menus and
+  lists come and go at once. Code never waits for it: what's chosen is done as it's clicked.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
 

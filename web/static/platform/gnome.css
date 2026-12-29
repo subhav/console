@@ -70,7 +70,7 @@
 
   /* ---- Controls ---- */
 
-  & :is(.tool, .address button, .window-buttons button, .tab .close) { /* $button_transition */
+  & :is(.tool, .push, .address button, .window-buttons button, .tab .close) { /* $button_transition */
     transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s;
   }
   @media (prefers-reduced-motion: reduce) { /* gtk-enable-animations: off, nothing fades */
@@ -81,11 +81,12 @@
   /* What has the focus gets its ring from around it. */
   & :is(.field, .switch):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
   & :is(.field, .switch) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
+  & .switch:checked:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
   /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
   & .select {
     width: auto;
     & select { background: none; text-align: right; }
-    & rag-menu:popover-open {
+    & rag-menu {
       inset: anchor(bottom) auto auto; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
       &::before {
         content: ""; position: fixed; position-anchor: --select; top: calc(anchor(bottom) - 1px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
@@ -169,7 +170,7 @@
 
   & [aria-haspopup=menu] { anchor-name: --menu-button; }
   & rag-panel { anchor-scope: --menu-button; }
-  & rag-menu:popover-open {
+  & rag-menu {
     padding: 6px; min-width: 120px;
     & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
     & .line { margin: 6px 0; }
@@ -220,7 +221,8 @@
   /* As an AdwPreferencesPage has them: its groups are boxed lists. */
   & .settings {
     --row-height: 50px;
-    & .rows { border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
+    & label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
+    & .rows { overflow: clip; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
     & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
   }
 
@@ -242,3 +244,14 @@
     box-shadow: inset 0 0 0 1px var(--stroke);
   }
 }
+
+/* An AdwDialog springs in, and goes as it came, but faster: measured on one. GTK's
+   menus and lists are there, and gone, at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .gnome dialog {
+    --leave: 0.12s;
+    &[open] { animation: spring 0.3s cubic-bezier(0.3, 1.3, 0.6, 1), seen 0.13s linear; &::backdrop { animation: seen 0.13s linear; } }
+    &:not([open]) { scale: 0.8; }
+  }
+}
+@keyframes spring { from { scale: 0.8; } }

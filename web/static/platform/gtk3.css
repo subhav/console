@@ -47,7 +47,7 @@
   & .select {
     width: 180px;
     & select { background: var(--field); text-align: left; }
-    & rag-menu:popover-open {
+    & rag-menu {
       top: calc(anchor(top) - 2px - 29px * var(--chosen)); left: anchor(left); justify-self: auto; min-width: anchor-size(width); margin: 0; padding: 4px 0; border-radius: 0;
       &::before { display: none; }
       & .item {
@@ -129,7 +129,7 @@
 
   /* ---- What floats ---- */
 
-  & rag-menu:popover-open { padding: 9px; & .item { min-height: 28px; } }
+  & rag-menu { padding: 9px; & .item { min-height: 28px; } }
 
   /* ---- Dialogs ---- */
 
