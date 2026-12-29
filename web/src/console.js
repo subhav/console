@@ -426,7 +426,7 @@ export class ConsoleElement extends LitElement {
      */
     async cleared(c) {
         await this.updateComplete;
-        if (this.scroller.following && (!c.done || c.output.empty)) this.scroller.clear();
+        if (this.scroller.following) this.scroller.clear(c, c.done && c.output.empty);
     }
 
     /** @param {SubmitEvent} e */

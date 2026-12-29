@@ -654,6 +654,7 @@ export class OutputView {
                 cell.lead.className = `lead ${this.cells.at(-2)?.stream ?? "stdout"}`;
                 appendLine(u.lead, cell.lead, this.context);
             }
+            this.drawSoon(cell); // to be hidden, if nothing follows
             return;
         }
         const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cell(u.cell);
@@ -670,6 +671,11 @@ export class OutputView {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
         }
+        this.drawSoon(cell);
+    }
+
+    /** @param {Cell} cell */
+    drawSoon(cell) {
         this.dirty.add(cell);
         this.frame ||= requestAnimationFrame(() => this.flush());
     }

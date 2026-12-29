@@ -331,12 +331,15 @@ export class Scroller {
     /**
      * Ctrl-L: like clear in a terminal, but nothing is lost: scrolls so the
      * prompt, or the running command, is at the top of the view.
+     * @param {Command | undefined} [c] a command that's to be there instead
+     * @param {boolean} [after] or what follows that
      */
-    clear() {
-        const {commands, running} = this.host.session;
-        const top = running ? this.host.commandEl(running)?.offsetTop : this.promptTop();
+    clear(c = this.host.session.running ?? undefined, after = false) {
+        const {commands} = this.host.session;
+        const first = c ? commands.indexOf(c) + (after ? 1 : 0) : commands.length;
+        const top = first < commands.length ? this.host.commandEl(commands[first])?.offsetTop : this.promptTop();
         if (top === undefined) return;
-        const above = commands.at(running ? -2 : -1);
+        const above = commands[first - 1];
         this.cleared = {above, gap: top - this.end(above)};
         this.toEnd();
     }
