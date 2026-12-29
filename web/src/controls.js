@@ -1,17 +1,31 @@
 /**
- * Has a <select>'s list be as the platform's drop-downs are. What the browser
- * has for it isn't, but on a Mac, where it's a menu of the system's already. The rest of the
- * select is as it was: its value, its form and its events.
+ * The controls of a form that the window has to draw: a drop-down and a switch.
+ * They're plain HTML, a <select> and a checkbox, and where the browser has the
+ * system's own for one, as on a Mac, it stays as it is. Else it gets a class
+ * here, by which the style sheets draw it; nothing of theirs is on one that's
+ * the system's, which a browser stops drawing as such once it's painted.
  */
+import {render} from "lit";
+import {symbol} from "./icons.js";
 import {MenuElement} from "./menu.js";
 import {platform} from "./platform.js";
 
-/** The keys that open one. */
+/** The keys that open a drop-down. */
 const OPENS = [" ", "Enter", "ArrowDown", "ArrowUp"];
 
-/** @param {HTMLSelectElement} select in a .select, where its list goes */
-export function dropDown(select) {
-    if (platform === "mac") return;
+/** @param {HTMLFormElement} form */
+export function drawControls(form) {
+    // Safari's, and so the Mac app's, draws the switch attribute.
+    if (!("switch" in HTMLInputElement.prototype)) for (const box of form.querySelectorAll("[role=switch]")) box.classList.add("switch");
+    if (platform !== "mac") for (const select of form.querySelectorAll("select")) dropDown(select);
+}
+
+/**
+ * Has a <select>'s list be as the platform's drop-downs are. The rest of it is
+ * as it was: its value, its form and its events.
+ * @param {HTMLSelectElement} select
+ */
+function dropDown(select) {
     const list = new MenuElement(() => [...select.options].map((option) => ({
         text: option.text, checked: option.selected, run() {
             if (option.selected) return;
@@ -20,7 +34,12 @@ export function dropDown(select) {
         },
     })));
     list.asWritten = true;
-    select.after(list);
+    const box = document.createElement("span");
+    box.className = "select";
+    select.classList.add("field");
+    select.replaceWith(box);
+    render(symbol("chevron"), box);
+    box.prepend(select, list);
     const open = async () => {
         select.focus();
         list.style.setProperty("--chosen", String(select.selectedIndex)); // which may be over the select

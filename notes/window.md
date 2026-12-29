@@ -169,14 +169,16 @@ Each platform has its own arrangement, not only its own colors:
 
 It's in layers, so a platform can be changed without the others:
 
-- `static/window.css` lays the parts out, for any platform. How they look is
-  variables at its top, whose defaults are the console's own colors.
-  Beside colors, they're a design system's scale: its text styles by what they're
-  for (`--body`, `--strong`, `--caption`, `--title`, `--display`), how tall a control
-  is, how round, the ring of what has the focus, and how things move. A rule asks for
-  one of these, not for a size of its own; a number is for what's a single part's.
+- `static/window.css` has all of the parts, laid out and plainly drawn. With no other sheet
+  the window works, and is where a new platform's would start from. At its top are
+  variables, whose defaults are the console's own colors. Beside those, they're a design
+  system's scale: its text styles by what they're for (`--body`, `--strong`, `--caption`,
+  `--title`, `--display`), how tall a control is, how round, the ring of what has the focus,
+  and how things move. A rule asks for one of these, not for a size of its own; a number
+  is for what's a single part's.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
-  have what only that one does, all under a class of the page's root. A value
+  have what only that one does, all under a class of the page's root, in the sections
+  that `window.css` has and in their order. A value
   has the name the platform has for it beside it, to look up when it changes.
   That's also which bar is on top and has the window's buttons, where a
   button's menu goes, and the icons: SVG files, used as masks so that they're in
@@ -336,12 +338,12 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it.
-- **A drop-down** is a `<select>` in a `.select`. On a Mac it's the system's, box and list.
-  Elsewhere the browser's own list is out of place, so `dropDown` (`dropdown.js`) has a menu
-  for it: over the box in WinUI and GTK 3, under it with a check in libadwaita.
-- **A switch** is a checkbox with `role=switch`. How it moves is its platform's: sizes and
-  times are WinUI's own (`ToggleSwitch`), and GtkSwitch's. In the Mac's app it's WebKit's,
-  for its `switch` attribute; in a browser on a Mac, by eye.
+- **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
+  browser has the system's own, it's left bare: a page that sets a control's border or
+  background has it drawn as a plain box instead. That's both on a Mac, but for the switch in
+  a browser other than Safari. Else `drawControls` (`controls.js`) gives it the class that the
+  sheets draw, and a drop-down its list: over the box in WinUI and GTK 3, under it with a
+  check in libadwaita. How a switch moves is WinUI's (`ToggleSwitch`) and GtkSwitch's.
 - **What floats** is a popover, which the browser has on top, and closes.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.

@@ -36,6 +36,46 @@
   }
 }
 .mac {
+  /* ---- Controls ---- */
+
+  /* The focus is a ring around it. */
+  & .address:focus-within, & .find input:focus, & .field:focus { outline: 3px solid var(--focus); outline-offset: -1px; }
+  & .push { border: 0; }
+  /* By eye, for a browser that has no switches of the system's. */
+  & .switch {
+    --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
+    &::before { box-shadow: 0 1px 1px rgb(0 0 0 / 25%); }
+  }
+
+  /* ---- Tabs ---- */
+
+  & rag-tabs {
+    background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font: var(--caption);
+    & .strip { flex: 1; }
+    & .rest { display: none; }
+    & .tab {
+      flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2);
+      &:hover:not(.front) { background: var(--hover-fill); }
+      &.front { background: var(--window-bg); color: var(--text); }
+      & + & { border-left: 1px solid var(--line); }
+    }
+    /* An icon only to say something. */
+    & .state {
+      margin-right: 5px;
+      &:not(.busy, .asking, .done, .failed) { display: none; }
+      & .symbol { width: 13px; height: 13px; }
+      &.done { color: var(--accent); }
+      &.failed { color: #ff3b30; }
+      &.asking { color: #ff9500; }
+    }
+    & .ring { width: 13px; height: 13px; stroke: currentColor; }
+    /* Closed from its left, once pointed at. */
+    & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .symbol { width: 9px; height: 9px; } }
+    & .tab:not(:hover) .close { visibility: hidden; }
+  }
+
+  /* ---- The bar, which is the title bar ---- */
+
   & rag-nav {
     /* The title bar: even its buttons move the window. */
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
@@ -47,31 +87,27 @@
   }
   /* After the window's own buttons, which full screen hides. */
   &.own:not(.fullscreen) rag-nav { padding-left: 88px; }
-  & rag-tabs {
-    background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font: var(--caption);
-    & .strip { flex: 1; }
-    & :is(.rest, .new, .sessions) { display: none; }
-    & .tab { flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2); &:hover:not(.front) { background: var(--hover-fill); } &.front { background: var(--window-bg); color: var(--text); } & + & { border-left: 1px solid var(--line); } }
-    /* An icon only to say something. */
-    & .state { margin-right: 5px; &:not(.busy, .asking, .done, .failed) { display: none; } & .symbol { width: 13px; height: 13px; } &.done { color: var(--accent); } &.failed { color: #ff3b30; } &.asking { color: #ff9500; } }
-    & .ring { width: 13px; height: 13px; stroke: currentColor; }
-    /* Closed from its left, once pointed at. */
-    & .tab .close { position: absolute; left: 5px; top: 5px; width: 16px; height: 16px; border-radius: 4px; & .symbol { width: 9px; height: 9px; } }
-    & .tab:not(:hover) .close { visibility: hidden; }
-  }
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); }
   &.unfocused rag-tabs > * { opacity: 0.7; }
   &.unfocused rag-nav .tool { color: var(--symbol-off); }
-  /* The focus is a ring around it. */
-  & .address:focus-within, & .find input:focus, & .field:not(select):focus { outline: 3px solid var(--focus); outline-offset: -1px; }
+
+  /* ---- What floats ---- */
+
   /* What floats is of a material that what's under it shows through. */
   & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
+  /* What's chosen in a menu, or a list, is in the accent color. */
+  & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
+  & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
+    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
+  }
+
+  /* ---- Dialogs ---- */
+
   & dialog::backdrop { background: rgb(0 0 0 / 20%); }
-  /* An NSAlert: the app's icon over it. */
   & dialog { --control-height: 28px; }
-  & .push { border: 0; }
+  /* An NSAlert: the app's icon over it. */
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px; text-wrap: wrap;
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
@@ -80,26 +116,18 @@
     & .buttons { margin-top: 16px; }
     & .push { padding: 0; }
   }
+
+  /* ---- Settings ---- */
+
   /* As a form of SwiftUI's has them (form.swift): each group in a box, with lines between, and fields with no box. */
   & .settings {
     --row-height: 36px; --line: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
     & h2 { margin-inline: 11px; }
-    & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 2%)); }
+    & .rows {
+      padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 2%));
+    }
     & label + label { border-top: 1px solid var(--line); }
-    & .field:not(select) { padding: 0; border: 0; background: none; text-align: right; }
-  }
-  /* The system's own, box and all: where its list goes is by the box's insets. */
-  & .select { & select { all: revert; flex: 1; min-width: 0; font: var(--body); } & .symbol { display: none; } }
-  & [role=switch] {
-    --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
-    &::before { box-shadow: 0 1px 1px rgb(0 0 0 / 25%); }
-  }
-  /* In the app, the system's: WebKit draws one for its switch attribute, which other browsers don't know. */
-  &.own [role=switch] { all: revert; margin: 0; &::before { content: none; } }
-  /* What's chosen in a menu, or a list, is in the accent color. */
-  & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
-  & rag-menu .item:focus, & :is(rag-nav .offered, rag-picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
-    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
+    & .field { padding: 0; border: 0; background: none; text-align: right; }
   }
 }
 
@@ -111,7 +139,7 @@
     & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
     /* AppKit's ring closes in on what gets the focus; it goes at once. By eye, as is how a switch slides. */
-    & .field:not(select):focus-visible, &:not(.own) [role=switch]:focus-visible { animation: ring 0.25s ease-out; }
+    & :is(.field, .switch):focus-visible { animation: ring 0.25s ease-out; }
   }
 }
 @keyframes ring { from { outline-width: 8px; outline-color: transparent; } }
@@ -152,7 +180,9 @@
       & + & { border-left-color: transparent; }
       &.front { background-color: var(--raised); box-shadow: inset 0 0 0 1px var(--raised-edge); }
     }
-    & .tab:not(.front) + .tab:not(.front)::before { content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
+    & .tab:not(.front) + .tab:not(.front)::before {
+      content: ""; position: absolute; left: -2px; top: 3px; bottom: 3px; width: 1px; background: var(--line);
+    }
     & .tab .close { top: 4px; border-radius: 50%; }
   }
   &.unfocused rag-nav input { color: var(--text-2); }
@@ -190,8 +220,13 @@
       border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }
     /* Under what's in it: its list is of glass too, which can't be in glass. */
-    & rag-nav .address { z-index: 10; background: none; box-shadow: none; &::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; } }
+    & rag-nav .address {
+      z-index: 10; background: none; box-shadow: none;
+      &::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; }
+    }
   }
   /* A toolbar's is lighter than what floats. */
-  @media (prefers-color-scheme: dark) { .mac.glass :is(rag-nav > .tool, rag-nav .tools, rag-nav .address::before) { background-color: rgb(255 255 255 / 6%); } }
+  @media (prefers-color-scheme: dark) {
+    .mac.glass :is(rag-nav > .tool, rag-nav .tools, rag-nav .address::before) { background-color: rgb(255 255 255 / 6%); }
+  }
 }

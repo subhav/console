@@ -1,7 +1,8 @@
 /* The app's window (app-window.js): its tabs, its bar, its menus and its
-   panels. This is how they're laid out, on any platform. How they look is
-   the variables below; platform/ has a sheet for each platform, which sets
-   them, and has what only that one does. A console in the window looks as it
+   panels. This is all of them, laid out and plainly drawn: with no other
+   sheet it works, if as no platform's own. platform/ has a sheet for
+   each platform, in the same sections, which sets the variables below, and
+   paints over what that one has otherwise. A console in the window looks as it
    does anywhere (app.css). */
 :root {
   /* What a platform sets. As they are here, they're the console's own. */
@@ -34,6 +35,8 @@
   --ground: var(--menu);            /* under the settings */
   --vcs: light-dark(#107c41, #6ccb8f);
 }
+
+/* ---- Icons ---- */
 
 /* The icons of the window's own buttons (icons.js), in the text's color. These
    are ours, drawn in the manner of SF Symbols, which can't be shipped; the
@@ -68,6 +71,8 @@
 .app-window body { overflow: hidden; }
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 
+/* ---- Controls ---- */
+
 /* Any button in the window's own parts: flat until pointed at. What's said of
    some of them, however simply, is over this. */
 :where(rag-tabs, rag-nav, rag-panel, rag-picker, rag-toast, dialog, .settings) :where(button) {
@@ -89,7 +94,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
   &:hover { background: var(--press-fill); }
   &:focus-visible { outline-offset: 0; }
 }
-/* One of a few, and its list (dropdown.js): under it, or if the platform's covers it, with the one that's chosen over it. */
+/* One of a few, and its list (controls.js): under it, or if the platform's covers it, with the one that's chosen over it. */
 .select {
   position: relative; display: flex; align-items: center; anchor-scope: --select;
   & select { flex: 1; min-width: 0; appearance: none; padding-right: 28px; anchor-name: --select; }
@@ -99,18 +104,21 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
     & .item:hover { background: var(--hover-fill); }
   }
 }
-/* What's on or off, by its thumb's place: a checkbox. The thumb is in the middle of a square, which slides. */
-[role=switch] {
+/* What's on or off, by its thumb's place: a checkbox, where the browser draws no switches (controls.js). The thumb is in the middle of a square, which slides. */
+.switch {
   appearance: none; flex: none; box-sizing: border-box; margin: 0; width: var(--switch-width); height: var(--switch-height); border-radius: 99px;
   background: var(--switch, var(--press-fill)); transition: background-color 0.1s linear, box-shadow 0.1s linear;
   &::before {
     content: ""; display: block; width: var(--thumb); height: var(--thumb); margin: calc((var(--switch-height) - var(--thumb)) / 2); border-radius: 99px;
     background: var(--thumb-color, #fff); forced-color-adjust: none; transition: translate var(--slide, 0.2s ease-out), background-color 0.1s linear;
   }
-  &:checked { background: var(--accent); &::before { translate: calc(var(--switch-width) - var(--switch-height)); background: var(--thumb-on, #fff); } }
+  &:checked {
+    background: var(--accent);
+    &::before { translate: calc(var(--switch-width) - var(--switch-height)); background: var(--thumb-on, #fff); }
+  }
   &:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 }
-@media (prefers-reduced-motion: reduce) { .field, [role=switch], [role=switch]::before { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .field, .switch, .switch::before { transition: none !important; } }
 .tool { width: var(--tool-width); height: var(--tool-height); }
 /* Some that a platform may draw as one. */
 .tools { display: contents; }
@@ -133,10 +141,12 @@ rag-tabs {
 
   & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   & .strip.dragging { overflow: visible; }
-  & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; }
-  & .tab.front { z-index: 1; }
+  & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; padding: 0 4px 0 10px; }
+  & .tab.front { z-index: 1; background: var(--chrome); }
   /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
-  & .strip.parting .tab { transition: margin 0.2s var(--ease), width 0.2s var(--ease), scale 0.2s var(--ease), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s; }
+  & .strip.parting .tab {
+    transition: margin 0.2s var(--ease), width 0.2s var(--ease), scale 0.2s var(--ease), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s;
+  }
   & .strip.dragging .tab.dragged { position: absolute; z-index: 2; margin: 0; min-width: 0; }
   /* Out of the strip, it's by itself; over a button that takes it, it goes into that. */
   & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); }
@@ -147,9 +157,10 @@ rag-tabs {
   & .strip .tab.gone { visibility: hidden; }
   & .strip .tab.guest.out { display: none; }
   & .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .state { position: relative; display: flex; flex: none; }
+  & .state { position: relative; display: flex; flex: none; margin-right: 6px; }
   & .tab .close { width: 24px; height: 24px; color: var(--text-2); }
   & .rest { flex: 1; min-width: 32px; }
+  & :is(.new, .sessions) { display: none; } /* the bar has them, unless the tabs are the title bar */
 }
 @media (prefers-reduced-motion: reduce) { rag-tabs .strip .tab, .dock-here, rag-toast { transition: none !important; } }
 
@@ -175,7 +186,9 @@ rag-nav {
     & .vcs { color: var(--vcs); }
   }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
-  & .offered { position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px; }
+  & .offered {
+    position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
+  }
 }
 /* ---- What floats: menus, lists, notes ---- */
 
@@ -238,6 +251,8 @@ rag-picker:popover-open {
   & .group { padding: var(--item-padding); color: var(--text-2); font: var(--caption); }
 }
 
+/* ---- Dialogs ---- */
+
 /* What's about the app (about.js), or asks (confirm.js). */
 dialog {
   box-sizing: border-box; padding: 24px; font: var(--body); overflow-wrap: anywhere;
@@ -251,21 +266,13 @@ dialog {
 /* What closes it is a button at its foot, or one as a window has, by the platform. */
 .about {
   width: 360px; text-align: center; text-wrap: balance;
-  & .logo { height: 150px; background: url(balloon.svg) center / contain no-repeat; @media (prefers-color-scheme: dark) { background-image: url(balloon-dark.svg); } }
+  & .logo {
+    height: 150px; background: url(balloon.svg) center / contain no-repeat;
+    @media (prefers-color-scheme: dark) { background-image: url(balloon-dark.svg); }
+  }
   & h1 { margin: 14px 0 2px; font: var(--display); }
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
-}
-/* The settings, in a window of their own (settings-window.js): rows, in groups, each a name and its control. */
-.settings {
-  box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 20px 24px; font: var(--body); color: var(--text); -webkit-user-select: none;
-  body:has(> &) { background: var(--ground); }
-  & h2 { margin: 0 0 6px; font: var(--strong); }
-  & .rows { margin-bottom: 20px; }
-  & label { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: var(--row-height, 40px); }
-  & label :is(.field, .select) { width: 180px; min-width: 0; &[type=number] { width: 72px; } }
-  & .link { color: var(--accent); &:hover { background: none; text-decoration: underline; } }
-  & output { display: block; margin-top: 8px; color: var(--err-fg); &:empty { display: none; } }
 }
 /* What it asks about, over a button for each answer. */
 .alert {
@@ -274,6 +281,23 @@ dialog {
   & .detail { max-height: 6em; margin: 0; overflow-y: auto; }
   & .buttons { gap: 8px; }
   & .push { flex: 1; min-width: 0; }
+}
+
+/* ---- Settings ---- */
+
+/* The settings, in a window of their own (settings-window.js): rows, in groups, each a name and its control. */
+.settings {
+  box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 20px 24px; font: var(--body); color: var(--text); -webkit-user-select: none;
+  body:has(> &) { background: var(--ground); }
+  & h2 { margin: 0 0 6px; font: var(--strong); }
+  & .rows { margin-bottom: 20px; }
+  & label {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: var(--row-height, 40px);
+  }
+  & label > * { margin: 0; font: inherit; }
+  & label > :is(.field, .select, select) { width: 180px; min-width: 0; &[type=number] { width: 72px; } }
+  & .link { color: var(--accent); &:hover { background: none; text-decoration: underline; } }
+  & output { display: block; margin-top: 8px; color: var(--err-fg); &:empty { display: none; } }
 }
 
 /* The balloon, let loose (balloon.js): over the console, but not in the way. */
@@ -324,7 +348,11 @@ rag-panel {
   .dock-left > & { border-right: 1px solid var(--line); }
   .dock-bottom > & { border-top: 1px solid var(--line); }
   /* No room beside the console: it's over it. */
-  &.over { position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow); .dock-right > & { right: 0; } .dock-left > & { left: 0; } }
+  &.over {
+    position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow);
+    .dock-right > & { right: 0; }
+    .dock-left > & { left: 0; }
+  }
   /* Let go now, it closes. */
   &.closing { opacity: 0.4; }
   /* Its edge, to drag. It's wider than it looks. */

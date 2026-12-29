@@ -43,6 +43,8 @@
 }
 
 .gnome {
+  /* ---- Icons ---- */
+
   /* GNOME's own icons: Adwaita's symbolic ones, from adwaita-icon-theme, as
      they are there, by the names they have there. They're the GNOME Project's,
      under the LGPL 3 or CC BY-SA 3.0: https://gitlab.gnome.org/GNOME/adwaita-icon-theme
@@ -66,89 +68,19 @@
   & .symbol-dock-right { mask-image: url(gnome/dock-right.svg); } /* sidebar-show-right */
   & .symbol-dock-bottom { mask-image: url(gnome/dock-bottom.svg); } /* the theme has none: sidebar-show, on its side */
 
-  & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
-  @media (prefers-reduced-motion: reduce) { & *, & ::before, & ::after { transition: none !important; } } /* gtk-enable-animations: off, nothing fades */
+  /* ---- Controls ---- */
 
+  & :is(.tool, .address button, .window-buttons button, .tab .close) { /* $button_transition */
+    transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s;
+  }
+  @media (prefers-reduced-motion: reduce) { /* gtk-enable-animations: off, nothing fades */
+    & *, & ::before, & ::after { transition: none !important; }
+  }
   & .address:focus-within, & .field:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
-
-  & rag-nav {
-    /* The title bar: even its buttons move the window. */
-    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
-    order: -1; gap: 6px;
-    & .window-buttons { display: flex; }
-    & .address { max-width: 860px; margin: 0 auto; }
-    & .host { margin-left: 3px; }
-    & .address button { border-radius: 6px; }
-    & .states { font: var(--caption); }
-    & .offered { top: calc(100% + 6px); padding: 6px; }
-  }
-  & rag-picker.under [role=listbox] { padding: 6px; }
-  & .window-buttons {
-    gap: 13px; margin: 0 4px;
-    & button {
-      width: 24px; height: 24px; border-radius: 50%; background: var(--field);
-      &:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
-      &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
-    }
-  }
-  & rag-tabs {
-    padding: 0 6px 6px; background: var(--chrome);
-    & .strip { flex: 1; gap: 6px; }
-    & :is(.rest, .new, .sessions) { display: none; }
-    & .tab {
-      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
-      &:hover { background: var(--hover-fill); }
-      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
-    }
-    & .state { margin-right: 6px; }
-    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
-    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
-    & .tab::before { content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s; }
-    & .tab:last-child::before { display: none; } /* or the strip could be scrolled to it */
-    & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { opacity: 0; }
-    /* One that needs attention has a line under its name. */
-    & .tab:has(.state:is(.asking, .done, .failed))::after {
-      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
-    }
-    & .tab:has(.state.failed)::after { background: #e01b24; }
-    & .tab:has(.state.asking)::after { background: #e5a50a; }
-  }
-  & .ring { stroke: currentColor; opacity: 0.7; }
-  /* Another window is in use: the backdrop. */
-  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
-
-  & [aria-haspopup=menu] { anchor-name: --menu-button; }
-  & rag-panel { anchor-scope: --menu-button; }
-  & rag-menu:popover-open {
-    padding: 6px; min-width: 120px;
-    & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
-    & .line { margin: 6px 0; }
-    /* Its arrow, to the button it's of. */
-    &.under { right: auto; justify-self: anchor-center; margin: 12px 6px 0; }
-    &.under::before {
-      content: ""; position: fixed; position-anchor: --menu-button; top: calc(anchor(bottom) + 5px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
-      background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
-    }
-  }
-  /* An AdwAboutDialog: closed as a window is. */
-  & dialog {
-    border: 0; border-radius: 15px; background: var(--window-bg);
-    box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
-    &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
-  }
-  /* As an AdwPreferencesPage has them: its groups are boxed lists. */
-  & .settings {
-    --row-height: 50px;
-    & .rows { border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
-    & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
-  }
-  & [role=switch] {
-    --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
-    --slide: 0.1s cubic-bezier(0.215, 0.61, 0.355, 1); /* GtkSwitch's: ease-out, cubic */
-    &:not(:checked) { &:hover { --switch: color-mix(in srgb, currentColor 20%, transparent); } &:active { --switch: color-mix(in srgb, currentColor 25%, transparent); } }
-    &:checked { &:hover { background-image: linear-gradient(rgb(255 255 255 / 10%) 0 0); } &:active { background-image: linear-gradient(rgb(0 0 0 / 20%) 0 0); } }
-    &::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
-  }
+  & .field { border: 0; }
+  /* What has the focus gets its ring from around it. */
+  & :is(.field, .switch):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
+  & :is(.field, .switch) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
   /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
   & .select {
     width: auto;
@@ -165,10 +97,105 @@
       & .item[aria-checked=true]::after { background: currentColor; mask: url(gnome/check.svg) center / contain no-repeat; }
     }
   }
-  /* What has the focus gets its ring from around it. */
-  & :is(.field, [role=switch]):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
-  & :is(.field, [role=switch]) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
-  & [role=switch]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  & .switch {
+    --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
+    --slide: 0.1s cubic-bezier(0.215, 0.61, 0.355, 1); /* GtkSwitch's: ease-out, cubic */
+    &:not(:checked) {
+      &:hover { --switch: color-mix(in srgb, currentColor 20%, transparent); }
+      &:active { --switch: color-mix(in srgb, currentColor 25%, transparent); }
+    }
+    &:checked {
+      &:hover { background-image: linear-gradient(rgb(255 255 255 / 10%) 0 0); }
+      &:active { background-image: linear-gradient(rgb(0 0 0 / 20%) 0 0); }
+    }
+    &::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
+  }
+  & .switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  /* ---- Tabs ---- */
+
+  & rag-tabs {
+    padding: 0 6px 6px; background: var(--chrome);
+    & .strip { flex: 1; gap: 6px; }
+    & .rest { display: none; }
+    & .tab {
+      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
+      &:hover { background: var(--hover-fill); }
+      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
+    }
+    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
+    & .tab::before {
+      content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s;
+    }
+    & .tab:last-child::before { display: none; } /* or the strip could be scrolled to it */
+    & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before {
+      opacity: 0;
+    }
+    /* One that needs attention has a line under its name. */
+    & .tab:has(.state:is(.asking, .done, .failed))::after {
+      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    & .tab:has(.state.failed)::after { background: #e01b24; }
+    & .tab:has(.state.asking)::after { background: #e5a50a; }
+  }
+  & .ring { stroke: currentColor; opacity: 0.7; }
+
+  /* ---- The bar, which is the title bar ---- */
+
+  & rag-nav {
+    /* The title bar: even its buttons move the window. */
+    --grip: move; & :is(input, [role=listbox]) { --grip: none; }
+    order: -1; gap: 6px;
+    & .window-buttons { display: flex; }
+    & .address { max-width: 860px; margin: 0 auto; }
+    & .host { margin-left: 3px; }
+    & .address button { border-radius: 6px; }
+    & .states { font: var(--caption); }
+    & .offered { top: calc(100% + 6px); padding: 6px; }
+  }
+  & .window-buttons {
+    gap: 13px; margin: 0 4px;
+    & button {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--field);
+      &:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+      &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
+    }
+  }
+  /* Another window is in use: the backdrop. */
+  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
+
+  /* ---- What floats ---- */
+
+  & [aria-haspopup=menu] { anchor-name: --menu-button; }
+  & rag-panel { anchor-scope: --menu-button; }
+  & rag-menu:popover-open {
+    padding: 6px; min-width: 120px;
+    & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
+    & .line { margin: 6px 0; }
+    /* Its arrow, to the button it's of. */
+    &.under { right: auto; justify-self: anchor-center; margin: 12px 6px 0; }
+    &.under::before {
+      content: ""; position: fixed; position-anchor: --menu-button; top: calc(anchor(bottom) + 5px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
+      background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+    }
+  }
+  & rag-picker.under [role=listbox] { padding: 6px; }
+  /* A toast is dark, in either appearance. */
+  & rag-toast {
+    border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%);
+    & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; }
+  }
+  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
+
+  /* ---- Dialogs ---- */
+
+  /* An AdwAboutDialog: closed as a window is. */
+  & dialog {
+    border: 0; border-radius: 15px; background: var(--window-bg);
+    box-shadow: 0 0 14px 2px rgb(0 0 6 / 3%), 0 0 5px 2px rgb(0 0 6 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
+    &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
+  }
   & .about {
     & .logo { margin-top: 18px; }
     & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
@@ -187,12 +214,23 @@
       &:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
     }
   }
-  /* A toast is dark, in either appearance. */
-  & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
-  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
 
-  & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
-  & .field { border: 0; }
+  /* ---- Settings ---- */
+
+  /* As an AdwPreferencesPage has them: its groups are boxed lists. */
+  & .settings {
+    --row-height: 50px;
+    & .rows { border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
+    & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
+  }
+
+  /* ---- The panel ---- */
+
+  & rag-panel > header {
+    height: 46px; padding: 0 6px 0 12px;
+    & h2 { text-align: center; padding-left: 56px; }
+    & .tool { width: 30px; height: 30px; color: inherit; }
+  }
 }
 
 /* High contrast (its base-hc.css): lines of half the text's strength, and one
@@ -200,5 +238,7 @@
 .gnome.contrast {
   --line: color-mix(in srgb, var(--text) 50%, transparent); --stroke: var(--line);
   --text-2: color-mix(in srgb, var(--text) 90%, transparent);
-  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .push) { box-shadow: inset 0 0 0 1px var(--stroke); }
+  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .push) {
+    box-shadow: inset 0 0 0 1px var(--stroke);
+  }
 }
