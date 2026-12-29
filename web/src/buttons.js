@@ -1,23 +1,38 @@
 /**
- * The buttons that are by the tabs where those are the title bar, and in the
- * bar where that is: both have them, and the style sheets show one.
+ * The buttons of the window's parts. Those by the tabs, where the tabs are the
+ * title bar, are in the bar where that is: both have them, and the style sheets
+ * show one.
  */
-import {html} from "lit";
+import {html, nothing} from "lit";
 import {symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
 
 /**
+ * One with only an icon.
+ * @param {object} of
+ * @param {Parameters<typeof symbol>[0]} of.icon
+ * @param {string} of.name what it does
+ * @param {string} [of.title] its tooltip, if that's not its name
+ * @param {string} [of.kind] what the style sheets know it by, if that's not its icon
+ * @param {string | number} [of.text] beside its icon
+ * @param {(e: MouseEvent) => void} [of.run]
+ * @param {import("./menu.js").MenuElement | import("./picker.js").PickerElement} [of.opens] a menu, or a list
+ * @param {(e: MouseEvent) => void} [of.menu] opens one, right-clicked
+ */
+export const toolButton = ({icon, name, title = tip(name), kind = icon, text = "", run, opens, menu}) => html`
+    <button type="button" class="tool ${kind}" title=${title} aria-label=${name} aria-haspopup=${opens ? opens.role === "menu" ? "menu" : "listbox" : nothing}
+        .popoverTargetElement=${opens ?? null} @click=${run} @contextmenu=${menu}>${symbol(icon)}${text}</button>`;
+
+/**
  * Opens a tab; right-clicked, a menu of what else it could open.
- * @param {() => void} open
+ * @param {() => void} run
  * @param {(e: MouseEvent) => void} menu
  */
-export const newTabButton = (open, menu) => html`
-    <button type="button" class="tool new" title=${tip("New tab", keyFor("newTab"))} aria-label="New tab"
-        @mousedown=${keepFocus} @click=${open} @contextmenu=${(/** @type {MouseEvent} */ e) => {
-            e.preventDefault();
-            menu(e);
-        }}>${symbol("new-tab")}</button>`;
+export const newTabButton = (run, menu) => toolButton({icon: "new-tab", kind: "new", name: "New tab", title: tip("New tab", keyFor("newTab")), run, menu: (e) => {
+    e.preventDefault();
+    menu(e);
+}});
 
 /**
  * Lists the host's other sessions, and says how many have no window.
@@ -26,13 +41,10 @@ export const newTabButton = (open, menu) => html`
  */
 export function sessionsButton(places, list) {
     const detached = places.detached.length;
-    const name = `Sessions${detached ? `, ${detached} detached` : ""}`;
-    return html`
-        <button type="button" class="tool sessions" title=${tip(name)} aria-label=${name} aria-haspopup="listbox" .popoverTargetElement=${list}
-            @mousedown=${keepFocus} @click=${(/** @type {MouseEvent} */ e) => {
-                places.listSessions();
-                list.under(/** @type {HTMLElement} */ (e.currentTarget));
-            }}>${symbol("sessions")}${detached || ""}</button>`;
+    return toolButton({icon: "sessions", name: `Sessions${detached ? `, ${detached} detached` : ""}`, text: detached || "", opens: list, run: (e) => {
+        places.listSessions();
+        list.under(/** @type {HTMLElement} */ (e.currentTarget));
+    }});
 }
 
 /**
@@ -43,19 +55,17 @@ export function sessionsButton(places, list) {
 export function portsButton(places, list) {
     const ports = new Intl.ListFormat("en").format(places.ports.map((p) => String(p.there)));
     const name = `Forwarding ${places.ports.length > 1 ? "ports" : "port"} ${ports} from ${places.host}`;
-    return html`
-        <button type="button" class="tool ports" title=${name} aria-label=${name} aria-haspopup="listbox" .popoverTargetElement=${list}
-            @mousedown=${keepFocus} @click=${(/** @type {MouseEvent} */ e) => {
-                places.listPorts();
-                list.under(/** @type {HTMLElement} */ (e.currentTarget));
-            }}>${symbol("ports")}</button>`;
+    return toolButton({icon: "ports", name, title: name, opens: list, run: (e) => {
+        places.listPorts();
+        list.under(/** @type {HTMLElement} */ (e.currentTarget));
+    }});
 }
 
 /**
- * For a button's mousedown: clicking it leaves the focus where the user
- * types, as the platform's toolbars do.
+ * For the mousedown of a part of the window: clicking it leaves the focus
+ * where the user types, as the platform's toolbars do.
  * @param {Event} e
  */
 export function keepFocus(e) {
-    e.preventDefault();
+    if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
 }

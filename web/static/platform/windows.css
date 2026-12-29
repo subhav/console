@@ -126,7 +126,7 @@
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
   /* A ContentDialog (ContentDialog_themeresources.xaml): what it says, over a
      strip with its buttons, of which one alone has the right half. */
-  & .dialog {
+  & dialog {
     padding-bottom: 0; overflow: hidden; border-color: rgb(117 117 117 / 40%); background: light-dark(#fff, #2b2b2b); box-shadow: 0 32px 64px rgb(0 0 0 / 19%), 0 2px 21px rgb(0 0 0 / 15%);
     &::backdrop { background: rgb(0 0 0 / 30%); }
     & h1 { font-size: 20px; line-height: 28px; }
@@ -201,8 +201,8 @@
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
-    & .tool, & .dialog .buttons button { transition: background-color 0.083s linear; }
-    & .dialog { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
+    & .tool, & dialog .buttons button { transition: background-color 0.083s linear; }
+    & dialog { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
     & rag-menu:popover-open { animation: unroll 0.25s cubic-bezier(0, 0, 0, 1); &.up { animation-name: unroll-up; } }
     & rag-picker:popover-open, & .find { animation: slide 0.167s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
   }

@@ -4,7 +4,7 @@
  * other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
- * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";

@@ -61,12 +61,12 @@
   /* The focus is a ring around it. */
   & .address:focus-within, & .find input:focus, & rag-variables > input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
   /* What floats is of a material that what's under it shows through. */
-  & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog {
+  & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
-  & .dialog::backdrop { background: rgb(0 0 0 / 20%); }
+  & dialog::backdrop { background: rgb(0 0 0 / 20%); }
   /* An NSAlert: the app's icon over it. */
-  & .dialog .buttons button { height: 28px; padding: 0 16px; border: 0; }
+  & dialog .buttons button { height: 28px; padding: 0 16px; border: 0; }
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px; text-wrap: wrap;
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
@@ -87,7 +87,7 @@
    of its button, as a popover, and an alert to its size. */
 @media (prefers-reduced-motion: no-preference) {
   .mac {
-    & rag-picker:popover-open, & .dialog { animation: grow 0.2s ease-out; }
+    & rag-picker:popover-open, & dialog { animation: grow 0.2s ease-out; }
     & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
   }
@@ -140,7 +140,7 @@
     & .icon { border-radius: 10px; }
   }
   /* As one that's a sheet, which has no icon. */
-  & .dialog { border-radius: 22px; & .buttons button { border-radius: 14px; } }
+  & dialog { border-radius: 22px; & .buttons button { border-radius: 14px; } }
   & .alert {
     text-align: left;
     &::before { display: none; }
@@ -161,7 +161,7 @@
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   .mac.glass {
     & rag-nav > .tool, & rag-nav .tools, & rag-nav .address::before,
-    & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & .dialog, & .find {
+    & :is(rag-menu, rag-picker):popover-open, & rag-nav .offered, & rag-toast, & dialog, & .find {
       -apple-visual-effect: -apple-system-glass-material;
       border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }

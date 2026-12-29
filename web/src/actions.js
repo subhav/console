@@ -12,7 +12,7 @@
  * in one of those. `npm run keymap` writes the Mac's menu bar.
  *
  * @typedef {import("./menu.js").MenuItem} MenuItem
- * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./choices.js").Choice} Choice
  */
 import {firstKey, keyFor} from "./keymap.js";
 import {menuText} from "./platform.js";

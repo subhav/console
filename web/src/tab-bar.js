@@ -5,7 +5,7 @@
  * has it.
  */
 import {LitElement, html} from "lit";
-import {newTabButton, sessionsButton} from "./buttons.js";
+import {keepFocus, newTabButton, sessionsButton} from "./buttons.js";
 import {windowButtons} from "./title-bar.js";
 
 export class TabBarElement extends LitElement {
@@ -25,6 +25,7 @@ export class TabBarElement extends LitElement {
         this.sessions = sessions;
         this.on = on;
         this.frame = frame;
+        this.addEventListener("mousedown", keepFocus);
     }
 
     createRenderRoot() {

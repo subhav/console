@@ -1,8 +1,6 @@
-/**
- * An alert that asks before opening a program: a dialog in the window, laid
- * out as the platform's own are.
- */
-import {html, render} from "lit";
+/** An alert that asks before opening a program, laid out as the platform's own are. */
+import {html} from "lit";
+import {showDialog} from "./dialog.js";
 import {platform} from "./platform.js";
 
 /**
@@ -13,29 +11,17 @@ import {platform} from "./platform.js";
  * @param {string} path
  * @returns {Promise<boolean>} whether to
  */
-export function confirmProgram(path) {
+export async function confirmProgram(path) {
     // Nor may what can't be seen in a name have it look like another.
     const seen = path.replace(/\p{C}/gu, "\u{fffd}");
-    const dialog = document.createElement("dialog");
-    dialog.className = "dialog alert";
-    dialog.role = "alertdialog";
-    dialog.setAttribute("aria-labelledby", "alert-title");
-    dialog.setAttribute("aria-describedby", "alert-text");
-    dialog.tabIndex = -1;
-    const cancel = html`<button class="cancel" value="">Cancel</button>`;
-    const go = html`<button value="go">Open</button>`;
-    render(html`
-        <div class="message">
-            <h1 id="alert-title">${`Open “${seen.split("/").at(-1)}”?`}</h1>
-            <div id="alert-text"><p>This is a program, and opening it could run it.</p><p class="detail">${seen}</p></div>
-        </div>
-        <form method="dialog" class="buttons">${platform === "windows" ? [go, cancel] : [cancel, go]}</form>`, dialog);
-    document.body.append(dialog);
-    dialog.showModal();
-    const first = platform === "mac" ? dialog : /** @type {HTMLElement} */ (dialog.querySelector(".cancel"));
-    first.focus();
-    return new Promise((resolve) => dialog.addEventListener("close", () => {
-        dialog.remove();
-        resolve(dialog.returnValue === "go");
-    }));
+    const cancel = html`<button class="cancel" value="" ?autofocus=${platform !== "mac"}>Cancel</button>`;
+    const open = html`<button value="open">Open</button>`;
+    return await showDialog(html`
+        <dialog class="alert" role="alertdialog" aria-labelledby="alert-title" aria-describedby="alert-text">
+            <div class="message">
+                <h1 id="alert-title">${`Open “${seen.split("/").at(-1)}”?`}</h1>
+                <div id="alert-text"><p>This is a program, and opening it could run it.</p><p class="detail">${seen}</p></div>
+            </div>
+            <form method="dialog" class="buttons">${platform === "windows" ? [open, cancel] : [cancel, open]}</form>
+        </dialog>`) === "open";
 }
