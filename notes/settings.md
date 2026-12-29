@@ -27,6 +27,23 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   chosen, and the arrow keys. The window stays the same size whichever it is.
 - **The font is typed**, as a page can't list those there are without the user's leave. One
   that isn't there looks like any monospace font.
+- **A theme is a file of VS Code's**, as it is there: the most there are, by far. The
+  console comes with a few (`web/static/themes`), and the user's own go in `themes`,
+  beside `settings.json`, and are named by their file. There's one for the light and one
+  for the dark, and which it is stays the system's to say. `colors` goes over either, by
+  the names VS Code has for them: `{"editor.background": "#1a1a1a"}`. A theme's file is read
+  as the settings are, so one that's being written shows in a new window; `colors` at once.
+- **`app.css` has a theme's colors as `--color-…`**, by their names in its file, with ours
+  for any it lacks. VS Code's extension gives it those VS Code has for a page
+  (`webview/main.js`), so there's the one mapping, which knows nothing of VS Code itself. What's in between, as
+  borders, is mixed of the text's and the background's. Syntax is by a theme's rules for
+  TextMate's scopes (`theme-file.js`), which VS Code gives no page: the extension has ours.
+- **How far a theme goes is the platform's sheet's to say.** The console is in it everywhere.
+  Around it, a window whose color is only what the rest is on takes a tint of the console's:
+  GNOME's, and macOS 26's. On Windows that's the tab in front and the bar, one surface with
+  the console, and the title bar stays the system's. Where the bar is drawn by the system, or
+  as its, on GTK 3 and macOS before 26, it isn't. Menus, dialogs' controls and the settings'
+  window aren't either.
 - **The shell's status is shown in one place**, the address bar or the prompt
   (`statusIn`), and `status` is what's shown of it.
 - **Labels are a name, not a sentence**, as in the platforms' own settings.

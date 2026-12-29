@@ -14,7 +14,17 @@ import {bindings} from "./keymap.js";
 import {dispatch} from "./keys.js";
 import {takeLook} from "./look.js";
 import {changeSettings, onSettings, settings, trouble} from "./settings-file.js";
+import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
+
+/** The themes there are to choose from. @type {Awaited<ReturnType<typeof themesByLight>>} */
+let themes = {light: [], dark: []};
+
+/** @param {string} label @param {string} name @param {string[]} names */
+const themeRow = (label, name, names) => html`
+    <label>${label}
+        <select name=${name}><option value="">Default</option>${names.map((name) => html`<option>${name}</option>`)}</select>
+    </label>`;
 
 /**
  * The settings, as they're listed.
@@ -24,6 +34,7 @@ const GROUPS = [
     {name: "Text", rows: () => html`
         <label>Font <input class="field" name="font" placeholder="Default" spellcheck="false" autocomplete="off"></label>
         <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>`},
+    {name: "Colors", rows: () => [themeRow("Light theme", "lightTheme", themes.light), themeRow("Dark theme", "darkTheme", themes.dark)]},
     {name: "Shell status", rows: (win) => html`
         <label>Show in
             <select name="statusIn">
@@ -39,8 +50,9 @@ const GROUPS = [
 let saving = Promise.resolve();
 
 /** @param {import("./window.js").ConsoleWindow} win */
-export function showSettings(win) {
+export async function showSettings(win) {
     takeLook(win.frame);
+    themes = await themesByLight();
     win.setTitle("Settings");
     window.name = "settings"; // which openSettings finds it by, and Wails' streams have added to
     render(html`

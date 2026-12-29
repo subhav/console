@@ -25,8 +25,8 @@
   --title: 700 1.2em/1.25 var(--ui);
   --bar-padding: 0 6px;
   --item-padding: 4px 6px;
-  --bg: var(--theme-base);
- --fg: var(--theme-text);
+  --usual-bg: var(--theme-base);
+ --usual-fg: var(--theme-text);
   --slice: 24;
  &.low-dpi { --slice: 12; }     /* a picture's corners, of its own pixels: 2 to 1, or 1 to 1 */
   /* What's a picture: its corners as they are, with as much around it as its
