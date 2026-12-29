@@ -244,7 +244,7 @@ test("the bar", {skip}, async (t) => {
         assert.deepEqual(await texts(), ["Copy command and output", "Find…"]);
         await items.first().click();
         await page.getByText("Copied the command and its output").waitFor();
-        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "$ echo some words; echo more\nsome words\nmore\n");
+        assert.equal((await w.asked("copy:")).at(-1), "copy:$ echo some words; echo more\nsome words\nmore\n");
         const word = {position: {x: 5, y: 5}};
         await w.last.locator(".line", {hasText: "some"}).dblclick(word);
         await w.last.locator(".line", {hasText: "some"}).click({button: "right", ...word});

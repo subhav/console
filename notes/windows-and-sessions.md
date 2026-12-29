@@ -228,6 +228,9 @@ means it's from the code or the documentation, untried.
   `-H=windowsgui`. WSL ends a Windows program when its Linux side goes, unless
   it's a windowed one, by the subsystem in its header; that it leaves running.
   Read, in WSL's `interop.cpp`. One built without the flag is ended.
+- Windows won't have a running program overwritten or deleted, but it may be
+  renamed: so `install.sh` puts a new `console.exe` in place of one that's
+  open. New tabs and windows of the old one run the new one's sessions.
 - Defender's machine-learning model flags the unsigned `console.exe`
   (Trojan:Win32/Bearfoos.A!ml). Code signing is the fix; reporting false
   positives works per build.
@@ -244,8 +247,6 @@ Later, maybe
   Linux build first, so a build program, not `go generate` (which `go
   build` never runs, and a binary that can't be committed would leave a
   fresh checkout unbuildable).
-- A build program (`go run ./cmd/console/build-windows`) for the two
-  Windows-side binaries, so they're never out of step.
 - Version information and a manifest in `console.exe`'s resources; code
   signing.
 
