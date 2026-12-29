@@ -99,6 +99,19 @@ film film-sessions click 177 95
 escape
 film film-find type f command
 escape
+# Its window comes up over the console's, and has its own frame.
+type , command
+picture settings
+osascript -e 'tell application "System Events" to tell process "console" to get {name, position, size} of every window'
+settings=$(osascript -e 'tell application "System Events" to tell process "console" to get position of window "Settings"' | tr -d ,)
+at() { click $((${settings% *} + $1)) $((${settings#* } + $2)); }
+at 90 88
+picture settings-status
+film film-switch at 632 128
+film film-select at 555 91
+picture select
+escape
+type w command
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
 tell 'set frontmost of process "console" to true'
@@ -110,6 +123,9 @@ escape
 palette
 picture palette-dark
 escape
+type , command
+picture settings-dark
+type w command
 # A program's own word for the user having chosen another accent color.
 defaults write -g AppleAccentColor -int 5
 osascript -l JavaScript -e 'ObjC.import("Foundation")
@@ -129,6 +145,38 @@ kill $console
 cat pictures/app.log
 
 within 120 swift cmd/console/app/testdata/appkit.swift pictures
+swiftc -o /tmp/form -framework SwiftUI cmd/console/app/testdata/form.swift && {
+	/tmp/form &
+	form=$!
+	sleep 3
+	picture form
+	click 452 285
+	picture form-select
+	escape
+	click 216 554 # its title bar
+	click 206 608
+	picture popup-appkit
+	escape
+	click 206 658
+	picture popup-swiftui
+	escape
+	kill $form
+}
+swiftc -o /tmp/controls cmd/console/app/testdata/controls.swift
+/tmp/controls cmd/console/app/testdata/controls.html &
+controls=$!
+sleep 4
+picture controls
+n=0
+# A list, a datalist, a file, a date and a color, whose panel stays.
+for at in "130 27" "465 163" "420 129" "410 61" "405 95"; do
+	n=$((n + 1))
+	click $((60 + ${at% *})) $((60 + 28 + ${at#* }))
+	picture controls-$n
+	escape
+	click 560 440; sleep 1
+done
+kill $controls
 kill $retina
 
 # Theirs is bash's, which has to be a newer one than a Mac's.

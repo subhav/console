@@ -149,7 +149,7 @@ export class TabMotion {
     }
 
     get easing() {
-        return getComputedStyle(this.strip).getPropertyValue("--tab-ease").trim();
+        return getComputedStyle(this.strip).getPropertyValue("--ease").trim();
     }
 
     /** What's drawn, by its tab. */

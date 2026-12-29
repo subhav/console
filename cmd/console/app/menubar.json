@@ -1,5 +1,15 @@
 [
   {
+    "title": "Raggedy Console",
+    "items": [
+      {
+        "action": "settings",
+        "title": "Settings",
+        "key": "CmdOrCtrl+,"
+      }
+    ]
+  },
+  {
     "title": "Shell",
     "items": [
       {
@@ -69,7 +79,7 @@
       },
       {
         "action": "usualText",
-        "title": "Usual Text Size",
+        "title": "Reset Text Size",
         "key": "CmdOrCtrl+0"
       }
     ]

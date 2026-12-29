@@ -1,40 +1,47 @@
 :root {
   /* ui-monospace is only supported by Safari; other browsers skip it. */
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --mono-size: 13px;
+  --mono: var(--user-mono, var(--desktop-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace));
+  --mono-size: var(--user-mono-size, 13px);
   --ui: system-ui, sans-serif;
   --icon-line: 1px;         /* a state icon's lines */
 }
 
-/* Colors follow the system's light or dark appearance. Every color is one of
-   these; the dark set below overrides them. */
+/* Every color is one of these, for the light and for the dark: that's the
+   system's, unless color-scheme is set to one of them. */
 :root {
   color-scheme: light dark; /* scrollbars and form fields too */
-  --fg: #1b1b1b; --bg: #fff;
-  --surface: #fff;          /* things floating over the output: find, chips */
-  --bar: #f4f4f4;           /* bars around the output */
-  --border: #e3e3e3;
-  --accent: #2b7cd3;
-  --muted: #8a8a8a;
-  --dim-fg: #555;           /* gutters and icons a step above muted */
-  --err-fg: #d0021b; --warn-fg: #9a6700;
-  --stderr-fg: #b3261e;     /* calmer than an error: much of it is none */
-  --ok: #2e9a2e;
-  --hover: #fafafa;         /* a command under the pointer */
-  --button-hover: #eaeaea; --button-hover-fg: #333;
-  --selected: color-mix(in srgb, var(--accent) 8.5%, var(--bg)); /* the selected command, or choice */
+  --fg: light-dark(#1b1b1b, #d4d4d4); --bg: light-dark(#fff, #1e1e1e);
+  --surface: light-dark(#fff, #2a2a2a);      /* things floating over the output: find, chips */
+  --bar: light-dark(#f4f4f4, #252526);       /* bars around the output */
+  --border: light-dark(#e3e3e3, #353535);
+  --accent: light-dark(#2b7cd3, #5aa5e8);
+  --muted: light-dark(#8a8a8a, #8b8b8b);
+  --dim-fg: light-dark(#555, #ababab);       /* gutters and icons a step above muted */
+  --err-fg: light-dark(#d0021b, #ff7b72); --warn-fg: light-dark(#9a6700, #d29922);
+  --stderr-fg: light-dark(#b3261e, #f2928a); /* calmer than an error: much of it is none */
+  --ok: light-dark(#2e9a2e, #4cbb4c);
+  --hover: light-dark(#fafafa, #232324);     /* a command under the pointer */
+  --button-hover: light-dark(#eaeaea, #3a3a3a); --button-hover-fg: light-dark(#333, #e0e0e0);
+  /* The selected command, or choice. */
+  --selected: light-dark(color-mix(in srgb, var(--accent) 8.5%, var(--bg)), oklch(from var(--accent) 0.305 min(c, 0.047) h));
   --selection: color-mix(in srgb, var(--accent) 30%, transparent); /* selected text, whose own color stays */
-  --fold: color-mix(in srgb, var(--accent) 33%, var(--bg)); /* the fold line, and the folded chip's border */
-  --chip-hover: color-mix(in srgb, var(--accent) 8%, var(--bg));
-  --prompting: #fffbe6; --prompting-fg: #a68f00;
-  --shadow: rgb(0 0 0 / 6%); --popup-shadow: rgb(0 0 0 / 8%);
-  --find: #fde68a; --find-current: #f59e0b; --find-current-fg: #000;
+  /* The fold line, and the folded chip's border. */
+  --fold: light-dark(color-mix(in srgb, var(--accent) 33%, var(--bg)), color-mix(in srgb, var(--accent) 42%, var(--bg)));
+  --chip-hover: light-dark(color-mix(in srgb, var(--accent) 8%, var(--bg)), var(--selected));
+  --prompting: light-dark(#fffbe6, #2c2814); --prompting-fg: light-dark(#a68f00, #d6b94a);
+  --shadow: light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 35%));
+  --popup-shadow: light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 45%));
+  --find: light-dark(#fde68a, #6b5416); --find-current: #f59e0b; --find-current-fg: #000;
 
   /* Standard terminal colors, used by style.js. */
-  --ansi-0: #1b1b1b; --ansi-1: #c91b00; --ansi-2: #00a600; --ansi-3: #a68f00;
-  --ansi-4: #0225c7; --ansi-5: #b225b2; --ansi-6: #00a5b2; --ansi-7: #b2b2b2;
-  --ansi-8: #686868; --ansi-9: #ff6e67; --ansi-10: #2fb82f; --ansi-11: #c7b400;
-  --ansi-12: #5c74ff; --ansi-13: #ff77ff; --ansi-14: #00c5c7; --ansi-15: #e5e5e5;
+  --ansi-0: light-dark(#1b1b1b, #666); --ansi-1: light-dark(#c91b00, #e5534b);
+  --ansi-2: light-dark(#00a600, #23c46e); --ansi-3: light-dark(#a68f00, #d7ba3a);
+  --ansi-4: light-dark(#0225c7, #4a8fe0); --ansi-5: light-dark(#b225b2, #c56ed1);
+  --ansi-6: light-dark(#00a5b2, #2bb7c9); --ansi-7: light-dark(#b2b2b2, #d4d4d4);
+  --ansi-8: light-dark(#686868, #8a8a8a); --ansi-9: light-dark(#ff6e67, #ff7b72);
+  --ansi-10: light-dark(#2fb82f, #4fe08f); --ansi-11: light-dark(#c7b400, #f2e05a);
+  --ansi-12: light-dark(#5c74ff, #79b4ff); --ansi-13: light-dark(#ff77ff, #ee8ff5);
+  --ansi-14: light-dark(#00c5c7, #5fd6e6); --ansi-15: light-dark(#e5e5e5, #fff);
 
   /* Shell syntax in the prompt and command inputs (CodeMirror's tok-*
      classes), as CodeMirror's default style colors them, and in the dark. */
@@ -50,34 +57,6 @@
   --syn-meta: light-dark(#404740, #9a9a9a);
   --syn-comment: light-dark(#940, #6a9955);
   --syn-invalid: light-dark(#f00, #f44747);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: #d4d4d4; --bg: #1e1e1e;
-    --surface: #2a2a2a;
-    --bar: #252526;
-    --border: #353535;
-    --accent: #5aa5e8;
-    --muted: #8b8b8b;
-    --dim-fg: #ababab;
-    --err-fg: #ff7b72; --warn-fg: #d29922;
-    --stderr-fg: #f2928a;
-    --ok: #4cbb4c;
-    --hover: #232324;
-    --button-hover: #3a3a3a; --button-hover-fg: #e0e0e0;
-    --fold: color-mix(in srgb, var(--accent) 42%, var(--bg));
-    --selected: oklch(from var(--accent) 0.305 min(c, 0.047) h); --chip-hover: var(--selected);
-    --prompting: #2c2814; --prompting-fg: #d6b94a;
-    --shadow: rgb(0 0 0 / 35%); --popup-shadow: rgb(0 0 0 / 45%);
-    --find: #6b5416; --find-current: #f59e0b; --find-current-fg: #000;
-
-    /* Black stays readable on the dark background. */
-    --ansi-0: #666; --ansi-1: #e5534b; --ansi-2: #23c46e; --ansi-3: #d7ba3a;
-    --ansi-4: #4a8fe0; --ansi-5: #c56ed1; --ansi-6: #2bb7c9; --ansi-7: #d4d4d4;
-    --ansi-8: #8a8a8a; --ansi-9: #ff7b72; --ansi-10: #4fe08f; --ansi-11: #f2e05a;
-    --ansi-12: #79b4ff; --ansi-13: #ee8ff5; --ansi-14: #5fd6e6; --ansi-15: #fff;
-  }
 }
 
 .tok-keyword { color: var(--syn-keyword); }
@@ -122,9 +101,8 @@ rag-console {
 
 /* The user's own accent color (main.js), as dark, or in the dark as light,
    as it must be to read as text: it can be any color. */
-:root.user-accent { --accent: oklch(from var(--user-accent) min(l, 0.53) c h); }
-@media (prefers-color-scheme: dark) {
-  :root.user-accent { --accent: oklch(from var(--user-accent) max(l, 0.72) c h); }
+:root.user-accent {
+  --accent: light-dark(oklch(from var(--user-accent) min(l, 0.53) c h), oklch(from var(--user-accent) max(l, 0.72) c h));
 }
 
 .cell {

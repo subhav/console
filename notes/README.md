@@ -7,6 +7,7 @@ the code.
 
 - [Glossary](glossary.md): what words mean here
 - [The app's window](window.md)
+- [Settings](settings.md)
 - [Windows, apps and sessions](windows-and-sessions.md)
 - [Keyboard](keyboard.md)
 - [One connection to a host](host-connection.md)

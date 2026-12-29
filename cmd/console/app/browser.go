@@ -46,7 +46,8 @@ func appCommand(url, goos string, lookPath func(string) (string, error)) *exec.C
 	return browserCommand(url, goos)
 }
 
-// browserCommand is the command that opens url in the default browser.
+// browserCommand is the command that opens url in the default browser; or if
+// it's a file's path, that in what the user has for such files.
 func browserCommand(url, goos string) *exec.Cmd {
 	switch goos {
 	case "windows":

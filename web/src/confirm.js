@@ -14,8 +14,8 @@ import {platform} from "./platform.js";
 export async function confirmProgram(path) {
     // Nor may what can't be seen in a name have it look like another.
     const seen = path.replace(/\p{C}/gu, "\u{fffd}");
-    const cancel = html`<button class="cancel" value="" ?autofocus=${platform !== "mac"}>Cancel</button>`;
-    const open = html`<button value="open">Open</button>`;
+    const cancel = html`<button class="push cancel" value="" ?autofocus=${platform !== "mac"}>Cancel</button>`;
+    const open = html`<button class="push" value="open">Open</button>`;
     return await showDialog(html`
         <dialog class="alert" role="alertdialog" aria-labelledby="alert-title" aria-describedby="alert-text">
             <div class="message">

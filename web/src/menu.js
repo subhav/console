@@ -12,6 +12,7 @@
  * @property {() => void} run
  */
 import {LitElement, html, nothing} from "lit";
+import "./floats.js";
 import {menuKey} from "./keys.js";
 import {menuText} from "./platform.js";
 
@@ -30,6 +31,7 @@ export class MenuElement extends LitElement {
         this.shown = [];
         /** @type {HTMLElement | undefined} whose menu it is */
         this.button = undefined;
+        this.asWritten = false; // the items' text; or as the platform writes a menu's
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         // The button stays pressed as long as it's open, by the style sheet.
         const opened = (/** @type {boolean} */ open) => this.button?.setAttribute("aria-expanded", String(open));
@@ -97,6 +99,7 @@ export class MenuElement extends LitElement {
         const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const n = all.length;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === "Escape") return e.stopPropagation(); // the browser closes it, and that's all it's to close
         if (e.key === "ArrowDown") all[(at + 1) % n]?.focus();
         else if (e.key === "ArrowUp") all[at < 0 ? n - 1 : (at + n - 1) % n]?.focus();
         else if (e.key === "Home") all[0]?.focus();
@@ -118,7 +121,7 @@ export class MenuElement extends LitElement {
                 @click=${() => this.choose(item)}
                 @pointermove=${(/** @type {PointerEvent} */ e) => item.disabled || /** @type {HTMLElement} */ (e.currentTarget).focus()}
                 @pointerleave=${() => this.focus()}
-                ><span class="text">${menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
+                ><span class="text">${this.asWritten ? item.text : menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
             : html`<div class="line" role="separator"></div>`);
     }
 }

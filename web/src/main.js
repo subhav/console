@@ -7,6 +7,8 @@
 import {accentColor, keepAccent} from "./app.js";
 import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
+import {loadSettings} from "./settings-file.js";
+import {showSettings} from "./settings-window.js";
 import {consoleWindow, onTold} from "./window.js";
 
 const win = consoleWindow();
@@ -23,4 +25,6 @@ onTold("accent", (color) => {
     setAccent(color);
 });
 
-(win.app ? new AppWindow(win) : new BrowserTab(win)).start();
+await loadSettings();
+if (new URLSearchParams(location.search).has("settings")) showSettings(win);
+else (win.app ? new AppWindow(win) : new BrowserTab(win)).start();

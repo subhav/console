@@ -9,6 +9,7 @@
 import {LitElement, html, nothing} from "lit";
 import {disconnectedIcon, hostIcon, ring, stateIcon} from "./icons.js";
 import {keyFor} from "./keymap.js";
+import {statusIn} from "./settings-file.js";
 
 export class StatusElement extends LitElement {
     /**
@@ -39,7 +40,7 @@ export class StatusElement extends LitElement {
             : s.shellName ? html`<span title=${s.dir}>${s.short(s.dir)}</span>` : "…";
         const right = [
             ...client.modes,
-            ...s.status.map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`),
+            ...s.status.filter((st) => statusIn("bar").includes(st.name)).map((st) => html`<span title=${st.name}>${stateIcon(st)}${st.text}</span>`),
             ...s.shellName ? [html`<span class="shell">${s.shellName}</span>`] : [],
         ];
         const host = [s.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");

@@ -36,13 +36,14 @@ export const ACTIONS = {
     variables: {title: "Show or hide variables"},
     largerText: {title: "Larger text"},
     smallerText: {title: "Smaller text"},
-    usualText: {title: "Usual text size"},
+    usualText: {title: "Reset text size"},
     nextTab: {title: "Next tab"},
     previousTab: {title: "Previous tab"},
     moveOut: {title: "Move to new window"},
     closeTab: {title: "Close tab"},
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
+    settings: {title: "Settings"},
     about: {title: "About Raggedy Console"},
 };
 
@@ -53,7 +54,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["about"]],
+    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["settings", "about"]],
     new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
@@ -64,6 +65,7 @@ export const MENUS = {
  * @type {{title: string, groups: ActionName[][]}[]}
  */
 export const MENU_BAR = [
+    {title: "Raggedy Console", groups: [["settings"]]}, // after About
     {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
     {title: "View", groups: [["find", "variables"], ["largerText", "smallerText", "usualText"]]},
 ];

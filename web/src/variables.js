@@ -72,7 +72,7 @@ export class VariablesElement extends LitElement {
     render() {
         const shown = (this.variables ?? []).filter((v) => hasWords(`${v.name}=${v.value}`, this.filter));
         return html`
-            <input type="search" placeholder="Filter" aria-label="Filter variables" spellcheck="false" autocomplete="off"
+            <input class="field" type="search" placeholder="Filter" aria-label="Filter variables" spellcheck="false" autocomplete="off"
                 @input=${(/** @type {InputEvent} */ e) => {
                     this.filter = /** @type {HTMLInputElement} */ (e.target).value;
                     this.requestUpdate();
@@ -80,7 +80,7 @@ export class VariablesElement extends LitElement {
             <div class="list" tabindex="0" role="group" aria-label="Variables">
                 ${this.group("Set in this shell", shown.filter((v) => !v.exported))}
                 ${this.group("Environment", shown.filter((v) => v.exported))}
-                ${shown.length ? nothing : html`<p>${this.variables ? "Nothing matches" : this.session.running ? "Once the command ends…" : ""}</p>`}
+                ${shown.length ? nothing : html`<p>${this.variables ? "No results" : this.session.running ? "Not available while a command is running" : ""}</p>`}
             </div>`;
     }
 }

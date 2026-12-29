@@ -98,12 +98,13 @@ export class Screen {
 
 /** The console's colors, for xterm.js. */
 function theme() {
-    const v = property;
+    /** @param {string} name */
+    const v = (name) => hex(`var(${name})`);
     /** @type {Record<string, string>} */
     const t = {
         foreground: v("--fg"), background: v("--bg"), cursor: v("--fg"), cursorAccent: v("--bg"),
         // Over the background: xterm.js takes few colors that can be seen through.
-        selectionBackground: hex(v("--bg"), v("--selection")),
+        selectionBackground: hex("var(--bg)", "var(--selection)"),
     };
     ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].forEach((name, i) => {
         t[name] = v(`--ansi-${i}`);

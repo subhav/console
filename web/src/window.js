@@ -25,6 +25,7 @@ import {tabPicture} from "./tab-picture.js";
  *     can; until it has it
  * @property {boolean} [drags] the app drags a tab with that itself, once it's
  *     out of the strip, and says where it is (Told.dragged)
+ * @property {() => void} openSettings opens their window, or brings it to the front
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
@@ -125,11 +126,7 @@ export function consoleWindow() {
     /** @type {App | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
     if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit), ...MAC ? {} : {picture: pictures(webkit), drags: true}};
-    // Going (closed, reloaded): tell the app, so it doesn't wait for this
-    // window to come back. A beacon is what browsers reliably send as a
-    // page goes.
     const opened = inApp() === "window"; // by the app
-    if (opened) addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
     return {
         setTitle: (title) => (document.title = title),
         // The browser closes only a window the page could have opened: an
@@ -147,6 +144,8 @@ export function consoleWindow() {
             if (opened) fetch(appURL("/new"), {method: "POST", body: placeQuery(place)});
             else window.open(pageURL(place), "_blank", "noopener");
         },
+        // As this page opens it, it has what this one was launched with. Named, a page has one.
+        openSettings: () => window.open("?settings", "settings", "popup,width=680,height=480")?.focus(),
         // The app opens it in the default browser: a page can open one only
         // as the user clicks. A tab tries, and the link is there to click.
         openURL(url) {
@@ -219,6 +218,7 @@ function ownWindow(app, grip) {
         },
         keepTextSize: (size) => app.postMessage(`text:${size}`),
         open: (place) => app.postMessage(`new:${placeQuery(place)}`),
+        openSettings: () => app.postMessage("settings"),
         openURL: (url) => app.postMessage(`open:${url}`),
         copy: (text) => app.postMessage(`copy:${text}`),
     };

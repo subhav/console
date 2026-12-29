@@ -7,13 +7,20 @@ import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
 import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
+import {forProgram, isRawInput} from "./console.js";
+import {bindings} from "./keymap.js";
+import {dispatch, matches} from "./keys.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {menuText} from "./platform.js";
+import {onSettings, statusIn, trouble} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
 /** @typedef {import("./app.js").Place} Place */
+
+/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
+const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** @abstract */
 export class Page {
@@ -35,10 +42,14 @@ export class Page {
 
     /** Puts up the tabs it had, if the page has reloaded; or the first. */
     start() {
+        // Before the consoles', which take theirs as they're put up.
+        addEventListener("keydown", (e) => this.key(e), true);
         document.body.append(this.pages, this.toast, this.palette);
+        onSettings(() => this.settle());
         const {places, front} = savedPlaces();
         for (const place of places) this.add(place);
         this.show(this.tabs[front] ?? this.tabs[0]);
+        this.settle();
         // A middle click on a tab or a link is for that alone. On Linux, it
         // would then paste the selection too, wherever the focus is by now.
         addEventListener("mouseup", (e) => {
@@ -46,6 +57,32 @@ export class Page {
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
         addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
+    }
+
+    /**
+     * The page's keys, wherever the focus is; but a program reading keys
+     * gets those a terminal's would: so not the one that goes to another tab,
+     * or those that size the text.
+     * @param {KeyboardEvent} e
+     */
+    key(e) {
+        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
+        dispatch(e, this.keys());
+    }
+
+    /** @returns {import("./keys.js").Binding[]} */
+    keys() {
+        return bindings("page", {settings: () => this.act("settings")});
+    }
+
+    /** Has the page be as the settings say, but for what style sheets do. */
+    settle() {
+        for (const {view} of this.tabs) {
+            view.promptShows = statusIn("prompt");
+            view.requestUpdate();
+        }
+        this.changed();
+        if (trouble) this.toast.show(trouble);
     }
 
     /**
@@ -78,6 +115,7 @@ export class Page {
      */
     add(place, at = this.tabs.length) {
         const tab = new Tab(place, this);
+        tab.view.promptShows = statusIn("prompt");
         this.tabs.splice(at, 0, tab);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);
@@ -224,6 +262,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
+        settings: {run: () => this.win.openSettings()},
         about: {run: (tab) => showAbout(() => letLoose(tab))},
     });
 
@@ -234,10 +273,10 @@ export class Page {
     actions = new Actions(this.doings);
 
     /**
-     * Does an action, to the tab in front.
+     * Does an action, to the tab in front: unless there's a dialog over it.
      * @param {import("./actions.js").ActionName} name
      */
     act(name) {
-        if (this.front) this.actions.run(name, this.front);
+        if (this.front && !document.querySelector("dialog[open]")) this.actions.run(name, this.front);
     }
 }

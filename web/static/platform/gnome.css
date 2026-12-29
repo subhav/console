@@ -3,39 +3,43 @@
    1.8), by the names they have there. */
 .gnome {
   --ui: -webkit-system-font, system-ui, sans-serif; /* the desktop's font: in WebKitGTK the first is, in browsers the second */
-  --chrome-font: 11pt var(--ui);             /* GNOME's own size, as browsers don't say the user's */
-  --window-bg: #fafafb;
+  --body: 11pt var(--ui);                    /* GNOME's own size, as browsers don't say the user's */
+  /* .heading, .caption, .title-2 and .title-1, which are so much of that */
+  --strong: 700 1em var(--ui); --caption: 0.82em var(--ui); --title: 800 1.36em/1.25 var(--ui); --display: 800 1.81em/1.3 var(--ui);
+  --window-bg: light-dark(#fafafb, #222226);
   --chrome: var(--window-bg);                /* a flat header bar's */
-  --panel: #ebebed;                          /* sidebar-bg-color */
-  --menu: #fff;                              /* popover-bg-color */
-  --text: rgb(0 0 6 / 80%); --text-2: color-mix(in srgb, var(--text) 55%, transparent); --text-off: color-mix(in srgb, var(--text) 25%, transparent);
+  --panel: light-dark(#ebebed, #2e2e32);     /* sidebar-bg-color */
+  --menu: light-dark(#fff, #36363a);         /* popover-bg-color */
+  --text: light-dark(rgb(0 0 6 / 80%), #fff);
+  --text-2: color-mix(in srgb, var(--text) 55%, transparent);
+  --text-off: color-mix(in srgb, var(--text) 25%, transparent);
   --field: color-mix(in srgb, var(--text) 10%, transparent); /* $button_color */
   --hover-fill: color-mix(in srgb, var(--text) 7%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
   --front: color-mix(in srgb, var(--text) 10%, transparent); --front-hover: color-mix(in srgb, var(--text) 13%, transparent); /* $selected_color */
-  --line: rgb(0 0 6 / 7%);                   /* shade-color */
+  --line: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 25%)); /* shade-color */
   --stroke: rgb(0 0 0 / 5%);
   --radius: 9px; --float-radius: 15px;       /* $button_radius, $popover_radius */
+  --control-height: 34px;
+  --focus: color-mix(in srgb, var(--accent) 50%, transparent);
+  --ring: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94); /* $focus_transition */
+  --ease: ease;                              /* ADW_EASE */
+  --ground: var(--window-bg);
   --float-shadow: 0 1px 5px 1px rgb(0 0 0 / 9%), 0 2px 14px 3px rgb(0 0 0 / 5%);
   --bar-height: 46px; --bar-padding: 0 7px 0 6px;
   --tool-width: 34px; --tool-height: 34px;
   --strip-height: 40px;
   --item-padding: 6px 12px;
-  --vcs: #1b8553;
+  --vcs: light-dark(#1b8553, #78e9ab);
   --icon-line: 1.5px;
+  /* What the console shows goes with it in the dark. In the light, it's as ever:
+     libadwaita's gray is faint at this size, as WebKitGTK draws text. */
+  --bg: light-dark(#fff, #1d1d20); --fg: light-dark(#1b1b1b, #e3e3e6);
 }
-.gnome.own { --chrome-font: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
-@media (prefers-color-scheme: dark) {
-  .gnome {
-    --window-bg: #222226; --panel: #2e2e32; --menu: #36363a; --text: #fff;
-    --line: rgb(0 0 6 / 25%);
-    --vcs: #78e9ab;
-    /* What the console shows goes with it. In the light, it's as ever: libadwaita's
-       gray is faint at this size, as WebKitGTK draws text. */
-    --bg: #1d1d20; --fg: #e3e3e6;
-  }
-}
+.gnome.own { --body: menu; } /* WebKitGTK does; to Chromium, menu is Arial */
 
 .gnome {
+  /* ---- Icons ---- */
+
   /* GNOME's own icons: Adwaita's symbolic ones, from adwaita-icon-theme, as
      they are there, by the names they have there. They're the GNOME Project's,
      under the LGPL 3 or CC BY-SA 3.0: https://gitlab.gnome.org/GNOME/adwaita-icon-theme
@@ -59,10 +63,81 @@
   & .symbol-dock-right { mask-image: url(gnome/dock-right.svg); } /* sidebar-show-right */
   & .symbol-dock-bottom { mask-image: url(gnome/dock-bottom.svg); } /* the theme has none: sidebar-show, on its side */
 
-  & :is(.tool, .address button, .window-buttons button, .tab .close) { transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s; } /* $button_transition */
-  @media (prefers-reduced-motion: reduce) { & *, & ::before, & ::after { transition: none !important; } } /* gtk-enable-animations: off, nothing fades */
+  /* ---- Controls ---- */
 
-  & .address:focus-within, & rag-variables > input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+  & :is(.tool, .push, .address button, .window-buttons button, .tab .close) { /* $button_transition */
+    transition: background 0.2s ease-out, color 0.2s ease-out, opacity 0.15s, visibility 0.15s;
+  }
+  @media (prefers-reduced-motion: reduce) { /* gtk-enable-animations: off, nothing fades */
+    & *, & ::before, & ::after { transition: none !important; }
+  }
+  & .address:focus-within, & .field:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+  & .field { border: 0; }
+  /* What has the focus gets its ring from around it. */
+  & :is(.field, .switch):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
+  & :is(.field, .switch) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
+  & .switch:checked:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+  /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
+  & .select {
+    width: auto;
+    & select { background: none; text-align: right; }
+    & rag-menu {
+      inset: anchor(bottom) auto auto; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
+      &::before {
+        content: ""; position: fixed; position-anchor: --select; top: calc(anchor(bottom) - 1px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
+        background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+      }
+      & .item { min-height: 34px; gap: 6px; padding: 0 12px; }
+      & .item::before { display: none; }
+      & .item::after { content: ""; width: 16px; height: 16px; }
+      & .item[aria-checked=true]::after { background: currentColor; mask: url(gnome/check.svg) center / contain no-repeat; }
+    }
+  }
+  & .switch {
+    --switch-width: 46px; --switch-height: 26px; --thumb: 20px; --switch: color-mix(in srgb, currentColor 15%, transparent);
+    --slide: 0.1s cubic-bezier(0.215, 0.61, 0.355, 1); /* GtkSwitch's: ease-out, cubic */
+    &:not(:checked) {
+      &:hover { --switch: color-mix(in srgb, currentColor 20%, transparent); }
+      &:active { --switch: color-mix(in srgb, currentColor 25%, transparent); }
+    }
+    &:checked {
+      &:hover { background-image: linear-gradient(rgb(255 255 255 / 10%) 0 0); }
+      &:active { background-image: linear-gradient(rgb(0 0 0 / 20%) 0 0); }
+    }
+    &::before { box-shadow: 0 2px 4px rgb(0 0 0 / 20%); }
+  }
+  & .switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  /* ---- Tabs ---- */
+
+  & rag-tabs {
+    padding: 0 6px 6px; background: var(--chrome);
+    & .strip { flex: 1; gap: 6px; }
+    & .rest { display: none; }
+    & .tab {
+      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
+      &:hover { background: var(--hover-fill); }
+      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
+    }
+    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
+    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
+    & .tab::before {
+      content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s;
+    }
+    & .tab:last-child::before { display: none; } /* or the strip could be scrolled to it */
+    & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before {
+      opacity: 0;
+    }
+    /* One that needs attention has a line under its name. */
+    & .tab:has(.state:is(.asking, .done, .failed))::after {
+      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    & .tab:has(.state.failed)::after { background: #e01b24; }
+    & .tab:has(.state.asking)::after { background: #e5a50a; }
+  }
+  & .ring { stroke: currentColor; opacity: 0.7; }
+
+  /* ---- The bar, which is the title bar ---- */
 
   & rag-nav {
     /* The title bar: even its buttons move the window. */
@@ -72,10 +147,9 @@
     & .address { max-width: 860px; margin: 0 auto; }
     & .host { margin-left: 3px; }
     & .address button { border-radius: 6px; }
-    & .states { font-size: smaller; }
+    & .states { font: var(--caption); }
     & .offered { top: calc(100% + 6px); padding: 6px; }
   }
-  & rag-picker.under [role=listbox] { padding: 6px; }
   & .window-buttons {
     gap: 13px; margin: 0 4px;
     & button {
@@ -84,36 +158,14 @@
       &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
     }
   }
-  & rag-tabs {
-    --tab-ease: ease; /* ADW_EASE, for tabs that open and close */
-    padding: 0 6px 6px; background: var(--chrome);
-    & .strip { flex: 1; gap: 6px; }
-    & :is(.rest, .new, .sessions) { display: none; }
-    & .tab {
-      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
-      &:hover { background: var(--hover-fill); }
-      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
-    }
-    & .state { margin-right: 6px; }
-    & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
-    & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
-    & .tab::before { content: ""; position: absolute; right: -4px; top: 3px; bottom: 3px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity 0.15s; }
-    & .tab:last-child::before { display: none; } /* or the strip could be scrolled to it */
-    & .tab.front::before, & .tab:hover::before, & .tab:has(+ .front)::before, & .tab:has(+ .tab:hover)::before, & .dragging .tab::before { opacity: 0; }
-    /* One that needs attention has a line under its name. */
-    & .tab:has(.state:is(.asking, .done, .failed))::after {
-      content: ""; position: absolute; bottom: 0; left: 50%; width: 36px; height: 2px; translate: -50%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 50%, transparent);
-    }
-    & .tab:has(.state.failed)::after { background: #e01b24; }
-    & .tab:has(.state.asking)::after { background: #e5a50a; }
-  }
-  & .ring { stroke: currentColor; opacity: 0.7; }
   /* Another window is in use: the backdrop. */
   &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
 
+  /* ---- What floats ---- */
+
   & [aria-haspopup=menu] { anchor-name: --menu-button; }
   & rag-panel { anchor-scope: --menu-button; }
-  & rag-menu:popover-open {
+  & rag-menu {
     padding: 6px; min-width: 120px;
     & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
     & .line { margin: 6px 0; }
@@ -124,6 +176,15 @@
       background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
     }
   }
+  & rag-picker.under [role=listbox] { padding: 6px; }
+  /* A toast is dark, in either appearance. */
+  & rag-toast {
+    border-color: transparent; border-radius: 150px; padding: 9px 18px; background: light-dark(rgb(0 0 6 / 80%), rgb(80 80 86 / 95%)); color: #fff; --hover-fill: rgb(255 255 255 / 10%);
+    & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; }
+  }
+
+  /* ---- Dialogs ---- */
+
   /* An AdwAboutDialog: closed as a window is. */
   & dialog {
     border: 0; border-radius: 15px; background: var(--window-bg);
@@ -131,7 +192,6 @@
     &::backdrop { background: light-dark(rgb(0 0 6 / 14%), rgb(0 0 6 / 50%)); }
   }
   & .about {
-    & h1 { font-size: 1.81em; font-weight: 800; }
     & .logo { margin-top: 18px; }
     & .window-buttons { display: flex; position: absolute; top: 11px; right: 7px; }
     .close-left & .window-buttons { right: auto; left: 7px; }
@@ -140,21 +200,42 @@
   /* An AdwAlertDialog (_message-dialog.scss). */
   & .alert {
     width: fit-content; min-width: 300px; max-width: min(372px, 100vw - 32px); padding: 32px 24px 24px; border-radius: 18px;
-    & h1 { margin-bottom: 10px; font-size: 1.36em; line-height: 1.25; font-weight: 800; } /* .title-2 */
+    & h1 { margin-bottom: 10px; }
     & .buttons { gap: 12px; margin-top: 21px; }
-    & .buttons button {
-      min-height: 44px; padding: 10px 20px; border: 0; border-radius: 12px; font-weight: 700; background: color-mix(in srgb, currentColor 10%, transparent);
+    & .push {
+      --control-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font: var(--strong); background: color-mix(in srgb, currentColor 10%, transparent);
       &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
       &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
-      &:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 0; }
+      &:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
     }
   }
-  /* A toast is dark, in either appearance. */
-  & rag-toast { border-color: transparent; border-radius: 150px; padding: 9px 18px; background: rgb(0 0 6 / 80%); color: #fff; --hover-fill: rgb(255 255 255 / 10%); & button { color: inherit; background: rgb(255 255 255 / 10%); border-radius: 150px; padding: 5px 14px; margin: -4px -10px -4px 0; } }
-  @media (prefers-color-scheme: dark) { & rag-toast { background: rgb(80 80 86 / 95%); } }
 
-  & rag-panel > header { height: 46px; padding: 0 6px 0 12px; & h2 { font-weight: 700; text-align: center; padding-left: 56px; } & .tool { width: 30px; height: 30px; color: inherit; } }
-  & rag-variables > input { height: 34px; border: 0; }
+  /* ---- Settings ---- */
+
+  /* As an AdwPreferencesPage has them: its groups are boxed lists. */
+  & .settings {
+    --row-height: 50px;
+    /* A sidebar (.navigation-sidebar). */
+    & nav {
+      padding: 6px; background: light-dark(#ebebeb, #303030);
+      & label {
+        min-height: 36px; margin-bottom: 2px; padding: 0 8px; border-radius: 6px;
+        &:has(:checked) { background: var(--front); &:hover { background: var(--front-hover); } }
+      }
+      & .link { padding: 4px 8px; }
+    }
+    & .rows label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
+    & .rows { overflow: clip; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
+    & .rows label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
+  }
+
+  /* ---- The panel ---- */
+
+  & rag-panel > header {
+    height: 46px; padding: 0 6px 0 12px;
+    & h2 { text-align: center; padding-left: 56px; }
+    & .tool { width: 30px; height: 30px; color: inherit; }
+  }
 }
 
 /* High contrast (its base-hc.css): lines of half the text's strength, and one
@@ -162,5 +243,18 @@
 .gnome.contrast {
   --line: color-mix(in srgb, var(--text) 50%, transparent); --stroke: var(--line);
   --text-2: color-mix(in srgb, var(--text) 90%, transparent);
-  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .buttons button) { box-shadow: inset 0 0 0 1px var(--stroke); }
+  & :is(.address, .window-buttons button, .tab.front, .tool:is(:hover, [aria-expanded=true]), .alert .push) {
+    box-shadow: inset 0 0 0 1px var(--stroke);
+  }
 }
+
+/* An AdwDialog springs in, and goes as it came, but faster: measured on one. GTK's
+   menus and lists are there, and gone, at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .gnome dialog {
+    --leave: 0.12s;
+    &[open] { animation: spring 0.3s cubic-bezier(0.3, 1.3, 0.6, 1), seen 0.13s linear; &::backdrop { animation: seen 0.13s linear; } }
+    &:not([open]) { scale: 0.8; }
+  }
+}
+@keyframes spring { from { scale: 0.8; } }

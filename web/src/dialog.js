@@ -6,6 +6,7 @@
  * style sheets' to say.
  */
 import {render} from "lit";
+import {gone} from "./floats.js";
 
 /**
  * Shows one, till it's closed.
@@ -21,6 +22,6 @@ export async function showDialog(markup) {
     dialog.showModal();
     if (!dialog.querySelector("[autofocus]")) dialog.focus();
     await new Promise((closed) => dialog.addEventListener("close", closed));
-    place.remove();
+    void gone(dialog).then(() => place.remove());
     return dialog.returnValue;
 }

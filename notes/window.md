@@ -169,10 +169,16 @@ Each platform has its own arrangement, not only its own colors:
 
 It's in layers, so a platform can be changed without the others:
 
-- `static/window.css` lays the parts out, for any platform. How they look is
-  variables at its top, whose defaults are the console's own colors.
+- `static/window.css` has all of the parts, laid out and plainly drawn. With no other sheet
+  the window works, and is where a new platform's would start from. At its top are
+  variables, whose defaults are the console's own colors. Beside those, they're a design
+  system's scale: its text styles by what they're for (`--body`, `--strong`, `--caption`,
+  `--title`, `--display`), how tall a control is, how round, the ring of what has the focus,
+  and how things move. A rule asks for one of these, not for a size of its own; a number
+  is for what's a single part's.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
-  have what only that one does, all under a class of the page's root. A value
+  have what only that one does, all under a class of the page's root, in the sections
+  that `window.css` has and in their order. A value
   has the name the platform has for it beside it, to look up when it changes.
   That's also which bar is on top and has the window's buttons, where a
   button's menu goes, and the icons: SVG files, used as masks so that they're in
@@ -322,16 +328,49 @@ the list's style.
 What the window's parts are made of
 -----------------------------------
 
-As far as they can be, of plain HTML, which the style sheets draw as the platform does:
+As far as they can be, of plain HTML, in layers. `window.css` has the elements themselves, styled as
+little as makes them alike in every browser. A platform's sheet says how each is there: of
+the element, not of where it's used. And in a window of the app's own, the app may show one
+of the system's instead, as with menus (`MenuElement.system`); the page's is there without it.
 
 - **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
   at, with nothing to ask for that; the sheets say what's different of some. Those with
-  only an icon are `toolButton`s (`buttons.js`).
+  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it.
-- **What floats** is a popover, which the browser has on top, and closes.
+- **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
+  browser has the system's own, it's left bare: a page that sets a control's border or
+  background has it drawn as a plain box instead. That's both on a Mac, but for the switch in
+  a browser other than Safari. Else `drawControls` (`controls.js`) gives it the class that the
+  sheets draw, and a drop-down its list: over the box in WinUI and GTK 3, under it with a
+  check in libadwaita. How a switch moves is WinUI's (`ToggleSwitch`) and GtkSwitch's.
+- **What floats** is a popover, which the browser has on top, and closes. How it comes is an
+  animation of its platform's sheet, and how it goes, a transition to how it looks closed
+  (`--leave`, for how long). WinUI's fade, and its drop-down closes back to what's chosen;
+  libadwaita's dialogs spring in and shrink away, as filmed of one, while GTK's menus and
+  lists come and go at once. Code never waits for it: what's chosen is done as it's clicked.
+  The browser closes one for a click in the page, or Escape. For another window, a menu of
+  the system's, or this window being moved, `floats.js` does, as the page then loses the keyboard.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
+
+What a browser opens for a control is the system's in some, and a page of its own in others.
+As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:
+
+| | WebKit on a Mac | WebKitGTK | Chromium on Linux |
+|---|---|---|---|
+| `<select>`'s list | the system's menu | its own rows | its own |
+| a `<datalist>` | its own | its own rows | its own |
+| a date | its own | its own | its own |
+| a color | the system's | GTK's dialog | its own |
+| a file | the system's dialog | GTK's dialog | GTK's dialog |
+| `switch` | the system's look | a checkbox | a checkbox |
+
+Not tried: Windows, where WebView2 is Chromium; and Chrome and Firefox on a Mac, whose
+sources say a `<select>`'s list is the system's too (Firefox's from version 151).
+
+A Mac puts a `<select>`'s list so that what's chosen is over the box's text, by the insets
+that a box of the system's has. So a box that's styled has it a little off.
 
 An element of our own is for what has state, such as the address or the panel.
 

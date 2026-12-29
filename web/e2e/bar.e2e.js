@@ -157,7 +157,19 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
         await menu.click();
         await page.locator("rag-nav .more[aria-expanded=false]").waitFor();
-        assert.equal(await list.count(), 0, "its button closes it");
+        await list.waitFor({state: "hidden"}); // its button closes it
+        // So does the window losing the keyboard: to another, or a menu of the system's.
+        await menu.click();
+        await list.waitFor();
+        await page.evaluate(() => void dispatchEvent(new Event("blur")));
+        await list.waitFor({state: "hidden"});
+        assert.ok(await w.focused());
+        // And a right-click elsewhere, which may be for one.
+        await menu.click();
+        await list.waitFor();
+        await page.locator("rag-nav input").click({button: "right"});
+        await list.waitFor({state: "hidden"});
+        await page.keyboard.press("Escape"); // the address, which it's in now
     });
 
     await t.test("about it, from the menu, says which build it is", async () => {
