@@ -90,6 +90,7 @@
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); }
   &.unfocused rag-tabs > * { opacity: 0.7; }
   &.unfocused rag-nav .tool { color: var(--symbol-off); }
+  &.unfocused .settings nav :has(:checked) { background: var(--press-fill); color: inherit; }
 
   /* ---- What floats ---- */
 
@@ -122,11 +123,21 @@
   /* As a form of SwiftUI's has them (form.swift): each group in a box, with lines between, and fields with no box. */
   & .settings {
     --row-height: 36px; --line: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
+    /* A source list, as System Settings has. */
+    & nav {
+      padding: 10px; border-color: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 40%)); background: light-dark(#e4e4e4, #242424);
+      & label {
+        min-height: 28px; padding: 0 8px; border-radius: 5px;
+        &:hover { background: none; }
+        &:has(:checked) { background: var(--accent); color: #fff; }
+      }
+      & .link { padding: 4px 8px; }
+    }
     & h2 { margin-inline: 11px; }
     & .rows {
       padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 2%));
     }
-    & label + label { border-top: 1px solid var(--line); }
+    & .rows label + label { border-top: 1px solid var(--line); }
     & .field { padding: 0; border: 0; background: none; text-align: right; }
   }
 }
@@ -192,6 +203,10 @@
     & input { padding: 4px 10px; border: 0; border-radius: 12px; background: var(--hover-fill); }
     & .find-scope { border-radius: 12px; border-color: transparent; background: var(--hover-fill); padding-left: 10px; }
     & .icon { border-radius: 10px; }
+  }
+  & .settings nav {
+    margin: 8px 0 8px 8px; border: 0; border-radius: 18px; background: light-dark(#f4f4f4, #2a2a2a);
+    & label { min-height: 32px; border-radius: 8px; }
   }
   & .settings .rows { border-color: transparent; border-radius: 12px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%)) border-box; }
   /* As one that's a sheet, which has no icon. */

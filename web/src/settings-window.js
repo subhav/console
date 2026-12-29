@@ -4,8 +4,8 @@
  * once, in every window.
  *
  * A setting is a row with a control named for it, and nothing more: to add
- * one, write its row. One that's a list has a checkbox for each thing that may
- * be in it.
+ * one, write its row in GROUPS. One that's a list has a checkbox for each thing
+ * that may be in it. The groups are in a list at the side, and one is shown.
  */
 import {html, render} from "lit";
 import {appURL} from "./app.js";
@@ -16,6 +16,25 @@ import {takeLook} from "./look.js";
 import {changeSettings, onSettings, settings, trouble} from "./settings-file.js";
 import {onTold} from "./window.js";
 
+/**
+ * The settings, as they're listed.
+ * @type {{name: string, rows: (win: import("./window.js").ConsoleWindow) => unknown}[]}
+ */
+const GROUPS = [
+    {name: "Text", rows: () => html`
+        <label>Font <input class="field" name="font" placeholder="Default" spellcheck="false" autocomplete="off"></label>
+        <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>`},
+    {name: "Shell status", rows: (win) => html`
+        <label>Show in
+            <select name="statusIn">
+                <option value="bar">${win.app ? "Address bar" : "Status bar"}</option>
+                <option value="prompt">Prompt</option>
+            </select>
+        </label>
+        ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
+            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}`},
+];
+
 /** The last change, being saved. */
 let saving = Promise.resolve();
 
@@ -25,30 +44,19 @@ export function showSettings(win) {
     win.setTitle("Settings");
     window.name = "settings"; // which openSettings finds it by, and Wails' streams have added to
     render(html`
-        <form class="settings" name="settings" @change=${change} @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
-            <h2>Text</h2>
-            <div class="rows">
-                <label>Font <input class="field" name="font" placeholder="Default" spellcheck="false" autocomplete="off"></label>
-                <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>
-            </div>
-            <h2>Shell status</h2>
-            <div class="rows">
-                <label>Show in
-                    <select name="statusIn">
-                        <option value="bar">${win.app ? "Address bar" : "Status bar"}</option>
-                        <option value="prompt">Prompt</option>
-                    </select>
-                </label>
-                ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
-                    .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}
-            </div>
-            <button type="button" class="link" @click=${openFile}>Open settings.json</button>
-            <output name="trouble"></output>
-        </form>`, document.body);
+        <div class="settings">
+            <nav aria-label="Settings" @change=${turn}>
+                ${GROUPS.map(({name}, i) => html`<label><input type="radio" name="group" value=${i} ?checked=${!i}>${name}</label>`)}
+                <button type="button" class="link" @click=${openFile}>Open settings.json</button>
+            </nav>
+            <form name="settings" @change=${change} @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
+                ${GROUPS.map(({name, rows}, i) => html`<section ?hidden=${i}><h2>${name}</h2><div class="rows">${rows(win)}</div></section>`)}
+                <output name="trouble"></output>
+            </form>
+        </div>`, document.body);
     drawControls(form());
     onSettings(fill);
     fill();
-    win.grow(form().scrollHeight - innerHeight); // as tall as it all is
 
     const close = async () => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // what's typed there is meant
@@ -68,6 +76,12 @@ export function showSettings(win) {
 
 /** The form, whose controls are the settings. */
 const form = () => /** @type {HTMLFormElement} */ (document.forms.namedItem("settings"));
+
+/** Shows the group that's chosen, alone. @param {Event} e */
+function turn(e) {
+    const chosen = Number(/** @type {HTMLInputElement} */ (e.target).value);
+    form().querySelectorAll("section").forEach((section, i) => section.hidden = i !== chosen);
+}
 
 /** Has each control say what its setting is. */
 function fill() {

@@ -26,7 +26,6 @@ import {tabPicture} from "./tab-picture.js";
  * @property {boolean} [drags] the app drags a tab with that itself, once it's
  *     out of the strip, and says where it is (Told.dragged)
  * @property {() => void} openSettings opens their window, or brings it to the front
- * @property {(by: number) => void} grow has it be that much taller, in px, or shorter
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
@@ -146,8 +145,7 @@ export function consoleWindow() {
             else window.open(pageURL(place), "_blank", "noopener");
         },
         // As this page opens it, it has what this one was launched with. Named, a page has one.
-        openSettings: () => window.open("?settings", "settings", "popup,width=520,height=640")?.focus(),
-        grow: (by) => window.resizeBy(0, by),
+        openSettings: () => window.open("?settings", "settings", "popup,width=680,height=480")?.focus(),
         // The app opens it in the default browser: a page can open one only
         // as the user clicks. A tab tries, and the link is there to click.
         openURL(url) {
@@ -221,7 +219,6 @@ function ownWindow(app, grip) {
         keepTextSize: (size) => app.postMessage(`text:${size}`),
         open: (place) => app.postMessage(`new:${placeQuery(place)}`),
         openSettings: () => app.postMessage("settings"),
-        grow: (by) => app.postMessage(`grow:${Math.round(by)}`),
         openURL: (url) => app.postMessage(`open:${url}`),
         copy: (text) => app.postMessage(`copy:${text}`),
     };

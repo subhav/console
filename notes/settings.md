@@ -18,12 +18,13 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   system's, not drawn by the page as a console's is: there's nothing in it but a title.
   Left open, it keeps the app running, as any window does.
 - **It's a form** (`settings-window.js`): the app's page with `?settings`, with no
-  session and no connection. A setting is a row of markup, whose control is named for it (a plain `<input>` or `<select>`):
+  session and no connection. A setting is a row of markup in `GROUPS`, whose control is named for it (a plain `<input>` or `<select>`):
   one function fills them all in, and one listener saves what's changed. What's
   changed holds at once, in every window, as in the platforms' own settings, with no OK or
   Cancel. How a row, a group and a switch look, and move, is the platforms' sheets' to say, once
-  each. It's a page of its own till there are about four groups; then they'd be
-  a list down the side.
+  each. The groups are a
+  list down the side, the same on every platform: radio buttons, of which the browser has one
+  chosen, and the arrow keys. The window stays the same size whichever it is.
 - **The font is typed**, as a page can't list those there are without the user's leave. One
   that isn't there looks like any monospace font.
 - **The shell's status is shown in one place**, the address bar or the prompt

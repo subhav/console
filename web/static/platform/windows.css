@@ -245,9 +245,22 @@
 
   /* As the Settings app has them: a card for each. */
   & .settings {
-    --row-height: 48px;
+    --side: 220px; --row-height: 48px;
+    /* A NavigationView, with a pill by the one that's chosen, which slides. */
+    & nav {
+      position: relative; padding: 4px 0; border: 0;
+      & label {
+        min-height: 36px; margin: 2px 4px;
+        &:has(:checked) { background: var(--hover-fill); anchor-name: --group; &:hover { background: var(--press-fill); } }
+      }
+      &::before {
+        content: ""; position: absolute; position-anchor: --group; left: 4px; top: calc(anchor(center) - 8px); width: 3px; height: 16px; border-radius: 2px; background: var(--accent);
+      }
+      & .link { margin-inline: 4px; }
+    }
+    & h2 { margin-bottom: 12px; font: var(--title); }
     & .rows { display: grid; gap: 3px; }
-    & label {
+    & .rows label {
       padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: var(--radius); background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%));
     }
   }
@@ -285,6 +298,7 @@
     & :is(rag-menu, rag-picker, dialog) { --leave: var(--faster); }
     & .select rag-menu { --leave: var(--fast); clip-path: inset(-32px); &:not(:popover-open) { clip-path: var(--split); } }
     & .select rag-menu:popover-open { animation: split var(--normal) var(--ease); }
+    & .settings nav::before { transition: top var(--normal) var(--ease); }
     & .tool, & .push { transition: background-color var(--faster) linear; }
     & dialog[open] { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; &::backdrop { animation: seen var(--faster) linear; } }
     & dialog:not([open]) { scale: 1.02; } /* on its way to 1.05, which it takes longer for than to fade */

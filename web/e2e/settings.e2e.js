@@ -86,13 +86,20 @@ test("settings", {skip}, async (t) => {
         const own = await popup;
         const [font, size] = [own.getByLabel("Font"), own.getByLabel("Size")];
         const saved = () => JSON.parse(readFileSync(file, "utf8"));
-        await own.getByText("Shell status").waitFor();
+        await own.getByRole("heading", {name: "Text"}).waitFor();
         assert.equal(await own.title(), "Settings");
         assert.equal(await size.inputValue(), "14");
+        // Its groups are listed at the side, for the arrow keys too.
+        const group = (/** @type {string} */ name) => own.getByRole("radio", {name});
+        assert.equal(await own.getByLabel("Git branch").isVisible(), false);
+        await group("Text").focus();
+        await own.keyboard.press("ArrowDown");
         assert.equal(await own.getByLabel("Git branch").isChecked(), true);
+        assert.equal(await font.isVisible(), false);
 
         await own.getByLabel("Python virtual environment").click();
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
+        await group("Text").click();
         await font.fill("Hack");
         await font.press("Enter");
         await looks("14px Hack");
@@ -107,6 +114,7 @@ test("settings", {skip}, async (t) => {
         await size.press("Enter");
         assert.equal(saved().fontSize, 15);
         await size.fill("13");
+        await group("Shell status").click();
         await own.getByLabel("Git branch").click();
         await own.getByLabel("Python virtual environment").click();
         await looks("13px Hack");
@@ -142,8 +150,9 @@ test("settings", {skip}, async (t) => {
 
         // Asked for again, it's the same one. What's typed holds, as it's closed.
         await tab.keyboard.press("Control+,");
-        await own.getByText("Shell status").waitFor();
+        await own.getByRole("heading", {name: "Text"}).waitFor();
         assert.equal(tab.context().pages().length, 3);
+        await group("Text").click();
         await font.fill("Inter");
         const closed = own.waitForEvent("close");
         await own.keyboard.press("Escape").catch(() => {}); // it may be gone before the key is up

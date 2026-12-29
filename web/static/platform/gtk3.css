@@ -156,6 +156,15 @@
 
   & .settings {
     & .rows { border-radius: 8px; background: var(--field); box-shadow: 0 0 0 1px var(--line); }
-    & label + label { border-color: var(--line); }
+    & .rows label + label { border-color: var(--line); }
+    /* A GtkStackSidebar: rows from side to side. */
+    & nav {
+      padding: 0; background: var(--field);
+      & label {
+        margin: 0; padding: 0 12px; border-radius: 0;
+        &:has(:checked), &:has(:checked):hover { background: var(--theme-selected); color: var(--theme-selected-text); }
+      }
+      & .link { padding: 8px 12px; }
+    }
   }
 }
