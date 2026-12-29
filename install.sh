@@ -6,8 +6,9 @@ set -e
 cd "$(dirname "$0")"
 export CGO_ENABLED=0
 
-if ! grep -qi microsoft /proc/sys/kernel/osrelease; then
-	bin=$HOME/.local/bin/console share=${XDG_DATA_HOME:-$HOME/.local/share}
+install_linux() {
+	bin=$HOME/.local/bin/console
+	share=${XDG_DATA_HOME:-$HOME/.local/share}
 	go build -tags purego -o "$bin" ./cmd/console
 	install -Dm644 web/static/icon.svg "$share/icons/hicolor/scalable/apps/raggedy-console.svg"
 	mkdir -p "$share/applications"
@@ -23,21 +24,28 @@ if ! grep -qi microsoft /proc/sys/kernel/osrelease; then
 		StartupWMClass=raggedy-console
 	END
 	echo "Installed $bin"
-	exit
-fi
+}
 
-local=$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n 1)
-dir=$(wslpath "$local")/raggedy-console
-mkdir -p "$dir"
-linux=console-linux-$(go env GOARCH)
-GOOS=windows go build -ldflags=-H=windowsgui -o "$dir/new-console.exe" ./cmd/console
-go build -o "$dir/new-$linux" ./cmd/console
+# The app, and the console it runs in WSL.
+install_windows() {
+	local=$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n 1)
+	dir=$(wslpath "$local")/raggedy-console
+	linux=console-linux-$(go env GOARCH)
+	mkdir -p "$dir"
+	GOOS=windows go build -ldflags=-H=windowsgui -o "$dir/new-console.exe" ./cmd/console
+	go build -o "$dir/new-$linux" ./cmd/console
 
-# Windows won't have a running program overwritten or deleted, but it may be
-# renamed. The old ones go the next time, once they aren't running.
-rm -f "$dir"/old-* 2>/dev/null || true
-for name in console.exe "$linux"; do
-	if [ -e "$dir/$name" ]; then mv "$dir/$name" "$dir/old-$$-$name"; fi
-	mv "$dir/new-$name" "$dir/$name"
-done
-echo "Installed $dir/console.exe"
+	# Windows won't have a running program overwritten or deleted, but it may be
+	# renamed. The old ones go the next time, once they aren't running.
+	rm -f "$dir"/old-* 2>/dev/null || true
+	for name in console.exe "$linux"; do
+		if [ -e "$dir/$name" ]; then mv "$dir/$name" "$dir/old-$$-$name"; fi
+		mv "$dir/new-$name" "$dir/$name"
+	done
+	echo "Installed $dir/console.exe"
+}
+
+case $(uname -r) in
+*[Mm]icrosoft*) install_windows ;;
+*) install_linux ;;
+esac
