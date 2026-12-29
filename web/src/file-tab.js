@@ -7,7 +7,7 @@
  */
 import {fileAt} from "./opening.js";
 
-/** @typedef {{text: string} | {error: string}} File the text, or why there's none */
+/** @typedef {{text: string} | {picture: string} | {error: string}} File the text, or a picture as a blob: address, for who shows it to revoke, or why there's neither */
 
 const STYLE = `
 :root {
@@ -24,6 +24,7 @@ header {
   border-bottom: 1px solid var(--border); font-family: system-ui, sans-serif;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+img { display: block; max-width: 100%; margin: auto; }
 main { counter-reset: line; padding: 4px 0; }
 main.message { padding: 12px; font-family: system-ui, sans-serif; }
 /* The number beside the text, not in it, so tabs stop where the text starts. */
@@ -40,7 +41,7 @@ main.message { padding: 12px; font-family: system-ui, sans-serif; }
 
 /**
  * Shows the file a file:// link names in win, a blank window: its path, and
- * once it comes, its lines, with the one the link is at, if any.
+ * once it comes, its lines, with the one the link is at, if any; or the picture.
  * @param {Window} win
  * @param {string} uri
  * @param {Promise<File>} file
@@ -66,6 +67,14 @@ export async function showFile(win, uri, file) {
     if ("error" in f) {
         main.textContent = f.error;
         return;
+    }
+    if ("picture" in f) {
+        const free = () => URL.revokeObjectURL(f.picture);
+        if (win.closed) return free();
+        win.addEventListener("pagehide", free);
+        const image = doc.createElement("img");
+        Object.assign(image, {src: f.picture, alt: path});
+        return main.replaceChildren(image);
     }
     const lines = f.text.split("\n");
     if (f.text.endsWith("\n")) lines.pop();

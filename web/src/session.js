@@ -136,7 +136,6 @@ export function paging(c) {
  * @property {Command<O>} clear the command cleared the terminal; and again,
  *     once it's done
  * @property {import("./protocol").Variable[]} variables the shell's, as askVariables asked
- * @property {import("./protocol").Program} program a file to open is a program, which wasn't
  * @property {undefined} exited the shell exited (see State)
  */
 
@@ -161,7 +160,6 @@ export function paging(c) {
  * @property {import("./protocol").Suggestion} suggest
  * @property {import("./protocol").Range} lines
  * @property {import("./protocol").FoundIn} find
- * @property {import("./protocol").File} read
  * @property {import("./protocol").Folders} folders
  */
 
@@ -605,17 +603,6 @@ export class Session extends EventTarget {
     }
 
     /**
-     * The text of the file a file:// link names, or why it can't be shown.
-     * @param {string} uri
-     * @returns {Promise<{text: string} | {error: string}>}
-     */
-    async read(uri) {
-        const u = await this.ask("read", {uri});
-        const error = u ? u.message : LOST;
-        return error ? {error} : {text: u?.data ?? ""};
-    }
-
-    /**
      * Finds query in all the output the server keeps.
      * @param {string} query
      * @returns {Promise<import("./protocol").Found[]>}
@@ -695,16 +682,18 @@ export class Session extends EventTarget {
     /** @param {Update} u */
     apply(u) {
         switch (u.type) {
+            case "host":
+                this.desktop = u.desktop ?? false;
+                this.editor = u.editor ?? "";
+                this.scripts = u.scripts ?? [];
+                this.home = u.home ?? "";
+                this.host = u.name ?? "";
+                break;
             case "hello":
                 if (u.attached) this.reset();
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
                 this.shellName = u.shell;
-                this.desktop = u.desktop ?? false;
-                this.editor = u.editor ?? "";
-                this.scripts = u.scripts ?? [];
-                this.home = u.home ?? "";
-                this.host = u.host ?? "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});
@@ -722,7 +711,6 @@ export class Session extends EventTarget {
             case "suggestion":
             case "range":
             case "found":
-            case "file":
             case "folders":
                 this.asking.get(u.req)?.(u);
                 this.asking.delete(u.req);
@@ -748,11 +736,14 @@ export class Session extends EventTarget {
                 this.dir = u.dir;
                 if (u.unread && this.active) this.emit("unread", u.unread);
                 break;
-            case "clear":
-                if (this.running?.id !== u.id) return;
-                this.running.cleared = true;
-                this.emit("clear", this.running);
+            case "clear": {
+                const c = u.id && this.find(u.id);
+                if (!c) return;
+                c.cleared = true;
+                c.output.flush(); // it matters if there's any
+                this.emit("clear", c);
                 return;
+            }
             case "command": {
                 if (u.new) {
                     this.begin(u.id, u.command, u.started, u.dir ?? "");
@@ -826,9 +817,6 @@ export class Session extends EventTarget {
                 this.placePrompt();
                 break;
             }
-            case "program":
-                this.emit("program", u);
-                return;
             case "closed":
                 this.answerAll();
                 this.state = {is: "exited", code: u.code};

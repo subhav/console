@@ -7,10 +7,8 @@
 import {Actions, MENUS} from "./actions.js";
 import {appearanceChanged} from "./appearance.js";
 import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
-import {forProgram, isRawInput} from "./console.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
-import {dispatch, matches} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
@@ -18,6 +16,7 @@ import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {settings} from "./settings-file.js";
+import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
@@ -26,11 +25,8 @@ import {onTold} from "./window.js";
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {import("./tab.js").Tab} Tab */
 
-/** Where the browser's own menu is of use, to copy and paste: text, and where one types. */
-const TEXT = "rag-console, rag-file, rag-variables, input";
-
-/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
-const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
+/** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
+const TYPED = "input, textarea, .cm-content, .xterm";
 
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
@@ -52,23 +48,38 @@ export class AppWindow extends Page {
             keep: (size) => win.keepTextSize(size),
         });
 
-        this.sessions = new PickerElement("Sessions", () => this.places.sessionChoices(), {box: false, none: "No other sessions"});
+        this.sessions = new PickerElement("Sessions", () => this.places.sessionRows(), {box: false, none: "No other sessions"});
         this.sessions.id = "sessions";
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";
         /** @type {TabStripElement<Tab>} */
-        this.strip = new TabStripElement(this.places, this.sessions, {
+        this.strip = new TabStripElement({
             show: (tab) => this.show(tab),
             close: (tab) => this.close(tab),
-            new: () => this.act("newTab"),
-            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             move: (tab, to) => this.move(tab, to),
-            moveOut: (tab, x, y) => this.moveOut(tab, (place) => win.dropAt(place, x, y)),
+            picture: win.picture,
+            drags: win.drags,
+            carry: (tab, at) => win.carry(tab?.session.id && at ? {place: tab.place, label: tab.label, ...at} : null),
+            moveOut: (tab, at) => {
+                this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
+                this.update(this.front ?? tab);
+            },
+            over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
+            putAside: (tab) => {
+                this.actions.run("detach", tab);
+                this.update(this.front ?? tab); // now: the strip has let go of it
+            },
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
-        }, win.frame);
+        });
+        /** For the buttons by the tabs, or in the bar. */
+        const opens = {
+            newTab: () => this.act("newTab"),
+            newMenu: (/** @type {MouseEvent} */ e) => this.newMenu.showAt(e.clientX, e.clientY),
+        };
+        this.bar = new TabBarElement(this.strip, this.places, this.sessions, opens, win.frame);
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
@@ -77,14 +88,12 @@ export class AppWindow extends Page {
             const shells = this.shellItems(this.front);
             return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
         });
-        /** The link linkMenu was opened on. */
-        this.link = "";
-        this.linkMenu = new MenuElement(() => !this.front ? []
-            : this.link.startsWith("file:") ? this.fileItems(this.front, this.link) : this.addressItems(this.front, this.link));
+        /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
+        this.textItems = [];
+        this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
-            newTab: () => this.act("newTab"),
-            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
+            ...opens,
             find: () => this.act("find"),
             note: (text) => this.toast.show(text),
         }, win.frame);
@@ -92,7 +101,12 @@ export class AppWindow extends Page {
             const tab = this.showing(id);
             if (tab) this.show(tab);
         });
-        onTold("take", (place) => this.open(placeOf(place)));
+        onTold("offer", (tab) => {
+            const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
+            this.strip.offer(ours ? tab : null);
+        });
+        onTold("dragged", (at) => this.strip.dragged(at));
+        onTold("take", (place) => this.open(placeOf(place), this.strip.offered));
         onTold("action", (name) => this.act(name));
     }
 
@@ -108,8 +122,6 @@ export class AppWindow extends Page {
             this.sheet.addEventListener("load", appearanceChanged);
             document.head.append(this.sheet);
         }
-        // Before the consoles', which take theirs as they're put up.
-        addEventListener("keydown", (e) => this.key(e), true);
         addEventListener("contextmenu", (e) => this.contextMenu(e));
         // The page is without the keyboard as a menu of the system's is
         // open, or the window's being moved, though the window is still the
@@ -120,7 +132,7 @@ export class AppWindow extends Page {
         MenuElement.system = popup;
         followScale();
         this.text.start();
-        document.body.append(this.strip, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.linkMenu);
+        document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
             root.add("own");
             frame.onState(() => {
@@ -128,7 +140,7 @@ export class AppWindow extends Page {
                 root.toggle("fullscreen", Boolean(frame.state.fullscreen));
                 seen();
                 this.follow(frame.state);
-                this.strip.requestUpdate();
+                this.bar.requestUpdate();
                 this.nav.requestUpdate();
             });
             moveByTitleBar(frame);
@@ -163,19 +175,36 @@ export class AppWindow extends Page {
     }
 
     /**
-     * The browser's own menu is only for text. Elsewhere there's the window's,
-     * or none; and a link in a console has one, as the browser would open it
-     * here, or can't.
+     * The browser's own menu is only for where one types: the rest of it is
+     * for web pages. A Mac's is for selected text too, as it has more for that.
+     * Elsewhere there's the window's, or none.
      * @param {MouseEvent} e
      */
     contextMenu(e) {
         const target = /** @type {Element} */ (e.target);
-        const link = target.closest("rag-console a.link");
-        if (link instanceof HTMLAnchorElement && !selected(link)) {
-            e.preventDefault();
-            this.link = link.href;
-            this.linkMenu.showAt(e.clientX, e.clientY);
-        } else if (!target.closest(TEXT)) e.preventDefault();
+        const text = target.closest("rag-console, rag-file, rag-variables") && selectedIn(target);
+        if (e.defaultPrevented || target.closest(TYPED) || text && platform === "mac") return;
+        e.preventDefault();
+        this.textItems = text ? [{text: "Copy", run: () => void this.win.copy(text)}] : this.consoleItems(target);
+        if (this.textItems.length) this.textMenu.showAt(e.clientX, e.clientY);
+    }
+
+    /**
+     * What can be done with a part of a console: a link, or a command.
+     * @param {Element} el
+     * @returns {(import("./menu.js").MenuItem | null)[]}
+     */
+    consoleItems(el) {
+        const tab = this.front;
+        if (!tab || !el.closest("rag-console .cells")) return [];
+        const link = el.closest("a.link");
+        if (link instanceof HTMLAnchorElement) return link.protocol === "file:" ? this.fileItems(tab, link.href) : this.addressItems(tab, link.href);
+        const command = el.closest(".command");
+        const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
+        return [
+            ...c ? [{text: "Copy command and output", run: () => void tab.view.copy(c)}] : [],
+            ...this.actions.menu([["find"]], tab),
+        ];
     }
 
     /**
@@ -201,10 +230,11 @@ export class AppWindow extends Page {
     /** @param {Tab} front */
     update(front) {
         super.update(front);
-        const {tabs, strip, nav} = this;
-        strip.tabs = [...tabs];
+        const {tabs, strip, bar, nav} = this;
+        strip.tabs = tabs.filter((t) => t.session.leaving !== "detach"); // it goes once the host has said
         strip.front = front;
         strip.requestUpdate();
+        bar.requestUpdate();
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();
@@ -369,16 +399,10 @@ export class AppWindow extends Page {
         this.show(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]);
     }
 
-    /**
-     * The window's keys, wherever the focus is; but a program reading keys
-     * gets those a terminal's would: so not the one that goes to another tab,
-     * or those that size the text.
-     * @param {KeyboardEvent} e
-     */
-    key(e) {
-        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
+    /** The window's own too. */
+    keys() {
         const {tabs} = this;
-        dispatch(e, bindings("window", {
+        return [...super.keys(), ...bindings("window", {
             // One, however long it's held.
             newTab: (e) => void (e.repeat || this.act("newTab")),
             closeTab: (e) => void (e.repeat || this.act("closeTab")),
@@ -393,7 +417,7 @@ export class AppWindow extends Page {
             largerText: () => this.act("largerText"),
             smallerText: () => this.act("smallerText"),
             usualText: () => this.act("usualText"),
-        }));
+        })];
     }
 }
 
@@ -402,10 +426,10 @@ function attached({session}) {
     return session.ready && Boolean(session.id);
 }
 
-/** Whether an element has any of the text selected, to copy. @param {Element} el */
-function selected(el) {
+/** The text selected, if any of it's in an element. @param {Element} el */
+function selectedIn(el) {
     const selection = getSelection();
-    return Boolean(selection && !selection.isCollapsed && selection.containsNode(el, true));
+    return selection && !selection.isCollapsed && selection.containsNode(el, true) ? selection.toString() : "";
 }
 
 /**

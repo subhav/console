@@ -98,11 +98,13 @@ func platformMenu(app *application.App) {
 		panic(err) // it's ours: a test checks it
 	}
 	bar := app.NewMenu()
-	bar.AddRole(application.AppMenu)
 	menus := map[string]*application.Menu{}
-	for _, m := range ours {
+	for i, m := range ours {
 		menu := bar.AddSubmenu(m.Title)
 		menus[m.Title] = menu
+		if i == 0 { // the app's own, as Wails' AppMenu has it, but for its settings
+			menu.AddRole(application.About).AddSeparator()
+		}
 		for _, item := range m.Items {
 			if item == nil {
 				menu.AddSeparator()
@@ -116,6 +118,12 @@ func platformMenu(app *application.App) {
 			if item.Key != "" {
 				it.SetAccelerator(item.Key)
 			}
+		}
+		if i == 0 {
+			menu.AddSeparator()
+			menu.AddRole(application.ServicesMenu).AddSeparator()
+			menu.AddRole(application.Hide).AddRole(application.HideOthers).AddRole(application.UnHide).AddSeparator()
+			menu.AddRole(application.Quit)
 		}
 		if m.Title == "Shell" {
 			bar.AddRole(application.EditMenu) // after it, as every app has it
@@ -164,6 +172,14 @@ func platformPopup(app *application.App, window application.Window, p popup) {
 
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
+
+// platformOverTabs isn't known: it's worked out from where the windows are.
+func platformOverTabs(application.Window) (at point, over, known bool) { return point{}, false, false }
+
+// platformPicture isn't asked for: outside its window, a dragged tab isn't seen.
+func platformPicture(tabPicture) error { return nil }
+
+func platformFloat(application.Window, bool) {}
 
 // platformTitleClick does what a click of the title bar does: a second.
 func platformTitleClick(window application.Window, click string) {

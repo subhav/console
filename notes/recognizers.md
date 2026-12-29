@@ -90,7 +90,8 @@ A link from output is a web URL or a file, with a line and column for a
 location (`file:///a/b.go#12:5`). The page can't open files, so today it asks
 the server, which opens them with the desktop's application, or with a line,
 in an editor there. Where the server's desktop isn't the user's (over ssh, with no
-display), the server reads the file instead, and the page shows it: in the side panel, or
+display), the server reads the file instead (text, or a PNG, JPEG, GIF or WebP, up to 4 MB),
+and the page shows it: in the side panel, or
 from a browser's tab, in another.
 
 So a link says what it points to, a file and a position or a URL, and where

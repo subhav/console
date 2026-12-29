@@ -1,7 +1,7 @@
 // The app's window: its side panel, with files and the shell's variables.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {startServer, openWindow, skip} from "./harness.js";
+import {freed, startServer, openWindow, PIXEL, skip} from "./harness.js";
 
 test("the side panel", {skip}, async (t) => {
     // A server with no desktop, so that files show here.
@@ -38,12 +38,9 @@ test("the side panel", {skip}, async (t) => {
         await page.getByRole("menuitem", {name: "Copy path"}).click();
         await page.waitForFunction(async () => /^\/.*\/main\.go$/.test(await navigator.clipboard.readText()), undefined, {timeout: 5000});
 
-        /** Whether the browser's menu would open. */
-        const browsers = () => link.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
         await link.evaluate((el) => getSelection()?.selectAllChildren(el));
-        assert.equal(await browsers(), true);
-        await page.evaluate(() => getSelection()?.removeAllRanges());
-        assert.equal(await browsers(), false);
+        await link.click({button: "right"});
+        assert.deepEqual(await items(), ["Copy"]);
         await page.keyboard.press("Escape");
     });
 
@@ -108,5 +105,16 @@ test("the side panel", {skip}, async (t) => {
         const {width} = await box();
         await w.drag([width, 200], [60, 200]);
         assert.equal(await panel.count(), 0);
+    });
+
+    await t.test("shows a picture", async () => {
+        await w.run(`echo ${PIXEL} | base64 -d > dot.png; printf '\\e]8;;file://%s/dot.png\\adot\\e]8;;\\a\\n' "$PWD"`);
+        await w.front.locator("a.link.file", {hasText: "dot"}).click();
+        await page.waitForFunction(() => /** @type {HTMLImageElement | null} */ (document.querySelector("rag-panel img[alt='dot.png']"))?.naturalWidth === 1);
+        const src = await panel.locator("img").getAttribute("src");
+        await panel.locator("img").click();
+        await page.keyboard.press("Escape");
+        assert.equal(await panel.count(), 0);
+        assert.ok(await freed(page, src), "it's still in memory");
     });
 });

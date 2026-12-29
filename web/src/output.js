@@ -23,9 +23,11 @@ const BLOCK_LINES = 200;
 /** How many blocks are together in a group, so that as more come, the browser lays out only the last one again. */
 const GROUP_BLOCKS = 100;
 /**
- * How tall a cell's blocks that aren't loaded can make it, in px: past
- * that, they're shorter than their lines would be. (Chromium can't lay out
- * a page taller than 2^25 px, and on some systems crashes trying.)
+ * How tall a cell's blocks that aren't loaded can make it, in px: past that,
+ * the last lines, in half of it, are as tall as they are, and all before them
+ * are squeezed into the rest. So the scrollbar is as fine as it can be where the
+ * user mostly is. (Chromium can't lay out a page taller than 2^25 px, and on
+ * some systems crashes trying.)
  */
 const MAX_CELL_HEIGHT = 1_000_000;
 /** How near the view blocks are loaded, in px. */
@@ -149,7 +151,9 @@ class Cell {
         this.noteEl.className = "line gone";
         this.noteEl.hidden = true;
         this.final.append(this.noteEl);
-        /** How much shorter blocks that aren't loaded are than their lines: see MAX_CELL_HEIGHT. */
+        /** The first block that isn't squeezed: see MAX_CELL_HEIGHT. */
+        this.tail = 0;
+        /** How much shorter those before it are than their lines, unless they're loaded. */
         this.scale = 1;
         /** @type {HTMLElement[]} from first on */
         this.blocks = [];
@@ -304,11 +308,22 @@ class Cell {
             if (this.loaded.has(b)) this.blocks[b].appendChild(this.lineEl(lines[i - from], i));
         }
         this.total = end;
-        // A long cell's blocks shrink, all of them, as it grows.
-        const scale = Math.min(1, MAX_CELL_HEIGHT / ((end - this.dropped) * lineHeight()));
-        const all = scale < this.scale * 0.9;
-        if (all) this.scale = scale;
+        const all = this.squeeze();
         for (let b = all ? this.first : Math.max(first, this.first); b < this.blocks.length; b++) this.place(b);
+    }
+
+    /**
+     * Has more of its blocks squeezed, and by more, if it's grown too tall, by a
+     * tenth so that it's not all the time. Returns whether it did.
+     */
+    squeeze() {
+        const max = MAX_CELL_HEIGHT / lineHeight();
+        const before = () => Math.max(0, this.tail * BLOCK_LINES - this.dropped); // lines kept, before the tail
+        const height = before() * this.scale + this.total - this.dropped - before();
+        if (height < max * 1.1) return false;
+        this.tail = Math.ceil((this.total - max / 2) / BLOCK_LINES);
+        this.scale = max / 2 / before();
+        return true;
     }
 
     /**
@@ -333,8 +348,8 @@ class Cell {
     unload(b) {
         const block = this.blocks[b];
         if (!this.loaded.has(b) || this.lost) return;
-        const height = block.getBoundingClientRect().height;
-        if (height && block.children.length === BLOCK_LINES) block.dataset.height = String(height / lineHeight());
+        const height = block.children.length === BLOCK_LINES && block.getBoundingClientRect().height;
+        if (height) block.dataset.height = String(height / lineHeight());
         block.replaceChildren();
         this.loaded.delete(b);
         this.place(b);
@@ -342,8 +357,8 @@ class Cell {
 
     /**
      * Gives block b, not loaded, the height its lines would have: as it had
-     * when full, or as many lines without wrapping; in a long cell, scaled
-     * down. It's in lines, whose size may change (text-size.js).
+     * when full, or as many lines without wrapping; or less, if it's
+     * squeezed. It's in lines, whose size may change (text-size.js).
      * @param {number} b
      */
     place(b) {
@@ -351,7 +366,7 @@ class Cell {
         if (this.loaded.has(b)) return;
         const lines = this.lost ? 0 : Math.max(0, this.end(b) - this.start(b));
         const height = lines === BLOCK_LINES && block.dataset.height ? Number(block.dataset.height) : lines;
-        block.style.height = `${height * this.scale}lh`;
+        block.style.height = `${b < this.tail ? height * this.scale : height}lh`;
     }
 
     /**
@@ -408,15 +423,17 @@ export class OutputView {
      * @param {string} opts.dir the directory it ran in, for relative paths in it
      * @param {(cell: number, from: number, to: number) => Promise<Line[] | string>} opts.range
      *     a cell's final lines, from the server; or why not
+     * @param {(change: () => void) => void} opts.steady makes a change to how tall it is, with what's in view staying put
      * @param {() => void} opts.onRender called after the output changes
      * @param {() => void} opts.onLoad called after lines load, as they're scrolled to
      * @param {() => void} opts.onFold called when the user folds or unfolds a cell
      * @param {() => void} opts.onPrompt called when there's a line in front of the input, or no longer
      */
-    constructor({isShell, dir, range, onRender, onLoad, onFold, onPrompt}) {
+    constructor({isShell, dir, range, steady, onRender, onLoad, onFold, onPrompt}) {
         this.isShell = isShell;
         this.context = {dir};
         this.range = range;
+        this.steady = steady;
         this.onRender = onRender;
         this.onLoad = onLoad;
         this.onFold = () => {
@@ -428,6 +445,8 @@ export class OutputView {
         this.el.className = "output";
         /** @type {Cell[]} */
         this.cells = [];
+        /** @type {Map<number, Cell>} the server's, by their numbers */
+        this.numbered = new Map();
         /** @type {Cell | null} rows the program keeps at the bottom, after the cells and not one of them */
         this.footer = null;
         /** @type {Set<Cell>} */
@@ -467,13 +486,14 @@ export class OutputView {
         // What came since it was drawn may show a cell that had nothing to.
         if (this.dirty.size) this.flush();
         const shown = this.el.isConnected && nearView([this.el]).length > 0;
-        /** @type {[Cell, number][]} blocks near the view: a cell, and which of its */
-        const blocks = [];
-        for (const cell of this.cells) {
-            const near = shown ? cell.near() : [];
-            for (const b of cell.loaded) if (!near.includes(b)) cell.unload(b);
-            for (const b of near) blocks.push([cell, b]);
-        }
+        // Of what may be thousands of cells, only those near the view are
+        // measured; and all of them before any changes, or the browser would
+        // lay it all out again for each.
+        const cells = shown ? this.cells.filter((c) => !c.el.hidden) : [];
+        const blocks = nearView(cells.map((c) => c.el)).flatMap((i) => cells[i].near().map((b) => ({cell: cells[i], b})));
+        const near = new Set(blocks.map(({cell, b}) => cell.blocks[b]));
+        const gone = this.cells.flatMap((cell) => [...cell.loaded].filter((b) => !near.has(cell.blocks[b])).map((b) => ({cell, b})));
+        if (gone.length) this.steady(() => gone.forEach(({cell, b}) => cell.unload(b)));
         this.load(blocks);
     }
 
@@ -481,29 +501,29 @@ export class OutputView {
      * Loads the block near the view that's nearest its middle, of those that
      * aren't loaded; then, as that moved the others, finds which are near
      * again, and so on.
-     * @param {[Cell, number][]} near
+     * @param {{cell: Cell, b: number}[]} near blocks: a cell, and which of its
      */
     async load(near) {
         if (this.loading) return;
         const middle = innerHeight / 2;
-        /** @type {[Cell, number] | null} */
+        /** @type {{cell: Cell, b: number} | null} */
         let next = null;
         let distance = Infinity;
-        for (const [cell, b] of near) {
+        for (const {cell, b} of near) {
             if (!cell.loadable(b)) continue;
             const box = cell.blocks[b].getBoundingClientRect();
             const d = Math.max(0, box.top - middle, middle - box.bottom);
-            if (d < distance) [next, distance] = [[cell, b], d];
+            if (d < distance) [next, distance] = [{cell, b}, d];
         }
         if (!next) return;
-        const [cell, b] = next;
+        const {cell, b} = next;
         this.loading = true;
         const got = await this.range(cell.n, cell.start(b), cell.end(b));
         this.loading = false;
         if (typeof got === "string") {
             cell.lose(got);
         } else {
-            cell.fill(b, got);
+            this.steady(() => cell.fill(b, got));
             this.onLoad();
         }
         this.check();
@@ -557,7 +577,7 @@ export class OutputView {
 
     /** @param {number} n its number */
     cell(n) {
-        return this.cells.find((c) => c.n === n);
+        return this.numbered.get(n);
     }
 
     get empty() {
@@ -634,6 +654,7 @@ export class OutputView {
                 cell.lead.className = `lead ${this.cells.at(-2)?.stream ?? "stdout"}`;
                 appendLine(u.lead, cell.lead, this.context);
             }
+            this.drawSoon(cell); // to be hidden, if nothing follows
             return;
         }
         const cell = u.type === "footer" ? this.footer ??= this.addFooter() : this.cell(u.cell);
@@ -650,6 +671,11 @@ export class OutputView {
             cell.liveLines = u.content ?? [];
             cell.cursor = u.cursor;
         }
+        this.drawSoon(cell);
+    }
+
+    /** @param {Cell} cell */
+    drawSoon(cell) {
         this.dirty.add(cell);
         this.frame ||= requestAnimationFrame(() => this.flush());
     }
@@ -670,6 +696,7 @@ export class OutputView {
         cell.inline = this.inline;
         cell.showCursor = this.cursor && (stream === "stdout" || stream === "stdin");
         this.cells.push(cell);
+        if (n >= 0) this.numbered.set(n, cell);
         this.el.insertBefore(cell.el, this.footer?.el ?? null);
         this.dirty.add(cell);
         return cell;

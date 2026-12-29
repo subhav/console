@@ -6,10 +6,10 @@
  * it is, and its size there, hold for the next.
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus} from "./buttons.js";
-import {symbol} from "./icons.js";
+import {keepFocus, toolButton} from "./buttons.js";
+import {drag} from "./drag.js";
 import {MenuElement} from "./menu.js";
-import {menuText, tip} from "./platform.js";
+import {tip} from "./platform.js";
 
 /** @typedef {"left" | "right" | "bottom"} Side */
 
@@ -20,8 +20,6 @@ const SIDE = "panel-side";
 const WIDTH = {key: "panel-width", usual: 380, least: 200, leaves: 260};
 /** Its size at each side: under the console, its height. */
 const SIZES = {left: WIDTH, right: WIDTH, bottom: {key: "panel-height", usual: 240, least: 100, leaves: 100}};
-/** How far its header is pressed and moved, in px, before it drags. */
-const DRAG = 6;
 
 /**
  * What a panel shows.
@@ -149,21 +147,20 @@ export class PanelElement extends LitElement {
      */
     press(e) {
         if (e.button !== 0) return;
-        const edge = /** @type {HTMLElement} */ (e.currentTarget);
         const at = (/** @type {PointerEvent} */ e) => ({left: e.clientX, right: -e.clientX, bottom: -e.clientY})[this.side];
         const from = this.shown - at(e);
         e.preventDefault(); // selecting text, and taking the focus
-        edge.setPointerCapture(e.pointerId);
-        edge.onpointermove = (e) => {
-            const size = from + at(e);
-            this.classList.toggle("closing", size < SIZES[this.side].least / 2);
-            this.resize(size);
-        };
-        edge.onpointerup = edge.onpointercancel = (e) => {
-            edge.onpointermove = null;
-            if (this.classList.contains("closing") && e.type === "pointerup") this.close();
-            this.classList.remove("closing");
-        };
+        drag(e, {
+            move: (e) => {
+                const size = from + at(e);
+                this.classList.toggle("closing", size < SIZES[this.side].least / 2);
+                this.resize(size);
+            },
+            done: (e, dropped) => {
+                if (dropped && this.classList.contains("closing")) this.close();
+                this.classList.remove("closing");
+            },
+        }, 0);
     }
 
     /** @param {KeyboardEvent} e */
@@ -177,33 +174,23 @@ export class PanelElement extends LitElement {
     /** Its header is pressed: dragged, it goes to the side it's let go at. @param {PointerEvent} e */
     pressHeader(e) {
         if (e.button !== 0 || /** @type {Element} */ (e.target).closest(".tool, rag-menu")) return;
-        const header = /** @type {HTMLElement} */ (e.currentTarget);
         const page = /** @type {HTMLElement} */ (this.parentElement);
         const here = document.createElement("div");
-        /** @type {Side | null} */
-        let to = null;
-        const move = (/** @type {PointerEvent} */ now) => {
-            if (!to && Math.hypot(now.clientX - e.clientX, now.clientY - e.clientY) < DRAG) return;
-            if (!to) {
-                header.setPointerCapture(e.pointerId); // so it's no click, either
-                page.append(here);
-            }
-            const {left, top, width, height} = page.getBoundingClientRect();
-            const x = (now.clientX - left) / width;
-            const y = (now.clientY - top) / height;
-            to = 1 - y < Math.min(x, 1 - x) ? "bottom" : x < 0.5 ? "left" : "right";
-            here.className = `dock-here ${to}`;
-        };
-        const done = (/** @type {Event} */ e) => {
-            removeEventListener("pointermove", move);
-            removeEventListener("pointerup", done);
-            removeEventListener("pointercancel", done);
-            here.remove();
-            if (to && to !== this.side && e.type === "pointerup") this.dock(to);
-        };
-        addEventListener("pointermove", move);
-        addEventListener("pointerup", done);
-        addEventListener("pointercancel", done);
+        let to = this.side;
+        drag(e, {
+            start: () => page.append(here),
+            move: (e) => {
+                const {left, top, width, height} = page.getBoundingClientRect();
+                const x = (e.clientX - left) / width;
+                const y = (e.clientY - top) / height;
+                to = 1 - y < Math.min(x, 1 - x) ? "bottom" : x < 0.5 ? "left" : "right";
+                here.className = `dock-here ${to}`;
+            },
+            done: (e, dropped) => {
+                here.remove();
+                if (dropped && to !== this.side) this.dock(to);
+            },
+        });
     }
 
     render() {
@@ -218,8 +205,8 @@ export class PanelElement extends LitElement {
                 ${contents.length === 1 ? html`<h2 title=${front.description ?? ""}>${front.heading}</h2>`
                     : html`<div class="shown" role="tablist" aria-label="In the panel">${contents.map((c) => html`<button type="button" role="tab" aria-selected=${String(c === front)}
                         title=${c.description ?? c.heading} @click=${() => this.show(c)} @auxclick=${(/** @type {MouseEvent} */ e) => e.button === 1 && this.take(c)}>${c.heading}</button>`)}</div>`}
-                <button type="button" class="tool side" title=${tip("Dock side")} aria-label="Dock side" aria-haspopup="menu" .popoverTargetElement=${this.menu}>${symbol(`dock-${side}`)}</button>
-                <button type="button" class="tool" title=${`${menuText("Close")} (Esc)`} aria-label="Close panel" @click=${() => this.take(front)}>${symbol("close")}</button>
+                ${toolButton({icon: `dock-${side}`, kind: "side", name: "Dock side", opens: this.menu})}
+                ${toolButton({icon: "close", kind: "", name: "Close panel", title: tip("Close", "Esc"), run: () => this.take(front)})}
                 ${this.menu}
             </header>
             ${this.body}`;

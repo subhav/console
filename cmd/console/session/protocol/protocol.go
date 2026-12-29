@@ -2,7 +2,9 @@
 // server: JSON objects, each with its type, a line each over the server's
 // stdio, and a message each over the app's WebSocket. Keep in sync with
 // web/src/protocol.d.ts, which says what each means. (Detach is only there: it
-// ends a connection, so console server takes it, not the session.)
+// ends a connection, so console server takes it, not the session.) Open, Read
+// and what answers them, and Host, are the host's, which console server says
+// and answers on any connection (package host), not the session.
 //
 // Each message is a struct of its own, of the Request or Update union,
 // named as in protocol.d.ts, its type on the wire said by its type method;
@@ -104,16 +106,6 @@ type (
 	}
 	AskVariables struct{}
 	EOF          struct{}
-	Open         struct {
-		URI    string `json:"uri"`    // a file:// link from output, #line:col for a location
-		Editor bool   `json:"editor"` // in the user's editor
-		// Program is set once the user has said to open it, though it's one.
-		Program bool `json:"program"`
-	}
-	Read struct {
-		Asks
-		URI string `json:"uri"`
-	}
 	// Colors are the client's text and background, #rrggbb.
 	Colors struct {
 		Fg string `json:"fg"`
@@ -145,8 +137,6 @@ func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
-func (Open) requestType() string         { return "open" }
-func (Read) requestType() string         { return "read" }
 func (Colors) requestType() string       { return "colors" }
 func (AskLines) requestType() string     { return "lines" }
 func (Find) requestType() string         { return "find" }
@@ -155,7 +145,7 @@ func (Find) requestType() string         { return "find" }
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
 	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Open{}, Read{}, Colors{}, AskLines{}, Find{},
+	EOF{}, Colors{}, AskLines{}, Find{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -169,18 +159,21 @@ func byType(all ...Request) map[string]reflect.Type {
 // Updates.
 
 type (
+	// Host is what the client is told of the host, before all else.
+	Host struct {
+		Name    string `json:"name,omitempty"`    // this machine's, if the user is at another
+		Home    string `json:"home,omitempty"`    // the user's home folder
+		Desktop bool   `json:"desktop,omitempty"` // files open where the user sees them
+		Editor  string `json:"editor,omitempty"`  // the name of the user's editor there
+		// Scripts are the extensions of text files that opening could run.
+		Scripts []string `json:"scripts,omitempty"`
+	}
 	Hello struct {
 		Version  int    `json:"version"`
 		Session  string `json:"session,omitempty"`  // to attach to again
 		Attached bool   `json:"attached,omitempty"` // the session as it is follows
 		Shell    string `json:"shell"`
 		Dir      string `json:"dir"`
-		Home     string `json:"home,omitempty"`    // the user's home folder
-		Host     string `json:"host,omitempty"`    // this machine's name, if the user is at another
-		Desktop  bool   `json:"desktop,omitempty"` // files open where the user sees them
-		Editor   string `json:"editor,omitempty"`  // the name of the user's editor there
-		// Scripts are the extensions of text files that opening could run.
-		Scripts []string `json:"scripts,omitempty"`
 	}
 	// Command is a command run before the client joined, or by another.
 	Command struct {
@@ -230,7 +223,8 @@ type (
 		Dir    string `json:"dir"`
 		Unread string `json:"unread,omitempty"` // lines typed to it that it didn't read
 	}
-	// Clear: a command cleared the terminal, scrollback and all.
+	// Clear: a command cleared the terminal, scrollback and all; for a client
+	// that joins, after its output.
 	Clear struct {
 		ID int `json:"id"`
 	}
@@ -298,11 +292,6 @@ type (
 		Answers
 		Found []Found `json:"found,omitempty"`
 	}
-	File struct {
-		Answers
-		Data    string `json:"data,omitempty"`
-		Message string `json:"message,omitempty"` // why there's none
-	}
 	Status struct {
 		Status []Shown `json:"status,omitempty"` // all there are
 		Root   string  `json:"root,omitempty"`   // the top folder of the repo the shell's in
@@ -317,11 +306,6 @@ type (
 	// Variables are the shell's, by name: those exported, and those set since it started.
 	Variables struct {
 		Variables []shell.Variable `json:"variables,omitempty"`
-	}
-	// Program says a file wasn't opened, as it's a program: path.
-	Program struct {
-		URI  string `json:"uri"` // as it was asked for
-		Path string `json:"path"`
 	}
 	Closed struct {
 		Code int `json:"code"`
@@ -352,6 +336,7 @@ type Found struct {
 	Count int `json:"count"`
 }
 
+func (Host) updateType() string        { return "host" }
 func (Hello) updateType() string       { return "hello" }
 func (Command) updateType() string     { return "command" }
 func (Output) updateType() string      { return "output" }
@@ -375,11 +360,9 @@ func (Dir) updateType() string         { return "dir" }
 func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
 func (FoundIn) updateType() string     { return "found" }
-func (File) updateType() string        { return "file" }
 func (Status) updateType() string      { return "status" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
-func (Program) updateType() string     { return "program" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }
 func (Error) updateType() string       { return "error" }

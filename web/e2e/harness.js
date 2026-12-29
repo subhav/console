@@ -150,32 +150,24 @@ after(async () => {
 /**
  * Opens the console on a new page: a new connection, so a new shell.
  * @param {string} url
- * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, origin?: string, platform?: "windows" | "gnome" | "mac", started?: boolean}} [opts]
- *     origin: serve the client from there, as console.exe's window does
- *     (from http://wails.localhost), not from the server; started: wait
+ * @param {{mac?: boolean, colorScheme?: "light" | "dark", viewport?: {width: number, height: number}, native?: boolean, platform?: "windows" | "gnome" | "mac", started?: boolean}} [opts]
+ *     native: as a window of the app's own is, not a browser's (but over a
+ *     port, as those aren't: see connect in app.js); started: wait
  *     for the shell to start, as it does unless false; platform: whose window it looks as (platform.js)
  */
-export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, origin, platform, started = true} = {}) {
+export async function open(url, {mac = false, colorScheme = "light", viewport = {width: 800, height: 500}, native, platform, started = true} = {}) {
     if (!playwright) throw new Error(String(skip));
-    if (!browser) {
-        // As console.exe's window does, whose page, from its own origin,
-        // connects to a server on 127.0.0.1 (see native_windows.go).
-        browser = await playwright.chromium.launch({args: ["--disable-features=LocalNetworkAccessChecks"]});
-    }
+    browser ??= await playwright.chromium.launch();
     const context = await browser.newContext({viewport, colorScheme, permissions: ["clipboard-read", "clipboard-write"]});
     if (mac) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"}));
     if (platform) await context.addInitScript((name) => sessionStorage.setItem("platform", name), platform);
-    if (origin) {
-        await context.route(`${origin}/**`, (route) => {
-            const path = new URL(route.request().url()).pathname;
-            route.fulfill({path: join(root, "web", path === "/" ? "index.html" : path)});
-        });
-        const server = new URL(url);
-        const launch = new URLSearchParams(server.hash.slice(1));
-        launch.set("server", server.host);
+    if (native) {
+        const at = new URL(url);
+        const launch = new URLSearchParams(at.hash.slice(1));
         launch.delete("app"); // which is a browser's
         launch.delete("gtk"); // which is as this computer's desktop is
-        url = `${origin}/#${launch}`;
+        at.hash = String(launch);
+        url = at.href;
     }
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
@@ -192,7 +184,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
  *     system's menus, not a browser or WebView2, whose page draws its own
  */
 export async function openWindow(url, platform = "windows", webkit = false) {
-    const c = await open(url, {origin: "http://wails.localhost", platform, mac: platform === "mac"});
+    const c = await open(url, {native: true, platform, mac: platform === "mac"});
     await c.page.addInitScript((webkit) => {
         window.asked = [];
         const host = {postMessage: (m) => window.asked.push(m)};
@@ -372,6 +364,11 @@ export class Window extends Console {
         return this.page.evaluate((m) => window.asked.filter((a) => a.startsWith(m)), m);
     }
 
+    /** What it has said of a tab dragged out of its strip, in order. */
+    async carried() {
+        return (await this.asked("carry:")).map((m) => JSON.parse(m.slice("carry:".length)));
+    }
+
     /** Waits till it has asked for something. @param {string} m */
     asks(m) {
         return this.page.waitForFunction((m) => window.asked.some((a) => a.startsWith(m)), m);
@@ -401,3 +398,13 @@ export class Window extends Console {
         await this.page.mouse.up();
     }
 }
+
+/** A picture of a pixel: a PNG, in base64. */
+export const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+/**
+ * Whether what a blob: address names is no longer kept.
+ * @param {import("playwright").Page} page
+ * @param {string | null} src
+ */
+export const freed = (page, src) => page.evaluate((src) => fetch(src ?? "").then(() => false, () => true), src);

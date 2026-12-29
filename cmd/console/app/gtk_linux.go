@@ -106,6 +106,44 @@ var gtk struct {
 	idleAdd              func(callback, data uintptr) uint32                                                      `c:"g_idle_add"`
 	objectUnref          func(object uintptr)                                                                     `c:"g_object_unref"`
 
+	// For dragging tabs.
+	bytesNew                  func(data []byte, size int) uintptr                                            `c:"g_bytes_new"`
+	bytesUnref                func(bytes uintptr)                                                            `c:"g_bytes_unref"`
+	typeName                  func(instance uintptr) string                                                  `c:"g_type_name_from_instance"`
+	textureNewFromBytes       func(bytes, err uintptr) uintptr                                               `c:"gdk_texture_new_from_bytes"`
+	textureGetWidth           func(texture uintptr) int32                                                    `c:"gdk_texture_get_width"`
+	textureGetHeight          func(texture uintptr) int32                                                    `c:"gdk_texture_get_height"`
+	pictureNew                func(paintable uintptr) uintptr                                                `c:"gtk_picture_new_for_paintable"`
+	snapshotNew               func() uintptr                                                                 `c:"gtk_snapshot_new"`
+	snapshotAppendTexture     func(snapshot, texture uintptr, bounds *[4]float32)                            `c:"gtk_snapshot_append_texture"`
+	snapshotFreeToPaintable   func(snapshot uintptr, size *[2]float32) uintptr                               `c:"gtk_snapshot_free_to_paintable"`
+	widgetSetOpacity          func(widget uintptr, opacity float64)                                          `c:"gtk_widget_set_opacity"`
+	displayGetDefaultSeat     func(display uintptr) uintptr                                                  `c:"gdk_display_get_default_seat"`
+	displayIsComposited       func(display uintptr) bool                                                     `c:"gdk_display_is_composited"`
+	seatGetPointer            func(seat uintptr) uintptr                                                     `c:"gdk_seat_get_pointer"`
+	controllerLegacyNew       func() uintptr                                                                 `c:"gtk_event_controller_legacy_new"`
+	widgetFirstChild          func(widget uintptr) uintptr                                                   `c:"gtk_widget_get_first_child"`
+	widgetControllers         func(widget uintptr) uintptr                                                   `c:"gtk_widget_observe_controllers"`
+	listGetItem               func(list uintptr, i uint32) uintptr                                           `c:"g_list_model_get_item"`
+	typeFromName              func(name string) uintptr                                                      `c:"g_type_from_name"`
+	signalLookup              func(name string, gtype uintptr) uint32                                        `c:"g_signal_lookup"`
+	signalEmit                func(params *gvalue, signal, detail uint32, result *gvalue)                    `c:"g_signal_emitv"`
+	valueSetObject            func(value *gvalue, object uintptr)                                            `c:"g_value_set_object"`
+	valueSetInt               func(value *gvalue, n int32)                                                   `c:"g_value_set_int"`
+	eventType                 func(event uintptr) int32                                                      `c:"gdk_event_get_event_type"`
+	eventButton               func(event uintptr) uint32                                                     `c:"gdk_button_event_get_button"`
+	surfaceGetDevicePosition  func(surface, device uintptr, x, y *float64, modifiers *uint32) bool           `c:"gdk_surface_get_device_position"`
+	nativeGetSurfaceTransform func(native uintptr, x, y *float64)                                            `c:"gtk_native_get_surface_transform"`
+	contentForBytes           func(mime string, bytes uintptr) uintptr                                       `c:"gdk_content_provider_new_for_bytes"`
+	contentUnion              func(providers *uintptr, n uint) uintptr                                       `c:"gdk_content_provider_new_union"`
+	formatsNew                func(mimes []*byte, n uint32) uintptr                                          `c:"gdk_content_formats_new"`
+	dragBegin                 func(surface, device, content uintptr, actions uint32, dx, dy float64) uintptr `c:"gdk_drag_begin"`
+	dragSetHotspot            func(drag uintptr, x, y int32)                                                 `c:"gdk_drag_set_hotspot"`
+	dragIconFor               func(drag uintptr) uintptr                                                     `c:"gtk_drag_icon_get_for_drag"`
+	dragIconSetChild          func(icon, child uintptr)                                                      `c:"gtk_drag_icon_set_child"`
+	dropTargetNew             func(formats uintptr, actions uint32) uintptr                                  `c:"gtk_drop_target_async_new"`
+	dropFinish                func(drop uintptr, action uint32)                                              `c:"gdk_drop_finish"`
+
 	// Nil without libadwaita.
 	adwInit         func()
 	adwStyle        func() uintptr
@@ -122,11 +160,18 @@ type gdkRectangle struct{ x, y, width, height int32 }
 
 const (
 	gtypeBool         = 5 << 2  // G_TYPE_BOOLEAN
+	gtypeInt          = 6 << 2  // G_TYPE_INT
+	gtypeDouble       = 15 << 2 // G_TYPE_DOUBLE
 	gtypeString       = 16 << 2 // G_TYPE_STRING
 	gtkAlignStart     = 1
 	gtkPhaseCapture   = 1
 	gtkOverflowHidden = 1
 	gtkBackdrop       = 1 << 6
+	gdkActionMove     = 1 << 1
+	gdkButtonPress    = 2
+	gdkButtonRelease  = 3
+	gdkTouchBegin     = 17
+	gdkCancelNoTarget = 0
 	gtkPriorityApp    = 600 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: over the theme
 )
 

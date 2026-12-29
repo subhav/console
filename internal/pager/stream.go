@@ -22,7 +22,9 @@ const (
 )
 
 // Stream passes on paged output as far as wanted: Write puts output in, and
-// Run hands it on.
+// Run hands it on. That's to hold up a program that writes more than is read;
+// once the output has ended, the rest of it is handed on too, as nothing's
+// left to hold up.
 type Stream struct {
 	mu     sync.Mutex
 	cond   *sync.Cond // of any change to what follows
@@ -82,6 +84,13 @@ func (s *Stream) Search(query string, limit, after int) {
 	s.change(func() { s.search = &search{match: matcher(query), left: limit, after: after} })
 }
 
+// Ended reports whether all of the output has been written.
+func (s *Stream) Ended() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ended
+}
+
 // Close stops passing output on, and discards what's written after.
 func (s *Stream) Close() { s.change(func() { s.closed = true }) }
 
@@ -105,8 +114,8 @@ func (s *Stream) short() bool {
 // Handler receives what a Stream reads.
 type Handler struct {
 	Out func(data []byte)
-	// Paused: it has read all the lines wanted, and waits for More or
-	// Search.
+	// Paused: it has read all the lines wanted, and waits for More,
+	// Search, or the end of the output.
 	Paused func(lines int)
 	// Found: a search ended, with a match at line line (counting from 1), or
 	// none within its limit or before the end.
@@ -127,13 +136,16 @@ func (s *Stream) Run(h Handler) (eof bool, lines int) {
 	}
 	for {
 		s.mu.Lock()
-		if s.idle() {
+		if s.idle() && !(s.ended && len(s.data) == 0) {
 			s.mu.Unlock()
 			h.Paused(lines)
 			s.mu.Lock()
 		}
-		for s.idle() || s.short() {
+		for s.idle() && !s.ended || s.short() {
 			s.cond.Wait()
+		}
+		if s.idle() {
+			s.want = len(s.data) // more lines than there are
 		}
 		// Only Run takes from data, so it can be read without mu.
 		data, ended, want, sr, closed := s.data, s.ended, s.want, s.search, s.closed

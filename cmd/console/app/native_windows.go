@@ -26,12 +26,6 @@ func platformApp(opts *application.Options, page url.Values) {
 	opts.Windows = application.WindowsOptions{
 		WebviewUserDataPath: webviewDataDir(),
 		WndProcInterceptor:  dragging,
-		// The page, from its own origin, connects to the app on
-		// 127.0.0.1, which Chromium's Local Network Access checks
-		// block as a public page reaching a private address. Edge
-		// 159's WebView2 doesn't enforce them for this page (see
-		// tools/webview2-test in commit 45b4841); a later one might.
-		DisabledFeatures: []string{"LocalNetworkAccessChecks"},
 		// Windows 11's scrollbars, thin and over the page till pointed at,
 		// unless Windows is set to always show them.
 		// WebView2 has an option for them (ScrollBarStyle), which Wails
@@ -50,7 +44,7 @@ func platformApp(opts *application.Options, page url.Values) {
 }
 
 // platformWindow has the page draw the title bar, with its tabs in it
-// (web/src/tab-strip.js). Windows still gives the window its shadow and
+// (web/src/tab-bar.js). Windows still gives the window its shadow and
 // corners, and the page asks to move it (platformDrag). WebView2 can do that by
 // itself (NonClientRegionSupport), but hung the window: see
 // notes/window.md. Behind the tabs is Mica Alt, the material Windows

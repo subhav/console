@@ -1,6 +1,7 @@
 # Working on the console
 
-A GUI for a shell: a notebook of commands. It isn't a terminal emulator.
+A GUI for a shell: a notebook of commands. To users it's "a terminal that works
+like a notebook". It isn't a terminal emulator: don't call it one.
 `README.md` lists its parts; `notes/` says how they work, and why.
 `notes/glossary.md` says what its words mean: use those, and only so.
 
@@ -17,6 +18,8 @@ Settled, and easy to undo by accident:
 - A session knows only its own shell. What's about the host, or other
   sessions, is asked of the host's connection.
 - A console has one CodeMirror editor, the prompt. Past commands are plain text.
+- The console looks the same on every platform, but for its fonts and colors.
+  Only the window around it is native.
 - `web/` has no build step: it's JavaScript as served, with types in JSDoc.
 
 ## Code

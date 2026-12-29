@@ -87,7 +87,7 @@
        Each is drawn over the ends of those two, which are seen through it
        till the curve leaves them: the lines are translucent, so they'd be
        darker where they're drawn twice. */
-    & .tab.front::after {
+    & .tab.front:not(.out)::after {
       --foot: calc(4px + var(--hairline));
       --curve: transparent 4px, var(--line) 4px var(--foot), transparent var(--foot);
       --under: transparent var(--foot), var(--chrome) var(--foot);
@@ -126,7 +126,7 @@
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
   /* A ContentDialog (ContentDialog_themeresources.xaml): what it says, over a
      strip with its buttons, of which one alone has the right half. */
-  & .dialog {
+  & dialog {
     padding-bottom: 0; overflow: hidden; border-color: rgb(117 117 117 / 40%); background: light-dark(#fff, #2b2b2b); box-shadow: 0 32px 64px rgb(0 0 0 / 19%), 0 2px 21px rgb(0 0 0 / 15%);
     &::backdrop { background: rgb(0 0 0 / 30%); }
     & h1 { font-size: 20px; line-height: 28px; }
@@ -145,7 +145,15 @@
         &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
       }
     }
-    @media (prefers-reduced-motion: no-preference) { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), dialog-seen 0.083s linear; }
+  }
+  /* As the Settings app has them: a card for each. */
+  & .settings {
+    --switch-width: 40px; --switch-height: 20px; --thumb: 12px; --switch: transparent; --thumb-color: var(--text-2); --thumb-on: light-dark(#fff, #000);
+    --row-height: 48px; width: min(560px, 100vw - 32px); background: light-dark(#f3f3f3, #202020);
+    & .rows { display: grid; gap: 3px; }
+    & label { padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: 4px; background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%)); }
+    & [role=switch]:not(:checked) { border: 1px solid light-dark(rgb(0 0 0 / 60%), rgb(255 255 255 / 60%)); --thumb-inset: 2px; }
+    & .buttons { margin: 0; }
   }
   & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
@@ -176,7 +184,7 @@
     & .key { font-size: 12px; }
   }
   & input::selection { background: var(--user-accent, #0078d4); color: #fff; } /* AccentFillColorSelectedTextBackground */
-  & rag-variables > input { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
+  & .field { height: 32px; border-bottom-color: var(--stroke-strong); &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); } }
   & rag-panel > header { height: 40px; }
   & rag-panel > header .symbol { font-size: 14px; &.symbol-close { font-size: 11px; } }
 
@@ -195,5 +203,22 @@
   }
   &:is(.maximized, .fullscreen) .window-edge { display: none; }
 }
+
+/* Motion, in WinUI's three durations and one curve (ControlNormal-, -Fast- and
+   -FasterAnimationDuration, ControlFastOutSlowInKeySpline). Its buttons fade,
+   but its tabs and a menu's items don't. How a menu or a flyout moves isn't in
+   generic.xaml: that's by eye. */
+@media (prefers-reduced-motion: no-preference) {
+  .windows {
+    & .tool, & dialog .buttons button { transition: background-color 0.083s linear; }
+    & dialog { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
+    & rag-menu:popover-open { animation: unroll 0.25s cubic-bezier(0, 0, 0, 1); &.up { animation-name: unroll-up; } }
+    & rag-picker:popover-open, & .find { animation: slide 0.167s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
+  }
+}
 @keyframes dialog-in { from { scale: 1.05; } }
-@keyframes dialog-seen { from { opacity: 0; } }
+@keyframes seen { from { opacity: 0; } }
+@keyframes slide { from { transform: translateY(-12px); } }
+/* From behind the edge it opens at, half of it there already; with room for its shadow. */
+@keyframes unroll { from { transform: translateY(-50%); clip-path: inset(50% -32px -32px); } to { clip-path: inset(0 -32px -32px); } }
+@keyframes unroll-up { from { transform: translateY(50%); clip-path: inset(-32px -32px 50%); } to { clip-path: inset(-32px -32px 0); } }

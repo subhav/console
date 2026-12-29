@@ -83,6 +83,12 @@ Keys
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
+### Everywhere but in VS Code
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Settings | `Ctrl-,` | `Cmd-,` |
+
 ### Everywhere in the app's window, which has tabs
 
 | Action | Windows, Linux | Mac |
@@ -202,6 +208,7 @@ Paging
 
 A command writing to `$PAGER` shows its output as it's read: scrolling
 toward the end reads on. While it waits on the reader, the input row at
-the bottom says "Paused", held in view wherever the reading is. Stopping
+the bottom says "Paused", held in view wherever the reading is. Once the
+command has ended, all it wrote is there, so the prompt is below that. Stopping
 it is stopping the command: Ctrl-C, or the stop button on its input line,
 which sticks to the top while its output scrolls.

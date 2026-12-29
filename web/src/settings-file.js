@@ -5,7 +5,7 @@
  */
 import {appURL} from "./app.js";
 import {appearanceChanged} from "./appearance.js";
-import {settingsOf} from "./settings.js";
+import {SETTINGS, settingsOf} from "./settings.js";
 
 /** @typedef {import("./settings.js").Settings} Settings */
 
@@ -19,8 +19,8 @@ export let trouble = "";
 const others = new BroadcastChannel("settings");
 /** What was last read, as it was, to tell whether it has changed. */
 let last = "{}";
-/** @type {() => void} */
-let changed = () => {};
+/** @type {Set<() => void>} what to call once they change */
+const listeners = new Set();
 
 /**
  * Reads the settings, and has the page look as they say. If they can't be
@@ -42,7 +42,7 @@ async function read(request) {
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);
     appearanceChanged();
-    changed();
+    for (const f of listeners) f();
 }
 
 /** Reads them for the first time, before there's anything to show. */
@@ -52,16 +52,19 @@ export async function loadSettings() {
     others.onmessage = () => read();
 }
 
-/** Calls f once they change. @param {() => void} f */
+/** Calls f whenever they change, till what it returns is called. @param {() => void} f */
 export function onSettings(f) {
-    changed = f;
+    listeners.add(f);
+    return () => void listeners.delete(f);
 }
 
 /**
- * Sets some, in the file and in every window: null for the usual.
- * @param {{[K in keyof Settings]?: Settings[K] | null}} changes
+ * Sets some, in every window, and in the file: it has only those that aren't as usual.
+ * @param {Partial<Settings>} changes
  */
 export async function changeSettings(changes) {
-    await read({method: "POST", body: JSON.stringify(changes)});
+    /** @param {string} name @param {unknown} value null takes it out */
+    const kept = (name, value) => name in SETTINGS && String(value) === String(SETTINGS[/** @type {keyof Settings} */ (name)].usual) ? null : value;
+    await read({method: "POST", body: JSON.stringify(changes, kept)});
     others.postMessage(null);
 }

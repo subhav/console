@@ -145,11 +145,16 @@ func testApp(t *testing.T, dir string, c app.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hello update
+	conn.Write(ctx, websocket.MessageText, []byte(`{}`)) // wherever it starts
+	var host, hello update
+	if err := wsjson.Read(ctx, conn, &host); err != nil || host.Type != "host" {
+		t.Fatalf("%+v %v", host, err)
+	}
 	if err := wsjson.Read(ctx, conn, &hello); err != nil || hello.Type != "hello" || hello.Version != protocol.Version {
 		t.Fatalf("%+v %v", hello, err)
 	}
-	conn.Write(ctx, websocket.MessageText, []byte(`{"type":"run","id":1,"command":"echo hi"}`))
+	// However long the command.
+	conn.Write(ctx, websocket.MessageText, []byte(`{"type":"run","id":1,"command":"echo hi #`+strings.Repeat("x", 100_000)+`"}`))
 	for {
 		var u update
 		if err := wsjson.Read(ctx, conn, &u); err != nil {

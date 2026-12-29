@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"sync"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -17,6 +18,20 @@ const (
 	accentKey     = "accent-color"
 )
 
+// sessionBus is a connection to the desktop's bus, if there is one:
+// dbus.SessionBus would start one of its own otherwise, as over ssh -X, which
+// nothing ends.
+var sessionBus = sync.OnceValues(func() (*dbus.Conn, error) {
+	bus, err := dbus.SessionBusPrivateNoAutoStartup()
+	if err != nil {
+		return nil, err
+	}
+	if err := bus.Auth(nil); err != nil {
+		return nil, err
+	}
+	return bus, bus.Hello()
+})
+
 // accentColor is the accent color the user chose in their desktop, as CSS
 // has it; or "", for the console's own.
 func accentColor() string {
@@ -29,7 +44,7 @@ func accentColor() string {
 
 // desktopSetting is one of how the user has things look, if the desktop says.
 func desktopSetting(key string) (v dbus.Variant, err error) {
-	bus, err := dbus.SessionBus()
+	bus, err := sessionBus()
 	if err != nil {
 		return v, err
 	}
@@ -40,7 +55,7 @@ func desktopSetting(key string) (v dbus.Variant, err error) {
 // watchAccent calls changed with each accent color the user chooses from now
 // on.
 func watchAccent(changed func(color string)) {
-	bus, err := dbus.SessionBus()
+	bus, err := sessionBus()
 	if err != nil {
 		return
 	}

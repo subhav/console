@@ -6,7 +6,7 @@
  * finds text in it; and the window's menu.
  *
  * The address is the host, if it's not the user's machine, and the folder
- * commands run in. It's edited as one, "devbox:~/src": from the folder, that
+ * commands run in. The host is shown without its domain. It's edited as one, "devbox:~/src": from the folder, that
  * much is selected, to go to another, which runs no command; from the host's
  * button, all of it, to go to another host, in a window of its own. Before
  * anything's typed, the one offers folders the shell has been in, and the
@@ -14,13 +14,13 @@
  * either, so each row says what it does; the first is what Enter does.
  * At its end is the shell's state worth showing (the repo's branch, say).
  *
- * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./choices.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus, newTabButton, portsButton, sessionsButton} from "./buttons.js";
+import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "./buttons.js";
+import {ChoiceList, matching} from "./choices.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {choiceRows, matching, nextChoice, sameChoice} from "./picker.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 
@@ -66,13 +66,9 @@ export class NavElement extends LitElement {
         this.typed = null;
         /** @type {Promise<void>} when typed is what's in the box */
         this.known = Promise.resolve();
-        /** @type {Choice[]} all the list has, in order */
-        this.shown = [];
-        /** Which of them is selected, or -1. */
-        this.at = -1;
-        /** Whether the user selected it. */
-        this.moved = false;
+        this.list = new ChoiceList(this, "offered", (c) => this.choose(c));
         this.fitted = new ResizeObserver(() => this.fit());
+        this.addEventListener("mousedown", keepFocus);
     }
 
     createRenderRoot() {
@@ -92,18 +88,13 @@ export class NavElement extends LitElement {
         this.fitted.observe(this.input);
     }
 
-    /** Lists what's offered: what the user selected stays so as more comes. */
+    /** Lists what's offered: none is selected till something's typed. */
     willUpdate() {
-        const was = this.moved ? this.shown[this.at] : undefined;
-        this.shown = this.open ? this.choices() : [];
-        this.at = was ? this.shown.findIndex((c) => c.run && sameChoice(c, was)) : -1;
-        this.moved = this.at >= 0;
-        if (!this.moved && this.typed) this.at = this.shown.findIndex((c) => c.run);
+        this.list.list(this.open ? this.choices() : [], Boolean(this.typed));
     }
 
     updated() {
         this.fit();
-        this.querySelector("[aria-selected=true]")?.scrollIntoView({block: "nearest"});
     }
 
     /** The folder, home as ~. */
@@ -236,12 +227,13 @@ export class NavElement extends LitElement {
     /** Lists what the text typed so far may mean. */
     changed() {
         const text = this.input.value;
-        this.moved = false;
+        this.list.moved = false;
         this.known = (async () => {
             const {host, path, here} = this.parse(text);
             const folders = path && !host ? await this.session.folders(path) : [];
             if (!this.editing || this.input.value !== text) return; // more has been typed since
             this.typed = host || path ? {host, path, here, folders} : null;
+            this.list.forget();
             this.openList();
         })();
     }
@@ -264,7 +256,7 @@ export class NavElement extends LitElement {
             if (this.open) this.close();
             else this.leave();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            if (this.open) this.step(e.key === "ArrowDown" ? 1 : -1);
+            if (this.open) this.list.move(e.key === "ArrowDown" ? 1 : -1);
             else this.openList();
         } else if (e.key === "Tab" && !e.shiftKey && this.typed) this.complete();
         else return;
@@ -280,7 +272,7 @@ export class NavElement extends LitElement {
         await this.known;
         await this.updateComplete;
         if (!this.editing || this.input.value !== text) return;
-        const choice = this.open ? this.shown[this.at] : this.typed ? this.choices().find((c) => c.run) : undefined;
+        const choice = this.open ? this.list.selected : this.typed ? this.choices().find((c) => c.run) : undefined;
         if (choice) this.choose(choice);
         else this.leave();
     }
@@ -288,20 +280,13 @@ export class NavElement extends LitElement {
     /** As a shell completes: the folder the user selected, or the only one, or all they have in common. */
     async complete() {
         await this.known;
-        const {input, typed, shown, prefix} = this;
+        const {input, typed, list, prefix} = this;
         if (!typed?.folders.length) return;
         const {path, folders} = typed;
-        const selected = this.moved ? shown[this.at].text : "";
+        const selected = list.moved && list.selected?.text || "";
         const one = folders.includes(selected) ? selected : folders.length === 1 ? folders[0] : "";
         input.value = (input.value.startsWith(prefix) ? prefix : "") + (one ? `${one}/` : common(folders, path));
         this.changed();
-    }
-
-    /** @param {number} by */
-    step(by) {
-        this.at = nextChoice(this.shown, this.at, by);
-        this.moved = this.at >= 0;
-        this.requestUpdate();
     }
 
     /** @param {Choice} choice */
@@ -325,6 +310,7 @@ export class NavElement extends LitElement {
         const s = client.session;
         const {editing, open, from, places} = this;
         const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
+        const shown = host && places.shortHost;
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
         const lost = s.state.is === "lost";
@@ -334,31 +320,27 @@ export class NavElement extends LitElement {
             ${sessionsButton(this.places, this.sessions)}
             ${platform === "mac" ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy || lost ? s.why : tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @mousedown=${keepFocus} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${host}</button>
+                <button type="button" class="host" title=${busy || lost ? s.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
-                    aria-activedescendant=${this.at < 0 ? nothing : `offered-${this.at}`} title=${editing ? nothing : s.dir}
+                    aria-activedescendant=${this.list.active} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
                     @focus=${this.focused} @blur=${this.blurred} @input=${this.changed} @keydown=${this.key}
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
                     @mousedown=${() => (this.clicked = !this.editing)}>
-                <span class="states" @mousedown=${keepFocus}>
+                <span class="states">
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
                     ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
-                    @mousedown=${keepFocus} @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
-                ${this.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go" @mousedown=${keepFocus}>
-                    ${choiceRows(this.shown, this.at, "offered", (c) => this.choose(c))}
-                </div>` : nothing}
+                    @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
+                ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go">${this.list.rows()}</div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">
-            <button type="button" class="tool search" title=${tip("Find", keyFor("find"))} aria-label="Find"
-                @mousedown=${keepFocus} @click=${this.on.find}>${symbol("search")}</button>
-            ${platform === "mac" ? newTab : nothing /* what makes a new one is at the end there */}
-            <button type="button" class="tool more" title="Menu" aria-label="Menu" aria-haspopup="menu" .popoverTargetElement=${this.menu}
-                @mousedown=${keepFocus}>${symbol("more")}</button>
+                ${toolButton({icon: "search", name: "Find", title: tip("Find", keyFor("find")), run: this.on.find})}
+                ${platform === "mac" ? newTab : nothing /* what makes a new one is at the end there */}
+                ${toolButton({icon: "more", name: "Menu", opens: this.menu})}
             </span>
             ${windowButtons(this.frame, "right")}`;
     }

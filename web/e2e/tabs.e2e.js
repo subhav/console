@@ -28,7 +28,7 @@ test("tabs", {skip}, async (t) => {
         assert.equal((await w.prompt.innerText()).trim(), "");
         await press("Control+Shift+Tab");
         await press("Backspace");
-        await page.waitForFunction(() => document.title === "one - bash - Console");
+        await page.waitForFunction(() => document.title === "one - bash - Raggedy Console");
     });
 
     await t.test("says what a command behind does, and how it ended", async () => {
@@ -65,8 +65,11 @@ test("tabs", {skip}, async (t) => {
         await w.drag([b.x + 30, b.y + 15], [b.x + 60, b.y + 200]);
         await w.labeled(["one - bash", "two - bash"]);
         // The window whose tabs are there takes it, or a new one.
-        const [, at, place] = /^drop:(-?\d+,-?\d+):(.*)$/.exec((await w.asked("drop:"))[0]) ?? [];
-        assert.match(at, /^\d+,\d+$/);
+        const carried = await w.carried();
+        const {x, y, label, place, out} = carried.at(-1);
+        assert.deepEqual([x, y, label, out], [Math.round(b.x + 60), Math.round(b.y + 200), "two - bash", true]);
+        assert.deepEqual(carried.map((c) => c.n), carried.map((_, i) => i + 1), "numbered");
+        assert.deepEqual(carried.filter((c) => c.dropped), [carried.at(-1)]);
         assert.equal(new URLSearchParams(place).get("session"), id);
         const n = await w.tabs.count();
         await w.tell("take", place);
@@ -75,6 +78,39 @@ test("tabs", {skip}, async (t) => {
         assert.equal(await w.tabs.count(), n + 1);
         await press("Control+w");
         await w.labeled(["one - bash", "two - bash"]);
+    });
+
+    await t.test("are put aside, dropped on the sessions button", async () => {
+        await press("Control+t");
+        await w.idle();
+        await w.run("echo aside");
+        const id = await w.id();
+        const n = await w.tabs.count(), before = (await w.carried()).length;
+        const b = await w.tabs.nth(n - 1).boundingBox();
+        const button = page.locator(".sessions:visible");
+        const s = await button.boundingBox();
+        await page.mouse.move(b.x + 30, b.y + 15);
+        await page.mouse.down();
+        await page.mouse.move(s.x + 5, s.y + 5, {steps: 4});
+        await page.locator(".sessions.taking").waitFor();
+        await page.mouse.move(s.x + 5, s.y + 15); // still
+        await page.mouse.up();
+        await w.labeled(["one - bash", "two - bash"]);
+        await page.locator(".sessions.taking").waitFor({state: "detached"});
+        await page.getByRole("button", {name: "Sessions, 1 detached"}).waitFor();
+        assert.match(sessions(env).find((l) => l.startsWith(id)) ?? "", /detached/);
+        assert.equal((await w.carried()).slice(before).some((c) => c.out), false, "not to a window");
+        // The last one put aside is first in its list.
+        await w.tabs.first().click({button: "right"});
+        await page.getByRole("menuitem", {name: "New tab"}).click();
+        await w.idle();
+        await w.run("mkdir -p ~/later; cd ~/later");
+        await page.locator("rag-tabs .tab.front").click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await page.getByRole("button", {name: "Sessions, 2 detached"}).click();
+        await w.sessions.filter({hasText: "later"}).waitFor();
+        assert.equal(await w.sessions.locator(".text").first().innerText(), "later");
+        await page.keyboard.press("Escape");
     });
 
     await t.test("stay as they were when the page reloads", async () => {
@@ -286,4 +322,255 @@ test("the tab in front has the pointer, though others come after it", {skip}, as
         const {right, top} = e.getBoundingClientRect();
         return e.contains(document.elementFromPoint(right - 8, top + 150));
     }));
+});
+
+// WebKitGTK's last move, as it's let go outside the window, is at the window's edge.
+test("a tab is dropped where the pointer is let go, wherever it was last seen", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "windows");
+    const {page, tabs} = w;
+    await w.idle();
+    await page.keyboard.press("Control+t");
+    await w.idle();
+    const b = await tabs.nth(0).boundingBox();
+    const y = Math.round(b.y + 15);
+    await page.mouse.move(b.x + 30, y);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 60, y);
+    const x = await page.evaluate((y) => {
+        const clientX = innerWidth + 400;
+        dispatchEvent(new PointerEvent("pointerup", {pointerId: 1, clientX, clientY: y}));
+        return clientX;
+    }, y);
+    await tabs.nth(1).waitFor({state: "detached"});
+    const {dropped, ...at} = (await w.carried()).at(-1);
+    assert.deepEqual([dropped, at.x, at.y], [true, x, y]);
+    await page.mouse.up();
+});
+
+test("tabs grow as they're opened, and hold still under the pointer as they're closed", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome");
+    const {page} = w;
+    await w.idle();
+    const row = () => page.locator("rag-strip .tab").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations({subtree: true}).length);
+    /** The row as it is halfway: held there, as a test can't be quick enough. */
+    const halfway = async (act) => {
+        await act();
+        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty), null, {polling: 5});
+        const move = (time) => page.evaluate((time) => {
+            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty) time ? (a.pause(), a.currentTime = time) : a.play();
+        }, time);
+        await move(60);
+        const widths = await row();
+        await move(0);
+        await settled();
+        return widths;
+    };
+    await page.keyboard.press("Control+t");
+    await settled();
+    await w.idle();
+    const [two] = await row();
+    const opening = await halfway(() => page.keyboard.press("Control+t"));
+    const [three] = await row();
+    assert.equal(opening.length, 3);
+    assert.ok(opening[2] > 0 && opening[2] < three && opening[0] < two && opening[0] > three, `${opening} between ${two} and ${three}`);
+    await w.idle();
+    // The first, by its button: the next one's is then where that was.
+    const first = page.locator("rag-strip .tab").first();
+    const close = await first.locator(".close").boundingBox();
+    await page.mouse.move(close.x + close.width / 2, close.y + close.height / 2);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-strip .tab .close")).opacity === "1");
+    const closing = await halfway(() => page.mouse.down().then(() => page.mouse.up()));
+    assert.equal(closing.length, 3, "still there, on its way out");
+    assert.ok(closing[0] < three && closing[1] === three, String(closing));
+    assert.deepEqual(await row(), [three, three]);
+    assert.ok(Math.abs((await first.locator(".close").boundingBox()).x - close.x) < 0.1);
+    // Away from there, they fill the strip again.
+    await page.mouse.move(300, 300);
+    await page.waitForFunction((two) => Math.abs(document.querySelector("rag-strip .tab").getBoundingClientRect().width - two) < 1, two);
+    // With motion reduced, it's all at once.
+    await settled();
+    await page.emulateMedia({reducedMotion: "reduce"});
+    await page.keyboard.press("Control+t");
+    await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab").length === 3);
+    assert.deepEqual(await row(), [three, three, three]);
+});
+
+test("a tab partly outside the window is the app's to draw, once it has a picture", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "windows");
+    const {page, tabs} = w;
+    await w.idle();
+    await page.keyboard.press("Control+t");
+    await w.idle();
+    const {width} = page.viewportSize();
+    const b = await tabs.nth(0).boundingBox();
+    await page.mouse.move(b.x + 30, b.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 40, b.y + 15);
+    await w.asks("picture:");
+    const {n, png, x, y} = JSON.parse((await w.asked("picture:"))[0].slice("picture:".length));
+    const [wide, high] = await page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        return [image.width, image.height];
+    }, png);
+    assert.ok(wide > 200 && high > b.height && x > 0 && x < wide && y > 0 && y < high, `${wide} by ${high}, held at ${x}, ${y}`);
+    const gone = page.locator(".tab.gone");
+    const apart = async () => (await w.carried()).at(-1).apart;
+    await page.mouse.move(width - 20, 200);
+    assert.equal(await apart(), false, "not yet: it has no picture");
+    await w.tell("pictured", n);
+    await page.mouse.move(width - 20, 210);
+    assert.equal(await apart(), true);
+    await gone.waitFor({state: "attached"});
+    // All of it is inside again.
+    await page.mouse.move(300, 200);
+    assert.equal(await apart(), false);
+    assert.equal(await gone.count(), 0);
+    await page.mouse.up();
+});
+
+test("a tab out of the strip is dragged by the app, where that does it", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome", true);
+    const {page, tabs} = w;
+    await w.idle();
+    for (let i = 0; i < 2; i++) {
+        await page.keyboard.press("Control+t");
+        await w.idle();
+    }
+    const label = (/** @type {number} */ i) => tabs.nth(i).evaluate((el) => el.closest("rag-strip").tabs.map((t) => t.session.id));
+    const [a, b, c] = await label(0);
+    const last = async () => (await w.carried()).at(-1);
+    let n = 0;
+    /** Drags the last tab out, till the app has it. */
+    const out = async () => {
+        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+        const at = await tabs.last().boundingBox();
+        await page.mouse.move(at.x + 30, at.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(at.x + 40, at.y + 10);
+        await page.waitForFunction((n) => window.asked.filter((m) => m.startsWith("picture:")).length > n, n);
+        const picture = JSON.parse((await w.asked("picture:")).at(-1).slice("picture:".length));
+        n++;
+        assert.equal(picture.scale, await page.evaluate(() => devicePixelRatio));
+        await w.tell("pictured", picture.n);
+        await page.mouse.move(300, 300);
+        assert.equal((await last()).apart, true, "though all of it is inside");
+        await w.tell("dragged", null);
+        await page.mouse.up(); // which the app has seen to: it isn't let go
+        await page.locator(".tab.gone").waitFor({state: "attached"});
+        return at;
+    };
+    const {y} = await out();
+    assert.equal((await last()).dropped, false);
+    // Back in the strip, before the others, it's the page's to draw.
+    await w.tell("dragged", {x: 60, y: y + 10, end: ""});
+    assert.equal((await last()).out, undefined);
+    assert.equal(await page.locator(".tab.gone").count(), 0);
+    await w.tell("dragged", {x: 60, y: y + 10, end: "dropped"});
+    assert.deepEqual(await label(0), [c, a, b]);
+    // Called off, it's where it was; let go elsewhere, that's for the app.
+    await out();
+    await w.tell("dragged", {x: -10000, y: -10000, end: "canceled"});
+    assert.deepEqual(await label(0), [c, a, b]);
+    assert.equal((await last()).out, undefined);
+    await out();
+    await w.tell("dragged", {x: 1500, y: 40, end: "dropped"});
+    assert.deepEqual(await label(0), [c, a]);
+    const {dropped, x, place} = await last();
+    assert.deepEqual([dropped, x, place.includes(b)], [true, 1500, true]);
+});
+
+test("a tab of another window's is shown where it would be", {skip}, async () => {
+    const {url} = await startApp();
+    for (const platform of ["windows", "gnome", "mac"]) {
+        const w = await openWindow(url, platform);
+        const {page, tabs} = w;
+        await w.idle();
+        await w.run("mkdir -p ~/here; cd ~/here");
+        const place = `session=${await w.id()}`;
+        const {width} = page.viewportSize();
+        const guest = page.locator("rag-strip .guest");
+        // Another host's would get a window.
+        await w.tell("offer", {x: 5, y: 20, held: {x: 30, y: 10}, label: "it - bash", place: "to=elsewhere"});
+        assert.equal(await guest.count(), 0);
+        // Beside the only one, and then before it.
+        await w.tell("offer", {x: width, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
+        await guest.waitFor();
+        const at = () => page.waitForFunction(() => {
+            const [own, it] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
+            if (Math.abs(own.width - it.width) > 2) return false;
+            return it.left >= own.right - 1 ? "after" : it.right <= own.left + 1 ? "before" : false;
+        }, null, {timeout: 3000}).then((h) => h.jsonValue());
+        assert.equal(await at(), "after", platform);
+        await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
+        await page.waitForFunction(() => {
+            const [own, it] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
+            return it.right <= own.left + 1;
+        }, null, {timeout: 3000});
+        assert.equal(await page.evaluate(() => document.querySelector("rag-strip").getBoundingClientRect().left >= 0), true, "not scrolled to it, on its way");
+        // Gone on, there's nothing left of it.
+        await w.tell("offer", null);
+        await guest.waitFor({state: "detached"});
+        assert.equal(await tabs.count(), 1);
+        assert.equal(await page.locator("rag-tabs.alone").count(), 1);
+        // Taken, it's where it was shown.
+        await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
+        await w.tell("take", place);
+        await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab:not(.guest)").length === 2);
+        assert.equal(await guest.count(), 0);
+        assert.equal(await tabs.nth(0).getAttribute("aria-selected"), "true", platform);
+        await page.close();
+    }
+});
+
+test("a tab is dragged along the others, and the drag is called off if one goes", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url);
+    const {page, tabs} = w;
+    for (const name of ["a", "b", "c"]) {
+        if (name !== "a") await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.run(`mkdir -p ~/${name} && cd ~/${name}`);
+    }
+    const folders = () => tabs.locator(".label").evaluateAll((all) => all.map((e) => e.textContent?.split(" ")[0]));
+    /** Presses a tab, and moves by a tab's width. */
+    const pull = async (n) => {
+        const {x, y, width, height} = await tabs.nth(n).boundingBox();
+        await page.mouse.move(x + 40, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + 40 + width, y + height / 2, {steps: 4});
+    };
+    await pull(0);
+    assert.deepEqual(await folders(), ["a", "b", "c"]);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "a", "c"]);
+    // Out of the row, the others close up; back in it, they part.
+    const apart = (yes) => page.waitForFunction((yes) => {
+        const [b, a, c] = [...document.querySelectorAll("rag-strip .tab")].map((el) => el.getBoundingClientRect());
+        return Math.abs(c.left - b.right - (yes ? a.width : 0)) < 1;
+    }, yes, {timeout: 3000});
+    await pull(1);
+    await page.mouse.move(300, 200);
+    await apart(false);
+    await page.mouse.move(300, 210);
+    const held = await tabs.nth(1).boundingBox();
+    assert.ok(held.x < 300 && held.x + held.width > 300 && held.y < 210 && held.y + held.height > 210, "it's under the pointer");
+    const {x, y} = await tabs.nth(0).boundingBox();
+    await page.mouse.move(x + 200, y + 10);
+    await apart(true);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "a", "c"]);
+    // It's in front, and its shell exits as it's held.
+    await w.start("sleep 1; exit");
+    await pull(1);
+    await tabs.nth(2).waitFor({state: "detached"});
+    assert.equal(await page.locator(".strip.dragging").count(), 0);
+    await page.mouse.up();
+    assert.deepEqual(await folders(), ["b", "c"]);
 });

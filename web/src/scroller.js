@@ -128,20 +128,35 @@ export class Scroller {
         }, {capture: true, passive: true, signal: this.gone.signal});
         // Pressed, perhaps to drag the scrollbar or select text, the view
         // stays under the pointer.
-        this.cells.addEventListener("pointerdown", () => {
+        this.cells.addEventListener("pointerdown", (e) => {
             this.pressed = true;
             this.goal = null;
+            if (e.target === this.cells) this.holdHeight(true); // its scrollbar, if anything
         });
         const released = () => {
             if (!this.pressed) return;
             this.noticeScroll(); // it may have been: a click by itself isn't a scroll
             this.pressed = false;
+            this.holdHeight(false);
             this.place();
         };
         for (const type of ["pointerup", "pointercancel"]) addEventListener(type, released, {signal: this.gone.signal});
         this.resizeObserver.observe(this.cells);
         const text = this.host.querySelector(".measure"); // whose size may change too
         if (text) this.resizeObserver.observe(text);
+    }
+
+    /**
+     * Holds the commands as tall as they are, whatever loads or comes, as the
+     * scrollbar is dragged: Chromium loses some of the drag each time its height
+     * changes, and the thumb falls behind the pointer.
+     * @param {boolean} on
+     */
+    holdHeight(on) {
+        const commands = /** @type {HTMLElement | null | undefined} */ (this.cells?.querySelector(":scope > .commands"));
+        if (!commands) return;
+        commands.style.height = on ? `${commands.getBoundingClientRect().height}px` : "";
+        this.cells?.classList.toggle("held", on);
     }
 
     dispose() {
@@ -249,7 +264,7 @@ export class Scroller {
      */
     steady(change, y) {
         const {cells} = this;
-        if (!cells || this.kept) return change();
+        if (!cells || this.kept || cells.classList.contains("held")) return change();
         const box = cells.getBoundingClientRect();
         y ??= box.top + box.height / 2;
         const el = document.elementFromPoint(box.left + box.width / 2, y);
@@ -258,7 +273,9 @@ export class Scroller {
         this.unstick(); // it's as tall as it was only till then
         change();
         const is = el.getBoundingClientRect();
-        cells.scrollTop += is.top + is.height * (y - was.top) / was.height - y;
+        const by = is.top + is.height * (y - was.top) / was.height - y;
+        if (by) cells.scrollTop += by;
+        if (this.goal !== null) this.goal += by;
         this.markStuck();
         this.mark();
     }
@@ -314,12 +331,15 @@ export class Scroller {
     /**
      * Ctrl-L: like clear in a terminal, but nothing is lost: scrolls so the
      * prompt, or the running command, is at the top of the view.
+     * @param {Command | undefined} [c] a command that's to be there instead
+     * @param {boolean} [after] or what follows that
      */
-    clear() {
-        const {commands, running} = this.host.session;
-        const top = running ? this.host.commandEl(running)?.offsetTop : this.promptTop();
+    clear(c = this.host.session.running ?? undefined, after = false) {
+        const {commands} = this.host.session;
+        const first = c ? commands.indexOf(c) + (after ? 1 : 0) : commands.length;
+        const top = first < commands.length ? this.host.commandEl(commands[first])?.offsetTop : this.promptTop();
         if (top === undefined) return;
-        const above = commands.at(running ? -2 : -1);
+        const above = commands[first - 1];
         this.cleared = {above, gap: top - this.end(above)};
         this.toEnd();
     }

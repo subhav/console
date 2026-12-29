@@ -41,7 +41,7 @@ func hasLibadwaita(version string) bool {
 // shellVersion is GNOME's version, "42.9", as its shell says; or "", if the
 // desktop isn't GNOME.
 func shellVersion() (version string) {
-	bus, err := dbus.SessionBus()
+	bus, err := sessionBus()
 	if err != nil {
 		return ""
 	}

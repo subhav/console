@@ -1,13 +1,18 @@
 // The user's settings: their file, and the windows that follow it.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {existsSync, readFileSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {open, openWindow, skip, startServer, tempDir} from "./harness.js";
 
 test("settings", {skip}, async (t) => {
     const config = tempDir("config");
-    const {url} = await startServer({env: {XDG_CONFIG_HOME: config, VIRTUAL_ENV: "/tmp/blue"}});
+    // What the desktop opens a file with.
+    const bin = tempDir("bin");
+    const opened = join(bin, "opened");
+    writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" > ${opened}\n`);
+    chmodSync(join(bin, "xdg-open"), 0o755);
+    const {url} = await startServer({env: {XDG_CONFIG_HOME: config, VIRTUAL_ENV: "/tmp/blue", PATH: `${bin}:${process.env.PATH}`}});
     const file = join(config, "raggedy-console", "settings.json");
     const w = await openWindow(url, "gnome");
     const {page} = w;
@@ -67,8 +72,59 @@ test("settings", {skip}, async (t) => {
         await looks('13px "Ubuntu Mono"');
     });
 
+    await t.test("are changed in a dialog, whose controls are named for them", async () => {
+        writeFileSync(file, '{"fontSize": 14, "prompt": ["git"], "later": 1}');
+        await page.keyboard.press("Control+,");
+        await page.keyboard.press("Control+,"); // there's one already
+        const dialog = page.getByRole("dialog", {name: "Preferences"});
+        const saved = () => JSON.parse(readFileSync(file, "utf8"));
+        await dialog.waitFor();
+        await page.evaluate(() => dispatchEvent(new Event("focus")));
+        const [font, size] = [dialog.getByLabel("Font"), dialog.getByLabel("Size")];
+        await page.waitForFunction(() => /** @type {any} */ (document.forms.namedItem("settings")).fontSize.value === "14"); // edited meanwhile
+        assert.equal(await dialog.getByLabel("Git branch").isChecked(), true);
+
+        await dialog.getByLabel("Python environment").click();
+        await page.locator(".current .states", {hasText: "blue"}).waitFor();
+        await font.fill("Hack");
+        await font.press("Enter");
+        await looks("14px Hack");
+        await size.focus();
+        await size.press("ArrowUp");
+        await looks("15px Hack");
+        assert.deepEqual(saved(), {font: "Hack", fontSize: 15, later: 1, prompt: ["git", "venv"]});
+
+        // Not to what it can't be. The usual leaves the file.
+        await size.fill("99");
+        await size.press("Enter");
+        assert.equal(saved().fontSize, 15);
+        await size.fill("13");
+        await dialog.getByLabel("Git branch").click();
+        await dialog.getByLabel("Python environment").click();
+        await looks("13px Hack");
+        await page.waitForFunction(() => !document.querySelector(".current .states"));
+        assert.deepEqual(saved(), {font: "Hack", later: 1});
+
+        await dialog.getByRole("button", {name: "settings.json"}).click();
+        for (let i = 0; i < 50 && !existsSync(opened); i++) await page.waitForTimeout(20);
+        assert.equal(readFileSync(opened, "utf8").trim(), file);
+        await edit("{oops");
+        await dialog.getByRole("status").filter({hasText: "settings.json: invalid character"}).waitFor();
+        // What's typed holds, closed however.
+        await edit("{}");
+        await looks('13px "Ubuntu Mono"');
+        await font.fill("Inter");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({state: "hidden"});
+        await looks("13px Inter");
+        assert.equal(await page.locator("dialog").count(), 0);
+    });
+
     await t.test("are there from the start, in a browser's tab too", async () => {
         writeFileSync(file, '{"fontSize": 20}');
-        assert.match(await text((await open(url)).page), /^20px/);
+        const {page} = await open(url);
+        assert.match(await text(page), /^20px/);
+        await page.keyboard.press("Control+,");
+        await page.getByRole("dialog", {name: "Preferences"}).waitFor();
     });
 });

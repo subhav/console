@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -81,13 +81,12 @@ func runFakeHost() {
 			if ask.Session == "old" {
 				version = 99
 			}
-			if ask.Session == "starting" {
-				fmt.Fprintln(s, `{"type":"note"}`) // its shell has yet to start
-			}
 			fmt.Fprintf(s, `{"type":"hello","version":%d,"session":%q,"asked":%s}`+"\n", version, ask.Session, strings.TrimSpace(line))
 			said, _ := io.ReadAll(io.TeeReader(in, s))
 			if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
-				os.WriteFile(name+"-"+ask.Session, said, 0o600)
+				name += "-" + ask.Session
+				os.WriteFile(name+".part", said, 0o600)
+				os.Rename(name+".part", name) // there only once it's all there
 			}
 		}()
 	}
@@ -158,37 +157,104 @@ func TestOpen(t *testing.T) {
 	}
 }
 
-// A window of the app's own that's gone has its session told so, though it says
-// nothing; but not one whose connection is lost, as when the computer sleeps.
+// A page in this process, as those of the app's own windows are.
+type fakePage struct {
+	said chan []byte // by the page; closed as it goes
+	told chan []byte
+}
+
+func (p *fakePage) Receive() ([]byte, error) {
+	if msg, ok := <-p.said; ok {
+		return msg, nil
+	}
+	return nil, io.EOF
+}
+
+func (p *fakePage) Send(msg []byte) error { p.told <- msg; return nil }
+func (*fakePage) Close() error            { return nil }
+
+// A page that's gone has its session told so, but not one whose connection is
+// lost, as when the computer sleeps: whichever way it's connected.
 func TestLost(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "started")
 	r := relayTo(&remote{run: fakeHost(started)})
-	r.Shown = func(session string) bool { return session == "shown" || session == "starting" }
 	defer r.Close()
-	srv := httptest.NewServer(r)
-	defer srv.Close()
-	for id, want := range map[string]string{"shown": "", "starting": "", "closed": `{"type":"bye"}` + "\n"} {
-		conn, _, err := websocket.Dial(t.Context(), srv.URL+"?session="+id, &websocket.DialOptions{
-			HTTPHeader: http.Header{"Origin": {nativeOrigins[0]}},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for msg := []byte{}; !bytes.Contains(msg, []byte("hello")); {
-			if _, msg, err = conn.Read(t.Context()); err != nil {
+	s := &server{sessions: &hosts{relays: map[string]*Relay{"": r}}, token: "t"}
+	port := httptest.NewServer(s.portHandler())
+	defer port.Close()
+
+	socket := func(leave func(*websocket.Conn)) func(string) {
+		return func(ask string) {
+			conn, _, err := websocket.Dial(t.Context(), port.URL+"/ws?token=t", nil)
+			if err != nil {
 				t.Fatal(err)
 			}
+			conn.Write(t.Context(), websocket.MessageText, []byte(ask))
+			if _, msg, err := conn.Read(t.Context()); !bytes.Contains(msg, []byte("hello")) {
+				t.Fatalf("%s %v", msg, err)
+			}
+			leave(conn)
 		}
-		conn.CloseNow()
+	}
+	const bye = `{"type":"bye"}` + "\n"
+	for id, tt := range map[string]struct {
+		visit func(ask string)
+		want  string
+	}{
+		"lost": {socket(func(c *websocket.Conn) { c.CloseNow() }), ""},
+		"went": {socket(func(c *websocket.Conn) { c.Close(websocket.StatusGoingAway, "") }), bye},
+		"in-process": {func(ask string) {
+			p := &fakePage{said: make(chan []byte, 1), told: make(chan []byte, 9)}
+			p.said <- []byte(ask)
+			go s.serve(p)
+			if msg := <-p.told; !bytes.Contains(msg, []byte("hello")) {
+				t.Fatalf("%s", msg)
+			}
+			close(p.said)
+		}, bye},
+	} {
+		tt.visit(`{"session":"` + id + `"}`)
 		var said []byte
+		var err error
 		for range 100 {
 			if said, err = os.ReadFile(started + "-" + id); err == nil {
 				break
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
-		if err != nil || string(said) != want {
-			t.Errorf("%s: the session was told %q (%v), want %q", id, said, err, want)
+		if err != nil || string(said) != tt.want {
+			t.Errorf("%s: the session was told %q (%v), want %q", id, said, err, tt.want)
+		}
+	}
+}
+
+// On a port, all but the client's files take the token.
+func TestPortHandler(t *testing.T) {
+	s := &server{sessions: &hosts{}, token: "t", client: fstest.MapFS{"index.html": {}, "src/a.js": {}}}
+	h := s.portHandler()
+	for path, want := range map[string]int{
+		"/": 200, "/src/a.js": 200, "/build?token=t": 200,
+		"/build": 401, "/build?token=u": 401, "/ws": 401, "/sessions": 401, "/other": 401,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "http://localhost"+path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d, want %d", path, w.Code, want)
+		}
+	}
+}
+
+// Nor is a page of another site let in, though it has the token.
+func TestOrigin(t *testing.T) {
+	port := httptest.NewServer((&server{sessions: &hosts{}, token: "t"}).portHandler())
+	defer port.Close()
+	for origin, want := range map[string]bool{port.URL: true, "http://elsewhere.localhost": false} {
+		conn, _, err := websocket.Dial(t.Context(), port.URL+"/ws?token=t", &websocket.DialOptions{HTTPHeader: map[string][]string{"Origin": {origin}}})
+		if (err == nil) != want {
+			t.Errorf("from %s: %v", origin, err)
+		}
+		if err == nil {
+			conn.CloseNow()
 		}
 	}
 }

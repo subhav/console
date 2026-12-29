@@ -4,7 +4,6 @@
  * platform's style sheet's to say, so both have the buttons.
  */
 import {html, nothing} from "lit";
-import {keepFocus} from "./buttons.js";
 import {symbol} from "./icons.js";
 
 /** @typedef {import("./window.js").Frame} Frame */
@@ -30,7 +29,7 @@ export function windowButtons(frame, end) {
     };
     const shown = ((frame.state.buttons || BUTTONS).split(":")[end === "left" ? 0 : 1] ?? "").split(",")
         .filter((b) => b in all).map((b) => /** @type {keyof typeof all} */ (b));
-    return shown.length ? html`<div class="window-buttons ${end}" @mousedown=${keepFocus}>${shown.map((b) => html`<button type="button" tabindex="-1"
+    return shown.length ? html`<div class="window-buttons ${end}">${shown.map((b) => html`<button type="button" tabindex="-1"
         class=${b} title=${all[b].name} aria-label=${all[b].name} @click=${() => all[b].run()}>${all[b].icon}</button>`)}</div>` : nothing;
 }
 

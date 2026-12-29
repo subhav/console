@@ -43,8 +43,10 @@ type command struct {
 	scanners    map[string]*vt.Scanner // by stream; cleared once it's done
 	modes       map[string]bool        // the terminal's private modes set, or reset
 	paging      bool                   // its paged output is still being read
+	cleared     bool                   // it cleared the terminal, scrollback and all
 
 	changed bool // since changes
+	job     bool // its state's job did
 	told    int  // how many cells changes is done with
 }
 
@@ -148,6 +150,7 @@ func (c *command) write(stream, data string, rows int) (cleared bool) {
 		}
 		p = p[n:]
 	}
+	c.cleared = c.cleared || cleared
 	return cleared
 }
 
@@ -267,46 +270,64 @@ func (c *command) setInteractive(on bool) {
 // changes is what changed since it was last asked for; flood is if there was
 // more than is to be sent at once, or often.
 func (c *command) changes() (updates []protocol.Update, flood bool) {
-	for _, cell := range c.cells[c.told:] {
-		u, more := cell.changes()
-		updates, flood = append(updates, u...), flood || more
+	cells := c.cells[c.told:]
+	from := make([]int, len(cells)) // the first line sent of each
+	n, size := 0, 0
+	for i, cell := range slices.Backward(cells) {
+		from[i] = cell.final.Len()
+		for ; from[i] > cell.sent && n < maxSend && size < maxSendBytes; from[i]-- {
+			n++
+			size += len(cell.final.Text(from[i] - 1))
+		}
+		flood = flood || from[i] > cell.sent
 	}
+	for i, cell := range cells {
+		if cell.live {
+			size += cell.liveSize()
+		}
+		updates = append(updates, cell.changes(from[i])...)
+	}
+	flood = flood || size > floodBytes || len(cells) > floodCells
 	c.told = max(0, len(c.cells)-1) // the last may still change
 	if c.footer.changed {
 		updates = append(updates, protocol.Footer{ID: c.id, Content: c.footer.lines()})
 		c.footer.changed = false
 	}
+	if c.job {
+		updates = append(updates, c.state["job"])
+		c.job = false
+	}
 	c.changed = false
 	return updates, flood
 }
 
-func (c *cell) changes() (updates []protocol.Update, flood bool) {
+// changes is what changed, with its final lines from one on.
+func (c *cell) changes(from int) (updates []protocol.Update) {
 	if !c.begun {
 		updates = append(updates, c.head)
 		c.begun = true
+		c.live = c.r != nil // or it's closed, and has had none to clear
 	}
 	if total := c.final.Len(); total > c.sent {
-		from, size := total, 0
-		for ; from > c.sent && total-from < maxSend && size < maxSendBytes; from-- {
-			size += len(c.final.Text(from - 1))
-		}
-		flood = size > floodBytes || from > c.sent
 		updates = append(updates, c.lines(from))
 		c.sent = total
 	}
 	if c.live {
-		live := c.liveLines()
-		size := 0
-		for _, l := range live.Content {
-			for _, sp := range l {
-				size += len(sp.Text)
-			}
-		}
-		flood = flood || size > floodBytes
-		updates = append(updates, live)
+		updates = append(updates, c.liveLines())
 		c.live = false
 	}
-	return updates, flood
+	return updates
+}
+
+// liveSize is about how much text its live lines have.
+func (c *cell) liveSize() int {
+	n := 0
+	for _, l := range c.liveLines().Content {
+		for _, sp := range l {
+			n += len(sp.Text)
+		}
+	}
+	return n
 }
 
 // lines is its final lines from one on.
@@ -352,6 +373,9 @@ func (c *command) snapshot() []protocol.Update {
 				updates = append(updates, c.restoreModes())
 			}
 		}
+	}
+	if c.id != 0 && c.cleared {
+		updates = append(updates, protocol.Clear{ID: c.id})
 	}
 	return updates
 }

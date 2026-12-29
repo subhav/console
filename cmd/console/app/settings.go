@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 )
 
@@ -79,6 +80,22 @@ func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(settings)
+}
+
+// serveOpen opens the file, in what the user has for such files.
+func (f *settingsFile) serveOpen(w http.ResponseWriter, _ *http.Request) {
+	var err error
+	if !fileExists(f.path) {
+		err = f.change(nil)
+	}
+	if err == nil {
+		err = start(browserCommand(f.path, runtime.GOOS))
+	}
+	if err != nil {
+		http.Error(w, fmt.Sprintf("couldn't open %s: %v", f.path, err), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // configFile is where the app keeps a file of its own, or "" for nowhere.

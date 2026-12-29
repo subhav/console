@@ -8,17 +8,33 @@ the same: see [In a browser's tab](#in-a-browsers-tab).
 What's there
 ------------
 
-- **Tabs** (`tab-strip.js`, `tab.js`). Each is a console, with a session of
+- **Tabs** (`tab-strip.js`, in `tab-bar.js`; `tab.js`). Each is a console, with a session of
   its own, all on the window's host (see One host for a window). The label is the
   folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
-  window's tabs, or out into a window of their own. One that's closed can be
+  window's tabs, or out into a window of their own; or onto the sessions
+  button, to detach. Out of the strip, the tab goes with the pointer. The page
+  draws it as far as the window's edge. Past it, the app shows a picture of it,
+  which the page makes as the drag starts (`tab-picture.js`).
+  On Windows that's in a small window that isn't a web view, which would take 22 MB
+  (`picture_windows.go`), and both are there for a few frames as one takes over from
+  the other. On Linux, GTK drags the tab as soon as it's out of the strip, with the
+  picture as its icon (`drag_linux.go`), as libadwaita does: on Wayland, only the
+  desktop knows which window it's over. The page is told where the pointer is
+  from then on, as it no longer has it, and does the rest as elsewhere. On a Mac, or on X11
+  with no compositor, it isn't seen past the edge. Meanwhile the others close up, and part
+  again as it's back. One that's opened grows into its place, and one that's closed shrinks
+  away, as in libadwaita (`tab-motion.js`); closed by the pointer, the rest keep
+  their width till that leaves them. Another window shows one that's over its tabs as if it were one
+  of them, where it would be once dropped (`offer`; the app says which window: `carried` in `native.go`). One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of
   the host's sessions are detached beside it, if any are. It lists the others
-  there (`places.js`), those left running first, each by its command, or the
-  folder it's idle in: a session that's detached, open elsewhere, or in
-  another tab or window, and what choosing it does.
+  there (`places.js`), those left running first, from the last one left, each as its tab would be: by its
+  command, with the folder under it, or, dimmed, the folder it's idle in, in full
+  only if another's is called the same. It says how long ago one was detached, or
+  that it's in another window, which choosing it goes to. This window's own are its
+  tabs; the palette has those too, and says what choosing each does.
 - **The bar** (`nav.js`): an address, with the host, the folder, and the
   shell's state worth showing (the branch): see The address; then a button for
   the host's ports that are forwarded, while there are any, one to find text,
@@ -83,6 +99,9 @@ Mac's app menu has the system's own, in a window, besides.
 The address
 -----------
 
+The host is shown without its domain, which is in its tooltip, and in the box
+once it's edited. A numeric address is shown whole.
+
 It's edited as one, `[user@]host:folder`, from either part:
 
 - From the folder (a click, Alt-D, the chevron), the folder is selected, to
@@ -145,6 +164,7 @@ Each platform has its own arrangement, not only its own colors:
 | The shell's state's (a branch, a venv) | ours, 1px lines | ours, 1.5px | ours, 1.1px |
 | Font | Segoe UI Variable | the one the user chose (`font: menu`) | San Francisco |
 | Menus | New tab, Ctrl+T | New Tab, Ctrl+T, with an arrow to the button | New Tab, ⌘T, and the menu bar |
+| Motion | WinUI's durations and curve; how its menus and flyouts move is by eye | libadwaita's, or the user's theme's | as filmed of AppKit's (`mac_test.sh`) |
 | Values from | WinUI's `generic.xaml` | libadwaita's stylesheet | a window of AppKit's own, and the Human Interface Guidelines |
 
 It's in layers, so a platform can be changed without the others:
@@ -274,8 +294,9 @@ What they don't have:
   that's only chosen in the settings, which they ignore; but colors in
   `~/.config/gtk-4.0/gtk.css`, or a theme forced with `GTK_THEME`, change the menus
   and not the bars.
-- On Wayland, tabs dropped onto another window: a program can't know where its
-  windows are. They open a window of their own.
+- On Wayland, calling off a tab's drag with Escape while it's over none of the
+  app's windows: it gets a window of its own. GTK is told the same as when it's let
+  go over another app's window.
 - On Windows, menus that reach outside the window: they're the page's.
 
 How sure this is: GNOME's was compared with a libadwaita app side by side, and
@@ -297,6 +318,22 @@ once. How the find bar comes is our own guess. The menus are the system's.
 On macOS 15, where scrollbars always show (with a mouse, say), WebKit draws a
 second, small thumb at the top of a list's. It does in a bare page too, whatever
 the list's style.
+
+What the window's parts are made of
+-----------------------------------
+
+As far as they can be, of plain HTML, which the style sheets draw as the platform does:
+
+- **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
+  at, with nothing to ask for that; the sheets say what's different of some. Those with
+  only an icon are `toolButton`s (`buttons.js`).
+- **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
+  (`dialog.js`), which answers with the value of the button that closed it.
+- **What floats** is a popover, which the browser has on top, and closes.
+- **A list to choose from** has one look, and one way through it with the keys, wherever it is
+  (`choices.js`): in the palette, under a button, or under the address.
+
+An element of our own is for what has state, such as the address or the panel.
 
 Why not a framework
 -------------------
@@ -337,12 +374,14 @@ It's ours, not a library's, as it's small: there are no plugins to add to
 it, no arguments, and which key goes to what is the keymap's contexts to
 say. If one of those changes, look again.
 
-The browser's own context menu is only for text, in a console or a panel, and for
-fields. The window's other parts have a menu of ours, or none. So do links in
-a console: the browser can't open a file, and would open a web page in a window
-of the app's. That menu is the window's too (`app-window.js`), and the console
-doesn't know of it. If the link is in what's selected, the menu is the
-browser's, to copy it.
+The browser's own context menu is only for where one types: fields, the prompt,
+and a program's screen, as it can paste. The rest of what it has is for web
+pages, such as Reload. A console's output has the window's menu (`app-window.js`):
+Copy, for what's selected, or else what can be done with the link or the command
+there. The console doesn't know of it, as in VS Code or a browser's tab it has
+theirs. On a Mac, selected text has the system's, for Look Up and Services; and a
+right-click there selects the word it's on.
+The window's other parts have a menu of ours, or none.
 
 A file's menu has what it can open in, each meaning one thing wherever the file
 is, with what a click does first:

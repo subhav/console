@@ -21,6 +21,50 @@ test("commands", {skip}, async (t) => {
         assert.match(await c.last.getAttribute("class"), /\bfailed\b/);
     });
 
+    await t.test("a long output is as tall while its scrollbar is dragged, though lines load", async () => {
+        const c = await open(url);
+        await c.run("seq 100000");
+        const press = (/** @type {string} */ type) => c.page.locator(".cells").dispatchEvent(type);
+        const at = (/** @type {number} */ top) => c.page.evaluate(async (top) => {
+            const cells = /** @type {HTMLElement} */ (document.querySelector(".cells"));
+            const was = cells.scrollHeight;
+            cells.scrollTop = top * was;
+            const put = cells.scrollTop;
+            for (;;) {
+                await new Promise((r) => setTimeout(r, 100));
+                const line = document.elementFromPoint(100, 200)?.closest(".line");
+                if (line) return {grew: cells.scrollHeight - was, moved: cells.scrollTop - put, line: Number(line.textContent)};
+            }
+        }, top);
+        await press("pointerdown");
+        // The last half is for the last lines, as tall as they are, and the
+        // rest are squeezed into the first (MAX_CELL_HEIGHT).
+        const px = await c.page.locator(".measure").evaluate((el) => el.getBoundingClientRect().height);
+        const tail = 500000 / px;
+        for (const [top, want] of [[0.75, 100000 - tail / 2], [0.25, (100000 - tail) / 2]]) {
+            const {grew, moved, line} = await at(top);
+            assert.deepEqual([grew, moved], [0, 0], `at ${top}`);
+            assert.ok(Math.abs(line - want) < 3000, `at ${top}, line ${line}, not ${want}`);
+        }
+        await press("pointerup");
+        assert.equal(await c.page.locator(".cells.held").count(), 0);
+
+        // The wheel passes each line, though blocks above and below grow and
+        // shrink as they load and go.
+        const line = () => c.page.evaluate(() => Number(document.elementFromPoint(100, 200)?.closest(".line")?.textContent));
+        for (const by of [-120, 120]) {
+            const from = await line();
+            await c.page.mouse.move(100, 200);
+            for (let i = 0; i < 40; i++) {
+                await c.page.mouse.wheel(0, by);
+                await c.page.waitForTimeout(15);
+            }
+            await c.page.waitForTimeout(200);
+            const passed = await line() - from;
+            assert.ok(Math.abs(passed - 40 * by / px) < 3, `${passed} lines passed, by ${40 * by}px`);
+        }
+    });
+
     await t.test("a long output shows lines near the view, loading others as they're scrolled to", async () => {
         const seq = (n) => Array.from({length: n}, (_, i) => i + 1).join("\n");
         await c.run("printf 'x\\033[1;31m'; seq 15000"); // red from the start

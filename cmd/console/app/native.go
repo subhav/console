@@ -8,7 +8,6 @@ import (
 	"log"
 	"log/slog"
 	"maps"
-	"net/http"
 	"net/url"
 	"runtime"
 	"slices"
@@ -26,7 +25,8 @@ import (
 // platform's web view (WebView2, WebKitGTK, WKWebView): one with no browser
 // around it, so its keys are all the console's. Its page is the client
 // (Config.Client: the one built into this program), which Wails serves
-// in-process (from one of nativeOrigins), and which connects to the app.
+// in this process, with what it asks of the app (server.handler); a console's
+// connection is one of Wails' streams (server.serve). So nothing's on a port.
 //
 // One app has all the windows: another that's launched has the one running
 // open its window (single.go).
@@ -38,44 +38,44 @@ import (
 type native struct {
 	config Config
 	app    *application.App
-	page   url.Values // what each page is launched with, besides its place
-	shown  *shown
+	server *server
+	page   url.Values    // what each page is launched with, besides its place
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
 	text   atomic.Int64  // Bounds.Text, as last changed in any
+	carry  carry
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
 // Nil: there's no web view here. If an app is running that can open the
 // window, it's asked to, and this process exits.
-func newNative(c Config) *native {
+func newNative(c Config, s *server) *native {
 	if err := noWebView(); err != nil {
 		log.Printf("%v: opening a browser window", err)
 		return nil
 	}
 	// Windows belong to the thread that made them, or the main one.
 	runtime.LockOSThread()
-	n := &native{config: c, page: url.Values{}, ready: make(chan struct{})}
+	n := &native{config: c, server: s, page: url.Values{}, ready: make(chan struct{})}
 	options := application.Options{
-		Name:                        "Console",
+		Name:                        "Raggedy Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
 		LogLevel:                    slog.LevelWarn,
-		Assets:                      application.AssetOptions{Handler: http.FileServerFS(c.Client)},
+		Assets:                      application.AssetOptions{Handler: s.handler()},
 		RawMessageHandler:           n.asked,
 	}
 	platformApp(&options, n.page)
 	n.app = n.join(options)
+	n.app.HandleStream("session", func(c *application.StreamConn) { s.serve(c) })
 	platformMenu(n.app)
 	return n
 }
 
-// run opens a window, on a page launched with what launch says, for the app
-// at server (host:port), and others as their pages ask, and returns once all
-// have closed.
-func (n *native) run(server string, launch url.Values, shown *shown) {
+// run opens a window, on a page launched with what launch says, and others as
+// their pages ask, and returns once all have closed.
+func (n *native) run(launch url.Values) {
 	maps.Copy(n.page, launch)
-	n.page.Set("server", server)
-	n.shown = shown
+	n.page.Set("token", "") // it needs none
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
 	n.open(pageFor(n.page, n.config.attaching()), last, placed)
@@ -130,32 +130,134 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		}
 		platformPopup(n.app, window, m)
 	case "sessions":
-		n.shown.set(raised{window}, strings.Split(rest, ","))
+		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
 		n.openBeside(window, rest)
-	case "drop":
-		// A tab, let go of there: for the window whose tabs are
-		// there, or a new one, under the pointer.
-		var x, y int
-		at, place, _ := strings.Cut(rest, ":")
-		if _, err := fmt.Sscanf(at, "%d,%d", &x, &y); err != nil {
+	case "carry":
+		var c carried
+		if err := json.Unmarshal([]byte(rest), &c); err != nil {
 			return
 		}
-		for _, w := range n.app.Window.GetAll() {
-			if b, ok := n.boundsOf(w); ok && w.ID() != window.ID() && b.overTabs(x, y) {
-				tell(w, "take", place)
-				w.Focus()
-				return
-			}
+		n.carried(window, c)
+	case "picture":
+		var p tabPicture
+		if err := json.Unmarshal([]byte(rest), &p); err != nil {
+			return
 		}
-		b, placed := n.boundsOf(window)
-		b.X, b.Y = x-100, y-20
-		n.open(pageFor(n.page, place), b, placed)
+		if err := platformPicture(p); err != nil {
+			log.Print(err)
+			return
+		}
+		tell(window, "pictured", p.N)
 	case "title":
 		window.SetTitle(rest)
 	case "open":
 		openAddress(rest) // a link's, not in a window of ours
 	}
+}
+
+// carried is a tab dragged out of a window's strip, as its page says.
+type carried struct {
+	N       int    `json:"n"`   // which message about it this is: Wails doesn't keep them in order
+	Out     bool   `json:"out"` // false: it's back, or put aside
+	Dropped bool   `json:"dropped"`
+	Apart   bool   `json:"apart"` // it's for the app to draw
+	X       int    `json:"x"`     // the pointer, from the window's corner
+	Y       int    `json:"y"`
+	Held    point  `json:"held"` // and from the tab's
+	Label   string `json:"label"`
+	Place   string `json:"place"`
+}
+
+type point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// tabPicture is one of a tab that's about to be dragged out of its window.
+type tabPicture struct {
+	N     int     `json:"n"` // which, for the page to know that it's here
+	PNG   []byte  `json:"png"`
+	X     int     `json:"x"` // where in it the pointer has it
+	Y     int     `json:"y"`
+	Scale float64 `json:"scale"` // pixels to one of the page's
+}
+
+// offer is a tab dragged over a window, as its page is told: see Told in
+// web/src/window.js.
+type offer struct {
+	X     int    `json:"x"`
+	Y     int    `json:"y"`
+	Held  point  `json:"held"`
+	Label string `json:"label"`
+	Place string `json:"place"`
+}
+
+// carry is what windows know of a tab dragged from one of them.
+type carry struct {
+	sync.Mutex
+	from uint               // the window it's from
+	n    int                // the last message about it
+	over application.Window // which shows it, as it would have it; or nil
+}
+
+// carried has the window whose tabs are under the pointer show a tab dragged
+// from another; and once it's dropped, take it, or if there's none, opens one there.
+func (n *native) carried(window application.Window, c carried) {
+	n.carry.Lock()
+	defer n.carry.Unlock()
+	if window.ID() == n.carry.from && c.N < n.carry.n {
+		return
+	}
+	n.carry.from, n.carry.n = window.ID(), c.N
+
+	left, top := window.Position()
+	x, y := left+c.X, top+c.Y
+	var over application.Window
+	var at point
+	if c.Out {
+		for _, w := range n.app.Window.GetAll() {
+			if w.ID() == window.ID() || w.IsMinimised() {
+				continue
+			}
+			if p, ok := tabsAt(w, x, y); ok {
+				over, at = w, p
+				break
+			}
+		}
+	}
+	if was := n.carry.over; was != nil && (over == nil || over.ID() != was.ID()) {
+		tell(was, "offer", nil)
+	}
+	n.carry.over = over
+	if over != nil {
+		tell(over, "offer", offer{at.X, at.Y, c.Held, c.Label, c.Place})
+	}
+	platformFloat(window, c.Out && c.Apart && over == nil && !c.Dropped)
+	if !c.Dropped {
+		return
+	}
+	n.carry.over = nil
+	if over != nil {
+		tell(over, "take", c.Place)
+		over.Focus()
+		return
+	}
+	b, placed := n.boundsOf(window)
+	b.X, b.Y = x-100, y-20
+	n.open(pageFor(n.page, c.Place), b, placed)
+}
+
+// tabsAt reports whether a place on the screen, where the pointer is, is over
+// a window's tabs, and where in the window.
+func tabsAt(window application.Window, x, y int) (point, bool) {
+	if at, over, known := platformOverTabs(window); known {
+		return at, over
+	}
+	var b Bounds
+	b.X, b.Y = window.Position()
+	b.Width, b.Height = window.Size()
+	return point{x - b.X, y - b.Y}, b.overTabs(x, y)
 }
 
 // openBeside opens a window at a place (see pageFor), a little down from
@@ -174,7 +276,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 		page.Set("text", strconv.Itoa(at.Text))
 	}
 	opts := application.WebviewWindowOptions{
-		Title: "Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
+		Title: "Raggedy Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
 	platformWindow(&opts)
 	if placed {
@@ -197,7 +299,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	// destroys the window.
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		log.Print("the window is closing")
-		n.shown.set(raised{window}, nil)
+		n.server.sessions.shown.set(raised{window}, nil)
 		b, ok := n.boundsOf(window)
 		if !ok {
 			// Its place as it was, to go back to.
@@ -241,6 +343,10 @@ func (w raised) Raise(session string) {
 	w.Focus()
 	tell(w.Window, "show", session)
 }
+
+// nativeOrigins are where a window's page is from: Wails', on Windows and
+// elsewhere.
+var nativeOrigins = []string{"http://wails.localhost", "wails://localhost"}
 
 // ours reports whether a URL, or an origin, is of a window's page.
 func ours(url string) bool {

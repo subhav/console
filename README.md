@@ -5,9 +5,9 @@
 
 # Raggedy Console
 
-A shell with a GUI, not a terminal emulator. It's a notebook of commands, each
-with its input, its output, its exit status and how long it took. You can fold, search,
-select and copy output like any other text.
+A terminal that works like a notebook. Each command keeps its own output, exit
+status and time, and you can fold, search, select and copy it like any other
+text. It runs your own shell, with your own setup, here or over ssh.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="notes/images/console-dark.png">
@@ -23,8 +23,8 @@ select and copy output like any other text.
 - Uses your platform's keyboard shortcuts first, and a terminal's where they
   don't clash. See [keyboard.md](notes/keyboard.md).
 
-Full-screen programs such as `vim` and `top` run in a terminal in place of
-their output. This is still basic.
+Full-screen programs such as `vim` and `top` run too, in place of their output.
+This is still basic.
 
 ## Quick start
 
@@ -159,7 +159,8 @@ While there are any, a button by the address lists them, to open again or stop.
 
 ### Settings
 
-They're in `settings.json`: in `~/.config/raggedy-console` on Linux,
+They're in the window's menu (on GNOME, as Preferences), or by Ctrl-, (Cmd-, on a
+Mac). They're kept in `settings.json`: in `~/.config/raggedy-console` on Linux,
 `~/Library/Application Support/raggedy-console` on a Mac, and
 `%AppData%\raggedy-console` on Windows. Each is optional:
 
@@ -188,6 +189,7 @@ The app and the server are one binary. The app shows the window and runs
 | --- | --- |
 | `cmd/console` | Flags and subcommands |
 | `cmd/console/app` | The app: windows, serving the client, connecting to hosts |
+| `cmd/console/host` | What a client is told of the host, and opening and reading its files |
 | `cmd/console/server` | The server: starts sessions and attaches to them |
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |

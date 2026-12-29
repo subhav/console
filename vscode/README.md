@@ -1,8 +1,8 @@
 # Raggedy Console
 
-A shell in VS Code that's a notebook of commands, not a terminal: each
-command has its own output, to fold, find in, copy and scroll through. Bash,
-zsh, fish and Oils. Programs that need a terminal, such as vim, get one.
+A terminal in VS Code that works like a notebook: each command has its own
+output, to fold, find in, copy and scroll through. Bash, zsh, fish and Oils.
+Full-screen programs, such as vim, run in place of their output.
 
 - **In the panel:** *Console: Focus on Console View*, or `Ctrl+Alt+`` `, which
   also closes it.

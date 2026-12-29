@@ -79,7 +79,9 @@ export class MenuElement extends LitElement {
         await this.updateComplete;
         const {width, height} = this.getBoundingClientRect();
         this.style.left = `${Math.max(0, Math.min(x, innerWidth - width - 4))}px`;
-        this.style.top = `${y + height + 4 > innerHeight ? Math.max(0, y - height) : y}px`;
+        const up = y + height + 4 > innerHeight;
+        this.classList.toggle("up", up);
+        this.style.top = `${up ? Math.max(0, y - height) : y}px`;
     }
 
     /** @param {MenuItem} item */

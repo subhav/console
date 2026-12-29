@@ -10,7 +10,7 @@ The pieces
 Two, joined by a pipe, with a session's own process beyond the second:
 
 ```
- page ──WebSocket──▶ app ──stdio──▶ server ──socket──▶ session: a shell
+ page ──messages──▶ app ──stdio──▶ server ──socket──▶ session: a shell
 ```
 
 They're one binary, but share no code: the app imports nothing of the
@@ -27,11 +27,25 @@ one thing they agree on, and the app keeps a copy of them.
   (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
   and the session's ID.
+- What's of the **host**, not of a session, the session doesn't see
+  (`cmd/console/host`). Any connection to one starts
+  with what the host is (`host`: its home folder, and whether files open where the
+  user sees them, and in what editor); after that it's only copied. To open or read
+  a file, the page asks the app (`/file`), and that the host, on a stream of the mux's
+  of its own (`cmd/console/app/files.go`), as for ports. So a big one doesn't hold
+  up what else is said. VS Code has no mux, and opens files itself.
 - The **app** (`console`, `console web`, `console.exe`,
-  `cmd/console/app`) serves the web client on a loopback port, behind a
+  `cmd/console/app`) serves the web client, and relays each connection a
+  page opens to a session. The page says first where that is, or is to start
+  (`Place`, in `web/src/app.js`). A window of the app's own is in the app's
+  process, and so is all this: its requests and connections go through Wails, and
+  there's no port. A browser's is on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read
-  the token off the browser's command line, with `ps`), and relays each
-  WebSocket a page opens to a session, through a server it
+  the token off the browser's command line, with `ps`), and its connections are
+  WebSockets. Past that they're the same: one handler for requests
+  (`server.handler`), and one for connections (`server.serve`), which takes
+  anything with messages to `Receive` and `Send` (`page.go`). The app reaches
+  sessions through a server it
   runs as a child, one for each host: `console server -mux`, `ssh host console server -mux`, or
   `wsl.exe ... console server -mux`. It checks that the session speaks the
   client's version, and starts the first session before any page loads,
@@ -59,13 +73,13 @@ How a window reaches its shell
 | Command | Window | Page from | Server through |
 |---|---|---|---|
 | `console web` | any browser | the app | a child, here |
-| `console` | browser `--app`, or WebKit's | the app | a child, here |
+| `console` | browser `--app`, or WebKit's (in-process) | the app | a child, here |
 | `console -ssh host` | the same | the app | `ssh host console server -mux` |
-| `console.exe` | WebView2 | `console.exe` (`wails.localhost`) | `wsl.exe ... console server -mux` |
+| `console.exe` | WebView2 | `console.exe` (in-process) | `wsl.exe ... console server -mux` |
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server -mux` |
 
 Ctrl-N opens another window of the same app: a new shell on this machine, in
-the folder the first is in (`/ws?dir=`), if that's here too, or the nearest
+the folder the first is in, if that's here too, or the nearest
 above it if it's gone. The page asks the app (`POST /new`, or `new:` by message
 from a WebView2). In a browser's tab the browser keeps the key.
 
@@ -150,10 +164,11 @@ wait too. It's sent all it missed when it attaches again.
 
 The page keeps the session's ID (`hello`), or its tabs', for the window, in
 `sessionStorage`: a reload, or a connection lost and found again,
-attaches to it (`/ws?session=`), and the session
+attaches to it, and the session
 sends it all it needs to show the session as it is: `hello` (`attached`),
 the commands it remembers (`command`), each with its cells' last lines, and
-its state. A program on the full screen draws it again, made to by a
+its state; and which cleared the terminal (`clear`), so the view starts where it
+did. (Ctrl-L is the page's own, and isn't kept.) A program on the full screen draws it again, made to by a
 change of size. A session that's gone says so (`gone`); after a reload, the
 window starts another.
 
@@ -169,11 +184,10 @@ session `all` till it knows which there are.
 With no client left, a session stays until it's ended, if the last detached
 (`detach`, in the menus and the palette) or was lost (the computer slept, or ssh
 dropped). It ends after a minute if the last went on purpose (the page closed or
-reloaded, as its WebSocket says, or the app closed: the app says `bye`; or a tab
-closed: the page does), and is listed as closing till then. A window of the
-app's own may go without a word, so the app takes its connection's end for that
-if the window no longer shows the session. If it does, the connection was lost,
-though it's on one machine: Chromium closes them all as the computer sleeps. ^C in the app's terminal, or closing it, is
+reloaded, or the app closed: the app says `bye`; or a tab
+closed: the page does), and is listed as closing till then. A browser's WebSocket
+says which it was, as one can be lost though it's on one machine: Chromium closes
+them all as the computer sleeps. In-process there's nothing to lose. ^C in the app's terminal, or closing it, is
 going on purpose too: ssh, which has the same terminal, is started ignoring them
 (`uninterrupted`), so that the goodbye gets there. It ends at once with its shell.
 A private one, as VS Code's ([vscode.md](vscode.md#sessions)), never stays: it ends
@@ -193,18 +207,12 @@ How sure each is: seen means it happened in a test or on Windows; read
 means it's from the code or the documentation, untried.
 
 - WebView2 serves a page in-process (Wails' `wails.localhost`) only by
-  answering requests one at a time. A WebSocket needs a connection that
-  stays open, so the page's WebSocket has to reach a real socket. Seen in
-  Edge 159's WebView2, with a test program (`tools/webview2-test`, in
-  45b4841): a WebSocket to `ws://wails.localhost/ws` fails at once, and the
-  app's handler never sees it.
-- Chromium's Local Network Access checks block a page from its own origin
-  (`wails.localhost`) reaching 127.0.0.1 in Playwright's Chromium, with the
-  page served by request interception as Wails serves it. WebView2 doesn't,
-  so far: with them on, Edge 159's let the page `fetch` from and open a
-  WebSocket to 127.0.0.1 (seen, with the same program). The window
-  turns them off anyway, in case a later WebView2 enforces them; the
-  browser tests must.
+  answering requests. A WebSocket to it fails at once, and the app's handler
+  never sees it (seen in Edge 159's, with `tools/webview2-test`, in 45b4841).
+  So a window's connections are Wails' streams, which have a WebSocket's
+  interface but are made of requests: what the app says is the answer to one
+  that's held till there's some, for all the window's streams, and what the page
+  says is a request each.
 - WebView2 ignores a page's `window.close()` unless the app handles it,
   and Wails doesn't. (Seen: an older page's close left the window open
   until its server exited.) The window's page asks the app instead,
@@ -232,10 +240,6 @@ Later, maybe
   millisecond more to start): the packages are already apart.
 - ssh's password and host key prompts, in the window: it already opens
   before the session starts, says it's connecting, and why it can't.
-- WebView2's message channel in place of the app's loopback port: no
-  port, token, origin rule or Local Network Access exception. But the
-  client needs a second kind of connection, and each output chunk crosses
-  the JavaScript bridge as a string: measure that first.
 - A single-file `console.exe` with the Linux build embedded: needs the
   Linux build first, so a build program, not `go generate` (which `go
   build` never runs, and a binary that can't be committed would leave a

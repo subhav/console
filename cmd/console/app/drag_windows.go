@@ -5,6 +5,7 @@ package app
 import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/w32"
+	win "golang.org/x/sys/windows"
 )
 
 // platformDrag moves the window with the pointer, whose button is down on
@@ -18,6 +19,33 @@ func platformDrag(window application.Window) {
 			w32.PostMessage(parent, w32.WM_NCLBUTTONDOWN, w32.HTCAPTION, uintptr(uint16(x))|uintptr(uint16(y))<<16)
 		}
 	})
+}
+
+var (
+	user32          = win.NewLazySystemDLL("user32.dll")
+	windowFromPoint = user32.NewProc("WindowFromPoint")
+	getAncestor     = user32.NewProc("GetAncestor")
+)
+
+// platformOverTabs reports whether the pointer is over the window's tabs, and
+// where in the window: Windows knows which window is in front there, and
+// where, on screens of any scale.
+func platformOverTabs(window application.Window) (at point, over, known bool) {
+	application.InvokeSync(func() {
+		const root = 2 // GA_ROOT
+		x, y, ok := w32.GetCursorPos()
+		hwnd := w32.HWND(window.NativeWindow())
+		if !ok || hwnd == 0 {
+			return
+		}
+		under, _, _ := windowFromPoint.Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32) // a POINT
+		under, _, _ = getAncestor.Call(under, root)                                      // not the page's in it
+		x, y, known = w32.ScreenToClient(hwnd, x, y)
+		dpi := int(w32.GetDpiForWindow(hwnd))
+		at = point{x * 96 / dpi, y * 96 / dpi}
+		over = under == uintptr(hwnd) && at.Y < tabsHeight
+	})
+	return at, over, known
 }
 
 // platformTitleClick does what a click of the title bar does: a second, and

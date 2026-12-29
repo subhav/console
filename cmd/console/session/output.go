@@ -27,11 +27,13 @@ const (
 	// flushDelay is how long changes wait to be sent, with any that follow.
 	flushDelay = 16 * time.Millisecond
 	// maxSend and maxSendBytes are how many final lines are sent at once,
-	// and about how much text. Of more, only the last are. After as much as
-	// floodBytes, what follows waits floodDelay.
+	// and about how much text, of all a command's cells. Of more, only the
+	// last are. After as much as floodBytes, or cells as floodCells, what
+	// follows waits floodDelay.
 	maxSend      = 1000
 	maxSendBytes = 256 << 10
 	floodBytes   = 16 << 10
+	floodCells   = 20
 	floodDelay   = 250 * time.Millisecond
 )
 
@@ -85,7 +87,15 @@ func (s *Session) write(id int, stream, data string) {
 	if c.write(stream, data, int(s.rows)) {
 		s.emit(protocol.Clear{ID: id})
 	}
-	if c.changed && s.timer == nil {
+	if c.changed {
+		s.flushSoon()
+	}
+}
+
+// flushSoon has what changed sent, with any that follows till then. Callers
+// hold mu.
+func (s *Session) flushSoon() {
+	if s.timer == nil {
 		s.timer = time.AfterFunc(s.delay, s.flushLater)
 	}
 }

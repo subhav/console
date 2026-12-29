@@ -7,14 +7,21 @@ import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
 import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
 import {letLoose} from "./balloon.js";
+import {forProgram, isRawInput} from "./console.js";
+import {bindings} from "./keymap.js";
+import {dispatch, matches} from "./keys.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
-import {menuText} from "./platform.js";
+import {menuText, platform} from "./platform.js";
+import {SETTINGS_NAME, showSettings} from "./settings-dialog.js";
 import {onSettings, settings, trouble} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
 /** @typedef {import("./app.js").Place} Place */
+
+/** Keys with plain Ctrl that a terminal's window keeps from its programs. */
+const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** @abstract */
 export class Page {
@@ -36,6 +43,8 @@ export class Page {
 
     /** Puts up the tabs it had, if the page has reloaded; or the first. */
     start() {
+        // Before the consoles', which take theirs as they're put up.
+        addEventListener("keydown", (e) => this.key(e), true);
         document.body.append(this.pages, this.toast, this.palette);
         onSettings(() => this.settle());
         const {places, front} = savedPlaces();
@@ -49,6 +58,22 @@ export class Page {
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
         addEventListener("focus", () => this.front?.session.ready && this.places.refresh());
+    }
+
+    /**
+     * The page's keys, wherever the focus is; but a program reading keys
+     * gets those a terminal's would: so not the one that goes to another tab,
+     * or those that size the text.
+     * @param {KeyboardEvent} e
+     */
+    key(e) {
+        if (e.isComposing || isRawInput(e.target) && forProgram(e) && !TERMINALS.some((k) => matches(e, k))) return;
+        dispatch(e, this.keys());
+    }
+
+    /** @returns {import("./keys.js").Binding[]} */
+    keys() {
+        return bindings("page", {settings: () => this.act("settings")});
     }
 
     /** Has the page be as the settings say, but for what style sheets do. */
@@ -184,7 +209,7 @@ export class Page {
      * What the palette offers.
      * @param {Tab} tab the one in front
      * @param {string} typed
-     * @returns {import("./picker.js").Choice[]}
+     * @returns {import("./choices.js").Choice[]}
      */
     offered(tab, typed) {
         return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
@@ -237,6 +262,7 @@ export class Page {
             title: (tab) => tab.variables ? "Hide variables" : "Show variables",
         },
         palette: {run: () => this.showPalette()},
+        settings: {run: () => void showSettings(), title: () => platform === "gnome" ? SETTINGS_NAME : `${SETTINGS_NAME}…`},
         about: {run: (tab) => showAbout(() => letLoose(tab))},
     });
 
@@ -247,10 +273,10 @@ export class Page {
     actions = new Actions(this.doings);
 
     /**
-     * Does an action, to the tab in front.
+     * Does an action, to the tab in front: unless there's a dialog over it.
      * @param {import("./actions.js").ActionName} name
      */
     act(name) {
-        if (this.front) this.actions.run(name, this.front);
+        if (this.front && !document.querySelector("dialog[open]")) this.actions.run(name, this.front);
     }
 }

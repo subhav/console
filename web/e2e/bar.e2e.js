@@ -110,9 +110,15 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Control+1");
         const button = page.getByRole("button", {name: "Sessions"});
         await button.click();
+        // This window's other tab isn't among them.
+        await w.sessions.filter({hasText: "No other sessions"}).waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("rag-tabs .tab", {hasText: "other"}).click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await w.labeled(["~ - bash"]);
+        await button.click();
         // What was last known, till the host says.
-        await w.sessions.filter({hasText: /other[^]*Switch to/}).waitFor();
-        assert.equal(await page.locator("rag-picker.under .group").innerText(), "In this window");
+        await w.sessions.filter({hasText: /other[^]*just now/}).waitFor();
         await button.click(); // which closes it, too
         await w.sessions.first().waitFor({state: "hidden"});
         await page.keyboard.type("x"); // back at the prompt
@@ -207,15 +213,45 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-variables").waitFor({state: "detached"});
     });
 
-    await t.test("the browser's own menu is for text, not the window's parts", async () => {
+    await t.test("the browser's own menu is only for where one types", async () => {
         const offered = (at) => page.evaluate((at) => {
             const el = [...document.querySelectorAll(at)].find((el) => el.checkVisibility());
             if (!el) throw new Error(`no ${at}`);
             return el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
         }, at);
-        for (const at of ["rag-nav", "rag-tabs .sessions", "rag-nav .host", "rag-nav .more", "rag-tabs", "rag-tabs .label"]) assert.equal(await offered(at), false, at);
-        for (const at of ["rag-nav input", "rag-console .cells", "rag-console .cm-content"]) assert.equal(await offered(at), true, at);
+        for (const at of ["rag-console .cells", "rag-nav", "rag-tabs .sessions", "rag-nav .host", "rag-nav .more", "rag-tabs", "rag-tabs .label"]) assert.equal(await offered(at), false, at);
+        for (const at of ["rag-nav input", "rag-console .cm-content"]) assert.equal(await offered(at), true, at);
         await page.keyboard.press("Escape"); // the tab's own
+    });
+
+    await t.test("a console's menu copies what's selected, or else a command", async () => {
+        const items = page.locator("rag-menu:popover-open .item");
+        const texts = () => page.locator("rag-menu:popover-open .item .text").allInnerTexts();
+        await w.run("echo some words; echo more");
+        await w.last.locator(".line", {hasText: "some"}).click({button: "right", position: {x: 400, y: 5}});
+        assert.deepEqual(await texts(), ["Copy command and output", "Find…"]);
+        await items.first().click();
+        await page.getByText("Copied the command and its output").waitFor();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "$ echo some words; echo more\nsome words\nmore\n");
+        const word = {position: {x: 5, y: 5}};
+        await w.last.locator(".line", {hasText: "some"}).dblclick(word);
+        await w.last.locator(".line", {hasText: "some"}).click({button: "right", ...word});
+        assert.deepEqual(await texts(), ["Copy"]);
+        await items.first().click();
+        assert.equal((await w.asked("copy:")).at(-1)?.trim(), "copy:some");
+    });
+
+    await t.test("the window's menu is all in reach, however small that is", async () => {
+        const size = page.viewportSize();
+        await page.setViewportSize({width: 200, height: 250});
+        await page.getByRole("button", {name: "Menu"}).click();
+        const {left, bottom} = await page.locator("rag-menu:popover-open").evaluate((menu) => {
+            menu.scrollTop = menu.scrollHeight;
+            return {left: menu.getBoundingClientRect().left, bottom: menu.querySelector(".item:last-child")?.getBoundingClientRect().bottom};
+        });
+        assert.ok(left >= 0 && bottom <= 250, `from ${left}, to ${bottom}`);
+        await page.keyboard.press("Escape");
+        await page.setViewportSize(size);
     });
 
     await t.test("the new tab button's menu, and the palette, have the host's other shells", async () => {

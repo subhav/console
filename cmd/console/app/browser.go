@@ -46,7 +46,8 @@ func appCommand(url, goos string, lookPath func(string) (string, error)) *exec.C
 	return browserCommand(url, goos)
 }
 
-// browserCommand is the command that opens url in the default browser.
+// browserCommand is the command that opens url in the default browser; or if
+// it's a file's path, that in what the user has for such files.
 func browserCommand(url, goos string) *exec.Cmd {
 	switch goos {
 	case "windows":
@@ -117,7 +118,7 @@ func showError(msg string) {
 	}
 	defer ln.Close()
 	served := make(chan struct{}, 1)
-	page := []byte(`<!DOCTYPE html><meta charset="utf-8"><title>Console</title>` +
+	page := []byte(`<!DOCTYPE html><meta charset="utf-8"><title>Raggedy Console</title>` +
 		`<style>body{font:14px/1.5 system-ui,sans-serif;margin:2em;color:#ddd;background:#1e1e1e}pre{white-space:pre-wrap}</style>` +
 		`<h3>The console couldn't open</h3><pre>` + html.EscapeString(msg) + `</pre>`)
 	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

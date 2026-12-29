@@ -8,6 +8,6 @@ import "net/url"
 // console's window is a browser's (see openWindow, and native.go).
 type native struct{}
 
-func newNative(Config) *native { return nil }
+func newNative(Config, *server) *native { return nil }
 
-func (*native) run(string, url.Values, *shown) {}
+func (*native) run(url.Values) {}

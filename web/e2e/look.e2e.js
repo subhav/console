@@ -136,6 +136,11 @@ test("output", {skip}, async (t) => {
         await c.run("clear");
         await c.page.waitForTimeout(200);
         assert.ok(Math.abs(await c.promptTop()) <= 1, "the clear command does too");
+        // A page that attaches later has it as it was: the clear, and what's come since.
+        await c.run("echo since");
+        const at = await c.promptTop();
+        await c.page.reload();
+        await c.page.waitForFunction((at) => Math.abs(document.querySelector(".cell.current")?.getBoundingClientRect()?.top - document.querySelector(".cells").getBoundingClientRect().top - at) <= 1, at, {timeout: 3000});
     });
 });
 

@@ -12,7 +12,7 @@
  * in one of those. `npm run keymap` writes the Mac's menu bar.
  *
  * @typedef {import("./menu.js").MenuItem} MenuItem
- * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./choices.js").Choice} Choice
  */
 import {firstKey, keyFor} from "./keymap.js";
 import {menuText} from "./platform.js";
@@ -43,6 +43,7 @@ export const ACTIONS = {
     closeTab: {title: "Close tab"},
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
+    settings: {title: "Settings…"},
     about: {title: "About Raggedy Console"},
 };
 
@@ -53,7 +54,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["about"]],
+    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["settings", "about"]],
     new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
@@ -64,6 +65,7 @@ export const MENUS = {
  * @type {{title: string, groups: ActionName[][]}[]}
  */
 export const MENU_BAR = [
+    {title: "Raggedy Console", groups: [["settings"]]}, // after About
     {title: "Shell", groups: [["newWindow", "newTab"], ["palette", "address"], ["detach", "detachWindow", "attachAll"], ["closeTab"]]}, // as Terminal has it
     {title: "View", groups: [["find", "variables"], ["largerText", "smallerText", "usualText"]]},
 ];

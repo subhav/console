@@ -21,15 +21,17 @@
  *     commit the app was built from, and when that was, if it was built from one
  */
 
+import {WailsSocket} from "@vendor/wails";
+
 /** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
 export const ALL = "all";
 
 /**
- * Reads the per-launch token, and where the app is if not here. The
+ * Reads what the app launched the page with, the per-launch token first. The
  * app prints a URL like http://localhost:14501/#token=..., and we move
  * all of it out of the address bar into sessionStorage, so the token isn't
- * left in history or bookmarks. A page served by something else (console.exe's
- * window serves its own) is told where the app is too: #server=host:port.
+ * left in history or bookmarks. A window of the app's own is served in the app's
+ * process, and has an empty one.
  * #local= is what the app calls its own machine, if it has a name for it ("WSL").
  * #host=, #to=, #dir=, #shell= and #session= are the first console's Place. #accent= is
  * the user's accent color, in the app's windows, and #material= what the
@@ -43,8 +45,8 @@ export const ALL = "all";
  */
 function launch() {
     const params = new URLSearchParams(location.hash.slice(1));
-    if (!params.get("token")) return;
-    for (const name of ["token", "server", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
+    if (!params.has("token")) return;
+    for (const name of ["token", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
     for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
     sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
     /** @type {Place} */
@@ -61,12 +63,6 @@ function launch() {
 function launched(name) {
     launch();
     return sessionStorage.getItem(name) ?? "";
-}
-
-/** Where the app is. */
-function server() {
-    const at = launched("server");
-    return new URL(at ? `http://${at}/` : location.href);
 }
 
 /** The user's accent color, if the app says it: "" for the console's own. */
@@ -186,35 +182,32 @@ export function placeOf(query) {
 export function pageURL(place) {
     const app = inApp();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token: launched("token"), server: server().host, local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    url.hash = `${new URLSearchParams({token: launched("token"), local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
     return url.href;
 }
 
 /**
- * The app's URL for path, with the token, and a host it's about.
+ * The app's URL for path, with the token if there is one, and a host it's about.
  * @param {string} path
  * @param {string} [host]
  */
 export function appURL(path, host) {
-    const url = new URL(path, server()); // with any query of its own
+    const url = new URL(path, location.href); // with any query of its own
     if (host) url.searchParams.set("host", host);
-    url.searchParams.set("token", launched("token"));
+    if (launched("token")) url.searchParams.set("token", launched("token"));
     return url;
 }
 
 /**
- * The WebSocket for the session at place, or a new one there.
- * @param {Place} place
+ * A connection to the app, for a session: it's to say first at what Place. A
+ * window of the app's own, with no token, has it in-process.
+ * @returns {WebSocket | WailsSocket}
  */
-export function sessionURL({host, dir, shell, session}) {
-    const url = appURL("/ws", host);
+export function connect() {
+    if (!launched("token")) return new WailsSocket("session");
+    const url = appURL("/ws");
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    if (session) url.searchParams.set("session", session);
-    else {
-        if (dir) url.searchParams.set("dir", dir);
-        if (shell) url.searchParams.set("shell", shell);
-    }
-    return url;
+    return new WebSocket(url);
 }
 
 /**
@@ -271,6 +264,34 @@ export async function stopForwarding(host, port) {
  */
 export function buildInfo() {
     return get("/build");
+}
+
+/**
+ * What's in the file on a host that a file:// link names, or why it can't be shown.
+ * @param {string | undefined} host
+ * @param {string} uri
+ * @returns {Promise<import("./file-tab.js").File>}
+ */
+export async function readFile(host, uri) {
+    try {
+        const r = await fetch(appURL(`/file?${new URLSearchParams({uri})}`, host));
+        if (!r.ok) return {error: (await r.text()).trim()};
+        const picture = r.headers.get("Content-Type")?.startsWith("image/");
+        return picture ? {picture: URL.createObjectURL(await r.blob())} : {text: await r.text()};
+    } catch (e) {
+        return {error: e instanceof Error ? e.message : String(e)};
+    }
+}
+
+/**
+ * Opens one with the host's default application, or in the user's editor there.
+ * @param {string | undefined} host
+ * @param {{uri: string, editor?: boolean, program?: boolean}} link program is
+ *     set once the user has said to open it, though it's one
+ * @returns {Promise<string>} what program it is, if it wasn't opened as it's one
+ */
+export async function openFile(host, link) {
+    return (await (await post("/file", host, JSON.stringify(link))).json()).program ?? "";
 }
 
 /** @param {string} path @param {string} [host] */

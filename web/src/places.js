@@ -4,11 +4,12 @@
  * other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
- * @typedef {import("./picker.js").Choice} Choice
+ * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
 import {tip} from "./platform.js";
+import {baseName} from "./session.js";
 
 export class Places {
     /**
@@ -51,6 +52,11 @@ export class Places {
     /** What the host is called: as the user goes to it, or its own name. */
     get host() {
         return this.front().place.to || this.session.host;
+    }
+
+    /** Without its domain, "devbox" of "devbox.example.com", unless it's an address. */
+    get shortHost() {
+        return this.host.replace(/([^.@]+)\.[^@]*[^.\d@][^@]*$/, "$1");
     }
 
     /** Whether it's another machine than the user's. */
@@ -115,13 +121,43 @@ export class Places {
                 : s.attached ? ["elsewhere", "Open elsewhere", "Open"]
                 : ["detached", `Detached${host && ` on ${host}`}`, "Attach"];
             const dir = session.short(s.dir ?? "");
-            const since = where === "detached" ? ago(Date.now() - (s.since ?? Date.now())) : "";
+            const since = where === "detached" ? ago(s.since) : "";
             groups[where].push({
                 group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
                 run: () => on.attach(beside(this.front().place, {session: s.id})),
             });
         }
         return Object.values(groups).flat();
+    }
+
+    /**
+     * Those that aren't in this window, as rows for the sessions button's
+     * list: like a tab each, by its command, and under it, where; or if it's
+     * idle, by its folder.
+     * @returns {Choice[]}
+     */
+    sessionRows() {
+        const {session, others, on, shortHost} = this;
+        const group = `Other sessions${shortHost && ` on ${shortHost}`}`;
+        if (this.problem) return [{group, text: this.problem.split("\n")[0]}];
+        if (!others) return [{group, text: "Looking for sessions…"}];
+        const elsewhere = others.filter((s) => !on.shows(s.id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
+        const idle = elsewhere.filter((s) => !s.command).map((s) => baseName(session.short(s.dir ?? "")));
+        /** @type {Choice[][]} those left running first, from the last one left */
+        const [detached, open] = [[], []];
+        for (const s of elsewhere) {
+            const dir = session.short(s.dir ?? "");
+            const name = baseName(dir);
+            const alone = idle.filter((n) => n === name).length < 2;
+            (s.attached ? open : detached).push({
+                group, id: s.id, icon: s.command ? "busy" : "idle",
+                text: s.command || (alone ? name : dir),
+                under: [s.command && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
+                detail: s.attached ? "" : ago(s.since, "narrow"),
+                run: () => on.attach(beside(this.front().place, {session: s.id})),
+            });
+        }
+        return [...detached, ...open];
     }
 
     /**
@@ -143,7 +179,9 @@ export class Places {
      */
     portChoices() {
         const tab = this.front();
+        const group = `Port forwarding from ${this.shortHost}`;
         return this.ports.map(({there, here}) => ({
+            group,
             text: `localhost:${here}`, detail: here === there ? "" : `from port ${there}`, id: String(there),
             run: () => tab.openURL(this.pages.get(there) ?? `http://localhost:${there}/`),
             close: {
@@ -166,9 +204,9 @@ export class Places {
     }
 }
 
-/** How long, roughly: "2 hours ago". @param {number} ms */
-function ago(ms) {
-    const minutes = ms / 60_000;
+/** How long ago, roughly: "2 hours ago". @param {number} [then] @param {Intl.RelativeTimeFormatStyle} [style] */
+function ago(then = Date.now(), style = "long") {
+    const minutes = (Date.now() - then) / 60_000;
     const [n, unit] = minutes < 1 ? [0, ""] : minutes < 60 ? [minutes, "minute"] : minutes < 48 * 60 ? [minutes / 60, "hour"] : [minutes / 60 / 24, "day"];
-    return unit ? new Intl.RelativeTimeFormat("en").format(-Math.floor(n), /** @type {Intl.RelativeTimeFormatUnit} */ (unit)) : "just now";
+    return unit ? new Intl.RelativeTimeFormat("en", {style}).format(-Math.floor(n), /** @type {Intl.RelativeTimeFormatUnit} */ (unit)) : "just now";
 }

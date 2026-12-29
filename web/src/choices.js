@@ -1,0 +1,120 @@
+/**
+ * A list to choose from: the palette's (picker.js), or the address's (nav.js).
+ * The arrow keys move through it, while the focus stays in the box it's of.
+ *
+ * @typedef {object} Choice
+ * @property {string} text
+ * @property {string} [detail] more about it, beside it
+ * @property {string} [under] and under it
+ * @property {"busy" | "idle"} [icon] of a session, as its tab would have
+ * @property {string} [group] the heading it's under, with those beside it
+ * @property {string} [id] what tells it from others with the same text
+ * @property {string} [action] what choosing it does, if that's not plain:
+ *     said while it's selected
+ * @property {() => void} [run] what choosing it does; without one, it only
+ *     says something, such as that more are on the way
+ * @property {{name: string, run: () => void}} [close] ends what it's of, by a
+ *     button at its end, as a tab has, or the Delete key; the list stays
+ */
+import {html, nothing} from "lit";
+import {ring, symbol} from "./icons.js";
+
+export class ChoiceList {
+    /** @type {Choice[]} all it has, in order */
+    shown = [];
+    /** Which of them is selected, or -1. */
+    at = -1;
+    /** Whether the user selected it. */
+    moved = false;
+
+    /**
+     * @param {import("lit").LitElement} host whose list it is, which draws it
+     * @param {string} id what the rows' ids start with
+     * @param {(c: Choice) => void} choose
+     */
+    constructor(host, id, choose) {
+        this.host = host;
+        this.id = id;
+        this.choose = choose;
+        host.addController(this);
+    }
+
+    hostUpdated() {
+        this.host.querySelector(".choice[aria-selected=true]")?.scrollIntoView({block: "nearest"});
+    }
+
+    /**
+     * Lists these. The one selected stays so as others come; without one, it's the first.
+     * @param {Choice[]} choices
+     * @param {boolean} [first] whether one is, till the user selects it
+     */
+    list(choices, first = true) {
+        const was = this.shown[this.at];
+        this.shown = choices;
+        this.at = choices.findIndex((c) => c.run && was && sameChoice(c, was));
+        if (this.at >= 0) return;
+        this.moved = false;
+        if (first) this.at = choices.findIndex((c) => c.run);
+    }
+
+    /** Forgets which is selected: what it was chosen for has changed. */
+    forget() {
+        this.at = -1;
+        this.moved = false;
+    }
+
+    get selected() {
+        return /** @type {Choice | undefined} */ (this.shown[this.at]);
+    }
+
+    /** Selects the next that can be chosen, or the one before; past the end, from the other. @param {1 | -1} by */
+    move(by) {
+        const n = this.shown.length;
+        const from = this.at < 0 && by < 0 ? 0 : this.at;
+        const next = this.shown.map((_, k) => (from + by * (k + 1) + n * 2) % n).find((i) => this.shown[i].run);
+        if (next === undefined) return;
+        this.at = next;
+        this.moved = true;
+        this.host.requestUpdate();
+    }
+
+    /** The id of the row selected, for whose list it is to screen readers. */
+    get active() {
+        return this.at < 0 ? nothing : `${this.id}-${this.at}`;
+    }
+
+    /** Its rows, under the headings of their groups. */
+    rows() {
+        return this.shown.map((c, i) => html`
+            ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
+            <div class="choice" role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+                @click=${() => this.choose(c)}>${parts(c)}</div>`);
+    }
+}
+
+/** @param {Choice} c */
+function parts(c) {
+    return html`${c.icon ? html`<span class="icon">${c.icon === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${c.text}${
+        c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
+        c.action ? html`<span class="action">${c.action}</span>` : nothing}${
+        c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {
+            e.stopPropagation();
+            c.close?.run();
+        }}>${symbol("close")}</button>` : nothing}`;
+}
+
+/** Whether two are one, listed again: a session's folder may have changed since. @param {Choice} a @param {Choice} b */
+function sameChoice(a, b) {
+    return a.group === b.group && a.id === b.id && (Boolean(a.id) || a.text === b.text);
+}
+
+/** Those that match what's typed: each word of it, anywhere. @param {Choice[]} choices @param {string} typed */
+export function matching(choices, typed) {
+    return choices.filter((c) => hasWords(`${c.text} ${c.detail ?? ""}`, typed));
+}
+
+/** Whether a text has each word typed, anywhere. @param {string} text @param {string} typed */
+export function hasWords(text, typed) {
+    text = text.toLowerCase();
+    return typed.toLowerCase().split(/\s+/).every((w) => text.includes(w));
+}

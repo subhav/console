@@ -190,6 +190,7 @@ export class ConsoleElement extends LitElement {
             isShell: id === 0,
             range: (cell, from, to) => this.session.lines(id, cell, from, to),
             dir,
+            steady: (change) => this.scroller.steady(change),
             onFold: () => this.requestUpdate(),
             // Whether the session's prompting changed with it.
             onPrompt: () => this.session.emit("change"),
@@ -425,7 +426,7 @@ export class ConsoleElement extends LitElement {
      */
     async cleared(c) {
         await this.updateComplete;
-        if (this.scroller.following && (!c.done || c.output.empty)) this.scroller.clear();
+        if (this.scroller.following) this.scroller.clear(c, c.done && c.output.empty);
     }
 
     /** @param {SubmitEvent} e */

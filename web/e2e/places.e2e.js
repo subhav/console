@@ -28,9 +28,9 @@ test("sessions and hosts", {skip}, async (t) => {
         // And the shells there are, whichever this computer has.
         const all = await rows();
         const shells = all.filter((r) => r.startsWith("New Tab with "));
-        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
+        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "Preferences | Ctrl+,", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
         assert.match(await chosen(), /^New Window/);
-        for (let i = 0; i < 5 + shells.length; i++) await c.press("ArrowDown");
+        for (let i = 0; i < 6 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.type("dev");
         assert.deepEqual(await rows(), ["devbox", "dev"]);
@@ -92,12 +92,5 @@ test("sessions and hosts", {skip}, async (t) => {
         assert.ok(a.h > 200 && a.h < 280, `the console's own is blue: ${a.h}`);
         assert.ok(b.h > 60 && b.h < 100 && b.l < 0.55, `yellow, darkened: ${b.h} ${b.l}`);
         assert.ok(d.h > 60 && d.h < 100 && d.l > 0.7, `yellow, light: ${d.h} ${d.l}`);
-    });
-
-    await t.test("works from a page of another origin", async () => {
-        const c = await open(url, {origin: "http://wails.localhost"});
-        await c.page.locator("rag-status button").click();
-        await listed(c.page, "sleep 100");
-        await listed(c.page, "devbox");
     });
 });

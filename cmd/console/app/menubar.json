@@ -1,5 +1,15 @@
 [
   {
+    "title": "Raggedy Console",
+    "items": [
+      {
+        "action": "settings",
+        "title": "Settings…",
+        "key": "CmdOrCtrl+,"
+      }
+    ]
+  },
+  {
     "title": "Shell",
     "items": [
       {

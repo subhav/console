@@ -43,13 +43,14 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
 - `main.js` starts one, of two kinds of `page.js`: `app-window.js`, and
   `browser-tab.js`, which has less. Each console in one is a `tab.js`.
 - `app.js` is what the page asks of the app; `connection.js`, a session's
-  WebSocket; `window.js`, what it can do with the window it's in.
+  connection; `window.js`, what it can do with the window it's in.
 - `actions.js` is what the user can have the UI do, which its menus (`menu.js`)
   and its palette (`picker.js`) are made of.
-- `tab-strip.js` and `nav.js` are the window's bars, `status.js` a browser's
-  tab's, and `places.js` what they say of the host. `panel.js` is at the side of
+- `tab-bar.js`, with the tabs themselves (`tab-strip.js`), and `nav.js` are the
+  window's bars, `status.js` a browser's tab's, and `places.js` what they say of the host. `panel.js` is at the side of
   a console, with a file (`file-panel.js`) or the shell's variables
   (`variables.js`); a browser's tab shows a file in another (`file-tab.js`).
+  `drag.js` follows what's dragged: a tab, or the panel.
 - `platform.js`, with `static/platform/`, is what the app's window has from each
   platform: see `notes/window.md`.
 
