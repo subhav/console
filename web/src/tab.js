@@ -48,6 +48,7 @@ export class Tab {
             note: (text) => owner.toast.show(text),
             openURL: (url) => void this.openURL(url),
             openFile: (uri) => this.openFile(uri),
+            copy: (text) => owner.win.copy(text),
         });
         this.client = client;
         this.session = client.session;

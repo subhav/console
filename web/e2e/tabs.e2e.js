@@ -486,6 +486,18 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
     assert.deepEqual([dropped, x, place.includes(b)], [true, 1500, true]);
 });
 
+test("the app copies, where the page may not", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome", true);
+    await w.idle();
+    await w.run("echo some words");
+    await w.last.click({position: {x: 400, y: 5}});
+    await w.page.keyboard.press("Control+Shift+c");
+    await w.asks("copy:");
+    assert.deepEqual(await w.asked("copy:"), ["copy:$ echo some words\nsome words\n"]);
+    await w.page.getByText("Copied the command and its output").waitFor();
+});
+
 test("a tab of another window's is shown where it would be", {skip}, async () => {
     const {url} = await startApp();
     for (const platform of ["windows", "gnome", "mac"]) {

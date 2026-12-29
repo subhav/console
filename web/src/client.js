@@ -31,6 +31,8 @@ import {colors, offAppearance, onAppearance} from "./appearance.js";
  *     (through $BROWSER), in the user's browser
  * @property {(uri: string) => void} openFile a file:// link the user clicked;
  *     its fragment may be a line and column: "#12:5"
+ * @property {(text: string) => Promise<void> | void} [copy] to the clipboard, if
+ *     that isn't for the page to do
  */
 
 export class Client {
@@ -45,6 +47,7 @@ export class Client {
         this.session = session;
         const view = new ConsoleElement(session);
         this.view = view;
+        if (embedder.copy) view.copyText = embedder.copy;
 
         conn.addEventListener("open", () => session.setConnected(true));
         conn.addEventListener("close", () => {

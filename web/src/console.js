@@ -101,6 +101,8 @@ export class ConsoleElement extends LitElement {
          * @type {(back: boolean) => void}
          */
         this.move = (back) => session.move(back);
+        /** @type {(text: string) => Promise<void> | void} to the clipboard */
+        this.copyText = (text) => navigator.clipboard.writeText(text);
         /**
          * What of the shell's state the prompt shows, by name ("git",
          * "venv"; see session/status.go): what the console is in doesn't.
@@ -348,9 +350,12 @@ export class ConsoleElement extends LitElement {
      */
     async copy(c) {
         const {text, why} = await c.output.allText();
-        navigator.clipboard.writeText(`$ ${c.input}\n${text}`.trimEnd() + "\n").then(
-            () => this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output"),
-            () => this.note("Couldn't copy"));
+        try {
+            await this.copyText(`$ ${c.input}\n${text}`.trimEnd() + "\n");
+        } catch {
+            return this.note("Couldn't copy");
+        }
+        this.note(why ? `Copied the end of the output. ${why}` : "Copied the command and its output");
     }
 
     /**
