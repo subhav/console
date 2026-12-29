@@ -460,7 +460,8 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
         assert.equal(picture.scale, await page.evaluate(() => devicePixelRatio));
         await w.tell("pictured", picture.n);
         await page.mouse.move(300, 300);
-        assert.equal((await last()).apart, true, "though all of it is inside");
+        assert.equal((await last()).apart, false, "the page brings it to the pointer");
+        await page.waitForFunction(() => window.asked.findLast((m) => m.startsWith("carry:")).includes('"apart":true')); // though all of it is inside
         await w.tell("dragged", null);
         await page.mouse.up(); // which the app has seen to: it isn't let go
         await page.locator(".tab.gone").waitFor({state: "attached"});
@@ -470,7 +471,12 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
     assert.equal((await last()).dropped, false);
     // Back in the strip, before the others, it's the page's to draw.
     await w.tell("dragged", {x: 60, y: y + 10, end: ""});
-    assert.equal((await last()).out, undefined);
+    const [from, to] = await page.waitForFunction(() => {
+        const all = document.querySelector(".tab.dragged")?.getAnimations() ?? [];
+        return all.map((a) => /** @type {KeyframeEffect} */ (a.effect).getKeyframes().map((k) => parseFloat(String(k.width)))).find(([width]) => width);
+    }).then((h) => h.jsonValue());
+    assert.ok(from === 200 && to > from, `it grows into its place: ${from} to ${to}`);
+    await page.waitForFunction(() => !window.asked.findLast((m) => m.startsWith("carry:")).includes('"out"'));
     assert.equal(await page.locator(".tab.gone").count(), 0);
     await w.tell("dragged", {x: 60, y: y + 10, end: "dropped"});
     assert.deepEqual(await label(0), [c, a, b]);
@@ -484,6 +490,18 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
     assert.deepEqual(await label(0), [c, a]);
     const {dropped, x, place} = await last();
     assert.deepEqual([dropped, x, place.includes(b)], [true, 1500, true]);
+});
+
+test("the app copies, where the page may not", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome", true);
+    await w.idle();
+    await w.run("echo some words");
+    await w.last.click({position: {x: 400, y: 5}});
+    await w.page.keyboard.press("Control+Shift+c");
+    await w.asks("copy:");
+    assert.deepEqual(await w.asked("copy:"), ["copy:$ echo some words\nsome words\n"]);
+    await w.page.getByText("Copied the command and its output").waitFor();
 });
 
 test("a tab of another window's is shown where it would be", {skip}, async () => {
