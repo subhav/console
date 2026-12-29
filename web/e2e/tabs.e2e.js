@@ -348,6 +348,56 @@ test("a tab is dropped where the pointer is let go, wherever it was last seen", 
     await page.mouse.up();
 });
 
+test("tabs grow as they're opened, and hold still under the pointer as they're closed", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome");
+    const {page} = w;
+    await w.idle();
+    const row = () => page.locator("rag-strip .tab").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations({subtree: true}).length);
+    /** The row as it is halfway: held there, as a test can't be quick enough. */
+    const halfway = async (act) => {
+        await act();
+        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty), null, {polling: 5});
+        const move = (time) => page.evaluate((time) => {
+            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty) time ? (a.pause(), a.currentTime = time) : a.play();
+        }, time);
+        await move(60);
+        const widths = await row();
+        await move(0);
+        await settled();
+        return widths;
+    };
+    await page.keyboard.press("Control+t");
+    await settled();
+    await w.idle();
+    const [two] = await row();
+    const opening = await halfway(() => page.keyboard.press("Control+t"));
+    const [three] = await row();
+    assert.equal(opening.length, 3);
+    assert.ok(opening[2] > 0 && opening[2] < three && opening[0] < two && opening[0] > three, `${opening} between ${two} and ${three}`);
+    await w.idle();
+    // The first, by its button: the next one's is then where that was.
+    const first = page.locator("rag-strip .tab").first();
+    const close = await first.locator(".close").boundingBox();
+    await page.mouse.move(close.x + close.width / 2, close.y + close.height / 2);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-strip .tab .close")).opacity === "1");
+    const closing = await halfway(() => page.mouse.down().then(() => page.mouse.up()));
+    assert.equal(closing.length, 3, "still there, on its way out");
+    assert.ok(closing[0] < three && closing[1] === three, String(closing));
+    assert.deepEqual(await row(), [three, three]);
+    assert.ok(Math.abs((await first.locator(".close").boundingBox()).x - close.x) < 0.1);
+    // Away from there, they fill the strip again.
+    await page.mouse.move(300, 300);
+    await page.waitForFunction((two) => Math.abs(document.querySelector("rag-strip .tab").getBoundingClientRect().width - two) < 1, two);
+    // With motion reduced, it's all at once.
+    await settled();
+    await page.emulateMedia({reducedMotion: "reduce"});
+    await page.keyboard.press("Control+t");
+    await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab").length === 3);
+    assert.deepEqual(await row(), [three, three, three]);
+});
+
 test("a tab partly outside the window is the app's to draw, once it has a picture", {skip}, async () => {
     const {url} = await startApp();
     const w = await openWindow(url, "windows");
@@ -420,7 +470,7 @@ test("a tab of another window's is shown where it would be", {skip}, async () =>
         // Taken, it's where it was shown.
         await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
         await w.tell("take", place);
-        await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab").length === 2);
+        await page.waitForFunction(() => document.querySelectorAll("rag-strip .tab:not(.guest)").length === 2);
         assert.equal(await guest.count(), 0);
         assert.equal(await tabs.nth(0).getAttribute("aria-selected"), "true", platform);
         await page.close();
