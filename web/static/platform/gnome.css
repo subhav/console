@@ -221,9 +221,18 @@
   /* As an AdwPreferencesPage has them: its groups are boxed lists. */
   & .settings {
     --row-height: 50px;
-    & label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
+    /* A sidebar (.navigation-sidebar). */
+    & nav {
+      padding: 6px; background: light-dark(#ebebeb, #303030);
+      & label {
+        min-height: 36px; margin-bottom: 2px; padding: 0 8px; border-radius: 6px;
+        &:has(:checked) { background: var(--front); &:hover { background: var(--front-hover); } }
+      }
+      & .link { padding: 4px 8px; }
+    }
+    & .rows label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
     & .rows { overflow: clip; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
-    & label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
+    & .rows label { padding: 4px 12px; & + label { border-top: 1px solid light-dark(rgb(0 0 6 / 8%), rgb(0 0 6 / 36%)); } }
   }
 
   /* ---- The panel ---- */

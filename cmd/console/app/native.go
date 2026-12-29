@@ -135,10 +135,6 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		n.openBeside(window, rest)
 	case "settings":
 		n.openSettings(window)
-	case "grow":
-		by, _ := strconv.Atoi(rest)
-		width, height := window.Size()
-		window.SetSize(width, height+by)
 	case "carry":
 		var c carried
 		if err := json.Unmarshal([]byte(rest), &c); err != nil {
@@ -332,9 +328,9 @@ func (n *native) openSettings(over application.Window) {
 		raised{window}.show()
 		return
 	}
-	const width, height = 520, 640
+	const width, height = 680, 480
 	opts := application.WebviewWindowOptions{
-		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + pageFor(n.page, "").Encode(), Width: width, Height: height, MinWidth: 360, MinHeight: 240,
+		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + pageFor(n.page, "").Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
 		MinimiseButtonState: application.ButtonDisabled, MaximiseButtonState: application.ButtonDisabled,
 	}
 	if at, placed := n.boundsOf(over); placed {

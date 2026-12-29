@@ -105,8 +105,10 @@ picture settings
 osascript -e 'tell application "System Events" to tell process "console" to get {name, position, size} of every window'
 settings=$(osascript -e 'tell application "System Events" to tell process "console" to get position of window "Settings"' | tr -d ,)
 at() { click $((${settings% *} + $1)) $((${settings#* } + $2)); }
-film film-switch at 485 237
-film film-select at 420 201
+at 90 88
+picture settings-status
+film film-switch at 632 128
+film film-select at 555 91
 picture select
 escape
 type w command
