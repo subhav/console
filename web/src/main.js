@@ -25,6 +25,7 @@ onTold("accent", (color) => {
     setAccent(color);
 });
 
-await loadSettings();
-if (new URLSearchParams(location.search).has("settings")) showSettings(win);
+const isSettings = new URLSearchParams(location.search).has("settings");
+await loadSettings(!isSettings); // a theme is for the consoles, and what's around them
+if (isSettings) await showSettings(win);
 else (win.app ? new AppWindow(win) : new BrowserTab(win)).start();

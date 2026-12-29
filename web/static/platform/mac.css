@@ -159,7 +159,7 @@
    its buttons are drops of glass on it. Sizes and colors are those of a window
    of AppKit's own beside it (app/testdata/appkit.swift). */
 .mac.glass {
-  --window-bg: var(--bg); --ground: var(--bg); --panel: light-dark(#f7f7f7, #262626);
+  --window-bg: var(--bg); --ground: var(--bg); --panel: light-dark(color-mix(in srgb, #000 3.1%, var(--bg)), color-mix(in srgb, #fff 3.6%, var(--bg)));
   --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;
   --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;

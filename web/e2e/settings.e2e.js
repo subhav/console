@@ -1,7 +1,7 @@
 // The user's settings: their file, and the windows that follow it.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {chmodSync, existsSync, readFileSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {open, openWindow, skip, startServer, tempDir} from "./harness.js";
 
@@ -94,6 +94,8 @@ test("settings", {skip}, async (t) => {
         assert.equal(await own.getByLabel("Git branch").isVisible(), false);
         await group("Text").focus();
         await own.keyboard.press("ArrowDown");
+        assert.equal(await own.getByLabel("Light theme").isVisible(), true);
+        await own.keyboard.press("ArrowDown");
         assert.equal(await own.getByLabel("Git branch").isChecked(), true);
         assert.equal(await font.isVisible(), false);
 
@@ -158,6 +160,54 @@ test("settings", {skip}, async (t) => {
         await own.keyboard.press("Escape").catch(() => {}); // it may be gone before the key is up
         await closed;
         await looks("13px Inter");
+    });
+
+    await t.test("may choose a theme, for the light and for the dark, and colors over it", async () => {
+        /** The backgrounds of the console and of the window's bar. */
+        const shows = (/** @type {string[]} */ ...want) => page.waitForFunction((want) => {
+            const of = (/** @type {string} */ name) => {
+                const el = document.body.appendChild(document.createElement("i"));
+                el.style.color = `color-mix(in srgb, var(${name}) 100%, transparent)`;
+                const c = document.createElement("canvas").getContext("2d");
+                if (!c) return "";
+                c.fillStyle = getComputedStyle(el).color;
+                c.fillRect(0, 0, 1, 1);
+                el.remove();
+                return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
+            };
+            return [of("--bg"), of("--window-bg")].join(" ") === want.join(" ");
+        }, want);
+        const own = join(config, "raggedy-console", "themes");
+        mkdirSync(own);
+        writeFileSync(join(own, "Mine.json"), '{"colors": {"editor.background": "#fee"}} // mine');
+
+        await shows("255,255,255", "250,250,250");
+        await change({lightTheme: "Mine", darkTheme: "Monokai"});
+        await shows("255,238,238", "250,233,234");
+        await page.emulateMedia({colorScheme: "dark"});
+        await shows("39,40,34", "44,45,39");
+        await change({colors: {"editor.background": "#000000"}});
+        await shows("0,0,0", "6,6,6");
+        await change({colors: null, darkTheme: "Mine"}); // which isn't one
+        await page.locator("rag-toast.shown", {hasText: "Mine is a light theme"}).waitFor();
+        await shows("29,29,32", "34,34,37");
+        await change({darkTheme: "None"});
+        await page.locator("rag-toast.shown", {hasText: "Couldn't read the theme None: there's no None.json"}).waitFor();
+        await page.emulateMedia({colorScheme: "light"});
+        await shows("255,238,238", "250,233,234");
+
+        // The settings' window has those there are, and isn't in one itself.
+        const set = await page.context().newPage();
+        await set.goto(url);
+        await set.locator(".current .cm-editor").waitFor(); // which keeps the token
+        await set.goto(`${new URL("/?settings", set.url())}`);
+        await set.getByText("Colors", {exact: true}).first().click();
+        await set.getByLabel("Light theme").press("ArrowDown");
+        await set.getByRole("menuitemradio", {name: "Mine", checked: true}).waitFor();
+        assert.deepEqual(await set.getByRole("menuitemradio").allInnerTexts(), ["Default", "Mine", "Solarized Light"]);
+        await set.getByRole("menuitemradio", {name: "Default"}).click();
+        await shows("255,255,255", "250,250,250");
+        assert.equal(await set.evaluate(() => document.documentElement.classList.contains("themed")), false);
     });
 
     await t.test("are there from the start, in a browser's tab too", async () => {

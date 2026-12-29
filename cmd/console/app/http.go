@@ -51,6 +51,8 @@ func (s *server) handler() http.Handler {
 		"POST /vscode":        s.serveVSCode,
 		"/settings":           s.settings.serve,
 		"POST /settings/open": s.settings.serveOpen,
+		"GET /themes":         s.serveThemes,
+		"GET /themes/{name}":  s.serveTheme,
 	} {
 		mux.Handle(path, handler)
 	}

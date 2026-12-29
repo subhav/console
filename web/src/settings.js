@@ -7,6 +7,8 @@
  * there (vscode/package.json).
  */
 
+import {isColor} from "./theme-file.js";
+
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
@@ -26,6 +28,11 @@ export const SETTINGS = {
     font: setting("", (v) => typeof v === "string"),
     /** Its size, in px, which zooming starts from. */
     fontSize: setting(13, (v) => Number.isInteger(v) && v >= 6 && v <= 48),
+    /** The theme's name for the light, and for the dark; "" for none (themes.js). */
+    lightTheme: setting("", (v) => typeof v === "string"),
+    darkTheme: setting("", (v) => typeof v === "string"),
+    /** Colors to have over the theme's, or over ours, by VS Code's names. */
+    colors: setting(/** @type {Record<string, string>} */ ({}), (v) => v?.constructor === Object && Object.values(v).every(isColor)),
     /** What's shown of the shell's status. */
     status: setting(STATUSES, (v) => Array.isArray(v) && v.every((name) => STATUSES.includes(name))),
     /** Where it's shown: in the window's bar, or at the right of the prompt. */

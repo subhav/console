@@ -61,6 +61,11 @@ export function hex(...layers) {
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Calls f as the system turns light or dark. @param {() => void} f */
+export function onSystem(f) {
+    system.addEventListener("change", f);
+}
+
 /**
  * Calls f as the appearance changes.
  * @param {() => void} f
