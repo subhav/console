@@ -101,8 +101,11 @@ func beDark(dark bool) {
 
 // gtk3CSS has the lower corners round, as GNOME's own apps had them by then;
 // and menus of the window's color, not the white of a field, which is for the
-// item pointed at (in the dark, a lighter gray).
+// item pointed at (in the dark, a lighter gray). A menu of one item is as high
+// as that: GTK has them scroll, so they'd be as high as a scrollbar's slider at
+// least, which isn't there. (libadwaita has seen to that.)
 const gtk3CSS = `
+popover.menu scrollbar slider { min-height: 0; }
 window.csd:not(.maximized):not(.fullscreen):not(.tiled) { border-radius: 8px; }
 popover.menu > contents, popover.menu > arrow { background-color: @theme_bg_color; }
 popover.menu modelbutton:hover, popover.menu modelbutton:selected { background-color: shade(@theme_bg_color, 1.25); }
