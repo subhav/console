@@ -26,6 +26,12 @@ const PIECE = 200;
 
 const steady = matchMedia("(prefers-reduced-motion: reduce)");
 
+/** Does something once what's to be drawn now can be seen: neither the app nor the page stops drawing a tab before the other has. @param {() => void} then */
+const drawn = (then) => requestAnimationFrame(() => requestAnimationFrame(then));
+
+/** A tab as wide as this, whatever room there is. @param {number} width in px @returns {Keyframe} */
+const fixed = (width) => ({flexGrow: 0, flexShrink: 0, flexBasis: "auto", minWidth: 0, width: `${width}px`});
+
 /** What a state is, said and on hover. */
 const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Finished", failed: "Failed"};
 
@@ -49,6 +55,7 @@ const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Fin
  * @property {boolean} [pictured] the app has a picture of it, to show where it's apart
  * @property {boolean} [apart] some of it is outside the window, or the app drags it: that's shown
  * @property {boolean} [gone] and it isn't drawn here
+ * @property {Pointer} [pointer] where that was last
  */
 
 /** @typedef {{x: number, y: number, held: {x: number, y: number}, apart?: boolean}} At where the pointer has a tab: from the window's corner, and from the tab's */
@@ -85,8 +92,10 @@ export class TabStripElement extends LitElement {
         this.letGo = () => {};
         /** @type {Element | undefined} the button shown to take it */
         this.taking = undefined;
-        /** @type {{tab: T, at: DOMRect} | null} one about to be somewhere else at once, and where it was, to go there from */
+        /** @type {{tab: T, at: DOMRect, look?: Keyframe, widths?: Map<T, number>} | null} one about to be somewhere else at once: where it was, and how, and how wide the others were, to go there from */
         this.moved = null;
+        /** @type {Animation | null} the last to do so */
+        this.leaping = null;
         /** @type {TabMotion<T>} how they come and go */
         this.motion = new TabMotion(this);
         this.className = "strip";
@@ -199,7 +208,7 @@ export class TabStripElement extends LitElement {
         const out = Boolean(over) || e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
         const carried = d.out && !d.over;
         if (out !== d.out) this.leap(d.tab);
-        Object.assign(d, {over, out});
+        Object.assign(d, {over, out, pointer: e});
         const x = e.clientX - strip.left, y = e.clientY - strip.top;
         if (out) {
             const held = this.heldOut(d);
@@ -207,7 +216,7 @@ export class TabStripElement extends LitElement {
         } else this.along(d, x);
         this.handOver(d, e);
         if (out && !over) this.on.carry(d.tab, this.pointer(d, e));
-        else if (carried) this.on.carry(null);
+        else if (carried) drawn(() => (!d.out || d.over) && this.on.carry(null));
         this.requestUpdate();
     }
 
@@ -216,20 +225,24 @@ export class TabStripElement extends LitElement {
         return {x: e.clientX, y: e.clientY, held: this.heldOut(d), apart: d.apart};
     }
 
-    /** Has it be drawn by the app if some of it would be outside the window, or it's what drags it; or else here. @param {Drag} d @param {Pointer} e */
+    /**
+     * Has it be drawn by the app if some of it would be outside the window, or
+     * it's what drags it, once it has come to the pointer; or else here.
+     * @param {Drag} d @param {Pointer} e
+     */
     handOver(d, e) {
         const {x, y} = this.heldOut(d);
         const left = e.clientX - x, top = e.clientY - y;
         const inside = left >= 0 && top >= 0 && left + this.piece(d) <= innerWidth && top + d.rest.height <= innerHeight;
-        const apart = Boolean(d.pictured && d.out && !d.over && (this.on.drags || !inside));
+        const apart = Boolean(d.pictured && d.out && !d.over && (!inside || this.on.drags && (d.apart || !this.moved && this.leaping?.playState !== "running")));
         if (apart === Boolean(d.apart)) return;
         d.apart = apart;
         d.gone = false;
-        // Here too for two frames more, for the app's to be there.
-        if (apart) requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Here too till the app's is there.
+        if (apart) drawn(() => {
             d.gone = d.apart;
             this.requestUpdate();
-        }));
+        });
     }
 
     /** Has a tab be along the strip, no further than its ends. @param {Drag} d @param {number} x the pointer, in the strip */
@@ -325,17 +338,37 @@ export class TabStripElement extends LitElement {
     /** A tab is about to be elsewhere: it goes there from where it is. @param {T} tab */
     leap(tab) {
         const el = this.elements[this.tabs.indexOf(tab)];
-        if (el) this.moved = {tab, at: el.getBoundingClientRect()};
+        if (!el) return;
+        const {backgroundColor, borderRadius, boxShadow} = getComputedStyle(el);
+        this.moved = {tab, at: el.getBoundingClientRect(), look: {backgroundColor, borderRadius, boxShadow}, widths: this.motion.widths()};
     }
 
     /** Has the tab that has moved go to where it's now drawn, from where it was. */
     arrive() {
-        const {moved} = this;
+        const {moved, drag: d} = this;
         this.moved = null;
         const el = moved && this.elements[this.all.indexOf(moved.tab)];
         if (!el || steady.matches) return;
+        const go = (/** @type {HTMLElement} */ el, /** @type {Keyframe} */ from, /** @type {Keyframe} */ to = {}) =>
+            el.animate([from, to], {duration: 200, easing: "cubic-bezier(0, 0, 0, 1)"});
+        // The others are to be as wide as they are now, from what they were.
+        const now = this.motion.widths();
+        for (const [t, other] of this.motion.elements) {
+            const [from, to] = [moved.widths?.get(t), now.get(t)];
+            if (other !== el && from && to && Math.abs(from - to) > 1) go(other, fixed(from), fixed(to));
+        }
+        // Back in the row, it's as large as there again. Let go, its place there
+        // opens for it as it grows, or it would be off the end.
+        const width = d ? d.at.width : now.get(moved.tab) ?? 0;
+        if (moved.look && !d?.out && moved.at.width !== width) {
+            go(el, {...moved.look, ...fixed(moved.at.width), marginRight: d ? 0 : `${-moved.at.width}px`}, {...fixed(width), marginRight: 0});
+        }
         const {left, top} = el.getBoundingClientRect();
-        el.animate({translate: [`${moved.at.left - left}px ${moved.at.top - top}px`, "0 0"]}, {duration: 200, easing: "cubic-bezier(0, 0, 0, 1)"});
+        this.leaping = go(el, {translate: `${moved.at.left - left}px ${moved.at.top - top}px`}, {translate: "0 0"});
+        // The app may take it from there.
+        this.leaping.finished.then(() => {
+            if (this.drag && this.drag === d && d.out && !d.over && d.pointer) this.slide(d.pointer);
+        }, () => {});
     }
 
     /**
