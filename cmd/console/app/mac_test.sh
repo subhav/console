@@ -148,6 +148,16 @@ swiftc -o /tmp/form -framework SwiftUI cmd/console/app/testdata/form.swift && {
 	form=$!
 	sleep 3
 	picture form
+	click 452 285
+	picture form-select
+	escape
+	click 216 554 # its title bar
+	click 206 608
+	picture popup-appkit
+	escape
+	click 206 658
+	picture popup-swiftui
+	escape
 	kill $form
 }
 swiftc -o /tmp/controls cmd/console/app/testdata/controls.swift
