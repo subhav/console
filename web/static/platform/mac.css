@@ -86,7 +86,7 @@
     & h2 { margin-inline: 11px; }
     & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 2%)); }
     & label + label { border-top: 1px solid var(--line); }
-    & .field { padding: 0; border: 0; background: none; text-align: right; }
+    & .field:not(select) { padding: 0; border: 0; background: none; text-align: right; }
   }
   /* The system's own, box and all: where its list goes is by the box's insets. */
   & .select { & select { all: revert; flex: 1; min-width: 0; font: var(--body); } & .symbol { display: none; } }
