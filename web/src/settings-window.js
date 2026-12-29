@@ -9,8 +9,7 @@
  */
 import {html, render} from "lit";
 import {appURL} from "./app.js";
-import {dropDown} from "./dropdown.js";
-import {symbol} from "./icons.js";
+import {drawControls} from "./controls.js";
 import {bindings} from "./keymap.js";
 import {dispatch} from "./keys.js";
 import {takeLook} from "./look.js";
@@ -35,22 +34,18 @@ export function showSettings(win) {
             <h2>Shell status</h2>
             <div class="rows">
                 <label>Show in
-                    <span class="select"><select class="field" name="statusIn">
+                    <select name="statusIn">
                         <option value="bar">${win.app ? "Address bar" : "Status bar"}</option>
                         <option value="prompt">Prompt</option>
-                    </select>${symbol("chevron")}</span>
+                    </select>
                 </label>
-                <label>Git branch <input name="status" value="git" type="checkbox" switch role="switch"></label>
-                <label>Jujutsu change <input name="status" value="jj" type="checkbox" switch role="switch"></label>
-                <label>Python virtual environment <input name="status" value="venv" type="checkbox" switch role="switch"></label>
-                <label>Conda environment <input name="status" value="conda" type="checkbox" switch role="switch"></label>
-                <label>Nix shell <input name="status" value="nix" type="checkbox" switch role="switch"></label>
-                <label>Container <input name="status" value="container" type="checkbox" switch role="switch"></label>
+                ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
+                    .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}
             </div>
             <button type="button" class="link" @click=${openFile}>Open settings.json</button>
             <output name="trouble"></output>
         </form>`, document.body);
-    for (const select of form().querySelectorAll("select")) dropDown(select);
+    drawControls(form());
     onSettings(fill);
     fill();
     win.grow(form().scrollHeight - innerHeight); // as tall as it all is
