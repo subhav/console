@@ -149,11 +149,13 @@ controls=$!
 sleep 4
 picture controls
 n=0
-for at in "130 27" "410 61" "405 95" "420 129" "435 163"; do
+# A list, a datalist, a file, a date and a color, whose panel stays.
+for at in "130 27" "465 163" "420 129" "410 61" "405 95"; do
 	n=$((n + 1))
 	click $((60 + ${at% *})) $((60 + 28 + ${at#* }))
 	picture controls-$n
-	escape; sleep 1
+	escape
+	click 560 440; sleep 1
 done
 kill $controls
 kill $retina
