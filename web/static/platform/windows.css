@@ -8,7 +8,9 @@
   --body: 14px/20px var(--face); --strong: 600 14px/20px var(--face); --caption: 12px/16px var(--face);
   --title: 600 20px/28px var(--face); --display: var(--title);
   --title-bar: light-dark(#dadada, #0a0a0a); /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
-  --chrome: light-dark(#f9f9f9, #282828);    /* TabViewItemHeaderBackgroundSelected */
+  /* TabViewItemHeaderBackgroundSelected: on the console's own colors it's Fluent's,
+     #f9f9f9 and #282828, and on a theme's a tint of that. The title bar stays Windows'. */
+  --chrome: light-dark(color-mix(in srgb, #000 2.4%, var(--bg)), color-mix(in srgb, #fff 4.4%, var(--bg)));
   --panel: var(--chrome);
   --menu: light-dark(#f9f9f9, #2c2c2c);      /* AcrylicBackgroundFillColorDefault, without the blur */
   --field: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)); /* TextControlBackground */

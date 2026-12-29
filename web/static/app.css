@@ -7,41 +7,63 @@
 }
 
 /* Every color is one of these, for the light and for the dark: that's the
-   system's, unless color-scheme is set to one of them. */
+   system's, unless color-scheme is set to one of them.
+
+   A theme's go over ours, as --color-…, by the names they have in a theme's file
+   (theme-file.js); for an editor's extension, they're the editor's. What's between
+   the text and the background is mixed of them, and so suits any. */
 :root {
   color-scheme: light dark; /* scrollbars and form fields too */
-  --fg: light-dark(#1b1b1b, #d4d4d4); --bg: light-dark(#fff, #1e1e1e);
-  --surface: light-dark(#fff, #2a2a2a);      /* things floating over the output: find, chips */
-  --bar: light-dark(#f4f4f4, #252526);       /* bars around the output */
-  --border: light-dark(#e3e3e3, #353535);
-  --accent: light-dark(#2b7cd3, #5aa5e8);
-  --muted: light-dark(#8a8a8a, #8b8b8b);
-  --dim-fg: light-dark(#555, #ababab);       /* gutters and icons a step above muted */
-  --err-fg: light-dark(#d0021b, #ff7b72); --warn-fg: light-dark(#9a6700, #d29922);
-  --stderr-fg: light-dark(#b3261e, #f2928a); /* calmer than an error: much of it is none */
-  --ok: light-dark(#2e9a2e, #4cbb4c);
-  --hover: light-dark(#fafafa, #232324);     /* a command under the pointer */
-  --button-hover: light-dark(#eaeaea, #3a3a3a); --button-hover-fg: light-dark(#333, #e0e0e0);
+  --usual-fg: light-dark(#1b1b1b, #d4d4d4); --usual-bg: light-dark(#fff, #1e1e1e); /* with no theme */
+  --fg: var(--color-terminal-foreground, var(--color-editor-foreground, var(--usual-fg)));
+  --bg: var(--color-editor-background, var(--usual-bg));
+  /* Things floating over the output: find, chips. And bars around it. */
+  --surface: var(--color-editorWidget-background, light-dark(var(--bg), color-mix(in srgb, var(--fg) 6.6%, var(--bg))));
+  --bar: var(--color-editorWidget-background, color-mix(in srgb, var(--fg) 4.5%, var(--bg)));
+  --border: var(--color-panel-border, var(--color-contrastBorder, color-mix(in srgb, var(--fg) 12.5%, var(--bg))));
+  --accent: var(--color-textLink-foreground, light-dark(#2b7cd3, #5aa5e8));
+  --muted: var(--color-descriptionForeground, light-dark(color-mix(in srgb, var(--fg) 51%, var(--bg)), color-mix(in srgb, var(--fg) 60%, var(--bg))));
+  --dim-fg: color-mix(in srgb, var(--fg) 76%, var(--bg)); /* gutters and icons a step above muted */
+  --err-fg: var(--color-errorForeground, light-dark(#d0021b, #ff7b72));
+  --warn-fg: var(--color-editorWarning-foreground, light-dark(#9a6700, #d29922));
+  --stderr-fg: color-mix(in srgb, var(--err-fg) 80%, var(--dim-fg)); /* calmer than an error: much of it is none */
+  --ok: var(--color-terminal-ansiGreen, light-dark(#2e9a2e, #4cbb4c));
+  --hover: color-mix(in srgb, var(--fg) 2.5%, var(--bg)); /* a command under the pointer */
+  --button-hover: var(--color-toolbar-hoverBackground, light-dark(color-mix(in srgb, var(--fg) 9%, var(--bg)), color-mix(in srgb, var(--fg) 15%, var(--bg))));
+  --button-hover-fg: var(--fg);
   /* The selected command, or choice. */
   --selected: light-dark(color-mix(in srgb, var(--accent) 8.5%, var(--bg)), oklch(from var(--accent) 0.305 min(c, 0.047) h));
-  --selection: color-mix(in srgb, var(--accent) 30%, transparent); /* selected text, whose own color stays */
+  /* Selected text, whose own color stays. */
+  --selection: var(--color-editor-selectionBackground, color-mix(in srgb, var(--accent) 30%, transparent));
   /* The fold line, and the folded chip's border. */
-  --fold: light-dark(color-mix(in srgb, var(--accent) 33%, var(--bg)), color-mix(in srgb, var(--accent) 42%, var(--bg)));
-  --chip-hover: light-dark(color-mix(in srgb, var(--accent) 8%, var(--bg)), var(--selected));
-  --prompting: light-dark(#fffbe6, #2c2814); --prompting-fg: light-dark(#a68f00, #d6b94a);
-  --shadow: light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 35%));
-  --popup-shadow: light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 45%));
-  --find: light-dark(#fde68a, #6b5416); --find-current: #f59e0b; --find-current-fg: #000;
+  --fold: color-mix(in srgb, var(--accent) 38%, var(--bg));
+  --chip-hover: var(--selected);
+  --prompting: color-mix(in srgb, light-dark(#ffe458, #7b6100) 15%, var(--bg));
+  --prompting-fg: var(--color-editorWarning-foreground, light-dark(#a68f00, #d6b94a));
+  --shadow: var(--color-widget-shadow, light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 35%)));
+  --popup-shadow: var(--color-widget-shadow, light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 45%)));
+  --find: var(--color-editor-findMatchHighlightBackground, light-dark(#fde68a, #6b5416));
+  --find-current: var(--color-editor-findMatchBackground, #f59e0b);
+  /* Black on a light color, and white on a dark one. */
+  --find-current-fg: var(--color-editor-findMatchForeground, oklch(from var(--find-current) clamp(0, (0.65 - l) * 1000, 1) 0 0));
 
   /* Standard terminal colors, used by style.js. */
-  --ansi-0: light-dark(#1b1b1b, #666); --ansi-1: light-dark(#c91b00, #e5534b);
-  --ansi-2: light-dark(#00a600, #23c46e); --ansi-3: light-dark(#a68f00, #d7ba3a);
-  --ansi-4: light-dark(#0225c7, #4a8fe0); --ansi-5: light-dark(#b225b2, #c56ed1);
-  --ansi-6: light-dark(#00a5b2, #2bb7c9); --ansi-7: light-dark(#b2b2b2, #d4d4d4);
-  --ansi-8: light-dark(#686868, #8a8a8a); --ansi-9: light-dark(#ff6e67, #ff7b72);
-  --ansi-10: light-dark(#2fb82f, #4fe08f); --ansi-11: light-dark(#c7b400, #f2e05a);
-  --ansi-12: light-dark(#5c74ff, #79b4ff); --ansi-13: light-dark(#ff77ff, #ee8ff5);
-  --ansi-14: light-dark(#00c5c7, #5fd6e6); --ansi-15: light-dark(#e5e5e5, #fff);
+  --ansi-0: var(--color-terminal-ansiBlack, light-dark(#1b1b1b, #666));
+  --ansi-1: var(--color-terminal-ansiRed, light-dark(#c91b00, #e5534b));
+  --ansi-2: var(--color-terminal-ansiGreen, light-dark(#00a600, #23c46e));
+  --ansi-3: var(--color-terminal-ansiYellow, light-dark(#a68f00, #d7ba3a));
+  --ansi-4: var(--color-terminal-ansiBlue, light-dark(#0225c7, #4a8fe0));
+  --ansi-5: var(--color-terminal-ansiMagenta, light-dark(#b225b2, #c56ed1));
+  --ansi-6: var(--color-terminal-ansiCyan, light-dark(#00a5b2, #2bb7c9));
+  --ansi-7: var(--color-terminal-ansiWhite, light-dark(#b2b2b2, #d4d4d4));
+  --ansi-8: var(--color-terminal-ansiBrightBlack, light-dark(#686868, #8a8a8a));
+  --ansi-9: var(--color-terminal-ansiBrightRed, light-dark(#ff6e67, #ff7b72));
+  --ansi-10: var(--color-terminal-ansiBrightGreen, light-dark(#2fb82f, #4fe08f));
+  --ansi-11: var(--color-terminal-ansiBrightYellow, light-dark(#c7b400, #f2e05a));
+  --ansi-12: var(--color-terminal-ansiBrightBlue, light-dark(#5c74ff, #79b4ff));
+  --ansi-13: var(--color-terminal-ansiBrightMagenta, light-dark(#ff77ff, #ee8ff5));
+  --ansi-14: var(--color-terminal-ansiBrightCyan, light-dark(#00c5c7, #5fd6e6));
+  --ansi-15: var(--color-terminal-ansiBrightWhite, light-dark(#e5e5e5, #fff));
 
   /* Shell syntax in the prompt and command inputs (CodeMirror's tok-*
      classes), as CodeMirror's default style colors them, and in the dark. */
@@ -58,6 +80,9 @@
   --syn-comment: light-dark(#940, #6a9955);
   --syn-invalid: light-dark(#f00, #f44747);
 }
+
+/* Ours has the dark one as light as it looks best on ours. */
+:root.themed { --selected: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 
 .tok-keyword { color: var(--syn-keyword); }
 .tok-atom, .tok-bool, .tok-url, .tok-labelName { color: var(--syn-atom); }
@@ -102,7 +127,7 @@ rag-console {
 /* The user's own accent color (main.js), as dark, or in the dark as light,
    as it must be to read as text: it can be any color. */
 :root.user-accent {
-  --accent: light-dark(oklch(from var(--user-accent) min(l, 0.53) c h), oklch(from var(--user-accent) max(l, 0.72) c h));
+  --accent: var(--color-textLink-foreground, light-dark(oklch(from var(--user-accent) min(l, 0.53) c h), oklch(from var(--user-accent) max(l, 0.72) c h)));
 }
 
 .cell {

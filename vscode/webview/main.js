@@ -74,7 +74,15 @@ addEventListener("pointerdown", use, true);
 
 // The theme's colors, and the editor's font, are in the page's styles, which
 // VS Code changes as they do.
-new MutationObserver(appearanceChanged).observe(document.documentElement, {attributes: true, attributeFilter: ["style"]});
+const theme = new CSSStyleSheet();
+document.adoptedStyleSheets.push(theme);
+function takeTheme() {
+    const names = [...document.documentElement.style].filter((name) => name.startsWith("--vscode-"));
+    theme.replaceSync(`:root { ${names.map((name) => `${name.replace("--vscode-", "--color-")}: var(${name});`).join(" ")} }`);
+    appearanceChanged();
+}
+takeTheme();
+new MutationObserver(takeTheme).observe(document.documentElement, {attributes: true, attributeFilter: ["style"]});
 
 document.body.append(view);
 showFocus();

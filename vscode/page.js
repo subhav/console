@@ -40,7 +40,7 @@ export function pageHTML(webview, extension, panel) {
     // Styles are inline too: CodeMirror's, and those of output's colors.
     const policy = `default-src 'none'; script-src 'nonce-${nonce}' ${webview.cspSource}; style-src 'unsafe-inline' ${webview.cspSource}; img-src data:; font-src ${webview.cspSource}`;
     return `<!DOCTYPE html>
-<html lang="en" class="${panel ? "panel" : ""}">
+<html lang="en" class="themed ${panel ? "panel" : ""}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">

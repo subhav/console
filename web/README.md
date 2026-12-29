@@ -51,6 +51,8 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
   a console, with a file (`file-panel.js`) or the shell's variables
   (`variables.js`); a browser's tab shows a file in another (`file-tab.js`).
   `drag.js` follows what's dragged: a tab, or the panel.
+- `themes.js` has a page be in a theme, a file of VS Code's (`theme-file.js`), of those in
+  `static/themes/` or the user's: see `notes/settings.md`.
 - `platform.js`, with `static/platform/`, is what the app's window has from each
   platform: see `notes/window.md`.
 
