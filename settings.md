@@ -1,9 +1,10 @@
 # A settings dialog
 
 Built, on `claude/settings`, with the settings themselves (its `notes/settings.md`): one
-page, as mocked up here, but that the font is typed and not chosen from a list, and a Mac's
-closes with a button at its foot. Once there are about four groups, they'd be a
-list down the side, the same on every platform.
+page, as mocked up here, but in a window of its own and called Settings on every
+platform. The font is typed and not chosen from a list, and what's shown of the shell's
+status is chosen apart from where. Once there are about four groups, they'd be a list down
+the side, the same on every platform.
 
 ![GNOME, Windows and a Mac](images/settings.png)
 
