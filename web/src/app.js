@@ -211,13 +211,18 @@ export function connect() {
 }
 
 /**
- * The sessions on a host, over ssh if need be; and the shells it has, besides
- * the usual, if it says.
+ * The sessions on a host, over ssh if need be; and the shells it has, and which
+ * of them is the usual.
  * @param {string} [host]
- * @returns {Promise<{sessions: Listed[], shells?: string[]}>}
+ * @returns {Promise<{sessions: Listed[], shells: string[], shell: string}>}
  */
 export function listSessions(host) {
     return get("/sessions", host);
+}
+
+/** The monospace fonts on this computer. @returns {Promise<string[]>} */
+export function listFonts() {
+    return get("/fonts");
 }
 
 /**

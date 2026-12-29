@@ -43,6 +43,7 @@ function dropDown(select) {
     const open = async () => {
         select.focus();
         list.style.setProperty("--chosen", String(select.selectedIndex)); // which may be over the select
+        list.style.setProperty("--count", String(select.options.length));
         list.showPopover();
         await list.updateComplete;
         /** @type {HTMLElement | null} */ (list.querySelector("[aria-checked=true]"))?.focus();

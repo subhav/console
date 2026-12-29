@@ -7,10 +7,17 @@
  * there (vscode/package.json).
  */
 
+import {platform} from "./platform.js";
 import {isColor} from "./theme-file.js";
 
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
+
+/** @param {any} v @param {number} min @param {number} max */
+const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+
+/** @param {any[]} these */
+const oneOf = (...these) => (/** @type {unknown} */ v) => these.includes(v);
 
 /**
  * Each setting as it is unless the user sets it, and what it may be.
@@ -27,7 +34,11 @@ export const SETTINGS = {
     /** The family of the font for commands and their output; "" for the system's. */
     font: setting("", (v) => typeof v === "string"),
     /** Its size, in px, which zooming starts from. */
-    fontSize: setting(13, (v) => Number.isInteger(v) && v >= 6 && v <= 48),
+    fontSize: setting(13, (v) => Number.isInteger(v) && within(v, 6, 48)),
+    /** How far apart lines are, in sizes of the font; but a full-screen program's touch. */
+    lineSpacing: setting(1.45, (v) => within(v, 1, 3)),
+    /** Whether it's light or dark: the app reads this too (app/settings.go), as the ones it's said of below. */
+    appearance: setting(/** @type {"system" | "light" | "dark"} */ ("system"), oneOf("system", "light", "dark")),
     /** The theme's name for the light, and for the dark; "" for none (themes.js). */
     lightTheme: setting("", (v) => typeof v === "string"),
     darkTheme: setting("", (v) => typeof v === "string"),
@@ -36,7 +47,26 @@ export const SETTINGS = {
     /** What's shown of the shell's status. */
     status: setting(STATUSES, (v) => Array.isArray(v) && v.every((name) => STATUSES.includes(name))),
     /** Where it's shown: in the window's bar, or at the right of the prompt. */
-    statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), (v) => v === "bar" || v === "prompt"),
+    statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), oneOf("bar", "prompt")),
+    /** Whether a window with one tab has the tab bar too. */
+    singleTab: setting(platform === "windows", (v) => typeof v === "boolean"),
+    /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
+    openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
+
+    /*
+     * These are the app's to go by. The last two aren't in the settings' window.
+     */
+
+    /** Whose sessions go on once their window has closed: other hosts', or all. */
+    keepSessions: setting(/** @type {"never" | "remote" | "always"} */ ("never"), oneOf("never", "remote", "always")),
+    /** The shell for new sessions, by name or path, on the hosts that have it; "" for the user's there. */
+    shell: setting("", (v) => typeof v === "string"),
+    /** The folder new windows start in; "" for home. */
+    folder: setting("", (v) => typeof v === "string"),
+    /** About how much output a session keeps, in MB. */
+    keepOutput: setting(64, (v) => Number.isInteger(v) && within(v, 1, 4096)),
+    /** How long a closed tab can be reopened, in minutes. */
+    keepClosed: setting(1, (v) => Number.isInteger(v) && within(v, 1, 1440)),
 };
 
 /** @typedef {{[K in keyof typeof SETTINGS]: (typeof SETTINGS)[K]["usual"]}} Settings */

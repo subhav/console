@@ -3,7 +3,7 @@
  * if one's open. Tabs not in front stay as they are, unseen: the size their
  * programs draw at, and where they're scrolled to.
  */
-import {localPlace, openFile, readFile, sameHost} from "./app.js";
+import {hasVSCode, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
@@ -11,6 +11,7 @@ import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
 import {baseName} from "./session.js";
+import {settings} from "./settings-file.js";
 import {VariablesElement} from "./variables.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -131,9 +132,13 @@ export class Tab {
      * @param {string} uri a file:// link in its output
      * @param {import("./opening.js").Opener} [opener] if not what a click does
      */
-    async openFile(uri, opener = clickOpens(this.session, uri)) {
+    async openFile(uri, opener = this.opener(uri)) {
         const {owner, place: {host}} = this;
         if (opener === "panel") return owner.showFile(this, uri, readFile(host, uri));
+        if (opener === "editor" && !this.session.editor) {
+            owner.toast.show("Opening in VS Code…"); // it may have to connect first
+            return openInVSCode(host, positioned(fileAt(uri))).catch((e) => owner.toast.show(`Couldn't open VS Code: ${e.message}`));
+        }
         const {path, line, col} = fileAt(uri);
         owner.toast.show(`Opening ${positioned({path: baseName(path.replace(/(?<=.)\/$/, "")), line, col})}…`);
         const link = {uri, editor: opener === "editor"};
@@ -145,6 +150,17 @@ export class Tab {
         } catch (e) {
             owner.toast.show(e instanceof Error ? e.message : String(e));
         }
+    }
+
+    /** The editor its files open in: the host's, or this computer's VS Code for another's that has none; or "". */
+    get editor() {
+        return this.session.editor || (hasVSCode() && !sameHost(this.place, localPlace()) ? "VS Code" : "");
+    }
+
+    /** What a click opens a file in. @param {string} uri */
+    opener(uri) {
+        const {session: {desktop, scripts}, editor} = this;
+        return clickOpens({desktop, scripts, editor}, uri, settings.openFiles);
     }
 
     /** Whether an address in its output leads to its host, which isn't this computer. @param {string} url */

@@ -129,6 +129,7 @@ var gtk struct {
 	signalLookup              func(name string, gtype uintptr) uint32                                        `c:"g_signal_lookup"`
 	signalEmit                func(params *gvalue, signal, detail uint32, result *gvalue)                    `c:"g_signal_emitv"`
 	valueSetObject            func(value *gvalue, object uintptr)                                            `c:"g_value_set_object"`
+	valueSetString            func(value *gvalue, s string)                                                  `c:"g_value_set_string"`
 	valueSetInt               func(value *gvalue, n int32)                                                   `c:"g_value_set_int"`
 	eventType                 func(event uintptr) int32                                                      `c:"gdk_event_get_event_type"`
 	eventButton               func(event uintptr) uint32                                                     `c:"gdk_button_event_get_button"`
@@ -145,9 +146,10 @@ var gtk struct {
 	dropFinish                func(drop uintptr, action uint32)                                              `c:"gdk_drop_finish"`
 
 	// Nil without libadwaita.
-	adwInit         func()
-	adwStyle        func() uintptr
-	adwHighContrast func(style uintptr) bool
+	adwInit           func()
+	adwStyle          func() uintptr
+	adwHighContrast   func(style uintptr) bool
+	adwSetColorScheme func(style uintptr, scheme int32)
 }
 
 // gvalue is a GValue.
@@ -204,6 +206,7 @@ var noWebView = sync.OnceValue(func() error {
 		purego.RegisterLibFunc(&gtk.adwInit, adw, "adw_init")
 		purego.RegisterLibFunc(&gtk.adwStyle, adw, "adw_style_manager_get_default")
 		purego.RegisterLibFunc(&gtk.adwHighContrast, adw, "adw_style_manager_get_high_contrast")
+		purego.RegisterLibFunc(&gtk.adwSetColorScheme, adw, "adw_style_manager_set_color_scheme")
 	}
 	return nil
 })

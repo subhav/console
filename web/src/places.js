@@ -77,8 +77,8 @@ export class Places {
 
     async listSessions() {
         try {
-            const [{sessions, shells = []}, shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
-            Object.assign(this, {sessions, shells, shown});
+            const [{sessions, shells, shell}, shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
+            Object.assign(this, {sessions, shells: shells.filter((s) => s !== shell), shown});
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);

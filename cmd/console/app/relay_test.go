@@ -196,23 +196,34 @@ func TestLost(t *testing.T) {
 			leave(conn)
 		}
 	}
-	const bye = `{"type":"bye"}` + "\n"
-	for id, tt := range map[string]struct {
-		visit func(ask string)
-		want  string
-	}{
-		"lost": {socket(func(c *websocket.Conn) { c.CloseNow() }), ""},
-		"went": {socket(func(c *websocket.Conn) { c.Close(websocket.StatusGoingAway, "") }), bye},
-		"in-process": {func(ask string) {
-			p := &fakePage{said: make(chan []byte, 1), told: make(chan []byte, 9)}
+	inProcess := func(says ...string) func(string) {
+		return func(ask string) {
+			p := &fakePage{said: make(chan []byte, 9), told: make(chan []byte, 9)}
 			p.said <- []byte(ask)
 			go s.serve(p)
 			if msg := <-p.told; !bytes.Contains(msg, []byte("hello")) {
 				t.Fatalf("%s", msg)
 			}
+			for _, msg := range says {
+				p.said <- []byte(msg)
+			}
 			close(p.said)
-		}, bye},
+		}
+	}
+	const bye, detach = `{"type":"bye"}` + "\n", `{"type":"detach"}` + "\n"
+	for id, tt := range map[string]struct {
+		visit func(ask string)
+		want  string
+	}{
+		"lost":       {socket(func(c *websocket.Conn) { c.CloseNow() }), ""},
+		"went":       {socket(func(c *websocket.Conn) { c.Close(websocket.StatusGoingAway, "") }), bye},
+		"in-process": {inProcess(), bye},
+		// Where the user has windows leave their sessions running: but not one
+		// whose tab they've closed.
+		"kept":   {inProcess(), detach},
+		"closed": {inProcess(`{"type": "bye"}`), bye + bye},
 	} {
+		r.Keeps = func() bool { return tt.want == detach || id == "closed" }
 		tt.visit(`{"session":"` + id + `"}`)
 		var said []byte
 		var err error

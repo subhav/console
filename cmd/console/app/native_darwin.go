@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/ebitengine/purego/objc"
@@ -25,7 +26,10 @@ func platformApp(opts *application.Options, page url.Values) {
 	opts.Assets.Middleware = func(files http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/" {
-				application.InvokeSync(useSystemLook)
+				application.InvokeSync(func() {
+					useAppearance()
+					useSystemLook()
+				})
 			}
 			files.ServeHTTP(w, r)
 		})
@@ -75,6 +79,32 @@ func platformWindow(opts *application.WebviewWindowOptions) {
 }
 
 func platformShow(application.Window) {}
+
+// appearance is the app's, as set.
+var appearance atomic.Value
+
+// platformAppearance has all of the app be light or dark, which its pages are told
+// of (prefers-color-scheme). Before there are windows, it's kept for the first.
+func platformAppearance(set string, windows []application.Window) {
+	appearance.Store(set)
+	if windows != nil {
+		useAppearance()
+	}
+}
+
+func useAppearance() {
+	var as objc.ID // nil: the system's
+	switch appearance.Load() {
+	case "light":
+		as = class("NSAppearance").Send(sel("appearanceNamed:"), nsString("NSAppearanceNameAqua"))
+	case "dark":
+		as = class("NSAppearance").Send(sel("appearanceNamed:"), nsString("NSAppearanceNameDarkAqua"))
+	}
+	class("NSApplication").Send(sel("sharedApplication")).Send(sel("setAppearance:"), as)
+}
+
+// platformTheme is Windows'.
+func platformTheme() application.Theme { return application.SystemDefault }
 
 // platformFrame has nothing more: the system draws the title bar's buttons.
 func platformFrame(application.Window) map[string]any { return nil }

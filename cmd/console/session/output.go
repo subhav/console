@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -21,8 +22,9 @@ import (
 // lines: it's sent as it is ("output"), for a terminal emulator.
 
 const (
-	// keptLimit bounds the lines kept, for all commands together: about so
-	// many bytes (see lines.Store). Older lines are dropped first.
+	// keptLimit bounds the lines kept, for all commands together, unless Start
+	// is told another: about so many bytes (see lines.Store). Older lines are
+	// dropped first.
 	keptLimit = 64 << 20
 	// flushDelay is how long changes wait to be sent, with any that follow.
 	flushDelay = 16 * time.Millisecond
@@ -143,7 +145,8 @@ func (s *Session) kept() int {
 // and tells the client which are gone. Of the last cell, which they're
 // likely coming to, it keeps the newer half.
 func (s *Session) evict() {
-	for size := s.kept(); size > keptLimit; size = s.kept() {
+	limit := cmp.Or(s.limit, keptLimit)
+	for size := s.kept(); size > limit; size = s.kept() {
 		var oldest, newest *cell
 		for _, c := range s.commands {
 			for _, cell := range c.cells {

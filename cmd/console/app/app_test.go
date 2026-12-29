@@ -152,9 +152,15 @@ func TestPlace(t *testing.T) {
 		if runtime.GOOS != "linux" {
 			t.Skip("named by where sessions run")
 		}
-		if got, _ := url.QueryUnescape(c.place().Encode()); got != want {
+		if got, _ := url.QueryUnescape(c.place("").Encode()); got != want {
 			t.Errorf("%v: %s, want %s", c, got, want)
 		}
+	}
+	if got := (Config{}).place("~/src").Get("dir"); got != "~/src" {
+		t.Errorf("with a folder set: %s", got)
+	}
+	if got := (Config{Args: []string{"-dir=/srv"}}).place("~/src").Get("dir"); got != "/srv" {
+		t.Errorf("with a folder set, and another asked for: %s", got)
 	}
 }
 

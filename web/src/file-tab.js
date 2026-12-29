@@ -5,18 +5,16 @@
  *
  * The console draws it into a blank page it opened, which loads nothing.
  */
+import {property} from "./appearance.js";
 import {fileAt} from "./opening.js";
 
 /** @typedef {{text: string} | {picture: string} | {error: string}} File the text, or a picture as a blob: address, for who shows it to revoke, or why there's neither */
 
 const STYLE = `
 :root {
-  color-scheme: light dark;
-  --fg: #1b1b1b; --bg: #fff; --muted: #8a8a8a; --border: #e3e3e3; --at: #fff3bf;
+  --fg: light-dark(#1b1b1b, #d4d4d4); --bg: light-dark(#fff, #1e1e1e); --muted: light-dark(#8a8a8a, #7a7a7a);
+  --border: light-dark(#e3e3e3, #333); --at: light-dark(#fff3bf, #4a4220);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --fg: #d4d4d4; --bg: #1e1e1e; --muted: #7a7a7a; --border: #333; --at: #4a4220; }
 }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 13px/1.45 var(--mono); }
 header {
@@ -52,6 +50,7 @@ export async function showFile(win, uri, file) {
     doc.title = `${path.split("/").at(-1)}${line ? `:${line}` : ""}`;
     const style = doc.createElement("style");
     style.textContent = STYLE;
+    doc.documentElement.style.colorScheme = property("color-scheme"); // as this page is
     const header = doc.createElement("header");
     header.textContent = path;
     const main = doc.createElement("main");

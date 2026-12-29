@@ -14,10 +14,49 @@ import (
 )
 
 // settingsFile is the user's settings: a JSON object, which they may edit. What's
-// in it is the page's to know (web/src/settings.js): the app only keeps it.
+// in it is the page's to know (web/src/settings.js), but for appSettings.
 type settingsFile struct {
 	path string // "" for nowhere
 	mu   sync.Mutex
+	// used has the app do as they say, if it's not nil, each time a page asks
+	// for them.
+	used func(appSettings)
+}
+
+// appSettings are the settings that the app goes by itself, as a page can't: it
+// may not be there yet, or be gone. One that isn't set, or can't be what it
+// says, is as usual, which is empty; what it can't be, a page says.
+type appSettings struct {
+	Appearance   string // "light" or "dark", if not the system's
+	KeepSessions string // "always", or "remote" for other hosts', if not never
+	forSessions
+}
+
+// forSessions are those that a host is told of, for a new session: see usual,
+// in server/mux.go.
+type forSessions struct {
+	Folder     string
+	Shell      string
+	KeepOutput int
+	KeepClosed int
+}
+
+// app is the app's of what there is.
+func (f *settingsFile) app() appSettings {
+	set, _ := f.read()
+	return appSettingsOf(set)
+}
+
+func appSettingsOf(set map[string]json.RawMessage) appSettings {
+	data, _ := json.Marshal(set)
+	var s appSettings
+	json.Unmarshal(data, &s) // all it can, past what's of another type
+	return s
+}
+
+// keeps reports whether a window's sessions go on as it closes.
+func (s appSettings) keeps(remote bool) bool {
+	return s.KeepSessions == "always" || s.KeepSessions == "remote" && remote
 }
 
 // read returns the settings there are: none, if there's no file yet.
@@ -76,6 +115,9 @@ func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if f.used != nil {
+		f.used(appSettingsOf(settings))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

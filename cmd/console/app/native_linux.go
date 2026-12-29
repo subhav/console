@@ -18,7 +18,7 @@ func platformApp(options *application.Options, _ url.Values) {
 	if gtk3Look() {
 		gtk.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what styleString writes: see fade
 		if gtk.initCheck() {                // sooner than Wails does
-			theme.draw()
+			theme.wear(worn)
 		}
 		options.Assets.Handler = theme.over(options.Assets.Handler)
 	}
@@ -66,6 +66,42 @@ func show(window application.Window) {
 	window.Show()
 }
 
+// worn is whether the windows are light or dark, as set: on GTK's thread.
+var worn string
+
+// platformAppearance has GTK be light or dark, and through it the pages
+// (prefers-color-scheme). Before there are windows, it's kept for the first.
+func platformAppearance(set string, windows []application.Window) {
+	worn = set
+	switch {
+	case windows == nil:
+	case gtk3Look():
+		theme.wear(set)
+	case gtk.adwInit != nil:
+		gtk.adwSetColorScheme(gtk.adwStyle(), adwColorScheme(set))
+	default:
+		preferDark(set)
+	}
+}
+
+// adwColorScheme is what libadwaita calls one: an AdwColorScheme.
+func adwColorScheme(appearance string) int32 {
+	return map[string]int32{"light": 1, "dark": 4}[appearance] // forced; or 0, the system's
+}
+
+// preferDark has GTK's own theme be dark or light, if that's set.
+func preferDark(appearance string) {
+	const setting = "gtk-application-prefer-dark-theme"
+	if appearance == "" {
+		gtk.resetSetting(gtk.settingsDefault(), setting)
+		return
+	}
+	setBool(setting, appearance == "dark")
+}
+
+// platformTheme is Windows'.
+func platformTheme() application.Theme { return application.SystemDefault }
+
 // styleWindows has libadwaita style GTK's part of the windows, if the desktop's
 // apps have it. Otherwise that's GTK 4's own, but for what the desktop's apps,
 // of GTK 3, have otherwise (gtk3CSS).
@@ -76,7 +112,10 @@ var styleWindows = sync.OnceFunc(func() {
 	if !gtk3Look() {
 		if gtk.adwInit != nil {
 			gtk.adwInit()
+			gtk.adwSetColorScheme(gtk.adwStyle(), adwColorScheme(worn))
 			gtk.signalConnect(gtk.adwStyle(), "notify::high-contrast", settingChanged, 0, 0, 0)
+		} else {
+			preferDark(worn)
 		}
 		return
 	}
@@ -90,15 +129,9 @@ var styleWindows = sync.OnceFunc(func() {
 // beDark has GTK, and through it the page (prefers-color-scheme), be dark or
 // light, as the theme is: GTK goes by its name, which needn't say.
 func beDark(dark bool) {
-	if !gtk3Look() {
-		return
+	if gtk3Look() {
+		setBool("gtk-application-prefer-dark-theme", dark)
 	}
-	v := gvalue{}
-	gtk.valueInit(&v, gtypeBool)
-	if dark {
-		v.data[0] = 1
-	}
-	gtk.objectSetProperty(gtk.settingsDefault(), "gtk-application-prefer-dark-theme", &v)
 }
 
 // gtk3CSS has the lower corners round, as GNOME's own apps had them by then;
@@ -148,6 +181,15 @@ func settingString(name string) string {
 	defer gtk.valueUnset(&v)
 	gtk.objectGetProperty(gtk.settingsDefault(), name, &v)
 	return gtk.valueGetString(&v)
+}
+
+func setBool(name string, to bool) {
+	var v gvalue
+	gtk.valueInit(&v, gtypeBool)
+	if to {
+		v.data[0] = 1
+	}
+	gtk.objectSetProperty(gtk.settingsDefault(), name, &v)
 }
 
 func settingBool(name string) bool {
@@ -295,13 +337,9 @@ var (
 		return 0
 	})
 	themeChanged = purego.NewCallback(func(settings, property, _ uintptr) uintptr {
-		gtk.resetSetting(gtk.settingsDefault(), "gtk-application-prefer-dark-theme") // from the last one's: see beDark
-		theme.draw()
-		go func() {
-			dark := theme.dark()
-			application.InvokeSync(func() { beDark(dark) })
-			tellFrames()
-		}()
+		if !theme.dressing {
+			theme.wear("") // it's not to be another while one's set: see wear
+		}
 		return 0
 	})
 	rightPressed = purego.NewCallback(func(gesture uintptr) uintptr {

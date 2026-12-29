@@ -38,8 +38,10 @@ func TestDrawTheme(t *testing.T) {
 		adwaita[scheme] = css
 	}
 	if *update {
+		// Which of the two is for the page to say, as it knows what the user has set.
+		page := func(css, scheme string) string { return strings.ReplaceAll(css, "  color-scheme: "+scheme+";\n", "") }
 		css := "/* Adwaita, as GTK draws it, for gtk3.css. From cmd/console/app:\n   go test -tags purego -run TestDrawTheme -update */\n" +
-			adwaita["light"] + "@media (prefers-color-scheme: dark) {\n" + adwaita["dark"] + "}\n"
+			page(adwaita["light"], "light") + strings.ReplaceAll(page(adwaita["dark"], "dark"), ".gnome.gtk3", ".gnome.gtk3.dark")
 		if err := os.WriteFile("../../../web/static/platform/gtk3-theme.css", []byte(css), 0o644); err != nil {
 			t.Fatal(err)
 		}

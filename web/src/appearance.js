@@ -24,8 +24,8 @@ export function property(name) {
     return root().getPropertyValue(name).trim();
 }
 
-/** Output's text size, once it's been asked for: laying out output asks often. */
-let size = 0;
+/** Output's text size, and how far apart its lines are, once they've been asked for: laying out output asks often. */
+let size = 0, spacing = 0;
 
 /** The size of output's text, in px. */
 export function fontSize() {
@@ -34,7 +34,7 @@ export function fontSize() {
 
 /** The height of a line of output, in px. */
 export function lineHeight() {
-    return fontSize() * 1.45; // as in app.css
+    return fontSize() * (spacing ||= parseFloat(property("--line-spacing")));
 }
 
 /** The colors of the text and the background, as #rrggbb. */
@@ -84,7 +84,8 @@ export function offAppearance(f) {
 
 /** To call once style sheets have changed how the console looks. */
 export function appearanceChanged() {
-    size = 0;
+    size = spacing = 0;
+    document.documentElement.classList.toggle("dark", dark());
     changes.dispatchEvent(new Event("change"));
 }
 

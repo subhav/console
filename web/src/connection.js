@@ -59,8 +59,13 @@ export class Connection extends EventTarget {
     leave() {
         this.stop();
         this.#left.abort();
-        if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
+        this.bye();
         this.#ws?.close();
+    }
+
+    /** Says that the user is done with the session. */
+    bye() {
+        if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
     }
 
     /** @param {number} delay ms */

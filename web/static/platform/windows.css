@@ -96,7 +96,7 @@
   & .select {
     & rag-menu {
       --split: inset(calc(7px + 36px * var(--chosen)) -32px calc(100% - 39px - 36px * var(--chosen))); /* the one that's chosen, alone */
-      top: calc(anchor(top) - 7px - 36px * var(--chosen)); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px;
+      top: clamp(8px, anchor(top) - 7px - 36px * var(--chosen), max(8px, 100vh - 18px - 36px * var(--count))); bottom: auto; max-height: calc(100vh - 16px); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px;
       & .item {
         position: relative; box-sizing: border-box; height: var(--control-height); margin: 2px 0; padding: 5px var(--control-padding) 7px;
         &[aria-checked=true] { background: var(--hover-fill); }
@@ -173,8 +173,11 @@
     & .new { width: 32px; height: 24px; margin: 0 4px 4px 7px; }
     & .sessions { height: 24px; margin: 0 7px 4px 0; & .symbol { font-size: 14px; } }
     /* As tall as the title bar, as they are over tabs in Windows' own. */
-    & .window-buttons { display: flex; align-self: stretch; }
-    & .window-buttons button {
+    & .window-buttons { display: flex; }
+  }
+  & .window-buttons {
+    align-self: stretch;
+    & button {
       width: 46px; border-radius: 0;
       &:hover { background: var(--hover-fill); }
       &:active { background: var(--press-fill); color: var(--text-2); }
@@ -182,10 +185,9 @@
       &.close:active { background: rgb(196 43 28 / 90%); color: rgb(255 255 255 / 70%); }
     }
   }
-  /* As the title bar, it's there with one tab too. What's empty in it moves
-     the window; and with one tab, it. */
+  /* What's empty in the title bar moves the window; and with one tab, it. */
   &.own rag-tabs {
-    display: flex; --grip: move;
+    --grip: move;
     & button, &:not(.alone) .tab { --grip: none; }
   }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
@@ -196,7 +198,14 @@
   /* ---- The bar ---- */
 
   /* They're by the tabs, if those are there. */
-  &:is(.own, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
+  &:is(.single-tab, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
+  /* If not, the bar is the title bar. */
+  &.own:not(.single-tab):has(rag-tabs.alone:not(.leaving)) rag-nav {
+    --grip: move; padding-right: 0;
+    & :is(input, button, [role=listbox]) { --grip: none; }
+    & .window-buttons { display: flex; }
+    & .tools { display: flex; margin-right: 32px; }
+  }
   & rag-nav {
     border-bottom: 1px solid var(--line);
     & .address {

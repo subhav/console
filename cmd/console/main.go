@@ -34,20 +34,22 @@ import (
 )
 
 var (
-	addr     = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
-	webDir   = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
-	startDir = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
-	shellCmd = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
-	sshHost  = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
-	sshCmd   = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
-	attach   = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
-	alone    = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh, -dir and -attach")
-	private  = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
-	mux      = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
-	kill     = flag.String("kill", "", "With sessions: the session to end")
-	asJSON   = flag.Bool("json", false, "With sessions: list them as JSON")
-	asApp    = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
-	wsl      wslFlag
+	addr       = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
+	webDir     = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
+	startDir   = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
+	shellCmd   = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
+	sshHost    = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
+	sshCmd     = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
+	attach     = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
+	alone      = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh, -dir and -attach")
+	private    = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
+	keepOutput = flag.Int("keep_output", 0, "With server: about how much of its commands' output the session keeps, in MB; 0 for the usual, 64")
+	keepClosed = flag.Int("keep_closed", 0, "With server: how long the session waits, once closed, to be opened again, in minutes; 0 for the usual, 1")
+	mux        = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")
+	kill       = flag.String("kill", "", "With sessions: the session to end")
+	asJSON     = flag.Bool("json", false, "With sessions: list them as JSON")
+	asApp      = flag.Bool("app", false, "With web: show the console as in the app's window, with its tabs and bars, in the browser's tab (for development)")
+	wsl        wslFlag
 )
 
 func init() {

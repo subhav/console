@@ -10,6 +10,9 @@ test("settings", {skip}, async (t) => {
     // What the desktop opens a file with.
     const bin = tempDir("bin");
     const opened = join(bin, "opened");
+    const FONTS = ["Hack", "JetBrains Mono"];
+    writeFileSync(join(bin, "fc-list"), `#!/bin/sh\necho "Type 1:Old\n${FONTS.map((f) => `TrueType:${f}`).reverse().join("\n")}"\n`);
+    chmodSync(join(bin, "fc-list"), 0o755);
     writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" > ${opened}\n`);
     chmodSync(join(bin, "xdg-open"), 0o755);
     const {url} = await startServer({env: {XDG_CONFIG_HOME: config, VIRTUAL_ENV: "/tmp/blue", PATH: `${bin}:${process.env.PATH}`}});
@@ -53,6 +56,35 @@ test("settings", {skip}, async (t) => {
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
     });
 
+    await t.test("say what shell a session has, and that it goes on", async () => {
+        await change({folder: "/", shell: "sh", keepSessions: "always"}); // the folder is this console's -dir, over that
+        const /** @type {string[]} */ ids = [];
+        const list = async () => (await (await fetch(`${new URL("/sessions", url)}?token=${/token=([^&]*)/.exec(url)?.[1]}`)).json());
+        for (const run of [true, false]) {
+            const c = await open(url);
+            const {page: one} = c;
+            await one.waitForFunction(() => /** @type {any} */ (document.querySelector("rag-console")).session.dir);
+            ids.push(await one.evaluate(() => /** @type {any} */ (document.querySelector("rag-console")).session.id));
+            if (run) {
+                await c.run("pwd; echo $0");
+                await c.idle();
+                assert.match(await one.locator(".cells").innerText(), /\/project\n(.*\/)?sh\n/);
+            }
+            await one.close();
+        }
+        // Not a shell that nothing was run in.
+        let sessions = [];
+        for (let i = 0; i < 100; i++) {
+            sessions = (await list()).sessions.filter((/** @type {{id: string}} */ s) => ids.includes(s.id));
+            if (sessions.length === 2 && sessions.every((/** @type {{attached: boolean}} */ s) => !s.attached)) break;
+            await page.waitForTimeout(50);
+        }
+        assert.deepEqual(ids.map((id) => Boolean(sessions.find((/** @type {{id: string}} */ s) => s.id === id)?.closing)), [false, true]);
+        const {shells, shell} = await list();
+        assert.ok(shell === "sh" && shells.includes("bash"), `${shell} of ${shells}`);
+        await change({folder: null, shell: null, keepSessions: null});
+    });
+
     await t.test("size what zooming goes back to", async () => {
         await page.keyboard.press("Control+=");
         await looks("16px Hack");
@@ -85,16 +117,22 @@ test("settings", {skip}, async (t) => {
         await tab.keyboard.press("Control+,");
         const own = await popup;
         const [font, size] = [own.getByLabel("Font"), own.getByLabel("Size")];
+        const choose = async (/** @type {import("playwright").Locator} */ select, /** @type {string} */ name) => {
+            await select.press("ArrowDown");
+            await own.getByRole("menuitemradio", {name, exact: true}).click();
+        };
         const saved = () => JSON.parse(readFileSync(file, "utf8"));
-        await own.getByRole("heading", {name: "Text"}).waitFor();
+        await own.getByRole("heading", {name: "General"}).waitFor();
         assert.equal(await own.title(), "Settings");
         assert.equal(await size.inputValue(), "14");
         // Its groups are listed at the side, for the arrow keys too.
-        const group = (/** @type {string} */ name) => own.getByRole("radio", {name});
+        const group = (/** @type {string} */ name, exact = false) => own.getByRole("radio", {name, exact});
         assert.equal(await own.getByLabel("Git branch").isVisible(), false);
-        await group("Text").focus();
+        await group("General").focus();
+        await own.keyboard.press("ArrowDown");
         await own.keyboard.press("ArrowDown");
         assert.equal(await own.getByLabel("Light theme").isVisible(), true);
+        await own.keyboard.press("ArrowDown");
         await own.keyboard.press("ArrowDown");
         assert.equal(await own.getByLabel("Git branch").isChecked(), true);
         assert.equal(await font.isVisible(), false);
@@ -102,8 +140,11 @@ test("settings", {skip}, async (t) => {
         await own.getByLabel("Python virtual environment").click();
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
         await group("Text").click();
-        await font.fill("Hack");
-        await font.press("Enter");
+        // Of the fonts there are: the file may name another.
+        await font.press("ArrowDown");
+        assert.deepEqual((await own.getByRole("menuitemradio").allInnerTexts()), ["Default", ...FONTS]);
+        await own.keyboard.press("Escape");
+        await choose(font, "Hack");
         await looks("14px Hack");
         await size.focus();
         await size.press("ArrowUp");
@@ -149,17 +190,44 @@ test("settings", {skip}, async (t) => {
         await looks('13px "Ubuntu Mono"');
         await own.evaluate(() => dispatchEvent(new Event("focus")));
         await own.waitForFunction(() => /** @type {any} */ (document.forms.namedItem("settings")).font.value === "");
+        await edit('{"font": "Elsewhere"}');
+        await own.evaluate(() => dispatchEvent(new Event("focus")));
+        await own.waitForFunction(() => /** @type {any} */ (document.forms.namedItem("settings")).font.value === "Elsewhere");
+        await edit("{}");
 
         // Asked for again, it's the same one. What's typed holds, as it's closed.
         await tab.keyboard.press("Control+,");
-        await own.getByRole("heading", {name: "Text"}).waitFor();
         assert.equal(tab.context().pages().length, 3);
-        await group("Text").click();
-        await font.fill("Inter");
+        await group("Shell", true).click();
+        await own.getByLabel("Starting folder").fill("~/src ");
         const closed = own.waitForEvent("close");
         await own.keyboard.press("Escape").catch(() => {}); // it may be gone before the key is up
         await closed;
-        await looks("13px Inter");
+        for (let i = 0; i < 50 && saved().folder !== "~/src"; i++) await page.waitForTimeout(20);
+        assert.equal(saved().folder, "~/src");
+    });
+
+    await t.test("may be light or dark, whatever the system is, and have lines closer", async () => {
+        const look = () => page.evaluate(() => ({
+            dark: document.documentElement.classList.contains("dark"),
+            text: getComputedStyle(/** @type {Element} */ (document.querySelector(".current .cm-editor"))).color,
+            line: parseFloat(getComputedStyle(/** @type {Element} */ (document.querySelector(".current .cm-editor"))).lineHeight),
+        }));
+        await edit("{}");
+        await looks('13px "Ubuntu Mono"');
+        const light = await look();
+        assert.equal(light.dark, false);
+        await change({appearance: "dark", lineSpacing: 2});
+        const dark = await look();
+        assert.deepEqual([dark.dark, dark.line], [true, 26]);
+        assert.notEqual(dark.text, light.text);
+        await page.emulateMedia({colorScheme: "dark"});
+        await change({appearance: "light", lineSpacing: null});
+        assert.deepEqual(await look(), light);
+        await change({appearance: null});
+        assert.equal((await look()).text, dark.text);
+        await page.emulateMedia({colorScheme: "light"});
+        await page.waitForFunction(() => !document.documentElement.classList.contains("dark"));
     });
 
     await t.test("may choose a theme, for the light and for the dark, and colors over it", async () => {

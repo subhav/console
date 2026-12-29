@@ -5,13 +5,13 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {ALL, appURL, beside, hasVSCode, inApp, localPlace, openInVSCode, placeOf, sameHost} from "./app.js";
+import {ALL, appURL, beside, inApp, localPlace, placeOf, sameHost} from "./app.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
-import {clickOpens, fileAt, positioned} from "./opening.js";
+import {fileAt} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -216,7 +216,10 @@ export class AppWindow extends Page {
      * @param {Tab} tab
      */
     close(tab) {
-        if (this.tabs.length === 1) return this.win.close();
+        if (this.tabs.length === 1) {
+            tab.conn.bye(); // it's the tab they close, though the window goes too: see keepSessions
+            return this.win.close();
+        }
         const {session, place, folder} = tab;
         const at = this.tabs.indexOf(tab);
         const lost = Boolean(session.id) && !session.ended && !tab.client.unused;
@@ -248,19 +251,15 @@ export class AppWindow extends Page {
 
     /**
      * What can be done with a file a link in output names: what it opens in,
-     * with what a click does first. Another host's files open in this
-     * computer's VS Code, if there's no editor there.
+     * with what a click does first.
      * @param {Tab} tab
      * @param {string} uri
      * @returns {(import("./menu.js").MenuItem | null)[]}
      */
     fileItems(tab, uri) {
-        const {session, place} = tab;
-        const editor = {text: `Open in ${session.editor}`, run: () => tab.openFile(uri, "editor")};
-        const vscode = {text: "Open in VS Code", run: () => this.openInVSCode(place, uri)};
-        const {[clickOpens(session, uri)]: first, ...others} = {
-            app: session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
-            editor: session.editor ? editor : hasVSCode() && !sameHost(place, localPlace()) && vscode,
+        const {[tab.opener(uri)]: first, ...others} = {
+            app: tab.session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
+            editor: Boolean(tab.editor) && {text: `Open in ${tab.editor}`, run: () => tab.openFile(uri, "editor")},
             panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
         };
         return [
@@ -282,12 +281,6 @@ export class AppWindow extends Page {
             null,
             {text: "Copy link", run: () => void this.win.copy(url)},
         ];
-    }
-
-    /** @param {import("./app.js").Place} place @param {string} uri */
-    openInVSCode({host}, uri) {
-        this.toast.show("Opening in VS Code…"); // it may have to connect first
-        openInVSCode(host, positioned(fileAt(uri))).catch((e) => this.toast.show(`Couldn't open VS Code: ${e.message}`));
     }
 
     /**

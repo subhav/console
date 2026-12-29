@@ -45,10 +45,13 @@ async function read(request) {
         settings = now;
         trouble = wrong.length ? `settings.json: invalid value for ${wrong.join(" and ")}` : "";
     } else trouble = said.trim();
+    const {style, classList} = document.documentElement;
+    style.colorScheme = settings.appearance === "system" ? "" : settings.appearance; // app.css's: either, as the system is
+    classList.toggle("single-tab", settings.singleTab);
     if (themed) trouble ||= await theme();
-    const {style} = document.documentElement;
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);
+    style.setProperty("--user-line-spacing", String(settings.lineSpacing));
     appearanceChanged();
     for (const f of listeners) f();
 }

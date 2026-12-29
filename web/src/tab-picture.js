@@ -3,22 +3,21 @@
  * page can't: outside the window. The browser draws it, as an image with
  * the tab's elements and the page's own style sheets in it.
  */
+import {dark} from "./appearance.js";
 
 /** Room around it for its shadow, in px. */
 const ROOM = 32;
-
-const dark = matchMedia("(prefers-color-scheme: dark)");
 
 /** @type {Promise<string[]> | undefined} */
 let sheets;
 
 /**
  * The page's style sheets, as they're written: a rule's cssText leaves out
- * some of one with variables. An image isn't asked about dark colors as the page is.
+ * some of one with variables.
  */
 async function styles() {
     sheets ??= Promise.all([...document.styleSheets].flatMap(({href}) => href ? fetch(href).then((r) => r.text()) : []));
-    return (await sheets).join("\n").replaceAll(`@media ${dark.media}`, dark.matches ? "@media all" : "@media not all");
+    return (await sheets).join("\n");
 }
 
 /** The icons in copy, a tab's, are given to it, as an image can't load them. @param {Element} tab @param {Element} copy */
@@ -56,6 +55,7 @@ export async function tabPicture(tab, width) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", root.className);
     svg.setAttribute("style", root.style.cssText);
+    svg.style.colorScheme = dark() ? "dark" : "light"; // an image isn't told the system's
     svg.setAttribute("width", String(w));
     svg.setAttribute("height", String(h));
     const page = document.createElementNS(svg.namespaceURI, "foreignObject");

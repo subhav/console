@@ -13,6 +13,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -41,6 +42,12 @@ type Config struct {
 	// app doesn't list it, and it ends soon after its client goes, however
 	// that was. It is until a client says to keep it, or detaches.
 	Private bool
+	// KeepOutput is about how much of its commands' output a session keeps, in
+	// MB, or 0 for the usual.
+	KeepOutput int
+	// KeepClosed is how long it waits once its client has closed it, to be
+	// opened again, in minutes, or 0 for the usual.
+	KeepClosed int
 }
 
 // Run starts a session, or attaches to one, and relays it over stdin and
@@ -144,6 +151,12 @@ func startSession(c Config) (string, error) {
 	}
 	if c.Private {
 		args = append(args, "-private")
+	}
+	if c.KeepOutput > 0 {
+		args = append(args, fmt.Sprintf("-keep_output=%d", c.KeepOutput))
+	}
+	if c.KeepClosed > 0 {
+		args = append(args, fmt.Sprintf("-keep_closed=%d", c.KeepClosed))
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), sessionEnv+"="+id)

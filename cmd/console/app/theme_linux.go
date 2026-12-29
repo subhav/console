@@ -5,7 +5,10 @@ package app
 import (
 	"bytes"
 	"net/http"
+	"strings"
 	"sync"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // theme is the user's GTK theme, if the windows have GTK 3's look.
@@ -16,6 +19,35 @@ type desktopTheme struct {
 	mu    sync.Mutex // held as it's drawn, so all that asks after it waits
 	css   []byte     // nil: it isn't drawn, and the client's own is used, Adwaita
 	drawn int        // how many times it has been
+
+	dressing bool // wear is changing GTK's settings: on GTK's thread
+}
+
+// wear has GTK take the user's theme, or if light or dark is set, its light or its
+// dark one, as themes have them: by the same name, or one with -dark after it. It
+// draws that, and has the windows there are be in it. On GTK's thread.
+func (t *desktopTheme) wear(appearance string) {
+	const name = "gtk-theme-name"
+	t.dressing = true
+	gtk.resetSetting(gtk.settingsDefault(), name)
+	preferDark(appearance)
+	if appearance != "" {
+		var v gvalue
+		gtk.valueInit(&v, gtypeString)
+		gtk.valueSetString(&v, strings.TrimSuffix(settingString(name), "-dark"))
+		gtk.objectSetProperty(gtk.settingsDefault(), name, &v)
+		gtk.valueUnset(&v)
+	}
+	t.dressing = false
+	t.draw()
+	if application.Get() == nil {
+		return // there are no windows yet
+	}
+	go func() {
+		dark := t.dark()
+		application.InvokeSync(func() { beDark(dark) })
+		tellFrames()
+	}()
 }
 
 // draw draws the theme, as it is now: on GTK's thread, but for the rest of it,

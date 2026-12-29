@@ -2,16 +2,17 @@ package server
 
 import (
 	"bufio"
+	"cmp"
 	"os"
 	"os/exec"
 
 	"github.com/raggedy/console/internal/shell"
 )
 
-// otherShells are the shells here that sessions can run besides usual, the
-// one they do: one of each kind, by name if it's on $PATH, or else by its path
-// in etcShells, the system's list (/etc/shells).
-func otherShells(usual, etcShells string) []string {
+// installedShells are the shells here that sessions can run: one of each kind, by
+// name if it's on $PATH, or else by its path in etcShells, the system's list
+// (/etc/shells). And which of them is of the kind of one, or that one, if none is.
+func installedShells(one, etcShells string) (shells []string, same string) {
 	paths := map[string]string{}
 	if f, err := os.Open(etcShells); err == nil {
 		defer f.Close()
@@ -23,16 +24,19 @@ func otherShells(usual, etcShells string) []string {
 			}
 		}
 	}
-	others := []string{}
+	shells = []string{}
 	for _, kind := range shell.Kinds {
-		if kind == shell.Kind(usual) {
+		found := paths[kind]
+		if _, err := exec.LookPath(kind); err == nil {
+			found = kind
+		}
+		if found == "" {
 			continue
 		}
-		if _, err := exec.LookPath(kind); err == nil {
-			others = append(others, kind)
-		} else if paths[kind] != "" {
-			others = append(others, paths[kind])
+		shells = append(shells, found)
+		if kind == shell.Kind(one) {
+			same = found
 		}
 	}
-	return others
+	return shells, cmp.Or(same, one)
 }

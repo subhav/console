@@ -2,6 +2,7 @@
   /* ui-monospace is only supported by Safari; other browsers skip it. */
   --mono: var(--user-mono, var(--desktop-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace));
   --mono-size: var(--user-mono-size, 13px);
+  --line-spacing: var(--user-line-spacing, 1.45);
   --ui: system-ui, sans-serif;
   --icon-line: 1px;         /* a state icon's lines */
 }
@@ -134,7 +135,7 @@ rag-console {
   display: grid;
   grid-template-columns: var(--gutter) 1fr;
   border-bottom: 1px solid var(--border);
-  font: var(--mono-size)/1.45 var(--mono);
+  font: var(--mono-size)/var(--line-spacing) var(--mono);
 
   & > .gutter {
     color: var(--muted); text-align: center; -webkit-user-select: none;
@@ -195,7 +196,7 @@ rag-console {
    output; clicking it collapses the output to a chip. */
 .cell.foldable > .gutter { position: relative; cursor: pointer; }
 .cell.foldable > .gutter::after {
-  content: ""; position: absolute; left: calc(50% - 1px); top: 1.45em; bottom: 2px; width: 2px;
+  content: ""; position: absolute; left: calc(50% - 1px); top: calc(1em * var(--line-spacing)); bottom: 2px; width: 2px;
   border-radius: 1px;
 }
 .cell.foldable > .gutter:hover { color: var(--accent); }
@@ -318,7 +319,7 @@ rag-console {
 .cell.input { grid-template-columns: var(--gutter) 1fr auto; }
 .cell.input .markers {
   display: flex; align-items: center; gap: 8px; padding: 0 8px; align-self: start;
-  font: 11px/calc(var(--mono-size) * 1.45) var(--ui); color: var(--muted); white-space: nowrap;
+  font: 11px/calc(var(--mono-size) * var(--line-spacing)) var(--ui); color: var(--muted); white-space: nowrap;
   visibility: hidden;
 }
 .command:hover .markers, .command.running .markers, .command.selected .markers,
@@ -339,7 +340,7 @@ rag-console {
 .measure {
   padding: 0 10px 0 var(--gutter);
   position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre;
-  font: var(--mono-size)/1.45 var(--mono);
+  font: var(--mono-size)/var(--line-spacing) var(--mono);
 }
 /* Being pinched (text-size.js): drawn once, and scaled by the compositor. */
 /* As the scrollbar is dragged (Scroller.holdHeight): nor does what's in view stay put as blocks above it load. */
