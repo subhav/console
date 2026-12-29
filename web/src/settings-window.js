@@ -7,8 +7,8 @@
  * one, write its row in GROUPS. One that's a list has a checkbox for each thing
  * that may be in it. The groups are in a list at the side, and one is shown.
  */
-import {html, render} from "lit";
-import {appURL} from "./app.js";
+import {html, nothing, render} from "lit";
+import {appURL, listFonts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./controls.js";
 import {bindings} from "./keymap.js";
 import {dispatch} from "./keys.js";
@@ -17,31 +17,50 @@ import {changeSettings, onSettings, settings, trouble} from "./settings-file.js"
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
 
-/** The themes there are to choose from. @type {Awaited<ReturnType<typeof themesByLight>>} */
-let themes = {light: [], dark: []};
+/** What there is on this computer to choose from: its themes, its fonts, and the shells it has, or its WSL. */
+const there = {
+    themes: /** @type {Awaited<ReturnType<typeof themesByLight>>} */ ({light: [], dark: []}),
+    fonts: /** @type {string[]} */ ([]),
+    shells: /** @type {string[]} */ ([]),
+};
 
-/** @param {string} label @param {string} name @param {string[]} names */
-const themeRow = (label, name, names) => html`
-    <label>${label}
-        <select name=${name}><option value="">Default</option>${names.map((name) => html`<option>${name}</option>`)}</select>
-    </label>`;
+/** @typedef {import("./settings.js").Settings} Settings */
+
+/** @param {string} label @param {keyof Settings} name @param {[value: string, text: string][]} options */
+const choice = (label, name, options) => html`
+    <label>${label} <select name=${name}>${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}</select></label>`;
+
+/**
+ * One of the names there are, or the usual; or what's set, though there's none of that name.
+ * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "shell"} name @param {string[]} names
+ */
+const named = (label, name, names) => {
+    const set = settings[name];
+    return choice(label, name, [["", "Default"], ...[...names, ...set && !names.includes(set) ? [set] : []].map((n) => /** @type {[string, string]} */ ([n, n]))]);
+};
 
 /**
  * The settings, as they're listed.
  * @type {{name: string, rows: (win: import("./window.js").ConsoleWindow) => unknown}[]}
  */
 const GROUPS = [
+    {name: "General", rows: (win) => html`
+        ${choice("When a window closes", "keepSessions", [["never", "End sessions"], ["remote", "Keep remote sessions"], ["always", "Keep sessions"]])}
+        ${win.app ? html`<label>Show tab bar with one tab <input type="checkbox" switch role="switch" name="singleTab"></label>` : nothing}
+        ${choice("Open files in", "openFiles", [["", "Automatic"], ["app", "Default app"], ["editor", "Editor"], ["panel", win.app ? "Side panel" : "Browser tab"]])}`},
     {name: "Text", rows: () => html`
-        <label>Font <input class="field" name="font" placeholder="Default" spellcheck="false" autocomplete="off"></label>
-        <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>`},
-    {name: "Colors", rows: () => [themeRow("Light theme", "lightTheme", themes.light), themeRow("Dark theme", "darkTheme", themes.dark)]},
+        ${named("Font", "font", there.fonts)}
+        <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>
+        <label>Line spacing <input class="field" name="lineSpacing" type="number" min="1" max="3" step="0.05" required></label>`},
+    {name: "Colors", rows: () => [
+        choice("Appearance", "appearance", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]),
+        named("Light theme", "lightTheme", there.themes.light), named("Dark theme", "darkTheme", there.themes.dark),
+    ]},
+    {name: "Shell", rows: () => html`
+        ${named("Default shell", "shell", there.shells)}
+        <label>Starting folder <input class="field" name="folder" placeholder="Home" spellcheck="false" autocomplete="off"></label>`},
     {name: "Shell status", rows: (win) => html`
-        <label>Show in
-            <select name="statusIn">
-                <option value="bar">${win.app ? "Address bar" : "Status bar"}</option>
-                <option value="prompt">Prompt</option>
-            </select>
-        </label>
+        ${choice("Show in", "statusIn", [["bar", win.app ? "Address bar" : "Status bar"], ["prompt", "Prompt"]])}
         ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
             .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}`},
 ];
@@ -52,10 +71,10 @@ let saving = Promise.resolve();
 /** @param {import("./window.js").ConsoleWindow} win */
 export async function showSettings(win) {
     takeLook(win.frame);
-    themes = await themesByLight();
+    [there.themes, there.fonts] = await Promise.all([themesByLight(), listFonts().catch(() => [])]);
     win.setTitle("Settings");
     window.name = "settings"; // which openSettings finds it by, and Wails' streams have added to
-    render(html`
+    const draw = () => render(html`
         <div class="settings">
             <nav aria-label="Settings" @change=${turn}>
                 ${GROUPS.map(({name}, i) => html`<label><input type="radio" name="group" value=${i} ?checked=${!i}>${name}</label>`)}
@@ -66,9 +85,19 @@ export async function showSettings(win) {
                 <output name="trouble"></output>
             </form>
         </div>`, document.body);
+    draw();
     drawControls(form());
-    onSettings(fill);
+    const update = () => {
+        draw(); // what's set may be nothing there was to choose
+        fill();
+    };
+    onSettings(update);
     fill();
+    // It may have to connect for these.
+    listSessions(localPlace().host).then(({shells}) => {
+        there.shells = shells;
+        update();
+    }, console.warn);
 
     const close = async () => {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // what's typed there is meant
@@ -100,6 +129,7 @@ function fill() {
     for (const [name, value] of Object.entries(settings)) {
         for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (form().querySelectorAll(`[name=${name}]`))) {
             if (Array.isArray(value)) control.checked = value.includes(control.value);
+            else if (typeof value === "boolean") control.checked = value;
             else control.value = String(value);
         }
     }
@@ -110,8 +140,10 @@ function fill() {
 function change(e) {
     const control = /** @type {HTMLInputElement} */ (e.target);
     if (!control.reportValidity()) return;
-    const {name, type, value} = control;
-    saving = changeSettings({[name]: type === "checkbox" ? new FormData(form()).getAll(name) : type === "number" ? Number(value) : value.trim()});
+    const {type, value} = control;
+    const name = /** @type {keyof Settings} */ (control.name);
+    saving = changeSettings({[name]: Array.isArray(settings[name]) ? new FormData(form()).getAll(name)
+        : type === "checkbox" ? control.checked : type === "number" ? Number(value) : value.trim()});
 }
 
 /** Opens the file, in whatever the user edits such files with. */

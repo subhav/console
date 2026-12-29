@@ -81,6 +81,7 @@ export class Page {
             view.promptShows = statusIn("prompt");
             view.requestUpdate();
         }
+        if (this.front?.session.ready) this.places.refresh(); // the usual shell may be another
         this.changed();
         if (trouble) this.toast.show(trouble);
     }

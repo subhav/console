@@ -43,7 +43,10 @@ type native struct {
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
 	text   atomic.Int64  // Bounds.Text, as last changed in any
-	carry  carry
+	// appearance is whether the windows are light or dark, as set, or "" for as
+	// the system is.
+	appearance atomic.Value
+	carry      carry
 }
 
 // newNative readies the app's windows, on the thread that is to run them.
@@ -64,8 +67,12 @@ func newNative(c Config, s *server) *native {
 		Assets:                      application.AssetOptions{Handler: s.handler()},
 		RawMessageHandler:           n.asked,
 	}
+	appearance := s.settings.app().Appearance
+	n.appearance.Store(appearance)
+	platformAppearance(appearance, nil)
 	platformApp(&options, n.page)
 	n.app = n.join(options)
+	s.settings.used = n.use
 	n.app.HandleStream("session", func(c *application.StreamConn) { s.serve(c) })
 	platformMenu(n.app)
 	return n
@@ -95,6 +102,14 @@ func (n *native) run(launch url.Values) {
 	n.ended.Store(true)
 	close(stop)
 	log.Print("the last window has gone")
+}
+
+// use has the system draw its part of the windows as the settings say: the page
+// sees to its own.
+func (n *native) use(s appSettings) {
+	if n.appearance.Swap(s.Appearance) != s.Appearance {
+		application.InvokeAsync(func() { platformAppearance(s.Appearance, n.app.Window.GetAll()) })
+	}
 }
 
 // asked does what a page asks of its window (web/src/window.js), as a
@@ -283,6 +298,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	opts := application.WebviewWindowOptions{
 		Title: "Raggedy Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
+	opts.Windows.Theme = platformTheme()
 	platformWindow(&opts)
 	if placed {
 		opts.InitialPosition = application.WindowXY
@@ -333,6 +349,7 @@ func (n *native) openSettings(over application.Window) {
 		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + pageFor(n.page, "").Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
 		MinimiseButtonState: application.ButtonDisabled, MaximiseButtonState: application.ButtonDisabled,
 	}
+	opts.Windows.Theme = platformTheme()
 	if at, placed := n.boundsOf(over); placed {
 		opts.InitialPosition = application.WindowXY
 		opts.X, opts.Y = at.X+(at.Width-width)/2, at.Y+40

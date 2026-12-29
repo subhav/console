@@ -35,6 +35,19 @@ func TestSettings(t *testing.T) {
 		t.Errorf("where the link leads: %s", data)
 	}
 
+	// The app goes by some itself: what it can, of what's there.
+	os.WriteFile(kept, []byte(`{"shell": "fish", "folder": "~/src", "keepOutput": "much", "keepClosed": 5, "keepSessions": "remote", "appearance": "dark"}`), 0o644)
+	s := f.app()
+	if want := (appSettings{"dark", "remote", forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); s != want {
+		t.Errorf("the app's: %+v, want %+v", s, want)
+	}
+	if s.keeps(false) || !s.keeps(true) {
+		t.Error("remote sessions aren't kept, or others are")
+	}
+	if got, want := s.but(Config{Args: []string{"-shell=zsh"}}), (forSessions{Folder: "~/src", KeepClosed: 5}); got != want {
+		t.Errorf("with a shell asked for: %+v, want %+v", got, want)
+	}
+
 	// One with a mistake is the user's to fix.
 	broken := `{"font": "Hack",}`
 	os.WriteFile(kept, []byte(broken), 0o644)

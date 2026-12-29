@@ -22,7 +22,7 @@ import (
 
 // How long a session waits, with no client attached, before it ends: for
 // its first; and after a client went on purpose (its window closed, or
-// reloaded, to attach again). After one that detached, or was lost (as the
+// reloaded, to attach again), unless Config says. After one that detached, or was lost (as the
 // computer slept, or ssh dropped), it stays till it's ended, unless it's
 // private.
 const (
@@ -56,13 +56,16 @@ func runSession(id string, c Config) {
 		fail("the session can't listen", err)
 	}
 	helper := helperCommand()
-	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper})
+	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper}, c.KeepOutput<<20)
 	if err != nil {
 		os.Remove(path)
 		fail("could not start "+c.Shell, err)
 	}
 	d := newSessionServer(s, ln)
 	d.log, d.private = logPath(dir, id), c.Private
+	if c.KeepClosed > 0 {
+		d.bye = time.Duration(c.KeepClosed) * time.Minute
+	}
 	handleSignals(d.end)
 	fmt.Fprintln(ready, "ready")
 	ready.Close()

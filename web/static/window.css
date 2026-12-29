@@ -100,7 +100,8 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
   & select { flex: 1; min-width: 0; appearance: none; padding-right: 28px; anchor-name: --select; }
   & .symbol { position: absolute; right: 8px; pointer-events: none; }
   & rag-menu {
-    position-anchor: --select; inset: anchor(bottom) auto auto anchor(left); min-width: anchor-size(width); margin: 4px 0;
+    position-anchor: --select; inset: anchor(bottom) auto 4px anchor(left); min-width: anchor-size(width); margin: 4px 0;
+    height: fit-content; max-height: -webkit-fill-available; max-height: stretch; /* it scrolls if it's longer */
     & .item:hover { background: var(--hover-fill); }
   }
 }
@@ -136,8 +137,8 @@ rag-tabs {
   display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
   color: var(--text); font: var(--body);
   -webkit-user-select: none;
-  /* One needs no strip, but as the title bar. */
-  &.alone:not(.leaving) { display: none; }
+  /* One needs no strip, unless the user has it so. */
+  :root:not(.single-tab) &.alone:not(.leaving) { display: none; }
 
   & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   & .strip.dragging { overflow: visible; }
@@ -278,7 +279,7 @@ dialog {
   width: 360px; text-align: center; text-wrap: balance;
   & .logo {
     height: 150px; background: url(balloon.svg) center / contain no-repeat;
-    @media (prefers-color-scheme: dark) { background-image: url(balloon-dark.svg); }
+    .dark & { background-image: url(balloon-dark.svg); }
   }
   & h1 { margin: 14px 0 2px; font: var(--display); }
   & .build { color: var(--text-2); }
@@ -331,7 +332,7 @@ dialog {
   }
   &.off::before { animation: balloon-off 2.2s ease-in forwards; }
 }
-@media (prefers-color-scheme: dark) { .balloon::before { background-image: url(balloon-dark.svg); opacity: 0.22; filter: contrast(0.5); } }
+.dark .balloon::before { background-image: url(balloon-dark.svg); opacity: 0.22; filter: contrast(0.5); }
 @keyframes balloon-in { from { opacity: 0; } }
 @keyframes balloon-off { 35% { transform: translate(6px, -10vh) rotate(2deg); } to { transform: translate(40px, -90vh) rotate(-2deg); } }
 @media (prefers-reduced-motion: reduce) { .balloon.off::before { animation: balloon-in 0.4s reverse forwards; } }
@@ -410,7 +411,7 @@ rag-file {
   flex: 1; min-height: 0; outline: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);
   &.message { padding: 12px; color: var(--text-2); }
   &.picture { overflow: auto; padding: 12px; & img { display: block; max-width: 100%; margin: auto; } }
-  & .cm-editor { height: 100%; font: var(--mono-size)/1.45 var(--mono); outline: none !important; }
+  & .cm-editor { height: 100%; font: var(--mono-size)/var(--line-spacing) var(--mono); outline: none !important; }
   & .cm-editor .cm-scroller { font: inherit; }
   & .cm-editor .cm-gutters { background: var(--bg); color: var(--muted); border: 0; }
   & .cm-editor .cm-activeLine, & .cm-editor .cm-activeLineGutter { background: var(--selected); }

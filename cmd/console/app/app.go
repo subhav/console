@@ -11,6 +11,7 @@
 package app
 
 import (
+	"cmp"
 	"crypto/rand"
 	"fmt"
 	"io/fs"
@@ -68,8 +69,9 @@ func Run(c Config) int {
 	if window {
 		c.Client = desktopIcons(c.Client)
 	}
-	sessions := &hosts{config: c}
-	srv := &server{sessions: sessions, client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
+	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
+	sessions := &hosts{config: c, settings: &srv.settings}
+	srv.sessions = sessions
 	var native *native
 	if window {
 		native = newNative(c, srv) // or the app running opens the window, and this one exits
@@ -177,9 +179,10 @@ func (c Config) attaching() string {
 }
 
 // place is where c's first shell starts, or the session it attaches to, as
-// pageFor has it: for the app that's running to open a window there.
-func (c Config) place() url.Values {
-	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {"~"}}
+// pageFor has it: for the app that's running to open a window there. It's in
+// folder, unless c says.
+func (c Config) place(folder string) url.Values {
+	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {cmp.Or(folder, "~")}}
 	if c.SSH != "" {
 		place.Set("host", c.SSH)
 	}

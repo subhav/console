@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/raggedy/console/cmd/console/host"
 	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/shell"
 )
 
 // MuxVersion is the version of what the app and Mux say to each other,
@@ -36,7 +38,7 @@ const MuxVersion = 1
 // and its first line says which: "start", a new one, in dir and
 // with shell if they're given; or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
-// those running, and the shells that others could run, besides the usual; to
+// those running, and the shells there are, and which of them is the usual; to
 // "open" a file, or to "read" one, whose bytes follow the answer; or
 // of a port, whether a program here is "listening", or to "connect" to it.
 func Mux(c Config) {
@@ -82,16 +84,13 @@ func serveStream(s *yamux.Stream, c Config) {
 	var ask struct {
 		Type, Dir, Shell, Session, URI string
 		Port                           int
+		Usual                          usual
 	}
 	json.Unmarshal(line, &ask)
 	switch ask.Type {
 	case "start":
-		if ask.Dir != "" {
-			c.Dir = ask.Dir
-		}
-		if ask.Shell != "" {
-			c.Shell = ask.Shell
-		}
+		c = ask.Usual.over(c)
+		c.Dir, c.Shell = cmp.Or(ask.Dir, c.Dir), cmp.Or(ask.Shell, c.Shell)
 		id, err := startSession(c)
 		if err != nil {
 			log.Print(err)
@@ -108,11 +107,8 @@ func serveStream(s *yamux.Stream, c Config) {
 			return
 		}
 		all := slices.DeleteFunc(running(dir), func(i Info) bool { return i.Private })
-		json.NewEncoder(s).Encode(map[string]any{
-			"type":     "sessions",
-			"sessions": all,
-			"shells":   otherShells(cmp.Or(c.Shell, defaultShell()), "/etc/shells"),
-		})
+		shells, usual := installedShells(cmp.Or(ask.Usual.over(c).Shell, defaultShell()), "/etc/shells")
+		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual})
 	case "open":
 		var link host.Link
 		json.Unmarshal(line, &link)
@@ -147,6 +143,24 @@ func serveStream(s *yamux.Stream, c Config) {
 	default:
 		say(s, protocol.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}
+}
+
+// usual is how the user has new sessions be, by the app's settings, where what
+// asks for one doesn't say.
+type usual struct {
+	Folder, Shell          string
+	KeepOutput, KeepClosed int // see Config
+}
+
+// over is c with what the user has set. They may have a shell set that this
+// host hasn't: then it's as if they hadn't.
+func (u usual) over(c Config) Config {
+	if _, err := exec.LookPath(u.Shell); err == nil && shell.Kind(u.Shell) != "" {
+		c.Shell = u.Shell
+	}
+	c.Dir = cmp.Or(u.Folder, c.Dir)
+	c.KeepOutput, c.KeepClosed = u.KeepOutput, u.KeepClosed
+	return c
 }
 
 // answerOpen opens a file, and says how that went: or if it's a program, that

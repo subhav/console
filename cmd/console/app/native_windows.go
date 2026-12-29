@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/w32"
@@ -58,6 +59,31 @@ func platformWindow(opts *application.WebviewWindowOptions) {
 }
 
 func platformShow(application.Window) {}
+
+// dark is whether Windows is to draw windows dark, if that's set; or nil, for as
+// its other apps are.
+var dark atomic.Pointer[bool]
+
+// platformAppearance has Windows draw its part of the windows light or dark: Mica,
+// the shadow, and the title bar of the settings' window.
+func platformAppearance(appearance string, windows []application.Window) {
+	dark.Store(nil)
+	if appearance == "light" || appearance == "dark" {
+		dark.Store(new(appearance == "dark"))
+	}
+	for _, window := range windows {
+		w32.SetTheme(uintptr(window.NativeWindow()), platformTheme() == application.Dark)
+	}
+}
+
+// platformTheme is the one new windows are in. It's always said, never left to
+// Wails, or it would have them follow the system from then on.
+func platformTheme() application.Theme {
+	if set := dark.Load(); set != nil && *set || set == nil && w32.IsCurrentlyDarkMode() {
+		return application.Dark
+	}
+	return application.Light
+}
 
 // platformHandOff lets the app running bring the window it opens for this one
 // to the front: Windows lets only the program the user has just started.

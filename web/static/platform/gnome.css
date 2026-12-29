@@ -84,7 +84,7 @@
     width: auto;
     & select { background: none; text-align: right; }
     & rag-menu {
-      inset: anchor(bottom) auto auto; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
+      inset: anchor(bottom) auto 4px; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
       &::before {
         content: ""; position: fixed; position-anchor: --select; top: calc(anchor(bottom) - 1px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
         background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);

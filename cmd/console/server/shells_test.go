@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestOtherShells(t *testing.T) {
+func TestInstalledShells(t *testing.T) {
 	dir := t.TempDir()
 	bin, opt := filepath.Join(dir, "bin"), filepath.Join(dir, "opt")
 	for _, path := range []string{bin + "/bash", bin + "/zsh", opt + "/zsh", opt + "/fish", opt + "/tcsh"} {
@@ -18,16 +18,24 @@ func TestOtherShells(t *testing.T) {
 	t.Setenv("PATH", bin)
 	etc := filepath.Join(dir, "shells")
 	os.WriteFile(etc, []byte("# shells\n"+opt+"/tcsh\n"+opt+"/zsh\n"+opt+"/fish\n"+opt+"/osh\n"), 0o644)
-	for usual, want := range map[string][]string{
-		"/usr/bin/bash": {"zsh", opt + "/fish"},
-		"fish":          {"bash", "zsh"},
-	} {
-		if got := otherShells(usual, etc); !slices.Equal(got, want) {
-			t.Errorf("besides %s: %q, want %q", usual, got, want)
+	for one, same := range map[string]string{"/usr/bin/bash": "bash", "fish": opt + "/fish", "/home/me/osh": "/home/me/osh"} {
+		if got, is := installedShells(one, etc); !slices.Equal(got, []string{"bash", "zsh", opt + "/fish"}) || is != same {
+			t.Errorf("with %s: %q, %q, want %q", one, got, is, same)
 		}
 	}
-	if got := otherShells("bash", dir+"/none"); !slices.Equal(got, []string{"zsh"}) {
+	if got, _ := installedShells("bash", dir+"/none"); !slices.Equal(got, []string{"bash", "zsh"}) {
 		t.Errorf("with no list: %q", got)
+	}
+
+	// What the user has set is over what this was started with, if it's here.
+	c := Config{Dir: "/home/me", Shell: "bash"}
+	if got, want := (usual{Shell: "zsh", Folder: "~/src", KeepOutput: 8}).over(c), (Config{Dir: "~/src", Shell: "zsh", KeepOutput: 8}); got != want {
+		t.Errorf("over: %+v, want %+v", got, want)
+	}
+	for _, sh := range []string{"", "fish", opt + "/tcsh"} {
+		if got := (usual{Shell: sh}).over(c); got != c {
+			t.Errorf("over, with the shell %q: %+v, want %+v", sh, got, c)
+		}
 	}
 }
 

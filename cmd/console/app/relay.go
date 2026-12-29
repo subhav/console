@@ -33,6 +33,10 @@ type Relay struct {
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
 	Args []string
+	// Usual is how the user has new sessions be otherwise, and Keeps whether
+	// those of a window go on as it closes: by the settings, as they are then.
+	Usual func() forSessions
+	Keeps func() bool
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
@@ -61,7 +65,7 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.open(map[string]any{"type": "start"})
+		a.s, a.err = r.open(r.start(place{}))
 		if a.err != nil {
 			log.Print(a.err)
 		}
@@ -77,13 +81,29 @@ type place struct {
 	Session string // to attach to, instead
 }
 
+// start asks for a new session at a place.
+func (r *Relay) start(at place) map[string]any {
+	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "usual": r.usual()}
+}
+
+func (r *Relay) usual() forSessions {
+	if r.Usual == nil {
+		return forSessions{}
+	}
+	return r.Usual()
+}
+
 // session is the one that's asked for.
 func (r *Relay) session(at place) (*session, error) {
 	switch {
 	case at.Session != "":
-		return r.open(map[string]any{"type": "attach", "session": at.Session})
+		s, err := r.open(map[string]any{"type": "attach", "session": at.Session})
+		if err == nil {
+			s.used.Store(true) // for all that's known
+		}
+		return s, err
 	case at.Dir != "" || at.Shell != "":
-		return r.open(map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell})
+		return r.open(r.start(at))
 	}
 	return r.take()
 }
@@ -119,13 +139,19 @@ func (r *Relay) serve(p page, at place) {
 		msg, err := p.Receive()
 		if err != nil {
 			if !errors.Is(err, errLost) {
-				s.bye() // it needn't wait long for the page
+				r.leave(s)
 			}
 			break
 		}
 		var line bytes.Buffer
 		if json.Compact(&line, msg) != nil {
 			continue
+		}
+		switch {
+		case bytes.HasPrefix(line.Bytes(), []byte(`{"type":"run"`)):
+			s.used.Store(true)
+		case bytes.HasPrefix(line.Bytes(), []byte(`{"type":"bye"`)):
+			s.closed.Store(true)
 		}
 		line.WriteByte('\n')
 		if _, err := s.stream.Write(line.Bytes()); err != nil {
@@ -150,7 +176,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.open(map[string]any{"type": "start"})
+		return r.open(r.start(place{}))
 	}
 	<-a.done
 	return a.s, a.err
@@ -163,6 +189,8 @@ type session struct {
 	out    *bufio.Reader // the stream's
 	first  []byte        // its first message, read by open
 	ended  chan struct{} // closed once the host is done with it
+	used   atomic.Bool   // something's been run in it
+	closed atomic.Bool   // its tab was, by the user
 }
 
 // heed checks a message of the session's that's its hello: that it speaks the
@@ -180,9 +208,23 @@ func (s *session) heed(msg []byte) error {
 	return nil
 }
 
-// bye tells the session the page went on purpose, and ends the relay.
+// leave ends the relay of a session whose page went on purpose, which it needn't
+// wait long for; or if the user has windows leave theirs running, detaches from
+// it. A shell that nothing's been run in, or that they've closed, is no loss.
+func (r *Relay) leave(s *session) {
+	if s.used.Load() && !s.closed.Load() && r.Keeps != nil && r.Keeps() {
+		s.say("detach")
+	} else {
+		s.say("bye")
+	}
+	s.stream.Close()
+}
+
+func (s *session) say(message string) { io.WriteString(s.stream, `{"type":"`+message+`"}`+"\n") }
+
+// bye tells the session that nothing's to come of it, and ends the relay.
 func (s *session) bye() {
-	io.WriteString(s.stream, `{"type":"bye"}`+"\n")
+	s.say("bye")
 	s.stream.Close()
 }
 
@@ -194,7 +236,7 @@ func (s *session) end() {
 	close(s.ended)
 }
 
-// Close says goodbye to every session relayed, as the app exits, waits a
+// Close leaves every session relayed, as the app exits, waits a
 // little for them to hear it, and closes the connection.
 func (r *Relay) Close() {
 	r.mu.Lock()
@@ -212,7 +254,7 @@ func (r *Relay) Close() {
 	var wg sync.WaitGroup
 	for _, s := range all {
 		wg.Go(func() {
-			s.bye()
+			r.leave(s)
 			<-s.ended
 		})
 	}

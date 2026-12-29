@@ -24,7 +24,7 @@ func init() { sendTimeout = time.Second }
 func serveBash(t *testing.T) *sessionServer {
 	t.Helper()
 	t.Setenv("TMPDIR", t.TempDir())
-	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()})
+	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

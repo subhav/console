@@ -26,6 +26,7 @@ type Session struct {
 	shell *shell.Shell
 	id    string        // the session's, as hello says
 	name  string        // the shell's, as hello says
+	limit int           // of the lines kept, or 0 for keptLimit
 	done  chan struct{} // closed once the shell has exited
 
 	// mu guards what follows, and orders the updates sent.
@@ -51,15 +52,16 @@ type Session struct {
 	statusSent *protocol.Status
 }
 
-// Start starts a session's shell; id is the session's, which hello says.
-// Its updates go to clients once they join.
-func Start(id string, opts shell.Options) (*Session, error) {
+// Start starts a session's shell; id is the session's, which hello says. It
+// keeps about so many bytes of output, or 0 for the usual. Its updates go to
+// clients once they join.
+func Start(id string, opts shell.Options, limit int) (*Session, error) {
 	opts.Vars = statusVars()
 	sh, err := shell.Start(opts)
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), done: make(chan struct{}),
+	s := &Session{shell: sh, id: id, name: filepath.Base(opts.Shell), limit: limit, done: make(chan struct{}),
 		clients: map[Client]*view{}, cols: 80, rows: 24, delay: flushDelay}
 	go s.forward()
 	return s, nil

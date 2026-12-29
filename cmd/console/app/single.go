@@ -42,7 +42,7 @@ func (n *native) join(options application.Options) *application.App {
 	}
 	options.SingleInstance = &application.SingleInstanceOptions{
 		UniqueID:               appID(),
-		AdditionalData:         map[string]string{"place": n.config.place().Encode(), "at": time.Now().Format(time.RFC3339Nano)},
+		AdditionalData:         map[string]string{"place": n.config.place(n.server.settings.app().Folder).Encode(), "at": time.Now().Format(time.RFC3339Nano)},
 		OnSecondInstanceLaunch: n.launched,
 	}
 	platformHandOff()
