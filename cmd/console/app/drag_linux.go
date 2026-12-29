@@ -25,8 +25,7 @@ const rootDrop = "application/x-rootwindow-drop"
 // dragged is the tab. It's GTK's thread's.
 var dragged struct {
 	down    bool    // the mouse's button is: if it's been let go since the page asked, nothing would end a drag
-	picture uintptr // for the next drag, a GdkTexture; or 0
-	size    point
+	picture uintptr // for the next drag, a GdkPaintable; or 0
 	held    point
 	from    application.Window
 	drag    uintptr // GTK's; or 0, before it starts, and once it has ended
@@ -52,10 +51,14 @@ func platformPicture(p tabPicture) (err error) {
 			return
 		}
 		forgetPicture()
-		px := func(n int) int { return int(float64(n)/p.Scale + 0.5) }
-		dragged.picture = texture
-		dragged.size = point{px(int(gtk.textureGetWidth(texture))), px(int(gtk.textureGetHeight(texture)))}
-		dragged.held = point{px(p.X), px(p.Y)}
+		// As large as in the page: a texture is, by itself, as many as its pixels.
+		px := func(n int) float32 { return float32(float64(n) / p.Scale) }
+		size := [2]float32{px(int(gtk.textureGetWidth(texture))), px(int(gtk.textureGetHeight(texture)))}
+		snapshot := gtk.snapshotNew()
+		gtk.snapshotAppendTexture(snapshot, texture, &[4]float32{0, 0, size[0], size[1]})
+		gtk.objectUnref(texture) // that has it
+		dragged.picture = gtk.snapshotFreeToPaintable(snapshot, &size)
+		dragged.held = point{int(px(p.X)), int(px(p.Y))}
 	})
 	return err
 }
@@ -122,7 +125,6 @@ func startDrag(w uintptr, window application.Window) bool {
 		return false
 	}
 	icon := gtk.pictureNew(dragged.picture)
-	gtk.widgetSetSizeRequest(icon, int32(dragged.size.X), int32(dragged.size.Y))
 	gtk.dragIconSetChild(gtk.dragIconFor(drag), icon)
 	gtk.dragSetHotspot(drag, int32(dragged.held.X), int32(dragged.held.Y))
 	forgetPicture() // the icon has it
