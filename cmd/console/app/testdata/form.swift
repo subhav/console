@@ -1,5 +1,6 @@
 // Shows settings such as ours as the system has them, a SwiftUI form in groups,
 // in a light window and a dark one: what settings-window.js is compared with.
+// And below them, drop-downs that aren't in a form: AppKit's, and SwiftUI's.
 import SwiftUI
 
 struct Settings: View {
@@ -24,6 +25,13 @@ struct Settings: View {
     }
 }
 
+struct Place: View {
+    @State var place = "Address bar"
+    var body: some View {
+        Picker("", selection: $place) { ForEach(["Address bar", "Prompt"], id: \.self) { Text($0) } }.labelsHidden()
+    }
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 var windows: [NSWindow] = []
@@ -37,5 +45,15 @@ for (i, look) in [NSAppearance.Name.darkAqua, .aqua].enumerated() {
     window.makeKeyAndOrderFront(nil)
     windows.append(window)
 }
+let plain = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 120), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+plain.appearance = NSAppearance(named: .aqua)
+let button = NSPopUpButton(frame: NSRect(x: 100, y: 70, width: 180, height: 25), pullsDown: false)
+button.addItems(withTitles: ["Address bar", "Prompt"])
+let picker = NSHostingView(rootView: Place())
+picker.frame = NSRect(x: 100, y: 20, width: 180, height: 25)
+plain.contentView!.addSubview(button)
+plain.contentView!.addSubview(picker)
+plain.setFrameTopLeftPoint(NSPoint(x: 16, y: Int(NSScreen.main!.frame.height) - 540))
+plain.orderFront(nil)
 app.activate(ignoringOtherApps: true)
 app.run()
