@@ -29,20 +29,28 @@ const listeners = new Set();
  */
 async function read(request) {
     const r = await fetch(appURL("/settings"), request).catch(() => null);
-    if (!r) return; // the app has gone, which the page says
+    if (!r) { // the app has gone, which a console's page says
+        if (request) trouble = "Couldn't save the settings: Raggedy Console isn't running";
+        return listeners.forEach((f) => f());
+    }
     const said = await r.text();
     if (said === last && !request) return;
     last = said;
     if (r.ok) {
         const {settings: now, wrong} = settingsOf(JSON.parse(said));
         settings = now;
-        trouble = wrong.length ? `settings.json: ${wrong.join(" and ")} can’t be that` : "";
+        trouble = wrong.length ? `settings.json: invalid value for ${wrong.join(" and ")}` : "";
     } else trouble = said.trim();
     const {style} = document.documentElement;
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);
     appearanceChanged();
     for (const f of listeners) f();
+}
+
+/** What of the shell's status is shown in one of the two places. @param {typeof settings.statusIn} place */
+export function statusIn(place) {
+    return settings.statusIn === place ? settings.status : [];
 }
 
 /** Reads them for the first time, before there's anything to show. */

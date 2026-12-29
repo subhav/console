@@ -45,11 +45,11 @@ test("settings", {skip}, async (t) => {
         const launch = await page.evaluate(() => String(new URLSearchParams({token: sessionStorage.token, server: sessionStorage.server, app: "tab"})));
         await other.goto(`${new URL("/", page.url())}#${launch}`);
         await other.locator(".current .cm-editor").waitFor();
-        await change({font: "Hack", fontSize: 15, prompt: ["venv"]});
+        await change({font: "Hack", fontSize: 15, status: ["venv"], statusIn: "prompt"});
         await looks("15px Hack");
         await looks("15px Hack", other);
         await other.close();
-        assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {font: "Hack", fontSize: 15, prompt: ["venv"]});
+        assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {font: "Hack", fontSize: 15, status: ["venv"], statusIn: "prompt"});
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
     });
 
@@ -68,23 +68,30 @@ test("settings", {skip}, async (t) => {
         await page.locator("rag-toast.shown", {hasText: "settings.json: invalid character"}).waitFor();
         assert.equal(await text(page), '18px "Ubuntu Mono"');
         await edit('{"fontSize": "big"}');
-        await page.locator("rag-toast.shown", {hasText: "settings.json: fontSize can’t be that"}).waitFor();
+        await page.locator("rag-toast.shown", {hasText: "settings.json: invalid value for fontSize"}).waitFor();
         await looks('13px "Ubuntu Mono"');
     });
 
-    await t.test("are changed in a dialog, whose controls are named for them", async () => {
-        writeFileSync(file, '{"fontSize": 14, "prompt": ["git"], "later": 1}');
+    await t.test("are changed in a window of their own, whose controls are named for them", async () => {
+        // The app opens it for its own windows.
         await page.keyboard.press("Control+,");
-        await page.keyboard.press("Control+,"); // there's one already
-        const dialog = page.getByRole("dialog", {name: "Preferences"});
+        assert.equal(await page.evaluate(() => /** @type {any} */ (window).asked.at(-1)), "settings");
+        // A browser's page does itself, and there's one.
+        writeFileSync(file, '{"fontSize": 14, "status": ["git"], "statusIn": "prompt", "later": 1}');
+        const tab = await page.context().newPage();
+        await tab.goto(url);
+        await tab.locator(".current .cm-content").click();
+        const popup = tab.waitForEvent("popup");
+        await tab.keyboard.press("Control+,");
+        const own = await popup;
+        const [font, size] = [own.getByLabel("Font"), own.getByLabel("Size")];
         const saved = () => JSON.parse(readFileSync(file, "utf8"));
-        await dialog.waitFor();
-        await page.evaluate(() => dispatchEvent(new Event("focus")));
-        const [font, size] = [dialog.getByLabel("Font"), dialog.getByLabel("Size")];
-        await page.waitForFunction(() => /** @type {any} */ (document.forms.namedItem("settings")).fontSize.value === "14"); // edited meanwhile
-        assert.equal(await dialog.getByLabel("Git branch").isChecked(), true);
+        await own.getByText("Shell status").waitFor();
+        assert.equal(await own.title(), "Settings");
+        assert.equal(await size.inputValue(), "14");
+        assert.equal(await own.getByLabel("Git branch").isChecked(), true);
 
-        await dialog.getByLabel("Python environment").click();
+        await own.getByLabel("Python virtual environment").click();
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
         await font.fill("Hack");
         await font.press("Enter");
@@ -92,39 +99,57 @@ test("settings", {skip}, async (t) => {
         await size.focus();
         await size.press("ArrowUp");
         await looks("15px Hack");
-        assert.deepEqual(saved(), {font: "Hack", fontSize: 15, later: 1, prompt: ["git", "venv"]});
+        await looks("15px Hack", tab);
+        assert.deepEqual(saved(), {font: "Hack", fontSize: 15, later: 1, status: ["git", "venv"], statusIn: "prompt"});
 
         // Not to what it can't be. The usual leaves the file.
         await size.fill("99");
         await size.press("Enter");
         assert.equal(saved().fontSize, 15);
         await size.fill("13");
-        await dialog.getByLabel("Git branch").click();
-        await dialog.getByLabel("Python environment").click();
+        await own.getByLabel("Git branch").click();
+        await own.getByLabel("Python virtual environment").click();
         await looks("13px Hack");
         await page.waitForFunction(() => !document.querySelector(".current .states"));
-        assert.deepEqual(saved(), {font: "Hack", later: 1});
+        assert.deepEqual(saved(), {font: "Hack", later: 1, status: [], statusIn: "prompt"});
+        // Shown in the address bar, or at the prompt: not in both.
+        const bar = page.locator("rag-nav .states", {hasText: "blue"});
+        assert.equal(await bar.count(), 0);
+        await own.getByLabel("Python virtual environment").click();
+        await page.locator(".current .states", {hasText: "blue"}).waitFor();
+        // A drop-down's list is ours, over a plain select.
+        await own.getByLabel("Show in").press("ArrowDown");
+        await own.getByRole("menuitemradio", {name: "Prompt", checked: true}).press("ArrowUp");
+        await own.keyboard.press("Enter");
+        await bar.waitFor();
+        assert.equal(await page.locator(".current .states").count(), 0);
+        assert.deepEqual(saved(), {font: "Hack", later: 1, status: ["venv"]});
 
-        await dialog.getByRole("button", {name: "settings.json"}).click();
+        await own.getByRole("button", {name: "Open settings.json"}).click();
         for (let i = 0; i < 50 && !existsSync(opened); i++) await page.waitForTimeout(20);
         assert.equal(readFileSync(opened, "utf8").trim(), file);
-        await edit("{oops");
-        await dialog.getByRole("status").filter({hasText: "settings.json: invalid character"}).waitFor();
-        // What's typed holds, closed however.
+        // As it's edited, it says so, and what's wrong with it.
+        writeFileSync(file, "{oops");
+        await own.evaluate(() => dispatchEvent(new Event("focus")));
+        await own.getByRole("status").filter({hasText: "settings.json: invalid character"}).waitFor();
         await edit("{}");
         await looks('13px "Ubuntu Mono"');
+        await own.evaluate(() => dispatchEvent(new Event("focus")));
+        await own.waitForFunction(() => /** @type {any} */ (document.forms.namedItem("settings")).font.value === "");
+
+        // Asked for again, it's the same one. What's typed holds, as it's closed.
+        await tab.keyboard.press("Control+,");
+        await own.getByText("Shell status").waitFor();
+        assert.equal(tab.context().pages().length, 3);
         await font.fill("Inter");
-        await page.keyboard.press("Escape");
-        await dialog.waitFor({state: "hidden"});
+        const closed = own.waitForEvent("close");
+        await own.keyboard.press("Escape").catch(() => {}); // it may be gone before the key is up
+        await closed;
         await looks("13px Inter");
-        assert.equal(await page.locator("dialog").count(), 0);
     });
 
     await t.test("are there from the start, in a browser's tab too", async () => {
         writeFileSync(file, '{"fontSize": 20}');
-        const {page} = await open(url);
-        assert.match(await text(page), /^20px/);
-        await page.keyboard.press("Control+,");
-        await page.getByRole("dialog", {name: "Preferences"}).waitFor();
+        assert.match(await text((await open(url)).page), /^20px/);
     });
 });

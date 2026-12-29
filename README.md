@@ -159,8 +159,8 @@ While there are any, a button by the address lists them, to open again or stop.
 
 ### Settings
 
-They're in the window's menu (on GNOME, as Preferences), or by Ctrl-, (Cmd-, on a
-Mac). They're kept in `settings.json`: in `~/.config/raggedy-console` on Linux,
+They're in the window's menu, or by Ctrl-, (Cmd-, on a Mac). They're kept in
+`settings.json`: in `~/.config/raggedy-console` on Linux,
 `~/Library/Application Support/raggedy-console` on a Mac, and
 `%AppData%\raggedy-console` on Windows. Each is optional:
 
@@ -168,12 +168,13 @@ Mac). They're kept in `settings.json`: in `~/.config/raggedy-console` on Linux,
 {
   "font": "JetBrains Mono",
   "fontSize": 14,
-  "prompt": ["git", "venv"]
+  "status": ["git", "venv"],
+  "statusIn": "prompt"
 }
 ```
 
-`prompt` is what the prompt shows at its right: `git`, `jj`, `venv`, `conda`, `nix`
-or `container`. Windows that are open follow when you go back to them.
+`status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
+`container`, or fewer. `statusIn` is where: `bar`, the address bar, or `prompt`. Windows that are open follow when you go back to them.
 
 ### In VS Code
 

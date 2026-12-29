@@ -5,12 +5,12 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {appearanceChanged} from "./appearance.js";
-import {ALL, beside, gtk3, highContrast, hasVSCode, localPlace, material, openInVSCode, placeOf, sameHost} from "./app.js";
+import {ALL, appURL, beside, hasVSCode, inApp, localPlace, openInVSCode, placeOf, sameHost} from "./app.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
+import {takeLook} from "./look.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
@@ -37,11 +37,6 @@ export class AppWindow extends Page {
         super(win);
         /** The sessions the window was last told of. */
         this.ids = "";
-        /** The theme's style sheet, where the look is GTK 3's. */
-        this.sheet = document.createElement("link");
-        /** The theme and monospace font the desktop had last, to tell when they change. */
-        this.theme = 0;
-        this.mono = "";
         this.text = new TextSize({
             steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
             magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
@@ -113,15 +108,11 @@ export class AppWindow extends Page {
     start() {
         const {popup, frame} = this.win;
         const root = document.documentElement.classList;
-        root.add("app-window", platform);
-        if (material()) root.add(material());
-        if (platform === "gnome" && gtk3()) {
-            root.add("gtk3");
-            this.sheet.rel = "stylesheet";
-            this.sheet.href = "./static/platform/gtk3-theme.css";
-            this.sheet.addEventListener("load", appearanceChanged);
-            document.head.append(this.sheet);
-        }
+        takeLook(frame, () => {
+            seen();
+            this.bar.requestUpdate();
+            this.nav.requestUpdate();
+        });
         addEventListener("contextmenu", (e) => this.contextMenu(e));
         // The page is without the keyboard as a menu of the system's is
         // open, or the window's being moved, though the window is still the
@@ -130,43 +121,18 @@ export class AppWindow extends Page {
         addEventListener("focus", seen);
         addEventListener("blur", seen);
         MenuElement.system = popup;
-        followScale();
+        // Going (closed, reloaded): tell the app, so it doesn't wait for this
+        // window to come back. A beacon is what browsers reliably send as a
+        // page goes.
+        if (inApp() === "window") addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
         this.text.start();
         document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
-            root.add("own");
-            frame.onState(() => {
-                root.toggle("maximized", Boolean(frame.state.maximized));
-                root.toggle("fullscreen", Boolean(frame.state.fullscreen));
-                seen();
-                this.follow(frame.state);
-                this.bar.requestUpdate();
-                this.nav.requestUpdate();
-            });
             moveByTitleBar(frame);
             const {resize} = frame;
             if (resize) document.body.append(...EDGES.map((edge) => windowEdge(edge, resize)));
-        } else root.toggle("contrast", highContrast());
-        super.start();
-    }
-
-    /**
-     * Looks as the user has their desktop.
-     * @param {import("./window.js").FrameState} state
-     */
-    follow({buttons, contrast, theme, mono, steady}) {
-        const {classList, style} = document.documentElement;
-        classList.toggle("close-left", Boolean(buttons?.split(":")[0].includes("close")));
-        classList.toggle("contrast", Boolean(contrast));
-        classList.toggle("steady", Boolean(steady));
-        if (mono && mono !== this.mono) {
-            this.mono = mono;
-            style.setProperty("--desktop-mono", `"${CSS.escape(mono)}", monospace`);
-            appearanceChanged();
         }
-        // The first is the one the page has loaded with.
-        if (theme && this.theme && theme !== this.theme) this.sheet.href = `./static/platform/gtk3-theme.css?${theme}`;
-        this.theme = theme ?? 0;
+        super.start();
     }
 
     settle() {
@@ -430,24 +396,6 @@ function attached({session}) {
 function selectedIn(el) {
     const selection = getSelection();
     return selection && !selection.isCollapsed && selection.containsNode(el, true) ? selection.toString() : "";
-}
-
-/**
- * Tells the style sheets of the screen's pixels. A border is a whole number of
- * them, which nothing else in CSS is, or can tell: for what's drawn to meet one.
- * And pictures are for how many there are (gtk3-theme.css), which a media query
- * misses larger text in: WebKitGTK magnifies the page for that.
- */
-function followScale() {
-    const measure = () => {
-        const {classList, style} = document.documentElement;
-        style.setProperty("--hairline", `${Math.max(1, Math.floor(devicePixelRatio)) / devicePixelRatio}px`);
-        classList.toggle("low-dpi", devicePixelRatio === 1);
-    };
-    measure();
-    addEventListener("resize", measure);
-    // On a screen of another scale it's the same size, so there's no such event.
-    for (const scale of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) matchMedia(`(resolution: ${scale}dppx)`).addEventListener("change", measure);
 }
 
 /**

@@ -133,6 +133,12 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
 		n.openBeside(window, rest)
+	case "settings":
+		n.openSettings(window)
+	case "grow":
+		by, _ := strconv.Atoi(rest)
+		width, height := window.Size()
+		window.SetSize(width, height+by)
 	case "carry":
 		var c carried
 		if err := json.Unmarshal([]byte(rest), &c); err != nil {
@@ -217,7 +223,7 @@ func (n *native) carried(window application.Window, c carried) {
 	var at point
 	if c.Out {
 		for _, w := range n.app.Window.GetAll() {
-			if w.ID() == window.ID() || w.IsMinimised() {
+			if w.ID() == window.ID() || w.Name() == settingsWindow || w.IsMinimised() {
 				continue
 			}
 			if p, ok := tabsAt(w, x, y); ok {
@@ -264,6 +270,9 @@ func tabsAt(window application.Window, x, y int) (point, bool) {
 // another, and to the right.
 func (n *native) openBeside(window application.Window, place string) application.Window {
 	at, placed := n.boundsOf(window)
+	if window.Name() == settingsWindow { // no console's size
+		at, placed = loadWindow(windowFile())
+	}
 	at.X, at.Y = at.X+30, at.Y+30
 	return n.open(pageFor(n.page, place), at, placed)
 }
@@ -288,12 +297,7 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	}
 	window := n.app.Window.NewWithOptions(opts)
 	platformShow(window)
-	for _, event := range []events.WindowEventType{
-		events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
-		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
-	} {
-		window.OnWindowEvent(event, func(*application.WindowEvent) { tellFrame(window) })
-	}
+	keepTold(window)
 	// A hook, which runs before the window goes, not a listener, which may
 	// run after: listeners run concurrently with Wails' own, which
 	// destroys the window.
@@ -317,6 +321,39 @@ func (n *native) open(page url.Values, at Bounds, placed bool) application.Windo
 	return window
 }
 
+// settingsWindow names the settings' window, among the consoles'.
+const settingsWindow = "settings"
+
+// openSettings opens the settings' window (web/src/settings-window.js), over
+// one that asks for it, or brings it to the front. It's a plain window: its frame
+// is the system's, on every platform.
+func (n *native) openSettings(over application.Window) {
+	if window, ok := n.app.Window.GetByName(settingsWindow); ok {
+		raised{window}.show()
+		return
+	}
+	const width, height = 520, 640
+	opts := application.WebviewWindowOptions{
+		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + pageFor(n.page, "").Encode(), Width: width, Height: height, MinWidth: 360, MinHeight: 240,
+		MinimiseButtonState: application.ButtonDisabled, MaximiseButtonState: application.ButtonDisabled,
+	}
+	if at, placed := n.boundsOf(over); placed {
+		opts.InitialPosition = application.WindowXY
+		opts.X, opts.Y = at.X+(at.Width-width)/2, at.Y+40
+	}
+	keepTold(n.app.Window.NewWithOptions(opts))
+}
+
+// keepTold tells a window's page the state of the window, whenever that changes.
+func keepTold(window application.Window) {
+	for _, event := range []events.WindowEventType{
+		events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
+		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
+	} {
+		window.OnWindowEvent(event, func(*application.WindowEvent) { tellFrame(window) })
+	}
+}
+
 // popup is a menu a page asks for (web/src/window.js), of the system's: under
 // the button at a place in the window, or where the user right-clicked, if
 // that has no size. platformPopup shows it, and tells the page which item is
@@ -337,11 +374,15 @@ type popupItem struct {
 type raised struct{ application.Window }
 
 func (w raised) Raise(session string) {
+	w.show()
+	tell(w.Window, "show", session)
+}
+
+func (w raised) show() {
 	if w.IsMinimised() {
 		w.UnMinimise()
 	}
 	w.Focus()
-	tell(w.Window, "show", session)
 }
 
 // nativeOrigins are where a window's page is from: Wails', on Windows and

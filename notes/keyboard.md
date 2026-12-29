@@ -177,6 +177,12 @@ Keys
 | Find in this command | `/` | same |
 | Back to the prompt | `Esc` | same |
 
+### In the settings' window
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Close it | `Ctrl-W`, `Esc` | `Cmd-W`, `Esc` |
+
 ### Left to the browser (its other shortcuts are off: see browserKey)
 
 | Action | Windows, Linux | Mac |

@@ -8,7 +8,7 @@
  * describes what's done elsewhere (the browser, CodeMirror, or another
  * context's action), so the table tells the whole story.
  *
- * @typedef {"everywhere" | "page" | "window" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
+ * @typedef {"everywhere" | "page" | "window" | "prompt" | "raw" | "list" | "find" | "selection" | "settings" | "browser"} Context
  * @typedef {{
  *     keys: string[],
  *     mac?: string[],
@@ -30,6 +30,7 @@ export const CONTEXTS = {
     list: "In a completion or history list",
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
+    settings: "In the settings' window",
     browser: "Left to the browser (its other shortcuts are off: see browserKey)",
 };
 
@@ -140,6 +141,9 @@ export const KEYMAP = {
         {keys: ["Shift-ArrowRight"], action: "unfoldAll", does: "Unfold every command's output"},
         {keys: ["/"], action: "find", does: "Find in this command"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
+    ],
+    settings: [
+        {keys: ["Ctrl-w", "Escape"], mac: ["Mod-w", "Escape"], action: "close", does: "Close it"},
     ],
     browser: [
         {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "In a browser's tab, zoom"},

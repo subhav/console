@@ -30,6 +30,7 @@ export class MenuElement extends LitElement {
         this.shown = [];
         /** @type {HTMLElement | undefined} whose menu it is */
         this.button = undefined;
+        this.asWritten = false; // the items' text; or as the platform writes a menu's
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         // The button stays pressed as long as it's open, by the style sheet.
         const opened = (/** @type {boolean} */ open) => this.button?.setAttribute("aria-expanded", String(open));
@@ -118,7 +119,7 @@ export class MenuElement extends LitElement {
                 @click=${() => this.choose(item)}
                 @pointermove=${(/** @type {PointerEvent} */ e) => item.disabled || /** @type {HTMLElement} */ (e.currentTarget).focus()}
                 @pointerleave=${() => this.focus()}
-                ><span class="text">${menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
+                ><span class="text">${this.asWritten ? item.text : menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
             : html`<div class="line" role="separator"></div>`);
     }
 }

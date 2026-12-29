@@ -17,7 +17,7 @@ export class PickerElement extends LitElement {
      *     group together; typed is what's in the box, for a choice made of it
      * @param {{box?: boolean, none?: string}} [as] whether it has a box; and what it says with nothing to list
      */
-    constructor(label, choices, {box = true, none = "Nothing matches"} = {}) {
+    constructor(label, choices, {box = true, none = "No results"} = {}) {
         super();
         this.label = label;
         this.choices = choices;

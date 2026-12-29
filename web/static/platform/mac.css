@@ -66,7 +66,7 @@
   }
   & dialog::backdrop { background: rgb(0 0 0 / 20%); }
   /* An NSAlert: the app's icon over it. */
-  & dialog .buttons button { height: 28px; padding: 0 16px; border: 0; }
+  & .push { height: 28px; padding: 0 16px; border: 0; }
   & .alert {
     width: 260px; padding: 20px 16px 16px; border-radius: 10px; text-wrap: wrap;
     &::before { content: ""; display: block; height: 64px; margin-bottom: 12px; background: url(../icon.svg) center / contain no-repeat; }
@@ -74,18 +74,19 @@
     & p { font-size: 11px; line-height: 14px; }
     & :is(h1, p) { margin-inline: 6px; }
     & .buttons { margin-top: 16px; }
-    & .buttons button { padding: 0; }
+    & .push { padding: 0; }
   }
   /* As System Settings has them: each group in a box, with lines between. */
   & .settings {
-    --row-height: 36px; --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --thumb-inset: 1px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
-    width: min(460px, 100vw - 32px);
-    & h1 { font-size: 13px; line-height: 16px; text-align: center; }
+    --row-height: 36px;
+    body:has(> &) { --settings-bg: light-dark(#ececec, #2a2a2a); }
     & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%)); border-radius: 6px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 4%)); }
     & label + label { border-top: 1px solid var(--line); }
     & .field { height: 22px; padding: 0 6px; border-radius: 5px; }
-    & [role=switch]::before { box-shadow: 0 1px 1px rgb(0 0 0 / 25%); }
-    & .buttons { justify-content: end; }
+  }
+  & [role=switch] {
+    --switch-width: 26px; --switch-height: 15px; --thumb: 13px; --switch: light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
+    &::before { box-shadow: 0 1px 1px rgb(0 0 0 / 25%); }
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu:popover-open { padding: 5px; & .line { margin: 5px 10px; } }
@@ -101,8 +102,11 @@
     & rag-picker:popover-open, & dialog { animation: grow 0.2s ease-out; }
     & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
+    /* AppKit's ring closes in on what gets the focus; it goes at once. By eye, as is how a switch slides. */
+    & :is(.field, [role=switch]):focus-visible { animation: ring 0.25s ease-out; }
   }
 }
+@keyframes ring { from { outline-width: 8px; outline-color: transparent; } }
 @keyframes grow { from { scale: 0.9; opacity: 0; } }
 @keyframes grow-out { from { scale: 0.2; opacity: 0; } }
 @keyframes drop { from { translate: 0 -10px; opacity: 0; } }
@@ -151,7 +155,7 @@
     & .icon { border-radius: 10px; }
   }
   /* As one that's a sheet, which has no icon. */
-  & dialog { border-radius: 22px; & .buttons button { border-radius: 14px; } }
+  & dialog { border-radius: 22px; & .push { border-radius: 14px; } }
   & .alert {
     text-align: left;
     &::before { display: none; }

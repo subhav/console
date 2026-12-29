@@ -7,8 +7,8 @@
  * there (vscode/package.json).
  */
 
-/** What of the shell's state there is to show: session/status.go's statuses. */
-const STATES = ["git", "jj", "venv", "conda", "nix", "container"];
+/** What the shell's status may have: session/status.go's. */
+const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
 /**
  * Each setting as it is unless the user sets it, and what it may be.
@@ -26,8 +26,10 @@ export const SETTINGS = {
     font: setting("", (v) => typeof v === "string"),
     /** Its size, in px, which zooming starts from. */
     fontSize: setting(13, (v) => Number.isInteger(v) && v >= 6 && v <= 48),
-    /** What of the shell's state the prompt shows, at its right. */
-    prompt: setting(/** @type {string[]} */ ([]), (v) => Array.isArray(v) && v.every((name) => STATES.includes(name))),
+    /** What's shown of the shell's status. */
+    status: setting(STATUSES, (v) => Array.isArray(v) && v.every((name) => STATUSES.includes(name))),
+    /** Where it's shown: in the window's bar, or at the right of the prompt. */
+    statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), (v) => v === "bar" || v === "prompt"),
 };
 
 /** @typedef {{[K in keyof typeof SETTINGS]: (typeof SETTINGS)[K]["usual"]}} Settings */

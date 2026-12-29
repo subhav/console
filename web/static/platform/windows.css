@@ -124,6 +124,19 @@
     & button, &:not(.alone) .tab { --grip: none; }
   }
   @media (prefers-color-scheme: dark) { & rag-tabs .state { &.failed::after { background: #ff99a4; } &.asking::after { background: #fce100; } } }
+  & .push {
+    height: 32px; padding: 0 11px;
+    background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)) padding-box; border-color: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7%)); border-bottom-color: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 7%));
+    &:hover { background-color: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%)); }
+    &:active { background-color: light-dark(rgb(249 249 249 / 30%), rgb(255 255 255 / 3.1%)); color: var(--text-2); }
+    &:focus-visible { outline-color: var(--text); outline-offset: 1px; }
+    /* The default button: AccentButtonStyle. */
+    &.cancel {
+      background: var(--accent); color: light-dark(#fff, #000); border-color: rgb(255 255 255 / 8%); border-bottom-color: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 14%));
+      &:hover { background: color-mix(in srgb, var(--accent) 90%, transparent); }
+      &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+    }
+  }
   /* A ContentDialog (ContentDialog_themeresources.xaml): what it says, over a
      strip with its buttons, of which one alone has the right half. */
   & dialog {
@@ -131,30 +144,43 @@
     &::backdrop { background: rgb(0 0 0 / 30%); }
     & h1 { font-size: 20px; line-height: 28px; }
     & .buttons { gap: 8px; margin: 24px -24px 0; padding: 24px; border-top: 1px solid light-dark(rgb(0 0 0 / 5.9%), rgb(0 0 0 / 10%)); background: light-dark(#f3f3f3, #202020); }
-    & .buttons button {
-      flex: none; width: calc(50% - 4px); height: 32px; padding: 0;
-      background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)) padding-box; border-color: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7%)); border-bottom-color: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 7%));
-      &:only-child { margin-left: auto; }
-      &:hover { background-color: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%)); }
-      &:active { background-color: light-dark(rgb(249 249 249 / 30%), rgb(255 255 255 / 3.1%)); color: var(--text-2); }
-      &:focus-visible { outline-color: var(--text); outline-offset: 1px; }
-      /* The default button: AccentButtonStyle. */
-      &.cancel {
-        background: var(--accent); color: light-dark(#fff, #000); border-color: rgb(255 255 255 / 8%); border-bottom-color: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 14%));
-        &:hover { background: color-mix(in srgb, var(--accent) 90%, transparent); }
-        &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
-      }
-    }
+    & .push { flex: none; width: calc(50% - 4px); &:only-child { margin-left: auto; } }
   }
   /* As the Settings app has them: a card for each. */
   & .settings {
-    --switch-width: 40px; --switch-height: 20px; --thumb: 12px; --switch: transparent; --thumb-color: var(--text-2); --thumb-on: light-dark(#fff, #000);
-    --row-height: 48px; width: min(560px, 100vw - 32px); background: light-dark(#f3f3f3, #202020);
+    --row-height: 48px;
+    body:has(> &) { --settings-bg: light-dark(#f3f3f3, #202020); }
     & .rows { display: grid; gap: 3px; }
     & label { padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: 4px; background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%)); }
-    & [role=switch]:not(:checked) { border: 1px solid light-dark(rgb(0 0 0 / 60%), rgb(255 255 255 / 60%)); --thumb-inset: 2px; }
-    & .buttons { margin: 0; }
   }
+  /* ToggleSwitch: its thumb grows as it's pointed at, and more as it's pressed. It slides by RepositionThemeAnimation. */
+  & [role=switch] {
+    --switch-width: 40px; --switch-height: 20px; --thumb: 12px; --switch: transparent; --thumb-color: var(--text-2); --thumb-on: light-dark(#fff, #000);
+    --slide: 0.367s cubic-bezier(0.1, 0.9, 0.2, 1); transition-duration: 0.083s; box-shadow: inset 0 0 0 1px transparent;
+    &::before { transition: translate var(--slide), background-color 0.083s linear, width var(--grow), height var(--grow), margin var(--grow); --grow: 0.083s cubic-bezier(0, 0, 0, 1); }
+    &:not(:checked) {
+      --switch: light-dark(rgb(0 0 0 / 2.4%), rgb(0 0 0 / 10%)); box-shadow: inset 0 0 0 1px var(--stroke-strong);
+      &:hover { --switch: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 4.3%)); }
+      &:active { --switch: light-dark(rgb(0 0 0 / 9.4%), rgb(255 255 255 / 7%)); }
+    }
+    &:hover { --thumb: 14px; }
+    &:active::before { width: 17px; }
+    &:active:checked::before { margin-left: 0; }
+  }
+  /* ComboBox: its list opens from the one that's chosen, which has a pill. */
+  & .select {
+    & select { padding-left: 11px; }
+    & rag-menu:popover-open {
+      top: calc(anchor(top) - 7px - 36px * var(--chosen)); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px; border-radius: 8px;
+      & .item {
+        position: relative; box-sizing: border-box; height: 32px; margin: 2px 0; padding: 5px 11px 7px;
+        &[aria-checked=true] { background: var(--hover-fill); }
+        &::before { display: none; }
+        &[aria-checked=true]::before { content: ""; display: block; position: absolute; left: 0; top: 8px; width: 3px; height: 16px; margin: 0; border-radius: 2px; background: var(--accent); }
+      }
+    }
+  }
+  & .field:hover:not(:focus) { background: var(--field-hover); }
   & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
@@ -210,13 +236,15 @@
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
-    & .tool, & dialog .buttons button { transition: background-color 0.083s linear; }
+    & .select rag-menu:popover-open { animation: split 0.25s cubic-bezier(0, 0, 0, 1); }
+    & .tool, & .push { transition: background-color 0.083s linear; }
     & dialog { animation: dialog-in 0.25s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
     & rag-menu:popover-open { animation: unroll 0.25s cubic-bezier(0, 0, 0, 1); &.up { animation-name: unroll-up; } }
     & rag-picker:popover-open, & .find { animation: slide 0.167s cubic-bezier(0, 0, 0, 1), seen 0.083s linear; }
   }
 }
 @keyframes dialog-in { from { scale: 1.05; } }
+@keyframes split { from { clip-path: inset(calc(7px + 36px * var(--chosen)) -32px calc(100% - 39px - 36px * var(--chosen))); } to { clip-path: inset(-32px); } }
 @keyframes seen { from { opacity: 0; } }
 @keyframes slide { from { transform: translateY(-12px); } }
 /* From behind the edge it opens at, half of it there already; with room for its shadow. */

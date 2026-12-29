@@ -21,6 +21,7 @@ import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "
 import {ChoiceList, matching} from "./choices.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
+import {statusIn} from "./settings-file.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 
@@ -189,7 +190,7 @@ export class NavElement extends LitElement {
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed && this.from === "host") {
             const hosts = places.hostChoices();
-            return hosts.length ? hosts : [{group: "Connect to", text: "Type a host’s name"}];
+            return hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}];
         }
         if (!typed) return this.recent().map(folder("Recent folders"));
         const {host, path, here, folders} = typed;
@@ -299,8 +300,8 @@ export class NavElement extends LitElement {
     /** Goes to a folder, as typed. @param {string} path */
     go(path) {
         if (path === this.path) return;
-        if (!this.session.ready) return this.on.note("There's no shell here to go to a folder");
-        if (this.session.running) return this.on.note("The folder can't change while a command runs");
+        if (!this.session.ready) return this.on.note("No shell is running here");
+        if (this.session.running) return this.on.note("Can't change folders while a command is running");
         this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
     }
 
@@ -330,11 +331,11 @@ export class NavElement extends LitElement {
                     @mousedown=${() => (this.clicked = !this.editing)}>
                 <span class="states">
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
-                    ${s.status.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
+                    ${s.status.filter((st) => statusIn("bar").includes(st.name)).map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
-                ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Places to go">${this.list.rows()}</div>` : nothing}
+                ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">

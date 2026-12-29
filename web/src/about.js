@@ -24,7 +24,7 @@ export async function showAbout(letLoose) {
             <p>Free software, with no warranty, under the
                 <a class="link web" href="${SOURCE}/blob/HEAD/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL, version 3</a>.</p>
             <p><a class="link web" href=${SOURCE} target="_blank" rel="noopener noreferrer">Source code</a></p>
-            <form method="dialog" class="buttons"><button>Close</button></form>
+            <form method="dialog" class="buttons"><button class="push">Close</button></form>
         </dialog>`);
     if (closed === "let go") letLoose();
 }
