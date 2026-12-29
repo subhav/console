@@ -106,6 +106,8 @@ osascript -e 'tell application "System Events" to tell process "console" to get 
 settings=$(osascript -e 'tell application "System Events" to tell process "console" to get position of window "Settings"' | tr -d ,)
 at() { click $((${settings% *} + $1)) $((${settings#* } + $2)); }
 at 90 88
+picture settings-colors
+at 90 122
 picture settings-status
 film film-switch at 632 128
 film film-select at 555 91
