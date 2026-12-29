@@ -23,3 +23,10 @@ To decide:
 - **Fonts to choose from**: a page can't list the monospace ones without asking the
   user first, so the app would.
 - VS Code has four settings of its own, and a dialog for them already.
+
+To add:
+
+- **The tab bar with a single tab**: shown or not, on every platform. Now it's as each
+  platform has it: always there on Windows, whose title bar it is, and from the second
+  tab on elsewhere. Without it, Windows would need another title bar, such as the address
+  bar with the tabs below ([sidebar.md](sidebar.md)).
