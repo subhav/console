@@ -10,6 +10,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
 | [A sidebar for sessions](sidebar.md), and tabs side by side | Mocked up. What closing a window would do is open. |
+| [Views of a session, as tabs](views.md): long output, a full-screen program | Talked over. Output is the one to try first. |
 | [Lumino](lumino.md), for tabs side by side | Tried in throwaway code, and looks good for docking. Dragging between windows is still to be tried. |
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [The app's own windows with no port](in-process.md) | Decided: adopted, and built. |
@@ -17,6 +18,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A settings dialog](settings.md) | Mocked up. The file is built, on `claude/settings`. |
+| [PowerShell, and sessions on Windows](windows-shell.md) | Read up on, not tried. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
 | [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |
 | [VS Code's status bar](bar.md#the-shells-state-in-vs-codes-status-bar) | Mocked up. The prompt was built instead. |

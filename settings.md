@@ -16,6 +16,33 @@ groups are a list down the side, instead of one page to scroll (as mocked up). I
 the same on every platform, each of which has it in its own Settings app: a flat
 list, so it needs no tree. Only its style is the platform's.
 
+## Dialogs as markup
+
+The dialog could be where the window's own parts get simpler, and not one more of them.
+There are three kinds of dialog with it (About, the question before opening a program, and
+this), and the first two each make, show and remove their own.
+
+- **One way to show a dialog**: given its markup, it's shown, and answers with the button
+  that closed it. What its markup is made of is the browser's: `dialog`, `form`, `label`,
+  `select`, and a checkbox drawn as a switch.
+- **A setting is a row of markup, with no code of its own.** Its control is named for the
+  setting, and one listener on the form saves what changes:
+
+  ```html
+  <label class="row">Size <input type="number" name="fontSize" min="6" max="48"></label>
+  ```
+
+- **Each platform's sheet draws a row, a group and each control once**, for any dialog.
+- **Buttons** are styled apart in about six places (`.tool`, the panel's header, dialogs,
+  notes, lists, the window's own). Two or three kinds would do.
+- **Lists**: the address's list and the picker's each keep what's selected, and move
+  through it, by themselves. That could be one element.
+
+The dialogs alone are small, so that saves little code. The buttons and lists are where
+there's some to be saved. The tabs, the address and dragging, which are most of it, stay.
+
+## Details
+
 To decide:
 
 - **Light or dark**, apart from the system's, is the next one people would look for. The

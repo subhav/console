@@ -18,6 +18,23 @@ What has been decided for all of it:
   shared, or one it starts that the user can go on in. For its own use it has its
   own tool, or tmux.
 
+## Launching, not managing
+
+The console is where one runs things and sees what they did; an IDE is where one changes
+files. An agent is something one runs: it starts in a folder on a host, works for a while,
+may need an answer, and is done. So:
+
+- Reading a file fits, when something that ran named it, and so do an agent's edits. A
+  tree of files, searching a project, and editing don't.
+- What to work out is how one gets from a folder to an agent, or back to an earlier
+  conversation: **the new agent tab**. It would list the conversations of a folder, or of
+  all, from each provider, and one picks the provider as one starts. The model is chosen by
+  the prompt, as it's the conversation's own (ACP's `configOptions`).
+- [Shortcuts](shortcuts.md#pinned-in-the-sidebar) are the other half: a project's folder, at hand.
+- Side by side is mostly for an agent and a console.
+
+Not drawn yet. Whether an agent outlives its tab matters most to it.
+
 ## An overview
 
 A panel for the window, by a button in the toolbar, whichever tab is in front. It

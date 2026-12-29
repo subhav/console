@@ -40,6 +40,20 @@ It follows from what's in it, so it's always the same:
 
 From the new tab button it's always a new tab.
 
+## Pinned in the sidebar
+
+A shortcut could have its place at the top of the [sidebar](sidebar.md), there whether or not
+it's open: the one part of it that isn't about what's running.
+
+- **A folder** is a shortcut as above. Choosing it goes to a session that's there, or starts
+  one: which of the two, if there are both, is to be decided.
+- **An agent's conversation** can be pinned too, since the agent keeps it and it can be gone
+  back to.
+- **A shell's session** can't be in the same way: once it has ended there's nothing to go
+  back to but its folder. Pinning one would pin the folder.
+- With a session both pinned and in a tab, it's in two places, which the sidebar otherwise
+  avoids. A pin is a way to get there, and not the session, so it may be fine.
+
 ## Open questions
 
 - Where are they kept? With the app, so that they're there before a host is
