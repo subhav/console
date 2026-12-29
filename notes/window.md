@@ -319,6 +319,22 @@ On macOS 15, where scrollbars always show (with a mouse, say), WebKit draws a
 second, small thumb at the top of a list's. It does in a bare page too, whatever
 the list's style.
 
+What the window's parts are made of
+-----------------------------------
+
+As far as they can be, of plain HTML, which the style sheets draw as the platform does:
+
+- **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
+  at, with nothing to ask for that; the sheets say what's different of some. Those with
+  only an icon are `toolButton`s (`buttons.js`).
+- **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
+  (`dialog.js`), which answers with the value of the button that closed it.
+- **What floats** is a popover, which the browser has on top, and closes.
+- **A list to choose from** has one look, and one way through it with the keys, wherever it is
+  (`choices.js`): in the palette, under a button, or under the address.
+
+An element of our own is for what has state, such as the address or the panel.
+
 Why not a framework
 -------------------
 

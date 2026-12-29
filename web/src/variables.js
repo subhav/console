@@ -4,7 +4,7 @@
  * those it changed are marked.
  */
 import {LitElement, html, nothing} from "lit";
-import {hasWords} from "./picker.js";
+import {hasWords} from "./choices.js";
 
 /** @typedef {import("./protocol").Variable} Variable */
 

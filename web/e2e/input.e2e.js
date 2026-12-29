@@ -88,14 +88,12 @@ test("input to running commands", {skip}, async (t) => {
         await c.when((el) => el.session.commands.at(-1).pager?.state === "end");
         assert.ok(!await c.focused(), "it's to be read, from its top");
         assert.equal(await c.eval((el) => el.querySelector(".command:last-child").getBoundingClientRect().top >= el.querySelector(".cells").getBoundingClientRect().top - 1), true);
-        const atEnd = () => c.eval((el) => {
+        await c.press("Control+j");
+        await c.when((el) => {
             const cells = el.querySelector(".cells");
             return cells.scrollHeight - cells.scrollTop - cells.clientHeight < 1 && cells.scrollHeight > 100000;
         });
-        await c.press("Control+j");
-        await c.page.waitForTimeout(300);
         assert.ok(await c.focused());
-        assert.ok(await atEnd());
         await c.last.getByText("20000", {exact: true}).first().waitFor();
         // And what's between is fetched as it's come to.
         await c.eval((el) => (el.querySelector(".cells").scrollTop /= 2));

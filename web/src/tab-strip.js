@@ -12,7 +12,6 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {repeat} from "lit/directives/repeat.js";
-import {keepFocus} from "./buttons.js";
 import {drag} from "./drag.js";
 import {ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
@@ -93,8 +92,6 @@ export class TabStripElement extends LitElement {
         this.className = "strip";
         this.role = "tablist";
         this.ariaLabel = "Tabs";
-        // Pressing any of it leaves the focus where the user types.
-        this.addEventListener("mousedown", keepFocus);
         this.addEventListener("pointerleave", () => this.motion.thaw());
         this.addEventListener("wheel", (e) => (this.scrollLeft += e.deltaY), {passive: true});
     }

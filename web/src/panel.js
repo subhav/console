@@ -6,11 +6,10 @@
  * it is, and its size there, hold for the next.
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus} from "./buttons.js";
+import {keepFocus, toolButton} from "./buttons.js";
 import {drag} from "./drag.js";
-import {symbol} from "./icons.js";
 import {MenuElement} from "./menu.js";
-import {menuText, tip} from "./platform.js";
+import {tip} from "./platform.js";
 
 /** @typedef {"left" | "right" | "bottom"} Side */
 
@@ -206,8 +205,8 @@ export class PanelElement extends LitElement {
                 ${contents.length === 1 ? html`<h2 title=${front.description ?? ""}>${front.heading}</h2>`
                     : html`<div class="shown" role="tablist" aria-label="In the panel">${contents.map((c) => html`<button type="button" role="tab" aria-selected=${String(c === front)}
                         title=${c.description ?? c.heading} @click=${() => this.show(c)} @auxclick=${(/** @type {MouseEvent} */ e) => e.button === 1 && this.take(c)}>${c.heading}</button>`)}</div>`}
-                <button type="button" class="tool side" title=${tip("Dock side")} aria-label="Dock side" aria-haspopup="menu" .popoverTargetElement=${this.menu}>${symbol(`dock-${side}`)}</button>
-                <button type="button" class="tool" title=${`${menuText("Close")} (Esc)`} aria-label="Close panel" @click=${() => this.take(front)}>${symbol("close")}</button>
+                ${toolButton({icon: `dock-${side}`, kind: "side", name: "Dock side", opens: this.menu})}
+                ${toolButton({icon: "close", kind: "", name: "Close panel", title: tip("Close", "Esc"), run: () => this.take(front)})}
                 ${this.menu}
             </header>
             ${this.body}`;

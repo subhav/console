@@ -18,6 +18,7 @@ export class ToastElement extends LitElement {
         this.action = undefined;
         this.timer = 0;
         this.role = "status";
+        this.addEventListener("mousedown", keepFocus);
         // Not while it's pointed at.
         this.addEventListener("pointerenter", () => clearTimeout(this.timer));
         this.addEventListener("pointerleave", () => this.wait());
@@ -51,7 +52,7 @@ export class ToastElement extends LitElement {
 
     render() {
         const {action} = this;
-        return html`<span>${this.text}</span>${action ? html`<button type="button" @mousedown=${keepFocus} @click=${() => {
+        return html`<span>${this.text}</span>${action ? html`<button type="button" @click=${() => {
             this.hide();
             action.run();
         }}>${action.text}</button>` : nothing}`;

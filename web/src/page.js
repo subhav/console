@@ -171,7 +171,7 @@ export class Page {
      * What the palette offers.
      * @param {Tab} tab the one in front
      * @param {string} typed
-     * @returns {import("./picker.js").Choice[]}
+     * @returns {import("./choices.js").Choice[]}
      */
     offered(tab, typed) {
         return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
