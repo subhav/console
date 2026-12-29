@@ -445,8 +445,9 @@ export class ConsoleElement extends LitElement {
     pagerChanged(c, from) {
         const scroller = this.scroller;
         // Keep the command at the top of the view while it pages, unless
-        // the user had scrolled away.
-        if (scroller.following) scroller.keep(c.pager?.state === "open" ? c : null);
+        // the user had scrolled away. Once it's all there, the end may be
+        // where they've gone to.
+        if (scroller.following && paging(c)) scroller.keep(c.pager?.state === "open" ? c : null);
         // The first time it waits to be read, it's what to read: it takes
         // the keyboard, unless the user is typing.
         const read = c.pager?.state === "paused" && from === "open" && !this.selection.selected
