@@ -157,7 +157,7 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
         await menu.click();
         await page.locator("rag-nav .more[aria-expanded=false]").waitFor();
-        assert.equal(await list.count(), 0, "its button closes it");
+        await list.waitFor({state: "hidden"}); // its button closes it
     });
 
     await t.test("about it, from the menu, says which build it is", async () => {

@@ -119,6 +119,9 @@ test("settings", {skip}, async (t) => {
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
         // A drop-down's list is ours, over a plain select.
         await own.getByLabel("Show in").press("ArrowDown");
+        await own.getByRole("menuitemradio", {name: "Prompt", checked: true}).press("Escape"); // the list only
+        await own.getByRole("menuitemradio").first().waitFor({state: "hidden"});
+        await own.getByLabel("Show in").press("ArrowDown");
         await own.getByRole("menuitemradio", {name: "Prompt", checked: true}).press("ArrowUp");
         await own.keyboard.press("Enter");
         await bar.waitFor();

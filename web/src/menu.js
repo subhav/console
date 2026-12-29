@@ -98,6 +98,7 @@ export class MenuElement extends LitElement {
         const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const n = all.length;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === "Escape") return e.stopPropagation(); // the browser closes it, and that's all it's to close
         if (e.key === "ArrowDown") all[(at + 1) % n]?.focus();
         else if (e.key === "ArrowUp") all[at < 0 ? n - 1 : (at + n - 1) % n]?.focus();
         else if (e.key === "Home") all[0]?.focus();

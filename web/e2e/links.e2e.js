@@ -71,7 +71,7 @@ test("a link's menu: what it opens in, a click's first", {skip}, async (t) => {
         await w.choose("Open");
         await dialog.getByRole("button", {name: "Open"}).click();
         assert.deepEqual(await w.lastRun(), ["xdg-open", "tool"]);
-        assert.equal(await dialog.count(), 0);
+        await dialog.waitFor({state: "hidden"});
     });
 
     await t.test("a script in WSL, as text", async () => {
@@ -122,13 +122,13 @@ test("a web page on another host's localhost opens here", {skip}, async () => {
     assert.equal(await w.page.locator("#ports .group").innerText(), "Port forwarding from devbox");
     assert.match(await row.innerText(), new RegExp(`^localhost:${url.port}\\s+from port ${port}`));
     await row.click();
-    assert.equal(await w.page.locator("#ports").isVisible(), false);
+    await w.page.locator("#ports").waitFor({state: "hidden"});
     await w.page.waitForTimeout(200);
     assert.deepEqual(await w.asked("open:"), [`open:${url}`, `open:${url}`]);
     await button.click();
     await row.getByRole("button", {name: "Stop forwarding"}).click();
     await button.waitFor({state: "detached"});
-    assert.equal(await w.page.locator("#ports").isVisible(), false);
+    await w.page.locator("#ports").waitFor({state: "hidden"});
     await assert.rejects(async () => {
         for (let i = 0; i < 50; i++) {
             await fetch(url);

@@ -99,7 +99,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
   position: relative; display: flex; align-items: center; anchor-scope: --select;
   & select { flex: 1; min-width: 0; appearance: none; padding-right: 28px; anchor-name: --select; }
   & .symbol { position: absolute; right: 8px; pointer-events: none; }
-  & rag-menu:popover-open {
+  & rag-menu {
     position-anchor: --select; inset: anchor(bottom) auto auto anchor(left); min-width: anchor-size(width); margin: 4px 0;
     & .item:hover { background: var(--hover-fill); }
   }
@@ -192,11 +192,20 @@ rag-nav {
 }
 /* ---- What floats: menus, lists, notes ---- */
 
-rag-menu:popover-open, rag-picker:popover-open, rag-nav .offered, rag-toast {
+/* What opens keeps its look as it closes, for as long as the platform's takes to
+   go: --leave, or at once. How it then looks is what's transitioned to. Nothing in
+   it is to click any more. */
+rag-menu, rag-picker, dialog, dialog::backdrop {
+  transition: opacity var(--leave, 0s) linear, scale var(--leave, 0s), clip-path var(--leave, 0s), display var(--leave, 0s) allow-discrete, overlay var(--leave, 0s) allow-discrete;
+}
+:is(rag-menu, rag-picker, dialog):not(:popover-open, [open]) { pointer-events: none; opacity: 0; &::backdrop { opacity: 0; } }
+@keyframes seen { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { rag-menu, rag-picker, dialog, dialog::backdrop { transition: none !important; } }
+rag-menu, rag-picker, rag-nav .offered, rag-toast {
   border: 1px solid var(--stroke); border-radius: var(--float-radius);
   background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
 }
-rag-menu:popover-open {
+rag-menu {
   position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
   outline: 0; font: var(--body); -webkit-user-select: none;
   /* Under its button, which is its anchor; or, before Safari 26, the bar. It scrolls if there's no room for it there. */
@@ -217,9 +226,10 @@ rag-menu:popover-open {
   & .line { height: 1px; margin: 4px 0; background: var(--line); }
 }
 /* A palette: at the top, so that the box stays put as the list under it changes. Or a list under its button. */
-rag-picker:popover-open {
+rag-picker {
   position: fixed; inset: 8px auto auto 50%; translate: -50%; box-sizing: border-box; width: min(560px, 100vw - 16px); max-height: min(420px, 100vh - 48px);
-  display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; -webkit-user-select: none;
+  flex-direction: column; &:popover-open { display: flex; }
+  margin: 0; padding: 0; overflow: hidden; -webkit-user-select: none;
   .app-window & { top: calc(var(--bar-height) + 6px); }
   &.under { translate: none; margin-top: 4px; }
   &#sessions { width: min(320px, 100vw - 16px); }
@@ -444,7 +454,7 @@ rag-left {
 
 /* Contrast themes. */
 @media (forced-colors: active) {
-  rag-tabs .tab.front, rag-menu:popover-open .item:focus, .choice[aria-selected=true] {
+  rag-tabs .tab.front, rag-menu .item:focus, .choice[aria-selected=true] {
     forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
   }
   rag-tabs .tab { border: 1px solid ButtonBorder; }
