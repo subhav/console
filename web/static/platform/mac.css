@@ -80,11 +80,13 @@
     & .buttons { margin-top: 16px; }
     & .push { padding: 0; }
   }
-  /* As System Settings has them: each group in a box, with lines between. */
+  /* As a form of SwiftUI's has them (form.swift): each group in a box, with lines between, and fields with no box. */
   & .settings {
-    --row-height: 36px;
-    & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 6%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 4%)); }
+    --row-height: 36px; --line: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
+    & h2 { margin-inline: 11px; }
+    & .rows { padding: 0 10px; border: 1px solid light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 15%)); border-radius: var(--radius); background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 2%)); }
     & label + label { border-top: 1px solid var(--line); }
+    & .field { padding: 0; border: 0; background: none; text-align: right; }
   }
   /* The system's own, box and all: where its list goes is by the box's insets. */
   & .select { & select { all: revert; flex: 1; min-width: 0; font: var(--body); } & .symbol { display: none; } }
@@ -160,6 +162,7 @@
     & .find-scope { border-radius: 12px; border-color: transparent; background: var(--hover-fill); padding-left: 10px; }
     & .icon { border-radius: 10px; }
   }
+  & .settings .rows { border-color: transparent; border-radius: 12px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%)) border-box; }
   /* As one that's a sheet, which has no icon. */
   & dialog { border-radius: 22px; & .push { border-radius: 14px; } }
   & .alert {

@@ -336,14 +336,33 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it.
-- **A drop-down** is a `<select>` in a `.select`. The browser's own list is out of place
-  everywhere but on a Mac, so `dropDown` (`dropdown.js`) has a menu for it: over the
-  box in WinUI and GTK 3, under it with a check in libadwaita.
+- **A drop-down** is a `<select>` in a `.select`. On a Mac it's the system's, box and list.
+  Elsewhere the browser's own list is out of place, so `dropDown` (`dropdown.js`) has a menu
+  for it: over the box in WinUI and GTK 3, under it with a check in libadwaita.
 - **A switch** is a checkbox with `role=switch`. How it moves is its platform's: sizes and
-  times are WinUI's own (`ToggleSwitch`), and GtkSwitch's; a Mac's are by eye.
+  times are WinUI's own (`ToggleSwitch`), and GtkSwitch's. In the Mac's app it's WebKit's,
+  for its `switch` attribute; in a browser on a Mac, by eye.
 - **What floats** is a popover, which the browser has on top, and closes.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
+
+What a browser opens for a control is the system's in some, and a page of its own in others.
+As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:
+
+| | WebKit on a Mac | WebKitGTK | Chromium on Linux |
+|---|---|---|---|
+| `<select>`'s list | the system's menu | its own rows | its own |
+| a `<datalist>` | its own | its own rows | its own |
+| a date | its own | its own | its own |
+| a color | the system's | GTK's dialog | its own |
+| a file | the system's dialog | GTK's dialog | GTK's dialog |
+| `switch` | the system's look | a checkbox | a checkbox |
+
+Not tried: Windows, where WebView2 is Chromium; and Chrome and Firefox on a Mac, whose
+sources say a `<select>`'s list is the system's too (Firefox's from version 151).
+
+A Mac puts a `<select>`'s list so that what's chosen is over the box's text, by the insets
+that a box of the system's has. So a box that's styled has it a little off.
 
 An element of our own is for what has state, such as the address or the panel.
 
