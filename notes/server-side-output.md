@@ -83,4 +83,5 @@ Not done
   than 4096 columns.
 - Lines on disk, for more than fit in memory. 64 MiB has been enough.
 - Paged output that hasn't been read yet isn't kept, or found in: the pager has
-  it, and the program writing it waits, as it would for `less`.
+  it, and the program writing it waits, as it would for `less`. Once that has
+  ended, with no more than fits in the pager (1 MB), all of it is read.

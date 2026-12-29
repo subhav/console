@@ -202,6 +202,7 @@ Paging
 
 A command writing to `$PAGER` shows its output as it's read: scrolling
 toward the end reads on. While it waits on the reader, the input row at
-the bottom says "Paused", held in view wherever the reading is. Stopping
+the bottom says "Paused", held in view wherever the reading is. Once the
+command has ended, all it wrote is there, so the prompt is below that. Stopping
 it is stopping the command: Ctrl-C, or the stop button on its input line,
 which sticks to the top while its output scrolls.

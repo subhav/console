@@ -89,8 +89,8 @@ type (
 
 	// Pager: command ID's output went to the pager (Options.Pager), and its
 	// reading changed State: "open" (Output with Stream "pager" follows),
-	// "paused" (read as far as wanted; PagerMore reads on), "end" (read to
-	// the end) or "closed" (PagerClose, or another command ran, before the
+	// "paused" (read as far as wanted; PagerMore reads on, or once the
+	// program has ended, it does by itself), "end" (read to the end) or "closed" (PagerClose, or another command ran, before the
 	// end). Lines counts the lines read. PagerSearch is answered with
 	// "found" (Lines is the matching line) or "notfound".
 	Pager struct {

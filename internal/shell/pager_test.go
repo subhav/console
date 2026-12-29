@@ -104,13 +104,14 @@ func TestFishPager(t *testing.T) {
 	h.paged(id, seq(1, 5))
 }
 
-func TestNextCommandClosesPager(t *testing.T) {
+// Once the program has ended, there's nothing left to hold up: all of its output
+// is read, and the next command doesn't cut it short.
+func TestPagerReadsWhatEnded(t *testing.T) {
 	h := startPaged(t, "bash")
-	// seq fits in the pipe and exits, leaving most of it unread.
 	id := h.run(`seq 2000 | sh -c "$PAGER"`).ID
 	h.alive()
-	h.pager(id, "closed")
-	h.paged(id, seq(1, 30))
+	h.pager(id, "end")
+	h.paged(id, seq(1, 2000))
 }
 
 func TestPagerOutsideCommandPrints(t *testing.T) {
