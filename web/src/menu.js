@@ -12,6 +12,7 @@
  * @property {() => void} run
  */
 import {LitElement, html, nothing} from "lit";
+import "./floats.js";
 import {menuKey} from "./keys.js";
 import {menuText} from "./platform.js";
 

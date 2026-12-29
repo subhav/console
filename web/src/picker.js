@@ -9,6 +9,7 @@
 import {LitElement, html, nothing} from "lit";
 import {keepFocus} from "./buttons.js";
 import {ChoiceList, matching} from "./choices.js";
+import {gone} from "./floats.js";
 
 export class PickerElement extends LitElement {
     /**
@@ -28,8 +29,15 @@ export class PickerElement extends LitElement {
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         /** Whether it's to list them: closed, it holds on to none, as each may hold a tab that has gone. */
         this.listing = false;
+        this.addEventListener("toggle", async () => {
+            await gone(this);
+            if (this.open) return;
+            this.listing = false;
+            this.requestUpdate();
+        });
         this.addEventListener("beforetoggle", (e) => {
-            this.listing = /** @type {ToggleEvent} */ (e).newState === "open";
+            if (/** @type {ToggleEvent} */ (e).newState !== "open") return;
+            this.listing = true;
             this.typed = "";
             this.list.forget();
             if (this.input) this.input.value = "";

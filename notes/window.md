@@ -349,6 +349,8 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   (`--leave`, for how long). WinUI's fade, and its drop-down closes back to what's chosen;
   libadwaita's dialogs spring in and shrink away, as filmed of one, while GTK's menus and
   lists come and go at once. Code never waits for it: what's chosen is done as it's clicked.
+  The browser closes one for a click in the page, or Escape. For another window, a menu of
+  the system's, or this window being moved, `floats.js` does, as the page then loses the keyboard.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
 
