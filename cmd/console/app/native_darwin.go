@@ -169,9 +169,9 @@ func platformDrag(application.Window) {}
 func platformOverTabs(application.Window) (at point, over, known bool) { return point{}, false, false }
 
 // platformPicture isn't asked for: outside its window, a dragged tab isn't seen.
-func platformPicture([]byte, int, int) error { return nil }
+func platformPicture(tabPicture) error { return nil }
 
-func platformFloat(bool) {}
+func platformFloat(application.Window, bool) {}
 
 // platformTitleClick does what a click of the title bar does: a second.
 func platformTitleClick(window application.Window, click string) {

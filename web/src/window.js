@@ -7,6 +7,7 @@
 import {appURL, inApp, pageURL, placeQuery} from "./app.js";
 import {dispatch, nativeKey} from "./keys.js";
 import {bindings} from "./keymap.js";
+import {MAC} from "./keys.js";
 import {menuText} from "./platform.js";
 import {tabPicture} from "./tab-picture.js";
 
@@ -22,6 +23,8 @@ import {tabPicture} from "./tab-picture.js";
  * @property {(tab: HTMLElement, width: number, held: {x: number, y: number}) => Promise<void>} [picture]
  *     gives the app a picture of a tab, to draw it where it's apart, if it
  *     can; until it has it
+ * @property {boolean} [drags] the app drags a tab with that itself, once it's
+ *     out of the strip, and says where it is (Told.dragged)
  * @property {boolean} app whether it's the app's: a browser's app window, or
  *     its own; not a browser's tab, but to work on it
  * @property {(ids: string[]) => void} showing says which sessions it shows
@@ -48,11 +51,13 @@ import {tabPicture} from "./tab-picture.js";
  * @property {number} x the pointer, from the window's corner
  * @property {number} y
  * @property {{x: number, y: number}} held and from the tab's
- * @property {boolean} [apart] some of it is outside the window, so it's for the app to draw
+ * @property {boolean} [apart] it's for the app to draw: some of it is outside the window, or the app drags it
  * @property {boolean} [dropped]
  */
 
 /** @typedef {{x: number, y: number, held: {x: number, y: number}, label: string, place: string}} Offer as Carried, in the window that's told */
+
+/** @typedef {{x: number, y: number, end: "" | "dropped" | "canceled"}} Dragged where in the window the pointer has it, or far outside */
 
 /**
  * What the app tells the page of a window of its own, as events.
@@ -61,6 +66,8 @@ import {tabPicture} from "./tab-picture.js";
  * @property {Offer | null} offer a tab of
  *     another window's is dragged over the tabs here; null: no more
  * @property {number} pictured the app has that picture of a tab
+ * @property {Dragged | null} dragged the app drags a tab from here, itself, from
+ *     now on (null), and where it is
  * @property {string} take a tab another window has let go of here (see placeOf)
  * @property {import("./actions.js").ActionName} action chosen in a Mac's menu bar
  * @property {string} accent the color, as the user chooses another
@@ -117,7 +124,7 @@ export function consoleWindow() {
     }), picture: pictures(webview2)};
     /** @type {App | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
-    if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit)};
+    if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit), ...MAC ? {} : {picture: pictures(webkit), drags: true}};
     // Going (closed, reloaded): tell the app, so it doesn't wait for this
     // window to come back. A beacon is what browsers reliably send as a
     // page goes.
@@ -236,7 +243,7 @@ function pictures(app) {
         /** @type {Promise<void>} */
         const there = new Promise((resolve) => (has = resolve));
         const at = rounded({x: (left + held.x) * devicePixelRatio, y: (top + held.y) * devicePixelRatio});
-        app.postMessage(`picture:${JSON.stringify({n, png, ...at})}`);
+        app.postMessage(`picture:${JSON.stringify({n, png, ...at, scale: devicePixelRatio})}`);
         return there;
     };
 }

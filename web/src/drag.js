@@ -16,6 +16,7 @@ const LEAST = 5;
  * @param {(e: PointerEvent) => void} on.move
  * @param {(e: PointerEvent, dropped: boolean) => void} on.done if it had started: let go, or else called off
  * @param {number} [least] how far it moves first
+ * @returns {() => void} what lets go of the pointer, if something else follows it from then on
  */
 export function drag(press, {start, move, done}, least = LEAST) {
     const el = /** @type {Element} */ (press.currentTarget);
@@ -36,4 +37,8 @@ export function drag(press, {start, move, done}, least = LEAST) {
         over.abort();
         if (started) done(e, type === "pointerup");
     });
+    return () => {
+        over.abort();
+        if (el.hasPointerCapture(press.pointerId)) el.releasePointerCapture(press.pointerId);
+    };
 }

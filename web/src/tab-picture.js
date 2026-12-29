@@ -21,6 +21,16 @@ async function styles() {
     return (await sheets).join("\n").replaceAll(`@media ${dark.media}`, dark.matches ? "@media all" : "@media not all");
 }
 
+/** The icons in copy, a tab's, are given to it, as an image can't load them. @param {Element} tab @param {Element} copy */
+async function bringIcons(tab, copy) {
+    const icons = tab.querySelectorAll(".symbol");
+    const copies = /** @type {NodeListOf<HTMLElement>} */ (copy.querySelectorAll(".symbol"));
+    await Promise.all([...copies].map(async (icon, i) => {
+        const url = /^url\("(.*)"\)$/.exec(getComputedStyle(icons[i]).maskImage)?.[1];
+        if (url) icon.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(await (await fetch(url)).text())}")`;
+    }));
+}
+
 /**
  * @param {HTMLElement} tab in the strip
  * @param {number} width it has out of it
@@ -31,13 +41,14 @@ export async function tabPicture(tab, width) {
     const style = document.createElement("style");
     style.textContent = await styles();
     const bar = document.createElement("rag-tabs"); // not of this document's: only its styles are wanted
-    bar.style.cssText = "display: block; height: auto; padding: 0; background: none; box-shadow: none";
+    bar.style.cssText = "display: block; height: auto; padding: 0; background: none; box-shadow: none; border: 0; border-image: none";
     const strip = document.createElement("div");
     strip.className = "strip dragging";
     strip.style.cssText = "margin: 0; padding: 0";
     const piece = /** @type {HTMLElement} */ (tab.cloneNode(true));
     piece.className = "tab front dragged out";
     piece.style.cssText = `left: ${ROOM}px; top: ${ROOM}px; width: ${width}px; height: ${tab.offsetHeight}px`;
+    await bringIcons(tab, piece);
     strip.append(piece);
     bar.append(strip);
 

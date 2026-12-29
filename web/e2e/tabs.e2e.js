@@ -434,6 +434,58 @@ test("a tab partly outside the window is the app's to draw, once it has a pictur
     await page.mouse.up();
 });
 
+test("a tab out of the strip is dragged by the app, where that does it", {skip}, async () => {
+    const {url} = await startApp();
+    const w = await openWindow(url, "gnome", true);
+    const {page, tabs} = w;
+    await w.idle();
+    for (let i = 0; i < 2; i++) {
+        await page.keyboard.press("Control+t");
+        await w.idle();
+    }
+    const label = (/** @type {number} */ i) => tabs.nth(i).evaluate((el) => el.closest("rag-strip").tabs.map((t) => t.session.id));
+    const [a, b, c] = await label(0);
+    const last = async () => (await w.carried()).at(-1);
+    let n = 0;
+    /** Drags the last tab out, till the app has it. */
+    const out = async () => {
+        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+        const at = await tabs.last().boundingBox();
+        await page.mouse.move(at.x + 30, at.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(at.x + 40, at.y + 10);
+        await page.waitForFunction((n) => window.asked.filter((m) => m.startsWith("picture:")).length > n, n);
+        const picture = JSON.parse((await w.asked("picture:")).at(-1).slice("picture:".length));
+        n++;
+        assert.equal(picture.scale, await page.evaluate(() => devicePixelRatio));
+        await w.tell("pictured", picture.n);
+        await page.mouse.move(300, 300);
+        assert.equal((await last()).apart, true, "though all of it is inside");
+        await w.tell("dragged", null);
+        await page.mouse.up(); // which the app has seen to: it isn't let go
+        await page.locator(".tab.gone").waitFor({state: "attached"});
+        return at;
+    };
+    const {y} = await out();
+    assert.equal((await last()).dropped, false);
+    // Back in the strip, before the others, it's the page's to draw.
+    await w.tell("dragged", {x: 60, y: y + 10, end: ""});
+    assert.equal((await last()).out, undefined);
+    assert.equal(await page.locator(".tab.gone").count(), 0);
+    await w.tell("dragged", {x: 60, y: y + 10, end: "dropped"});
+    assert.deepEqual(await label(0), [c, a, b]);
+    // Called off, it's where it was; let go elsewhere, that's for the app.
+    await out();
+    await w.tell("dragged", {x: -10000, y: -10000, end: "canceled"});
+    assert.deepEqual(await label(0), [c, a, b]);
+    assert.equal((await last()).out, undefined);
+    await out();
+    await w.tell("dragged", {x: 1500, y: 40, end: "dropped"});
+    assert.deepEqual(await label(0), [c, a]);
+    const {dropped, x, place} = await last();
+    assert.deepEqual([dropped, x, place.includes(b)], [true, 1500, true]);
+});
+
 test("a tab of another window's is shown where it would be", {skip}, async () => {
     const {url} = await startApp();
     for (const platform of ["windows", "gnome", "mac"]) {

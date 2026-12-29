@@ -60,6 +60,7 @@ func show(window application.Window) {
 		gtk.controllerSetPhase(click, gtkPhaseCapture) // before the page
 		gtk.signalConnect(click, "pressed", rightPressed, 0, 0, 0)
 		gtk.widgetAddController(w, click)
+		watchTabs(w, window.ID())
 	})
 	window.Show()
 }
@@ -340,11 +341,3 @@ func tellFrames() {
 
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
-
-// platformOverTabs isn't known: it's worked out from where the windows are.
-func platformOverTabs(application.Window) (at point, over, known bool) { return point{}, false, false }
-
-// platformPicture isn't asked for: outside its window, a dragged tab isn't seen.
-func platformPicture([]byte, int, int) error { return nil }
-
-func platformFloat(bool) {}
