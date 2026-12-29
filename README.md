@@ -17,7 +17,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [A cell as an element of its own](cells.md) | Later, with a second kind of cell. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
-| [A settings dialog](settings.md) | Mocked up. The file is built, on `claude/settings`. |
+| [A settings dialog](settings.md) | Built, on `claude/settings`. |
 | [PowerShell, and sessions on Windows](windows-shell.md) | Read up on, not tried. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
 | [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |
