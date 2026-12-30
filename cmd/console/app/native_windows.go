@@ -98,11 +98,11 @@ func platformMenu(*application.App) {}
 // which Windows' own, for a program such as this, don't look like.
 func platformPopup(*application.App, application.Window, popup) {}
 
-// platformFrame says whether battery saver is on. The title bar's buttons are
+// platformFrame says whether Windows is saving energy. The title bar's buttons are
 // always the same on Windows.
 func platformFrame(_ application.Window, state *frame) {
-	watchingBattery.Do(watchBatterySaver)
-	state.BatterySaver = batterySaver.Load()
+	watchingEnergy.Do(watchEnergy)
+	state.EnergySaver = batterySaver.Load() || energySaver.Load()
 }
 
 // mica reports whether Windows has it for the asking (Windows 11, from

@@ -289,11 +289,15 @@ test("settings", {skip}, async (t) => {
             if (on) await tint.click();
             await page.waitForFunction((on) => document.documentElement.classList.contains("accent-title-bar") === on, on);
             await shows(...mica);
-            await w.tell("frame", {batterySaver: true});
+            await w.tell("frame", {energySaver: true});
             await shows(...on ? tinted : mica); // Windows draws its gray behind it
-            await w.tell("frame", {batterySaver: false});
+            await w.tell("frame", {energySaver: false});
             await shows(...mica);
             await transparency("reduce");
+            await shows(...on ? tinted : mica);
+            await w.tell("frame", {active: false});
+            await shows(...mica);
+            await w.tell("frame", {active: true});
             await shows(...on ? tinted : mica);
             await transparency("no-preference");
             await shows(...mica);

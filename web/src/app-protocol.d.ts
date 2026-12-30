@@ -150,8 +150,8 @@ export interface Frame {
   contrast: boolean;
   /** Whether cursors don't blink. */
   steady: boolean;
-  /** Whether Windows' battery saver is on: it draws gray then in place of Mica. */
-  batterySaver?: boolean;
+  /** Whether Windows' energy saver, or battery saver, is on: it draws gray then in place of Mica. */
+  energySaver: boolean;
   /** Whether it's the one in use, if the page can't tell by its focus. */
   active?: boolean;
   /** Which drawing of the user's theme is the latest (platform/gtk3-theme.css). */

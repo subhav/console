@@ -417,15 +417,15 @@ func ours(url string) bool {
 // frame is the state of a window: Frame, in web/src/app-protocol.d.ts, which says
 // what each is.
 type frame struct {
-	Maximized    bool    `json:"maximized"`
-	Fullscreen   bool    `json:"fullscreen"`
-	Contrast     bool    `json:"contrast"`
-	Steady       bool    `json:"steady"`
-	BatterySaver bool    `json:"batterySaver,omitempty"`
-	Active       *bool   `json:"active,omitempty"`
-	Theme        int     `json:"theme,omitempty"`
-	Mono         string  `json:"mono,omitempty"`
-	Buttons      *string `json:"buttons,omitempty"`
+	Maximized   bool    `json:"maximized"`
+	Fullscreen  bool    `json:"fullscreen"`
+	Contrast    bool    `json:"contrast"`
+	Steady      bool    `json:"steady"`
+	EnergySaver bool    `json:"energySaver"`
+	Active      *bool   `json:"active,omitempty"`
+	Theme       int     `json:"theme,omitempty"`
+	Mono        string  `json:"mono,omitempty"`
+	Buttons     *string `json:"buttons,omitempty"`
 }
 
 // framing has each tellFrame say what is, not what was as another did.

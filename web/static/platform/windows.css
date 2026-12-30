@@ -41,12 +41,13 @@
 /* Mica Alt, which Windows draws behind a console's page (native_windows.go), not the settings'. */
 .windows.mica { --title-bar: transparent; }
 /* If the user wants it, a solid title bar is tinted: half of it is what Chrome makes its own of the
-   accent color. It's solid with no Mica, or when Windows draws gray in place of that: on battery saver,
-   or with transparency effects off, which only the media query tells. */
-.windows.accent-title-bar.user-accent {
+   accent color. It's solid with no Mica, or when Windows draws gray in place of that: on energy saver,
+   or with transparency effects off, which only the media query tells. As Windows' own title bars in
+   the accent color, it's so only in the window in use. */
+.windows.accent-title-bar.user-accent:not(.unfocused) {
   --title-tint: light-dark(oklch(from var(--user-accent) 0.911 calc(c / 3) h), oklch(from var(--user-accent) 0.25 calc(c / 3) h));
   --title-tinted: color-mix(in srgb, var(--title-tint), var(--title-solid));
-  &:not(.mica), &.battery-saver { --title-bar: var(--title-tinted); }
+  &:not(.mica), &.energy-saver { --title-bar: var(--title-tinted); }
   @media (prefers-reduced-transparency: reduce) { --title-bar: var(--title-tinted); }
 }
 .windows.mica body:not(:where(:has(> .settings))) { background: none; }
