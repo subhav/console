@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,6 +41,9 @@ func TestSettings(t *testing.T) {
 	s := f.app()
 	if want := (appSettings{"dark", "remote", forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); s != want {
 		t.Errorf("the app's: %+v, want %+v", s, want)
+	}
+	if s := appSettingsOf(map[string]json.RawMessage{"appearance": json.RawMessage(`"system"`)}); s != (appSettings{}) {
+		t.Errorf("as usual, but said: %+v", s)
 	}
 	if s.keeps(false) || !s.keeps(true) {
 		t.Error("remote sessions aren't kept, or others are")

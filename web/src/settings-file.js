@@ -47,7 +47,7 @@ async function read(request) {
     } else trouble = said.trim();
     const {style, classList} = document.documentElement;
     style.colorScheme = settings.appearance === "system" ? "" : settings.appearance; // app.css's: either, as the system is
-    classList.toggle("single-tab", settings.singleTab);
+    classList.toggle("always-tab-bar", settings.alwaysShowTabBar);
     if (themed) trouble ||= await theme();
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);

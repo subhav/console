@@ -105,9 +105,12 @@ picture settings
 osascript -e 'tell application "System Events" to tell process "console" to get {name, position, size} of every window'
 settings=$(osascript -e 'tell application "System Events" to tell process "console" to get position of window "Settings"' | tr -d ,)
 at() { click $((${settings% *} + $1)) $((${settings#* } + $2)); }
+# The groups are 28 points apart, or 32 on macOS 26.
 at 90 88
+picture settings-text
+at 90 119
 picture settings-colors
-at 90 117
+at 90 180
 picture settings-status
 film film-switch at 632 128
 film film-select at 555 91
@@ -116,6 +119,14 @@ escape
 type w command
 osascript -e 'tell application "Finder" to activate'
 picture unfocused
+# Dark by the settings, though the system is light: the window's own parts too.
+set=~/Library/Application\ Support/raggedy-console/settings.json
+mv "$set" /tmp/settings.json 2>/dev/null || true
+echo '{"appearance": "dark", "alwaysShowTabBar": true}' >"$set"
+tell 'set frontmost of process "console" to true'
+picture set-dark
+rm "$set"; mv /tmp/settings.json "$set" 2>/dev/null || true
+osascript -e 'tell application "Finder" to activate'; sleep 1
 tell 'set frontmost of process "console" to true'
 tell 'tell appearance preferences to set dark mode to true'
 picture tabs-dark

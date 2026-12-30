@@ -49,7 +49,7 @@ export const SETTINGS = {
     /** Where it's shown: in the window's bar, or at the right of the prompt. */
     statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), oneOf("bar", "prompt")),
     /** Whether a window with one tab has the tab bar too. */
-    singleTab: setting(platform === "windows", (v) => typeof v === "boolean"),
+    alwaysShowTabBar: setting(platform === "windows", (v) => typeof v === "boolean"),
     /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
 

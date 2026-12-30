@@ -175,8 +175,8 @@ window starts another.
 A window can be left whole ("Detach window"), and its sessions attached to
 again, each in a tab ("Attach all detached sessions"), the oldest first, which
 is mostly the order the tabs were in. Those open somewhere, or about to end,
-aren't among them. Closing a window still ends its sessions: only detaching
-keeps them. `-attach all` opens a window so, with `-ssh` on that host, and with
+aren't among them. Closing a window ends its sessions, unless the user has
+it keep them (`keepSessions`); closing a tab always ends its own. `-attach all` opens a window so, with `-ssh` on that host, and with
 a new shell if there's none to attach to; `-attach id` opens one on that
 session. The page does the attaching (`Page.attachAll`): its place names the
 session `all` till it knows which there are.

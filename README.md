@@ -178,13 +178,18 @@ They're in the window's menu, or by Ctrl-, (Cmd-, on a Mac). They're kept in
 {
   "font": "JetBrains Mono",
   "fontSize": 14,
+  "appearance": "dark",
+  "shell": "fish",
   "status": ["git", "venv"],
   "statusIn": "prompt"
 }
 ```
 
-`status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
+`shell` is for new sessions on every host that has it. `status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
 `container`, or fewer. `statusIn` is where: `bar`, the address bar, or `prompt`. Windows that are open follow when you go back to them.
+
+Two are only in the file: `keepOutput`, how many megabytes of output a session keeps
+(64), and `keepClosed`, for how many minutes a closed tab can be opened again (1).
 
 ### In VS Code
 

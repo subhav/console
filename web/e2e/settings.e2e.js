@@ -80,6 +80,17 @@ test("settings", {skip}, async (t) => {
             await page.waitForTimeout(50);
         }
         assert.deepEqual(ids.map((id) => Boolean(sessions.find((/** @type {{id: string}} */ s) => s.id === id)?.closing)), [false, true]);
+        // Nor one whose tab is closed, though it's the last, and the window goes with it.
+        const c = await openWindow(url, "gnome");
+        await c.run("true");
+        await c.idle();
+        const id = await c.page.evaluate(() => /** @type {any} */ (document.querySelector("rag-console")).session.id);
+        await c.page.keyboard.press("Control+w");
+        await c.asks("close");
+        await c.page.close();
+        const closing = async () => (await list()).sessions.every((/** @type {{id: string, closing?: boolean}} */ s) => s.id !== id || s.closing);
+        for (let i = 0; i < 100 && !await closing(); i++) await page.waitForTimeout(50);
+        assert.ok(await closing());
         const {shells, shell} = await list();
         assert.ok(shell === "sh" && shells.includes("bash"), `${shell} of ${shells}`);
         await change({folder: null, shell: null, keepSessions: null});
@@ -228,6 +239,27 @@ test("settings", {skip}, async (t) => {
         assert.equal((await look()).text, dark.text);
         await page.emulateMedia({colorScheme: "light"});
         await page.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+    });
+
+    await t.test("have the tab bar there with one tab, or not", async () => {
+        for (const look of ["windows", "gnome", "mac"]) {
+            await edit("{}");
+            const {page, ask} = {page: (await openWindow(url, look)).page, ask: async (/** @type {boolean} */ on) => {
+                await edit(JSON.stringify({alwaysShowTabBar: on}));
+                await page.evaluate(() => dispatchEvent(new Event("focus")));
+                await page.waitForFunction((on) => document.documentElement.classList.contains("always-tab-bar") === on, on);
+            }};
+            const bar = page.locator("rag-tabs"), add = page.locator(":is(.new, rag-tabs .add):visible"), close = page.locator(".window-buttons .close:visible");
+            assert.equal(await bar.isVisible(), look === "windows");
+            for (const on of [true, false]) {
+                await ask(on);
+                assert.equal(await bar.isVisible(), on, look);
+                assert.equal(await add.count(), 1, `${look}: one button for a new tab`);
+                assert.equal(await close.count(), look === "mac" ? 0 : 1, `${look}: one to close the window`);
+            }
+            await page.close();
+        }
+        await edit("{}");
     });
 
     await t.test("may choose a theme, for the light and for the dark, and colors over it", async () => {

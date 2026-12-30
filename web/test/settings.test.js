@@ -11,9 +11,9 @@ test("settings are the file's, and as usual where it doesn't say, or can't be ri
     assert.equal(usual.fontSize, 13);
     assert.deepEqual(usual.status, ALL);
     assert.deepEqual(settingsOf({font: "Hack", fontSize: "15", status: ["git"], later: 1}), {settings: {...usual, font: "Hack", status: ["git"]}, wrong: ["fontSize"]});
-    const set = {lineSpacing: 1.2, appearance: "dark", singleTab: true, openFiles: "editor", keepSessions: "remote", shell: "fish", folder: "~/src", keepOutput: 8, keepClosed: 10};
+    const set = {lineSpacing: 1.2, appearance: "dark", alwaysShowTabBar: true, openFiles: "editor", keepSessions: "remote", shell: "fish", folder: "~/src", keepOutput: 8, keepClosed: 10};
     assert.deepEqual(settingsOf(set), {settings: {...usual, ...set}, wrong: []});
-    const not = {lineSpacing: 0.5, appearance: "", singleTab: "yes", openFiles: "vim", keepSessions: true, shell: 1, folder: null, keepOutput: 0, keepClosed: 1.5};
+    const not = {lineSpacing: 0.5, appearance: "", alwaysShowTabBar: "yes", openFiles: "vim", keepSessions: true, shell: 1, folder: null, keepOutput: 0, keepClosed: 1.5};
     assert.deepEqual(settingsOf(not), {settings: usual, wrong: Object.keys(not)});
     assert.deepEqual(settingsOf({fontSize: 1000, status: ["gti"], statusIn: "top"}).wrong, ["fontSize", "status", "statusIn"]);
     const colors = {"editor.background": "#123", "terminal.ansiRed": "#ff000080"};

@@ -198,9 +198,9 @@
   /* ---- The bar ---- */
 
   /* They're by the tabs, if those are there. */
-  &:is(.single-tab, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
+  &:is(.always-tab-bar, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
   /* If not, the bar is the title bar. */
-  &.own:not(.single-tab):has(rag-tabs.alone:not(.leaving)) rag-nav {
+  &.own:not(.always-tab-bar):has(rag-tabs.alone:not(.leaving)) rag-nav {
     --grip: move; padding-right: 0;
     & :is(input, button, [role=listbox]) { --grip: none; }
     & .window-buttons { display: flex; }
