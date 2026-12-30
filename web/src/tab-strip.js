@@ -200,7 +200,7 @@ export class TabStripElement extends LitElement {
     /**
      * The app drags it from now on (null), and says where it is, or was let go:
      * the page has no more of the pointer.
-     * @param {import("./window.js").Dragged | null} at
+     * @param {import("./app-protocol").Dragged | null} at
      */
     dragged(at) {
         if (!at) return this.letGo();

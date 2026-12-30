@@ -211,16 +211,18 @@ It's in layers, so a platform can be changed without the others:
   for the next launch, as WebKitGTK shows it only then. A theme
   is dark if its background is, and GTK, and so the page, is told so, as
   its name needn't say.
-  To see it anywhere: `&platform=gnome&gtk=3`.
+  To see it anywhere: `&platform=gnome&gtk3`.
 - What else the user has set for their desktop is in the frame's state
-  (`FrameState`): the title bar's buttons and their side, the font for code
+  (`Frame`, in `app-protocol.d.ts`): the title bar's buttons and their side, the font for code
   (its family; the size is the console's), high contrast, and a cursor that doesn't
   blink. What a click of the title bar does is up to the app, which has GTK's
   settings for it. In a browser's window, high contrast is as the app started
-  (`#contrast`): Chromium doesn't ask the desktop. No animations, and larger text, reach the page by
+  (`Launch.contrast`): Chromium doesn't ask the desktop. No animations, and larger text, reach the page by
   themselves, from WebKitGTK, which for the latter magnifies all of it.
-- `src/platform.js` has the one thing a style sheet can't do: words, "New tab"
-  or "New Tab". `text-transform` would capitalize "to" as well, and doesn't
+- `src/platform.js` has what a style sheet can't do, as `conventions`: a platform is a row of answers,
+  such as which button of a dialog goes first, and what's drawn asks for one of those, not
+  which platform it is, as with a sheet's variables. Words are one, "New tab"
+  or "New Tab": `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.
 
 Roughly which browsers the page works in, as of December 2026: Chrome or Edge

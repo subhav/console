@@ -5,11 +5,12 @@
  */
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
-import {ALL, beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {ALL, beside, raise} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {forProgram, isRawInput} from "./console.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
+import {savePlaces, savedPlaces} from "./launch.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {menuText} from "./platform.js";
@@ -17,7 +18,7 @@ import {onSettings, statusIn, trouble} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {ToastElement} from "./toast.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];

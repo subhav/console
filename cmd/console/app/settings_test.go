@@ -6,9 +6,24 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
+
+// The page's own test (web/test/settings.test.js) has the same examples.
+func TestAppSettings(t *testing.T) {
+	var all []struct {
+		Set map[string]json.RawMessage
+		App appSettings
+	}
+	examples(t, "settings.json", &all)
+	for _, e := range all {
+		if got := appSettingsOf(e.Set); !reflect.DeepEqual(got, e.App) {
+			t.Errorf("%s: %+v, want %+v", e.Set, got, e.App)
+		}
+	}
+}
 
 func TestSettings(t *testing.T) {
 	dir := t.TempDir()
@@ -41,9 +56,6 @@ func TestSettings(t *testing.T) {
 	s := f.app()
 	if want := (appSettings{"dark", "remote", forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); s != want {
 		t.Errorf("the app's: %+v, want %+v", s, want)
-	}
-	if s := appSettingsOf(map[string]json.RawMessage{"appearance": json.RawMessage(`"system"`)}); s != (appSettings{}) {
-		t.Errorf("as usual, but said: %+v", s)
 	}
 	if s.keeps(false) || !s.keeps(true) {
 		t.Error("remote sessions aren't kept, or others are")

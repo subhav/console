@@ -1,0 +1,15 @@
+[
+  {"set": {}, "app": {}, "wrong": []},
+  {
+    "set": {"appearance": "dark", "keepSessions": "remote", "shell": "fish", "folder": "~/src", "keepOutput": 8, "keepClosed": 10, "font": "Hack", "later": 1},
+    "app": {"appearance": "dark", "keepSessions": "remote", "shell": "fish", "folder": "~/src", "keepOutput": 8, "keepClosed": 10},
+    "wrong": []
+  },
+  {"set": {"appearance": "system", "keepSessions": "never"}, "app": {}, "wrong": []},
+  {"set": {"keepOutput": 1, "keepClosed": 1440.0}, "app": {"keepOutput": 1, "keepClosed": 1440}, "wrong": []},
+  {"set": {"keepOutput": 99999, "keepClosed": -5}, "app": {}, "wrong": ["keepOutput", "keepClosed"]},
+  {"set": {"keepOutput": 0, "keepClosed": 1.5, "shell": "zsh"}, "app": {"shell": "zsh"}, "wrong": ["keepOutput", "keepClosed"]},
+  {"set": {"keepOutput": "8", "shell": 1, "folder": null, "appearance": "Dark"}, "app": {}, "wrong": ["keepOutput", "shell", "folder", "appearance"]},
+  {"set": {"keepSessions": true}, "app": {}, "wrong": ["keepSessions"]},
+  {"set": {"KeepOutput": 8, "Shell": "zsh"}, "app": {}, "wrong": []}
+]

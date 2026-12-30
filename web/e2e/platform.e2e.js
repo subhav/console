@@ -3,6 +3,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startApp, open, openWindow, skip} from "./harness.js";
 
+/** Has a page be as if the app had launched it so, once it reloads. @param {import("playwright").Page} page @param {Partial<import("../src/app-protocol").Launch>} as */
+const launchedAs = (page, as) => page.evaluate((as) => sessionStorage.setItem("launch", JSON.stringify({...JSON.parse(sessionStorage.launch), ...as})), as);
+
 test("a window looks as its platform's do", {skip}, async (t) => {
     const {url} = await startApp();
     /** Where things are, from the top. */
@@ -98,11 +101,11 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("a browser's window, where only the app says there's to be more contrast", async () => {
         const w = await open(url, {platform: "gnome"});
         const contrast = () => w.page.evaluate(() => document.documentElement.matches(".app-window.contrast"));
-        for (const says of ["", "1"]) {
-            await w.page.evaluate((says) => Object.assign(sessionStorage, {app: "window", contrast: says}), says);
+        for (const says of [false, true]) {
+            await launchedAs(w.page, {app: "window", contrast: says});
             await w.page.reload();
             await w.page.locator(".app-window .tab-page:not(.behind) .current .cm-content").waitFor();
-            assert.equal(await contrast(), says === "1");
+            assert.equal(await contrast(), says);
         }
     });
 
@@ -111,7 +114,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         const {page} = w;
         const bar = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSource);
         assert.equal(await bar(), "none");
-        await page.evaluate(() => sessionStorage.setItem("gtk", "3")); // as the app says: see launch in src/app.js
+        await launchedAs(page, {gtk3: true});
         await page.reload();
         await page.locator(".tab-page:not(.behind) .current .cm-content").waitFor();
         await page.waitForFunction(() => document.documentElement.matches(".gtk3"));

@@ -1,0 +1,13 @@
+[
+  {"query": "token=t", "launch": {"token": "t"}},
+  {"query": "token=", "launch": {}},
+  {
+    "query": "accent=%230078d4&contrast=&local=WSL&material=mica&text=15&to=WSL&token=&vscode=",
+    "launch": {"accent": "#0078d4", "contrast": true, "local": "WSL", "material": "mica", "text": 15, "vscode": true, "place": {"to": "WSL"}}
+  },
+  {
+    "query": "app=window&dir=~%2Fa+b%26c&gtk3=&host=me%40devbox&shell=%2Fbin%2Ffish&to=devbox&token=t",
+    "launch": {"token": "t", "app": "window", "gtk3": true, "place": {"host": "me@devbox", "to": "devbox", "dir": "~/a b&c", "shell": "/bin/fish"}}
+  },
+  {"query": "app=tab&session=all&token=t", "launch": {"token": "t", "app": "tab", "place": {"session": "all"}}}
+]

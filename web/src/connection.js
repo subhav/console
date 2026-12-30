@@ -6,7 +6,7 @@
  */
 import {connect} from "./app.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 const decoder = new TextDecoder();
 

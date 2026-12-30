@@ -37,14 +37,17 @@ one thing they agree on, and the app keeps a copy of them.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client, and relays each connection a
   page opens to a session. The page says first where that is, or is to start
-  (`Place`, in `web/src/app.js`). A window of the app's own is in the app's
+  (`Place`, in `web/src/app-protocol.d.ts`). A window of the app's own is in the app's
   process, and so is all this: its requests and connections go through Wails, and
   there's no port. A browser's is on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read
   the token off the browser's command line, with `ps`), and its connections are
   WebSockets. Past that they're the same: one handler for requests
   (`server.handler`), and one for connections (`server.serve`), which takes
-  anything with messages to `Receive` and `Send` (`page.go`). The app reaches
+  anything with messages to `Receive` and `Send` (`page.go`). What the app and its pages
+  tell each other is in `app-protocol.d.ts`, with a struct for each in Go. What a page is launched
+  with, one `Launch`, is a query after its address's `#`, so it can be read, and added to, by hand. Both sides' tests
+  have the same examples of it, in `web/test/shared`, as they have of settings. The app reaches
   sessions through a server it
   runs as a child, one for each host: `console server -mux`, `ssh host console server -mux`, or
   `wsl.exe ... console server -mux`. It checks that the session speaks the
@@ -68,7 +71,7 @@ A client in something else has no app: it runs `console server` itself, and
 passes the messages on. [The VS Code extension](vscode.md) is one. In the
 page, `web/src/client.js` joins what any console needs, its session, view and
 connection. It, and what it uses, know nothing of the app. The rest of `web/src`
-is the app's: `main.js`, `app.js`, `connection.js`, `window.js`, and the tabs,
+is the app's: `main.js`, `app.js`, `launch.js`, `connection.js`, `window.js`, and the tabs,
 bars and menus that `page.js` puts together, for a browser's tab
 (`browser-tab.js`) or the app's window (`app-window.js`).
 

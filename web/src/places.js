@@ -5,7 +5,7 @@
  * what the buttons say, as that may have changed (refresh).
  *
  * @typedef {import("./choices.js").Choice} Choice
- * @typedef {import("./app.js").Place} Place
+ * @typedef {import("./app-protocol").Place} Place
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
 import {tip} from "./platform.js";
@@ -24,7 +24,7 @@ export class Places {
     constructor(front, on) {
         this.front = front;
         this.on = on;
-        /** @type {import("./app.js").Listed[] | null} the host's sessions; null until it has said */
+        /** @type {import("./app-protocol").Listed[] | null} the host's sessions; null until it has said */
         this.sessions = null;
         /** @type {string[]} the shells the host has, besides the usual */
         this.shells = [];
@@ -34,7 +34,7 @@ export class Places {
         this.problem = "";
         /** @type {{host: string, name: string}[]} */
         this.hosts = [];
-        /** @type {import("./app.js").Port[]} the host's that are this computer's too */
+        /** @type {import("./app-protocol").Port[]} the host's that are this computer's too */
         this.ports = [];
         /** @type {Map<number, string>} the address last opened on each, there: which may have a path, or a key in it */
         this.pages = new Map();

@@ -12,7 +12,7 @@ test("app mode", {skip}, async (t) => {
 
     await t.test("opens a Chromium browser in app mode", async () => {
         assert.equal(args.length, 1);
-        assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#(gtk=3&)?token=\w+&app$/);
+        assert.match(args[0], /^--app=http:\/\/127\.0\.0\.1:\d+\/#app=window&(contrast=&|gtk3=&)?token=\w+(&vscode=)?$/);
     });
 
     await t.test("keeps its session through a reload and a lost connection, and exits once its window closes", async () => {

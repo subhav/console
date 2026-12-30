@@ -8,7 +8,10 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
 - **`web/src/settings.js` is the table of them**: what each is as usual, and what it
   may be. The app reads and writes the file, and goes by a few itself (`appSettings`, in
   `app/settings.go`): those needed when there's no page yet, or none any more. A page asks
-  for the settings when they may have changed, and the app looks at them then too.
+  for the settings when they may have changed, and the app looks at them then too. What one
+  may be, both have to say for those few: `web/test/shared/settings.json` has examples, for
+  both their tests. The server knows of none: a new session's shell, folder and limits go
+  with what asks for it.
 - **What's a setting:** what people reasonably want different, and no more. One that few
   would change is only in the file, with no row in the window: `colors`, `keepOutput` and
   `keepClosed`.
