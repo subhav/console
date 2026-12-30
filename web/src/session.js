@@ -21,7 +21,9 @@ export const SLOW_MS = 200;
  *     an update of the output from the server
  * @property {(text: string) => void} note a line of the client's own
  * @property {() => void} flush
- * @property {(on: boolean) => void} setFullScreen
+ * @property {(on: boolean, size?: {cols: number, rows: number}) => void} setFullScreen
+ * @property {(cols: number, rows: number) => void} resize its full screen, if it has one: at once, as what's drawn for
+ *     the size may come with it (Wails' streams hand over several updates in one go)
  * @property {(on: boolean) => void} setInlinePrompt in front of the input,
  *     the last line, while the command waits for a line
  * @property {() => string} promptText that line, while it's in front
@@ -792,10 +794,11 @@ export class Session extends EventTarget {
             }
             case "terminal":
                 this.terminal = {cols: u.cols, rows: u.rows};
+                this.running?.output.resize(u.cols, u.rows);
                 this.active = u.active;
                 break;
             case "screen":
-                this.find(u.id)?.output.setFullScreen(u.alternate);
+                this.find(u.id)?.output.setFullScreen(u.alternate, this.terminal ?? undefined);
                 break;
             case "keys": {
                 const c = this.find(u.id);

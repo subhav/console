@@ -13,15 +13,16 @@
 import {fontSize, hex, lineHeight, offAppearance, onAppearance, property} from "./appearance.js";
 
 export class Screen {
-    constructor() {
+    /** @param {{cols: number, rows: number}} size the terminal's: what's drawn may come at once */
+    constructor({cols, rows}) {
         this.el = document.createElement("div");
         this.el.className = "screen";
         /** @type {import("@vendor/xterm").Terminal | null} */
         this.term = null;
         /** @type {((term: import("@vendor/xterm").Terminal) => void)[]} what's to be done once xterm.js loads */
         this.pending = [];
-        this.cols = 80;
-        this.rows = 24;
+        this.cols = cols;
+        this.rows = rows;
         this.disposed = false;
         /** @type {(data: string) => void} what the terminal sends the program */
         this.onData = () => {};
@@ -30,6 +31,7 @@ export class Screen {
         this.ready = import("@vendor/xterm").then(({Terminal}) => {
             if (this.disposed) return;
             const term = new Terminal({
+                cols, rows, // as it began: what's pending may change them
                 fontFamily: property("--mono"),
                 fontSize: fontSize(),
                 scrollback: 0,

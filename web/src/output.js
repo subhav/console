@@ -738,12 +738,13 @@ export class OutputView {
      * The program switched to the full screen, or back. Its screen hides
      * the output before it while it's shown, as in a terminal.
      * @param {boolean} on
+     * @param {{cols: number, rows: number}} [size] the terminal's
      */
-    setFullScreen(on) {
+    setFullScreen(on, size = {cols: 80, rows: 24}) {
         if (on === Boolean(this.screen)) return;
         if (on) {
             this.hadScreen = true;
-            this.screen = new Screen();
+            this.screen = new Screen(size);
             this.el.appendChild(this.screen.el);
         } else {
             this.screen?.dispose();
@@ -751,6 +752,11 @@ export class OutputView {
         }
         this.el.classList.toggle("full-screen", on);
         this.onRender();
+    }
+
+    /** @param {number} cols @param {number} rows the terminal's */
+    resize(cols, rows) {
+        this.screen?.resize(cols, rows);
     }
 
     /** The line in front of the input, while there is one. */
