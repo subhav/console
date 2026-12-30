@@ -1,9 +1,9 @@
 /**
  * The size of the consoles' text in the app's window: the one way to zoom
- * there, by keys, Ctrl and the wheel, or a trackpad's pinch. As a terminal's,
- * it's the text that's larger, not the tabs and bars. (A browser says a pinch
- * as Ctrl and the wheel, and if it's not taken, magnifies the whole page: it
- * can't, only a part.) Text takes a while to lay out, so as it's pinched the
+ * there, by keys, Ctrl and the wheel, or a pinch. As a terminal's,
+ * it's the text that's larger, not the tabs and bars. (A browser says a trackpad's
+ * pinch as Ctrl and the wheel, and a touchscreen's as touches; and if it's not taken,
+ * magnifies the whole page: it can't, only a part, be that a frame.) Text takes a while to lay out, so as it's pinched the
  * console is magnified as it is, and laid out once the fingers rest.
  */
 import {appearanceChanged, fontSize} from "./appearance.js";
@@ -43,6 +43,18 @@ export class TextSize {
             if (Math.abs(e.deltaY) > STEP && !this.pinch) this.set(size); // a notch
             else this.pinchTo(size, e.clientY);
         }, {capture: true, passive: false});
+        // Two fingers on a touchscreen; one scrolls. (touch-action keeps the browser from magnifying the page.)
+        let from = {apart: 0, size: 0};
+        addEventListener("touchstart", (e) => {
+            if (e.touches.length !== 2) return;
+            if (e.cancelable) e.preventDefault(); // scrolling as well, unless one finger has begun to
+            from = {apart: between(e.touches).apart, size: this.size};
+        }, {capture: true, passive: false});
+        addEventListener("touchmove", (e) => {
+            if (e.touches.length !== 2 || !from.apart) return;
+            const {apart, y} = between(e.touches);
+            this.pinchTo(from.size * apart / from.apart, y);
+        }, {capture: true, passive: true});
     }
 
     /** @param {number} to @param {number} y where the pointer is */
@@ -91,6 +103,9 @@ export class TextSize {
         this.on.keep(kept);
     }
 }
+
+/** How far apart two fingers are, and how far down the middle of them is. @param {TouchList} touches */
+const between = ([a, b]) => ({apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), y: (a.clientY + b.clientY) / 2});
 
 /** @param {number} size */
 const limited = (size) => Math.max(MIN, Math.min(MAX, size));

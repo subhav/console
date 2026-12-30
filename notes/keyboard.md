@@ -201,9 +201,10 @@ full screen (asking the app) and reload itself.
 
 There's one way to zoom in the app's window: the size of the consoles' text, as in
 Windows Terminal or GNOME's, not of the tabs and bars (`text-size.js`). It's by
-these keys, `Ctrl` and the wheel, or pinching a trackpad. A window of the app's own
+these keys, `Ctrl` and the wheel, or a pinch, on a trackpad or a touchscreen. A window of the app's own
 keeps it, with its place, for the next. A browser can magnify a page as it's
-pinched, but not only a part of one. So the page scales the console as it's
+pinched, but not only a part of one: not even a frame, in which a pinch magnifies the whole
+page still. So the page scales the console as it's
 drawn, which is as quick, and lays its text out at that size as the fingers
 rest: programs are then told of one change of size, not of each on the way.
 
