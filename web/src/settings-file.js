@@ -1,12 +1,15 @@
 /**
- * The user's settings as they are now: from the app's file, settings.json, which
- * the user may edit too. It's read as the page loads, and again whenever the
- * user comes to its window, as they may have come from an editor.
+ * The user's settings as they are now, from the app's file, settings.json. The user
+ * may edit that too, so it's read as the page loads, and again whenever its window
+ * gets the focus.
+ *
+ * Settings go one way: a change is saved (changeSettings), the file is read back, the
+ * page is styled by it (settings-look.js), and those that asked to be told are (onSettings).
  */
 import {appURL} from "./app.js";
-import {appearanceChanged, dark, onSystem} from "./appearance.js";
+import {onSystem} from "./appearance.js";
+import {lookLike, useThemeOf} from "./settings-look.js";
 import {EXPERIMENTS, SETTINGS, settingsOf} from "./settings.js";
-import {useTheme} from "./themes.js";
 
 /** @typedef {import("./settings.js").Settings} Settings */
 
@@ -16,53 +19,49 @@ export let settings = settingsOf({}).settings;
 /** What's wrong with the file, or the theme, or "". */
 export let trouble = "";
 
-/** Whether the page is in the theme. */
+/** Whether the page is in the user's theme. */
 let themed = false;
 
-/** Tells the app's other windows. */
-const others = new BroadcastChannel("settings");
-/** What was last read, as it was, to tell whether it has changed. */
-let last = "{}";
-/** The last that was asked of the app, which come one after another: the answer to one before it is old. */
-let asked = Promise.resolve(/** @type {Response | null} */ (null));
-/** @type {Set<() => void>} what to call once they change */
+/** Tells the app's other windows that the settings have changed. */
+const otherWindows = new BroadcastChannel("settings");
+/** The app's last answer, to tell whether the next is any different. */
+let lastAnswer = "{}";
+/** The last request. Each waits for the one before. @type {Promise<Response | null>} */
+let lastRequest = Promise.resolve(null);
+/** @type {Set<() => void>} */
 const listeners = new Set();
 
-/**
- * Reads the settings, and has the page look as they say. If they can't be
- * read, they stay as they are.
- * @param {RequestInit} [request] what to ask the app, if it's to change them first
- */
-async function read(request) {
-    const mine = asked = asked.then(() => fetch(appURL("/settings"), request).catch(() => null));
-    const r = await mine;
-    if (mine !== asked) return;
-    if (!r) { // the app has gone, which a console's page says
-        if (request) trouble = "Couldn't save the settings: Raggedy Console isn't running";
-        return listeners.forEach((f) => f());
-    }
-    const said = await r.text();
-    if (said === last && !request) return;
-    last = said;
-    if (r.ok) {
-        const {settings: now, wrong} = settingsOf(JSON.parse(said));
-        settings = now;
-        trouble = wrong.length ? `settings.json: invalid value for ${wrong.join(" and ")}` : "";
-    } else trouble = said.trim();
-    const {style, classList} = document.documentElement;
-    style.colorScheme = settings.appearance === "system" ? "" : settings.appearance; // app.css's: either, as the system is
-    classList.toggle("always-tab-bar", settings.alwaysShowTabBar);
-    classList.toggle("trying-layout", trying("sidebar"));
-    if (themed) trouble ||= await theme();
-    style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
-    style.setProperty("--user-mono-size", `${settings.fontSize}px`);
-    style.setProperty("--user-line-spacing", String(settings.lineSpacing));
-    appearanceChanged();
+/** Tells the page that the settings, or what's wrong with them, may have changed. */
+function notify() {
     for (const f of listeners) f();
 }
 
-/** Has the page be in the theme there is for the light, or for the dark. */
-const theme = () => useTheme(dark() ? settings.darkTheme : settings.lightTheme, settings.colors, dark());
+/**
+ * Reads the settings, and updates the page if they have changed. If they can't be
+ * read, they stay as they are, and trouble says why.
+ * @param {RequestInit} [save] a request that changes them first
+ */
+async function read(save) {
+    const request = lastRequest = lastRequest.then(() => fetch(appURL("/settings"), save).catch(() => null));
+    const response = await request;
+    if (request !== lastRequest) return; // a later one has the newer settings
+    if (!response) {
+        // The app has gone. A console's page says so itself.
+        if (save) trouble = "Couldn't save the settings: Raggedy Console isn't running";
+        return notify();
+    }
+    const answer = await response.text();
+    if (answer === lastAnswer && !save) return;
+    lastAnswer = answer;
+    if (response.ok) {
+        const {settings: read, wrong} = settingsOf(JSON.parse(answer));
+        settings = read;
+        trouble = wrong.length ? `settings.json: invalid value for ${wrong.join(" and ")}` : "";
+    } else trouble = answer.trim();
+    if (themed) trouble ||= await useThemeOf(settings);
+    lookLike(settings);
+    notify();
+}
 
 /** What of the shell's status is shown in one of the two places. @param {typeof settings.statusIn} place */
 export function statusIn(place) {
@@ -78,33 +77,39 @@ export function trying(part) {
 }
 
 /**
- * Reads them for the first time, before there's anything to show.
- * @param {boolean} inTheme whether the page is to be in the theme
+ * Reads the settings for the first time, before there's anything to show, and keeps
+ * them up to date from then on.
+ * @param {boolean} inTheme whether the page is to be in the user's theme
  */
 export async function loadSettings(inTheme) {
     themed = inTheme;
     await read();
     if (themed) onSystem(async () => {
-        trouble = await theme();
-        for (const f of listeners) f();
+        trouble = await useThemeOf(settings);
+        notify();
     });
     addEventListener("focus", () => read());
-    others.onmessage = () => read();
+    otherWindows.onmessage = () => read();
 }
 
-/** Calls f whenever they change, till what it returns is called. @param {() => void} f */
+/** Calls f whenever the settings change, until the function it returns is called. @param {() => void} f */
 export function onSettings(f) {
     listeners.add(f);
     return () => void listeners.delete(f);
 }
 
 /**
- * Sets some, in every window, and in the file: it has only those that aren't as usual.
+ * Saves changes to the settings, for every window.
  * @param {Partial<Settings>} changes
  */
 export async function changeSettings(changes) {
-    /** @param {string} name @param {unknown} value null takes it out */
-    const kept = (name, value) => name in SETTINGS && JSON.stringify(value) === JSON.stringify(SETTINGS[/** @type {keyof Settings} */ (name)].usual) ? null : value;
-    await read({method: "POST", body: JSON.stringify(changes, kept)});
-    others.postMessage(null);
+    // The file has only what differs from the default: null takes a setting out.
+    const saved = Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, isDefault(name, value) ? null : value]));
+    await read({method: "POST", body: JSON.stringify(saved)});
+    otherWindows.postMessage(null);
+}
+
+/** @param {string} name @param {unknown} value */
+function isDefault(name, value) {
+    return JSON.stringify(value) === JSON.stringify(SETTINGS[/** @type {keyof Settings} */ (name)].usual);
 }

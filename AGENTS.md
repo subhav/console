@@ -24,7 +24,9 @@ Settled, and easy to undo by accident:
 
 ## Code
 
-- Readable first. Shorter or cleverer is no reason if it's harder to follow.
+- The plain code that joins things, as settings, menus and windows are, is to be simple
+  before it's fast or clever. Each layer does one thing. What's shown is drawn from the state,
+  by its template, and an event changes the state: don't reach into the page to update it.
 - A name says what a thing is or does, in the words a reader would look for: `parsePlace`,
   not `placeOf`. A comment is a plain sentence that makes sense without reading the code.
 - Idiomatic Go.

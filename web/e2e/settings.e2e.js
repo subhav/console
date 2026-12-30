@@ -226,6 +226,11 @@ test("settings", {skip}, async (t) => {
         writeFileSync(file, "{oops");
         await own.evaluate(() => dispatchEvent(new Event("focus")));
         await own.getByRole("status").filter({hasText: "settings.json: invalid character"}).waitFor();
+        // Then nothing can be saved, and a control goes back to what is set.
+        const agents = own.getByLabel("Agents");
+        await agents.click();
+        await own.waitForFunction(() => !(/** @type {HTMLInputElement} */ (document.querySelector("[value=agents]"))).checked);
+        assert.equal(readFileSync(file, "utf8"), "{oops");
         await edit("{}");
         await looks('13px "Ubuntu Mono"');
         await own.evaluate(() => dispatchEvent(new Event("focus")));

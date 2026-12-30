@@ -3,11 +3,12 @@
  * own window, with this page in it, or a browser's popup. What's changed holds at
  * once, in every window.
  *
- * A setting is a row with a control named for it, and nothing more: to add
- * one, write its row in GROUPS. One that's a list has a checkbox for each thing
- * that may be in it. The groups are in a list at the side, and one is shown.
+ * To add a setting, write a row for it in groups(). A row is a control that shows its
+ * setting, and saves it when it's changed. Once it's saved, everything is drawn again
+ * from the settings: nothing else keeps track of what a control shows.
  */
-import {html, nothing, render} from "lit";
+import {LitElement, html, nothing} from "lit";
+import {live} from "lit/directives/live.js";
 import {appURL, listFonts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./controls.js";
 import {bindings} from "./keymap.js";
@@ -17,94 +18,181 @@ import {changeSettings, onSettings, settings, trouble, trying} from "./settings-
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
 
-/** What there is on this computer to choose from: its themes, its fonts, and the shells it has, or its WSL. */
-const there = {
-    themes: /** @type {Awaited<ReturnType<typeof themesByLight>>} */ ({light: [], dark: []}),
-    fonts: /** @type {string[]} */ ([]),
-    shells: /** @type {string[]} */ ([]),
-};
-
 /** @typedef {import("./settings.js").Settings} Settings */
-
-/** @param {string} label @param {keyof Settings} name @param {[value: string, text: string][]} options */
-const choice = (label, name, options) => html`
-    <label>${label} <select name=${name}>${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}</select></label>`;
-
-/**
- * One of the names there are, or the usual; or what's set, though there's none of that name.
- * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "shell"} name @param {string[]} names
- */
-const named = (label, name, names) => {
-    const set = settings[name];
-    return choice(label, name, [["", "Default"], ...[...names, ...set && !names.includes(set) ? [set] : []].map((n) => /** @type {[string, string]} */ ([n, n]))]);
-};
-
-/**
- * The settings, as they're listed.
- * @type {{name: string, rows: (win: import("./window.js").ConsoleWindow) => unknown}[]}
- */
-const GROUPS = [
-    {name: "General", rows: (win) => html`
-        ${choice("When a window closes", "keepSessions", [["never", "End sessions"], ["remote", "Keep remote sessions"], ["always", "Keep sessions"]])}
-        ${win.app ? html`<label>Always show tab bar <input type="checkbox" switch role="switch" name="alwaysShowTabBar"></label>` : nothing}
-        ${choice("Open files in", "openFiles", [["", "Automatic"], ["app", "Default app"], ["editor", "Editor"], ["panel", win.app ? "Side panel" : "Browser tab"]])}`},
-    {name: "Text", rows: () => html`
-        ${named("Font", "font", there.fonts)}
-        <label>Size <input class="field" name="fontSize" type="number" min="6" max="48" required></label>
-        <label>Line spacing <input class="field" name="lineSpacing" type="number" min="1" max="3" step="0.05" required></label>`},
-    {name: "Colors", rows: () => [
-        choice("Appearance", "appearance", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]),
-        named("Light theme", "lightTheme", there.themes.light), named("Dark theme", "darkTheme", there.themes.dark),
-    ]},
-    {name: "Shell", rows: () => html`
-        ${named("Shell", "shell", there.shells)}
-        <label>Starting folder <input class="field" name="folder" placeholder="Home" spellcheck="false" autocomplete="off"></label>`},
-    {name: "Shell status", rows: (win) => html`
-        ${choice("Show in", "statusIn", [["bar", win.app ? "Address bar" : "Status bar"], ["prompt", "Prompt"]])}
-        ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
-            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}`},
-    {name: "Experiments", rows: () => html`
-        ${[["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["phone", "Phones"]]
-            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="experiments" value=${value}></label>`)}
-        ${trying("phones") ? html`<label>Address for phones <input class="field" name="phoneAddress" placeholder="https://" spellcheck="false" autocomplete="off"></label>` : nothing}`},
-];
+/** @typedef {[value: string, text: string]} Option */
 
 /** The last change, being saved. */
 let saving = Promise.resolve();
 
+/** @param {Partial<Settings>} changes */
+function save(changes) {
+    saving = changeSettings(changes);
+}
+
+/* The kinds of row. */
+
+/** A drop-down. @param {string} label @param {keyof Settings} name @param {Option[]} options */
+const choice = (label, name, options) => html`
+    <label>${label}
+        <select name=${name} @change=${(/** @type {Event} */ e) => save({[name]: inputOf(e).value})}>
+            ${options.map(([value, text]) => html`<option value=${value} .selected=${live(settings[name] === value)}>${text}</option>`)}
+        </select>
+    </label>`;
+
+/**
+ * A drop-down of names, or none of them. If the one that's set isn't among them, it's added.
+ * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "shell"} name @param {string[]} names
+ */
+const namedChoice = (label, name, names) => {
+    const chosen = settings[name];
+    const all = chosen && !names.includes(chosen) ? [...names, chosen] : names;
+    return choice(label, name, [["", "Default"], ...all.map((name) => /** @type {Option} */ ([name, name]))]);
+};
+
+/** A switch. @param {string} label @param {"alwaysShowTabBar"} name */
+const toggle = (label, name) => html`
+    <label>${label}
+        <input type="checkbox" switch role="switch" name=${name} .checked=${live(settings[name])}
+            @change=${(/** @type {Event} */ e) => save({[name]: inputOf(e).checked})}>
+    </label>`;
+
+/** A switch for each thing that may be in a list. @param {"status" | "experiments"} name @param {Option[]} options */
+const toggles = (name, options) => options.map(([value, text]) => html`
+    <label>${text}
+        <input type="checkbox" switch role="switch" name=${name} value=${value} .checked=${live(settings[name].some((on) => on === value))}
+            @change=${(/** @type {Event} */ e) => save({[name]: new FormData(/** @type {HTMLFormElement} */ (inputOf(e).form)).getAll(name)})}>
+    </label>`);
+
+/** @param {string} label @param {"folder" | "phoneAddress"} name @param {string} placeholder */
+const textField = (label, name, placeholder) => html`
+    <label>${label}
+        <input class="field" name=${name} placeholder=${placeholder} spellcheck="false" autocomplete="off" .value=${live(settings[name])}
+            @change=${(/** @type {Event} */ e) => save({[name]: inputOf(e).value.trim()})}>
+    </label>`;
+
+/** @param {string} label @param {"fontSize" | "lineSpacing"} name @param {{min: number, max: number, step?: number}} range */
+const numberField = (label, name, {min, max, step = 1}) => html`
+    <label>${label}
+        <input class="field" type="number" name=${name} min=${min} max=${max} step=${step} required .value=${live(String(settings[name]))}
+            @change=${(/** @type {Event} */ e) => inputOf(e).reportValidity() && save({[name]: inputOf(e).valueAsNumber})}>
+    </label>`;
+
+/** @param {Event} e */
+const inputOf = (e) => /** @type {HTMLInputElement} */ (e.currentTarget);
+
+class SettingsElement extends LitElement {
+    /** @param {boolean} inApp whether the consoles are in the app's own windows, not a browser's tabs */
+    constructor(inApp) {
+        super();
+        this.className = "settings";
+        this.inApp = inApp;
+        /** The group that's shown, by its place in the list. */
+        this.group = 0;
+        /** What this computer has to choose from. The shells are its WSL's, if that's where consoles run. */
+        this.fonts = /** @type {string[]} */ ([]);
+        this.themes = /** @type {{light: string[], dark: string[]}} */ ({light: [], dark: []});
+        this.shells = /** @type {string[]} */ ([]);
+        /** Why the file couldn't be opened, or "". */
+        this.notOpened = "";
+        onSettings(() => {
+            this.notOpened = "";
+            this.requestUpdate();
+        });
+    }
+
+    createRenderRoot() {
+        return this;
+    }
+
+    /** Finds what there is to choose from. The shells come later, as it may have to connect for them. */
+    async load() {
+        listSessions(localPlace().host).then(({shells}) => {
+            this.shells = shells;
+            this.requestUpdate();
+        }, console.warn);
+        [this.themes, this.fonts] = await Promise.all([themesByLight(), listFonts().catch(() => [])]);
+    }
+
+    /** The settings, as they're listed. @returns {{name: string, rows: unknown}[]} */
+    groups() {
+        const {inApp, fonts, themes, shells} = this;
+        return [
+            {name: "General", rows: [
+                choice("When a window closes", "keepSessions", [["never", "End sessions"], ["remote", "Keep remote sessions"], ["always", "Keep sessions"]]),
+                inApp ? toggle("Always show tab bar", "alwaysShowTabBar") : nothing,
+                choice("Open files in", "openFiles", [["", "Automatic"], ["app", "Default app"], ["editor", "Editor"], ["panel", inApp ? "Side panel" : "Browser tab"]]),
+            ]},
+            {name: "Text", rows: [
+                namedChoice("Font", "font", fonts),
+                numberField("Size", "fontSize", {min: 6, max: 48}),
+                numberField("Line spacing", "lineSpacing", {min: 1, max: 3, step: 0.05}),
+            ]},
+            {name: "Colors", rows: [
+                choice("Appearance", "appearance", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]),
+                namedChoice("Light theme", "lightTheme", themes.light),
+                namedChoice("Dark theme", "darkTheme", themes.dark),
+            ]},
+            {name: "Shell", rows: [
+                namedChoice("Shell", "shell", shells),
+                textField("Starting folder", "folder", "Home"),
+            ]},
+            {name: "Shell status", rows: [
+                choice("Show in", "statusIn", [["bar", inApp ? "Address bar" : "Status bar"], ["prompt", "Prompt"]]),
+                toggles("status", [["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]),
+            ]},
+            {name: "Experiments", rows: [
+                toggles("experiments", [["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["phone", "Phones"]]),
+                trying("phones") ? textField("Address for phones", "phoneAddress", "https://") : nothing,
+            ]},
+        ];
+    }
+
+    /** @param {number} group */
+    show(group) {
+        this.group = group;
+        this.requestUpdate();
+    }
+
+    /** Opens settings.json, in whatever the user edits such files with. */
+    async openFile() {
+        const r = await fetch(appURL("/settings/open"), {method: "POST"}).catch(() => null);
+        this.notOpened = r && !r.ok ? await r.text() : "";
+        this.requestUpdate();
+    }
+
+    render() {
+        const groups = this.groups();
+        return html`
+            <nav aria-label="Settings">
+                ${groups.map(({name}, i) => html`
+                    <label><input type="radio" name="group" .checked=${i === this.group} @change=${() => this.show(i)}>${name}</label>`)}
+                <button type="button" class="link" @click=${this.openFile}>Open settings.json</button>
+            </nav>
+            <form name="settings" @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
+                ${groups.map(({name, rows}, i) => html`
+                    <section ?hidden=${i !== this.group}><h2>${name}</h2><div class="rows">${rows}</div></section>`)}
+                <output>${this.notOpened || trouble}</output>
+            </form>`;
+    }
+
+    firstUpdated() {
+        drawControls(/** @type {HTMLFormElement} */ (this.querySelector("form")));
+    }
+}
+
+customElements.define("rag-settings", SettingsElement);
+
 /** @param {import("./window.js").ConsoleWindow} win */
 export async function showSettings(win) {
     takeLook(win.frame);
-    [there.themes, there.fonts] = await Promise.all([themesByLight(), listFonts().catch(() => [])]);
     win.setTitle("Settings");
     window.name = "settings"; // which openSettings finds it by, and Wails' streams have added to
-    const draw = () => render(html`
-        <div class="settings">
-            <nav aria-label="Settings" @change=${turn}>
-                ${GROUPS.map(({name}, i) => html`<label><input type="radio" name="group" value=${i} ?checked=${!i}>${name}</label>`)}
-                <button type="button" class="link" @click=${openFile}>Open settings.json</button>
-            </nav>
-            <form name="settings" @change=${change} @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
-                ${GROUPS.map(({name, rows}, i) => html`<section ?hidden=${i}><h2>${name}</h2><div class="rows">${rows(win)}</div></section>`)}
-                <output name="trouble"></output>
-            </form>
-        </div>`, document.body);
-    draw();
-    drawControls(form());
-    const update = () => {
-        draw(); // what's set may be nothing there was to choose
-        fill();
-    };
-    onSettings(update);
-    fill();
-    // It may have to connect for these.
-    listSessions(localPlace().host).then(({shells}) => {
-        there.shells = shells;
-        update();
-    }, console.warn);
+    const element = new SettingsElement(win.app);
+    await element.load();
+    document.body.append(element);
 
     const close = async () => {
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // what's typed there is meant
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // which saves what's typed there
         await saving;
         win.close();
     };
@@ -117,46 +205,4 @@ export async function showSettings(win) {
         if (name === "closeTab") void close();
         if (name === "newWindow") win.open({});
     });
-}
-
-/** The form, whose controls are the settings. */
-const form = () => /** @type {HTMLFormElement} */ (document.forms.namedItem("settings"));
-
-/** Shows the group that's chosen, alone. @param {Event} e */
-function turn(e) {
-    const chosen = Number(/** @type {HTMLInputElement} */ (e.target).value);
-    form().querySelectorAll("section").forEach((section, i) => section.hidden = i !== chosen);
-}
-
-/** Has each control say what its setting is. */
-function fill() {
-    for (const [name, value] of Object.entries(settings)) {
-        for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (form().querySelectorAll(`[name=${name}]`))) {
-            if (Array.isArray(value)) control.checked = value.some((v) => v === control.value);
-            else if (typeof value === "boolean") control.checked = value;
-            else control.value = String(value);
-        }
-    }
-    say(trouble);
-}
-
-/** Sets what a control has been changed to, if it can be that. @param {Event} e */
-function change(e) {
-    const control = /** @type {HTMLInputElement} */ (e.target);
-    if (!control.reportValidity()) return;
-    const {type, value} = control;
-    const name = /** @type {keyof Settings} */ (control.name);
-    saving = changeSettings({[name]: Array.isArray(settings[name]) ? new FormData(form()).getAll(name)
-        : type === "checkbox" ? control.checked : type === "number" ? Number(value) : value.trim()});
-}
-
-/** Opens the file, in whatever the user edits such files with. */
-async function openFile() {
-    const r = await fetch(appURL("/settings/open"), {method: "POST"}).catch(() => null);
-    if (r && !r.ok) say(await r.text());
-}
-
-/** @param {string} what is wrong */
-function say(what) {
-    /** @type {HTMLOutputElement} */ (form().elements.namedItem("trouble")).value = what;
 }
