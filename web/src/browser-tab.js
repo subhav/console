@@ -8,6 +8,7 @@ import {beside} from "./app.js";
 import {ConsoleTab} from "./console-tab.js";
 import {LeftElement} from "./left.js";
 import {Page} from "./page.js";
+import {Pane} from "./pane.js";
 import {StatusElement} from "./status.js";
 import {showFile} from "./file-tab.js";
 
@@ -30,6 +31,10 @@ export class BrowserTab extends Page {
     start() {
         super.start();
         document.body.append(this.status);
+    }
+
+    newPane() {
+        return new Pane();
     }
 
     /** @param {import("./app.js").Place} place */

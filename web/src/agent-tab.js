@@ -41,7 +41,7 @@ export class AgentTab extends Tab {
 
     /** The page has changed: which shell is beside it, for one. */
     redraw = () => {
-        if (this.owner.fronts.includes(this)) this.view.then((v) => v.requestUpdate());
+        if (this.front) this.view.then((v) => v.requestUpdate());
     };
 
     connect() {
@@ -67,10 +67,9 @@ export class AgentTab extends Tab {
         else this.agent.join(s.id);
     }
 
-    /** The shell in the window's other half, if it's on the same host, for the agent to read. */
+    /** The shell in the other pane, if it's on the same host, for the agent to read. */
     get shell() {
-        const {fronts} = this.owner;
-        const other = fronts.includes(this) && fronts.find((t) => t instanceof ConsoleTab && sameHost(t.place, this.place));
+        const other = this.front && this.owner.fronts.find((t) => t instanceof ConsoleTab && sameHost(t.place, this.place));
         if (!(other instanceof ConsoleTab) || !other.session.ready || !other.session.log) return null;
         const {session} = other;
         return shellToRead(`${session.shellName} in ${session.short(session.dir)}`, `${session.log} ${session.id}`);

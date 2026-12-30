@@ -226,9 +226,9 @@
   }
 
   /* With the tabs under it, the bar is of what's behind them, and so is the sidebar: the console
-     is a layer on that, as a NavigationView's content is. By a pane, that has a round corner
+     is a layer on that, as a NavigationView's content is. By a sidebar, that has a round corner
      (NavigationViewContentGridCornerRadius, 8,0,0,0) and a line on that side and over it
-     (…BorderThickness, 1,1,0,0); and with no pane, no corner. Two halves are that layer, divided:
+     (…BorderThickness, 1,1,0,0); and with none, no corner. Two panes are that layer, divided:
      where they are, they're square. */
   &.trying-layout {
     --split-gap: 6px; --split-line: none;
@@ -236,7 +236,7 @@
     & main { background: none; }
     & main > .tab-page { background: var(--bg); }
     &:has(#sessions.docked) main > .tab-page:not(.second) { border-top-left-radius: var(--float-radius); overflow: clip; }
-    /* The lines are around it, over what's behind: the first half's, and the second's. */
+    /* The lines are around it, over what's behind: the first pane's, and the second's. */
     & main::before, &.split main::after {
       content: ""; position: absolute; z-index: 8; inset: calc(-1 * var(--hairline)) 0 0; pointer-events: none; border: 0 solid var(--line); border-top-width: var(--hairline);
     }

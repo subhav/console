@@ -82,7 +82,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   that the app showed. It has a page of its own too (`web/src/phone`).
 - **Panel**: at the side of a tab's console, for a file, the shell's variables or the agent.
 - **Tab**: one of a window's: a console, or a conversation with an agent.
-- **Half**: of a window that's split in two, each with tabs of its own.
+- **Pane**: tabs, one of which is shown. A window is one, or split into two, side by side.
 - **Sidebar**: the sessions button's list, at the window's side beside the console.
 - **View**: a tab with something of another's, to look at beside it, such as a command's output.
 - **Agent**: a coding agent, such as Claude, that runs on the shell's host and

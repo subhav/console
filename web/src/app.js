@@ -61,7 +61,7 @@ function launch() {
         const value = params.get(name);
         if (value) place[name] = value;
     }
-    savePlaces([place], {halves: [0], fronts: [0]});
+    savePlaces([place], {panes: [0], fronts: [0]});
     history.replaceState(null, "", location.pathname + location.search);
 }
 
@@ -122,16 +122,16 @@ export function keepTextSize(size) {
     sessionStorage.setItem("text", String(size || ""));
 }
 
-/** What savePlaces kept. @returns {{places: Place[], halves: number[], fronts: number[]}} */
+/** What savePlaces kept. @returns {{places: Place[], panes: number[], fronts: number[]}} */
 export function savedPlaces() {
     const places = JSON.parse(launched("places") || "[{}]");
-    return {places, ...JSON.parse(launched("shown") || `{"halves": [0], "fronts": [0]}`)};
+    return {places, panes: [0], fronts: [0], ...JSON.parse(launched("shown") || "{}")};
 }
 
 /**
  * @param {Place[]} places
- * @param {{halves: number[], fronts: number[]}} shown which half of the window
- *     each is in, and which are in front, the last the one with the focus
+ * @param {{panes: number[], fronts: number[]}} shown which pane each is in, and
+ *     which are in front, the last the one with the focus
  */
 export function savePlaces(places, shown) {
     sessionStorage.setItem("places", JSON.stringify(places));

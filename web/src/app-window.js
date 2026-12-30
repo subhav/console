@@ -17,6 +17,7 @@ import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
 import {Page, onConsole} from "./page.js";
+import {Pane} from "./pane.js";
 import {lookOf} from "./piece.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
@@ -35,12 +36,23 @@ import {onTold} from "./window.js";
 /** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
 const TYPED = "input, textarea, .cm-content, .xterm";
 
-/** Where how the window is split is kept; and the least of it that a half has, in px. */
+/** Where how the window is split is kept; and the least of it that a pane has, in px. */
 const AT = "split-at", LEAST = 200;
 
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
+/** One with a strip its tabs are in, and the bar that's in, with buttons that open more there. */
+class WindowPane extends Pane {
+    /** @param {TabStripElement<Tab>} strip @param {TabBarElement} bar */
+    constructor(strip, bar) {
+        super();
+        this.strip = strip;
+        this.bar = bar;
+    }
+}
+
+/** @extends {Page<WindowPane>} */
 export class AppWindow extends Page {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
@@ -48,18 +60,16 @@ export class AppWindow extends Page {
         /** The sessions the window was last told of. */
         this.ids = "";
         this.text = new TextSize({
-            steady: (change, y) => this.fronts.reduce((change, tab) => tab ? () => tab.steady(change, y) : change, change)(),
-            magnify: (by, y) => this.fronts.forEach((tab) => tab?.magnify(by, y)),
+            steady: (change, y) => this.fronts.reduce((change, tab) => () => tab.steady(change, y), change)(),
+            magnify: (by, y) => this.fronts.forEach((tab) => tab.magnify(by, y)),
             keep: (size) => win.keepTextSize(size),
         });
 
         this.drops = new Drops(this);
-        this.sessions = new SessionsElement(this.places, this.drops, () => [...this.halves.map(({bar}) => bar), this.pages]);
+        this.sessions = new SessionsElement(this.places, this.drops, () => [...this.panes.map(({bar}) => bar), this.pages]);
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";
-        /** What the tabs in each half of the window are in. The second is there while there are two. */
-        this.halves = [this.half(), this.half()];
-        /** How much of it is the first half's. */
+        /** How much of the window is the first pane's, if there are two. */
         this.at = Number(localStorage.getItem(AT)) || 0.5;
         this.divider = divider((at) => this.divideAt(at));
         /** @type {Tab | undefined} whose menu it is */
@@ -85,24 +95,23 @@ export class AppWindow extends Page {
         });
         onTold("offer", (tab) => {
             const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
-            const half = ours && this.split && tab.x > this.halves[1].bar.offsetLeft ? 1 : 0;
-            this.halves.forEach(({strip}, i) => strip.offer(ours && i === half ? tab : null));
+            const over = ours && (this.panes.findLast(({bar}) => tab.x > bar.offsetLeft) ?? this.panes[0]);
+            for (const pane of this.panes) pane.strip.offer(ours && pane === over ? tab : null);
         });
-        onTold("dragged", (at) => this.halves.find(({strip}) => strip.drag && !strip.drag.guest)?.strip.dragged(at));
+        onTold("dragged", (at) => this.panes.find(({strip}) => strip.drag && !strip.drag.guest)?.strip.dragged(at));
         onTold("take", (place) => {
-            const half = Math.max(0, this.halves.findIndex(({strip}) => strip.offered !== undefined));
-            this.open(placeOf(place), this.halves[half].strip.offered, half);
+            const pane = this.panes.find(({strip}) => strip.offered !== undefined);
+            this.open(placeOf(place), pane?.strip.offered, pane);
         });
         onTold("action", (name) => this.act(name));
-        // A click, or Tab, goes to the other half too.
+        // A click, or Tab, goes to the other pane too.
         for (const type of ["pointerdown", "focusin"]) this.pages.addEventListener(type, (e) => {
-            const tab = this.fronts.find((t) => t?.el.contains(/** @type {Node} */ (e.target)));
+            const tab = this.fronts.find((t) => t.el.contains(/** @type {Node} */ (e.target)));
             if (tab) this.show(tab, false);
         }, true);
     }
 
-    /** The strip a half's tabs are in, and the bar that's in, with buttons that open more there. */
-    half() {
+    newPane() {
         const {win, places, sessions} = this;
         /** @type {TabStripElement<Tab>} */
         const strip = new TabStripElement({
@@ -131,16 +140,15 @@ export class AppWindow extends Page {
         });
         const bar = new TabBarElement(strip, places, sessions, {
             newTab: () => {
-                const tab = this.fronts[this.halves[1]?.bar === bar ? 1 : 0];
-                if (tab) this.actions.run("newTab", tab);
+                if (pane.front) this.actions.run("newTab", pane.front);
             },
             newMenu: (e) => {
-                const tab = this.fronts[this.halves[1]?.bar === bar ? 1 : 0];
-                if (tab) this.show(tab);
+                if (pane.front) this.show(pane.front);
                 this.newMenu.showAt(e.clientX, e.clientY);
             },
         }, win.frame);
-        return {strip, bar};
+        const pane = new WindowPane(strip, bar);
+        return pane;
     }
 
     start() {
@@ -148,7 +156,7 @@ export class AppWindow extends Page {
         const root = document.documentElement.classList;
         takeLook(frame, () => {
             seen();
-            for (const {bar} of this.halves) bar.requestUpdate();
+            for (const {bar} of this.panes) bar.requestUpdate();
             this.nav.requestUpdate();
         });
         addEventListener("contextmenu", (e) => this.contextMenu(e));
@@ -164,7 +172,7 @@ export class AppWindow extends Page {
         // page goes.
         if (inApp() === "window") addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
         this.text.start();
-        document.body.append(this.halves[0].bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
+        document.body.append(this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
             moveByTitleBar(frame);
             const {resize} = frame;
@@ -179,12 +187,12 @@ export class AppWindow extends Page {
         this.settleLayout();
     }
 
-    /** Whether it may have two halves, and a sidebar: an experiment. */
+    /** Whether it may be split, and have a sidebar: an experiment. */
     get divides() {
         return trying("layout");
     }
 
-    /** Has the sidebar there, or not; and one half, if there can't be two. */
+    /** Has the sidebar there, or not; and one pane, if there can't be two. */
     settleLayout() {
         this.sessions.settle();
         if (this.divides) return;
@@ -192,7 +200,16 @@ export class AppWindow extends Page {
         if (this.split) this.join();
     }
 
-    /** @param {number} at how much of the window is the first half's; 0: half of it */
+    /** Has all tabs in one pane. */
+    join() {
+        const {pane, tabs, front} = this;
+        if (!pane) return;
+        for (const t of this.fronts) if (t !== front) t.setFront(false);
+        pane.tabs = tabs;
+        this.panes = [pane];
+    }
+
+    /** @param {number} at how much of the window is the first pane's; 0: half of it */
     divideAt(at) {
         const least = Math.min(0.5, LEAST / this.pages.clientWidth);
         this.at = at ? Math.max(least, Math.min(1 - least, at)) : 0.5;
@@ -203,16 +220,17 @@ export class AppWindow extends Page {
     /**
      * Puts what was dragged where it was let go of, in front.
      * @param {import("./drops.js").Dragged} what
-     * @param {number} [half] or side, if there's one yet; not said: with the rest
-     * @param {number} [at] among those there
+     * @param {WindowPane | undefined} pane not the tab's own
+     * @param {number} [at] among those there; not said: after them
      */
-    take({tab, row, from}, half, at) {
-        if (!this.front) return;
+    take({tab, row, from}, pane, at) {
         const look = from && lookOf(from);
-        const taken = tab ?? this.add(this.places.placeOf(this.places.sessions?.find((s) => s.id === row?.id) ?? {id: row?.id ?? ""}));
-        if (half !== undefined) this.put(taken, half, at);
-        this.show(taken);
-        if (look) this.land(taken.place.session ?? "", look);
+        if (tab) {
+            this.takeOut(tab);
+            pane?.insert(tab, at);
+        } else tab = this.add(this.places.placeOf(this.places.sessions?.find((s) => s.id === row?.id) ?? {id: row?.id ?? ""}), at, pane);
+        this.show(tab);
+        if (look) this.land(tab.place.session ?? "", look);
     }
 
     /**
@@ -224,29 +242,11 @@ export class AppWindow extends Page {
         const tab = this.tabs.find((t) => t.place.session === id);
         if (!tab || !this.front) return; // it's in another window
         this.update(this.front); // now, for it to be in its strip
-        this.halves[this.split ? tab.half : 0].strip.leap(tab, from);
+        this.paneOf(tab)?.strip.leap(tab, from);
     }
 
     /**
-     * Moves a tab to a half, or makes one for it on that side, if it's not to be among those there.
-     * @param {Tab} tab
-     * @param {number} half
-     * @param {number} [at] among those there
-     */
-    put(tab, half, at) {
-        const {split} = this;
-        const alone = this.of(tab.half).length === 1;
-        this.takeOut(tab);
-        if (split && alone) half = 0; // it was all its half had, so there's only one now
-        if (!split && half === 0 && at === undefined) { // the rest go to the other
-            for (const t of this.tabs) t.half = 1;
-            this.fronts.unshift(undefined);
-        }
-        this.insert(tab, half, at);
-    }
-
-    /**
-     * Shows something of a tab's in the other half, or in place of the same
+     * Shows something of a tab's in the other pane, or in place of the same
      * if that's shown. Without the focus, that stays where it was.
      * @param {import("./tab.js").Tab} tab
      * @param {import("./panel.js").Content} content
@@ -259,11 +259,12 @@ export class AppWindow extends Page {
             view.fill(content);
         } else {
             view = new ViewTab(content, tab);
-            this.insert(view, 1 - tab.half);
+            const own = this.paneOf(tab), other = this.panes.find((pane) => pane !== own) ?? this.addPane();
+            other.insert(view);
             this.pages.append(view.el);
         }
         this.show(view, focus);
-        if (!focus && front && front.half !== view.half) this.show(front, false);
+        if (!focus && front && this.fronts.includes(front)) this.show(front, false);
         this.changed();
     }
 
@@ -315,12 +316,12 @@ export class AppWindow extends Page {
     /**
      * Opens a tab, in front; or on another host, a window.
      * @param {Place} place
-     * @param {number} [at] among those of its half
-     * @param {number} [half] if not that with the focus
+     * @param {number} [at] among those of its pane
+     * @param {WindowPane} [pane] if not that with the focus, and if it's still there
      */
-    open(place, at, half) {
+    open(place, at, pane) {
         if (this.front && !sameHost(place, this.front.place)) this.win.open(place);
-        else this.show(this.add(place, at, this.split ? half : 0));
+        else this.show(this.add(place, at, this.panes.find((p) => p === pane)));
     }
 
     /**
@@ -338,28 +339,25 @@ export class AppWindow extends Page {
     /** @param {Tab} front */
     update(front) {
         super.update(front);
-        const {tabs, halves, split, nav} = this;
+        const {tabs, panes, split, nav} = this;
         document.documentElement.classList.toggle("split", split);
-        if (split !== this.divider.isConnected) {
-            // Those that were together stay in the strip they're in.
-            const stays = tabs.find((t) => t !== front) ?? front;
-            if (halves[1 - stays.half].strip.tabs.includes(stays)) halves.reverse();
-            if (split) {
-                nav.before(...halves.map(({bar}) => bar));
-                this.pages.append(this.divider);
-            } else {
-                halves[1].bar.remove();
-                this.divider.remove();
-            }
-        }
-        halves.forEach(({strip, bar}, i) => {
-            strip.tabs = this.of(i).filter((t) => !t.id || !this.leaves(t.id)); // it goes once the host has said
-            strip.front = this.fronts[i];
+        for (const bar of document.querySelectorAll("rag-tabs")) if (!panes.some((pane) => pane.bar === bar)) bar.remove();
+        // Each before the next, and the last before the address; those that are stay as they are.
+        panes.reduceRight((/** @type {Element} */ next, {bar}) => {
+            if (bar.nextElementSibling !== next) next.before(bar);
+            return bar;
+        }, nav);
+        if (!split) this.divider.remove();
+        else if (!this.divider.isConnected) this.pages.append(this.divider);
+        panes.forEach((pane, i) => {
+            const {strip, bar} = pane;
+            strip.tabs = pane.tabs.filter((t) => !t.id || !this.leaves(t.id)); // it goes once the host has said
+            strip.front = pane.front;
             strip.requestUpdate();
-            bar.classList.toggle("aside", split && i !== front.half);
+            bar.classList.toggle("aside", pane !== this.pane);
             bar.requestUpdate();
+            for (const t of pane.tabs) t.el.classList.toggle("second", i === 1);
         });
-        for (const t of tabs) t.el.classList.toggle("second", t.half === 1);
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();
@@ -380,9 +378,9 @@ export class AppWindow extends Page {
             tab.bye(); // it's the tab they close, though the window goes too: see keepSessions
             return this.win.close();
         }
-        const {half} = tab, at = this.of(half).indexOf(tab);
+        const pane = this.paneOf(tab), at = pane?.tabs.indexOf(tab);
         this.remove(tab);
-        if (!unused) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, at, half)});
+        if (!unused) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, at, pane)});
     }
 
     /**
@@ -448,11 +446,12 @@ export class AppWindow extends Page {
 
     /**
      * @param {Tab} tab
-     * @param {number} to among those of its half
+     * @param {number} to among those of its pane
      */
     move(tab, to) {
-        this.tabs.splice(this.tabs.indexOf(tab), 1);
-        this.insert(tab, tab.half, to);
+        const pane = this.paneOf(tab);
+        pane?.take(tab);
+        pane?.insert(tab, to);
         this.update(this.front ?? tab); // now: the strip has let go of it
     }
 
@@ -473,7 +472,7 @@ export class AppWindow extends Page {
      */
     actions = new Actions({
         ...this.doings,
-        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}), undefined, tab.half)},
+        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}), undefined, this.paneOf(tab))},
         // On this machine; in the same folder, if that's where it is.
         newWindow: {
             run: (tab) => {
@@ -551,7 +550,7 @@ function selectedIn(el) {
 }
 
 /**
- * What's between the halves of the window, to size them by.
+ * What's between the panes, to size them by.
  * @param {(at: number) => void} divide at so much of it; 0: in the middle
  */
 function divider(divide) {

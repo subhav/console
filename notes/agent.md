@@ -18,7 +18,7 @@ npm install -g @agentclientprotocol/claude-agent-acp
 conversations there have been in that folder, whichever program they were in: Up and
 Enter opens one.
 
-**It can read the shell beside it**, in the window's other half ([layout](layout.md)), if it's on
+**It can read the shell beside it**, in the window's other pane ([layout](layout.md)), if it's on
 the same host. The shell is named by its prompt for as long as it's there; the first
 question then has with it how to read it (`shellToRead`, `console log`), as a file would go,
 and is shown with it. The agent runs that when it has reason to, under its own rules of what it asks

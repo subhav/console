@@ -28,8 +28,6 @@ export class Tab {
     constructor(place, owner) {
         this.place = place;
         this.owner = owner;
-        /** Which half of the window it's in: 0, or if that's split, 1. */
-        this.half = 0;
         /** @type {Tab | undefined} whose it is, if it only shows something of another's (view-tab.js) */
         this.from = undefined;
         /** What the window is called with it in front. */
@@ -237,7 +235,7 @@ export class Tab {
         return shortDir(dir, this.home);
     }
 
-    /** Whether it's shown: alone, or in its half of the window. */
+    /** Whether it's shown: in its pane. */
     get front() {
         return this.owner.fronts.some((t) => Object.is(t, this));
     }

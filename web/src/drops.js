@@ -19,8 +19,8 @@ export class Drops {
     /** @param {import("./app-window.js").AppWindow} page */
     constructor(page) {
         this.page = page;
-        /** Shows which half of the window would have it. */
-        this.half = document.createElement("div");
+        /** Shows which part of the window would have it. */
+        this.here = document.createElement("div");
         /** @type {{el: Element, drop: (what: Dragged) => void} | undefined} what would take it now */
         this.taker = undefined;
     }
@@ -35,7 +35,7 @@ export class Drops {
     over(what, e, held, out = true) {
         const taker = this.find(what, e, held, out);
         if (taker?.el !== this.taker?.el) this.clear(taker?.el);
-        if (taker?.el === this.half) this.page.pages.append(this.half);
+        if (taker?.el === this.here) this.page.pages.append(this.here);
         this.taker = taker;
         return taker?.el;
     }
@@ -47,16 +47,16 @@ export class Drops {
 
     /** What shows it, if not a strip whose tab it is. */
     get shown() {
-        const guest = this.page.halves.find(({strip}) => strip.offered !== undefined);
+        const guest = this.page.panes.find(({strip}) => strip.offered !== undefined);
         return guest ? guest.strip.querySelector(".guest") ?? undefined : this.page.sessions.piece?.el;
     }
 
     /** It's over none of them now, or only one; or has been let go. @param {Element} [but] */
     clear(but) {
-        const {halves, sessions} = this.page;
-        for (const {strip, bar} of halves) if (bar !== but && strip.drag?.guest && this.taker) strip.offer(null);
+        const {panes, sessions} = this.page;
+        for (const {strip, bar} of panes) if (bar !== but && strip.drag?.guest && this.taker) strip.offer(null);
         if (sessions !== but) sessions.offer(null);
-        if (this.half !== but) this.half.remove();
+        if (this.here !== but) this.here.remove();
         this.taker = undefined;
     }
 
@@ -82,11 +82,11 @@ export class Drops {
         if (!page.divides) return;
 
         const bar = at.find((el) => el.localName === "rag-tabs");
-        const half = page.halves.findIndex((h) => h.bar === bar);
-        if (half >= 0 && !(tab && tab.half === half)) {
-            const {strip} = page.halves[half];
+        const own = tab && page.paneOf(tab), pane = page.panes.find((p) => p.bar === bar);
+        if (pane && pane !== own) {
+            const {strip} = pane;
             strip.offer({x: e.clientX, y: e.clientY, held, label, icon: tab?.icon ?? row?.icon, state: tab?.state ?? row?.state});
-            return {el: page.halves[half].bar, drop: (what) => page.take({...what, from: this.shown}, half, strip.offered)};
+            return {el: pane.bar, drop: (what) => page.take({...what, from: this.shown}, pane, strip.offered)};
         }
         if (!out) return;
 
@@ -94,8 +94,9 @@ export class Drops {
         const x = (e.clientX - left) / width;
         if (x < 0 || x > 1 || e.clientY < top || e.clientY > bottom) return;
         const side = page.split ? Number(x > page.at) : x < SIDE ? 0 : x > 1 - SIDE ? 1 : undefined;
-        if (tab && (side === undefined || page.split && tab.half === side)) return; // it's there already
-        this.half.className = `dock-here ${side === undefined ? "whole" : side ? "right" : "left"}`;
-        return {el: this.half, drop: (what) => page.take(what, side)};
+        const there = side === undefined ? page.pane : page.split ? page.panes[side] : undefined;
+        if (tab && there === own) return; // it's there already
+        this.here.className = `dock-here ${side === undefined ? "whole" : side ? "right" : "left"}`;
+        return {el: this.here, drop: (what) => page.take(what, there ?? page.addPane(side === 0))};
     }
 }

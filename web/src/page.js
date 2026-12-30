@@ -19,6 +19,7 @@ import {AgentTab} from "./agent-tab.js";
 import {ConsoleTab} from "./console-tab.js";
 import {ToastElement} from "./toast.js";
 
+/** @typedef {import("./pane.js").Pane} Pane */
 /** @typedef {import("./app.js").Place} Place */
 /** @typedef {ConsoleTab | AgentTab | import("./view-tab.js").ViewTab} Tab */
 
@@ -36,19 +37,20 @@ export const onConsole = ({run, can, title}) => ({
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
-/** @abstract */
-/** Says "update" as it shows what's changed: in a tab, or in which there are, and where. */
+/**
+ * Says "update" as it shows what's changed: in a tab, or in which there are, and where.
+ * @abstract
+ * @template {Pane} [P=Pane]
+ */
 export class Page extends EventTarget {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
         super();
         this.win = win;
-        /** @type {Tab[]} */
-        this.tabs = [];
-        /** @type {Tab | undefined} */
-        this.front = undefined;
-        /** @type {(Tab | undefined)[]} those shown: one, or, if the window is split, one in each half. One's in front, and has the focus */
-        this.fronts = [];
+        /** @type {P[]} one, from its start; or if it's split, two, from left to right */
+        this.panes = [];
+        /** @type {P | undefined} the one with the focus */
+        this.pane = undefined;
         this.places = new Places(() => this.front ?? this.tabs[0], this.going());
         this.redraw = 0;
         /** The title the window was last told of. */
@@ -64,8 +66,9 @@ export class Page extends EventTarget {
         addEventListener("keydown", (e) => this.key(e), true);
         document.body.append(this.pages, this.toast, this.palette);
         onSettings(() => this.settle());
-        const {places, halves, fronts} = savedPlaces();
-        places.forEach((place, i) => this.add(place, undefined, halves[i]));
+        this.pane = this.addPane();
+        const {places, panes, fronts} = savedPlaces();
+        places.forEach((place, i) => this.add(place, undefined, this.panes[panes[i] ?? 0] ?? this.addPane()));
         for (const i of fronts) this.show(this.tabs[i] ?? this.tabs[0]);
         this.settle();
         // A middle click on a tab or a link is for that alone. On Linux, it
@@ -75,6 +78,42 @@ export class Page extends EventTarget {
         });
         // Sessions may have been left, or have ended, while the user was elsewhere.
         addEventListener("focus", () => this.front?.dir && this.places.refresh());
+    }
+
+    /** All of them, those of the first pane first. @returns {Tab[]} */
+    get tabs() {
+        return this.panes.flatMap(({tabs}) => tabs);
+    }
+
+    /** The tab with the focus. @returns {Tab | undefined} */
+    get front() {
+        return this.pane?.front;
+    }
+
+    /** The tabs that are shown: that, and if the page is split, the other pane's. @returns {Tab[]} */
+    get fronts() {
+        return this.panes.flatMap(({front}) => front ?? []);
+    }
+
+    get split() {
+        return this.panes.length > 1;
+    }
+
+    /** @param {import("./tab.js").Tab} tab @returns {P | undefined} the pane it's in, unless it's gone */
+    paneOf(tab) {
+        return this.panes.find(({tabs}) => tabs.some((t) => Object.is(t, tab)));
+    }
+
+    /** @abstract @returns {P} one with nothing in it yet */
+    newPane() {
+        throw new Error("abstract");
+    }
+
+    /** Has one more, for a tab to be put in. @param {boolean} [first] on the left */
+    addPane(first = false) {
+        const pane = this.newPane();
+        this.panes.splice(first ? 0 : this.panes.length, 0, pane);
+        return pane;
     }
 
     /**
@@ -115,13 +154,13 @@ export class Page extends EventTarget {
      */
     ended(tab) {}
 
-    /** Whether what's beside a tab's is a tab too, in the other half of the window, and not in a panel. @returns {boolean} */
+    /** Whether what's beside a tab's is a tab too, in the other pane, and not in a panel. @returns {boolean} */
     get divides() {
         return false;
     }
 
     /**
-     * Shows something of a tab's in the other half.
+     * Shows something of a tab's in the other pane.
      * @abstract
      * @param {import("./tab.js").Tab} tab
      * @param {import("./panel.js").Content} content
@@ -138,44 +177,25 @@ export class Page extends EventTarget {
      */
     showFile(tab, uri, file) {}
 
-    /**
-     * The tabs in a half of the window. They're together in tabs, the first half's first.
-     * @param {number} half
-     */
-    of(half) {
-        return this.tabs.filter((t) => t.half === half);
-    }
-
     /** Those there'd be without one: with it goes what only shows something of it. @param {Tab} tab */
     without(tab) {
         return this.tabs.filter((t) => t !== tab && t.from !== tab);
     }
 
-    /** Whether the window has two halves, with tabs of their own. */
-    get split() {
-        return this.tabs.some((t) => t.half === 1);
-    }
-
     /**
      * Adds a tab, behind the one in front.
      * @param {Place} place
-     * @param {number} [at] among those of its half: if not said, after them
-     * @param {number} [half]
+     * @param {number} [at] among those of its pane: if not said, after them
+     * @param {P} [pane] if not the one with the focus
      * @returns {Tab}
      */
-    add(place, at, half = this.front?.half ?? 0) {
+    add(place, at, pane = this.pane) {
         const tab = place.agent ? new AgentTab(place, this) : new ConsoleTab(place, this);
-        this.insert(tab, half, at);
+        pane?.insert(tab, at);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);
         else tab.connect();
         return tab;
-    }
-
-    /** @param {Tab} tab @param {number} half @param {number} [at] */
-    insert(tab, half, at = Infinity) {
-        tab.half = half;
-        this.tabs.splice((half ? this.of(0).length : 0) + Math.min(at, this.of(half).length), 0, tab);
     }
 
     /**
@@ -185,14 +205,15 @@ export class Page extends EventTarget {
      */
     async attachAll(tab) {
         await this.places.listSessions();
-        const at = this.of(tab.half).indexOf(tab);
-        if (at < 0) return; // closed since
+        const pane = this.paneOf(tab);
+        if (!pane) return; // closed since
         const all = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0));
         if (!all.length) {
             tab.place = {...tab.place, session: undefined};
             return tab.connect();
         }
-        const [first] = all.map((s, i) => this.add(this.places.placeOf(s), at + 1 + i, tab.half));
+        const at = pane.tabs.indexOf(tab) + 1;
+        const [first] = all.map((s, i) => this.add(this.places.placeOf(s), at + i, pane));
         if (tab === this.front) this.show(first);
         this.remove(tab);
     }
@@ -203,10 +224,12 @@ export class Page extends EventTarget {
      * @param {boolean} [focus] whether it takes the focus: not if the user has put that somewhere in it
      */
     show(tab, focus = true) {
-        if (tab === this.front) return;
-        const last = this.fronts[tab.half];
-        this.front = this.fronts[tab.half] = tab;
-        for (const t of this.fronts) t?.el.classList.toggle("aside", t !== tab);
+        const pane = this.paneOf(tab);
+        if (!pane || tab === this.front) return;
+        const last = pane.front;
+        pane.front = tab;
+        this.pane = pane;
+        for (const t of this.fronts) t.el.classList.toggle("aside", t !== tab);
         tab.setFront(true, focus); // first, so the focus goes from one to the other
         if (last !== tab) last?.setFront(false);
         this.changed();
@@ -224,37 +247,25 @@ export class Page extends EventTarget {
     }
 
     /**
-     * Takes a tab out of those there are. If it was shown, one by it is; and
-     * without the last of a half, the window is one again.
+     * Takes a tab out of its pane. If it was shown, the one by it is; and if it
+     * was the last there, that goes too, but for the only one.
      * @param {Tab} tab
      */
     takeOut(tab) {
-        const {half} = tab;
-        const at = this.of(half).indexOf(tab);
-        this.tabs.splice(this.tabs.indexOf(tab), 1);
-        if (tab !== this.fronts[half]) return;
-        const rest = this.of(half);
-        const next = rest[Math.min(at, rest.length - 1)] ?? this.fronts[1 - half];
-        this.fronts[half] = undefined;
+        const pane = this.paneOf(tab);
+        const next = pane?.take(tab);
+        if (!pane || tab !== pane.front) return;
+        pane.front = undefined;
         tab.setFront(false);
-        if (!rest.length) this.join();
-        if (!next) return;
-        if (tab === this.front || !rest.length) {
-            this.front = undefined;
-            this.show(next);
-        } else {
-            this.fronts[half] = next;
+        if (!next && this.split) this.panes.splice(this.panes.indexOf(pane), 1);
+        if (pane === this.pane) {
+            const shown = next ?? this.fronts[0];
+            if (shown) this.show(shown);
+        } else if (next) {
+            pane.front = next;
             next.el.classList.add("aside");
             next.setFront(true, false);
         }
-    }
-
-    /** Has all tabs in one half, which is then the whole window. */
-    join() {
-        const [other] = this.fronts.filter((t) => t && t !== this.front);
-        for (const t of this.tabs) t.half = 0;
-        this.fronts = [this.front && this.tabs.includes(this.front) ? this.front : other];
-        for (const t of this.tabs) if (t !== this.fronts[0]) t.setFront(false);
     }
 
     /**
@@ -264,7 +275,8 @@ export class Page extends EventTarget {
      * @param {string} session
      */
     reattach(tab, session) {
-        this.show(this.add(beside(tab.place, {session, agent: tab.place.agent}), this.of(tab.half).indexOf(tab), tab.half));
+        const pane = this.paneOf(tab);
+        this.show(this.add(beside(tab.place, {session, agent: tab.place.agent}), pane?.tabs.indexOf(tab), pane));
         this.remove(tab);
     }
 
@@ -283,11 +295,13 @@ export class Page extends EventTarget {
             this.win.setTitle(front.title);
         }
         // For if the page reloads.
-        const kept = this.tabs.filter((t) => !t.from);
-        const split = kept.some((t) => t.half !== kept[0].half);
-        savePlaces(kept.map((t) => t.place), {
-            halves: kept.map((t) => split ? t.half : 0),
-            fronts: [...this.fronts.filter((t) => t !== front), front].flatMap((t) => t ? [kept.indexOf(/** @type {Tab} */ (t.from ?? t))] : []),
+        const active = front.from ?? front;
+        const kept = this.panes.map(({tabs, front}) => ({tabs: tabs.filter((t) => !t.from), front})).filter(({tabs}) => tabs.length);
+        const tabs = kept.flatMap(({tabs}) => tabs);
+        const fronts = kept.map(({tabs, front}) => tabs.find((t) => t === active) ?? tabs.find((t) => t === front) ?? tabs[0]);
+        savePlaces(tabs.map((t) => t.place), {
+            panes: kept.flatMap(({tabs}, i) => tabs.map(() => i)),
+            fronts: [...fronts.filter((t) => t !== active), ...fronts.filter((t) => t === active)].map((t) => tabs.indexOf(t)),
         });
         this.dispatchEvent(new Event("update"));
     }

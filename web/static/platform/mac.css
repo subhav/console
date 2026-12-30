@@ -193,7 +193,7 @@
       & > [role=listbox] { padding: 0 8px 14px 16px; }
     }
     &.docked rag-nav > .start .sessions { background-color: transparent; box-shadow: none; }
-    /* The bar, the tabs and the console are of one color, so the line between two halves goes by their tabs too. */
+    /* The bar, the tabs and the console are of one color, so the line between two panes goes by their tabs too. */
     & rag-tabs + rag-tabs::before {
       content: ""; position: absolute; inset: 0 auto 0 calc(var(--split-gap) / -2); width: var(--split-gap); background: var(--split-line);
     }

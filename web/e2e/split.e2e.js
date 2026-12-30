@@ -1,19 +1,19 @@
-// The experiment with the window's layout: a sidebar, and two halves.
+// The experiment with the window's layout: a sidebar, and two panes.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startServer, openWindow, sessions, until, skip} from "./harness.js";
 
-for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a sidebar and two halves, on ${look}`, {skip}, async (t) => {
+for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a sidebar and two panes, on ${look}`, {skip}, async (t) => {
     const {url, env} = await startServer({settings: {experiments: ["layout"]}});
     const w = await openWindow(url, look);
     const {page} = w;
     await page.setViewportSize({width: 1000, height: 600});
     const sidebar = page.locator("rag-sessions.docked"), rows = sidebar.locator(".choice[id]:not(.held, .away)");
-    /** The names of the tabs in each half. */
-    const halves = () => page.locator("rag-tabs").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
+    /** The names of the tabs in each pane. */
+    const panes = () => page.locator("rag-tabs").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
     const split = async (/** @type {string[][]} */ expected) => {
-        for (let i = 0; i < 100 && JSON.stringify(await halves()) !== JSON.stringify(expected); i++) await page.waitForTimeout(20);
-        assert.deepEqual(await halves(), expected);
+        for (let i = 0; i < 100 && JSON.stringify(await panes()) !== JSON.stringify(expected); i++) await page.waitForTimeout(20);
+        assert.deepEqual(await panes(), expected);
     };
     const tab = (/** @type {string} */ name) => page.locator("rag-tabs .tab", {hasText: name});
     const main = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
@@ -48,7 +48,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await split([["one - bash", "two - bash"]]);
     });
 
-    await t.test("a tab dropped at a side makes a half of it there", async () => {
+    await t.test("a tab dropped at a side makes a pane of it there", async () => {
         const {x, y, width, height} = await main();
         await drag(tab("two"), {x: x + width * 0.9, y: y + height / 2}, false);
         await page.locator(".dock-here.right").waitFor();
@@ -64,7 +64,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await w.addressed("~/two");
     });
 
-    await t.test("the address is that of the half with the focus, where one types", async () => {
+    await t.test("the address is that of the pane with the focus, where one types", async () => {
         await page.locator(".tab-page:not(.second) .cells").click({position: {x: 200, y: 200}});
         await w.addressed("~/one");
         await page.waitForFunction(() => document.activeElement?.closest(".tab-page:not(.second)"));
@@ -122,7 +122,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await split([["one - bash"], ["two - bash"]]);
         await rows.filter({hasText: "three"}).waitFor();
         assert.equal(sessions(env).filter((l) => /detached/.test(l)).length, 1);
-        // The last of a half closes that.
+        // The last of a pane closes that.
         await drag(tab("one"), {x: 100, y: 84});
         await split([["two - bash"]]);
         await page.waitForFunction(() => document.querySelectorAll("rag-sessions .choice[id]").length === 2);
@@ -146,7 +146,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await w.run("echo still here");
     });
 
-    await t.test("a half's last tab joins the others", async () => {
+    await t.test("a pane's last tab joins the others", async () => {
         const two = await tab("two").boundingBox();
         assert.ok(two);
         await drag(tab("one"), {x: two.x + 8, y: two.y + 10});
@@ -172,7 +172,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.mouse.up();
         await piece.waitFor({state: "detached"});
         assert.equal(await rows.filter({hasText: "three"}).count(), 1);
-        // In the strip it's one of the tabs there, and no half is made for it.
+        // In the strip it's one of the tabs there, and no pane is made for it.
         const two = await tab("two").boundingBox();
         assert.ok(two);
         await drag(rows.filter({hasText: "three"}), {x: two.x + two.width - 4, y: two.y + 10}, false);
@@ -211,7 +211,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.locator(".second:not(.behind) rag-variables input").waitFor();
         await page.waitForFunction(() => document.activeElement?.closest("rag-variables"));
         await w.addressed("~/one");
-        assert.deepEqual((await halves())[1][1], "Variables");
+        assert.deepEqual((await panes())[1][1], "Variables");
         await tab("Variables").click({button: "middle"}); // which goes back to the console
         await page.waitForFunction(() => !document.querySelector("rag-variables"));
         await w.run("echo some text > ~/one/note.txt; echo ./note.txt:1");
@@ -220,6 +220,26 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await split([["one - bash", "two - bash", "three - bash"], [command, "note.txt"]]);
         // Not kept over a reload; the console is.
         await page.reload();
+        await split([["one - bash", "two - bash", "three - bash"]]);
+        await w.idle();
+    });
+
+    await t.test("over a reload, each has a tab shown, though what was isn't kept", async () => {
+        await page.waitForFunction(() => document.documentElement.classList.contains("with-sidebar"));
+        const {x, y, width, height} = await main();
+        await drag(tab("three"), {x: x + width * 0.9, y: y + height / 2});
+        await split([["one - bash", "two - bash"], ["three - bash"]]);
+        await tab("one").click();
+        await page.locator(".tab-page:not(.behind, .aside) a.link.file", {hasText: "note.txt"}).last().click();
+        await split([["one - bash", "two - bash"], ["three - bash", "note.txt"]]);
+        await page.reload();
+        await split([["one - bash", "two - bash"], ["three - bash"]]);
+        await page.locator(".tab-page.second:not(.behind)").waitFor();
+        assert.equal(await page.locator(".tab-page:not(.behind)").count(), 2);
+        await page.waitForFunction(() => document.documentElement.classList.contains("with-sidebar"));
+        const two = await tab("two").boundingBox();
+        assert.ok(two);
+        await drag(tab("three"), {x: two.x + two.width - 4, y: two.y + 10});
         await split([["one - bash", "two - bash", "three - bash"]]);
         await w.idle();
     });

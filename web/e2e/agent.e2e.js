@@ -713,7 +713,7 @@ test("reads the shell beside it", {skip}, async (t) => {
         assert.equal(await files.count(), 0);
     });
 
-    await t.test("once it's in the other half, which it says", async () => {
+    await t.test("once it's in the other pane, which it says", async () => {
         const main = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
         const tab = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("rag-tabs .tab.front").boundingBox());
         await page.mouse.move(tab.x + 40, tab.y + tab.height / 2);

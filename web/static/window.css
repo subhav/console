@@ -31,7 +31,7 @@
   --bar-height: 40px; --bar-padding: 0 8px;
   --tool-width: 32px; --tool-height: 30px;
   --strip-height: 34px;
-  --split-gap: 1px; --split-line: var(--line); /* between two halves */
+  --split-gap: 1px; --split-line: var(--line); /* between two panes */
   --switch-width: 36px; --switch-height: 20px; --thumb: 14px;
   --item-padding: 4px 10px;         /* a menu's */
   --ground: var(--menu);            /* under the settings */
@@ -394,10 +394,10 @@ rag-toast {
   }
 }
 
-/* ---- The sidebar, and two halves (an experiment) ---- */
+/* ---- The sidebar, and two panes (an experiment) ---- */
 
 /* The bar is over it all, and under that are the sidebar, and one or two strips of
-   tabs, each over its half of the window. */
+   tabs, each over its pane. */
 .trying-layout.app-window body {
   display: grid; grid-template: auto auto minmax(0, 1fr) / var(--side, 0px) minmax(0, 1fr) auto;
   & > * { grid-column: 1 / -1; }
@@ -418,7 +418,7 @@ rag-toast {
   & main > .tab-page.second { right: 0; left: calc(100% * var(--at) + var(--split-gap) / 2); }
   & main { background: var(--split-line); }
   & main > .tab-page { background: var(--bg); }
-  /* The half without the focus: as a window that isn't in use. */
+  /* The pane without the focus: as a window that isn't in use. */
   & rag-tabs.aside > * { opacity: 0.6; }
 }
 .divider {
@@ -427,7 +427,7 @@ rag-toast {
 /* The sessions button's list, as a sidebar: beside the console, or in a narrow
    window over it, sliding out from the side. */
 .trying-layout {
-  --at: 0.5; /* how much of the window is the first half's: the root's style has it, once it's another */
+  --at: 0.5; /* how much of the window is the first pane's: the root's style has it, once it's another */
   --slide-out: 0.28s cubic-bezier(0.1, 0.75, 0.2, 1); /* as in sidebar.js */
   & #sessions {
     width: var(--sidebar-width);
@@ -547,7 +547,7 @@ rag-panel {
   background: color-mix(in srgb, var(--accent) 18%, transparent); transition: inset 0.12s, opacity 0.12s;
   @starting-style { opacity: 0; }
   &.right { inset: 4px 4px 4px 60%; } &.left { inset: 4px 60% 4px 4px; } &.bottom { inset: 60% 4px 4px 4px; }
-  /* A half of the window; or all of it, for one more tab there. */
+  /* A pane's part of the window; or all of it, for one more tab there. */
   main > & { :root:not(.split) & { --at: 0.5; } &.right { left: calc(100% * var(--at) + 4px); } &.left { right: calc(100% * (1 - var(--at)) + 4px); } &.whole { inset: 4px; } }
 }
 rag-file {
