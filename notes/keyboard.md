@@ -94,7 +94,7 @@ Keys
 | Action | Windows, Linux | Mac |
 |---|---|---|
 | New tab: a new shell on the same machine, in the same folder | `Ctrl-T`, `Ctrl-Shift-T` | `Cmd-T` |
-| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W` | `Cmd-W` |
+| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W`, `Ctrl-F4` | `Cmd-W` |
 | Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
 | Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
 | The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |

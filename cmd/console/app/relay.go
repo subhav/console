@@ -187,6 +187,7 @@ func (r *Relay) take() (*session, error) {
 type session struct {
 	stream *yamux.Stream
 	out    *bufio.Reader // the stream's
+	began  time.Time     // as it was asked for
 	first  []byte        // its first message, read by open
 	ended  chan struct{} // closed once the host is done with it
 	used   atomic.Bool   // something's been run in it
@@ -195,7 +196,8 @@ type session struct {
 
 // heed checks a message of the session's that's its hello: that it speaks the
 // client's version of their protocol. That's its first message, unless its
-// shell has yet to start.
+// shell has yet to start. How long that took is logged: most of it may be the
+// user's own startup files.
 func (s *session) heed(msg []byte) error {
 	if !bytes.HasPrefix(msg, []byte(`{"type":"hello"`)) {
 		return nil
@@ -205,6 +207,7 @@ func (s *session) heed(msg []byte) error {
 	if hello.Version != Version {
 		return fmt.Errorf("The console there speaks version %d of its protocol, and this one %d: update the older", hello.Version, Version)
 	}
+	log.Printf("its shell was ready in %v", time.Since(s.began).Round(time.Millisecond))
 	return nil
 }
 
@@ -304,6 +307,8 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 	began := time.Now()
 	c, s, err := r.ask(ask)
 	if err == nil {
+		s.began = began
+		log.Printf("a session answered in %v", time.Since(began).Round(time.Millisecond))
 		err = s.heed(s.first)
 	}
 	if err != nil {
@@ -313,7 +318,6 @@ func (r *Relay) open(ask map[string]any) (*session, error) {
 		}
 		return nil, err
 	}
-	log.Printf("a session was ready in %v", time.Since(began).Round(time.Millisecond))
 	r.mu.Lock()
 	if r.running == nil {
 		r.running = map[*session]bool{}

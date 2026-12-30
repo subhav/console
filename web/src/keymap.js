@@ -55,7 +55,7 @@ export const KEYMAP = {
     ],
     window: [
         {keys: ["Ctrl-t", "Ctrl-Shift-t"], mac: ["Mod-t"], action: "newTab", does: "New tab: a new shell on the same machine, in the same folder"},
-        {keys: ["Ctrl-w", "Ctrl-Shift-w"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
+        {keys: ["Ctrl-w", "Ctrl-Shift-w", "Ctrl-F4"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
         {keys: ["Ctrl-Tab", "Ctrl-PageDown", "Ctrl-Shift-PageDown"], mac: ["Ctrl-Tab", "Mod-Shift-}"], action: "nextTab", does: "Next tab"},
         {keys: ["Ctrl-Shift-Tab", "Ctrl-PageUp", "Ctrl-Shift-PageUp"], mac: ["Ctrl-Shift-Tab", "Mod-Shift-{"], action: "previousTab", does: "Previous tab"},
         {
