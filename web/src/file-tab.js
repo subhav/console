@@ -14,7 +14,7 @@ const STYLE = `
 :root {
   --fg: light-dark(#1b1b1b, #d4d4d4); --bg: light-dark(#fff, #1e1e1e); --muted: light-dark(#8a8a8a, #7a7a7a);
   --border: light-dark(#e3e3e3, #333); --at: light-dark(#fff3bf, #4a4220);
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
 }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 13px/1.45 var(--mono); }
 header {
