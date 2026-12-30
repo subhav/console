@@ -9,7 +9,7 @@
  * "palette", "newwindow" and "openfile" events (client.js, page.js, app-window.js).
  *
  * A window may have several, of which one is in front: the others, in an
- * element of the class "behind", leave the page's keys alone.
+ * element of the class "behind", or "aside", shown but without the focus, leave the page's keys alone.
  */
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine} from "./editor.js";
@@ -141,7 +141,7 @@ export class ConsoleElement extends LitElement {
 
     /** Whether another console is in front of it. */
     get behind() {
-        return this.closest(".behind") !== null;
+        return this.closest(".behind, .aside") !== null;
     }
 
     /**

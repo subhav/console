@@ -28,6 +28,8 @@ export class Tab {
     constructor(place, owner) {
         this.place = place;
         this.owner = owner;
+        /** Which half of the window it's in: 0, or if that's split, 1. */
+        this.half = 0;
         /** What the window is called with it in front. */
         this.title = "";
         /** @type {"" | "done" | "failed"} how something ended that did since it was in front */
@@ -220,8 +222,13 @@ export class Tab {
         return shortDir(dir, this.home);
     }
 
-    /** @returns {boolean} */
+    /** Whether it's shown: alone, or in its half of the window. */
     get front() {
+        return this.owner.fronts.some((t) => Object.is(t, this));
+    }
+
+    /** And whether it's the one with the focus. @returns {boolean} */
+    get active() {
         return Object.is(this.owner.front, this);
     }
 
@@ -252,12 +259,12 @@ export class Tab {
     /** The user closes it, whatever becomes of the window. */
     bye() {}
 
-    /** Puts it in front, or behind the one that is. @param {boolean} front */
-    setFront(front) {
+    /** Puts it in front, or behind the one that is. @param {boolean} front @param {boolean} [focus] */
+    setFront(front, focus = true) {
         this.el.classList.toggle("behind", !front);
         if (!front) return;
         this.unseen = "";
-        this.focus();
+        if (focus) this.focus();
     }
 
     /**

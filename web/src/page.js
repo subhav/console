@@ -44,6 +44,8 @@ export class Page {
         this.tabs = [];
         /** @type {Tab | undefined} */
         this.front = undefined;
+        /** @type {(Tab | undefined)[]} those shown: one, or, if the window is split, one in each half. One's in front, and has the focus */
+        this.fronts = [];
         this.places = new Places(() => this.front ?? this.tabs[0], this.going());
         this.redraw = 0;
         /** The title the window was last told of. */
@@ -59,9 +61,9 @@ export class Page {
         addEventListener("keydown", (e) => this.key(e), true);
         document.body.append(this.pages, this.toast, this.palette);
         onSettings(() => this.settle());
-        const {places, front} = savedPlaces();
-        for (const place of places) this.add(place);
-        this.show(this.tabs[front] ?? this.tabs[0]);
+        const {places, halves, fronts} = savedPlaces();
+        places.forEach((place, i) => this.add(place, undefined, halves[i]));
+        for (const i of fronts) this.show(this.tabs[i] ?? this.tabs[0]);
         this.settle();
         // A middle click on a tab or a link is for that alone. On Linux, it
         // would then paste the selection too, wherever the focus is by now.
@@ -120,18 +122,38 @@ export class Page {
     showFile(tab, uri, file) {}
 
     /**
+     * The tabs in a half of the window. They're together in tabs, the first half's first.
+     * @param {number} half
+     */
+    of(half) {
+        return this.tabs.filter((t) => t.half === half);
+    }
+
+    /** Whether the window has two halves, with tabs of their own. */
+    get split() {
+        return this.tabs.some((t) => t.half === 1);
+    }
+
+    /**
      * Adds a tab, behind the one in front.
      * @param {Place} place
-     * @param {number} [at]
+     * @param {number} [at] among those of its half: if not said, after them
+     * @param {number} [half]
      * @returns {Tab}
      */
-    add(place, at = this.tabs.length) {
+    add(place, at, half = this.front?.half ?? 0) {
         const tab = place.agent ? new AgentTab(place, this) : new ConsoleTab(place, this);
-        this.tabs.splice(at, 0, tab);
+        this.insert(tab, half, at);
         this.pages.append(tab.el);
         if (place.session === ALL) this.attachAll(tab);
         else tab.connect();
         return tab;
+    }
+
+    /** @param {Tab} tab @param {number} half @param {number} [at] */
+    insert(tab, half, at = Infinity) {
+        tab.half = half;
+        this.tabs.splice((half ? this.of(0).length : 0) + Math.min(at, this.of(half).length), 0, tab);
     }
 
     /**
@@ -142,35 +164,69 @@ export class Page {
      */
     async attachAll(tab) {
         await this.places.listSessions();
-        const at = this.tabs.indexOf(tab);
+        const at = this.of(tab.half).indexOf(tab);
         if (at < 0) return; // closed since
         const ids = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0)).map((s) => s.id);
         tab.place = {...tab.place, session: ids.shift()};
         tab.connect();
-        ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i));
+        ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i, tab.half));
     }
 
     /**
      * Puts a tab in front.
      * @param {Tab} tab
+     * @param {boolean} [focus] whether it takes the focus: not if the user has put that somewhere in it
      */
-    show(tab) {
+    show(tab, focus = true) {
         if (tab === this.front) return;
-        const last = this.front;
-        this.front = tab;
-        tab.setFront(true); // first, so the focus goes from one to the other
-        last?.setFront(false);
+        const last = this.fronts[tab.half];
+        this.front = this.fronts[tab.half] = tab;
+        for (const t of this.fronts) t?.el.classList.toggle("aside", t !== tab);
+        tab.setFront(true, focus); // first, so the focus goes from one to the other
+        if (last !== tab) last?.setFront(false);
         this.changed();
     }
 
     /** @param {Tab} tab not the only one */
     remove(tab) {
-        const at = this.tabs.indexOf(tab);
-        if (at < 0) return;
-        this.tabs.splice(at, 1);
-        if (tab === this.front) this.show(this.tabs[Math.min(at, this.tabs.length - 1)]);
+        if (!this.tabs.includes(tab)) return;
+        this.takeOut(tab);
         tab.dispose();
         this.changed();
+    }
+
+    /**
+     * Takes a tab out of those there are. If it was shown, one by it is; and
+     * without the last of a half, the window is one again.
+     * @param {Tab} tab
+     */
+    takeOut(tab) {
+        const {half} = tab;
+        const at = this.of(half).indexOf(tab);
+        this.tabs.splice(this.tabs.indexOf(tab), 1);
+        if (tab !== this.fronts[half]) return;
+        const rest = this.of(half);
+        const next = rest[Math.min(at, rest.length - 1)] ?? this.fronts[1 - half];
+        this.fronts[half] = undefined;
+        tab.setFront(false);
+        if (!rest.length) this.join();
+        if (!next) return;
+        if (tab === this.front || !rest.length) {
+            this.front = undefined;
+            this.show(next);
+        } else {
+            this.fronts[half] = next;
+            next.el.classList.add("aside");
+            next.setFront(true, false);
+        }
+    }
+
+    /** Has all tabs in one half, which is then the whole window. */
+    join() {
+        const [other] = this.fronts.filter((t) => t && t !== this.front);
+        for (const t of this.tabs) t.half = 0;
+        this.fronts = [this.front && this.tabs.includes(this.front) ? this.front : other];
+        for (const t of this.tabs) if (t !== this.fronts[0]) t.setFront(false);
     }
 
     /**
@@ -180,7 +236,7 @@ export class Page {
      * @param {string} session
      */
     reattach(tab, session) {
-        this.show(this.add(beside(tab.place, {session}), this.tabs.indexOf(tab)));
+        this.show(this.add(beside(tab.place, {session}), this.of(tab.half).indexOf(tab), tab.half));
         this.remove(tab);
     }
 
@@ -199,7 +255,11 @@ export class Page {
             this.win.setTitle(front.title);
         }
         // For if the page reloads.
-        savePlaces(this.tabs.map((t) => t.place), this.tabs.indexOf(front));
+        const {tabs, fronts} = this;
+        savePlaces(tabs.map((t) => t.place), {
+            halves: tabs.map((t) => t.half),
+            fronts: [...fronts.filter((t) => t !== front), front].flatMap((t) => t ? [tabs.indexOf(t)] : []),
+        });
     }
 
     /** @param {string} id a session's */

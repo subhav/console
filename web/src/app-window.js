@@ -7,6 +7,8 @@
 import {Actions, MENUS} from "./actions.js";
 import {ALL, appURL, beside, inApp, localPlace, placeOf, sameHost} from "./app.js";
 import {ConsoleTab} from "./console-tab.js";
+import {drag} from "./drag.js";
+import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {MenuElement} from "./menu.js";
@@ -16,7 +18,8 @@ import {fileAt} from "./opening.js";
 import {Page, onConsole} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
-import {settings} from "./settings-file.js";
+import {settings, trying} from "./settings-file.js";
+import {SidebarElement} from "./sidebar.js";
 import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
@@ -29,6 +32,9 @@ import {onTold} from "./window.js";
 /** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
 const TYPED = "input, textarea, .cm-content, .xterm";
 
+/** Where how the window is split is kept; and the least of it that a half has, in px. */
+const AT = "split-at", LEAST = 200;
+
 /** The edges a window with no frame of its own is sized by. */
 const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
@@ -39,8 +45,8 @@ export class AppWindow extends Page {
         /** The sessions the window was last told of. */
         this.ids = "";
         this.text = new TextSize({
-            steady: (change, y) => this.front ? this.front.steady(change, y) : change(),
-            magnify: (by, y) => this.front?.magnify(by, y),
+            steady: (change, y) => this.fronts.reduce((change, tab) => tab ? () => tab.steady(change, y) : change, change)(),
+            magnify: (by, y) => this.fronts.forEach((tab) => tab?.magnify(by, y)),
             keep: (size) => win.keepTextSize(size),
         });
 
@@ -48,34 +54,13 @@ export class AppWindow extends Page {
         this.sessions.id = "sessions";
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";
-        /** @type {TabStripElement<Tab>} */
-        this.strip = new TabStripElement({
-            show: (tab) => this.show(tab),
-            close: (tab) => this.close(tab),
-            move: (tab, to) => this.move(tab, to),
-            picture: win.picture,
-            drags: win.drags,
-            carry: (tab, at) => win.carry(tab?.movable && at ? {place: tab.place, label: tab.label, ...at} : null),
-            moveOut: (tab, at) => {
-                this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
-                this.update(this.front ?? tab);
-            },
-            over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
-            putAside: (tab) => {
-                this.actions.run("detach", tab);
-                this.update(this.front ?? tab); // now: the strip has let go of it
-            },
-            menu: (tab, e) => {
-                this.menuTab = tab;
-                this.tabMenu.showAt(e.clientX, e.clientY);
-            },
-        });
-        /** For the buttons by the tabs, or in the bar. */
-        const opens = {
-            newTab: () => this.act("newTab"),
-            newMenu: (/** @type {MouseEvent} */ e) => this.newMenu.showAt(e.clientX, e.clientY),
-        };
-        this.bar = new TabBarElement(this.strip, this.places, this.sessions, opens, win.frame);
+        this.drops = new Drops(this);
+        this.sidebar = new SidebarElement(this.places, this.drops, () => this.settleLayout());
+        /** What the tabs in each half of the window are in. The second is there while there are two. */
+        this.halves = [this.half(), this.half()];
+        /** How much of it is the first half's. */
+        this.at = Number(localStorage.getItem(AT)) || 0.5;
+        this.divider = divider((at) => this.divideAt(at));
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
@@ -89,8 +74,10 @@ export class AppWindow extends Page {
         this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
-            ...opens,
+            newTab: () => this.act("newTab"),
+            newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             find: () => this.act("find"),
+            sidebar: this.sidebar,
         }, win.frame);
         onTold("show", (id) => {
             const tab = this.showing(id);
@@ -98,11 +85,61 @@ export class AppWindow extends Page {
         });
         onTold("offer", (tab) => {
             const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
-            this.strip.offer(ours ? tab : null);
+            const half = ours && this.split && tab.x > this.halves[1].bar.offsetLeft ? 1 : 0;
+            this.halves.forEach(({strip}, i) => strip.offer(ours && i === half ? tab : null));
         });
-        onTold("dragged", (at) => this.strip.dragged(at));
-        onTold("take", (place) => this.open(placeOf(place), this.strip.offered));
+        onTold("dragged", (at) => this.halves.find(({strip}) => strip.drag && !strip.drag.guest)?.strip.dragged(at));
+        onTold("take", (place) => {
+            const half = Math.max(0, this.halves.findIndex(({strip}) => strip.offered !== undefined));
+            this.open(placeOf(place), this.halves[half].strip.offered, half);
+        });
         onTold("action", (name) => this.act(name));
+        // A click, or Tab, goes to the other half too.
+        for (const type of ["pointerdown", "focusin"]) this.pages.addEventListener(type, (e) => {
+            const tab = this.fronts.find((t) => t?.el.contains(/** @type {Node} */ (e.target)));
+            if (tab) this.show(tab, false);
+        }, true);
+    }
+
+    /** The strip a half's tabs are in, and the bar that's in, with buttons that open more there. */
+    half() {
+        const {win, places, sessions} = this;
+        /** @type {TabStripElement<Tab>} */
+        const strip = new TabStripElement({
+            show: (tab) => this.show(tab),
+            close: (tab) => this.close(tab),
+            move: (tab, to) => this.move(tab, to),
+            picture: win.picture,
+            drags: win.drags,
+            carry: (tab, at) => win.carry(tab?.movable && at ? {place: tab.place, label: tab.label, ...at} : null),
+            moveOut: (tab, at) => {
+                this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
+                this.update(this.front ?? tab);
+            },
+            over: (tab, e, held, out) => this.drops.over({label: tab.label, tab}, e, held, out),
+            drop: (tab) => {
+                this.drops.drop({label: tab.label, tab});
+                this.update(this.front ?? tab); // now: the strip has let go of it
+            },
+            off: () => this.drops.clear(),
+            only: () => this.tabs.length < 2,
+            menu: (tab, e) => {
+                this.menuTab = tab;
+                this.tabMenu.showAt(e.clientX, e.clientY);
+            },
+        });
+        const bar = new TabBarElement(strip, places, sessions, {
+            newTab: () => {
+                const tab = this.fronts[this.halves[1]?.bar === bar ? 1 : 0];
+                if (tab) this.actions.run("newTab", tab);
+            },
+            newMenu: (e) => {
+                const tab = this.fronts[this.halves[1]?.bar === bar ? 1 : 0];
+                if (tab) this.show(tab);
+                this.newMenu.showAt(e.clientX, e.clientY);
+            },
+        }, win.frame);
+        return {strip, bar};
     }
 
     start() {
@@ -110,7 +147,7 @@ export class AppWindow extends Page {
         const root = document.documentElement.classList;
         takeLook(frame, () => {
             seen();
-            this.bar.requestUpdate();
+            for (const {bar} of this.halves) bar.requestUpdate();
             this.nav.requestUpdate();
         });
         addEventListener("contextmenu", (e) => this.contextMenu(e));
@@ -126,7 +163,7 @@ export class AppWindow extends Page {
         // page goes.
         if (inApp() === "window") addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
         this.text.start();
-        document.body.append(this.bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
+        document.body.append(this.halves[0].bar, this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
             moveByTitleBar(frame);
             const {resize} = frame;
@@ -138,6 +175,71 @@ export class AppWindow extends Page {
     settle() {
         super.settle();
         this.text.setUsual(settings.fontSize);
+        this.settleLayout();
+    }
+
+    /** Whether it may have two halves, and a sidebar: an experiment. */
+    get divides() {
+        return trying("layout");
+    }
+
+    /** Has the sidebar there, or not; and one half, if there can't be two. */
+    settleLayout() {
+        const {divides, sidebar} = this;
+        if (this.split && !divides) this.join();
+        if (divides && sidebar.open) document.body.append(sidebar);
+        else sidebar.remove();
+        document.documentElement.classList.toggle("with-sidebar", sidebar.isConnected);
+        this.changed();
+    }
+
+    /** @param {number} at how much of the window is the first half's; 0: half of it */
+    divideAt(at) {
+        const least = Math.min(0.5, LEAST / this.pages.clientWidth);
+        this.at = at ? Math.max(least, Math.min(1 - least, at)) : 0.5;
+        localStorage.setItem(AT, String(this.at));
+        document.documentElement.style.setProperty("--at", String(this.at));
+    }
+
+    /**
+     * Puts what was dragged where it was let go of, in front.
+     * @param {import("./drops.js").Dragged} what
+     * @param {number} [half] or side, if there's one yet; not said: with the rest
+     * @param {number} [at] among those there
+     */
+    take({tab, id}, half, at) {
+        if (!this.front) return;
+        const taken = tab ?? this.add(beside(this.front.place, {session: id}));
+        if (half !== undefined) this.put(taken, half, at);
+        this.show(taken);
+    }
+
+    /**
+     * Moves a tab to a half, or makes one for it on that side.
+     * @param {Tab} tab
+     * @param {number} half
+     * @param {number} [at] among those there
+     */
+    put(tab, half, at) {
+        const {split} = this;
+        const alone = this.of(tab.half).length === 1;
+        this.takeOut(tab);
+        if (split && alone) half = 0; // it was all its half had, so there's only one now
+        if (!split && half === 0) { // the rest go to the other
+            for (const t of this.tabs) t.half = 1;
+            this.fronts.unshift(undefined);
+        }
+        this.insert(tab, half, at);
+    }
+
+    /** Whether it has a session to leave. @param {Tab} tab */
+    canPutAside(tab) {
+        return attached(tab);
+    }
+
+    /** @param {Tab} tab */
+    putAside(tab) {
+        this.actions.run("detach", tab);
     }
 
     /**
@@ -177,19 +279,22 @@ export class AppWindow extends Page {
     /**
      * Opens a tab, in front; or on another host, a window.
      * @param {Place} place
-     * @param {number} [at]
+     * @param {number} [at] among those of its half
+     * @param {number} [half] if not that with the focus
      */
-    open(place, at) {
+    open(place, at, half) {
         if (this.front && !sameHost(place, this.front.place)) this.win.open(place);
-        else this.show(this.add(place, at));
+        else this.show(this.add(place, at, this.split ? half : 0));
     }
 
     /**
      * Puts a tab in front.
      * @param {Tab} tab
+     * @param {boolean} [focus]
      */
-    show(tab) {
-        super.show(tab);
+    show(tab, focus) {
+        if (tab === this.front) return;
+        super.show(tab, focus);
         this.nav.close();
         this.nav.tab = tab;
     }
@@ -197,11 +302,29 @@ export class AppWindow extends Page {
     /** @param {Tab} front */
     update(front) {
         super.update(front);
-        const {tabs, strip, bar, nav} = this;
-        strip.tabs = tabs.filter((t) => !(t instanceof ConsoleTab && t.session.leaving === "detach")); // it goes once the host has said
-        strip.front = front;
-        strip.requestUpdate();
-        bar.requestUpdate();
+        const {tabs, halves, split, nav} = this;
+        document.documentElement.classList.toggle("split", split);
+        if (split !== this.divider.isConnected) {
+            // Those that were together stay in the strip they're in.
+            const stays = tabs.find((t) => t !== front) ?? front;
+            if (halves[1 - stays.half].strip.tabs.includes(stays)) halves.reverse();
+            if (split) {
+                nav.before(...halves.map(({bar}) => bar));
+                this.pages.append(this.divider);
+            } else {
+                halves[1].bar.remove();
+                this.divider.remove();
+            }
+        }
+        halves.forEach(({strip, bar}, i) => {
+            strip.tabs = this.of(i).filter((t) => !(t instanceof ConsoleTab && t.session.leaving === "detach")); // it goes once the host has said
+            strip.front = this.fronts[i];
+            strip.requestUpdate();
+            bar.classList.toggle("aside", split && i !== front.half);
+            bar.requestUpdate();
+        });
+        for (const t of tabs) t.el.classList.toggle("second", t.half === 1);
+        this.sidebar.requestUpdate();
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();
@@ -222,9 +345,9 @@ export class AppWindow extends Page {
             tab.bye(); // it's the tab they close, though the window goes too: see keepSessions
             return this.win.close();
         }
-        const at = this.tabs.indexOf(tab);
+        const {half} = tab, at = this.of(half).indexOf(tab);
         this.remove(tab);
-        if (!unused) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, Math.min(at, this.tabs.length))});
+        if (!unused) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, at, half)});
     }
 
     /**
@@ -285,11 +408,11 @@ export class AppWindow extends Page {
 
     /**
      * @param {Tab} tab
-     * @param {number} to
+     * @param {number} to among those of its half
      */
     move(tab, to) {
         this.tabs.splice(this.tabs.indexOf(tab), 1);
-        this.tabs.splice(to, 0, tab);
+        this.insert(tab, tab.half, to);
         this.update(this.front ?? tab); // now: the strip has let go of it
     }
 
@@ -310,7 +433,7 @@ export class AppWindow extends Page {
      */
     actions = new Actions({
         ...this.doings,
-        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}))},
+        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}), undefined, tab.half)},
         // On this machine; in the same folder, if that's where it is.
         newWindow: {
             run: (tab) => {
@@ -331,6 +454,7 @@ export class AppWindow extends Page {
         attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
         previousDir: onConsole({run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running}),
         nextDir: onConsole({run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running}),
+        sidebar: {run: () => this.sidebar.toggle(), offered: () => this.divides, title: () => this.sidebar.open ? "Hide sidebar" : "Show sidebar"},
         address: {run: () => this.nav.edit("path")},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
@@ -389,6 +513,30 @@ function attached(tab) {
 function selectedIn(el) {
     const selection = getSelection();
     return selection && !selection.isCollapsed && selection.containsNode(el, true) ? selection.toString() : "";
+}
+
+/**
+ * What's between the halves of the window, to size them by.
+ * @param {(at: number) => void} divide at so much of it; 0: in the middle
+ */
+function divider(divide) {
+    const el = document.createElement("div");
+    el.className = "divider";
+    el.role = "separator";
+    el.ariaLabel = "Split";
+    el.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // the focus stays
+        drag(e, {
+            move(e) {
+                const {left, width} = /** @type {Element} */ (el.parentElement).getBoundingClientRect();
+                divide((e.clientX - left) / width);
+            },
+            done() {},
+        }, 0);
+    });
+    el.addEventListener("dblclick", () => divide(0));
+    return el;
 }
 
 /**

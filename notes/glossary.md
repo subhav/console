@@ -80,6 +80,8 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   `<rag-picker>`, as the shorter lists under buttons are.
 - **Panel**: at the side of a tab's console, for a file, the shell's variables or the agent.
 - **Tab**: one of a window's: a console, or a conversation with an agent.
+- **Half**: of a window that's split in two, each with tabs of its own.
+- **Sidebar**: at the window's side, with the host's sessions that aren't in it.
 - **Agent**: a coding agent, such as Claude, that runs on the shell's host and
   is talked to in a tab, or the panel. A **conversation** with one (ACP's
   session) is **turns**: a question, and all the agent does about it. Its **mode** is how much it does without asking.

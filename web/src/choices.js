@@ -27,6 +27,8 @@ export class ChoiceList {
     at = -1;
     /** Whether the user selected it. */
     moved = false;
+    /** @type {((c: Choice, press: PointerEvent) => void) | undefined} what pressing one does, if they can be dragged */
+    grab = undefined;
 
     /**
      * @param {import("lit").LitElement} host whose list it is, which draws it
@@ -89,7 +91,7 @@ export class ChoiceList {
         return this.shown.map((c, i) => html`
             ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
             <div class="choice" role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
-                @click=${() => this.choose(c)}>${parts(c)}</div>`);
+                @pointerdown=${(/** @type {PointerEvent} */ e) => this.grab?.(c, e)} @click=${() => this.choose(c)}>${parts(c)}</div>`);
     }
 }
 

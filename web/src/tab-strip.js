@@ -47,7 +47,7 @@ const STATES = {"": "", busy: "Running", asking: "Waiting for input", done: "Fin
  * @property {number} from which it was
  * @property {number} to which it would be
  * @property {boolean} out of the strip: there's no room for it then
- * @property {Element} [over] the button it's over
+ * @property {Element} [over] what else would take it
  * @property {number} first where the first tab is, in the strip
  * @property {number} step from one tab to the next; they're of one width, or nearly
  * @property {{x: number, y: number}} held where in the tab it's held
@@ -74,8 +74,11 @@ export class TabStripElement extends LitElement {
      * @param {(tab: HTMLElement, width: number, held: {x: number, y: number}) => Promise<void>} [on.picture] has the app have one, for where it's apart
      * @param {boolean} [on.drags] the app then drags it itself, out of the strip: see dragged
      * @param {(tab: T, at: At) => void} on.moveOut of it: where it was let go
-     * @param {(tab: T, e: Pointer) => Element | undefined} on.over a button that would put it aside, if that's where it's dragged to
-     * @param {(tab: T) => void} on.putAside let go there
+     * @param {(tab: T, e: Pointer, held: {x: number, y: number}, out: boolean) => Element | undefined} on.over what else in the window
+     *     would take it, if that's where it's dragged to: out, or still along the strip. It shows that it would
+     * @param {(tab: T) => void} on.drop let go there
+     * @param {() => void} on.off it's no longer over it, or has been let go
+     * @param {(tab: T) => boolean} on.only whether it's all the window has: it moves the window then (title-bar.js)
      * @param {(tab: T, e: MouseEvent) => void} on.menu
      */
     constructor(on) {
@@ -160,7 +163,7 @@ export class TabStripElement extends LitElement {
     press(e, tab) {
         if (e.button !== 0 || /** @type {Element} */ (e.target).closest("button")) return;
         this.on.show(tab);
-        if (this.tabs.length < 2) return; // it moves the window (title-bar.js)
+        if (this.on.only(tab)) return;
         this.letGo = drag(e, {
             start: () => this.lift(e, tab),
             move: (now) => this.slide(now),
@@ -170,6 +173,11 @@ export class TabStripElement extends LitElement {
 
     /** @param {PointerEvent} e as it was pressed @param {T} tab */
     lift(e, tab) {
+        if (this.drag) { // another's, that has just left
+            this.drag = null;
+            this.requestUpdate();
+            this.performUpdate();
+        }
         const from = this.tabs.indexOf(tab);
         const all = this.elements;
         const el = all[from];
@@ -181,7 +189,7 @@ export class TabStripElement extends LitElement {
         /** @type {Drag} */
         const d = this.drag = {
             tab, from, to: from, out: false, rest, held: {x: e.clientX - left, y: e.clientY - top},
-            count: all.length, first: all[0].offsetLeft, step: all[1].offsetLeft - all[0].offsetLeft,
+            count: all.length, first: all[0].offsetLeft, step: all.length > 1 ? all[1].offsetLeft - all[0].offsetLeft : rest.width,
             at: {left: rest.x, top: rest.y, width: rest.width},
         };
         // The app has only a mouse's pointer to go by.
@@ -215,8 +223,9 @@ export class TabStripElement extends LitElement {
         const d = this.drag;
         if (!d) return;
         const strip = this.getBoundingClientRect();
-        const over = this.on.over(d.tab, e);
-        const out = Boolean(over) || e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
+        const left = e.clientY < strip.top - OUT || e.clientY > strip.bottom + OUT || e.clientX < -OUT || e.clientX > innerWidth + OUT;
+        const over = this.on.over(d.tab, e, this.heldOut(d), left);
+        const out = Boolean(over) || left;
         const carried = d.out && !d.over;
         if (out !== d.out) this.leap(d.tab);
         Object.assign(d, {over, out, pointer: e});
@@ -334,11 +343,10 @@ export class TabStripElement extends LitElement {
         this.requestUpdate();
         if (!dropped) {
             if (d.out && !d.over) this.on.carry(null);
-            return;
-        }
-        if (d.over) this.on.putAside(d.tab);
+        } else if (d.over) this.on.drop(d.tab);
         else if (d.out) this.on.moveOut(d.tab, this.pointer(d, e));
         else if (d.to !== d.from) this.on.move(d.tab, d.to);
+        this.on.off();
     }
 
     /** The tabs' elements, in order; but for those on their way out. */
@@ -403,7 +411,7 @@ export class TabStripElement extends LitElement {
         const front = tab === (this.offered === undefined ? this.front : this.drag?.tab); // as it will be, once here
         const dragged = this.drag?.tab === tab;
         const state = STATES[tab.state];
-        return html`<div class="tab ${i < 0 ? "going" : ""} ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? "over" : ""} ${dragged && this.drag?.guest ? "guest" : ""} ${dragged && this.drag?.gone ? "gone" : ""}"
+        return html`<div class="tab ${i < 0 ? "going" : ""} ${front ? "front" : ""} ${dragged ? "dragged" : ""} ${dragged && this.drag?.out ? "out" : ""} ${dragged && this.drag?.over ? `over over-${this.drag.over.localName}` : ""} ${dragged && this.drag?.guest ? "guest" : ""} ${dragged && this.drag?.gone ? "gone" : ""}"
                 role="tab" aria-selected=${String(front)} aria-label=${[tab.label, state].filter(Boolean).join(", ")} title=${tab.description}
                 style=${this.motion.width(tab) + this.place(i) || nothing}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.press(e, tab)}

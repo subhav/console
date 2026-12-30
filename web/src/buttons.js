@@ -19,9 +19,10 @@ import {tip} from "./platform.js";
  * @param {(e: MouseEvent) => void} [of.run]
  * @param {import("./menu.js").MenuElement | import("./picker.js").PickerElement} [of.opens] a menu, or a list
  * @param {(e: MouseEvent) => void} [of.menu] opens one, right-clicked
+ * @param {boolean} [of.on] whether what it turns on and off is on
  */
-export const toolButton = ({icon, name, title = tip(name), kind = icon, text = "", run, opens, menu}) => html`
-    <button type="button" class="tool ${kind}" title=${title} aria-label=${name} aria-haspopup=${opens ? opens.role === "menu" ? "menu" : "listbox" : nothing}
+export const toolButton = ({icon, name, title = tip(name), kind = icon, text = "", run, opens, menu, on}) => html`
+    <button type="button" class="tool ${kind}" title=${title} aria-label=${name} aria-pressed=${on === undefined ? nothing : String(on)} aria-haspopup=${opens ? opens.role === "menu" ? "menu" : "listbox" : nothing}
         .popoverTargetElement=${opens ?? null} @click=${run} @contextmenu=${menu}>${symbol(icon)}${text}</button>`;
 
 /**
@@ -35,17 +36,20 @@ export const newTabButton = (run, menu) => toolButton({icon: "new-tab", kind: "n
 }});
 
 /**
- * Lists the host's other sessions, and says how many have no window.
+ * Lists the host's other sessions, and says how many have no window; or
+ * opens the sidebar, which has them, and closes it.
  * @param {import("./places.js").Places} places
  * @param {import("./picker.js").PickerElement} list
+ * @param {import("./sidebar.js").SidebarElement} [sidebar]
  */
-export function sessionsButton(places, list) {
+export function sessionsButton(places, list, sidebar) {
+    if (sidebar?.open) return toolButton({icon: "sessions", name: "Sessions", title: tip("Hide sidebar"), on: true, run: () => sidebar.toggle()});
     const detached = places.detached.length, needing = places.needing.length;
     const name = ["Sessions", detached && `${detached} detached`, needing && `${needing} to look at`].filter(Boolean).join(", ");
-    return toolButton({icon: "sessions", kind: `sessions ${needing ? "needing" : ""}`, name, text: detached || "", opens: list, run: (e) => {
+    return toolButton({icon: "sessions", kind: `sessions ${needing ? "needing" : ""}`, name, text: detached || "", ...sidebar ? {title: tip("Show sidebar"), on: false, run: () => sidebar.toggle()} : {opens: list, run: (e) => {
         places.listSessions();
         list.under(/** @type {HTMLElement} */ (e.currentTarget));
-    }});
+    }}});
 }
 
 /**

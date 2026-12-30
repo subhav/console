@@ -206,9 +206,9 @@ export class ConsoleTab extends Tab {
         this.conn.bye();
     }
 
-    /** @param {boolean} front */
-    setFront(front) {
-        super.setFront(front);
+    /** @param {boolean} front @param {boolean} [focus] */
+    setFront(front, focus) {
+        super.setFront(front, focus);
         if (front) this.view.finder.highlight();
     }
 

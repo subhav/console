@@ -340,7 +340,7 @@ export class Console {
 export class Window extends Console {
     /** @param {import("playwright").Page} page */
     constructor(page) {
-        super(page, ".tab-page:not(.behind) rag-console");
+        super(page, ".tab-page:not(.behind, .aside) rag-console");
         this.tabs = page.locator("rag-tabs .tab");
         this.address = page.locator("rag-nav input");
         this.offered = page.locator("rag-nav .offered [role=option]");

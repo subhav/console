@@ -32,6 +32,7 @@ export const ACTIONS = {
     address: {title: "Go to folder…"},
     previousDir: {title: "Previous folder"},
     nextDir: {title: "Next folder"},
+    sidebar: {title: "Show or hide sidebar"},
     find: {title: "Find…"},
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
@@ -56,7 +57,7 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["settings", "about"]],
+    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables", "sidebar"], ["settings", "about"]],
     new: [["newTab", "newAgentTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };

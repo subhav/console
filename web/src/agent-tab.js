@@ -38,7 +38,7 @@ export class AgentTab extends Tab {
     async focus() {
         const view = await this.view;
         await view.updateComplete;
-        if (this.front) view.focus();
+        if (this.active) view.focus();
     }
 
     get dir() {
@@ -121,7 +121,7 @@ export class AgentTab extends Tab {
 
     /** The console's keys that suit a conversation, wherever the focus is. @param {KeyboardEvent} e */
     key = (e) => {
-        if (e.isComposing || !this.front) return;
+        if (e.isComposing || !this.active) return;
         dispatch(e, bindings("everywhere", {
             palette: () => this.owner.showPalette(),
             newWindow: (e) => void (e.repeat || this.owner.act("newWindow")),
@@ -140,7 +140,7 @@ export class AgentTab extends Tab {
 
     /** @param {KeyboardEvent} e */
     browserKey = (e) => {
-        if (this.front) keepFromBrowser(e);
+        if (this.active) keepFromBrowser(e);
     };
 
     /** @param {() => void} change */
