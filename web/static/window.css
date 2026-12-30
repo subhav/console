@@ -74,6 +74,7 @@
 @keyframes ring { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
+.app-window { touch-action: pan-x pan-y; } /* a pinch sizes the text (text-size.js), and doesn't magnify the page */
 .app-window body { overflow: hidden; }
 body > main { position: relative; flex: 1; min-height: 0; background: var(--bg); }
 

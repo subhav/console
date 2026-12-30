@@ -269,6 +269,39 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
     assert.equal((await look()).text, before.text);
 });
 
+test("two fingers on a touchscreen do too, and one scrolls", {skip}, async () => {
+    const {url} = await startServer();
+    const w = await openWindow(url);
+    const {page} = w;
+    await w.run("seq 1 500");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setTouchEmulationEnabled", {enabled: true, maxTouchPoints: 5});
+    const {width, height} = /** @type {{width: number, height: number}} */ (page.viewportSize());
+    /** Fingers go from some places to others, together. @param {[number, number][]} from @param {[number, number][]} to */
+    const touch = async (from, to) => {
+        const at = (/** @type {number} */ part) => from.map(([x, y], id) => ({id, x: x + (to[id][0] - x) * part, y: y + (to[id][1] - y) * part}));
+        for (let n = 1; n <= from.length; n++) await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: at(0).slice(0, n)});
+        for (let i = 1; i <= 20; i++) await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: at(i / 20)});
+        await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+    };
+    const look = () => page.evaluate(() => ({text: getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize, scale: visualViewport?.scale}));
+    const x = width / 2, y = height / 2;
+    assert.deepEqual(await look(), {text: "13px", scale: 1});
+    await touch([[x - 60, y], [x + 60, y]], [[x - 90, y], [x + 90, y]]);
+    await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "20px");
+    assert.equal((await look()).scale, 1);
+    // From anywhere: over the tabs, it's no other zoom.
+    await touch([[x - 90, 15], [x + 90, 15]], [[x - 60, 15], [x + 60, 15]]);
+    await page.waitForFunction(() => getComputedStyle(/** @type {Element} */ (document.querySelector(".cell.stdout"))).fontSize === "13px");
+    assert.equal((await look()).scale, 1);
+    const top = () => page.locator("rag-console .cells").evaluate((el) => el.scrollTop);
+    const was = await top();
+    await touch([[x, y - 100]], [[x, y + 100]]);
+    await page.waitForTimeout(300);
+    assert.ok(await top() < was - 100, `scrolled to ${await top()}, from ${was}`);
+    assert.deepEqual(await look(), {text: "13px", scale: 1});
+});
+
 test("a middle click closes a tab, and pastes nothing", {skip}, async () => {
     const {url} = await startServer();
     const w = await openWindow(url);
