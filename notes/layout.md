@@ -59,7 +59,8 @@ those can be read, and not by a mockup:
   corners (libadwaita's `.sidebar-pane`). In GTK 3's look the header bar is over it all.
 - macOS: also as tall as the window, with a line; and from 26 it's a panel within the window's
   edges, its corners round with the window's (Apple's guidelines say that it floats, and is
-  concentric; how far in, and how round, are by eye).
+  concentric; how far in, and how round, are by eye). There the line between two halves goes
+  up between their tabs too, as nothing else shows where those end.
 
 A tab that's shown but whose half hasn't the focus is of the class `aside`: like those
 `behind`, its console leaves the window's keys alone.
