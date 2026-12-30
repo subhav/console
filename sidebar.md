@@ -1,7 +1,10 @@
 # A sidebar for sessions
 
 Tabs are what one is working on, and the sidebar is what one has put aside: the host's
-other sessions, shells and agents alike. It's mocked up, and nothing of it is built.
+other sessions, shells and agents alike. It's built, as an experiment, on `claude/experiments`,
+with the tabs side by side: see `notes/layout.md` there. What's here is what led to it.
+
+[A video of it](images/sidebar-built.mp4), filmed from the app's page by `film-sidebar.mjs`.
 
 ![The sidebar, and two tab bars](images/sidebar.jpg)
 
@@ -29,6 +32,20 @@ other sessions, shells and agents alike. It's mocked up, and nothing of it is bu
 - **Nothing moves by itself.** One mostly goes straight to a session, by where it is, so
   a row that needs one gets a dot, and stays where it was. With the sidebar closed, the
   dot is on the button.
+
+## Opening and closing it
+
+The sessions button's list *is* the sidebar. There's no menu besides.
+
+- **The button slides it out, and pushes the console over**, and folds it again. It stays
+  where it is, so that it can be clicked twice, and what opens a tab moves beside it.
+- **It folds by itself** as the window gets too narrow for both (820px), and comes back
+  as there's room.
+- **In a narrow window it slides out over the console**, from the same place, and goes at a
+  click elsewhere.
+- **The dot is on the button once it's folded.**
+- It takes about a quarter of a second, fast and then settling. A program that fills the
+  screen is told its new size once, at the end.
 
 ## One tab, and no sidebar
 
