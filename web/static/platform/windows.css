@@ -228,27 +228,25 @@
   /* With the tabs under it, the bar is of what's behind them, and so is the sidebar: the console
      is a layer on that, as a NavigationView's content is. By a pane, that has a round corner
      (NavigationViewContentGridCornerRadius, 8,0,0,0) and a line on that side and over it
-     (…BorderThickness, 1,1,0,0); and with no pane, no corner. A half by another has them too. */
+     (…BorderThickness, 1,1,0,0); and with no pane, no corner. Two halves are that layer, divided:
+     where they are, they're square. */
   &.trying-layout {
     --split-gap: 6px; --split-line: none;
     & body { background: var(--title-bar); }
     & main { background: none; }
-    & main > .tab-page {
-      background: var(--bg);
-      &.second, :root:has(#sessions.docked) &:not(.second) { border-top-left-radius: var(--float-radius); overflow: clip; }
-    }
-    /* The lines are around the layers, over what's behind: the first's, and the second's. */
+    & main > .tab-page { background: var(--bg); }
+    &:has(#sessions.docked) main > .tab-page:not(.second) { border-top-left-radius: var(--float-radius); overflow: clip; }
+    /* The lines are around it, over what's behind: the first half's, and the second's. */
     & main::before, &.split main::after {
       content: ""; position: absolute; z-index: 8; inset: calc(-1 * var(--hairline)) 0 0; pointer-events: none; border: 0 solid var(--line); border-top-width: var(--hairline);
     }
     &.split main::before { right: calc(100% * (1 - var(--at)) + var(--split-gap) / 2 - var(--hairline)); border-right-width: var(--hairline); }
     &.split main::after { left: calc(100% * var(--at) + var(--split-gap) / 2); }
-    &:has(#sessions.docked) main::before, &.split main::after {
-      margin-left: calc(-1 * var(--hairline)); border-left-width: var(--hairline); border-top-left-radius: calc(var(--float-radius) + var(--hairline));
-    }
+    &:has(#sessions.docked) main::before, &.split main::after { margin-left: calc(-1 * var(--hairline)); border-left-width: var(--hairline); }
+    &:has(#sessions.docked) main::before { border-top-left-radius: calc(var(--float-radius) + var(--hairline)); }
     & rag-tabs :is(.sessions, .window-buttons) { display: none; }
     & rag-nav { background: var(--title-bar); border-bottom: 0; }
-    & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 0; } } /* the line under them is the layer's */
+    & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 4px; } } /* the line under them is the layer's, and its corner is clear of the first one's foot */
     --bar-gap: 8px;
     /* NavigationViewItemButtonMargin, 4,2, and …OnLeftMinHeight. */
     & #sessions { & > [role=listbox] { padding: 0 4px; } & .choice { box-sizing: border-box; min-height: 36px; margin: 2px 0; padding-block: 8px; &:has(.under) { padding-block: 5px; } } }
