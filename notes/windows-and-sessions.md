@@ -51,6 +51,11 @@ one thing they agree on, and the app keeps a copy of them.
   client's version, and starts the first session before any page loads,
   so the shell is there sooner. On an ssh host it finds the console,
   or copies itself there.
+  In WSL it's a copy too, `~/.cache/raggedy-console/console-wsl`, made again
+  after each install: Windows' disk is slow to read from there, and each
+  session has a link to the console in its own folder, for its pager, or on
+  another disk, a copy. Two of those for every tab were most likely what made
+  tabs take up to a second to open.
 
 On top of the app, a **window**, unless it's `console web`: a browser's
 app window (`--app`), whose page comes from the app; or one of the app's own,
