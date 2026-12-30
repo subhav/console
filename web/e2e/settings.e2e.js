@@ -229,6 +229,27 @@ test("settings", {skip}, async (t) => {
         await page.close();
     });
 
+    await t.test("have drop-downs of ours, and never the browser's too", async () => {
+        const {page} = await openWindow(url, "windows");
+        await page.goto(`${new URL("/?settings", page.url())}`);
+        const select = page.getByLabel("Open files in"), list = page.locator("rag-menu:popover-open");
+        /** @type {Record<string, () => Promise<void>>} */
+        const ways = {
+            "a click": () => select.click(),
+            "a click on its label": () => page.getByText("Open files in").click({position: {x: 5, y: 5}}),
+            "F4": () => select.press("F4"),
+            "Space": () => select.press("Space"),
+        };
+        for (const [way, open] of Object.entries(ways)) {
+            await open();
+            await list.locator(".item:focus").waitFor();
+            assert.equal(await select.evaluate((el) => el.matches(":open")), false, way);
+            await page.keyboard.press("Escape");
+            await list.waitFor({state: "hidden"});
+        }
+        await page.close();
+    });
+
     await t.test("may be light or dark, whatever the system is, and have lines closer", async () => {
         const look = () => page.evaluate(() => ({
             dark: document.documentElement.classList.contains("dark"),

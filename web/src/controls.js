@@ -11,7 +11,7 @@ import {MenuElement} from "./menu.js";
 import {platform} from "./platform.js";
 
 /** The keys that open a drop-down. */
-const OPENS = [" ", "Enter", "ArrowDown", "ArrowUp"];
+const OPENS = [" ", "Enter", "ArrowDown", "ArrowUp", "F4"];
 
 /** @param {HTMLFormElement} form */
 export function drawControls(form) {
@@ -54,7 +54,8 @@ function dropDown(select) {
         e.preventDefault(); // which would open the browser's
         closes = list.matches(":popover-open");
     });
-    select.addEventListener("click", () => {
+    select.addEventListener("click", (e) => {
+        e.preventDefault(); // so would one on its label
         if (!closes) void open();
         closes = false;
     });
