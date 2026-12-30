@@ -592,3 +592,35 @@ test("a tab is dragged along the others, and the drag is called off if one goes"
     await page.mouse.up();
     assert.deepEqual(await folders(), ["b", "c"]);
 });
+
+test("many tabs: narrow ones keep their names, and the rest are scrolled to", {skip}, async () => {
+    const {url} = await startApp();
+    for (const platform of ["windows", "gnome", "mac"]) {
+        const {page, tabs} = await openWindow(url, platform);
+        await page.setViewportSize({width: 700, height: 300});
+        const newTab = platform === "mac" ? "Meta+t" : "Control+t";
+        const strip = page.locator("rag-strip");
+        const fades = () => strip.evaluate((el) => ["more-before", "more-after"].filter((c) => el.classList.contains(c)).join());
+        const open = async (n) => {
+            for (let i = await tabs.count() + 1; i <= n; i++) {
+                await page.keyboard.press(newTab);
+                await strip.locator(`.tab:nth-child(${i}).front .label`, {hasText: " - "}).waitFor();
+            }
+            await page.waitForFunction(() => !document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => a.effect.getKeyframes()[0].width));
+        };
+        await open(2);
+        assert.equal(await tabs.first().locator(".close").evaluate((el) => getComputedStyle(el).display) !== "none", true, platform);
+        await open(6);
+        assert.equal(await tabs.first().locator(".close").isVisible(), false, platform);
+        await tabs.last().hover();
+        assert.equal(await tabs.last().locator(".close").isVisible(), true, platform);
+        for (const tab of [tabs.first(), tabs.last()]) assert.ok((await tab.locator(".label").boundingBox()).width > 40, platform);
+        assert.equal(await fades(), "", platform);
+        await open(14);
+        assert.equal(await fades(), "more-before", platform);
+        await page.mouse.wheel(0, -5000);
+        await page.waitForFunction(() => document.querySelector("rag-strip").className.includes("more-after"));
+        assert.equal(await fades(), "more-after", platform);
+        await page.close();
+    }
+});

@@ -103,6 +103,8 @@ export class TabStripElement extends LitElement {
         this.ariaLabel = "Tabs";
         this.addEventListener("pointerleave", () => this.motion.thaw());
         this.addEventListener("wheel", (e) => (this.scrollLeft += e.deltaY), {passive: true});
+        this.addEventListener("scroll", () => this.fade());
+        new ResizeObserver(() => this.fade()).observe(this);
     }
 
     createRenderRoot() {
@@ -143,6 +145,14 @@ export class TabStripElement extends LitElement {
 
     showFront() {
         this.shown?.scrollIntoView({block: "nearest", inline: "nearest"});
+        this.fade();
+    }
+
+    /** Says at which ends there are more tabs than it has room for: they fade there, by the style sheet. */
+    fade() {
+        const {scrollLeft, scrollWidth, clientWidth, classList} = this;
+        classList.toggle("more-before", scrollLeft > 1);
+        classList.toggle("more-after", scrollLeft + clientWidth < scrollWidth - 1);
     }
 
     /** @param {PointerEvent} e @param {T} tab */

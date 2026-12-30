@@ -25,7 +25,9 @@ What's there
   with no compositor, it isn't seen past the edge. Meanwhile the others close up, and part
   again as it's back. One that's opened grows into its place, and one that's closed shrinks
   away, as in libadwaita (`tab-motion.js`); closed by the pointer, the rest keep
-  their width till that leaves them. Another window shows one that's over its tabs as if it were one
+  their width till that leaves them. A narrow one keeps its name: its icon goes, unless it says
+  something, and its close button, but for the one in front. Past that, the strip scrolls, and
+  fades where there are more. Another window shows one that's over its tabs as if it were one
   of them, where it would be once dropped (`offer`; the app says which window: `carried` in `native.go`). One that's closed can be
   reopened, shell and all, while its session waits (a minute).
 - **Sessions**: a button first in the title bar, always there, with how many of

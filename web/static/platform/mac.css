@@ -50,11 +50,12 @@
     & .strip { flex: 1; }
     & .rest { display: none; }
     & .tab {
-      flex: 1 1 0; justify-content: center; padding: 0 24px; color: var(--text-2);
+      flex: 1 1 0; justify-content: center; --tab-padding: 24px; color: var(--text-2);
       &:hover:not(.front) { background: var(--hover-fill); }
       &.front { background: var(--window-bg); color: var(--text); }
       & + & { border-left: 1px solid var(--line); }
     }
+    & .label { text-align: center; }
     /* An icon only to say something. */
     & .state {
       margin-right: 5px;
