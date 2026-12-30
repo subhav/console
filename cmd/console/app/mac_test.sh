@@ -105,12 +105,16 @@ picture settings
 osascript -e 'tell application "System Events" to tell process "console" to get {name, position, size} of every window'
 settings=$(osascript -e 'tell application "System Events" to tell process "console" to get position of window "Settings"' | tr -d ,)
 at() { click $((${settings% *} + $1)) $((${settings#* } + $2)); }
-# The groups are 28 points apart, or 32 on macOS 26.
-at 90 88
+# group clicks on one of the list down the side, counted from 0.
+case $(sw_vers -productVersion) in
+1[0-5].*) group() { at 90 $((51 + 28 * $1)); } ;;
+*) group() { at 90 $((65 + 32 * $1)); } ;;
+esac
+group 1
 picture settings-text
-at 90 119
+group 2
 picture settings-colors
-at 90 180
+group 4
 picture settings-status
 film film-switch at 632 128
 film film-select at 555 91
