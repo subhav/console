@@ -5,6 +5,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,10 +34,10 @@ type Relay struct {
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
 	Args []string
-	// Usual is how the user has new sessions be otherwise, and Keeps whether
-	// those of a window go on as it closes: by the settings, as they are then.
-	Usual func() forSessions
-	Keeps func() bool
+	// Settings are the user's, as they are then; and Remote is whether the host is
+	// another, whose sessions they may say to keep.
+	Settings func() appSettings
+	Remote   bool
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
@@ -72,16 +73,39 @@ func (r *Relay) Start() {
 	}()
 }
 
-// start asks for a new session at a place.
+// start asks for a new session at a place. It's as the place says; or else by
+// the flags for shells, which the server there has; or else by the settings.
 func (r *Relay) start(at place) map[string]any {
-	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "usual": r.usual()}
+	usual := r.usual()
+	return map[string]any{
+		"type":       "start",
+		"dir":        cmp.Or(at.Dir, usual.Folder),
+		"shell":      at.Shell,
+		"prefer":     usual.Shell, // which that host may not have
+		"keepOutput": usual.KeepOutput,
+		"keepClosed": usual.KeepClosed,
+	}
 }
 
+// usual is how the settings have new sessions be, but for what the flags say.
 func (r *Relay) usual() forSessions {
-	if r.Usual == nil {
-		return forSessions{}
+	s := r.settings().forSessions
+	for _, arg := range r.Args {
+		switch {
+		case strings.HasPrefix(arg, "-dir="):
+			s.Folder = ""
+		case strings.HasPrefix(arg, "-shell="):
+			s.Shell = ""
+		}
 	}
-	return r.Usual()
+	return s
+}
+
+func (r *Relay) settings() appSettings {
+	if r.Settings == nil {
+		return appSettings{}
+	}
+	return r.Settings()
 }
 
 // session is the one that's asked for.
@@ -206,7 +230,7 @@ func (s *session) heed(msg []byte) error {
 // wait long for; or if the user has windows leave theirs running, detaches from
 // it. A shell that nothing's been run in, or that they've closed, is no loss.
 func (r *Relay) leave(s *session) {
-	if s.used.Load() && !s.closed.Load() && r.Keeps != nil && r.Keeps() {
+	if s.used.Load() && !s.closed.Load() && r.settings().keeps(r.Remote) {
 		s.say("detach")
 	} else {
 		s.say("bye")

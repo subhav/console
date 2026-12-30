@@ -60,9 +60,6 @@ func TestSettings(t *testing.T) {
 	if s.keeps(false) || !s.keeps(true) {
 		t.Error("remote sessions aren't kept, or others are")
 	}
-	if got, want := s.but(Config{Args: []string{"-shell=zsh"}}), (forSessions{Folder: "~/src", KeepClosed: 5}); got != want {
-		t.Errorf("with a shell asked for: %+v, want %+v", got, want)
-	}
 
 	// One with a mistake is the user's to fix.
 	broken := `{"font": "Hack",}`

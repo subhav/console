@@ -223,7 +223,11 @@ func TestLost(t *testing.T) {
 		"kept":   {inProcess(), detach},
 		"closed": {inProcess(`{"type": "bye"}`), bye + bye},
 	} {
-		r.Keeps = func() bool { return tt.want == detach || id == "closed" }
+		set := appSettings{KeepSessions: "always"}
+		if tt.want == bye {
+			set.KeepSessions = ""
+		}
+		r.Settings = func() appSettings { return set }
 		tt.visit(`{"session":"` + id + `"}`)
 		var said []byte
 		var err error
@@ -347,5 +351,27 @@ func TestSend(t *testing.T) {
 	r.Close()
 	if n := len(lines(t, started)); tries != 2 || n != 1 {
 		t.Errorf("sent %d times, want 2, for %d hosts, want 1", tries, n)
+	}
+}
+
+// A new session is as its place says, or else the flags, or else the settings.
+func TestStart(t *testing.T) {
+	set := appSettings{forSessions: forSessions{Folder: "~/src", Shell: "fish", KeepOutput: 8}}
+	for _, c := range []struct {
+		args               []string
+		at                 place
+		dir, shell, prefer string
+	}{
+		{nil, place{}, "~/src", "", "fish"},
+		{nil, place{Dir: "/tmp"}, "/tmp", "", "fish"},
+		{nil, place{Shell: "zsh"}, "~/src", "zsh", "fish"},
+		{[]string{"-dir=/srv"}, place{}, "", "", "fish"},
+		{[]string{"-dir=/srv", "-shell=bash"}, place{Dir: "/tmp"}, "/tmp", "", ""},
+	} {
+		r := &Relay{Args: c.args, Settings: func() appSettings { return set }}
+		got := r.start(c.at)
+		if got["dir"] != c.dir || got["shell"] != c.shell || got["prefer"] != c.prefer || got["keepOutput"] != 8 {
+			t.Errorf("with %q, at %+v: %v", c.args, c.at, got)
+		}
 	}
 }
