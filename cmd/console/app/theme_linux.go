@@ -17,15 +17,17 @@ var theme desktopTheme
 // A desktopTheme is a theme as a style sheet, which GTK draws (draw_linux.go).
 type desktopTheme struct {
 	mu    sync.Mutex // held as it's drawn, so all that asks after it waits
-	css   []byte     // nil: it isn't drawn, and the client's own is used, Adwaita
+	css   []byte     // nil: the client's own is used, Adwaita, light or dark
 	drawn int        // how many times it has been
+	night bool       // whether it's dark
 
 	dressing bool // wear is changing GTK's settings: on GTK's thread
 }
 
 // wear has GTK take the user's theme, or if light or dark is set, its light or its
 // dark one, as themes have them: by the same name, or one with -dark after it. It
-// draws that, and has the windows there are be in it. On GTK's thread.
+// draws that, and has the windows there are be in it. The page is in Adwaita if the
+// theme has no such other. On GTK's thread.
 func (t *desktopTheme) wear(appearance string) {
 	const name = "gtk-theme-name"
 	t.dressing = true
@@ -39,7 +41,7 @@ func (t *desktopTheme) wear(appearance string) {
 		gtk.valueUnset(&v)
 	}
 	t.dressing = false
-	t.draw()
+	t.draw(appearance)
 	if application.Get() == nil {
 		return // there are no windows yet
 	}
@@ -52,12 +54,16 @@ func (t *desktopTheme) wear(appearance string) {
 
 // draw draws the theme, as it is now: on GTK's thread, but for the rest of it,
 // which is most.
-func (t *desktopTheme) draw() {
+func (t *desktopTheme) draw(appearance string) {
 	t.mu.Lock()
 	sheets := drawTheme()
 	go func() {
 		defer t.mu.Unlock()
 		t.css = writeTheme(sheets)
+		t.night = bytes.Contains(t.css, []byte("color-scheme: dark")) // as it says itself
+		if appearance != "" && t.night != (appearance == "dark") {
+			t.css, t.night = nil, !t.night
+		}
 		t.drawn++
 	}()
 }
@@ -69,10 +75,11 @@ func (t *desktopTheme) current() (css []byte, drawn int) {
 	return t.css, t.drawn
 }
 
-// dark is whether it's a dark one, as it says itself.
+// dark is whether it's a dark one.
 func (t *desktopTheme) dark() bool {
-	css, _ := t.current()
-	return bytes.Contains(css, []byte("color-scheme: dark"))
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.night
 }
 
 // over serves the client's files, but with this for its theme.
