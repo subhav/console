@@ -43,7 +43,7 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   the window's edge stays as the theme has it.
 - **The shell and the folder** (`shell`, `folder`) are for a new session, on any host. What's
   asked for goes first, a shell from the menu, or a new tab's folder, which is that of the tab
-  before; then `-shell` and `-dir`; then these. The app sees to that (`Relay.start`), and asks the
+  before; then `-shell` and `-dir`; then these. The app sees to that (`Relay.startMessage`), and asks the
   host for one session, all said. Only the host knows which shells it has: so the one that's set goes as
   the one to prefer, and if it's lacking, it's as if not set.
 - **`keepSessions`** is what closing a window does with its sessions, as in VS Code's

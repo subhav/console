@@ -24,7 +24,10 @@ Settled, and easy to undo by accident:
 
 ## Code
 
-- Idiomatic, readable Go.
+- Readable first. Shorter or cleverer is no reason if it's harder to follow.
+- A name says what a thing is or does, in the words a reader would look for: `parsePlace`,
+  not `placeOf`. A comment is a plain sentence that makes sense without reading the code.
+- Idiomatic Go.
 - Simple logic, and a real fix rather than another layer on top.
 - When a command someone runs in the console (`top`, `dialog`, `python`)
   misbehaves, find what's general about it. Don't detect that command by name,

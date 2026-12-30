@@ -112,7 +112,9 @@ func Run(c Config) int {
 	case c.AppWindow:
 		page.App = "tab"
 	}
-	link := func(at place) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.at(at).query().Encode()) }
+	link := func(at place) string {
+		return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.withPlace(at).query().Encode())
+	}
 	srv.openPage = func(at place) { openWindow(link(at)) }
 
 	first := link(c.attaching())

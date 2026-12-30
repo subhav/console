@@ -88,7 +88,7 @@ func (n *native) run(page launch) {
 	n.page = page
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
-	n.open(n.page.at(n.config.attaching()), last, placed)
+	n.open(n.page.withPlace(n.config.attaching()), last, placed)
 	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
@@ -156,7 +156,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "sessions":
 		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
-		n.openBeside(window, placeOf(rest))
+		n.openBeside(window, parsePlace(rest))
 	case "settings":
 		n.openSettings(window)
 	case "carry":
@@ -271,7 +271,7 @@ func (n *native) carried(window application.Window, c carried) {
 	}
 	b, placed := n.boundsOf(window)
 	b.X, b.Y = x-100, y-20
-	n.open(n.page.at(placeOf(c.Place)), b, placed)
+	n.open(n.page.withPlace(parsePlace(c.Place)), b, placed)
 }
 
 // tabsAt reports whether a place on the screen, where the pointer is, is over
@@ -294,7 +294,7 @@ func (n *native) openBeside(window application.Window, to place) application.Win
 		at, placed = loadWindow(windowFile())
 	}
 	at.X, at.Y = at.X+30, at.Y+30
-	return n.open(n.page.at(to), at, placed)
+	return n.open(n.page.withPlace(to), at, placed)
 }
 
 // open opens a window with a page launched so, on the screen where at says,
@@ -352,7 +352,7 @@ func (n *native) openSettings(over application.Window) {
 	}
 	const width, height = 680, 480
 	opts := application.WebviewWindowOptions{
-		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + n.page.at(place{}).query().Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
+		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + n.page.withPlace(place{}).query().Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
 		MinimiseButtonState: application.ButtonDisabled, MaximiseButtonState: application.ButtonDisabled,
 	}
 	opts.Windows.Theme = platformTheme()

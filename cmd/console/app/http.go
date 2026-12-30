@@ -123,7 +123,7 @@ func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
-	s.openPage(placeOf(body(r)))
+	s.openPage(parsePlace(body(r)))
 	w.WriteHeader(http.StatusNoContent)
 }
 

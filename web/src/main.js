@@ -6,7 +6,7 @@
  */
 import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
-import {launched, relaunch} from "./launch.js";
+import {launched, updateLaunch} from "./launch.js";
 import {loadSettings} from "./settings-file.js";
 import {showSettings} from "./settings-window.js";
 import {consoleWindow, onTold} from "./window.js";
@@ -21,7 +21,7 @@ const setAccent = (color) => {
 };
 setAccent(launched().accent);
 onTold("accent", (color) => {
-    relaunch({accent: color});
+    updateLaunch({accent: color});
     setAccent(color);
 });
 

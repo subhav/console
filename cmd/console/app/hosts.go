@@ -70,7 +70,7 @@ func (h *hosts) close() {
 // Sessions lists the sessions running where the relay's do, and the shells that
 // others could run, as the host does: as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	h, s, err := r.ask(map[string]any{"type": "sessions", "prefer": r.usual().Shell})
+	h, s, err := r.ask(map[string]any{"type": "sessions", "preferredShell": r.sessionDefaults().Shell})
 	if err != nil {
 		return nil, err
 	}
