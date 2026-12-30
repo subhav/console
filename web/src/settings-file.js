@@ -69,9 +69,9 @@ export function statusIn(place) {
     return settings.statusIn === place ? settings.status : [];
 }
 
-/** Whether an experiment that has it is on: now, as they're turned on and off while windows are open. @param {import("./settings.js").Tried} what */
+/** Whether the experiment that has it is on: now, as they're turned on and off while windows are open. @param {import("./settings.js").Tried} what */
 export function trying(what) {
-    return Object.entries(EXPERIMENTS).some(([name, has]) => settings.experiments.some((on) => on === name) && has.some((h) => h === what));
+    return settings.experiments.includes(EXPERIMENTS[what]);
 }
 
 /**

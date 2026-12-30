@@ -83,8 +83,8 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
 - **VS Code's extension has its own**, in VS Code's settings. Those that are the same
   have the same names.
 - **Experiments** (`experiments`) are what's being tried, off unless they're turned on: an action or a
-  look that belongs to one asks whether what it's part of is on, as `trying("sidebar")`. Which of those an experiment
-  has is in one table (`EXPERIMENTS`): `layout` has `sidebar` and `panes`. It's asked each time, as they change while windows
+  look that belongs to one asks whether what it's part of is on, as `trying("sidebar")`. Which experiment
+  each is of is in one table (`EXPERIMENTS`): `sidebar` and `panes` are of `layout`. It's asked each time, as they change while windows
   are open. The server isn't told of them, and a style sheet goes by the class
   `trying-layout` of the page's root. Phones (`phone`) has a row of its own under it, their address
   (`phoneAddress`), which the app goes by ([phone](phone.md)). One that's kept loses its name here, and is just there; one that isn't goes.

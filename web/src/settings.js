@@ -14,18 +14,14 @@ import {isColor} from "./theme-file.js";
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
 /**
- * What's being tried, and may change or go: each experiment, by its name in the file,
- * and what the app has more of while it's on (trying, in settings-file.js). What's here
- * asks for one of those, not for the experiment: so one part of it can be kept, or move to another.
+ * What's being tried, and may change or go: each part of it, and the experiment that has it, by its
+ * name in the file. The code asks for a part (trying, in settings-file.js), not for the
+ * experiment: so one can be kept without the others, or move to another.
  */
-export const EXPERIMENTS = {
-    layout: /** @type {const} */ (["sidebar", "panes"]),
-    agents: /** @type {const} */ (["agents"]),
-    phone: /** @type {const} */ (["phones"]),
-};
+export const EXPERIMENTS = /** @type {const} */ ({sidebar: "layout", panes: "layout", agents: "agents", phones: "phone"});
 
-/** @typedef {keyof typeof EXPERIMENTS} Experiment */
-/** @typedef {(typeof EXPERIMENTS)[Experiment][number]} Tried */
+/** @typedef {keyof typeof EXPERIMENTS} Tried */
+/** @typedef {(typeof EXPERIMENTS)[Tried]} Experiment */
 
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
