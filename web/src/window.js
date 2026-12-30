@@ -194,10 +194,13 @@ function ownWindow(app, grip) {
         close: () => app.postMessage("close"),
         ...grip,
         state: {},
-        onState: (changed) => onTold("frame", (state) => {
-            Object.assign(frame.state, state);
-            changed();
-        }),
+        onState(changed) {
+            onTold("frame", (state) => {
+                Object.assign(frame.state, state);
+                changed();
+            });
+            app.postMessage("frame"); // what it is to begin with
+        },
     };
     let carries = 0; // they may not arrive in order
     return {

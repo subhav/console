@@ -73,6 +73,11 @@ func newNative(c Config, s *server) *native {
 	platformApp(&options, n.page)
 	n.app = n.join(options)
 	s.settings.used = n.use
+	if runtime.GOOS == "windows" { // elsewhere the system sees to it
+		n.app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) {
+			n.appear(n.appearance.Load().(string))
+		})
+	}
 	n.app.HandleStream("session", func(c *application.StreamConn) { s.serve(c) })
 	platformMenu(n.app)
 	return n
@@ -108,8 +113,12 @@ func (n *native) run(launch url.Values) {
 // sees to its own.
 func (n *native) use(s appSettings) {
 	if n.appearance.Swap(s.Appearance) != s.Appearance {
-		application.InvokeAsync(func() { platformAppearance(s.Appearance, n.app.Window.GetAll()) })
+		n.appear(s.Appearance)
 	}
+}
+
+func (n *native) appear(appearance string) {
+	application.InvokeAsync(func() { platformAppearance(appearance, n.app.Window.GetAll()) })
 }
 
 // asked does what a page asks of its window (web/src/window.js), as a
@@ -125,6 +134,8 @@ func (n *native) asked(window application.Window, msg string, from *application.
 		window.Close()
 	case "fullscreen":
 		window.ToggleFullscreen()
+	case "frame":
+		tellFrame(window)
 	case "text":
 		size, _ := strconv.Atoi(rest)
 		n.text.Store(int64(size))
@@ -357,11 +368,12 @@ func (n *native) openSettings(over application.Window) {
 	keepTold(n.app.Window.NewWithOptions(opts))
 }
 
-// keepTold tells a window's page the state of the window, whenever that changes.
+// keepTold tells a window's page the state of the window, whenever that changes:
+// it asks for what it is to begin with.
 func keepTold(window application.Window) {
 	for _, event := range []events.WindowEventType{
 		events.Common.WindowMaximise, events.Common.WindowUnMaximise, events.Common.WindowRestore,
-		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen, events.Common.WindowRuntimeReady,
+		events.Common.WindowFullscreen, events.Common.WindowUnFullscreen,
 	} {
 		window.OnWindowEvent(event, func(*application.WindowEvent) { tellFrame(window) })
 	}
