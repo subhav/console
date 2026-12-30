@@ -4,10 +4,11 @@
  * which says goodbye as it goes; or a window of the app's own (console.exe's
  * WebView2), which the page asks things of by message.
  */
-import {appURL, inApp, pageURL, placeQuery} from "./app.js";
+import {appURL, pageURL} from "./app.js";
 import {dispatch, nativeKey} from "./keys.js";
 import {bindings} from "./keymap.js";
 import {MAC} from "./keys.js";
+import {launched, placeQuery} from "./launch.js";
 import {menuText} from "./platform.js";
 import {tabPicture} from "./tab-picture.js";
 
@@ -15,7 +16,7 @@ import {tabPicture} from "./tab-picture.js";
  * @typedef {object} ConsoleWindow
  * @property {(title: string) => void} setTitle
  * @property {() => void} close as the shell exits
- * @property {(place: import("./app.js").Place) => void} open another
+ * @property {(place: import("./app-protocol").Place) => void} open another
  *     window (or tab), with a shell of its own, or a session there
  * @property {(tab: Carried | null) => void} carry says where a tab dragged
  *     out of the strip is, for the window whose tabs are there to show it; null: it's
@@ -47,7 +48,7 @@ import {tabPicture} from "./tab-picture.js";
 
 /**
  * @typedef {object} Carried
- * @property {import("./app.js").Place} place
+ * @property {import("./app-protocol").Place} place
  * @property {string} label
  * @property {number} x the pointer, from the window's corner
  * @property {number} y
@@ -56,26 +57,7 @@ import {tabPicture} from "./tab-picture.js";
  * @property {boolean} [dropped]
  */
 
-/** @typedef {{x: number, y: number, held: {x: number, y: number}, label: string, place: string}} Offer as Carried, in the window that's told */
-
-/** @typedef {{x: number, y: number, end: "" | "dropped" | "canceled"}} Dragged where in the window the pointer has it, or far outside */
-
-/**
- * What the app tells the page of a window of its own, as events.
- * @typedef {object} Told
- * @property {string} show a session here, asked for in another window
- * @property {Offer | null} offer a tab of
- *     another window's is dragged over the tabs here; null: no more
- * @property {number} pictured the app has that picture of a tab
- * @property {Dragged | null} dragged the app drags a tab from here, itself, from
- *     now on (null), and where it is
- * @property {string} take a tab another window has let go of here (see placeOf)
- * @property {import("./actions.js").ActionName} action chosen in a Mac's menu bar
- * @property {string} accent the color, as the user chooses another
- * @property {FrameState} frame what has changed
- * @property {number | null} menu which item was chosen in one of the system's
- *     (popup); null as it closes
- */
+/** @typedef {import("./app-protocol").Told} Told */
 
 /** Calls f with each of a kind. @template {keyof Told} K @param {K} what @param {(detail: Told[K]) => void} f */
 export function onTold(what, f) {
@@ -93,20 +75,8 @@ export function onTold(what, f) {
  * @property {() => void} drag moves it, until the button is let go
  * @property {(click: "double" | "middle" | "right") => void} titleClick
  *     does what such a click of a title bar does here
- * @property {FrameState} state
+ * @property {Partial<import("./app-protocol").Frame>} state
  * @property {(changed: () => void) => void} onState
- *
- * @typedef {object} FrameState
- * @property {boolean} [maximized]
- * @property {boolean} [fullscreen]
- * @property {boolean} [active] whether it's the one in use, if the page can't tell by its focus
- * @property {number} [theme] which drawing of the user's theme is the latest
- *     (platform/gtk3-theme.css)
- * @property {string} [mono] the family of the user's font for code
- * @property {boolean} [contrast] whether they need more of it
- * @property {boolean} [steady] whether cursors don't blink
- * @property {string} [buttons] the title bar's, as the user has them (see
- *     BUTTONS in title-bar.js)
  */
 
 /** @typedef {{postMessage(message: string): void}} App what takes the page's messages to it */
@@ -126,13 +96,14 @@ export function consoleWindow() {
     /** @type {App | undefined} WebKit's, on Linux or a Mac */
     const webkit = /** @type {any} */ (window).webkit?.messageHandlers?.external;
     if (webkit) return {...ownWindow(webkit, {drag: () => webkit.postMessage("wails:drag")}), popup: popups(webkit), ...MAC ? {} : {picture: pictures(webkit), drags: true}};
-    const opened = inApp() === "window"; // by the app
+    const {app} = launched();
+    const opened = app === "window"; // by the app
     return {
         setTitle: (title) => (document.title = title),
         // The browser closes only a window the page could have opened: an
         // app window, or a tab with nowhere to go back to.
         close: () => window.close(),
-        app: Boolean(inApp()),
+        app: Boolean(app),
         showing() {},
         keepTextSize() {},
         carry(tab) {

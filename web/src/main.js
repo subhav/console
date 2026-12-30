@@ -4,9 +4,9 @@
  *
  * @license GPL-3.0
  */
-import {accentColor, keepAccent} from "./app.js";
 import {AppWindow} from "./app-window.js";
 import {BrowserTab} from "./browser-tab.js";
+import {launched, relaunch} from "./launch.js";
 import {loadSettings} from "./settings-file.js";
 import {showSettings} from "./settings-window.js";
 import {consoleWindow, onTold} from "./window.js";
@@ -19,9 +19,9 @@ const setAccent = (color) => {
     document.documentElement.classList.toggle("user-accent", Boolean(color));
     document.documentElement.style.setProperty("--user-accent", color);
 };
-setAccent(accentColor());
+setAccent(launched().accent);
 onTold("accent", (color) => {
-    keepAccent(color);
+    relaunch({accent: color});
     setAccent(color);
 });
 

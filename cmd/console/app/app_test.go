@@ -143,23 +143,23 @@ func TestShown(t *testing.T) {
 func TestPlace(t *testing.T) {
 	cwd, _ := os.Getwd()
 	for want, c := range map[string]Config{
-		"dir=~&host=.&to=":    {},
-		"dir=/srv&host=.&to=": {Args: []string{"-dir=/srv"}},
-		"dir=" + filepath.Join(cwd, "sub") + "&host=.&to=": {Args: []string{"-dir=sub"}},
-		"dir=sub&host=me@devbox&to=me@devbox":              {SSH: "me@devbox", Args: []string{"-dir=sub"}},
-		"dir=~&host=me@devbox&session=all&to=me@devbox":    {SSH: "me@devbox", Attach: "all"},
+		"dir=~&host=.":    {},
+		"dir=/srv&host=.": {Args: []string{"-dir=/srv"}},
+		"dir=" + filepath.Join(cwd, "sub") + "&host=.":  {Args: []string{"-dir=sub"}},
+		"dir=sub&host=me@devbox&to=me@devbox":           {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+		"dir=~&host=me@devbox&session=all&to=me@devbox": {SSH: "me@devbox", Attach: "all"},
 	} {
 		if runtime.GOOS != "linux" {
 			t.Skip("named by where sessions run")
 		}
-		if got, _ := url.QueryUnescape(c.place("").Encode()); got != want {
+		if got, _ := url.QueryUnescape(c.place("").query().Encode()); got != want {
 			t.Errorf("%v: %s, want %s", c, got, want)
 		}
 	}
-	if got := (Config{}).place("~/src").Get("dir"); got != "~/src" {
+	if got := (Config{}).place("~/src").Dir; got != "~/src" {
 		t.Errorf("with a folder set: %s", got)
 	}
-	if got := (Config{Args: []string{"-dir=/srv"}}).place("~/src").Get("dir"); got != "/srv" {
+	if got := (Config{Args: []string{"-dir=/srv"}}).place("~/src").Dir; got != "/srv" {
 		t.Errorf("with a folder set, and another asked for: %s", got)
 	}
 }

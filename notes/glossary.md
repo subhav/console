@@ -70,7 +70,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Window**: one of the app's own, or a browser's without tabs or an address
   bar, which looks the same. Not a **browser's tab**, which has less.
 - **Place**: where a console's shell is, or is to start: a host, and a folder or
-  a session there (`web/src/app.js`).
+  a session there (`web/src/app-protocol.d.ts`).
 - **Action**: what the user can have the UI do, by a key, a menu or the palette.
   Not a command, which is the shell's.
 - **Palette**: the list of actions, sessions and hosts, on Ctrl-Shift-P. It's a

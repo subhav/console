@@ -165,7 +165,7 @@ export async function open(url, {mac = false, colorScheme = "light", viewport = 
         const at = new URL(url);
         const launch = new URLSearchParams(at.hash.slice(1));
         launch.delete("app"); // which is a browser's
-        launch.delete("gtk"); // which is as this computer's desktop is
+        launch.delete("gtk3"); // which is as this computer's desktop is
         at.hash = String(launch);
         url = at.href;
     }

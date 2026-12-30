@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"maps"
-	"net/url"
 	"runtime"
 	"slices"
 	"strconv"
@@ -39,7 +37,7 @@ type native struct {
 	config Config
 	app    *application.App
 	server *server
-	page   url.Values    // what each page is launched with, besides its place
+	page   launch        // what each page is launched with, besides its place
 	ready  chan struct{} // closed once the first window is there
 	ended  atomic.Bool   // the last has gone
 	text   atomic.Int64  // Bounds.Text, as last changed in any
@@ -59,7 +57,7 @@ func newNative(c Config, s *server) *native {
 	}
 	// Windows belong to the thread that made them, or the main one.
 	runtime.LockOSThread()
-	n := &native{config: c, server: s, page: url.Values{}, ready: make(chan struct{})}
+	n := &native{config: c, server: s, ready: make(chan struct{})}
 	options := application.Options{
 		Name:                        "Raggedy Console",
 		DisableDefaultSignalHandler: true, // the app's own: see Run
@@ -70,7 +68,7 @@ func newNative(c Config, s *server) *native {
 	appearance := s.settings.app().Appearance
 	n.appearance.Store(appearance)
 	platformAppearance(appearance, nil)
-	platformApp(&options, n.page)
+	platformApp(&options, &n.page)
 	n.app = n.join(options)
 	s.settings.used = n.use
 	if runtime.GOOS == "windows" { // elsewhere the system sees to it
@@ -83,14 +81,14 @@ func newNative(c Config, s *server) *native {
 	return n
 }
 
-// run opens a window, on a page launched with what launch says, and others as
+// run opens a window, launched with page, and others as
 // their pages ask, and returns once all have closed.
-func (n *native) run(launch url.Values) {
-	maps.Copy(n.page, launch)
-	n.page.Set("token", "") // it needs none
+func (n *native) run(page launch) {
+	page.Material = n.page.Material // which platformApp says
+	n.page = page
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
-	n.open(pageFor(n.page, n.config.attaching()), last, placed)
+	n.open(n.page.at(n.config.attaching()), last, placed)
 	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {
@@ -158,7 +156,7 @@ func (n *native) asked(window application.Window, msg string, from *application.
 	case "sessions":
 		n.server.sessions.shown.set(raised{window}, strings.Split(rest, ","))
 	case "new":
-		n.openBeside(window, rest)
+		n.openBeside(window, placeOf(rest))
 	case "settings":
 		n.openSettings(window)
 	case "carry":
@@ -211,8 +209,8 @@ type tabPicture struct {
 	Scale float64 `json:"scale"` // pixels to one of the page's
 }
 
-// offer is a tab dragged over a window, as its page is told: see Told in
-// web/src/window.js.
+// offer is a tab dragged over a window, as its page is told: Offer, in
+// web/src/app-protocol.d.ts.
 type offer struct {
 	X     int    `json:"x"`
 	Y     int    `json:"y"`
@@ -273,7 +271,7 @@ func (n *native) carried(window application.Window, c carried) {
 	}
 	b, placed := n.boundsOf(window)
 	b.X, b.Y = x-100, y-20
-	n.open(pageFor(n.page, c.Place), b, placed)
+	n.open(n.page.at(placeOf(c.Place)), b, placed)
 }
 
 // tabsAt reports whether a place on the screen, where the pointer is, is over
@@ -288,26 +286,23 @@ func tabsAt(window application.Window, x, y int) (point, bool) {
 	return point{x - b.X, y - b.Y}, b.overTabs(x, y)
 }
 
-// openBeside opens a window at a place (see pageFor), a little down from
+// openBeside opens a window at a place, a little down from
 // another, and to the right.
-func (n *native) openBeside(window application.Window, place string) application.Window {
+func (n *native) openBeside(window application.Window, to place) application.Window {
 	at, placed := n.boundsOf(window)
 	if window.Name() == settingsWindow { // no console's size
 		at, placed = loadWindow(windowFile())
 	}
 	at.X, at.Y = at.X+30, at.Y+30
-	return n.open(pageFor(n.page, place), at, placed)
+	return n.open(n.page.at(to), at, placed)
 }
 
 // open opens a window with a page launched so, on the screen where at says,
 // if it's placed. It keeps where that is as it closes, for the next first one.
-func (n *native) open(page url.Values, at Bounds, placed bool) application.Window {
-	page.Del("text")
-	if at.Text > 0 {
-		page.Set("text", strconv.Itoa(at.Text))
-	}
+func (n *native) open(page launch, at Bounds, placed bool) application.Window {
+	page.Text = at.Text
 	opts := application.WebviewWindowOptions{
-		Title: "Raggedy Console", URL: "/#" + page.Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
+		Title: "Raggedy Console", URL: "/#" + page.query().Encode(), Width: 900, Height: 600, MinWidth: 360, MinHeight: 240,
 	}
 	opts.Windows.Theme = platformTheme()
 	platformWindow(&opts)
@@ -357,7 +352,7 @@ func (n *native) openSettings(over application.Window) {
 	}
 	const width, height = 680, 480
 	opts := application.WebviewWindowOptions{
-		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + pageFor(n.page, "").Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
+		Name: settingsWindow, Title: "Settings", URL: "/?settings#" + n.page.at(place{}).query().Encode(), Width: width, Height: height, MinWidth: 480, MinHeight: 240,
 		MinimiseButtonState: application.ButtonDisabled, MaximiseButtonState: application.ButtonDisabled,
 	}
 	opts.Windows.Theme = platformTheme()
@@ -419,16 +414,29 @@ func ours(url string) bool {
 	return slices.ContainsFunc(nativeOrigins, func(o string) bool { return strings.HasPrefix(url+"/", o+"/") })
 }
 
+// frame is the state of a window: Frame, in web/src/app-protocol.d.ts, which says
+// what each is.
+type frame struct {
+	Maximized  bool    `json:"maximized"`
+	Fullscreen bool    `json:"fullscreen"`
+	Contrast   bool    `json:"contrast"`
+	Steady     bool    `json:"steady"`
+	Active     *bool   `json:"active,omitempty"`
+	Theme      int     `json:"theme,omitempty"`
+	Mono       string  `json:"mono,omitempty"`
+	Buttons    *string `json:"buttons,omitempty"`
+}
+
 // framing has each tellFrame say what is, not what was as another did.
 var framing sync.Mutex
 
 // tellFrame tells a window's page the state of the window, for the title bar,
-// which the page draws: FrameState, in web/src/window.js.
+// which the page draws.
 func tellFrame(window application.Window) {
 	framing.Lock()
 	defer framing.Unlock()
-	state := map[string]any{"maximized": window.IsMaximised(), "fullscreen": window.IsFullscreen()}
-	maps.Copy(state, platformFrame(window))
+	state := frame{Maximized: window.IsMaximised(), Fullscreen: window.IsFullscreen()}
+	platformFrame(window, &state)
 	tell(window, "frame", state)
 }
 

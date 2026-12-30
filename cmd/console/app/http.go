@@ -29,8 +29,8 @@ type server struct {
 	token    string
 	open     windows // a browser's
 	settings settingsFile
-	// openPage opens another browser's window, with what a page asks for.
-	openPage func(asked string)
+	// openPage opens another browser's window, at the place a page asks for.
+	openPage func(at place)
 }
 
 // handler serves the client, and what its pages ask of the app: as it is, to
@@ -123,7 +123,7 @@ func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
-	s.openPage(body(r))
+	s.openPage(placeOf(body(r)))
 	w.WriteHeader(http.StatusNoContent)
 }
 

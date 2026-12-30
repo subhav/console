@@ -4,7 +4,6 @@ package app
 
 import (
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -23,7 +22,7 @@ func noWebView() error {
 	return nil
 }
 
-func platformApp(opts *application.Options, page url.Values) {
+func platformApp(opts *application.Options, page *launch) {
 	opts.Windows = application.WindowsOptions{
 		WebviewUserDataPath: webviewDataDir(),
 		WndProcInterceptor:  dragging,
@@ -40,7 +39,7 @@ func platformApp(opts *application.Options, page url.Values) {
 		},
 	}
 	if mica() {
-		page.Set("material", "mica")
+		page.Material = "mica"
 	}
 }
 
@@ -100,7 +99,7 @@ func platformMenu(*application.App) {}
 func platformPopup(*application.App, application.Window, popup) {}
 
 // platformFrame has nothing more: Windows has the title bar's buttons one way.
-func platformFrame(application.Window) map[string]any { return nil }
+func platformFrame(application.Window, *frame) {}
 
 // mica reports whether Windows has it for the asking (Windows 11, from
 // 22H2). Before that, Wails would blur what's behind the window instead.

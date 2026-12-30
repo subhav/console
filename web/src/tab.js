@@ -3,10 +3,11 @@
  * if one's open. Tabs not in front stay as they are, unseen: the size their
  * programs draw at, and where they're scrolled to.
  */
-import {hasVSCode, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
+import {localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
 import {Client} from "./client.js";
 import {confirmProgram} from "./confirm.js";
 import {Connection} from "./connection.js";
+import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
@@ -14,7 +15,7 @@ import {baseName} from "./session.js";
 import {settings} from "./settings-file.js";
 import {VariablesElement} from "./variables.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 export class Tab {
     /**
@@ -151,7 +152,7 @@ export class Tab {
 
     /** The editor its files open in: the host's, or this computer's VS Code for another's that has none; or "". */
     get editor() {
-        return this.session.editor || (hasVSCode() && !sameHost(this.place, localPlace()) ? "VS Code" : "");
+        return this.session.editor || (launched().vscode && !sameHost(this.place, localPlace()) ? "VS Code" : "");
     }
 
     /** What a click opens a file in. @param {string} uri */

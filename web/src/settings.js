@@ -7,7 +7,7 @@
  * there (vscode/package.json).
  */
 
-import {platform} from "./platform.js";
+import {conventions} from "./platform.js";
 import {isColor} from "./theme-file.js";
 
 /** What the shell's status may have: session/status.go's. */
@@ -49,12 +49,13 @@ export const SETTINGS = {
     /** Where it's shown: in the window's bar, or at the right of the prompt. */
     statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), oneOf("bar", "prompt")),
     /** Whether a window with one tab has the tab bar too. */
-    alwaysShowTabBar: setting(platform === "windows", (v) => typeof v === "boolean"),
+    alwaysShowTabBar: setting(conventions.tabBarForOne, (v) => typeof v === "boolean"),
     /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
 
     /*
-     * These are the app's to go by. The last two aren't in the settings' window.
+     * These are the app's to go by, which checks them as well (appSettingsOf, in app/settings.go).
+     * The last two aren't in the settings' window.
      */
 
     /** Whose sessions go on once their window has closed: other hosts', or all. */

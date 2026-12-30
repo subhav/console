@@ -22,7 +22,7 @@ import {ChoiceList, matching} from "./choices.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {statusIn} from "./settings-file.js";
-import {platform, tip} from "./platform.js";
+import {conventions, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders the shell has been in are offered. */
@@ -319,7 +319,7 @@ export class NavElement extends LitElement {
         return html`
             ${windowButtons(this.frame, "left")}
             ${sessionsButton(this.places, this.sessions)}
-            ${platform === "mac" ? nothing : newTab}
+            ${conventions.newTabAtEnd ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy || lost ? s.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
@@ -340,7 +340,7 @@ export class NavElement extends LitElement {
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">
                 ${toolButton({icon: "search", name: "Find", title: tip("Find", keyFor("find")), run: this.on.find})}
-                ${platform === "mac" ? newTab : nothing /* what makes a new one is at the end there */}
+                ${conventions.newTabAtEnd ? newTab : nothing}
                 ${toolButton({icon: "more", name: "Menu", opens: this.menu})}
             </span>
             ${windowButtons(this.frame, "right")}`;

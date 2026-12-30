@@ -31,7 +31,7 @@ export async function showAbout(letLoose) {
 
 /**
  * Which build it is: the commit, and when that was.
- * @param {import("./app.js").Build} build
+ * @param {import("./app-protocol").Build} build
  */
 function buildText({revision, time, modified}) {
     if (!revision) return "Development build";
