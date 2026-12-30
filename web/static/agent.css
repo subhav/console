@@ -156,7 +156,7 @@ rag-agent {
   /* The prompt, as the console's; what goes in it is words. */
   & .cell.current { border-top: 1px solid var(--border); padding: 7px var(--side); font: var(--words);
     &.idle > .gutter { padding-left: 0; }
-    & .files { flex: 1 0 100%; padding: 2px 0; }
+    & :is(.files, .reads) { flex: 1 0 100%; padding: 2px 0; }
     & > .body { white-space: normal; align-items: center; gap: 4px 8px; padding: 0; min-width: 0; }
     & > .gutter > .dir { color: var(--accent); }
     & .states { gap: 4px; align-items: center; padding-left: 0; }

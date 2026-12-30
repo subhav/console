@@ -149,7 +149,7 @@ func TestAgentTalk(t *testing.T) {
 	for _, step := range []struct{ from, message, want string }{
 		{"client", `{"id":"1","method":"session/new","params":{}}`, " idle ''"},
 		{"agent", `{"id":"1","result":{"sessionId":"s"}}`, "s idle ''"},
-		{"client", `{"id":"2","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"image"},{"type":"text","text":"Fix it\nnow"}]}}`, "s working 'Fix it'"},
+		{"client", `{"id":"2","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"image"},{"type":"text","text":"<context ref=\"console:file/a\">\na\n</context>"},{"type":"text","text":"Fix it\nnow"}]}}`, "s working 'Fix it'"},
 		{"agent", `{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","title":"Edit"}}}`, "s working 'Fix it'"},
 		{"agent", `{"id":0,"method":"session/request_permission","params":{"sessionId":"s","toolCall":{"title":"git push"}}}`, "s blocked 'Fix it' permission: git push"},
 		{"agent", `{"id":1,"method":"elicitation/create","params":{"sessionId":"s","message":"Which?"}}`, "s blocked 'Fix it' permission: git push"},

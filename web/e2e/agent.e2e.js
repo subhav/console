@@ -693,3 +693,58 @@ test("the prompt is at the start, and then a quarter up from the end, as a shell
     await agent.locator(".cells").evaluate((el) => el.scrollTop = 0);
     assert.ok((await at()).below < 0.1, "scrolled back, it stays in view, at the bottom");
 });
+
+test("reads the shell beside it", {skip}, async (t) => {
+    const {url} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents", "layout"]}});
+    const w = await openWindow(url);
+    const {page} = w;
+    await page.setViewportSize({width: 1100, height: 640});
+    await w.run("echo from the shell");
+    const {agent, last, ask} = conversation(page);
+    await w.menu("New agent tab");
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
+    const reads = agent.locator(".cell.current .reads");
+    const files = last.locator(".asked .file");
+
+    await t.test("but not one that's behind it", async () => {
+        assert.equal(await reads.count(), 0);
+        await ask("What did I run?");
+        await last.locator(".words", {hasText: /I can’t see/}).waitFor();
+        assert.equal(await files.count(), 0);
+    });
+
+    await t.test("once it's in the other half, which it says", async () => {
+        const main = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
+        const tab = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("rag-tabs .tab.front").boundingBox());
+        await page.mouse.move(tab.x + 40, tab.y + tab.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(main.x + main.width - 60, main.y + main.height / 2, {steps: 6});
+        await page.mouse.up();
+        await reads.waitFor();
+        assert.equal(await reads.innerText(), "bash in ~/project");
+        await ask("What did I run?");
+        await last.locator(".words", {hasText: /COMMAND[^]*echo from the shell/}).waitFor();
+        assert.equal(await files.innerText(), "bash in ~/project");
+    });
+
+    await t.test("told once, it sees what's run since", async () => {
+        await page.locator(".tab-page:not(.behind) rag-console .current .cm-content").click();
+        await page.keyboard.type("echo and more");
+        await page.keyboard.press("Enter");
+        await page.locator("rag-console .cell.stdout", {hasText: "and more"}).waitFor();
+        await ask("What did I run?");
+        await last.locator(".words", {hasText: /echo and more/}).waitFor();
+        assert.equal(await files.count(), 0);
+        assert.equal(await reads.getByRole("button", {name: /Remove/}).count(), 0, "it knows now");
+        if (process.env.SHOTS) await page.screenshot({path: join(process.env.SHOTS, "beside.png")});
+    });
+
+    await t.test("unless the user would rather not", async () => {
+        await w.menu("New agent tab");
+        await agent.getByLabel("Mode", {exact: true}).waitFor();
+        await reads.getByRole("button", {name: "Remove bash in ~/project"}).click();
+        await reads.waitFor({state: "detached"});
+        await ask("What did I run?");
+        await last.locator(".words", {hasText: /I can’t see/}).waitFor();
+    });
+});

@@ -306,7 +306,7 @@ func (t *agentTalk) heed(from string, message []byte) bool {
 			t.conversation, t.title, t.last = m.Params.SessionID, m.Params.Meta.Title, ""
 		case "session/prompt":
 			for _, p := range m.Params.Prompt {
-				if t.title == "" {
+				if t.title == "" && !strings.HasPrefix(p.Text, "<context ") { // which is a file
 					t.title, _, _ = strings.Cut(p.Text, "\n")
 				}
 			}

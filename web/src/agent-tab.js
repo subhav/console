@@ -5,9 +5,11 @@
  * back to one after that has ended, too.
  */
 import {Agent} from "./agent.js";
-import {NEW, beside} from "./app.js";
+import {shellToRead} from "./agent-files.js";
+import {NEW, beside, sameHost} from "./app.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {Connection} from "./connection.js";
+import {ConsoleTab} from "./console-tab.js";
 import {bindings} from "./keymap.js";
 import {MAC, dispatch} from "./keys.js";
 import {Tab} from "./tab.js";
@@ -28,7 +30,7 @@ export class AgentTab extends Tab {
         this.worked = false;
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.open(past)});
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.open(past), shell: () => this.shell});
             this.el.append(view);
             return view;
         });
@@ -57,6 +59,19 @@ export class AgentTab extends Tab {
         if (!s) this.agent.open(past);
         else if (s.attached) places.on.attach(places.placeOf(s));
         else this.agent.join(s.id);
+    }
+
+    /** The shell in the window's other half, if it's on the same host, for the agent to read. */
+    get shell() {
+        const {fronts} = this.owner;
+        const other = fronts.includes(this) && fronts.find((t) => t instanceof ConsoleTab && sameHost(t.place, this.place));
+        if (!(other instanceof ConsoleTab) || !other.session.ready || !other.session.log) return null;
+        const {session} = other;
+        return shellToRead(`${session.shellName} in ${session.short(session.dir)}`, `${session.log} ${session.id}`);
+    }
+
+    arranged() {
+        this.view.then((v) => v.requestUpdate());
     }
 
     get id() {

@@ -360,6 +360,7 @@ export class AppWindow extends Page {
             bar.requestUpdate();
         });
         for (const t of tabs) t.el.classList.toggle("second", t.half === 1);
+        for (const t of this.fronts) t?.arranged();
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();

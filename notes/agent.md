@@ -18,7 +18,15 @@ npm install -g @agentclientprotocol/claude-agent-acp
 conversations there have been in that folder, whichever program they were in: Up and
 Enter opens one.
 
-**It knows nothing of the shells.** "Copy for an agent", on a command, copies a
+**It can read the shell beside it**, in the window's other half ([layout](layout.md)), if it's on
+the same host. The shell is named by its prompt for as long as it's there; the first
+question then has with it how to read it (`shellToRead`, `console log`), as a file would go,
+and is shown with it. The agent runs that when it has reason to, under its own rules of what it asks
+first, and sees what's been run since, too. The user can take it off before that's sent. It's
+told, not let in: one that has been told can still read the shell once they're moved
+apart, as any program of the user's can. It isn't told how to run anything there.
+
+**Otherwise it knows nothing of the shells.** "Copy for an agent", on a command, copies a
 reference (`console log`, in [windows and sessions](windows-and-sessions.md)), which
 one pastes to any agent on the host, this or another. There was more: a conversation
 in a panel beside a shell, a menu on each command of whom to ask about it, commands

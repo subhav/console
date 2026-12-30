@@ -3,7 +3,7 @@
  * machine, pictures, and long pastes. The agent gets what's in them, not a
  * path: it has the host's files by itself, and these may not be there.
  *
- * @typedef {{name: string, text: string}} TextFile
+ * @typedef {{name: string, text: string, shell?: boolean}} TextFile shell is for how to read one of the user's: see shellToRead
  * @typedef {{name: string, mimeType: string, data: string}} Picture data is in base64
  * @typedef {TextFile | Picture} Attachment
  *
@@ -26,7 +26,7 @@ export function isLong(text) {
 
 /** How much there is of it, in words. @param {Attachment} a */
 export function sizeOf(a) {
-    if (!("text" in a)) return "";
+    if (!("text" in a) || a.shell) return "";
     const lines = a.text.replace(/\n$/, "").split("\n").length;
     return `${lines.toLocaleString()} ${lines === 1 ? "line" : "lines"}`;
 }
@@ -88,10 +88,24 @@ async function picture(file) {
     return {name: file.name, mimeType: blob.type, data: url.slice(url.indexOf(",") + 1)};
 }
 
-/** How a text is addressed, which is not to be a path. @param {string} name */
-const uriOf = (name) => `console:file/${encodeURIComponent(name)}`;
+/** How a text is addressed, which is not to be a path. @param {string} name @param {string} [kind] */
+const uriOf = (name, kind = "file") => `console:${kind}/${encodeURIComponent(name)}`;
 /** @param {string} uri */
-const nameOf = (uri) => decodeURIComponent(uri.replace(/^console:(file\/)?/, ""));
+const nameOf = (uri) => decodeURIComponent(uri.replace(/^console:((file|shell)\/)?/, ""));
+/** @param {string} uri @param {string} text @returns {TextFile} */
+const textOf = (uri, text) => ({name: nameOf(uri), text, ...uri.startsWith("console:shell/") ? {shell: true} : {}});
+
+/**
+ * What tells an agent how to read a shell on its host, by console log: all
+ * that's been run there, now and later.
+ * @param {string} name what the user knows the shell by
+ * @param {string} log the command that lists what's been run in it
+ * @returns {TextFile}
+ */
+export const shellToRead = (name, log) => ({name, shell: true, text: `The user has a shell beside this conversation, and may ask about it.
+To list what's been run there, run: ${log}
+For a command and its output, add its number, as in ${log}/3. It only reads, so what's to be run there is the user's to run.
+Look again when it matters: more may have been run since.`});
 
 /**
  * How the agent is told of it.
@@ -100,7 +114,7 @@ const nameOf = (uri) => decodeURIComponent(uri.replace(/^console:(file\/)?/, "")
  */
 export function blockOf(a, embeds) {
     if (!("text" in a)) return {type: "image", mimeType: a.mimeType, data: a.data};
-    const uri = uriOf(a.name);
+    const uri = uriOf(a.name, a.shell ? "shell" : "file");
     return embeds ? {type: "resource", resource: {uri, mimeType: "text/plain", text: a.text}}
         : {type: "text", text: `<context ref="${uri}">\n${a.text}\n</context>`};
 }
@@ -113,11 +127,11 @@ export function blockOf(a, embeds) {
  */
 export function partOf(content) {
     const {type, text = "", resource} = content;
-    if (resource) return {file: {name: nameOf(resource.uri), text: resource.text ?? ""}};
+    if (resource) return {file: textOf(resource.uri, resource.text ?? "")};
     const file = pictureOf(content, "Picture");
     if (file) return {file};
     if (/^console:\S+$/.test(text)) return null;
     const [, uri, inside] = /^(?:console:\S+)?\s*<context ref="(console:[^"]+)">\n([\s\S]*)\n<\/context>\s*$/.exec(text) ?? [];
-    if (uri) return {file: {name: nameOf(uri), text: inside}};
+    if (uri) return {file: textOf(uri, inside)};
     return type === "text" ? {text} : null;
 }

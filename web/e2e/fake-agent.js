@@ -1,6 +1,7 @@
 // A coding agent for tests: it speaks the Agent Client Protocol on stdin and
 // stdout, and what it does is by what it's asked. As Claude's does, it keeps
 // its conversations, in the user's home, for one started later to go on with.
+import {execSync} from "node:child_process";
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
 import {join} from "node:path";
@@ -46,6 +47,8 @@ const commands = [
 let calls = Date.now();
 /** What to do with an answer to what it asked, by its id. */
 const answers = new Map();
+/** How to read the shell beside it, once it's been told. */
+let how = "";
 let cancel = () => {};
 
 /** What it has said it does, by its id. */
@@ -97,6 +100,11 @@ const PIXELS = {
 };
 
 const turns = {
+    // By how it's told to, the first time.
+    "What did I run?": (files) => {
+        how = files.map((b) => b.resource?.text.match(/run: (.*)/)?.[1]).find(Boolean) ?? how;
+        say(how ? execSync(how, {encoding: "utf8"}).trim().split("\n").map((line) => `    ${line}`).join("\n") : "I can’t see.");
+    },
     "Explain this": () => {
         update({sessionUpdate: "agent_thought_chunk", content: {type: "text", text: "Hmm"}});
         did(does("read", "Read cache.go"), {title: null});
@@ -238,7 +246,7 @@ createInterface({input: process.stdin}).on("line", async (line) => {
             const messageId = `u${Date.now()}`;
             sent = asked.map((content) => ({sessionUpdate: "user_message_chunk", messageId, content}));
             keep(session, {cwd, title, updates: [...updates, ...sent]});
-            const stopReason = await (turns[text] ?? (() => say(`You said: ${text}${files.map((b) => `, with ${b.resource ? `${b.resource.uri} (${b.resource.text.length})` : b.mimeType}`).join("")}`)))() ?? "end_turn";
+            const stopReason = await (turns[text] ?? (() => say(`You said: ${text}${files.map((b) => `, with ${b.resource ? `${b.resource.uri} (${b.resource.text.length})` : b.mimeType}`).join("")}`)))(files) ?? "end_turn";
             keep(session, {cwd, title, updates: [...updates, ...sent]});
             send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "session_info_update", title}}});
             return send({id, result: {stopReason}});

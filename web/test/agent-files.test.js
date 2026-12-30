@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {blockOf, isLong, partOf, pictureOf, sizeOf} from "../src/agent-files.js";
+import {blockOf, isLong, partOf, pictureOf, shellToRead, sizeOf} from "../src/agent-files.js";
 import {answersOf, choiceOf, formOf} from "../src/agent-form.js";
 
 test("a file comes back as it went, however the agent keeps it", () => {
@@ -12,6 +12,13 @@ test("a file comes back as it went, however the agent keeps it", () => {
     assert.equal(partOf({type: "text", text: uri}), null);
     assert.deepEqual(partOf({type: "text", text: "see console:file/x"}), {text: "see console:file/x"});
     assert.deepEqual(partOf(blockOf({name: "a.png", mimeType: "image/png", data: "AA"}, true)), {file: {name: "Picture", mimeType: "image/png", data: "AA"}});
+});
+
+test("a shell to read is told from a file, and says how", () => {
+    const shell = shellToRead("bash in ~/src", "/opt/console log 1a2b");
+    assert.match(shell.text, /run: \/opt\/console log 1a2b\n[^]*as in \/opt\/console log 1a2b\/3\./);
+    assert.equal(sizeOf(shell), "");
+    for (const embeds of [true, false]) assert.deepEqual(partOf(/** @type {any} */ (blockOf(shell, embeds))), {file: shell});
 });
 
 test("what's long to paste", () => {

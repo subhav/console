@@ -20,7 +20,7 @@ import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
 import {ChoiceList} from "./choices.js";
 import {TextFinder} from "./text-finder.js";
-import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
+import {inputIcon, outputIcon, ring, stopIcon, symbol, terminalIcon} from "./icons.js";
 import {appendLine} from "./line.js";
 import {fileLink, markdown} from "./markdown.js";
 import {menuText, platform} from "./platform.js";
@@ -52,6 +52,7 @@ export class AgentElement extends LitElement {
      * @param {(content: import("./panel.js").Content) => void} tab.beside shows something in a panel beside it
      * @param {(url: string) => void} tab.openURL opens a web page
      * @param {(past: import("./agent.js").Past) => void} tab.open shows a conversation there has been
+     * @param {() => import("./agent-files.js").TextFile | null} tab.shell the shell beside it, for the agent to read
      */
     constructor(agent, tab) {
         super();
@@ -61,6 +62,8 @@ export class AgentElement extends LitElement {
         this.touch = false;
         /** @type {Attachment[]} what goes with the next question */
         this.files = [];
+        /** What of the shell beside it the user won't have the agent told: TextFile's text. */
+        this.untold = "";
         /** Whether the end of the conversation stays in view. */
         this.follows = true;
         /** Whether all the conversations there have been are listed. */
@@ -155,8 +158,24 @@ export class AgentElement extends LitElement {
         this.follows = true;
         const {words} = this.choice ?? {};
         if (words && !files.length) agent.asks?.answer?.({[words.key]: text});
-        else agent.ask(text, files);
+        else {
+            const {shell} = this;
+            // Once, as the agent remembers; and an agent's command is only that.
+            agent.ask(text, shell && !this.told(shell) && !text.startsWith("/") ? [shell, ...files] : files);
+        }
         this.requestUpdate();
+    }
+
+    /** The shell beside it, unless the user would rather not have the agent read it. */
+    get shell() {
+        const shell = this.tab.shell();
+        return shell?.text === this.untold ? null : shell;
+    }
+
+    /** Whether the agent has been told of a shell in this conversation. @param {import("./agent-files.js").TextFile} shell */
+    told({text}) {
+        const {turns, queue} = this.agent;
+        return [...turns, ...queue].some(({files}) => files.some((f) => "text" in f && f.text === text));
     }
 
     /** The one choice it waits for, if that's all it does. */
@@ -565,7 +584,7 @@ export class AgentElement extends LitElement {
     /** Files that go, or went, with a question. @param {Attachment[]} files @param {(a: Attachment) => void} [drop] leaves one out */
     attached(files, drop) {
         return files.length ? html`<div class="files">${files.map((a) => html`<span class="file">
-            <button type="button" title=${a.name} @click=${() => this.open(a)}>${"text" in a ? fileIcon : html`<img alt="" src=${urlOf(a)}>`}<span class="name">${a.name}</span><small>${sizeOf(a)}</small></button>
+            <button type="button" title=${a.name} @click=${() => this.open(a)}>${"text" in a ? a.shell ? terminalIcon : fileIcon : html`<img alt="" src=${urlOf(a)}>`}<span class="name">${a.name}</span><small>${sizeOf(a)}</small></button>
             ${drop ? html`<button type="button" class="icon" title="Remove" aria-label=${`Remove ${a.name}`} @click=${() => drop(a)}>${symbol("close")}</button>` : nothing}
         </span>`)}</div>` : nothing;
     }
@@ -666,9 +685,15 @@ export class AgentElement extends LitElement {
         const {name} = agent;
         this.commands.list(this.offered());
         const lists = this.commands.shown.length > 0;
+        const {shell} = this;
         return html`<div class="cell current idle">
             <span class="gutter"><span class="dir">${name}</span>${inputIcon}</span>
             <div class="body">
+                ${shell ? html`<div class="reads" title="The agent can read what’s run in the shell beside it">${this.attached([shell], this.told(shell) ? undefined : () => {
+                    this.untold = shell.text;
+                    this.requestUpdate();
+                    this.focus();
+                })}</div>` : nothing}
                 ${this.attached(this.files, (a) => {
                     this.files = this.files.filter((f) => f !== a);
                     this.requestUpdate();
