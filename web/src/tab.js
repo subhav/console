@@ -70,9 +70,6 @@ export class Tab {
     /** Takes the focus, where one types. @abstract */
     focus() {}
 
-    /** Which tabs are shown, or something of one's, may have changed. */
-    arranged() {}
-
     /** The folder it's in, on its host; "" till it's known. @abstract @returns {string} */
     get dir() {
         return "";

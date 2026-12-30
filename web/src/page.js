@@ -37,9 +37,11 @@ export const onConsole = ({run, can, title}) => ({
 const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** @abstract */
-export class Page {
+/** Says "update" as it shows what's changed: in a tab, or in which there are, and where. */
+export class Page extends EventTarget {
     /** @param {import("./window.js").ConsoleWindow} win */
     constructor(win) {
+        super();
         this.win = win;
         /** @type {Tab[]} */
         this.tabs = [];
@@ -287,6 +289,7 @@ export class Page {
             halves: kept.map((t) => split ? t.half : 0),
             fronts: [...this.fronts.filter((t) => t !== front), front].flatMap((t) => t ? [kept.indexOf(/** @type {Tab} */ (t.from ?? t))] : []),
         });
+        this.dispatchEvent(new Event("update"));
     }
 
     /** @param {string} id a session's */

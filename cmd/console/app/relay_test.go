@@ -62,7 +62,7 @@ func runFakeHost() {
 			defer s.Close()
 			in := bufio.NewReader(s)
 			line, _ := in.ReadString('\n')
-			var ask struct{ Type, Session string }
+			var ask struct{ Type, Session, Dir string }
 			json.Unmarshal([]byte(line), &ask)
 			if ask.Type == "listening" || ask.Type == "connect" {
 				// A port that says what it's told, till that ends.
@@ -84,7 +84,7 @@ func runFakeHost() {
 			fmt.Fprintf(s, `{"type":"hello","version":%d,"session":%q,"asked":%s}`+"\n", version, ask.Session, strings.TrimSpace(line))
 			said, _ := io.ReadAll(io.TeeReader(in, s))
 			if name := os.Getenv("CONSOLE_TEST_STARTED"); name != "" {
-				name += "-" + ask.Session
+				name += "-" + ask.Session + ask.Dir
 				os.WriteFile(name+".part", said, 0o600)
 				os.Rename(name+".part", name) // there only once it's all there
 			}
@@ -212,19 +212,27 @@ func TestLost(t *testing.T) {
 	}
 	const bye, detach = `{"type":"bye"}` + "\n", `{"type":"detach"}` + "\n"
 	for id, tt := range map[string]struct {
-		visit func(ask string)
-		want  string
+		visit  func(ask string)
+		want   string
+		starts bool // it's a new one
 	}{
-		"lost":       {socket(func(c *websocket.Conn) { c.CloseNow() }), ""},
-		"went":       {socket(func(c *websocket.Conn) { c.Close(websocket.StatusGoingAway, "") }), bye},
-		"in-process": {inProcess(), bye},
+		"lost":       {socket(func(c *websocket.Conn) { c.CloseNow() }), "", false},
+		"went":       {socket(func(c *websocket.Conn) { c.Close(websocket.StatusGoingAway, "") }), bye, false},
+		"in-process": {inProcess(), bye, false},
 		// Where the user has windows leave their sessions running: but not one
-		// whose tab they've closed.
-		"kept":   {inProcess(), detach},
-		"closed": {inProcess(`{"type": "bye"}`), bye + bye},
+		// whose tab they've closed, or that nothing's been run in.
+		"kept":   {inProcess(), detach, false},
+		"closed": {inProcess(`{"type": "bye"}`), bye + bye, false},
+		"unused": {inProcess(), bye, true},
+		"ran":    {inProcess(`{"type":"run"}`), `{"type":"run"}` + "\n" + detach, true},
+		"used":   {inProcess(`{"type":"used"}`), detach, true}, // which it isn't told
 	} {
-		r.Keeps = func() bool { return tt.want == detach || id == "closed" }
-		tt.visit(`{"session":"` + id + `"}`)
+		r.Keeps = func() bool { return tt.want != bye || tt.starts }
+		by := "session"
+		if tt.starts {
+			by = "dir"
+		}
+		tt.visit(`{"` + by + `":"` + id + `"}`)
 		var said []byte
 		var err error
 		for range 100 {

@@ -108,7 +108,7 @@ test("one opened before a new one has begun is the one shown", async () => {
     s.updates("old", says("because"));
     assert.equal(agent.state, "starting");
     await s.answers("session/load", {});
-    assert.deepEqual([agent.state, agent.sessionId, agent.turns.length, agent.turns[0].text], ["ready", "old", 1, "why?"]);
+    assert.deepEqual([agent.state, agent.sessionId, agent.conversation.turns.length, agent.conversation.turns[0].text], ["ready", "old", 1, "why?"]);
 });
 
 /** The conversation "old", opened. @param {FakeSession} s @param {string} updatedAt when it last changed */
@@ -142,7 +142,7 @@ test("if another program has gone on with it, it's read again before it's asked"
     assert.ok(!again.sent.some((m) => m.method === "session/prompt"));
     await again.answers("session/load", {modes: {currentModeId: "ask", availableModes: [{id: "ask", name: "Ask"}, {id: "auto", name: "Auto"}]}});
     assert.equal(again.sent.find((m) => m.method === "session/set_mode").params.modeId, "auto", "as it was");
-    assert.deepEqual(agent.turns.map((t) => t.text), ["from a terminal", "and then?"]);
+    assert.deepEqual(agent.conversation.turns.map((t) => t.text), ["from a terminal", "and then?"]);
     assert.equal(again.last.method, "session/prompt");
 });
 
@@ -154,7 +154,7 @@ test("one another program has open isn't gone on with, and what was asked still 
     await s.refuses("session/prompt");
     assert.equal(agent.state, "ended");
     assert.match(agent.problem, /^Another program has this conversation open/);
-    assert.equal(agent.turns.length, 0);
+    assert.equal(agent.conversation.turns.length, 0);
     agent.connect();
     await sessions[1].greets();
     await sessions[1].refuses("session/load");
@@ -201,15 +201,15 @@ test("what it's asked elsewhere, as by Remote Control, is shown, and what that n
     const ask = (/** @type {string} */ id) => s.says({id, method: "session/request_permission",
         params: {sessionId: "old", toolCall: {toolCallId: "t1"}, options: [{optionId: "yes", name: "Allow", kind: "allow_once"}]}});
     ask("p7");
-    assert.deepEqual(agent.turns.map((t) => t.text).slice(-1), ["and from a phone?"]);
+    assert.deepEqual(agent.conversation.turns.map((t) => t.text).slice(-1), ["and from a phone?"]);
     assert.ok(!s.sent.some((m) => m.id === "p7"), "it waits for an answer");
-    agent.asks?.answer?.("yes");
+    agent.conversation.asks?.answer?.("yes");
     assert.deepEqual(s.last.result, {outcome: {outcome: "selected", optionId: "yes"}});
 
     // Answered there instead.
     ask("p8");
     s.says({method: "$/cancel_request", params: {requestId: "p8"}});
-    assert.equal(agent.asks, undefined);
+    assert.equal(agent.conversation.asks, undefined);
 
     // Told something else, in place of an answer: in the same agent, though the conversation has changed.
     ask("p9");
@@ -219,7 +219,7 @@ test("what it's asked elsewhere, as by Remote Control, is shown, and what that n
     assert.deepEqual(s.sent.find((m) => m.id === "p9").result, {outcome: {outcome: "cancelled"}});
     assert.equal(s.last.method, "session/prompt");
     assert.equal(sessions.length, 1);
-    assert.ok(agent.turns.at(-2)?.over);
+    assert.ok(agent.conversation.turns.at(-2)?.over);
 });
 
 test("a question from elsewhere as it answers ours is shown, and ours goes on", async () => {
@@ -231,10 +231,10 @@ test("a question from elsewhere as it answers ours is shown, and ours goes on", 
     s.updates("old", says("On it."));
     s.updates("old", {...says("theirs", "user"), messageId: "x"});
     s.updates("old", says("That too."));
-    assert.deepEqual(agent.turns.map((t) => [t.text, t.over]), [["ours", false], ["theirs", false]]);
+    assert.deepEqual(agent.conversation.turns.map((t) => [t.text, t.over]), [["ours", false], ["theirs", false]]);
     assert.equal(agent.state, "working");
     await s.answers("session/prompt", {stopReason: "end_turn"});
-    assert.deepEqual(agent.turns.map((t) => [t.over, t.parts.length]), [[true, 1], [false, 1]]);
+    assert.deepEqual(agent.conversation.turns.map((t) => [t.over, t.parts.length]), [[true, 1], [false, 1]]);
     assert.equal(agent.state, "ready");
 });
 
@@ -266,7 +266,7 @@ test("what there is to choose is as it says, and what the user chose is so again
 });
 
 /** What's shown of the turns. @param {Agent} agent */
-const shown = ({turns}) => turns.map((t) => ({text: t.text, files: t.files, over: t.over, parts: t.parts.map((p) => p.is === "did" ? p.call.title : "text" in p ? p.text : "")}));
+const shown = ({conversation: {turns}}) => turns.map((t) => ({text: t.text, files: t.files, over: t.over, parts: t.parts.map((p) => p.is === "did" ? p.call.title : "text" in p ? p.text : "")}));
 /** Has the agent ask to be allowed something. @param {FakeSession} s @param {string} id */
 const wants = (s, id) => s.says({id, method: "session/request_permission",
     params: {sessionId: "old", toolCall: {toolCallId: "t1", title: "Edit"}, options: [{optionId: "yes", name: "Allow", kind: "allow_once"}]}});
@@ -283,10 +283,10 @@ test("what went on without the client is as if it had been there, and it goes on
     assert.ok(agent.away);
     wants(s, "p1");
     agent.ask("and the docs");
-    assert.equal(agent.asks, undefined);
+    assert.equal(agent.conversation.asks, undefined);
     await s.joins();
     assert.equal(agent.away, false);
-    assert.ok(agent.asks, "it's told what it's asked");
+    assert.ok(agent.conversation.asks, "it's told what it's asked");
 
     // Another comes to it anew, and is shown the same.
     const other = joined("old", s.id);
@@ -295,18 +295,18 @@ test("what went on without the client is as if it had been there, and it goes on
     Object.assign(again, {id: s.id, log: [...s.log]});
     await again.joins();
     assert.deepEqual(shown(other), shown(agent));
-    assert.deepEqual([other.state, other.sessionId, other.name, other.title], ["working", "old", "Fake", agent.title]);
-    assert.deepEqual(other.turns[0].files, [{name: "a b.txt", text: "x"}]);
+    assert.deepEqual([other.state, other.sessionId, other.name, other.conversation.title], ["working", "old", "Fake", agent.conversation.title]);
+    assert.deepEqual(other.conversation.turns[0].files, [{name: "a b.txt", text: "x"}]);
     assert.ok(!again.sent.some((m) => !String(m.id).startsWith("~")), "nothing's asked of it again");
 
     // One of them answers, and for the other it's answered too.
-    other.asks?.answer?.("yes");
+    other.conversation.asks?.answer?.("yes");
     s.said("client", again.last);
-    assert.equal(agent.asks, undefined);
+    assert.equal(agent.conversation.asks, undefined);
     assert.equal(agent.state, "working");
     await s.answers("session/prompt", {stopReason: "end_turn"});
     assert.equal(s.last.params.prompt[0].text, "and the docs", "and what waited is asked");
-    assert.deepEqual(agent.turns.map((t) => t.over), [true, false]);
+    assert.deepEqual(agent.conversation.turns.map((t) => t.over), [true, false]);
 });
 
 test("what didn't get there is said again", async () => {
@@ -320,7 +320,7 @@ test("what didn't get there is said again", async () => {
     assert.equal(s.last.method, "session/load");
     await s.answers("session/load", {});
     assert.equal(s.last.params.prompt[0].text, "and then?");
-    assert.equal(agent.title, "Old");
+    assert.equal(agent.conversation.title, "Old");
 });
 
 test("one that has ended since is started again, in its conversation", async () => {
@@ -344,4 +344,15 @@ test("one that's detached from goes on, and one that's closed doesn't for long",
     agent.leave();
     assert.deepEqual(s.told, ["detach", "bye"]);
     assert.notEqual(agent.state, "ended");
+});
+
+test("a session is one to keep once something's asked in it", async () => {
+    const [s] = sessions;
+    await s.greets();
+    await s.answers("session/new", {sessionId: "new"});
+    assert.deepEqual(s.told, []);
+    agent.ask("why?");
+    await settled();
+    assert.deepEqual(s.told, ["used"]);
+    assert.equal(s.last.method, "session/prompt");
 });

@@ -36,7 +36,13 @@ export class AgentTab extends Tab {
         });
         addEventListener("keydown", this.key, true);
         addEventListener("keydown", this.browserKey);
+        owner.addEventListener("update", this.redraw);
     }
+
+    /** The page has changed: which shell is beside it, for one. */
+    redraw = () => {
+        if (this.owner.fronts.includes(this)) this.view.then((v) => v.requestUpdate());
+    };
 
     connect() {
         this.agent.connect();
@@ -68,10 +74,6 @@ export class AgentTab extends Tab {
         if (!(other instanceof ConsoleTab) || !other.session.ready || !other.session.log) return null;
         const {session} = other;
         return shellToRead(`${session.shellName} in ${session.short(session.dir)}`, `${session.log} ${session.id}`);
-    }
-
-    arranged() {
-        this.view.then((v) => v.requestUpdate());
     }
 
     get id() {
@@ -109,7 +111,7 @@ export class AgentTab extends Tab {
     /** @returns {import("./tab-strip.js").TabLike["state"]} */
     get state() {
         const {agent} = this;
-        return agent.asks ? "asking" : agent.state === "working" ? "busy" : this.unseen;
+        return agent.conversation.asks ? "asking" : agent.state === "working" ? "busy" : this.unseen;
     }
 
     /** @returns {import("./tab-strip.js").TabLike["icon"]} */
@@ -218,6 +220,7 @@ export class AgentTab extends Tab {
     dispose() {
         removeEventListener("keydown", this.key, true);
         removeEventListener("keydown", this.browserKey);
+        this.owner.removeEventListener("update", this.redraw);
         this.view.then((v) => v.dispose());
         super.dispose();
     }

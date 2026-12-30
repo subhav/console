@@ -6,8 +6,8 @@
  * in a box. The prompt follows, as in a console.
  *
  * @typedef {import("./agent-files.js").Attachment} Attachment
- * @typedef {import("./agent.js").Did} Did
- * @typedef {import("./agent.js").Turn} Turn
+ * @typedef {import("./agent-conversation.js").Did} Did
+ * @typedef {import("./agent-conversation.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
 import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
@@ -157,7 +157,7 @@ export class AgentElement extends LitElement {
         this.files = [];
         this.follows = true;
         const {words} = this.choice ?? {};
-        if (words && !files.length) agent.asks?.answer?.({[words.key]: text});
+        if (words && !files.length) agent.conversation.asks?.answer?.({[words.key]: text});
         else {
             const {shell} = this;
             // Once, as the agent remembers; and an agent's command is only that.
@@ -174,13 +174,13 @@ export class AgentElement extends LitElement {
 
     /** Whether the agent has been told of a shell in this conversation. @param {import("./agent-files.js").TextFile} shell */
     told({text}) {
-        const {turns, queue} = this.agent;
+        const {conversation: {turns}, queue} = this.agent;
         return [...turns, ...queue].some(({files}) => files.some((f) => "text" in f && f.text === text));
     }
 
     /** The one choice it waits for, if that's all it does. */
     get choice() {
-        const form = this.agent.asks?.form;
+        const form = this.agent.conversation.asks?.form;
         return form && choiceOf(form);
     }
 
@@ -302,7 +302,7 @@ export class AgentElement extends LitElement {
         if (e.key === "Enter" && !e.shiftKey) this.submit();
         else if (e.key === "Escape" && agent.state === "working") this.stop();
         else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !input?.value.includes("\n")) {
-            if (agent.turns.length) this.recall(e.key === "ArrowUp" ? 1 : -1);
+            if (agent.conversation.turns.length) this.recall(e.key === "ArrowUp" ? 1 : -1);
             else this.step(e.key === "ArrowUp" ? -1 : 1);
         } else return;
         e.preventDefault();
@@ -310,7 +310,7 @@ export class AgentElement extends LitElement {
 
     /** An earlier question, or a later one, into the prompt; but not over what the user has typed there. @param {number} by */
     recall(by) {
-        const asked = this.agent.turns.map((t) => t.text).filter(Boolean);
+        const asked = this.agent.conversation.turns.map((t) => t.text).filter(Boolean);
         const at = this.back + by;
         if (this.input?.value && !this.back || at < 0 || at > asked.length) return;
         this.type(at ? asked[asked.length - at] : "");
@@ -406,19 +406,19 @@ export class AgentElement extends LitElement {
 
     /** @param {string} text */
     markdown(text) {
-        const {agent} = this;
+        const {dir, home, conversation: {touched}} = this.agent, where = {dir, home, touched};
         return html`<div class="words">${markdown(text, {
             block: (code) => html`<div class="code"><pre>${code}</pre><div class="does">
                 <button type="button" @click=${() => navigator.clipboard.writeText(code)}>Copy</button>
             </div></div>`,
-            file: (href) => hrefLink(href, agent),
-            named: (code) => codeLink(code, agent),
+            file: (href) => hrefLink(href, where),
+            named: (code) => codeLink(code, where),
             words: (text) => {
                 /** @type {unknown[]} */
                 const drawn = [];
                 let at = 0;
-                for (const {start, end} of locations(text, agent)) {
-                    const place = text.slice(start, end), uri = codeLink(place, agent);
+                for (const {start, end} of locations(text, where)) {
+                    const place = text.slice(start, end), uri = codeLink(place, where);
                     if (!uri) continue;
                     drawn.push(text.slice(at, start), fileLink(uri, place));
                     at = end;
@@ -632,12 +632,12 @@ export class AgentElement extends LitElement {
     /** What it's doing, and for how long it has been; and what's left of its plan, if it's asked to say. */
     working() {
         const {agent} = this;
-        const {state, turns, queue, id} = agent;
+        const {state, conversation: {turns}, queue, id} = agent;
         if (agent.away) return html`<div class="working" role="status">${ring}<span class="what">Reconnecting…</span></div>`;
         // Opening one takes a while.
         if (state === "starting" && (queue.length || id)) return html`<div class="working" role="status">${ring}<span class="what">Starting…</span></div>`;
         const turn = turns.at(-1);
-        if (state !== "working" || !turn || agent.asks) return nothing;
+        if (state !== "working" || !turn || agent.conversation.asks) return nothing;
         const {plan, began = Date.now()} = turn;
         const open = this.unfolded.has(turn);
         const what = doing(turn);
@@ -675,7 +675,7 @@ export class AgentElement extends LitElement {
     hint() {
         const {agent} = this;
         if (this.choice?.words) return "Or answer in your own words";
-        if (agent.asks) return "Or tell it what to do instead";
+        if (agent.conversation.asks) return "Or tell it what to do instead";
         if (agent.state === "working") return "Add something, for when it’s done";
         return "Ask, or tell it what to do";
     }
@@ -726,7 +726,7 @@ export class AgentElement extends LitElement {
 
     render() {
         const {agent} = this;
-        const {turns, queue, problem, id} = agent;
+        const {conversation: {turns}, queue, problem, id} = agent;
         return html`${this.finder.render()}<div class="cells" role="log" aria-label="Conversation" @scroll=${(/** @type {Event} */ e) => {
             const {scrollHeight, scrollTop, clientHeight} = /** @type {HTMLElement} */ (e.currentTarget);
             this.follows = scrollHeight - scrollTop - clientHeight < 8;

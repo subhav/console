@@ -3,9 +3,9 @@
  * says of it in full, and what it did folded, to a line that says how much
  * there was.
  *
- * @typedef {import("./agent.js").Did} Did
- * @typedef {import("./agent.js").Part} Part
- * @typedef {import("./agent.js").Turn} Turn
+ * @typedef {import("./agent-conversation.js").Did} Did
+ * @typedef {import("./agent-conversation.js").Part} Part
+ * @typedef {import("./agent-conversation.js").Turn} Turn
  *
  * @typedef {Part | {is: "folded", parts: Part[]}} Shown
  * @typedef {{path: string, changes: import("./diff.js").DiffLine[][], added: number, removed: number}} Edited a file, with its changes in order
@@ -79,7 +79,7 @@ export function summary(parts) {
     const calls = all.filter((p) => p.answered === undefined).map((p) => p.call);
     const of = (/** @type {string[]} */ ...kinds) => calls.filter((c) => kinds.includes(c.kind ?? "other"));
     // A file counts once, however often it's read.
-    const files = (/** @type {import("./agent.js").ToolCall[]} */ calls) => new Set(calls.map((c) => c.locations?.[0]?.path ?? c.title ?? c.toolCallId)).size;
+    const files = (/** @type {import("./agent-conversation.js").ToolCall[]} */ calls) => new Set(calls.map((c) => c.locations?.[0]?.path ?? c.title ?? c.toolCallId)).size;
     const read = files(of("read")), edited = files(of("edit", "delete", "move"));
     const some = (/** @type {number} */ n, /** @type {string} */ what) => `${n} ${what}${n === 1 ? "" : "s"}`;
     const [searched, fetched, ran, others] = [of("search"), of("fetch"), of("execute"), of("think", "switch_mode", "other")].map((c) => c.length);

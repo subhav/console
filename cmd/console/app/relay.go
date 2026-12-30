@@ -137,13 +137,17 @@ func (r *Relay) serve(p page, at place) {
 		s.end()
 	}()
 	// The page's requests, to the session.
-	err = fromPage(p, s.stream, func(line []byte) {
+	err = fromPage(p, s.stream, func(line []byte) bool {
 		switch {
-		case bytes.HasPrefix(line, []byte(`{"type":"run"`)), at.Agent && bytes.Contains(line, []byte(`"method":"session/prompt"`)):
+		case bytes.Equal(line, []byte(`{"type":"used"}`)): // of a session that isn't a shell's: only for us
+			s.used.Store(true)
+			return false
+		case bytes.HasPrefix(line, []byte(`{"type":"run"`)):
 			s.used.Store(true)
 		case bytes.HasPrefix(line, []byte(`{"type":"bye"`)):
 			s.closed.Store(true)
 		}
+		return true
 	})
 	if err != nil && !errors.Is(err, errLost) {
 		r.leave(s)
@@ -152,8 +156,9 @@ func (r *Relay) serve(p page, at place) {
 }
 
 // fromPage writes a page's messages to a stream, a line each, until the page
-// goes, which it returns how; or the stream does. Each goes to sent first.
-func fromPage(p page, stream io.Writer, sent func(line []byte)) error {
+// goes, which it returns how; or the stream does. Each goes to passes first,
+// which says whether it's for the stream.
+func fromPage(p page, stream io.Writer, passes func(line []byte) bool) error {
 	for {
 		msg, err := p.Receive()
 		if err != nil {
@@ -163,7 +168,9 @@ func fromPage(p page, stream io.Writer, sent func(line []byte)) error {
 		if json.Compact(&line, msg) != nil {
 			continue
 		}
-		sent(line.Bytes())
+		if !passes(line.Bytes()) {
+			continue
+		}
 		line.WriteByte('\n')
 		if _, err := stream.Write(line.Bytes()); err != nil {
 			return nil

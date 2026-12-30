@@ -10,58 +10,15 @@
  * What's here is the client's side of what we use of the protocol: the
  * conversations there have been, asking, what the agent says and does, and what
  * it needs allowed. It's given no files or terminals of ours: it has the host's own.
- *
- * A conversation is turns: what the user asks, and all the agent does about it.
+ * What was said, as it's shown, is a Conversation (agent-conversation.js).
  */
-import {blockOf, partOf, pictureOf} from "./agent-files.js";
+import {Conversation} from "./agent-conversation.js";
+import {blockOf, partOf} from "./agent-files.js";
 import {formOf} from "./agent-form.js";
 
 /**
- * @typedef {{type: "content", content: import("./agent-files.js").Content} | {type: "diff", path: string, oldText?: string | null, newText: string} | {type: "terminal"}} Content
- *
- * @typedef {object} ToolCall something the agent does, as it says it
- * @property {string} toolCallId
- * @property {string} [title]
- * @property {"read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "switch_mode" | "other"} [kind]
- * @property {"pending" | "in_progress" | "completed" | "failed"} [status]
- * @property {Content[]} [content]
- * @property {{path: string, line?: number | null}[]} [locations]
- * @property {any} [rawInput]
- *
- * @typedef {{optionId: string, name: string, kind: string}} Option an answer to a request for permission
- *
- * @typedef {{is: "said", text: string, message?: string}} Said
- * @typedef {object} Did
- * @property {"did"} is
- * @property {ToolCall} call
- * @property {string} output a command's
- * @property {number} [exitCode] a command's, if it's known
- * @property {number} [began] when, in ms; unless that was before we came to it
- * @property {number} [ended]
- * @property {Option[]} [options] while it waits to be allowed
- * @property {import("./agent-form.js").Form} [form] while it waits for answers to these
- * @property {{message: string, url: string}} [page] while it waits for the user to open this
- * @property {(answer?: string | import("./agent-form.js").Answers | null) => void} [answer]
- *     with an option, or what was filled in, or null to say no more than that one won't; or none, to call it off
- * @property {string} [answered] what was, in words, to a form
- *
- * @typedef {{is: "thought", text: string, message?: string}} Thought
- *
- * @typedef {Said | Thought | Did | {is: "note", text: string} | {is: "drew", picture: import("./agent-files.js").Picture}} Part
- *
- * @typedef {{text: string, files: import("./agent-files.js").Attachment[]}} Question
- *
- * @typedef {{content: string, status: "pending" | "in_progress" | "completed"}} Step of what it plans to do
- *
- * @typedef {object} TurnFields
- * @property {string} [message] the question's, by its id, if it was asked before
- * @property {Part[]} parts
- * @property {Step[]} [plan] as it last said
- * @property {boolean} over
- * @property {number} [began]
- * @property {number} [ended]
- * @property {number} version counts what has changed of it, to draw it again
- * @typedef {Question & TurnFields} Turn
+ * @typedef {import("./agent-conversation.js").Question} Question
+ * @typedef {import("./agent-conversation.js").Turn} Turn
  *
  * @typedef {object} Setting something of how it works that's the user's to choose, as it names it
  * @property {string} id "" for the mode, of an agent that has only that
@@ -121,19 +78,16 @@ export class Agent extends EventTarget {
         this.host = "";
         /** @type {import("./protocol").Host} what its host says of itself */
         this.about = {type: "host"};
-        /** @type {Set<string>} the files it has read or changed, by their paths as it has them, the last last */
-        this.touched = new Set();
         this.id = id;
         this.name = "Agent";
         /** @type {"starting" | "ready" | "working" | "ended"} */
         this.state = "starting";
         /** Why it ended. */
         this.problem = "";
-        /** @type {Turn[]} */
-        this.turns = [];
+        /** The conversation that's shown. */
+        this.conversation = new Conversation(() => this.at);
         /** @type {Question[]} what's to be asked once it can be */
         this.queue = [];
-        this.title = "";
         /** @type {Setting[]} */
         this.settings = [];
         /** @type {Map<string, string>} the settings that the user has chosen in this conversation, by their ids */
@@ -154,8 +108,6 @@ export class Agent extends EventTarget {
         this.checking = false;
         /** Whether the conversations there have been were asked for. */
         this.listed = false;
-        /** Whether it's telling us of what was before. */
-        this.replaying = false;
         /**
          * Whether it's asked things elsewhere too, by its own means, as by Claude's
          * Remote Control. It tells us of them, but not of when it's done.
@@ -171,8 +123,6 @@ export class Agent extends EventTarget {
         this.asked = new Map();
         /** @type {Map<string, {resolve: (result: any) => void, reject: (e: Error) => void}>} what's asked for ourselves alone: see aside */
         this.asides = new Map();
-        /** @type {Map<string | number, {turn: Turn, did: Did}>} what waits for an answer of the user's, by what it calls its asking */
-        this.waits = new Map();
         /** @type {Map<string | number, object>} what it asks that can't be done, and how it's to be told so */
         this.refused = new Map();
         /** What our requests' ids start with: no other client's do. */
@@ -200,21 +150,13 @@ export class Agent extends EventTarget {
 
     /** Whether nothing has been asked in it, or shown. */
     get unused() {
-        return !this.turns.length && !this.queue.length && !this.id;
+        return !this.conversation.turns.length && !this.queue.length && !this.id;
     }
 
     /** What to call the conversation: as the agent does, or by its first question. */
     get called() {
-        const first = this.turns[0] ?? this.queue[0];
-        return this.title || first?.text.split("\n")[0] || first?.files[0]?.name || "New conversation";
-    }
-
-    /** What it waits for the user to allow, or answer, if anything. */
-    get asks() {
-        for (const turn of this.turns.toReversed()) {
-            const did = turn.over ? undefined : turn.parts.find((p) => p.is === "did" && p.answer);
-            if (did) return /** @type {Did} */ (did);
-        }
+        const {title, turns} = this.conversation, first = turns[0] ?? this.queue[0];
+        return title || first?.text.split("\n")[0] || first?.files[0]?.name || "New conversation";
     }
 
     changed() {
@@ -228,7 +170,7 @@ export class Agent extends EventTarget {
         this.shared = this.greeted = this.there = this.away = this.live = this.listed = this.checking = false;
         this.heard = 0;
         this.opening = this.sessionId = "";
-        for (const map of [this.sent, this.asked, this.waits, this.refused]) map.clear();
+        for (const map of [this.sent, this.asked, this.conversation.waits, this.refused]) map.clear();
         const conn = this.conn = this.reach(this);
         conn.addEventListener("update", (e) => conn === this.conn && this.receive(/** @type {CustomEvent} */ (e).detail));
         conn.addEventListener("close", () => conn === this.conn && this.lost());
@@ -255,8 +197,8 @@ export class Agent extends EventTarget {
     end(why = "") {
         if (this.ended) return;
         this.at = Date.now();
-        this.finish();
-        this.waits.clear();
+        this.conversation.finish();
+        this.conversation.waits.clear();
         this.state = "ended";
         this.problem = why;
         const {conn} = this;
@@ -351,7 +293,7 @@ export class Agent extends EventTarget {
         else this.hears(message);
         if (!this.live) return;
         this.next();
-        if (!this.replaying) this.changed(); // there can be thousands
+        if (!this.conversation.replaying) this.changed(); // there can be thousands
     }
 
     /** What it was told, by us or another client. @param {any} message JSON-RPC, as in hears */
@@ -369,19 +311,16 @@ export class Agent extends EventTarget {
                 break;
             case "session/load":
                 if (!asked.ours) this.chosen.clear();
-                this.clear();
-                this.title = params._meta?.title ?? "";
+                this.clear(params._meta?.title);
                 this.id = this.sessionId = params.sessionId;
-                this.replaying = true;
+                this.conversation.replaying = true;
                 this.opening = id;
                 break;
             case "session/prompt": {
                 const {question = questionOf(params.prompt)} = asked;
                 this.queue = this.queue.filter((q) => q !== question);
-                this.finish(); // one asked elsewhere
                 this.id = this.sessionId;
-                asked.turn = {...question, parts: [], over: false, began: this.at, version: 0};
-                this.turns.push(asked.turn);
+                asked.turn = this.conversation.begin(question);
                 this.state = "working";
                 break;
             }
@@ -400,7 +339,7 @@ export class Agent extends EventTarget {
             if (params.sessionId === this.sessionId || !this.sessionId && params.update.sessionUpdate === "available_commands_update") this.update(params.update);
         } else if (method === "$/cancel_request") {
             // Though it's no longer to be answered, it may count on that.
-            this.waits.get(params.requestId)?.did.answer?.();
+            this.conversation.waits.get(params.requestId)?.did.answer?.();
             this.answered(params.requestId);
         } else if (!method) {
             const aside = this.asides.get(id);
@@ -429,8 +368,7 @@ export class Agent extends EventTarget {
                 if (error) return this.fail(error);
                 this.sessionId ||= result.sessionId;
                 this.settings = settingsOf(result);
-                this.replaying = false;
-                for (const turn of this.turns) this.over(turn);
+                this.conversation.replayed();
                 this.state = "ready";
                 if (method === "session/new") return;
                 this.mark();
@@ -438,15 +376,16 @@ export class Agent extends EventTarget {
                 if (ours) for (const [setting, value] of this.chosen) this.set(setting, value);
                 return;
             case "session/prompt": {
-                if (!turn || !this.turns.includes(turn)) return; // it was left for another conversation
-                if (error?.held && this.turns.at(-1) === turn) { // the agent has let go of it
-                    this.turns.pop();
+                const {conversation} = this;
+                if (!turn || !conversation.turns.includes(turn)) return; // it was left for another conversation
+                if (error?.held && conversation.turns.at(-1) === turn) { // the agent has let go of it
+                    conversation.turns.pop();
                     if (question) this.queue.unshift(question);
                     return this.fail(error);
                 }
                 const why = error ? whyNot(error) : STOPPED[result.stopReason];
-                if (why) this.note(turn, why);
-                this.finish(turn);
+                if (why) conversation.note(turn, why);
+                conversation.finish(turn);
                 this.state = "ready";
                 return this.mark();
             }
@@ -482,13 +421,14 @@ export class Agent extends EventTarget {
         }
         if (!this.id && !this.listed) this.list();
         if (!this.sessionId && !this.opening) {
-            const {id, dir: cwd, title} = this;
+            const {id, dir: cwd, conversation: {title}} = this;
             this.opening = id && this.can.load ? this.request("session/load", {sessionId: id, cwd, mcpServers: [], ...title ? {_meta: {title}} : {}})
                 : this.request("session/new", {cwd, mcpServers: []});
         }
         const [question] = this.queue;
         if (this.state !== "ready" || !question || this.checking || asking("session/prompt")) return;
         const {text, files} = question;
+        this.conn?.send(/** @type {any} */ ({type: "used"})); // it's one to keep now: see relay.go
         this.request("session/prompt", {
             sessionId: this.sessionId, prompt: [...files.map((f) => blockOf(f, this.can.embed)), ...text ? [{type: "text", text}] : []],
         }, {question});
@@ -549,15 +489,12 @@ export class Agent extends EventTarget {
         this.changed();
     }
 
-    /** For another conversation to be shown. */
-    clear() {
+    /** For another conversation to be shown. @param {string} [title] what it's called */
+    clear(title = "") {
         this.state = "starting";
-        this.replaying = false;
-        this.turns = [];
-        this.waits.clear();
-        this.touched.clear();
+        this.conversation = new Conversation(() => this.at);
+        this.conversation.title = title;
         this.commands = [];
-        this.title = "";
         this.asOf = "";
         this.sessionId = "";
         this.opening = "";
@@ -582,10 +519,9 @@ export class Agent extends EventTarget {
 
     /** Shows a conversation there has been, to go on with. @param {Past} past */
     open(past) {
-        this.clear();
+        this.clear(past.title ?? "");
         this.chosen.clear();
         this.id = past.sessionId;
-        this.title = past.title ?? "";
         this.next();
         this.changed();
     }
@@ -636,7 +572,7 @@ export class Agent extends EventTarget {
      */
     ask(text, files = []) {
         const question = {text, files};
-        if (this.asks) {
+        if (this.conversation.asks) {
             this.cancel();
             this.queue.unshift(question);
         } else this.queue.push(question);
@@ -649,32 +585,6 @@ export class Agent extends EventTarget {
     unask(question) {
         this.queue = this.queue.filter((q) => q !== question);
         this.changed();
-    }
-
-    /** A turn is over, or all that were going on. @param {Turn[]} turns */
-    finish(...turns) {
-        for (const turn of turns.length ? turns : this.turns) {
-            if (turn.over) continue;
-            turn.ended = this.at;
-            this.over(turn);
-        }
-    }
-
-    /** @param {Turn} turn */
-    over(turn) {
-        for (const [id, {turn: of, did}] of this.waits) {
-            if (of !== turn) continue;
-            did.answer?.();
-            this.answered(id);
-        }
-        turn.over = true;
-        turn.version++;
-    }
-
-    /** @param {Turn} turn @param {string} text */
-    note(turn, text) {
-        turn.parts.push({is: "note", text});
-        turn.version++;
     }
 
     /**
@@ -693,9 +603,9 @@ export class Agent extends EventTarget {
 
     cancel() {
         const asking = [...this.sent.values()].some((a) => a.question);
-        if (this.state !== "working" && !this.asks && !asking) return;
+        if (this.state !== "working" && !this.conversation.asks && !asking) return;
         this.send({method: "session/cancel", params: {sessionId: this.sessionId}});
-        for (const {did} of this.waits.values()) did.answer?.();
+        this.conversation.callOff();
     }
 
     /** The user has it work another way. @param {string} id a setting's @param {string} value */
@@ -724,156 +634,50 @@ export class Agent extends EventTarget {
 
     /** It asks something of us. @param {string | number} id @param {string} method @param {any} params */
     asksUs(id, method, params) {
-        const allow = method === "session/request_permission";
+        const {conversation} = this, allow = method === "session/request_permission";
         if (!allow && method !== "elicitation/create") return void this.refused.set(id, {error: {code: -32601, message: `the console has no ${method}`}});
-        if (params.sessionId !== this.sessionId || this.replaying || !allow && !["form", "url"].includes(params.mode)) return void this.refused.set(id, {result: allow ? {outcome: {outcome: "cancelled"}} : {action: "cancel"}});
+        if (params.sessionId !== this.sessionId || conversation.replaying || !allow && !["form", "url"].includes(params.mode)) return void this.refused.set(id, {result: allow ? {outcome: {outcome: "cancelled"}} : {action: "cancel"}});
         // A form may be of something it has said it does, or come by itself.
         const toolCallId = params.toolCallId ?? `form-${id}`;
-        const {turn, did} = this.did(allow ? params.toolCall : this.find(toolCallId) ? {toolCallId} : {toolCallId, title: params.message});
-        did.answer?.(); // to what it asked of the same before
-        if (allow) did.options = params.options;
-        else if (params.mode === "url") did.page = {message: params.message, url: params.url};
-        else did.form = formOf(params);
-        did.answer = (answer) => this.send({id, result: allow
+        const call = allow ? params.toolCall : conversation.find(toolCallId) ? {toolCallId} : {toolCallId, title: params.message};
+        /** @type {import("./agent-conversation.js").Did["answer"]} */
+        const answer = (answer) => this.send({id, result: allow
             ? {outcome: answer === undefined ? {outcome: "cancelled"} : {outcome: "selected", optionId: answer}}
             : answer === undefined ? {action: "cancel"} : answer ? {action: "accept", ...params.mode === "form" ? {content: answer} : {}} : {action: "decline"}});
-        this.waits.set(id, {turn, did});
+        conversation.wait(id, call, {
+            answer, ...allow ? {options: params.options} : params.mode === "url" ? {page: {message: params.message, url: params.url}} : {form: formOf(params)},
+        });
+    }
+
+    /** @param {any} update */
+    update(update) {
+        const {conversation, state} = this;
+        if (state === "ready") this.mark(); // that's its own doing, such as a title
+        switch (update.sessionUpdate) {
+            case "user_message_chunk": {
+                const part = partOf(update.content), working = state === "working";
+                if (!conversation.replaying) {
+                    if (working && conversation.repeats(part)) return;
+                    this.shared = true;
+                }
+                return conversation.wasAsked(part, update.messageId ?? undefined, working);
+            }
+            case "current_mode_update":
+                return this.works(this.settings.map((s) => s.kind === "mode" ? {...s, value: update.currentModeId} : s));
+            case "config_option_update":
+                return this.works(settingsOf(update));
+            case "available_commands_update":
+                this.commands = update.availableCommands.map((/** @type {any} */ c) => ({name: c.name, about: c.description ?? "", hint: c.input?.hint ?? ""}));
+                return;
+            default:
+                conversation.update(update);
+        }
     }
 
     /** It has its answer, by anyone; or no longer waits for one. @param {string | number} id @param {any} [result] */
     answered(id, result) {
         this.refused.delete(id);
-        const {turn, did} = this.waits.get(id) ?? {};
-        if (!turn || !did) return;
-        this.waits.delete(id);
-        if ([...this.waits.values()].some((w) => w.did === did)) return; // it has asked something else of the same since
-        did.options = did.form = did.page = did.answer = undefined;
-        if (did.began) did.began = this.at; // it hasn't, until now
-        if (result?.action) did.answered = Object.values(result.content ?? {}).flat().join(", ");
-        turn.version++;
-    }
-
-    /**
-     * What it says of something it does: what's new of it, if it has before.
-     * @param {ToolCall & {_meta?: any}} said
-     */
-    did({_meta, ...said}) {
-        // What it leaves as it was, it may say as null.
-        const call = /** @type {ToolCall} */ (Object.fromEntries(Object.entries(said).filter(([, v]) => v !== null)));
-        const {turn, did} = this.find(call.toolCallId) ?? this.add(call);
-        const over = ["completed", "failed"].includes(call.status ?? "");
-        if (over && !this.replaying) did.ended ??= this.at;
-        did.call = {...did.call, ...call};
-        for (const {path} of call.locations ?? []) {
-            this.touched.delete(path);
-            this.touched.add(path);
-        }
-        if (_meta?.terminal_output) did.output = _meta.terminal_output.data;
-        if (_meta?.terminal_output_delta) did.output += _meta.terminal_output_delta.data;
-        did.exitCode = _meta?.terminal_exit?.exit_code ?? did.exitCode;
-        turn.version++;
-        return {turn, did};
-    }
-
-    /** Something it has said it does: in the last turn, unless it went on after. @param {string} id */
-    find(id) {
-        for (const turn of this.turns.toReversed()) {
-            for (const p of turn.parts) if (p.is === "did" && p.call.toolCallId === id) return {turn, did: p};
-        }
-    }
-
-    /** @param {ToolCall} call */
-    add(call) {
-        /** @type {Did} */
-        const did = {is: "did", call, output: "", ...this.replaying ? {} : {began: this.at}};
-        const turn = this.current();
-        turn.parts.push(did);
-        return {turn, did};
-    }
-
-    /** The turn that what it says is of. */
-    current() {
-        const last = this.turns.at(-1);
-        if (last) return last;
-        // It has something to say before it's asked anything.
-        /** @type {Turn} */
-        const turn = {text: "", files: [], parts: [], over: !this.replaying, version: 0};
-        this.turns.push(turn);
-        return turn;
-    }
-
-    /** @param {any} update */
-    update(update) {
-        if (this.state === "ready") this.mark(); // that's its own doing, such as a title
-        switch (update.sessionUpdate) {
-            case "agent_message_chunk":
-            case "agent_thought_chunk": {
-                const turn = this.current(), {parts} = turn;
-                const {content, messageId: message = undefined} = update;
-                const is = update.sessionUpdate === "agent_message_chunk" ? "said" : "thought";
-                const picture = is === "said" && pictureOf(content, "Picture");
-                if (picture) parts.push({is: "drew", picture});
-                else if (content.type === "text" && content.text) {
-                    const last = parts.at(-1);
-                    if (last?.is === is && last.message === (message ?? undefined)) last.text += content.text;
-                    else parts.push({is, text: content.text, message: message ?? undefined});
-                }
-                turn.version++;
-                break;
-            }
-            case "user_message_chunk": {
-                const part = partOf(update.content);
-                if (!this.replaying) {
-                    // Some say again what we ask.
-                    const asked = this.turns.at(-1);
-                    if (this.state === "working" && asked?.began && !asked.message && (!part || "file" in part || asked.text.includes(part.text))) return;
-                    this.shared = true;
-                }
-                this.wasAsked(part, update.messageId ?? undefined);
-                break;
-            }
-            case "tool_call":
-            case "tool_call_update":
-                this.did(update);
-                break;
-            case "plan": {
-                const turn = this.current();
-                turn.plan = update.entries;
-                turn.version++;
-                break;
-            }
-            case "current_mode_update":
-                this.works(this.settings.map((s) => s.kind === "mode" ? {...s, value: update.currentModeId} : s));
-                break;
-            case "config_option_update":
-                this.works(settingsOf(update));
-                break;
-            case "available_commands_update":
-                this.commands = update.availableCommands.map((/** @type {any} */ c) => ({name: c.name, about: c.description ?? "", hint: c.input?.hint ?? ""}));
-                break;
-            case "session_info_update":
-                this.title = update.title ?? this.title;
-                break;
-            // What it has used, and other such, isn't shown.
-        }
-    }
-
-    /**
-     * A part of a question from before, or elsewhere: of the last, unless there's more after
-     * that, or it's another's.
-     * @param {ReturnType<typeof partOf>} part @param {string} [message]
-     */
-    wasAsked(part, message) {
-        let turn = this.turns.at(-1);
-        if (!turn || turn.over || turn.parts.length || turn.message !== message) {
-            // One of ours goes on, and what comes next is of either.
-            if (turn && this.state !== "working") this.over(turn);
-            turn = {text: "", files: [], message, parts: [], over: false, version: 0, ...this.replaying ? {} : {began: this.at}};
-            this.turns.push(turn);
-        }
-        if (part && "file" in part) turn.files.push(part.file);
-        else if (part) turn.text += part.text;
-        turn.version++;
+        this.conversation.answered(id, result);
     }
 }
 

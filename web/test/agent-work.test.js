@@ -2,11 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {commandOf, doing, edited, outline, outputOf, summary} from "../src/agent-work.js";
 
-/** @type {(kind: any, title: string, more?: object) => import("../src/agent.js").Did} */
+/** @type {(kind: any, title: string, more?: object) => import("../src/agent-conversation.js").Did} */
 const did = (kind, title, more = {}) => ({is: "did", call: {toolCallId: title, title, kind}, output: "", ...more});
-/** @param {string} text @returns {import("../src/agent.js").Said} */
+/** @param {string} text @returns {import("../src/agent-conversation.js").Said} */
 const said = (text) => ({is: "said", text});
-/** @param {string} text @returns {import("../src/agent.js").Thought} */
+/** @param {string} text @returns {import("../src/agent-conversation.js").Thought} */
 const thought = (text) => ({is: "thought", text});
 /** What's shown, with what's folded in brackets. @param {any[]} parts @param {boolean} over */
 const shown = (parts, over) => outline(/** @type {any} */ ({parts, over})).map(function name(/** @type {any} */ p) {
