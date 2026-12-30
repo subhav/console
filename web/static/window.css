@@ -140,9 +140,27 @@ rag-tabs {
   /* One needs no strip, unless the user has it so. */
   :root:not(.always-tab-bar) &.alone:not(.leaving) { display: none; }
 
-  & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 24px; }
   & .strip.dragging { overflow: visible; }
-  & .tab { position: relative; display: flex; align-items: center; box-sizing: border-box; min-width: 100px; padding: 0 4px 0 10px; }
+  & .tab {
+    position: relative; display: flex; align-items: center; box-sizing: border-box; container-type: inline-size;
+    min-width: 56px; &.front { min-width: 100px; }
+    padding: 0 var(--tab-padding); --tab-padding: 8px; --less: calc(6px - var(--tab-padding)); /* for a narrow one's */
+  }
+  /* A narrow one has room for its name: its icon goes, unless it says something, and but for the one in front, its button. */
+  @container (max-width: 130px) {
+    & .state:not(.busy, .asking, .done, .failed), & .tab:not(.front) .close { display: none; }
+    & .tab:not(.front) {
+      & .state, & .state:not(.busy, .asking, .done, .failed) + .label { margin-left: var(--less); }
+      & .label { flex: 1; margin-right: var(--less); text-overflow: clip; mask-image: linear-gradient(to left, transparent, #000 12px); }
+    }
+  }
+  /* Those there's no room for, it scrolls to: it fades where there are more (tab-strip.js). */
+  & .strip:is(.more-before, .more-after):not(.dragging) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent);
+    &.more-before { --before: 24px; }
+    &.more-after { --after: 24px; }
+  }
   & .tab.front { z-index: 1; background: var(--chrome); }
   /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
   & .strip.parting .tab {

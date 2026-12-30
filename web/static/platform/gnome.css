@@ -117,10 +117,11 @@
     & .strip { flex: 1; gap: 6px; }
     & .rest { display: none; }
     & .tab {
-      flex: 1 1 0; justify-content: center; padding: 0 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
+      flex: 1 1 0; justify-content: center; --tab-padding: 34px; border-radius: var(--radius); transition: background 0.15s ease-in-out;
       &:hover { background: var(--hover-fill); }
-      &.front { background: var(--front); &:hover { background: var(--front-hover); } }
+      &.front { min-width: 120px; background: var(--front); &:hover { background: var(--front-hover); } }
     }
+    & .label { text-align: center; }
     & .tab .close { position: absolute; right: 4px; top: 5px; border-radius: 50%; color: inherit; }
     & .tab:not(.front, :hover) .close { visibility: hidden; opacity: 0; }
     & .tab::before {
