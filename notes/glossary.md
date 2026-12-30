@@ -78,6 +78,8 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   Not a command, which is the shell's.
 - **Palette**: the list of actions, sessions and hosts, on Ctrl-Shift-P. It's a
   `<rag-picker>`, as the shorter lists under buttons are.
+- **Phone**: one that's **paired**: it was given a **key** of its own, for a **code**
+  that the app showed. It has a page of its own too (`web/src/phone`).
 - **Panel**: at the side of a tab's console, for a file, the shell's variables or the agent.
 - **Tab**: one of a window's: a console, or a conversation with an agent.
 - **Half**: of a window that's split in two, each with tabs of its own.

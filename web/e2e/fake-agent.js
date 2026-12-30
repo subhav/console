@@ -48,9 +48,12 @@ let calls = Date.now();
 const answers = new Map();
 let cancel = () => {};
 
+/** What it has said it does, by its id. */
+const titles = new Map();
 /** Does something. */
 const does = (kind, title, more = {}) => {
     const toolCallId = `t${++calls}`;
+    titles.set(toolCallId, title);
     update({sessionUpdate: "tool_call", toolCallId, title, kind, status: "pending", ...more});
     return toolCallId;
 };
@@ -65,7 +68,7 @@ const runs = (command, parts, exit_code = 0) => {
 };
 /** Asks to do something it has said it does; the outcome. */
 const asks = (toolCallId, options = [["no", "Deny", "reject_once"], ["always", "Always Allow", "allow_always"], ["yes", "Allow", "allow_once"]]) => {
-    send({id: toolCallId, method: "session/request_permission", params: {sessionId: session, toolCall: {toolCallId},
+    send({id: toolCallId, method: "session/request_permission", params: {sessionId: session, toolCall: {toolCallId, title: titles.get(toolCallId)},
         options: options.map(([optionId, name, kind]) => ({optionId, name, kind}))}});
     return new Promise((resolve) => answers.set(toolCallId, ({outcome}) => resolve(outcome)));
 };

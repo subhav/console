@@ -36,6 +36,7 @@ import (
 
 var (
 	addr       = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
+	phoneAddr  = flag.String("phone_addr", "127.0.0.1:14502", "Address to listen on for phones, host:port, if they're turned on in Settings")
 	webDir     = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir   = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd   = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
@@ -166,7 +167,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, PhoneAddr: *phoneAddr, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

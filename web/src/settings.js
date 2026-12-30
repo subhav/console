@@ -13,7 +13,7 @@ import {isColor} from "./theme-file.js";
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
-/** @typedef {"layout" | "agents"} Experiment what's being tried, and may change or go: see notes/settings.md */
+/** @typedef {"layout" | "agents" | "phone"} Experiment what's being tried, and may change or go: see notes/settings.md */
 
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -63,6 +63,8 @@ export const SETTINGS = {
 
     /** Whose sessions go on once their window has closed: other hosts', or all. */
     keepSessions: setting(/** @type {"never" | "remote" | "always"} */ ("never"), oneOf("never", "remote", "always")),
+    /** The https address that phones use the console at (phones.js); "" for none. */
+    phoneAddress: setting("", (v) => typeof v === "string"),
     /** The shell for new sessions, by name or path, on the hosts that have it; "" for the user's there. */
     shell: setting("", (v) => typeof v === "string"),
     /** The folder new windows start in; "" for home. */

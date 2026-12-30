@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -39,10 +40,10 @@ func TestSettings(t *testing.T) {
 	// The app goes by some itself: what it can, of what's there.
 	os.WriteFile(kept, []byte(`{"shell": "fish", "folder": "~/src", "keepOutput": "much", "keepClosed": 5, "keepSessions": "remote", "appearance": "dark"}`), 0o644)
 	s := f.app()
-	if want := (appSettings{"dark", "remote", forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); s != want {
+	if want := (appSettings{Appearance: "dark", KeepSessions: "remote", forSessions: forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); !reflect.DeepEqual(s, want) {
 		t.Errorf("the app's: %+v, want %+v", s, want)
 	}
-	if s := appSettingsOf(map[string]json.RawMessage{"appearance": json.RawMessage(`"system"`)}); s != (appSettings{}) {
+	if s := appSettingsOf(map[string]json.RawMessage{"appearance": json.RawMessage(`"system"`)}); !reflect.DeepEqual(s, appSettings{}) {
 		t.Errorf("as usual, but said: %+v", s)
 	}
 	if s.keeps(false) || !s.keeps(true) {

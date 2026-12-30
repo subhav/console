@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -258,10 +260,10 @@ type agentTalk struct {
 	conversation string // as the agent calls it
 	title        string // as the agent has it, or the first that was asked
 
-	asked map[string]string // the methods of what the agent has yet to answer, by the request's ID
-	asks  map[string]bool   // what it waits for a client to answer
-	last  string            // how what was last asked ended: "done", "error", or "idle" if that was the user's doing
-	state protocol.Activity // as it was last
+	asked map[string]string            // the methods of what the agent has yet to answer, by the request's ID
+	asks  map[string]protocol.Activity // what it waits for a client to answer
+	last  string                       // how what was last asked ended: "done", "error", or "idle" if that was the user's doing
+	state protocol.Activity            // as it was last
 }
 
 // agentMessage is what's read of a message, of any kind.
@@ -275,6 +277,8 @@ type agentMessage struct {
 		Prompt    []struct{ Text string }
 		Update    struct{ SessionUpdate, Title string }
 		Meta      struct{ Title string } `json:"_meta"`
+		ToolCall  struct{ Title string } // what it asks to do,
+		Message   string                 // or asks
 	}
 	Result struct{ SessionID, StopReason string }
 }
@@ -286,7 +290,7 @@ func (t *agentTalk) heed(from string, message []byte) bool {
 	json.Unmarshal(message, &m)
 	id, was := string(m.ID), *t
 	if t.asked == nil {
-		t.asked, t.asks = map[string]string{}, map[string]bool{}
+		t.asked, t.asks = map[string]string{}, map[string]protocol.Activity{}
 	}
 	switch {
 	case from == "client" && m.Method == "":
@@ -314,7 +318,11 @@ func (t *agentTalk) heed(from string, message []byte) bool {
 	case m.Method == "$/cancel_request":
 		delete(t.asks, string(m.Params.RequestID))
 	case m.Method != "" && id != "":
-		t.asks[id] = true
+		asks := protocol.Activity{State: "blocked", Kind: "question", Text: m.Params.Message}
+		if m.Method == "session/request_permission" {
+			asks.Kind, asks.Text = "permission", m.Params.ToolCall.Title
+		}
+		t.asks[id] = asks
 	case m.Method == "":
 		switch t.asked[id] {
 		case "session/new":
@@ -332,22 +340,25 @@ func (t *agentTalk) heed(from string, message []byte) bool {
 		}
 		delete(t.asked, id)
 	}
-	if state := t.now(); state != t.state.State {
-		t.state = protocol.Activity{State: state, Since: time.Now().UnixMilli()}
+	now := t.now()
+	if now.Since = t.state.Since; now != t.state {
+		now.Since = time.Now().UnixMilli()
+		t.state = now
 	}
 	return t.conversation != was.conversation || t.title != was.title || t.state != was.state
 }
 
-func (t *agentTalk) now() string {
+// now is what it's up to, but for since when. Of all it asks, one will do.
+func (t *agentTalk) now() protocol.Activity {
 	if len(t.asks) > 0 {
-		return "blocked"
+		return t.asks[slices.Min(slices.Collect(maps.Keys(t.asks)))]
 	}
 	for _, method := range t.asked {
 		if method == "session/prompt" {
-			return "working"
+			return protocol.Activity{State: "working"}
 		}
 	}
-	return cmp.Or(t.last, "idle")
+	return protocol.Activity{State: cmp.Or(t.last, "idle")}
 }
 
 func (t *agentTalk) activity() protocol.Activity {

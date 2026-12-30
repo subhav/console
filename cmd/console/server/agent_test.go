@@ -151,8 +151,10 @@ func TestAgentTalk(t *testing.T) {
 		{"agent", `{"id":"1","result":{"sessionId":"s"}}`, "s idle ''"},
 		{"client", `{"id":"2","method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"image"},{"type":"text","text":"Fix it\nnow"}]}}`, "s working 'Fix it'"},
 		{"agent", `{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","title":"Edit"}}}`, "s working 'Fix it'"},
-		{"agent", `{"id":0,"method":"session/request_permission","params":{"sessionId":"s"}}`, "s blocked 'Fix it'"},
-		{"client", `{"id":0,"result":{}}`, "s working 'Fix it'"},
+		{"agent", `{"id":0,"method":"session/request_permission","params":{"sessionId":"s","toolCall":{"title":"git push"}}}`, "s blocked 'Fix it' permission: git push"},
+		{"agent", `{"id":1,"method":"elicitation/create","params":{"sessionId":"s","message":"Which?"}}`, "s blocked 'Fix it' permission: git push"},
+		{"client", `{"id":0,"result":{}}`, "s blocked 'Fix it' question: Which?"},
+		{"client", `{"id":1,"result":{}}`, "s working 'Fix it'"},
 		{"agent", `{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"session_info_update","title":"Fixes"}}}`, "s working 'Fixes'"},
 		{"agent", `{"id":"2","result":{"stopReason":"end_turn"}}`, "s done 'Fixes'"},
 		{"client", `{"id":"3","method":"session/prompt","params":{"sessionId":"s","prompt":[]}}`, "s working 'Fixes'"},
@@ -160,7 +162,11 @@ func TestAgentTalk(t *testing.T) {
 		{"client", `{"id":"4","method":"session/load","params":{"sessionId":"t","_meta":{"title":"Other"}}}`, "t idle 'Other'"},
 	} {
 		talk.heed(step.from, []byte(step.message))
-		if got := fmt.Sprintf("%s %s '%s'", talk.conversation, talk.activity().State, talk.title); got != step.want {
+		got := fmt.Sprintf("%s %s '%s'", talk.conversation, talk.activity().State, talk.title)
+		if a := talk.activity(); a.Kind != "" {
+			got += " " + a.Kind + ": " + a.Text
+		}
+		if got != step.want {
 			t.Errorf("after %s: %s, want %s", step.message, got, step.want)
 		}
 	}

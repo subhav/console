@@ -31,6 +31,7 @@ type server struct {
 	settings settingsFile
 	// openPage opens another browser's window, with what a page asks for.
 	openPage func(asked string)
+	phones   *phones // those that may use the console (phone.go)
 }
 
 // handler serves the client, and what its pages ask of the app: as it is, to
@@ -52,6 +53,9 @@ func (s *server) handler() http.Handler {
 		"/settings":           s.settings.serve,
 		"POST /settings/open": s.settings.serveOpen,
 		"GET /fonts":          serveFonts,
+		"GET /phones":         s.servePhoneList,
+		"POST /pair":          s.serveCode,
+		"POST /unpair":        s.serveUnpair,
 		"GET /themes":         s.serveThemes,
 		"GET /themes/{name}":  s.serveTheme,
 	} {

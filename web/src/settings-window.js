@@ -13,7 +13,7 @@ import {drawControls} from "./controls.js";
 import {bindings} from "./keymap.js";
 import {dispatch} from "./keys.js";
 import {takeLook} from "./look.js";
-import {changeSettings, onSettings, settings, trouble} from "./settings-file.js";
+import {changeSettings, onSettings, settings, trouble, trying} from "./settings-file.js";
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
 
@@ -64,8 +64,9 @@ const GROUPS = [
         ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
             .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}`},
     {name: "Experiments", rows: () => html`
-        ${[["layout", "Sidebar and split tabs"], ["agents", "Agents"]]
-            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="experiments" value=${value}></label>`)}`},
+        ${[["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["phone", "Phones"]]
+            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="experiments" value=${value}></label>`)}
+        ${trying("phone") ? html`<label>Address for phones <input class="field" name="phoneAddress" placeholder="https://" spellcheck="false" autocomplete="off"></label>` : nothing}`},
 ];
 
 /** The last change, being saved. */

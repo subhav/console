@@ -203,6 +203,18 @@ test("settings", {skip}, async (t) => {
         await page.locator(".current").hover();
         await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
         assert.ok((await items()).includes("New Agent Tab"));
+        // Phones need an address too.
+        assert.equal(await own.getByLabel("Address for phones").count(), 0);
+        await own.getByLabel("Phones", {exact: true}).click();
+        await own.getByLabel("Address for phones").fill("https://devbox.example");
+        await own.getByLabel("Address for phones").press("Tab");
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
+        await own.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
+        await own.getByLabel("Address for phones").fill("");
+        await own.getByLabel("Address for phones").press("Tab");
+        await own.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
+        await own.getByLabel("Phones", {exact: true}).click();
+        await own.getByLabel("Address for phones").waitFor({state: "detached"});
         await own.getByLabel("Agents").click();
         await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
         assert.deepEqual(saved(), {font: "Hack", later: 1, status: ["venv"]});

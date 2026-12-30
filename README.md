@@ -113,6 +113,8 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
 | `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
+| `-phone` | [The https address phones may use](#from-a-phone). Without it, none can |
+| `-phone_addr` | Address to listen on for them. Default: `127.0.0.1:14502` |
 
 ### Sessions
 
@@ -211,6 +213,21 @@ They're in the window's menu, or by Ctrl-, (Cmd-, on a Mac). They're kept in
 
 Two are only in the file: `keepOutput`, how many megabytes of output a session keeps
 (64), and `keepClosed`, for how many minutes a closed tab can be opened again (1).
+
+### From a phone
+
+An experiment, off until you turn on **Phones** in Settings, under Experiments. A
+phone you pair can use your sessions: see which wait for you, answer them, agents
+too, and run commands. It needs a private https address that leads to this computer,
+such as [Tailscale Serve](https://tailscale.com/kb/1312/serve)'s:
+
+```bash
+tailscale serve --bg 14502
+```
+
+Give that address in Settings, as `https://devbox.example.ts.net`. Then choose **Phones** in the palette, and scan the code. Whoever has a paired
+phone can run commands as you: if you lose it, remove it there. Don't put the
+address on the open internet. See [phone.md](notes/phone.md).
 
 ### In VS Code
 

@@ -110,8 +110,9 @@ func serveStream(s *yamux.Stream, c Config) {
 			return
 		}
 		all := slices.DeleteFunc(running(dir), private)
+		home, _ := os.UserHomeDir()
 		shells, usual := installedShells(cmp.Or(ask.Usual.over(c).Shell, defaultShell()), "/etc/shells")
-		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual})
+		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual, "home": home})
 	case "watch":
 		dir, err := socketDir()
 		if err != nil {

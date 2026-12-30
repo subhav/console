@@ -72,7 +72,7 @@ func newNative(c Config, s *server) *native {
 	platformAppearance(appearance, nil)
 	platformApp(&options, n.page)
 	n.app = n.join(options)
-	s.settings.used = n.use
+	s.settings.used = append(s.settings.used, n.use)
 	if runtime.GOOS == "windows" { // elsewhere the system sees to it
 		n.app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) {
 			n.appear(n.appearance.Load().(string))

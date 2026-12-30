@@ -37,6 +37,8 @@ type Config struct {
 	AppWindow bool
 	// Addr is where to listen, host:port.
 	Addr string
+	// PhoneAddr is where to listen for phones, host:port, if the settings have any.
+	PhoneAddr string
 	// Client is the web client's files.
 	Client fs.FS
 	// Args are the sessions' flags, after console server: -dir and -shell.
@@ -70,6 +72,7 @@ func Run(c Config) int {
 		c.Client = desktopIcons(c.Client)
 	}
 	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
+	srv.phones = &phones{file: configFile("phones.json"), addr: c.PhoneAddr}
 	sessions := &hosts{config: c, settings: &srv.settings}
 	srv.sessions = sessions
 	var native *native
@@ -83,6 +86,12 @@ func Run(c Config) int {
 		first.Start()
 	}
 	go exitOnSignal(sessions)
+	srv.settings.used = append(srv.settings.used, func(set appSettings) { srv.usePhones(set) })
+	if set := srv.settings.app(); set.tries("phone") {
+		if err := srv.usePhones(set); err != nil {
+			log.Printf("phones can't be served: %v", err)
+		}
+	}
 
 	// What the page is launched with: see launch in web/src/app.js.
 	launch := url.Values{}

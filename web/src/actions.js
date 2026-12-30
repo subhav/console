@@ -47,6 +47,7 @@ export const ACTIONS = {
     closeOthers: {title: "Close other tabs"},
     palette: {title: "Command palette…"},
     settings: {title: "Settings"},
+    phones: {title: "Phones…", about: "Use the console from one"},
     about: {title: "About Raggedy Console"},
 };
 

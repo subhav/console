@@ -12,6 +12,7 @@ import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
+import {showPhones} from "./phones.js";
 import {menuText} from "./platform.js";
 import {onSettings, trouble, trying} from "./settings-file.js";
 import {AgentTab} from "./agent-tab.js";
@@ -370,6 +371,7 @@ export class Page {
             offered: () => trying("agents"),
         },
         palette: {run: () => this.showPalette()},
+        phones: {run: () => showPhones(() => this.win.openSettings()), offered: () => trying("phone")},
         settings: {run: () => this.win.openSettings()},
         about: {run: (tab) => showAbout(() => tab instanceof ConsoleTab && letLoose(tab))},
     });

@@ -57,6 +57,8 @@ export class AgentElement extends LitElement {
         super();
         this.agent = agent;
         this.tab = tab;
+        /** Whether it's on a touch screen, whose keyboard comes up with the focus: see ConsoleElement's. */
+        this.touch = false;
         /** @type {Attachment[]} what goes with the next question */
         this.files = [];
         /** Whether the end of the conversation stays in view. */
@@ -141,7 +143,7 @@ export class AgentElement extends LitElement {
 
     /** A click on what's nothing to select or do is to type. @param {MouseEvent} e */
     clicked(e) {
-        if (getSelection()?.isCollapsed && !/** @type {Element} */ (e.target).closest("a, button, select, textarea, input, label")) this.focus();
+        if (!this.touch && getSelection()?.isCollapsed && !/** @type {Element} */ (e.target).closest("a, button, select, textarea, input, label")) this.focus();
     }
 
     submit() {
@@ -672,7 +674,7 @@ export class AgentElement extends LitElement {
                     this.requestUpdate();
                     this.focus();
                 })}
-                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off"
+                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" enterkeyhint="send"
                     aria-controls=${lists ? "agent-commands" : nothing} aria-activedescendant=${this.commands.active} @keydown=${this.key} @paste=${this.pasted} @focus=${() => agent.catchUp()} @input=${() => {
                     this.dismissed = "";
                     this.typed();

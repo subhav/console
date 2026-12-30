@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 )
 
@@ -18,9 +19,8 @@ import (
 type settingsFile struct {
 	path string // "" for nowhere
 	mu   sync.Mutex
-	// used has the app do as they say, if it's not nil, each time a page asks
-	// for them.
-	used func(appSettings)
+	// used have the app do as they say, each time a page asks for them.
+	used []func(appSettings)
 }
 
 // appSettings are the settings that the app goes by itself, as a page can't: it
@@ -29,6 +29,8 @@ type settingsFile struct {
 type appSettings struct {
 	Appearance   string // "light" or "dark", if not the system's
 	KeepSessions string // "always", or "remote" for other hosts', if not never
+	Experiments  []string
+	PhoneAddress string // that phones use the console at: see phone.go
 	forSessions
 }
 
@@ -61,6 +63,9 @@ func appSettingsOf(set map[string]json.RawMessage) appSettings {
 func (s appSettings) keeps(remote bool) bool {
 	return s.KeepSessions == "always" || s.KeepSessions == "remote" && remote
 }
+
+// tries reports whether an experiment is on.
+func (s appSettings) tries(name string) bool { return slices.Contains(s.Experiments, name) }
 
 // read returns the settings there are: none, if there's no file yet.
 func (f *settingsFile) read() (map[string]json.RawMessage, error) {
@@ -98,7 +103,7 @@ func (f *settingsFile) change(changes map[string]json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	return writeConfig(f.path, append(data, '\n'))
+	return writeConfig(f.path, append(data, '\n'), 0o644)
 }
 
 // serve serves the settings, or with POST, changes them.
@@ -119,8 +124,8 @@ func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if f.used != nil {
-		f.used(appSettingsOf(settings))
+	for _, use := range f.used {
+		use(appSettingsOf(settings))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -155,7 +160,7 @@ func configFile(name string) string {
 // writeConfig writes one. It writes a new file and renames it into place, so
 // a crash never leaves half a file; if it's a link, as to a repository of the
 // user's settings, where that leads.
-func writeConfig(path string, data []byte) error {
+func writeConfig(path string, data []byte, mode os.FileMode) error {
 	if path == "" {
 		return errors.New("no config directory")
 	}
@@ -166,7 +171,7 @@ func writeConfig(path string, data []byte) error {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

@@ -17,7 +17,7 @@
  *     which is in session, if that's there still
  *
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number,
- *     activity?: Omit<import("./protocol").Activity, "type">, last?: {command: string}, agent?: string}} Listed
+ *     activity?: Omit<import("./protocol").Activity, "type">, last?: import("./protocol").Command, agent?: string}} Listed
  *     a session, as console sessions -json lists it; agent is the conversation, or NEW, of one that's an agent's; since is when its last client went,
  *     and last the last command, running or not
  *
@@ -215,10 +215,10 @@ export function connect() {
 
 /**
 /**
- * The sessions on a host, over ssh if need be; and the shells it has, and which
- * of them is the usual.
+ * The sessions on a host, over ssh if need be; the shells it has, and which of
+ * them is the usual; and the user's home folder there.
  * @param {string} [host]
- * @returns {Promise<{sessions: Listed[], shells: string[], shell: string}>}
+ * @returns {Promise<{sessions: Listed[], shells: string[], shell: string, home?: string}>}
  */
 export function listSessions(host) {
     return get("/sessions", host);
@@ -351,6 +351,30 @@ export function raise(id) {
  */
 export async function openInVSCode(host, file) {
     await post("/vscode", host, file);
+}
+
+/**
+ * A phone that's paired.
+ * @typedef {{id: string, name: string, paired: number}} Phone
+ */
+
+/** @returns {Promise<Phone[]>} */
+export function listPhones() {
+    return get("/phones");
+}
+
+/**
+ * A code to pair a phone with, once, in a link: as a QR code too, a string of
+ * 0s and 1s for each row, unless it's too long. It's good until a time.
+ * @returns {Promise<{link: string, until: number, qr: string[] | null}>}
+ */
+export async function pairingCode() {
+    return (await post("/pair", undefined, "")).json();
+}
+
+/** Has a phone no longer be paired. @param {string} id */
+export async function unpair(id) {
+    await post("/unpair", undefined, id);
 }
 
 /** @param {string} path @param {string | undefined} host @param {string} body */

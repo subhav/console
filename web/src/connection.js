@@ -56,15 +56,30 @@ export class Connection extends EventTarget {
 
     /** Leaves the session on purpose, as a page that closes does: it won't wait long to be attached to again. */
     leave() {
+        this.bye();
+        this.close();
+    }
+
+    /** Closes it for good, saying nothing of the session. */
+    close() {
         this.stop();
         this.#left.abort();
-        this.bye();
         this.#ws?.close();
     }
 
     /** Says that the user is done with the session. */
     bye() {
         if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(`{"type":"bye"}`);
+    }
+
+    /** Connects again, as this one seems to be dead: the browser may take minutes to see that. */
+    again() {
+        const ws = this.#ws;
+        if (ws) ws.onopen = ws.onmessage = ws.onclose = null;
+        ws?.close();
+        this.#ws = null;
+        this.dispatchEvent(new Event("close"));
+        if (this.#keep) this.connect();
     }
 
     /** @param {number} delay ms */
@@ -74,9 +89,14 @@ export class Connection extends EventTarget {
         this.#timer = setTimeout(() => this.connect(), delay);
     }
 
+    /** What it goes over, each time it connects. @returns {ReturnType<typeof connect>} */
+    socket() {
+        return connect();
+    }
+
     connect() {
         if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
-        const ws = connect();
+        const ws = this.socket();
         this.#ws = ws;
         ws.onopen = () => {
             this.#retries = 0;

@@ -23,6 +23,8 @@ let themed = false;
 const others = new BroadcastChannel("settings");
 /** What was last read, as it was, to tell whether it has changed. */
 let last = "{}";
+/** The last that was asked of the app, which come one after another: the answer to one before it is old. */
+let asked = Promise.resolve(/** @type {Response | null} */ (null));
 /** @type {Set<() => void>} what to call once they change */
 const listeners = new Set();
 
@@ -32,7 +34,9 @@ const listeners = new Set();
  * @param {RequestInit} [request] what to ask the app, if it's to change them first
  */
 async function read(request) {
-    const r = await fetch(appURL("/settings"), request).catch(() => null);
+    const mine = asked = asked.then(() => fetch(appURL("/settings"), request).catch(() => null));
+    const r = await mine;
+    if (mine !== asked) return;
     if (!r) { // the app has gone, which a console's page says
         if (request) trouble = "Couldn't save the settings: Raggedy Console isn't running";
         return listeners.forEach((f) => f());

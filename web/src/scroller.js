@@ -52,6 +52,8 @@ export class Scroller {
     /** @param {Host} host */
     constructor(host) {
         this.host = host;
+        /** The least room kept below the prompt, as a fraction of the view's height. */
+        this.reserve = 0.25;
         /** @type {HTMLElement | null} the scrolled list, once rendered */
         this.cells = null;
         /**
@@ -228,7 +230,7 @@ export class Scroller {
     /**
      * Puts the view where it's kept: at the end of the output,
      * terminal-style, or a command's top. Some room is kept below the
-     * prompt's top, at least RESERVE of the view, which the prompt fills as
+     * prompt's top, at least reserve of the view, which the prompt fills as
      * it grows (a line, a suggestion) before it's pushed up. After Ctrl-L the
      * room is the rest of the view below where it put the prompt, so the
      * view stays put while output fills it, and follows once it's full. None
@@ -239,7 +241,7 @@ export class Scroller {
         if (!cells || !spacer) return;
         const promptHeight = this.prompt?.offsetHeight ?? 0;
         const promptTop = spacer.offsetTop - promptHeight;
-        let room = this.host.screen ? 0 : Math.round(cells.clientHeight * RESERVE);
+        let room = this.host.screen ? 0 : Math.round(cells.clientHeight * this.reserve);
         if (this.cleared && !this.host.screen) {
             const clearedAt = this.end(this.cleared.above) + this.cleared.gap;
             const rest = clearedAt + cells.clientHeight - promptTop;
