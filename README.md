@@ -9,7 +9,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | --- | --- |
 | [Building main again](main.md) | Decided, for later. The order is only a suggestion. |
 | [Agents](agent.md) | A tab for one, and `console log`, are built on `claude/acp`. An overview is parked until there's a better reason for it. |
-| [A sidebar for sessions](sidebar.md), and tabs side by side | Mocked up. What closing a window would do is open. |
+| [A sidebar for sessions](sidebar.md), and tabs side by side | Built, as an experiment, on `claude/experiments` ([the drag](images/sidebar-drag.mp4)). The mockups are for how it works; its look is from the platforms' own. |
 | [Views of a session, as tabs](views.md): long output, a full-screen program | Talked over. Output is the one to try first. |
 | [Lumino](lumino.md), for tabs side by side | Tried in throwaway code, and looks good for docking. Dragging between windows is still to be tried. |
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
