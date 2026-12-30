@@ -51,6 +51,9 @@ func appSettingsOf(set map[string]json.RawMessage) appSettings {
 	data, _ := json.Marshal(set)
 	var s appSettings
 	json.Unmarshal(data, &s) // all it can, past what's of another type
+	if s.Appearance != "light" && s.Appearance != "dark" {
+		s.Appearance = ""
+	}
 	return s
 }
 

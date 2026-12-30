@@ -6,8 +6,12 @@ on a Mac, and `%AppData%\raggedy-console` on Windows. They're of the computer th
 window is on, not of the hosts it goes to. They're changed in a window of their own, or by editing it.
 
 - **`web/src/settings.js` is the table of them**: what each is as usual, and what it
-  may be. The app only reads and writes the file (`app/settings.go`). A setting that
-  the app itself needs, before there's a page, would be the first to change that.
+  may be. The app reads and writes the file, and goes by a few itself (`appSettings`, in
+  `app/settings.go`): those needed when there's no page yet, or none any more. A page asks
+  for the settings when they may have changed, and the app looks at them then too.
+- **What's a setting:** what people reasonably want different, and no more. One that few
+  would change is only in the file, with no row in the window: `colors`, `keepOutput` and
+  `keepClosed`.
 - **The file has only what the user has set.** One set back to the usual is taken out,
   so a better default reaches everyone else. Names it has that we don't know stay:
   they may be of another version.
@@ -25,12 +29,29 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   each. The groups are a
   list down the side, the same on every platform: radio buttons, of which the browser has one
   chosen, and the arrow keys. The window stays the same size whichever it is.
-- **The font is typed**, as a page can't list those there are without the user's leave. One
-  that isn't there looks like any monospace font.
+- **The font is chosen from the monospace ones there are**, which the app lists
+  (`app/fonts.go`), as a page can't without the user's leave. The file may name any other,
+  which is then in the list too. It's the console's: its commands, their output, and
+  programs on the full screen.
+- **Light or dark** (`appearance`) is the page's `color-scheme`, which all its colors go by
+  (`light-dark()`), and the `dark` class of its root for what isn't a color. The app has the
+  system draw its part the same (`platformAppearance`). A GTK 3 theme may have both, or
+  another by its name with `-dark` after it. If it has neither, the page is in Adwaita, and
+  the window's edge stays as the theme has it.
+- **The shell and the folder** (`shell`, `folder`) are for a new session, on any host. They
+  go with what's asked of the mux (`usual`, in `server/mux.go`), as it's the host that knows
+  which shells it has: one that it lacks is as if not set. What's asked for goes first: a
+  shell from the menu, a new tab's folder, which is that of the tab before, and `-shell` and
+  `-dir`.
+- **`keepSessions`** is what closing a window does with its sessions, as in VS Code's
+  extension. Closing a tab ends its session whatever that says, the last tab too; and one
+  that nothing was run in ends anyway.
+- **`openFiles`** is what a click on a file does, where it can: a host with no desktop has no
+  default app, and a script isn't opened in one, which would run it (`opening.js`).
 - **A theme is a file of VS Code's**, as it is there: the most there are, by far. The
   console comes with a few (`web/static/themes`), and the user's own go in `themes`,
   beside `settings.json`, and are named by their file. There's one for the light and one
-  for the dark, and which it is stays the system's to say. `colors` goes over either, by
+  for the dark, and which it is goes by `appearance`. `colors` goes over either, by
   the names VS Code has for them: `{"editor.background": "#1a1a1a"}`. A theme's file is read
   as the settings are, so one that's being written shows in a new window; `colors` at once.
 - **`app.css` has a theme's colors as `--color-…`**, by their names in its file, with ours

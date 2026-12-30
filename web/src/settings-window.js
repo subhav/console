@@ -46,7 +46,7 @@ const named = (label, name, names) => {
 const GROUPS = [
     {name: "General", rows: (win) => html`
         ${choice("When a window closes", "keepSessions", [["never", "End sessions"], ["remote", "Keep remote sessions"], ["always", "Keep sessions"]])}
-        ${win.app ? html`<label>Show tab bar with one tab <input type="checkbox" switch role="switch" name="singleTab"></label>` : nothing}
+        ${win.app ? html`<label>Always show tab bar <input type="checkbox" switch role="switch" name="alwaysShowTabBar"></label>` : nothing}
         ${choice("Open files in", "openFiles", [["", "Automatic"], ["app", "Default app"], ["editor", "Editor"], ["panel", win.app ? "Side panel" : "Browser tab"]])}`},
     {name: "Text", rows: () => html`
         ${named("Font", "font", there.fonts)}
@@ -57,7 +57,7 @@ const GROUPS = [
         named("Light theme", "lightTheme", there.themes.light), named("Dark theme", "darkTheme", there.themes.dark),
     ]},
     {name: "Shell", rows: () => html`
-        ${named("Default shell", "shell", there.shells)}
+        ${named("Shell", "shell", there.shells)}
         <label>Starting folder <input class="field" name="folder" placeholder="Home" spellcheck="false" autocomplete="off"></label>`},
     {name: "Shell status", rows: (win) => html`
         ${choice("Show in", "statusIn", [["bar", win.app ? "Address bar" : "Status bar"], ["prompt", "Prompt"]])}

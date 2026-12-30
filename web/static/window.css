@@ -138,7 +138,7 @@ rag-tabs {
   color: var(--text); font: var(--body);
   -webkit-user-select: none;
   /* One needs no strip, unless the user has it so. */
-  :root:not(.single-tab) &.alone:not(.leaving) { display: none; }
+  :root:not(.always-tab-bar) &.alone:not(.leaving) { display: none; }
 
   & .strip { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   & .strip.dragging { overflow: visible; }
