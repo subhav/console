@@ -36,7 +36,7 @@ test("a conversation in a tab", {skip}, async (t) => {
 
     await t.test("starts in the shell's folder, to be asked something", async () => {
         await w.menu("New agent tab");
-        await agent.getByLabel("Mode").waitFor();
+        await agent.getByLabel("Mode", {exact: true}).waitFor();
         assert.equal(await front.innerText(), "New conversation - Fake");
         assert.ok(await input.evaluate((el) => el === document.activeElement));
         assert.equal(await page.getByLabel("Address").inputValue(), "~/project");
@@ -189,7 +189,7 @@ test("what's said and asked of it", {skip}, async (t) => {
     const w = await openWindow(url);
     const {agent, input, last, ask, idle} = conversation(w.page);
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
 
     await t.test("draws its Markdown, and no HTML in it", async () => {
         await ask("Explain this");
@@ -209,7 +209,7 @@ test("what's said and asked of it", {skip}, async (t) => {
     });
 
     await t.test("is told its mode", async () => {
-        await agent.getByLabel("Mode").selectOption("Auto");
+        await agent.getByLabel("Mode", {exact: true}).selectOption("Auto");
         await ask("edit");
         await agent.getByRole("button", {name: "Deny"}).click();
         await agent.getByText("Answered no, in auto.").waitFor();
@@ -232,7 +232,7 @@ test("what it asks of the user", {skip}, async (t) => {
     const {agent, input, last, ask, idle} = conversation(w.page);
     const asks = agent.locator(".asks");
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     /** What the agent was answered. */
     const answered = async () => {
         await idle();
@@ -286,13 +286,96 @@ test("what it asks of the user", {skip}, async (t) => {
     });
 });
 
+test("how it works is chosen, and what it takes", {skip}, async (t) => {
+    const {url} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
+    const w = await openWindow(url);
+    const {page} = w;
+    const {agent, input, last, ask, idle} = conversation(page);
+    await w.menu("New agent tab");
+    await agent.getByLabel("Model").waitFor();
+
+    await t.test("its model, and what goes with that", async () => {
+        const chosen = () => agent.locator(".states select").evaluateAll((all) => all.map((s) => /** @type {HTMLSelectElement} */ (s).selectedOptions[0].text));
+        assert.deepEqual(await chosen(), ["Big", "High", "Ask first"]);
+        await agent.getByLabel("Effort").selectOption("Low");
+        await ask("Think first");
+        await agent.getByText("By big, at low.").waitFor();
+        await agent.getByLabel("Model").selectOption("Small");
+        await agent.getByLabel("Effort").waitFor({state: "detached"});
+        assert.deepEqual(await chosen(), ["Small", "Ask first"]);
+        assert.ok(await input.evaluate((el) => el === document.activeElement));
+    });
+
+    await t.test("what it thought is folded", async () => {
+        await last.locator(".fold", {hasText: "Thought"}).click();
+        assert.equal(await last.locator(".thought li").innerText(), "it's stale");
+    });
+
+    await t.test("its commands are listed as one is typed", async () => {
+        const names = () => agent.locator(".offered .text").allInnerTexts().then((all) => all.map((t) => t.split("\n")[0]));
+        await input.pressSequentially("/");
+        await agent.locator(".offered").waitFor();
+        assert.deepEqual(await names(), ["/compact", "/context", "/review"]);
+        await input.press("Escape");
+        await agent.locator(".offered").waitFor({state: "detached"});
+        await input.pressSequentially("co");
+        assert.deepEqual(await names(), ["/compact", "/context"]);
+        await input.press("Enter"); // something may go with it
+        assert.equal(await input.inputValue(), "/compact ");
+        assert.equal(await agent.locator(".offered").count(), 0);
+        await input.fill("/co");
+        await input.press("ArrowDown");
+        await input.press("Enter");
+        await agent.getByText("12% is used.").waitFor();
+        assert.equal(await last.locator(".question").innerText(), "/context");
+        assert.equal(await input.inputValue(), "");
+    });
+
+    await t.test("a page it needs opened is the user's to open", async () => {
+        await ask("Sign in");
+        const asks = agent.locator(".asks");
+        assert.equal(await asks.locator(".address").innerText(), "https://example.com/authorize?client=1");
+        await asks.getByRole("button", {name: "Open page"}).click();
+        await last.getByText('Page: {"action":"accept"}').waitFor();
+        assert.deepEqual(await w.asked("open:"), ["open:https://example.com/authorize?client=1"]);
+    });
+
+    await t.test("a question from elsewhere is shown as it comes", async () => {
+        await ask("While I'm out");
+        await last.getByText("Those too.").waitFor();
+        assert.deepEqual(await agent.locator(".turn .question").allInnerTexts().then((all) => all.slice(-2)), ["While I'm out", "And the docs?"]);
+        await agent.getByRole("button", {name: "Stop"}).click();
+        await agent.locator(".working").waitFor({state: "detached"});
+    });
+
+    await t.test("text is found in it", async () => {
+        await page.keyboard.press("Control+f");
+        const find = agent.getByRole("textbox", {name: "Find in conversation"});
+        await find.fill("used");
+        await agent.getByText("1 of 1").waitFor();
+        await find.fill("o");
+        const status = agent.locator(".find-status");
+        const at = async () => (await status.innerText()).split(" of ").map(Number);
+        const [first, n] = await at();
+        await find.press("Enter");
+        assert.deepEqual(await at(), [first % n + 1, n]);
+        await find.press("Shift+Enter");
+        assert.deepEqual(await at(), [first, n]);
+        assert.ok(await page.evaluate(() => CSS.highlights.has("find-current")));
+        await find.press("Escape");
+        await find.waitFor({state: "detached"});
+        assert.ok(await input.evaluate((el) => el === document.activeElement));
+        assert.ok(!await page.evaluate(() => CSS.highlights.has("find")));
+    });
+});
+
 test("files go with a question", {skip}, async (t) => {
     const {url} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
     const w = await openWindow(url);
     const {page} = w;
     const {agent, input, last, ask, idle} = conversation(page);
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     const files = agent.locator(".current .file .name");
     const panel = page.locator("rag-panel");
     /** @param {string} type @param {{text?: string, files?: {name: string, type: string, text: string}[]}} what @param {string} [at] */
@@ -371,7 +454,7 @@ test("files the agent names open, as a console's do", {skip}, async () => {
     mkdirSync(dir, {recursive: true});
     writeFileSync(join(dir, "cache.go"), "one\ntwo\nthree\n");
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     await ask("Where is it?");
     await idle();
     // One without its folder is the one it has read.
@@ -413,7 +496,7 @@ test("pictures the agent has are shown, and open beside it", {skip}, async () =>
         assert.ok(await last.locator(".pictures img").evaluateAll((all) => all.every((i) => /** @type {HTMLImageElement} */ (i).naturalWidth === 1)));
     };
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     await ask("Draw it");
     await idle();
     await seen();
@@ -435,7 +518,7 @@ test("what it changed is reviewed beside it", {skip}, async () => {
     const w = await openWindow(url);
     const {agent, last, ask, idle} = conversation(w.page);
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     await ask("Fix this");
     await agent.getByRole("button", {name: "Allow", exact: true}).click();
     await idle();
@@ -461,7 +544,7 @@ test("a long question is all there, and a line of it once it's scrolled past", {
     const {page} = w;
     const {agent, input, ask, idle} = conversation(page);
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     const lines = Array.from({length: 40}, (_, i) => `${i + 1}. Look at this, too`);
     await input.fill(lines.join("\n"));
     await input.press("Enter");
@@ -504,7 +587,7 @@ test("the prompt is at the start, and then a quarter up from the end, as a shell
     const w = await openWindow(url);
     const {agent, ask, idle} = conversation(w.page);
     await w.menu("New agent tab");
-    await agent.getByLabel("Mode").waitFor();
+    await agent.getByLabel("Mode", {exact: true}).waitFor();
     const at = () => agent.locator(".cell.current").evaluate((el) => {
         const {top, bottom, height} = /** @type {HTMLElement} */ (el.closest(".cells")).getBoundingClientRect(), prompt = el.getBoundingClientRect();
         return {above: prompt.top - top, below: (bottom - prompt.top) / height};

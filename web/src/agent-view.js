@@ -18,6 +18,8 @@ import {commandOf, doing, edited, outline, outputOf, picturesOf, summary, textOf
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
+import {ChoiceList} from "./choices.js";
+import {TextFinder} from "./text-finder.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol} from "./icons.js";
 import {appendLine} from "./line.js";
 import {fileLink, markdown} from "./markdown.js";
@@ -26,6 +28,9 @@ import {locationURI, locations} from "./recognize.js";
 import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
+
+/** Its settings that are by the prompt; the others have commands. */
+const SETTINGS = ["model", "thought_level", "mode"];
 
 /** How many conversations there have been are listed, till there's more asked for. */
 const RECENT = 8;
@@ -45,6 +50,7 @@ export class AgentElement extends LitElement {
      * @param {object} tab what it's in
      * @param {(text: string) => void} tab.note says something, for a while
      * @param {(content: import("./panel.js").Content) => void} tab.beside shows something in a panel beside it
+     * @param {(url: string) => void} tab.openURL opens a web page
      */
     constructor(agent, tab) {
         super();
@@ -66,6 +72,16 @@ export class AgentElement extends LitElement {
         this.texts = new WeakMap();
         /** Which question the prompt has again, from the last back; 0: none. */
         this.back = 0;
+        this.finder = new TextFinder(this, {
+            within: () => this.scroller,
+            texts: () => [...this.querySelectorAll(".turn > *")],
+            left: () => (this.follows = false),
+            done: () => this.focus(),
+        });
+        /** The commands of the agent's that go with what's typed. */
+        this.commands = new ChoiceList(this, "agent-command", (c) => this.take(c));
+        /** What was typed when the user would have none of them. */
+        this.dismissed = "";
         /** Draws again as it works, for how long it has taken. */
         this.ticking = 0;
         this.redraw = () => this.requestUpdate();
@@ -194,8 +210,48 @@ export class AgentElement extends LitElement {
         const {input} = this;
         if (!input) return;
         input.value = text;
+        this.typed();
+    }
+
+    /** What's in the prompt has changed. */
+    typed() {
         this.back = 0;
         this.fit();
+        this.commands.forget();
+        this.requestUpdate(); // which lists the commands that go with it
+    }
+
+    /** The agent's commands whose names go with what's typed, if that's one being typed. */
+    offered() {
+        const text = this.input?.value ?? "", name = /^\/(\S*)$/.exec(text)?.[1].toLowerCase();
+        if (name === undefined || text === this.dismissed) return [];
+        const all = this.agent.commands.filter((c) => c.name.toLowerCase().includes(name));
+        const first = (/** @type {{name: string}} */ c) => Number(!c.name.toLowerCase().startsWith(name));
+        return all.sort((a, b) => first(a) - first(b)).map((c) => ({
+            text: `/${c.name}`, under: c.about.split("\n")[0], detail: c.hint, id: c.name, run: () => {},
+        }));
+    }
+
+    /** Has a command in the prompt; or asked, if nothing goes with it. @param {import("./choices.js").Choice} c @param {boolean} [ask] */
+    take(c, ask = !c.detail) {
+        this.type(`${c.text}${ask ? "" : " "}`);
+        if (ask) this.submit();
+        this.focus();
+    }
+
+    /** What keys do as commands are listed; whether they did. @param {string} key */
+    choose(key) {
+        const {commands, input} = this, {selected} = commands;
+        if (!selected || !input) return false;
+        if (key === "ArrowUp") commands.move(-1);
+        else if (key === "ArrowDown") commands.move(1);
+        else if (key === "Tab") this.take(selected, false);
+        else if (key === "Enter" && input.value !== selected.text) this.take(selected);
+        else if (key === "Escape") {
+            this.dismissed = input.value;
+            this.requestUpdate();
+        } else return false;
+        return true;
     }
 
     /** Has the prompt be as tall as what's in it, for a browser that doesn't by itself. */
@@ -220,6 +276,7 @@ export class AgentElement extends LitElement {
     key(e) {
         if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
         const {input, agent} = this;
+        if (!e.shiftKey && this.choose(e.key)) return e.preventDefault();
         if (e.key === "Enter" && !e.shiftKey) this.submit();
         else if (e.key === "Escape" && agent.state === "working") this.stop();
         else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !input?.value.includes("\n")) {
@@ -404,9 +461,16 @@ export class AgentElement extends LitElement {
 
     /** What it waits for the user to allow, or answer. @param {Did} did @param {Turn} turn */
     asks(did, turn) {
-        const {options = [], form, call} = did;
+        const {options = [], form, page, call} = did;
         const {name} = this.agent;
         if (form) return html`<div class="asks" role="group" aria-label=${`${name} asks`}><p class="who">${name} asks</p>${this.form(form, did)}</div>`;
+        if (page) return html`<div class="asks" role="group" aria-label=${`${name} asks to open a page`}>
+            <p class="who">${name} asks you to open a page</p>
+            <p class="message">${page.message}</p><p class="address">${page.url}</p>
+            ${this.answers([{text: "Skip", run: () => this.answer(did, null)}, ...isWeb(page.url) ? [{text: "Open page", usual: true, run: () => {
+                this.tab.openURL(page.url);
+                this.answer(did, "opened");
+            }}] : []])}</div>`;
         const does = call.kind === "execute" ? "run this" : call.kind === "edit" ? "make this change" : "do this";
         const order = ["reject_always", "reject_once", "allow_always", "allow_once"];
         const sorted = options.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
@@ -472,6 +536,7 @@ export class AgentElement extends LitElement {
     shown(p, turn) {
         switch (p.is) {
             case "said": return this.markdown(p.text);
+            case "thought": return html`<div class="thought">${this.markdown(p.text)}</div>`;
             case "drew": return html`<div class="drew">${this.pictures(picturesOf(p))}</div>`;
             case "note": return html`<p class="note">${p.text}</p>`;
             case "did": return p.answer ? this.asks(p, turn) : this.did(p, turn);
@@ -594,7 +659,9 @@ export class AgentElement extends LitElement {
 
     prompt() {
         const {agent} = this;
-        const {modes, name} = agent;
+        const {name} = agent;
+        this.commands.list(this.offered());
+        const lists = this.commands.shown.length > 0;
         return html`<div class="cell current idle">
             <span class="gutter"><span class="dir">${name}</span>${inputIcon}</span>
             <div class="body">
@@ -603,10 +670,10 @@ export class AgentElement extends LitElement {
                     this.requestUpdate();
                     this.focus();
                 })}
-                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off" @keydown=${this.key} @paste=${this.pasted} @focus=${() => agent.catchUp()} @input=${() => {
-                    this.back = 0;
-                    this.fit();
-                    this.follow();
+                <textarea rows="1" aria-label="Ask the agent" placeholder=${this.hint()} autocapitalize="off"
+                    aria-controls=${lists ? "agent-commands" : nothing} aria-activedescendant=${this.commands.active} @keydown=${this.key} @paste=${this.pasted} @focus=${() => agent.catchUp()} @input=${() => {
+                    this.dismissed = "";
+                    this.typed();
                 }}></textarea>
                 <span class="states">
                     <input type="file" multiple hidden @change=${(/** @type {Event} */ e) => {
@@ -616,12 +683,14 @@ export class AgentElement extends LitElement {
                     }}>
                     <button type="button" class="icon" title="Attach files" aria-label="Attach files" @click=${(/** @type {MouseEvent} */ e) =>
                         /** @type {HTMLInputElement} */ (/** @type {HTMLElement} */ (e.currentTarget).previousElementSibling).click()}>${attachIcon}</button>
-                    ${modes && modes.availableModes.length > 1 ? html`<select aria-label="Mode" title=${modes.availableModes.find((m) => m.id === modes.currentModeId)?.description ?? "Mode"}
+                    ${agent.settings.filter((s) => SETTINGS.includes(s.kind ?? "") && s.choices.length > 1).map((s) => html`<select aria-label=${s.name}
+                        title=${[s.name, s.choices.find((c) => c.value === s.value)?.about].filter(Boolean).join(": ")}
                         @change=${(/** @type {Event} */ e) => {
-                            agent.setMode(/** @type {HTMLSelectElement} */ (e.target).value);
+                            agent.set(s.id, /** @type {HTMLSelectElement} */ (e.target).value);
                             this.focus();
-                        }}>${modes.availableModes.map((m) => html`<option value=${m.id} .selected=${m.id === modes.currentModeId}>${m.name}</option>`)}</select>` : nothing}
+                        }}>${s.choices.map((c) => html`<option value=${c.value} .selected=${c.value === s.value}>${c.name}</option>`)}</select>`)}
                 </span>
+                ${lists ? html`<div class="offered" id="agent-commands" role="listbox" aria-label="Commands">${this.commands.rows()}</div>` : nothing}
             </div>
         </div>`;
     }
@@ -629,7 +698,7 @@ export class AgentElement extends LitElement {
     render() {
         const {agent} = this;
         const {turns, queue, problem, id} = agent;
-        return html`<div class="cells" role="log" aria-label="Conversation" @scroll=${(/** @type {Event} */ e) => {
+        return html`${this.finder.render()}<div class="cells" role="log" aria-label="Conversation" @scroll=${(/** @type {Event} */ e) => {
             const {scrollHeight, scrollTop, clientHeight} = /** @type {HTMLElement} */ (e.currentTarget);
             this.follows = scrollHeight - scrollTop - clientHeight < 8;
             this.stick();
@@ -646,5 +715,8 @@ export class AgentElement extends LitElement {
         </div>`;
     }
 }
+
+/** Whether an address is a web page's: nothing else is opened. @param {string} url */
+const isWeb = (url) => /^https?:\/\//i.test(url);
 
 customElements.define("rag-agent", AgentElement);

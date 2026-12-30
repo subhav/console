@@ -275,7 +275,7 @@ rag-menu {
   & [role=listbox] { overflow-y: auto; padding: 4px; outline: 0; }
 }
 /* What there is to choose from (choices.js), in any of the lists. */
-:is(.picker, rag-nav .offered) {
+:is(.picker, rag-nav .offered, rag-agent .offered) {
   font: var(--body);
   & .choice {
     display: flex; gap: 16px; padding: var(--item-padding); border-radius: var(--radius); white-space: nowrap;

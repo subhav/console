@@ -135,6 +135,14 @@ export class ConsoleTab extends Tab {
         return [...this.client.modes.map((text) => ({text})), ...this.session.status.filter((st) => statusIn("bar").includes(st.name))];
     }
 
+    get finds() {
+        return true;
+    }
+
+    find() {
+        this.view.finder.show();
+    }
+
     get running() {
         return Boolean(this.session.running);
     }

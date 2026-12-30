@@ -35,7 +35,7 @@ import {paging} from "./session.js";
  * A StaticRange's place on screen.
  * @param {StaticRange} r
  */
-function rangeRect(r) {
+export function rangeRect(r) {
     try {
         const range = document.createRange();
         range.setStart(r.startContainer, r.startOffset);
@@ -401,23 +401,45 @@ export class Finder {
         let status = "";
         if (this.waiting !== null) status = "Searching…";
         else if (this.query && n === 0 && !this.notFound) status = paged ? "None read yet; Enter searches on" : "No matches";
-        else if (n) status = `${this.current + 1} of ${n.toLocaleString()}${n >= MAX_MATCHES ? "+" : ""}`;
+        else if (n) status = ofMatches(this.current, n);
         let note = "";
         if (this.notFound) {
             note = paging(this.notFound) ? "Not in the next 200,000 lines; Enter searches on" : "No more matches";
         } else if (this.wrapped) {
             note = "Wrapped";
         }
-        return html`
-            <div class="find" role="search">
-                ${this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"
-                    title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>✕</button></span>` : nothing}
-                <input type="text" placeholder="Find in output" aria-label="Find in output" spellcheck="false"
-                    .value=${this.query} @input=${this.input} @keydown=${this.key}>
-                <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>
-                <button class="icon" title="Previous match (Shift+Enter)" aria-label="Previous match" @click=${() => this.step(-1)}>↑</button>
-                <button class="icon" title="Next match (Enter)" aria-label="Next match" @click=${() => this.step(1)}>↓</button>
-                <button class="icon" title="Close (Escape)" aria-label="Close find" @click=${() => this.close()}>✕</button>
-            </div>`;
+        return findBar({
+            what: "Find in output", query: this.query, status, note, input: this.input, key: this.key, step: (by) => this.step(by), close: () => this.close(),
+            scope: this.scope ? html`<span class="find-scope" title=${`Finding in ${this.scope.input}`}>in: <span class="find-scope-name">${this.scope.input}</span><button class="icon"
+                title="Find in all output (Backspace)" aria-label="Find in all output" @click=${() => this.widen()}>✕</button></span>` : nothing,
+        });
     }
 }
+
+/**
+ * The bar itself, over the top right of what's found in.
+ * @param {object} bar
+ * @param {string} bar.what it does, as the box says
+ * @param {string} bar.query
+ * @param {string} bar.status how many there are, and which one it's at
+ * @param {string} [bar.note]
+ * @param {unknown} [bar.scope] the part it finds in
+ * @param {(e: Event) => void} bar.input
+ * @param {(e: KeyboardEvent) => void} bar.key
+ * @param {(by: number) => void} bar.step
+ * @param {() => void} bar.close
+ */
+export function findBar({what, query, status, note = "", scope = nothing, input, key, step, close}) {
+    return html`
+        <div class="find" role="search">
+            ${scope}
+            <input type="text" placeholder=${what} aria-label=${what} spellcheck="false" .value=${query} @input=${input} @keydown=${key}>
+            <span class="find-status" aria-live="polite">${status}${status && note ? " · " : ""}${note}</span>
+            <button class="icon" title="Previous match (Shift+Enter)" aria-label="Previous match" @click=${() => step(-1)}>↑</button>
+            <button class="icon" title="Next match (Enter)" aria-label="Next match" @click=${() => step(1)}>↓</button>
+            <button class="icon" title="Close (Escape)" aria-label="Close find" @click=${close}>✕</button>
+        </div>`;
+}
+
+/** Which match it's at, of how many. @param {number} at @param {number} n */
+export const ofMatches = (at, n) => `${at + 1} of ${n.toLocaleString()}${n >= MAX_MATCHES ? "+" : ""}`;

@@ -6,6 +6,8 @@ import {commandOf, doing, edited, outline, outputOf, summary} from "../src/agent
 const did = (kind, title, more = {}) => ({is: "did", call: {toolCallId: title, title, kind}, output: "", ...more});
 /** @param {string} text @returns {import("../src/agent.js").Said} */
 const said = (text) => ({is: "said", text});
+/** @param {string} text @returns {import("../src/agent.js").Thought} */
+const thought = (text) => ({is: "thought", text});
 /** What's shown, with what's folded in brackets. @param {any[]} parts @param {boolean} over */
 const shown = (parts, over) => outline(/** @type {any} */ ({parts, over})).map(function name(/** @type {any} */ p) {
     return p.is === "folded" ? `[${p.parts.map(name)}]` : p.is === "did" ? p.call.title : p.text;
@@ -14,6 +16,7 @@ const shown = (parts, over) => outline(/** @type {any} */ ({parts, over})).map(f
 test("a turn that's over is its answer", () => {
     assert.equal(shown([said("hm"), did("read", "a"), said("so"), did("execute", "b"), said("done"), said("!")], true), "[hm,a,so,b] done !");
     assert.equal(shown([said("yes")], true), "yes");
+    assert.equal(shown([thought("hm"), said("yes")], true), "[hm] yes");
     assert.equal(shown([did("execute", "b"), {is: "note", text: "Stopped"}], true), "[b] Stopped");
 });
 
@@ -42,6 +45,8 @@ test("what was done, in short", () => {
     assert.equal(summary([did("edit", "Edit a"), did("search", "x"), did("search", "y"), did(undefined, "z")]), "Edited 1 file, searched 2 times, did 1 other thing");
     assert.equal(summary([did(undefined, "x", {answered: ""}), did(undefined, "y", {answered: "yes"})]), "Asked 2 questions");
     assert.equal(summary([said("hm")]), "Said more");
+    assert.equal(summary([thought("hm")]), "Thought");
+    assert.equal(summary([thought("hm"), did("execute", "ls")]), "Ran 1 command");
 });
 
 test("a command's output, as text", () => {

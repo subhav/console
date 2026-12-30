@@ -33,7 +33,8 @@ export function matchOffsets(text, query, max = MAX_MATCHES) {
 
 /**
  * Finds query in the text under root, a line of output or a command's input.
- * The prompt that a line follows (.lead) is another's, and skipped.
+ * The prompt that a line follows (.lead) is another's, and skipped, and so
+ * is what a button says.
  * @param {Element} root
  * @param {string} query
  */
@@ -44,7 +45,7 @@ export function findIn(root, query) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
         const node = /** @type {Text} */ (walker.currentNode);
-        if (node.parentElement?.closest(".lead")) continue;
+        if (node.parentElement?.closest(".lead, button")) continue;
         nodes.push(node);
         text += node.data;
     }

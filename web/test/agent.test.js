@@ -75,7 +75,7 @@ test("one opened before a new one has begun is the one shown", async () => {
 async function opened(s, updatedAt) {
     await s.greets();
     agent.open({sessionId: "old", cwd: "/src"});
-    await s.answers("session/load", {modes: {currentModeId: "ask", availableModes: []}});
+    await s.answers("session/load", {modes: {currentModeId: "ask", availableModes: [{id: "ask", name: "Ask"}, {id: "auto", name: "Auto"}]}});
     await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt}]});
 }
 
@@ -91,7 +91,7 @@ test("a conversation from before is gone on with", async () => {
 test("if another program has gone on with it, it's read again before it's asked", async () => {
     const [s] = sockets;
     await opened(s, "9:00");
-    agent.setMode("auto");
+    agent.set("", "auto");
     await s.answers("session/set_mode", {});
     agent.ask("and then?");
     await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt: "9:05"}]});
@@ -100,7 +100,7 @@ test("if another program has gone on with it, it's read again before it's asked"
     await again.greets();
     again.updates("old", says("from a terminal", "user"));
     assert.ok(!again.sent.some((m) => m.method === "session/prompt"));
-    await again.answers("session/load", {modes: {currentModeId: "ask", availableModes: []}});
+    await again.answers("session/load", {modes: {currentModeId: "ask", availableModes: [{id: "ask", name: "Ask"}, {id: "auto", name: "Auto"}]}});
     assert.equal(again.sent.find((m) => m.method === "session/set_mode").params.modeId, "auto", "as it was");
     assert.deepEqual(agent.turns.map((t) => t.text), ["from a terminal", "and then?"]);
     assert.equal(again.sent.at(-1).method, "session/prompt");
@@ -180,4 +180,47 @@ test("what it's asked elsewhere, as by Remote Control, is shown, and what that n
     assert.equal(s.sent.at(-1).method, "session/prompt");
     assert.equal(sockets.length, 1);
     assert.ok(agent.turns.at(-2)?.over);
+});
+
+test("a question from elsewhere as it answers ours is shown, and ours goes on", async () => {
+    const [s] = sockets;
+    await opened(s, "9:00");
+    agent.ask("ours");
+    await s.answers("session/list", {sessions: [{sessionId: "old", cwd: "/src", updatedAt: "9:00"}]});
+    s.updates("old", says("ours", "user")); // as some say again
+    s.updates("old", says("On it."));
+    s.updates("old", {...says("theirs", "user"), messageId: "x"});
+    s.updates("old", says("That too."));
+    assert.deepEqual(agent.turns.map((t) => [t.text, t.over]), [["ours", false], ["theirs", false]]);
+    assert.equal(agent.state, "working");
+    await s.answers("session/prompt", {stopReason: "end_turn"});
+    assert.deepEqual(agent.turns.map((t) => [t.over, t.parts.length]), [[true, 1], [false, 1]]);
+    assert.equal(agent.state, "ready");
+});
+
+test("what there is to choose is as it says, and what the user chose is so again", async () => {
+    const [s] = sockets;
+    const options = (/** @type {string} */ model, /** @type {string} */ mode) => ({configOptions: [
+        {id: "model", name: "Model", category: "model", type: "select", currentValue: model, options: [{group: "g", name: "All", options: [{value: "a", name: "A"}, {value: "b", name: "B"}]}]},
+        {id: "x", name: "X", type: "boolean", currentValue: true},
+        {id: "mode", name: "Mode", category: "mode", type: "select", currentValue: mode, options: [{value: "ask", name: "Ask"}, {value: "auto", name: "Auto"}]},
+    ]});
+    await s.greets();
+    await s.answers("session/new", {sessionId: "new", ...options("a", "ask"), modes: {currentModeId: "ask", availableModes: []}});
+    const values = () => agent.settings.map((s) => s.value).join(" ");
+    assert.equal(values(), "a ask");
+    agent.set("model", "b");
+    assert.deepEqual(s.sent.at(-1).params, {sessionId: "new", configId: "model", value: "b"});
+    await s.answers("session/set_config_option", options("b", "ask"));
+    agent.set("mode", "auto");
+    await s.answers("session/set_config_option", options("b", "auto"));
+    s.updates("new", {sessionUpdate: "current_mode_update", currentModeId: "ask"}); // by itself
+    assert.equal(values(), "b ask");
+
+    agent.id = "new";
+    agent.end();
+    agent.connect();
+    await sockets[1].greets();
+    await sockets[1].answers("session/load", options("a", "ask"));
+    assert.deepEqual(sockets[1].sent.filter((m) => m.method === "session/set_config_option").map((m) => m.params.value), ["b"]);
 });

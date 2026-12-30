@@ -39,6 +39,7 @@ taken out (after 1131a0a) for a simpler thing to build on.
 - `web/src/agent-view.js` draws it, `agent-work.js` says what of a turn is shown and
   what is folded, and `agent-edits.js` shows what was changed, in the panel. What
   the agent ran is drawn with a console's cells (`app.css`, and `agent.css`).
+- `text-finder.js` finds in it, with the bar of a console's find.
 - `agent-files.js` reads what goes with a question, and `agent-form.js` a form the
   agent asks for.
 - `markdown.js` draws what the agent writes, with Marked's lexer and our own
@@ -71,10 +72,10 @@ The session protocol has nothing of it.
   own settings). The adapter tells us of them as they come, so such a question is
   shown as one of ours, and what it needs allowed can be, here too. It doesn't say
   when that turn is done, so the tab doesn't say that one is going on, nor can it be
-  stopped from here, but as something it asks is answered. From then on the agent
-  isn't started again to read what's new, as that would end the sharing. A question
-  from elsewhere while one of ours is being answered isn't shown till it's loaded
-  again. It's from the adapter's code, and not tried with a real Claude yet.
+  stopped from here, but as something it asks is answered. One asked while ours is
+  being answered is shown after it, and what's said from then on under that, as it
+  isn't said which it's an answer to. From then on the agent
+  isn't started again to read what's new, as that would end the sharing. It's from the adapter's code, and not tried with a real Claude yet.
 - An agent that can't list or load them has no Recent, and a new conversation after
   a reload.
 
@@ -87,7 +88,8 @@ The session protocol has nothing of it.
 - As it works: the last it said, lines for what it has done before and since ("Read
   22 files, edited 9, ran 31 commands"), and what it's doing now, with a button to
   stop it. If it says what it plans, that's the step it's at, and unfolds to them all.
-  Once it's done: one such line, and the answer. All it did is there to unfold.
+  Once it's done: one such line, and the answer. All it did is there to unfold, and
+  what it thought, if it says: Claude's newer models mostly don't.
 - Then the files it changed, and by how much; Review shows the changes in the
   panel, in the order they were made. They're what its own tools say they changed:
   not what a command did, and a line changed twice counts twice.
@@ -99,7 +101,18 @@ The session protocol has nothing of it.
   answers, or a form (`elicitation/create`), which Claude's and Codex's have for
   questions with answers to choose from. If that's one choice, a click answers it, and
   what's typed in the prompt does if the form has a field for it. Enter never allows. What's
-  typed otherwise calls off what it asked, and is asked instead.
+  typed otherwise calls off what it asked, and is asked instead. Or it's a page to
+  open, as to sign in to something it uses: its whole address is shown, and it's
+  opened in the user's browser, by a click only, as a link in a console is, so that
+  one of another host gets there.
+- Its model, effort and mode are chosen by the prompt, if there's more than one of
+  each. They're what it says it has (`configOptions`, or else its modes). What else it
+  has, such as Claude's fast mode, is by its commands. What's chosen is for the
+  conversation, and is chosen again if the agent is started again for that, but not
+  after a reload.
+- **Its commands are listed as one is typed**, after a / at the start. Enter asks one, or
+  has it in the prompt if something may go with it, as Tab always does.
+- Find looks in what's shown: not in what's folded, nor in the files beside it.
 - What's asked as it works waits, and can be taken back. Stopping (Esc, Ctrl-C or
   the button) gives it back to the prompt.
 
@@ -143,8 +156,8 @@ The session protocol has nothing of it.
 
 - It has the host's files and programs by itself; the console offers it no
   terminals or files (ACP's client capabilities). It doesn't use the user's shell.
-- When it asks is up to its mode, which it names, and starts in as it's set up:
-  Claude's may be one that asks nothing.
+- When it asks is up to its mode, which starts as it's set up: Claude's may be one that
+  asks nothing.
 - The console has no part in signing in. If it isn't, the view says to use its
   own program.
 
@@ -154,9 +167,6 @@ The session protocol has nothing of it.
   would be kept by the mux, or be a session as shells' are.
 - One that's going on in another program is shown as it was, and doesn't follow.
   Claude's adapter has a way to (`_session/read`), which hasn't been tried.
-- Find doesn't look in a conversation.
-- Its thoughts and slash commands aren't shown, nor a choice of model. It can't ask
-  one to open a page (a form's `url` mode).
 - When an old turn was, or how long it took, isn't known: ACP doesn't say.
 - VS Code hasn't got it, and has agents of its own.
 - It has been tried with a stand-in (`web/e2e/fake-agent.js`), written from the

@@ -349,7 +349,7 @@ export class Page {
         newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.dir}))},
         newAgentTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir, agent: NEW})), offered: () => trying("agents")},
         detach: onConsole({run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready}),
-        find: onConsole({run: (tab) => tab.view.finder.show()}),
+        find: {run: (tab) => tab.find(), can: (tab) => tab.finds},
         stop: {run: (tab) => tab.stop(), can: (tab) => tab.running},
         variables: onConsole({
             run: (tab) => tab.toggleVariables(),

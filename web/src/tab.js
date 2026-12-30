@@ -255,6 +255,13 @@ export class Tab {
         }
     }
 
+    /** Whether text can be found in it. */
+    get finds() {
+        return false;
+    }
+
+    find() {}
+
     /** The settings have changed. */
     settle() {}
 

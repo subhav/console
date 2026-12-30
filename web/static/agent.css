@@ -77,6 +77,7 @@ rag-agent {
     & span.what, & .what > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
     & .duration { color: var(--muted); font-variant-numeric: tabular-nums; }
   }
+  & .thought { color: var(--muted); }
   & .plan {
     margin-top: 0; margin-bottom: 0; padding: 0 0 12px 21px; list-style: none; font: var(--small); color: var(--dim-fg);
     & li::before { content: "○"; display: inline-block; width: 18px; color: var(--muted); }
@@ -106,7 +107,7 @@ rag-agent {
   /* What it waits for the user to say. */
   & .asks {
     margin: 12px calc(-1 * var(--pad)) 6px; padding: 8px var(--pad) 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--prompting);
-    & p { margin: 0 0 6px; } & .who, & small { color: var(--dim-fg); font: var(--small); } & small { display: block; } & .heading { margin: 0; font-weight: 600; } & .message { white-space: pre-wrap; }
+    & p { margin: 0 0 6px; } & .who, & small { color: var(--dim-fg); font: var(--small); } & small { display: block; } & .heading { margin: 0; font-weight: 600; } & .message { white-space: pre-wrap; } & .address { overflow-wrap: anywhere; font: var(--mono-size)/1.45 var(--mono); }
     & .cell.info.did { font: var(--words); & > .body { color: var(--fg); } }
     & .choice { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 5px 11px 6px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; text-align: start; &:hover { background: var(--button-hover); } }
     & label.choice { display: flex; gap: 8px; align-items: baseline; }
@@ -160,6 +161,8 @@ rag-agent {
     & > .gutter > .dir { color: var(--accent); }
     & .states { gap: 4px; align-items: center; padding-left: 0; }
     & select { max-width: 16em; padding: 1px 2px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: end; &:hover { background: var(--button-hover); color: var(--button-hover-fg); } }
+    /* Its commands, as one is typed: in the page, under it. */
+    & .offered { flex: 1 0 100%; box-sizing: border-box; max-height: 172px; overflow-y: auto; margin-bottom: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: var(--words); & .under { font: var(--small); } }
     & option { background: var(--surface); color: var(--fg); }
   }
   & textarea {

@@ -29,6 +29,20 @@ const update = (update) => {
 const say = (text) => update({sessionUpdate: "agent_message_chunk", content: {type: "text", text}});
 
 let mode = "ask";
+/** What there is to choose, but for the mode: the effort goes with the model. */
+let model = "big", effort = "high";
+const picks = (id, category, name, currentValue, all) => ({id, category, name, type: "select", currentValue, options: all.map(([value, name, description]) => ({value, name, description}))});
+const settings = () => [
+    picks("model", "model", "Model", model, [["big", "Big", "For most things"], ["small", "Small", "Quick answers"]]),
+    ...model === "big" ? [picks("effort", "thought_level", "Effort", effort, [["low", "Low"], ["high", "High"]])] : [],
+    picks("fast", "speed", "Fast mode", "off", [["off", "Off"], ["on", "On"]]),
+    picks("mode", "mode", "Mode", mode, [["ask", "Ask first"], ["auto", "Auto"]]),
+];
+const commands = [
+    {name: "compact", description: "Make room, by a summary of it so far", input: {hint: "[what to keep]"}},
+    {name: "context", description: "What takes up its memory"},
+    {name: "review", description: "Review a change", input: {hint: "<pull request>"}},
+];
 let calls = Date.now();
 /** What to do with an answer to what it asked, by its id. */
 const answers = new Map();
@@ -62,6 +76,12 @@ const wants = (message, properties, required = [], more = {}) => {
     return new Promise((resolve) => answers.set(id, resolve));
 };
 const oneOf = (...all) => all.map(([title, description]) => ({const: title, title, description}));
+/** Asks the user to open a page; what they did. */
+const opens = (message, url) => {
+    const id = `u${++calls}`;
+    send({id, method: "elicitation/create", params: {mode: "url", sessionId: session, message, url, elicitationId: id}});
+    return new Promise((resolve) => answers.set(id, resolve));
+};
 const waits = () => new Promise((resolve) => cancel = () => resolve("cancelled"));
 
 const FIX = {path: "cache/cache.go", oldText: "\te, ok := c.m[k]\n\treturn e.value, ok\n}\n", newText: "\te, ok := c.m[k]\n\tif !ok || c.now().After(e.expires) {\n\t\treturn nil, false\n\t}\n\treturn e.value, true\n}\n"};
@@ -148,10 +168,22 @@ const turns = {
         runs("go vet ./...", ["deep/cache.go:2:1: unused\n"], 1);
         say("In `cache.go`, at [its end](deep/cache.go:3), as cache.go:2 says. Not `os.Exit`, nor `deep/none.go`.");
     },
+    "Think first": () => {
+        for (const text of ["If the clock is ", "moved in a test,\n\n- it's **stale**"]) update({sessionUpdate: "agent_thought_chunk", content: {type: "text", text}});
+        say(`By ${model}, at ${effort}.`);
+    },
+    "Sign in": async () => say(`Page: ${JSON.stringify(await opens("Authenticate with MCP server tracker", process.env.PAGE ?? "https://example.com/authorize?client=1"))}`),
+    // Someone asks it something from their phone meanwhile.
+    "While I'm out": async () => {
+        say("On it.");
+        update({sessionUpdate: "user_message_chunk", messageId: "phone", content: {type: "text", text: "And the docs?"}});
+        say("Those too.");
+        await waits();
+    },
+    "/context": () => say("12% is used."),
     exit: () => process.exit(3),
 };
 
-const modes = () => ({currentModeId: mode, availableModes: [{id: "ask", name: "Ask first"}, {id: "auto", name: "Auto"}]});
 let made = 0;
 const fresh = () => `s${Date.now()}-${++made}`;
 
@@ -166,7 +198,8 @@ createInterface({input: process.stdin}).on("line", async (line) => {
         case "session/new":
             if (process.env.SIGNED_OUT) return send({id, error: {code: -32000, message: "Authentication required"}});
             [session, cwd] = [fresh(), params.cwd];
-            return send({id, result: {sessionId: session, modes: modes()}});
+            send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "available_commands_update", availableCommands: commands}}});
+            return send({id, result: {sessionId: session, configOptions: settings()}});
         case "session/list": {
             const sessions = Object.entries(kept()).map(([sessionId, {cwd, title, updatedAt}]) => ({sessionId, cwd, title, updatedAt}))
                 .filter((s) => !params.cwd || s.cwd === params.cwd).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -177,11 +210,14 @@ createInterface({input: process.stdin}).on("line", async (line) => {
             if (!had) return send({id, error: {code: -32002, message: "Resource not found"}});
             [session, cwd] = [params.sessionId, params.cwd];
             for (const update of had.updates) send({method: "session/update", params: {sessionId: session, update}});
-            return send({id, result: {modes: modes()}});
+            send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "available_commands_update", availableCommands: commands}}});
+            return send({id, result: {configOptions: settings()}});
         }
-        case "session/set_mode":
-            mode = params.modeId;
-            return send({id, result: {}});
+        case "session/set_config_option":
+            if (params.configId === "mode") mode = params.value;
+            else if (params.configId === "model") model = params.value;
+            else if (params.configId === "effort") effort = params.value;
+            return send({id, result: {configOptions: settings()}});
         case "session/cancel": return cancel();
         case "session/prompt": {
             const {text = "nothing"} = params.prompt.findLast((b) => b.type === "text") ?? {};

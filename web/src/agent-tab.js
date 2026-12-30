@@ -23,7 +23,7 @@ export class AgentTab extends Tab {
         this.worked = false;
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true)});
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url)});
             this.el.append(view);
             return view;
         });
@@ -84,6 +84,14 @@ export class AgentTab extends Tab {
         return this.agent.state === "working";
     }
 
+    get finds() {
+        return true;
+    }
+
+    async find() {
+        (await this.view).finder.show();
+    }
+
     async stop() {
         (await this.view).stop();
     }
@@ -109,6 +117,12 @@ export class AgentTab extends Tab {
         else this.owner.open(beside(this.place, {dir, agent: NEW}));
     }
 
+    /** @param {boolean} front @param {boolean} [focus] */
+    setFront(front, focus) {
+        super.setFront(front, focus);
+        if (front) this.view.then((v) => v.finder.highlight());
+    }
+
     changed() {
         const {agent, owner} = this;
         const works = agent.state === "working";
@@ -125,9 +139,9 @@ export class AgentTab extends Tab {
         dispatch(e, bindings("everywhere", {
             palette: () => this.owner.showPalette(),
             newWindow: (e) => void (e.repeat || this.owner.act("newWindow")),
-            find: () => false,
-            findNext: () => false,
-            findPrevious: () => false,
+            find: () => void this.find(),
+            findNext: () => void this.view.then((v) => v.finder.again(1)),
+            findPrevious: () => void this.view.then((v) => v.finder.again(-1)),
             // Off a Mac, that's Copy's too.
             interrupt: (e) => !MAC && textSelected(e) || !this.running ? false : void this.stop(),
             copy: () => void document.execCommand("copy"),

@@ -22,7 +22,7 @@ import {diffLines} from "./diff.js";
  */
 export function outline({parts, over}) {
     if (over) {
-        const answer = parts.findLastIndex((p) => p.is === "did") + 1;
+        const answer = parts.findLastIndex((p) => p.is === "did" || p.is === "thought") + 1;
         return [...folded(parts.slice(0, answer)), ...parts.slice(answer)];
     }
     const said = parts.findLastIndex((p) => p.is === "said");
@@ -43,6 +43,7 @@ const folded = (parts) => parts.length ? [{is: "folded", parts}] : [];
 export function doing({plan = [], parts}) {
     const step = plan.findIndex((s) => s.status === "in_progress");
     if (step >= 0) return `Step ${step + 1} of ${plan.length}: ${plan[step].content}`;
+    if (parts.at(-1)?.is === "thought") return "Thinking…";
     const last = parts.findLast((p) => p.is === "did");
     if (!last || last.call.status === "completed" || last.call.status === "failed") return "Working…";
     return commandOf(last) || last.call.title || "Working…";
@@ -68,7 +69,8 @@ export function edited({parts}) {
 }
 
 /**
- * What was done, in short: "Read 22 files, edited 9, ran 31 commands".
+ * What was done, in short: "Read 22 files, edited 9, ran 31 commands". That
+ * it thought goes without saying, unless that's all it did.
  * @param {Part[]} parts
  */
 export function summary(parts) {
@@ -89,7 +91,7 @@ export function summary(parts) {
         ran && `ran ${some(ran, "command")}`,
         asked && `asked ${some(asked, "question")}`,
         others && `did ${others} other ${others === 1 ? "thing" : "things"}`,
-    ].filter(Boolean).join(", ") || "said more";
+    ].filter(Boolean).join(", ") || (parts.every((p) => p.is === "thought") ? "thought" : "said more");
     return text[0].toUpperCase() + text.slice(1);
 }
 
