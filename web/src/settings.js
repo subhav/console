@@ -14,14 +14,14 @@ import {isColor} from "./theme-file.js";
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
 /**
- * What's being tried, and may change or go: each part of it, and the experiment that has it, by its
- * name in the file. The code asks for a part (trying, in settings-file.js), not for the
- * experiment: so one can be kept without the others, or move to another.
+ * The parts of the app that are experiments, and which experiment turns each on, by its name
+ * in settings.json. Code checks for a part, as in trying("sidebar"), so that a part can be kept,
+ * or moved to another experiment, without changing that code.
  */
 export const EXPERIMENTS = /** @type {const} */ ({sidebar: "layout", panes: "layout", agents: "agents", phones: "phone"});
 
-/** @typedef {keyof typeof EXPERIMENTS} Tried */
-/** @typedef {(typeof EXPERIMENTS)[Tried]} Experiment */
+/** @typedef {keyof typeof EXPERIMENTS} ExperimentPart */
+/** @typedef {(typeof EXPERIMENTS)[ExperimentPart]} Experiment */
 
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -66,7 +66,7 @@ export const SETTINGS = {
     experiments: setting(/** @type {Experiment[]} */ ([]), (v) => Array.isArray(v) && v.every((name) => typeof name === "string")),
 
     /*
-     * These are the app's to go by, which checks them as well (appSettingsOf, in app/settings.go). The last two aren't in the settings' window.
+     * These are the app's to go by, which checks them as well (parseAppSettings, in app/settings.go). The last two aren't in the settings' window.
      */
 
     /** Whose sessions go on once their window has closed: other hosts', or all. */

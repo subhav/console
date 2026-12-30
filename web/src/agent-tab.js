@@ -63,7 +63,7 @@ export class AgentTab extends Tab {
         const {places} = this.owner;
         const s = places.sessions?.find((s) => s.agent === past.sessionId && s.id !== this.id);
         if (!s) this.agent.open(past);
-        else if (s.attached) places.on.attach(places.placeOf(s));
+        else if (s.attached) places.on.attach(places.sessionPlace(s));
         else this.agent.join(s.id);
     }
 

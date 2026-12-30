@@ -214,7 +214,7 @@ export class Page extends EventTarget {
             return tab.connect();
         }
         const at = pane.tabs.indexOf(tab) + 1;
-        const [first] = all.map((s, i) => this.add(this.places.placeOf(s), at + i, pane));
+        const [first] = all.map((s, i) => this.add(this.places.sessionPlace(s), at + i, pane));
         if (tab === this.front) this.show(first);
         this.remove(tab);
     }

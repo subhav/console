@@ -69,9 +69,12 @@ export function statusIn(place) {
     return settings.statusIn === place ? settings.status : [];
 }
 
-/** Whether the experiment that has it is on: now, as they're turned on and off while windows are open. @param {import("./settings.js").Tried} what */
-export function trying(what) {
-    return settings.experiments.includes(EXPERIMENTS[what]);
+/**
+ * Whether a part of the app that's an experiment is on. It can change while a window is open.
+ * @param {import("./settings.js").ExperimentPart} part
+ */
+export function trying(part) {
+    return settings.experiments.includes(EXPERIMENTS[part]);
 }
 
 /**

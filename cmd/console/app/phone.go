@@ -48,7 +48,7 @@ func isLoopback(host string) bool {
 // phoneAt is the address phones use the console at, or why they can't.
 func (s appSettings) phoneAt() (*url.URL, error) {
 	switch {
-	case !s.tries("phone"):
+	case !s.experimentOn("phone"):
 		return nil, errors.New("it's turned off in Settings")
 	case s.PhoneAddress == "":
 		return nil, errors.New("there's no address for phones in Settings")

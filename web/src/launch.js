@@ -1,14 +1,14 @@
 /**
- * What the app launched the page with (Launch, in app-protocol.d.ts), and what the
- * page keeps for when it reloads. Both are in sessionStorage, as they're this tab's
- * or window's alone.
+ * What the app told the page as it opened it (Launch, in app-protocol.d.ts), and what
+ * the page saves for when it reloads. Both are in sessionStorage, which each tab or
+ * window has its own of.
  *
  * @typedef {import("./app-protocol").Launch} Launch
  * @typedef {import("./app-protocol").Place} Place
  */
 
-/** @param {string} query @returns {Launch} */
-export function launchOf(query) {
+/** Decodes a launch from the page's address. @param {string} query @returns {Launch} */
+export function parseLaunch(query) {
     const params = new URLSearchParams(query);
     const said = (/** @type {string} */ name) => params.get(name) ?? "";
     return {
@@ -21,35 +21,38 @@ export function launchOf(query) {
         contrast: params.has("contrast"),
         vscode: params.has("vscode"),
         text: Number(said("text")),
-        place: placeOf(query),
+        place: parsePlace(query),
     };
 }
 
-/** The query launchOf reads it from. @param {Launch} launch */
+/** Encodes one, leaving out what's empty, but for the token. @param {Launch} launch */
 export function launchQuery({token, place, ...rest}) {
-    const said = Object.entries({...rest, ...place}).filter(([, value]) => value);
-    return String(new URLSearchParams([["token", token], ...said.map(([name, value]) => [name, value === true ? "" : String(value)])]));
+    const params = new URLSearchParams({token});
+    for (const [name, value] of Object.entries({...rest, ...place})) {
+        if (value) params.set(name, value === true ? "" : String(value));
+    }
+    return String(params);
 }
 
 /**
- * The page's. The app prints a URL like http://localhost:14501/#token=..., and
- * it's moved out of the address bar, so that the token isn't left in history or
- * bookmarks.
+ * What this page was launched with. The app opens it with a URL like
+ * http://localhost:14501/#token=... The first call moves that out of the address
+ * bar and into sessionStorage, so the token isn't left in history or bookmarks.
  */
 export function launched() {
     const query = location.hash.slice(1);
     if (new URLSearchParams(query).has("token")) {
-        const launch = launchOf(query);
+        const launch = parseLaunch(query);
         sessionStorage.setItem("launch", JSON.stringify(launch));
         savePlaces([launch.place], {panes: [0], fronts: [0]});
         history.replaceState(null, "", location.pathname + location.search);
     }
     const kept = sessionStorage.getItem("launch");
-    return kept ? /** @type {Launch} */ (JSON.parse(kept)) : launchOf("");
+    return kept ? /** @type {Launch} */ (JSON.parse(kept)) : parseLaunch("");
 }
 
-/** Keeps what has changed since. @param {Partial<Launch>} changes */
-export function relaunch(changes) {
+/** Saves changes to it, for when the page reloads. @param {Partial<Launch>} changes */
+export function updateLaunch(changes) {
     sessionStorage.setItem("launch", JSON.stringify({...launched(), ...changes}));
 }
 
@@ -72,13 +75,21 @@ export function savePlaces(places, shown) {
 
 const PLACE = /** @type {const} */ (["host", "to", "dir", "shell", "session", "agent"]);
 
-/** A place, as the app has it. @param {Place} place */
+/** Encodes a place, for the app. @param {Place} place */
 export function placeQuery(place) {
-    return String(new URLSearchParams(PLACE.flatMap((name) => place[name] ? [[name, place[name]]] : [])));
+    const params = new URLSearchParams();
+    for (const name of PLACE) if (place[name]) params.set(name, place[name]);
+    return String(params);
 }
 
-/** The place placeQuery made this of. @param {string} query @returns {Place} */
-export function placeOf(query) {
+/** Decodes one. @param {string} query @returns {Place} */
+export function parsePlace(query) {
     const params = new URLSearchParams(query);
-    return Object.fromEntries(PLACE.flatMap((name) => params.get(name) ? [[name, params.get(name)]] : []));
+    /** @type {Place} */
+    const place = {};
+    for (const name of PLACE) {
+        const value = params.get(name);
+        if (value) place[name] = value;
+    }
+    return place;
 }

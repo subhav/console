@@ -24,65 +24,71 @@ type settingsFile struct {
 	used []func(appSettings)
 }
 
-// appSettings are the settings that the app goes by itself, as a page can't: it
-// may not be there yet, or be gone. One that isn't set, or can't be what it
-// says, is as usual, which is empty; that it can't be, a page says.
+// appSettings are the settings that the app itself uses, for what it does before
+// a page has loaded, or after it has closed. A setting that's missing or invalid
+// is empty, which means the default. (The page tells the user what's invalid.)
 type appSettings struct {
 	Appearance   string // "light" or "dark", if not the system's
-	KeepSessions string // "always", or "remote" for other hosts', if not never
+	KeepSessions string // "always", "remote" for only other hosts', or "" for never
 	Experiments  []string
-	PhoneAddress string // that phones use the console at: see phone.go
-	forSessions
+	PhoneAddress string // the https address that phones use: see phone.go
+	sessionDefaults
 }
 
-// forSessions are those for new sessions: see Relay.start.
-type forSessions struct {
+// sessionDefaults are the settings for new sessions, used where nothing more
+// specific was asked for: see Relay.startMessage.
+type sessionDefaults struct {
 	Folder     string
 	Shell      string
 	KeepOutput int
 	KeepClosed int
 }
 
-// app is the app's of what there is.
+// app reads the file, and returns the settings that the app uses.
 func (f *settingsFile) app() appSettings {
 	set, _ := f.read()
-	return appSettingsOf(set)
+	return parseAppSettings(set)
 }
 
-// appSettingsOf is the app's of those set. A page's settingsOf goes by the same
-// (web/test/shared/settings.json has examples).
-func appSettingsOf(set map[string]json.RawMessage) appSettings {
+// parseAppSettings picks out the settings that the app uses, and checks them.
+// The page checks them too (settingsOf, in web/src/settings.js), and must agree:
+// both are tested with the examples in web/test/shared/settings.json.
+func parseAppSettings(set map[string]json.RawMessage) appSettings {
 	return appSettings{
-		Appearance:   setting(set, "appearance", oneOf("light", "dark")),
-		KeepSessions: setting(set, "keepSessions", oneOf("remote", "always")),
-		Experiments:  setting[[]string](set, "experiments", nil),
-		PhoneAddress: setting[string](set, "phoneAddress", nil),
-		forSessions: forSessions{
-			Folder:     setting[string](set, "folder", nil),
-			Shell:      setting[string](set, "shell", nil),
-			KeepOutput: int(setting(set, "keepOutput", whole(1, 4096))),
-			KeepClosed: int(setting(set, "keepClosed", whole(1, 1440))),
+		Appearance:   validSetting(set, "appearance", isOneOf("light", "dark")),
+		KeepSessions: validSetting(set, "keepSessions", isOneOf("remote", "always")),
+		Experiments:  validSetting[[]string](set, "experiments", nil),
+		PhoneAddress: validSetting[string](set, "phoneAddress", nil),
+		sessionDefaults: sessionDefaults{
+			Folder:     validSetting[string](set, "folder", nil),
+			Shell:      validSetting[string](set, "shell", nil),
+			KeepOutput: int(validSetting(set, "keepOutput", isWholeBetween(1, 4096))),
+			KeepClosed: int(validSetting(set, "keepClosed", isWholeBetween(1, 1440))),
 		},
 	}
 }
 
-// setting is what's set for a name; or empty, if that's nothing, or it isn't a T
-// that's valid. If valid is nil, any is.
-func setting[T any](set map[string]json.RawMessage, name string, valid func(T) bool) T {
-	var v, none T
-	if json.Unmarshal(set[name], &v) != nil || valid != nil && !valid(v) {
-		return none
+// validSetting returns the named setting, or T's zero value if it's missing, of
+// another type, or not valid. A nil valid accepts any T.
+func validSetting[T any](set map[string]json.RawMessage, name string, valid func(T) bool) T {
+	var value, zero T
+	if err := json.Unmarshal(set[name], &value); err != nil {
+		return zero
 	}
-	return v
+	if valid != nil && !valid(value) {
+		return zero
+	}
+	return value
 }
 
-func oneOf(these ...string) func(string) bool {
-	return func(v string) bool { return slices.Contains(these, v) }
+func isOneOf(allowed ...string) func(string) bool {
+	return func(value string) bool { return slices.Contains(allowed, value) }
 }
 
-// whole is for a whole number, which JSON may write as 8.0.
-func whole(least, most float64) func(float64) bool {
-	return func(v float64) bool { return v == math.Trunc(v) && v >= least && v <= most }
+// isWholeBetween accepts whole numbers from min to max. It takes a float64, as
+// JSON may write 8 as 8.0, which doesn't decode as an int.
+func isWholeBetween(min, max float64) func(float64) bool {
+	return func(value float64) bool { return value == math.Trunc(value) && value >= min && value <= max }
 }
 
 // keeps reports whether a window's sessions go on as it closes.
@@ -90,8 +96,8 @@ func (s appSettings) keeps(remote bool) bool {
 	return s.KeepSessions == "always" || s.KeepSessions == "remote" && remote
 }
 
-// tries reports whether an experiment is on.
-func (s appSettings) tries(name string) bool { return slices.Contains(s.Experiments, name) }
+// experimentOn reports whether an experiment is on.
+func (s appSettings) experimentOn(name string) bool { return slices.Contains(s.Experiments, name) }
 
 // read returns the settings there are: none, if there's no file yet.
 func (f *settingsFile) read() (map[string]json.RawMessage, error) {
@@ -151,7 +157,7 @@ func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, use := range f.used {
-		use(appSettingsOf(settings))
+		use(parseAppSettings(settings))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

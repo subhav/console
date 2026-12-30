@@ -5,8 +5,8 @@ import (
 	"strconv"
 )
 
-// A launch is what a page is launched with, in its address: Launch, in
-// web/src/app-protocol.d.ts, which says what each is.
+// A launch is what the app tells a page as it opens it, in the page's address.
+// It's Launch in web/src/app-protocol.d.ts, which explains each field.
 type launch struct {
 	Token    string
 	App      string // "window" or "tab", for a browser's
@@ -20,8 +20,8 @@ type launch struct {
 	Place    place
 }
 
-// A place is where a console's shell is, or starts, as pages name it: Place,
-// in web/src/app-protocol.d.ts.
+// A place says where a console's shell is, or where to start one. It's Place in
+// web/src/app-protocol.d.ts.
 type place struct {
 	Host    string // see hosts.go
 	To      string // what to call it
@@ -31,7 +31,8 @@ type place struct {
 	Agent   string // instead of a shell, an agent's conversation, or "new"
 }
 
-// query is l as launch.js reads it, with the token even if there's none.
+// query encodes l for a page's address, leaving out what's empty, but for the
+// token: launch.js looks for that to tell that there's a launch at all.
 func (l launch) query() url.Values {
 	q := l.Place.query()
 	q.Set("token", l.Token)
@@ -51,9 +52,9 @@ func (l launch) query() url.Values {
 	return q
 }
 
-// at is l for a page at a place, if there's one that's asked for; with the accent
-// color as it is now, if it has that.
-func (l launch) at(p place) launch {
+// withPlace returns l for a page at p, or where l already says if p is empty.
+// The accent color is read again, as the user may have changed it.
+func (l launch) withPlace(p place) launch {
 	if p != (place{}) {
 		l.Place = p
 	}
@@ -63,6 +64,7 @@ func (l launch) at(p place) launch {
 	return l
 }
 
+// query encodes p, leaving out what's empty.
 func (p place) query() url.Values {
 	q := url.Values{}
 	for name, value := range map[string]string{"host": p.Host, "to": p.To, "dir": p.Dir, "shell": p.Shell, "session": p.Session, "agent": p.Agent} {
@@ -73,8 +75,8 @@ func (p place) query() url.Values {
 	return q
 }
 
-// placeOf is the place that query, or a page's placeQuery, made this of.
-func placeOf(query string) place {
+// parsePlace decodes a place's query, from place.query or a page's placeQuery.
+func parsePlace(query string) place {
 	q, _ := url.ParseQuery(query)
 	return place{Host: q.Get("host"), To: q.Get("to"), Dir: q.Get("dir"), Shell: q.Get("shell"), Session: q.Get("session"), Agent: q.Get("agent")}
 }

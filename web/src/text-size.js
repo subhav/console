@@ -7,7 +7,7 @@
  * console is magnified as it is, and laid out once the fingers rest.
  */
 import {appearanceChanged, fontSize} from "./appearance.js";
-import {launched, relaunch} from "./launch.js";
+import {launched, updateLaunch} from "./launch.js";
 
 const MIN = 6;
 const MAX = 48;
@@ -99,7 +99,7 @@ export class TextSize {
         }, pinch?.y);
         appearanceChanged();
         const kept = this.changed ? size : 0;
-        relaunch({text: kept});
+        updateLaunch({text: kept});
         this.on.keep(kept);
     }
 }

@@ -19,7 +19,7 @@ func TestAppSettings(t *testing.T) {
 	}
 	examples(t, "settings.json", &all)
 	for _, e := range all {
-		if got := appSettingsOf(e.Set); !reflect.DeepEqual(got, e.App) {
+		if got := parseAppSettings(e.Set); !reflect.DeepEqual(got, e.App) {
 			t.Errorf("%s: %+v, want %+v", e.Set, got, e.App)
 		}
 	}
@@ -54,7 +54,7 @@ func TestSettings(t *testing.T) {
 	// The app goes by some itself: what it can, of what's there.
 	os.WriteFile(kept, []byte(`{"shell": "fish", "folder": "~/src", "keepOutput": "much", "keepClosed": 5, "keepSessions": "remote", "appearance": "dark"}`), 0o644)
 	s := f.app()
-	if want := (appSettings{Appearance: "dark", KeepSessions: "remote", forSessions: forSessions{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); !reflect.DeepEqual(s, want) {
+	if want := (appSettings{Appearance: "dark", KeepSessions: "remote", sessionDefaults: sessionDefaults{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); !reflect.DeepEqual(s, want) {
 		t.Errorf("the app's: %+v, want %+v", s, want)
 	}
 	if s.keeps(false) || !s.keeps(true) {

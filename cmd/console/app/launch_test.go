@@ -28,7 +28,7 @@ func TestLaunch(t *testing.T) {
 		if got := e.Launch.query().Encode(); got != e.Query {
 			t.Errorf("%+v: %s, want %s", e.Launch, got, e.Query)
 		}
-		if got := placeOf(e.Query); got != e.Launch.Place {
+		if got := parsePlace(e.Query); got != e.Launch.Place {
 			t.Errorf("%s: at %+v, want %+v", e.Query, got, e.Launch.Place)
 		}
 	}
@@ -36,11 +36,11 @@ func TestLaunch(t *testing.T) {
 
 func TestLaunchAt(t *testing.T) {
 	first := launch{Token: "t", Place: place{To: "devbox"}}
-	if got := first.at(place{}); got != first {
+	if got := first.withPlace(place{}); got != first {
 		t.Errorf("nowhere else: %+v", got)
 	}
 	for _, p := range []place{{Host: ".", Dir: "/a b"}, {To: "devbox", Session: "x"}} {
-		if got := first.at(p); got != (launch{Token: "t", Place: p}) {
+		if got := first.withPlace(p); got != (launch{Token: "t", Place: p}) {
 			t.Errorf("at %+v: %+v", p, got)
 		}
 	}

@@ -144,7 +144,7 @@ export class Places {
             const since = where === "detached" ? ago(s.since) : "";
             groups[where].push({
                 group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
-                run: () => on.attach(this.placeOf(s)),
+                run: () => on.attach(this.sessionPlace(s)),
             });
         }
         return Object.values(groups).flat();
@@ -190,12 +190,12 @@ export class Places {
             text: ran || (alone ? name : dir),
             under: [says, ran && dir, open && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
             detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
-            run: () => on.attach(this.placeOf(s)),
+            run: () => on.attach(this.sessionPlace(s)),
         };
     }
 
     /** Where a session is, for a tab to show it. @param {{id: string, agent?: string}} s @returns {Place} */
-    placeOf({id: session, agent}) {
+    sessionPlace({id: session, agent}) {
         return beside(this.front().place, {session, ...agent ? {agent} : {}});
     }
 

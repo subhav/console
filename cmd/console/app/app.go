@@ -85,7 +85,7 @@ func Run(c Config) int {
 	}
 	go exitOnSignal(sessions)
 	srv.settings.used = append(srv.settings.used, func(set appSettings) { srv.usePhones(set) })
-	if set := srv.settings.app(); set.tries("phone") {
+	if set := srv.settings.app(); set.experimentOn("phone") {
 		if err := srv.usePhones(set); err != nil {
 			log.Printf("phones can't be served: %v", err)
 		}
@@ -121,7 +121,9 @@ func Run(c Config) int {
 	case c.AppWindow:
 		page.App = "tab"
 	}
-	link := func(at place) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.at(at).query().Encode()) }
+	link := func(at place) string {
+		return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.withPlace(at).query().Encode())
+	}
 	srv.openPage = func(at place) { openWindow(link(at)) }
 
 	first := link(c.attaching())

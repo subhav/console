@@ -22,24 +22,24 @@ function current() {
 export const platform = current();
 
 /**
- * What the platforms do apart from each other that a style sheet can't. What's
- * drawn asks for one of these, not which platform it is.
+ * How the platforms differ in what a style sheet can't do. Code checks one of these,
+ * and not which platform it's on.
  */
 const CONVENTIONS = {
     windows: {
         /** Whether menus and tooltips are in title case. */
         titleCase: false,
-        /** Whether a window with one tab has the tab bar, unless the user says. */
+        /** Whether a window with one tab shows the tab bar, unless the user has set that. */
         tabBarForOne: true,
         /** Whether the button for a new tab is at the end of the bar, with the tools. */
         newTabAtEnd: false,
-        /** Whether what a dialog or a question is for goes before its Cancel. */
+        /** Whether a dialog's main button goes before Cancel. */
         actionFirst: true,
-        /** Whether Enter cancels, where going on could do harm; or else does nothing. */
+        /** Whether Enter presses Cancel in a warning. If not, it does nothing. */
         enterCancels: true,
-        /** Whether we draw a drop-down's list; or else it's the browser's, which is the system's. */
+        /** Whether we draw a drop-down's list. If not, the browser shows the system's. */
         drawnDropDowns: true,
-        /** Whether selected text has the browser's menu, as it has more for it than ours. */
+        /** Whether right-clicking selected text shows the browser's menu, not ours. */
         browserTextMenu: false,
     },
     gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false},

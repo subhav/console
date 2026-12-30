@@ -32,15 +32,21 @@ const MuxVersion = 1
 // Mux runs sessions for an app, all over the one connection that its stdin
 // and stdout are, until that ends. It exits.
 //
-// It says it's ready, on a line, past anything that a host's startup files
-// may have said. From then on the connection is yamux's, which carries many
-// streams, each with its own flow control. The app opens one for each session,
-// and its first line says which: "start", a new one (newSession); or "attach", to session. The rest of the stream
-// is as Run's stdin and stdout are. Or it asks for "sessions", and is told
-// those running, and the shells there are, and which of them is the usual; or to
-// "watch" them, and is told each time they change (watch.go); to
-// "open" a file, or to "read" one, whose bytes follow the answer; or
-// of a port, whether a program here is "listening", or to "connect" to it.
+// It first prints a line saying it's ready, as the host's startup files may have
+// printed something before that. From then on the connection is yamux's, which
+// carries many streams, each with its own flow control.
+//
+// The app opens a stream for each thing it asks for, and the stream's first line
+// says what, by its type:
+//
+//   - "start" starts a session (sessionOptions), and "attach" joins one that's
+//     running. The rest of the stream is as Run's stdin and stdout are.
+//   - "sessions" lists the running sessions, the host's shells, and which shell
+//     is the default.
+//   - "watch" lists the sessions again each time they change (watch.go).
+//   - "open" opens a file on the host, and "read" sends its bytes.
+//   - "listening" says whether a program here listens on a port, and "connect"
+//     connects to it.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal, or its closing, is for the app, which says
@@ -84,12 +90,12 @@ func serveStream(s *yamux.Stream, c Config) {
 	var ask struct {
 		Type, Session, URI string
 		Port               int
-		newSession         // to start
+		sessionOptions     // for "start"
 	}
 	json.Unmarshal(line, &ask)
 	switch ask.Type {
 	case "start":
-		id, err := startSession(ask.over(c))
+		id, err := startSession(ask.applyTo(c))
 		if err != nil {
 			log.Print(err)
 			say(s, protocol.Error{Message: err.Error()})
@@ -106,7 +112,7 @@ func serveStream(s *yamux.Stream, c Config) {
 		}
 		all := slices.DeleteFunc(running(dir), private)
 		home, _ := os.UserHomeDir()
-		shells, usual := installedShells(cmp.Or(ask.over(c).Shell, defaultShell()), "/etc/shells")
+		shells, usual := installedShells(cmp.Or(ask.applyTo(c).Shell, defaultShell()), "/etc/shells")
 		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual, "home": home})
 	case "watch":
 		dir, err := socketDir()
@@ -160,24 +166,37 @@ func serveStream(s *yamux.Stream, c Config) {
 
 func private(i Info) bool { return i.Private }
 
-// newSession is how a new session is to be, as the app asks; what it doesn't
-// say is by this server's own flags.
-type newSession struct {
-	Dir, Shell             string
-	Prefer                 string // a shell for if Shell isn't said, and there's this one here
-	Agent                  bool   // in place of a shell
-	KeepOutput, KeepClosed int    // see Config
+// sessionOptions are what the app asks for in a new session. Any that are empty
+// are as this server's own flags say.
+type sessionOptions struct {
+	Dir   string
+	Shell string
+	// PreferredShell is used if Shell is empty and this host has it.
+	PreferredShell string
+	// Agent asks for a coding agent in place of a shell.
+	Agent bool
+	// KeepOutput and KeepClosed are as in Config.
+	KeepOutput, KeepClosed int
 }
 
-func (n newSession) over(c Config) Config {
-	c.Dir = cmp.Or(n.Dir, c.Dir)
-	if _, err := exec.LookPath(n.Prefer); err == nil && shell.Kind(n.Prefer) != "" {
-		c.Shell = n.Prefer
+// applyTo returns c with the options set in it.
+func (o sessionOptions) applyTo(c Config) Config {
+	c.Dir = cmp.Or(o.Dir, c.Dir)
+	switch {
+	case o.Shell != "":
+		c.Shell = o.Shell
+	case canRun(o.PreferredShell):
+		c.Shell = o.PreferredShell
 	}
-	c.Shell = cmp.Or(n.Shell, c.Shell)
-	c.AgentSession = n.Agent
-	c.KeepOutput, c.KeepClosed = n.KeepOutput, n.KeepClosed
+	c.AgentSession = o.Agent
+	c.KeepOutput, c.KeepClosed = o.KeepOutput, o.KeepClosed
 	return c
+}
+
+// canRun reports whether this host has a shell, and sessions know how to run it.
+func canRun(sh string) bool {
+	_, err := exec.LookPath(sh)
+	return err == nil && shell.Kind(sh) != ""
 }
 
 // answerOpen opens a file, and says how that went: or if it's a program, that

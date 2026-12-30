@@ -73,7 +73,7 @@ func (n *native) launched(other application.SecondInstanceData) {
 	if current := n.app.Window.Current(); current != nil {
 		beside = current
 	}
-	n.openBeside(beside, placeOf(place)).Focus()
+	n.openBeside(beside, parsePlace(place)).Focus()
 }
 
 // startAlone launches the console again, with these arguments, in a process

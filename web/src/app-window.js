@@ -11,7 +11,7 @@ import {drag} from "./drag.js";
 import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
-import {launched, placeOf} from "./launch.js";
+import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
@@ -95,14 +95,14 @@ export class AppWindow extends Page {
             if (tab) this.show(tab);
         });
         onTold("offer", (tab) => {
-            const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
+            const ours = tab && this.front && sameHost(parsePlace(tab.place), this.front.place); // another host's gets a window
             const over = ours && (this.panes.findLast(({bar}) => tab.x > bar.offsetLeft) ?? this.panes[0]);
             for (const pane of this.panes) pane.strip.offer(ours && pane === over ? tab : null);
         });
         onTold("dragged", (at) => this.panes.find(({strip}) => strip.drag && !strip.drag.guest)?.strip.dragged(at));
         onTold("take", (place) => {
             const pane = this.panes.find(({strip}) => strip.offered !== undefined);
-            this.open(placeOf(place), pane?.strip.offered, pane);
+            this.open(parsePlace(place), pane?.strip.offered, pane);
         });
         onTold("action", (name) => this.act(name));
         // A click, or Tab, goes to the other pane too.
@@ -229,7 +229,7 @@ export class AppWindow extends Page {
         if (tab) {
             this.takeOut(tab);
             pane?.insert(tab, at);
-        } else tab = this.add(this.places.placeOf(this.places.sessions?.find((s) => s.id === row?.id) ?? {id: row?.id ?? ""}), at, pane);
+        } else tab = this.add(this.places.sessionPlace(this.places.sessions?.find((s) => s.id === row?.id) ?? {id: row?.id ?? ""}), at, pane);
         this.show(tab);
         if (look) this.land(tab.place.session ?? "", look);
     }
