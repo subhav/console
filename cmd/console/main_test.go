@@ -201,7 +201,7 @@ func TestInterrupted(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		for said := bufio.NewScanner(stderr); said.Scan() && !strings.Contains(said.Text(), "a session was ready"); {
+		for said := bufio.NewScanner(stderr); said.Scan() && !strings.Contains(said.Text(), "a session answered"); {
 		}
 		go io.Copy(io.Discard, stderr)
 		syscall.Kill(-cmd.Process.Pid, sig)
