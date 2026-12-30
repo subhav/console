@@ -39,7 +39,7 @@ export class Piece {
     /** @param {"row" | "tab"} shape */
     be(shape) {
         this.el.classList.toggle("tab", shape === "tab");
-        this.size(shape === "row" ? this.row : TAB);
+        this.size(shape === "row" ? this.row : {...TAB, height: Math.min(TAB.height, this.row.height)}); // its text stays in the middle
     }
 
     /** @param {{width: number, height: number}} size */
