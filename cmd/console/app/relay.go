@@ -34,10 +34,10 @@ type Relay struct {
 	Console func() (*remote, error)
 	// Args are new sessions' flags, for console server.
 	Args []string
-	// Settings are the user's, as they are then; and Remote is whether the host is
-	// another, whose sessions they may say to keep.
+	// Settings returns the user's current settings.
 	Settings func() appSettings
-	Remote   bool
+	// Remote is whether the host is another machine.
+	Remote bool
 
 	connecting sync.Mutex                 // held while connecting, and to read these
 	console    *remote                    // nil at first
@@ -66,39 +66,43 @@ func (r *Relay) Start() {
 	r.mu.Unlock()
 	go func() {
 		defer close(a.done)
-		a.s, a.err = r.open(r.start(place{}))
+		a.s, a.err = r.open(r.startMessage(place{}))
 		if a.err != nil {
 			log.Print(a.err)
 		}
 	}()
 }
 
-// start asks for a new session at a place. It's as the place says; or else by
-// the flags for shells, which the server there has; or else by the settings.
-func (r *Relay) start(at place) map[string]any {
-	usual := r.usual()
+// startMessage is the message that asks the host for a new session at a place.
+//
+// What the place says comes first, then the -dir and -shell flags, then the
+// user's settings. The host already has the flags, so what they set is left
+// out here.
+func (r *Relay) startMessage(at place) map[string]any {
+	defaults := r.sessionDefaults()
 	return map[string]any{
-		"type":       "start",
-		"dir":        cmp.Or(at.Dir, usual.Folder),
-		"shell":      at.Shell,
-		"prefer":     usual.Shell, // which that host may not have
-		"keepOutput": usual.KeepOutput,
-		"keepClosed": usual.KeepClosed,
+		"type":           "start",
+		"dir":            cmp.Or(at.Dir, defaults.Folder),
+		"shell":          at.Shell,
+		"preferredShell": defaults.Shell, // separate, as the host may not have it
+		"keepOutput":     defaults.KeepOutput,
+		"keepClosed":     defaults.KeepClosed,
 	}
 }
 
-// usual is how the settings have new sessions be, but for what the flags say.
-func (r *Relay) usual() forSessions {
-	s := r.settings().forSessions
+// sessionDefaults returns the user's settings for new sessions, without those
+// that a flag overrides.
+func (r *Relay) sessionDefaults() sessionDefaults {
+	defaults := r.settings().sessionDefaults
 	for _, arg := range r.Args {
 		switch {
 		case strings.HasPrefix(arg, "-dir="):
-			s.Folder = ""
+			defaults.Folder = ""
 		case strings.HasPrefix(arg, "-shell="):
-			s.Shell = ""
+			defaults.Shell = ""
 		}
 	}
-	return s
+	return defaults
 }
 
 func (r *Relay) settings() appSettings {
@@ -118,7 +122,7 @@ func (r *Relay) session(at place) (*session, error) {
 		}
 		return s, err
 	case at.Dir != "" || at.Shell != "":
-		return r.open(r.start(at))
+		return r.open(r.startMessage(at))
 	}
 	return r.take()
 }
@@ -191,7 +195,7 @@ func (r *Relay) take() (*session, error) {
 	r.next = nil
 	r.mu.Unlock()
 	if a == nil {
-		return r.open(r.start(place{}))
+		return r.open(r.startMessage(place{}))
 	}
 	<-a.done
 	return a.s, a.err

@@ -8,7 +8,7 @@ import {Actions, MENUS} from "./actions.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
-import {launched, placeOf} from "./launch.js";
+import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
@@ -98,11 +98,11 @@ export class AppWindow extends Page {
             if (tab) this.show(tab);
         });
         onTold("offer", (tab) => {
-            const ours = tab && this.front && sameHost(placeOf(tab.place), this.front.place); // another host's gets a window
+            const ours = tab && this.front && sameHost(parsePlace(tab.place), this.front.place); // another host's gets a window
             this.strip.offer(ours ? tab : null);
         });
         onTold("dragged", (at) => this.strip.dragged(at));
-        onTold("take", (place) => this.open(placeOf(place), this.strip.offered));
+        onTold("take", (place) => this.open(parsePlace(place), this.strip.offered));
         onTold("action", (name) => this.act(name));
     }
 

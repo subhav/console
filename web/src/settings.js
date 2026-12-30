@@ -54,7 +54,7 @@ export const SETTINGS = {
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
 
     /*
-     * These are the app's to go by, which checks them as well (appSettingsOf, in app/settings.go).
+     * These are the app's to go by, which checks them as well (parseAppSettings, in app/settings.go).
      * The last two aren't in the settings' window.
      */
 
