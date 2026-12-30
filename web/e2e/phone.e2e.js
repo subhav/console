@@ -332,10 +332,18 @@ test("scrolling, as output comes", {skip}, async () => {
     assert.ok(below > 200, `scrolled up, to ${below} from the end`);
     await page.waitForTimeout(500);
     assert.equal((await at()).top, top, "and there it stays");
-    // As many swipes as it takes: the end goes on, by more or less as the machine is busy.
-    for (let i = 0; i < 15 && (await at()).below >= 40; i++) await swipe(650, 150);
-    await page.waitForTimeout(500);
-    assert.ok((await at()).below < 40, "back at the end, it follows it again");
+    // As many swipes as it takes to reach the end, which moves on as output comes. Being near it
+    // isn't enough: the view only follows from the very end, and otherwise soon falls behind.
+    const follows = async () => {
+        await page.waitForTimeout(500);
+        return (await at()).below < 40;
+    };
+    let following = false;
+    for (let i = 0; i < 15 && !following; i++) {
+        await swipe(650, 150);
+        following = await follows();
+    }
+    assert.ok(following && await follows(), "back at the end, it follows it again");
     await page.locator("rag-session > header .stop").tap();
 });
 
