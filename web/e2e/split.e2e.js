@@ -55,6 +55,11 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.mouse.up();
         await split([["one - bash"], ["two - bash"]]);
         assert.equal(await page.locator(".dock-here").count(), 0);
+        // On Windows a tab in front is one with the console under it.
+        if (look === "windows") await page.waitForFunction(() => {
+            const colors = ["rag-tabs .tab.front", "main > .tab-page"].flatMap((s) => [...document.querySelectorAll(s)].map((el) => getComputedStyle(el).backgroundColor));
+            return colors.length === 4 && new Set(colors).size === 1;
+        });
         assert.deepEqual(await page.locator(".tab-page").evaluateAll((els) => els.map((el) => el.checkVisibility({contentVisibilityAuto: true}) && el.offsetWidth > 300)), [true, true]);
         await w.addressed("~/two");
     });

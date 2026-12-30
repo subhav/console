@@ -247,6 +247,9 @@
     & rag-tabs :is(.sessions, .window-buttons) { display: none; }
     & rag-nav { background: var(--title-bar); border-bottom: 0; }
     & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 4px; } } /* the line under them is the layer's, and its corner is clear of the first one's foot */
+    /* One in front is of what it's over, as a TabView's is: that's the console here, and not the bar. */
+    & rag-tabs { --chrome: var(--bg); }
+    &.split rag-tabs.aside { & > * { opacity: 1; } & :is(.state, .label, .close, .new) { opacity: 0.6; } }
     --bar-gap: 8px;
     /* NavigationViewItemButtonMargin, 4,2, and …OnLeftMinHeight. */
     & #sessions { & > [role=listbox] { padding: 0 4px; } & .choice { box-sizing: border-box; min-height: 36px; margin: 2px 0; padding-block: 8px; &:has(.under) { padding-block: 5px; } } }

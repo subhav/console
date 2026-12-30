@@ -53,7 +53,8 @@ those can be read, and not by a mockup:
   is: a corner of 8 px by the pane, and a line on that side and along the top (`1,1,0,0`).
   With no pane, no corner. A pane *over* the console has its right corners round. (WinUI's
   `generic.xaml`.) Two halves are square where they're divided: WinUI has nothing for that,
-  but its guidance is no corners where straight edges meet.
+  but its guidance is no corners where straight edges meet. A tab in front is of the console's
+  color, as that's what it's over here, and not the bar.
 - GNOME: a sidebar is as tall as the window, bar and all, in its own gray, with a line and no
   corners (libadwaita's `.sidebar-pane`). In GTK 3's look the header bar is over it all.
 - macOS: also as tall as the window, with a line; and from 26 it's a panel within the window's
