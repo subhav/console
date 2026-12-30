@@ -22,6 +22,7 @@ func TestAnswer(t *testing.T) {
 		"\x1b]11;#000\a":  "", // sets, doesn't ask
 		"\x1b]4;1;?\a":    "",
 		"\x1b[1;31m":      "",
+		"\x1b]7501;?\a":   vt.ReportAnswer,
 	} {
 		var sc vt.Scanner
 		got := ""

@@ -23,7 +23,7 @@ export type Request =
 /** Server → client */
 export type Update =
   | Host | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
-  | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status
+  | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status | Activity
   | Range | FoundIn | Folders | Variables | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
@@ -273,6 +273,22 @@ export interface Browse {type: "browse"; id: number; url: string}
  * before an update with a new folder (exit, dir), if that changes it.
  */
 export interface Status {type: "status"; status?: Shown[]; root?: string; back?: boolean; forward?: boolean}
+/**
+ * What a program says it's doing (by the Program Status Protocol, OSC 7501), or
+ * with no state, that none says. If it has several things to say, it's the one
+ * that most needs the user: something blocked, on kind, if that's known; then
+ * working, progress percent through it; or how it ended, till another command
+ * runs.
+ */
+export interface Activity {
+  type: "activity";
+  state?: "idle" | "working" | "blocked" | "done" | "error";
+  kind?: "permission" | "question" | "auth";
+  text?: string;
+  progress?: number;
+  /** When that state began, in ms since the epoch. */
+  since?: number;
+}
 /** Folders, as path was typed: "~/src", "../src". */
 export interface Folders extends Answers {type: "folders"; folders?: string[]}
 /** The shell's variables, by name: those exported, and those set since it started. */

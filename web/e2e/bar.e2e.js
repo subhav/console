@@ -133,6 +133,39 @@ test("the bar", {skip}, async (t) => {
         await w.labeled(["~ - bash"]);
     });
 
+    await t.test("shows what others are up to, as it changes", async () => {
+        await page.keyboard.press("Control+t");
+        await w.idle();
+        await w.start("sleep 1.5; read -p 'Go on? ' x; false");
+        const detach = async () => {
+            await page.locator("rag-tabs .tab.front").click({button: "right"});
+            await page.getByRole("menuitem", {name: "Detach session"}).click();
+        };
+        await detach();
+        await w.labeled(["~ - bash"]);
+        const button = page.getByRole("button", {name: "Sessions"});
+        await button.click();
+        await page.locator("rag-picker.under .state.busy").waitFor();
+        await w.sessions.filter({hasText: "Go on?"}).waitFor(); // though nothing has asked again
+        await page.locator("rag-picker.under .state.asking").waitFor();
+        await page.getByRole("button", {name: "Sessions, 1 detached, 1 to look at"}).waitFor();
+        await page.keyboard.press("Enter");
+        await w.shows(2);
+        await page.keyboard.type("yes");
+        await page.keyboard.press("Enter");
+        await w.idle();
+        await page.getByRole("button", {name: "Sessions", exact: true}).waitFor();
+        // How it ended was seen, before it was left.
+        await detach();
+        await w.labeled(["~ - bash"]);
+        await page.getByRole("button", {name: "Sessions, 1 detached", exact: true}).click();
+        await page.keyboard.press("Enter");
+        await w.shows(2);
+        await w.idle();
+        await w.start("exit 0");
+        await w.labeled(["~ - bash"]);
+    });
+
     await t.test("a host opens a window there; so does a tab let go of here from another", async () => {
         await page.keyboard.press("Alt+d");
         await page.keyboard.type("me@elsewhere.invalid:~/x");

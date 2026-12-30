@@ -299,6 +299,14 @@ type (
 		Back    bool `json:"back,omitempty"`
 		Forward bool `json:"forward,omitempty"`
 	}
+	// Activity is what a program says it's doing, or that none says.
+	Activity struct {
+		State    string `json:"state,omitempty"`    // "idle" | "working" | "blocked" | "done" | "error", or "" for none
+		Kind     string `json:"kind,omitempty"`     // if blocked, on what: "permission" | "question" | "auth"
+		Text     string `json:"text,omitempty"`     // a line on it
+		Progress *int   `json:"progress,omitempty"` // in percent, if it's known
+		Since    int64  `json:"since,omitempty"`    // ms since the epoch
+	}
 	Folders struct {
 		Answers
 		Folders []string `json:"folders,omitempty"` // as path was typed: ~/src, ../src
@@ -361,6 +369,7 @@ func (Browse) updateType() string      { return "browse" }
 func (Range) updateType() string       { return "range" }
 func (FoundIn) updateType() string     { return "found" }
 func (Status) updateType() string      { return "status" }
+func (Activity) updateType() string    { return "activity" }
 func (Folders) updateType() string     { return "folders" }
 func (Variables) updateType() string   { return "variables" }
 func (Closed) updateType() string      { return "closed" }

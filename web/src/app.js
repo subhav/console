@@ -14,8 +14,10 @@
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead; or ALL
  *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number}} Listed
- *     a session, as console sessions -json lists it; since is when its last client went
+ * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number,
+ *     activity?: Omit<import("./protocol").Activity, "type">, last?: {command: string}}} Listed
+ *     a session, as console sessions -json lists it; since is when its last client went,
+ *     and last the last command, running or not
  *
  * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
  *     commit the app was built from, and when that was, if it was built from one
@@ -218,6 +220,23 @@ export function connect() {
  */
 export function listSessions(host) {
     return get("/sessions", host);
+}
+
+/**
+ * The sessions on a host, now and each time they change, till it's lost.
+ * @param {string | undefined} host
+ * @param {(sessions: Listed[]) => void} on
+ * @returns {ReturnType<typeof connect>} which it's over
+ */
+export function watchSessions(host, on) {
+    const ws = connect();
+    ws.onopen = () => ws.send(JSON.stringify({host, watch: true}));
+    ws.onmessage = (/** @type {MessageEvent} */ e) => {
+        const told = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+        if (told.sessions) on(told.sessions);
+        else ws.close(); // an older console there can't say
+    };
+    return ws;
 }
 
 /** The monospace fonts on this computer. @returns {Promise<string[]>} */

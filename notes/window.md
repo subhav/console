@@ -34,7 +34,9 @@ What's there
   the host's sessions are detached beside it, if any are. It lists the others
   there (`places.js`), those left running first, from the last one left, each as its tab would be: by its
   command, with the folder under it, or, dimmed, the folder it's idle in, in full
-  only if another's is called the same. It says how long ago one was detached, or
+  only if another's is called the same. One that needs the user, or has
+  ended what it was doing since it was left, has a dot, and so does the button
+  ([activity.md](activity.md)). It says how long it has been so, or was detached, or
   that it's in another window, which choosing it goes to. This window's own are its
   tabs; the palette has those too, and says what choosing each does.
 - **The bar** (`nav.js`): an address, with the host, the folder, and the

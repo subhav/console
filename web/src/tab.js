@@ -31,6 +31,8 @@ export class Tab {
         this.left = false;
         /** @type {import("./session.js").Command<any> | undefined} the command it last saw running for a while */
         this.ran = undefined;
+        /** @type {import("./protocol").Activity["state"]} what a program last said it was doing */
+        this.said = undefined;
         /** @type {PanelElement | null} */
         this.panel = null;
 
@@ -107,6 +109,11 @@ export class Tab {
     get state() {
         const {session} = this;
         const c = session.running;
+        // What a program says itself is surer than how it looks.
+        const {state} = session.activity;
+        if (state === "blocked") return "asking";
+        if (state === "working") return "busy";
+        if (state) return this.unseen;
         if (c?.slow && session.prompting) return "asking";
         // One that reads keys, or lines in an editor of its own, waits for
         // the user more than it works: vim, a REPL.
@@ -119,7 +126,11 @@ export class Tab {
     }
 
     sessionChanged() {
-        const c = this.session.running;
+        const {running: c, activity: {state}} = this.session;
+        if (state !== this.said) {
+            this.said = state;
+            if (!this.front && (state === "done" || state === "error")) this.unseen = state === "done" ? "done" : "failed";
+        }
         if (c?.slow) this.ran = c;
         else if (this.ran?.done) {
             if (!this.front) this.unseen = this.ran.exitCode ? "failed" : "done";

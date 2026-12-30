@@ -63,6 +63,9 @@ type splitter struct {
 	// starts with neither mode. Optional.
 	keys    func(k Keys)
 	keyMode Keys // the last
+	// report is called with what programs say they're doing (vt.Report), on
+	// the full screen or not. The output keeps it, to be ignored. Optional.
+	report func(id int, r vt.Report)
 }
 
 func newSplitter(nonce string, output func(id int, data []byte), done func(id int)) *splitter {
@@ -73,6 +76,11 @@ func (s *splitter) Write(p []byte) {
 	for len(p) > 0 {
 		n, found := s.sc.Next(p)
 		s.buf = append(s.buf, p[:n]...)
+		if found == vt.Seq && s.report != nil {
+			if r, ok := s.sc.Seq.Report(); ok {
+				s.report(s.cur, r)
+			}
+		}
 		// One that started in what was passed on already is too long for ours.
 		if found == vt.Seq && s.sc.Seq.Start >= s.base {
 			s.sequence(&s.sc.Seq)
@@ -137,7 +145,7 @@ func (s *splitter) sequence(seq *vt.Sequence) {
 	case s.main && !s.keyMode.AppCursor:
 		s.main = false
 		s.setScreen(seq, false)
-	case s.query != nil && !s.full:
+	case s.query != nil && (!s.full || seq.ReportQuery()): // which the client's doesn't know
 		s.query(s.cur, seq)
 	}
 }

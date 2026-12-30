@@ -203,6 +203,8 @@ export class Session extends EventTarget {
         this.host = "";
         /** @type {import("./protocol.js").Shown[]} the shell's state worth showing: its venv, say */
         this.status = [];
+        /** @type {Omit<import("./protocol").Activity, "type">} what a program says it's doing: no state, if none does */
+        this.activity = {};
         /** The top folder of the repo the shell's in, or "". */
         this.root = "";
         /** Whether move has a folder to go to. */
@@ -773,6 +775,9 @@ export class Session extends EventTarget {
                 this.root = u.root ?? "";
                 this.back = Boolean(u.back);
                 this.forward = Boolean(u.forward);
+                break;
+            case "activity":
+                this.activity = u;
                 break;
             case "browse": {
                 const c = u.id ? this.find(u.id) ?? null : null;

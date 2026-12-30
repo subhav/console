@@ -7,6 +7,7 @@ import (
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
+	"github.com/raggedy/console/internal/vt"
 )
 
 // A client that joins is sent the session as it is: hello, then the
@@ -151,34 +152,75 @@ func TestTwoClients(t *testing.T) {
 	}
 }
 
-// What a list of sessions says of one: whether it waits for the user, and
-// what for.
+// What a list of sessions says of one: whether it needs the user, and what for.
 func TestInfo(t *testing.T) {
 	s, _ := testSession(24)
 	s.events(shell.Ready{Dir: t.TempDir()})
-	check := func(when, command string, waiting bool, prompt string) {
+	check := func(when, command, activity string) {
 		t.Helper()
-		if i := s.Info(); i.Command != command || i.Waiting != waiting || i.Prompt != prompt {
-			t.Errorf("%s: %+v", when, i)
+		i := s.Info()
+		if got := strings.TrimSpace(i.Activity.State + " " + i.Activity.Kind + " " + i.Activity.Text); i.Command != command || strings.Join(strings.Fields(got), " ") != activity {
+			t.Errorf("%s: %q %q", when, i.Command, got)
 		}
 	}
 	if s.Info().Last != nil {
 		t.Error("a command, before any")
 	}
+	check("at first", "", "idle")
 	waits := shell.Mode{ID: 1, Echo: true, Canonical: true, Waiting: true}
 	s.started(s.active, 1, "deploy")
 	s.events(out("stdout", "building\nOverwrite? [y/N] "))
-	check("running", "deploy", false, "")
+	check("running", "deploy", "working")
 	s.events(waits)
-	check("asking", "deploy", true, "Overwrite? [y/N]")
+	check("asking", "deploy", "blocked question Overwrite? [y/N]")
 	s.events(out("stdout", "n\n"))
-	check("waiting, with no prompt", "deploy", false, "") // as cat does
+	check("waiting, with no prompt", "deploy", "working") // as cat does
 	waits.Echo = false
 	s.events(waits)
-	check("with echo off", "deploy", true, "")
+	check("with echo off", "deploy", "blocked auth")
+	s.events(shell.Mode{ID: 1})
+	check("reading keys", "deploy", "idle")
 	s.events(shell.Exit{ID: 1, Code: 2}, shell.Output{Stream: "stdout", Data: "the shell's own\n"})
-	check("done", "", false, "")
+	check("done", "", "error Exit code 2")
 	if last := s.Info().Last; last == nil || last.Command != "deploy" || last.Code == nil || *last.Code != 2 {
 		t.Errorf("last: %+v", last)
 	}
+}
+
+// What programs report is told as it is, over how their command looks.
+func TestReports(t *testing.T) {
+	s, sent := testSession(24)
+	s.events(shell.Ready{Dir: t.TempDir()})
+	run := func(id int) { s.started(s.active, id, "agent") }
+	report := func(state, id, message string) shell.Event {
+		return shell.Report{ID: 1, Report: vt.Report{State: state, ID: id, Message: message, Progress: -1}}
+	}
+	check := func(when, want string) {
+		t.Helper()
+		if a := s.Info().Activity; a.State+" "+a.Text != want {
+			t.Errorf("%s: %q, want %q", when, a.State+" "+a.Text, want)
+		}
+	}
+	run(1)
+	s.events(report("idle", "", "ready"))
+	check("at rest", "idle ready")
+	s.events(report("working", "a", "one"), report("blocked", "b/1", "Go on?"), report("working", "c", "three"))
+	check("one of three blocked", "blocked Go on?")
+	s.events(report("clear", "b", ""))
+	check("that and all below it cleared", "working three")
+	s.events(report("done", "a", "one"), report("error", "b", "broke"), shell.Exit{ID: 1})
+	check("ended", "error broke")
+	*sent = nil
+	s.events(report("error", "b", "broke"))
+	if len(*sent) > 0 {
+		t.Errorf("told again of the same: %v", *sent)
+	}
+	run(2)
+	check("another command", "working ")
+	if len(*sent) != 1 || (*sent)[0] != protocol.Update(protocol.Activity{}) {
+		t.Errorf("told %v, not that nothing's reported", *sent)
+	}
+	s.events(report("idle", "", ""))
+	s.events(shell.Exit{ID: 2})
+	check("ended at rest", "done ")
 }

@@ -79,6 +79,7 @@ type place struct {
 	Dir     string // to start in, and
 	Shell   string // to start, or "" for what Args say
 	Session string // to attach to, instead
+	Watch   bool   // to be told of the host's sessions, instead, as they change
 }
 
 // start asks for a new session at a place.
@@ -159,6 +160,25 @@ func (r *Relay) serve(p page, at place) {
 		}
 	}
 	s.stream.Close()
+}
+
+// watch tells a page of the host's sessions, each time they change, for as long
+// as both last.
+func (r *Relay) watch(p page) {
+	c, s, err := r.ask(map[string]any{"type": "watch"})
+	if err != nil {
+		sendError(p, err)
+		return
+	}
+	go func() {
+		p.Receive() // it says nothing more, but goes
+		s.stream.Close()
+	}()
+	for msg := s.first; err == nil && p.Send(msg) == nil; {
+		msg, err = readMessage(s.out)
+	}
+	s.stream.Close()
+	c.release()
 }
 
 // sendError tells a page why it has no session.

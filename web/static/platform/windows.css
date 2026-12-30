@@ -24,6 +24,7 @@
   --tab-hover: light-dark(rgb(0 0 0 / 3.9%), rgb(255 255 255 / 5.9%)); /* LayerOnMicaBaseAltFillColorSecondary */
   --line: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 8.2%)); /* DividerStrokeColorDefault */
   --stroke: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7.1%)); /* ControlStrokeColorDefault, SurfaceStrokeColorFlyout */
+  --failed: light-dark(#c42b1c, #ff99a4); --asking: light-dark(#9d5d00, #fce100); /* SystemFillColorCritical, SystemFillColorCaution */
   --stroke-strong: light-dark(rgb(0 0 0 / 44.7%), rgb(255 255 255 / 54.5%)); /* ControlStrongStrokeColorDefault */
   --float-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 26%));
   --control-height: 32px; --control-padding: 11px; /* TextControlThemeMinHeight, ButtonPadding */
@@ -167,8 +168,8 @@
     & .state:is(.asking, .done, .failed)::after {
       content: ""; position: absolute; right: -4px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
     }
-    & .state.failed::after { background: light-dark(#c42b1c, #ff99a4); }
-    & .state.asking::after { background: light-dark(#9d5d00, #fce100); }
+    & .state.failed::after { background: var(--failed); }
+    & .state.asking::after { background: var(--asking); }
     & :is(.new, .sessions) { display: inline-flex; }
     & .new { width: 32px; height: 24px; margin: 0 4px 4px 7px; }
     & .sessions { height: 24px; margin: 0 7px 4px 0; & .symbol { font-size: 14px; } }

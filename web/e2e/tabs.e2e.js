@@ -41,6 +41,26 @@ test("tabs", {skip}, async (t) => {
         await page.locator("rag-tabs .state.failed").waitFor({state: "detached"});
     });
 
+    await t.test("and what a program says it's doing", async () => {
+        const state = (s) => page.locator(`rag-tabs .tab:nth-child(2) .state.${s}`).waitFor();
+        await w.start("stty -echo raw; say() { printf '\\e]7501;state=%s\\e\\\\' $1; head -c1 >/dev/null; }; say idle; say working; say blocked; say done; stty sane");
+        await page.waitForSelector(".tab-page:not(.behind) .raw-input");
+        await page.keyboard.type("x");
+        await state("busy");
+        await page.keyboard.type("x");
+        await state("asking");
+        await page.keyboard.type("x");
+        await page.locator("rag-tabs .state.asking").waitFor({state: "detached"}); // it's in sight
+        await page.keyboard.type("x");
+        await w.idle();
+        await w.start("sleep .5; printf '\\e]7501;state=error\\e\\\\'; sleep 3");
+        await press("Control+1");
+        await state("failed");
+        await press("Control+2");
+        await w.idle();
+        await w.run("true");
+    });
+
     await t.test("a program reading keys keeps a terminal's, but not Ctrl-Tab", async () => {
         await w.start("read -rsn1 k; printf %q \"$k\"");
         await page.waitForSelector(".tab-page:not(.behind) .raw-input");

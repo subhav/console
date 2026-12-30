@@ -1,5 +1,7 @@
 package shell
 
+import "github.com/raggedy/console/internal/vt"
+
 // An Event is something that happened in a shell: one of the types here.
 type Event interface {
 	// Command is the ID of the command it's about, or 0.
@@ -38,6 +40,13 @@ type (
 		Canonical  bool
 		LineEditor bool
 		Waiting    bool
+	}
+
+	// Report: a program running as command ID, or in the background (0), says
+	// what it's doing.
+	Report struct {
+		ID     int
+		Report vt.Report
 	}
 
 	// Closed: the shell exited. No events follow.
@@ -138,6 +147,7 @@ func (Ready) Command() int       { return 0 }
 func (e Output) Command() int    { return e.ID }
 func (e Exit) Command() int      { return e.ID }
 func (e Mode) Command() int      { return e.ID }
+func (e Report) Command() int    { return e.ID }
 func (Closed) Command() int      { return 0 }
 func (e Screen) Command() int    { return e.ID }
 func (e Keys) Command() int      { return e.ID }

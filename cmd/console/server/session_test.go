@@ -23,13 +23,18 @@ func init() { sendTimeout = time.Second }
 // goodbye, on a socket.
 func serveBash(t *testing.T) *sessionServer {
 	t.Helper()
+	return serveBashAt(t, filepath.Join(t.TempDir(), "t.sock"))
+}
+
+func serveBashAt(t *testing.T, sock string) *sessionServer {
+	t.Helper()
 	t.Setenv("TMPDIR", t.TempDir())
 	s, err := session.Start("t", shell.Options{Shell: "bash", Dir: t.TempDir()}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "t.sock"))
+	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,4 +196,53 @@ func TestKill(t *testing.T) {
 	if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("told it's gone while the process runs: %v", err)
 	}
+}
+
+// Whoever watches the sessions is told as one comes, changes and goes.
+func TestWatch(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	dir, err := socketDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	told, gone := make(chan []Info, 100), make(chan struct{})
+	ended := make(chan struct{})
+	go func() {
+		watch(dir, gone, func(all []Info) { told <- all })
+		close(ended)
+	}()
+	// until waits to be told of sessions as they're to be.
+	until := func(what string, is func([]Info) bool) {
+		t.Helper()
+		late := time.After(10 * time.Second)
+		for {
+			select {
+			case all := <-told:
+				if is(all) {
+					return
+				}
+			case <-late:
+				t.Fatalf("never told that %s", what)
+			}
+		}
+	}
+	activity := func(want string) func([]Info) bool {
+		return func(all []Info) bool { return len(all) == 1 && all[0].Activity.State == want }
+	}
+	until("there's none", func(all []Info) bool { return len(all) == 0 })
+	d := serveBashAt(t, socketPath(dir, "a"))
+	d.exit = func() {}
+	until("one came", activity("idle"))
+	c := attach(t, d)
+	until("it's attached to", func(all []Info) bool { return len(all) == 1 && all[0].Attached })
+	io.WriteString(c, `{"type":"run","id":1,"command":"read -p 'Name: ' x; false"}`+"\n")
+	until("it asks", func(all []Info) bool { return activity("blocked")(all) && all[0].Activity.Text == "Name:" })
+	io.WriteString(c, `{"type":"input","id":1,"data":"me\n"}`+"\n")
+	until("it failed", activity("error"))
+	c.Close()
+	until("it's left", func(all []Info) bool { return len(all) == 1 && !all[0].Attached })
+	d.end()
+	until("it went", func(all []Info) bool { return len(all) == 0 })
+	close(gone)
+	<-ended
 }

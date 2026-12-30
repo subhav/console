@@ -32,7 +32,8 @@ func xcolor(c string) string {
 // answer is the terminal's answer to seq, if it's a query we answer, as a
 // terminal would: Primary Device Attributes (fish waits for it before it
 // reads keys), status and cursor position reports, and the foreground,
-// background and cursor colors. Programs that ask (termenv's, as gh's
+// background and cursor colors; and that programs can say what they're doing
+// (vt.Report). Programs that ask (termenv's, as gh's
 // output uses) wait for an answer, seconds, before going on without. The
 // cursor is said to be at the start of the bottom row: output follows the
 // end, as in a terminal, but where the program's last line ends isn't
@@ -46,6 +47,8 @@ func answer(seq *vt.Sequence, rows int, colors Colors) string {
 		return "\x1b[0n" // OK
 	case seq.IsCSI('n') && params == "6":
 		return fmt.Sprintf("\x1b[%d;1R", rows)
+	case seq.ReportQuery():
+		return vt.ReportAnswer
 	case seq.Kind == vt.OSC && colors.Fg != "":
 		// OSC 10 ; ? asks for the foreground, 11 the background, 12 the
 		// cursor's; and 10 ; ? ; ? the foreground and the next.

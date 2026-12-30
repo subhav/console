@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,11 +111,16 @@ type sessionServer struct {
 	closing bool // the last said goodbye, or there's been none
 	since   time.Time
 	timer   *time.Timer
+
+	watching watchers
 }
 
 func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
 	d := &sessionServer{s: s, ln: ln, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
 	d.since = d.started
+	if s != nil {
+		s.OnChange(d.watching.changed)
+	}
 	d.wait(firstWait)
 	return d
 }
@@ -169,15 +175,10 @@ func (d *sessionServer) serve(conn net.Conn) {
 	case "attach":
 		d.attach(l)
 	case "info":
-		d.mu.Lock()
-		i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0, Private: d.private}
-		if !i.Attached {
-			i.Closing, i.Since = d.closing, d.since.UnixMilli()
-		}
-		d.mu.Unlock()
-		data, _ := json.Marshal(i)
-		conn.Write(append(data, '\n'))
+		l.send(d.info())
 		conn.Close()
+	case "watch":
+		d.watch(l)
 	case "kill":
 		log.Print("killed")
 		d.s.Close()
@@ -190,6 +191,53 @@ func (d *sessionServer) serve(conn net.Conn) {
 	}
 }
 
+// info is the session's Info, as a message.
+func (d *sessionServer) info() []byte {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0, Private: d.private}
+	if !i.Attached {
+		i.Closing, i.Since = d.closing, d.since.UnixMilli()
+	}
+	data, _ := json.Marshal(i)
+	return append(data, '\n')
+}
+
+// watch tells a connection what the session's doing, each time that changes,
+// until it goes. It says nothing more.
+func (d *sessionServer) watch(l *lineConn) {
+	defer l.conn.Close()
+	changed, stop := d.watching.add()
+	defer stop()
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		l.Read()
+	}()
+	var said []byte
+	for {
+		if now := d.info(); !bytes.Equal(now, said) {
+			l.send(now)
+			said = now
+		}
+		select {
+		case <-gone:
+			return
+		case <-time.After(watchEvery): // a script may run hundreds of commands a second
+		}
+		select {
+		case <-gone:
+			return
+		case <-d.s.Done():
+			return
+		case <-changed:
+		}
+	}
+}
+
+// watchEvery is how long a change may wait for others, to be told together.
+const watchEvery = 100 * time.Millisecond
+
 // attach makes a connection one of the session's clients, and relays its
 // requests to the session until it goes.
 func (d *sessionServer) attach(l *lineConn) {
@@ -198,6 +246,7 @@ func (d *sessionServer) attach(l *lineConn) {
 	d.timer.Stop()
 	private := d.private
 	d.mu.Unlock()
+	d.watching.changed()
 	if private {
 		l.send([]byte(message("private")))
 	}
@@ -241,6 +290,7 @@ func (d *sessionServer) attach(l *lineConn) {
 		}
 	}
 	d.mu.Unlock()
+	d.watching.changed()
 	if left { // now that it's listed as detached
 		l.Write(protocol.Gone{Message: "Detached: the session is still running."})
 	}
@@ -251,6 +301,7 @@ func (d *sessionServer) setPrivate(private bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.private = private
+	d.watching.changed()
 }
 
 // end ends the session, closing its shell and its socket, and exits, which

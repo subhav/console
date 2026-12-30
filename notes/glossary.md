@@ -65,6 +65,9 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   goes, however that was. VS Code's are, unless they're **kept**, which is the
   opposite.
 
+- **Activity**: what a session is doing, and whether it needs the user: `working`,
+  `blocked`, `done`, `error` or `idle` ([activity.md](activity.md)).
+
 ## In the app
 
 - **Window**: one of the app's own, or a browser's without tabs or an address

@@ -40,8 +40,9 @@ export const newTabButton = (run, menu) => toolButton({icon: "new-tab", kind: "n
  * @param {import("./picker.js").PickerElement} list
  */
 export function sessionsButton(places, list) {
-    const detached = places.detached.length;
-    return toolButton({icon: "sessions", name: `Sessions${detached ? `, ${detached} detached` : ""}`, text: detached || "", opens: list, run: (e) => {
+    const detached = places.detached.length, needing = places.needing.length;
+    const name = ["Sessions", detached && `${detached} detached`, needing && `${needing} to look at`].filter(Boolean).join(", ");
+    return toolButton({icon: "sessions", kind: `sessions ${needing ? "needing" : ""}`, name, text: detached || "", opens: list, run: (e) => {
         places.listSessions();
         list.under(/** @type {HTMLElement} */ (e.currentTarget));
     }});

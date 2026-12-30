@@ -7,7 +7,7 @@
  * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app.js").Place} Place
  */
-import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding} from "./app.js";
+import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, watchSessions} from "./app.js";
 import {tip} from "./platform.js";
 import {baseName} from "./session.js";
 
@@ -38,6 +38,8 @@ export class Places {
         this.ports = [];
         /** @type {Map<number, string>} the address last opened on each, there: which may have a path, or a key in it */
         this.pages = new Map();
+        /** @type {ReturnType<typeof watchSessions> | undefined} says as the sessions change, while it lasts */
+        this.watch = undefined;
     }
 
     get session() {
@@ -69,8 +71,23 @@ export class Places {
         return this.others?.filter((s) => !s.attached && !this.on.shows(s.id)) ?? [];
     }
 
+    /** Those that have no window, and need the user, or have ended what they were doing since one left them. */
+    get needing() {
+        return this.detached.filter((s) => !["", "busy"].includes(stateOf(s)));
+    }
+
     /** Asks again for what the bar's buttons show: the sessions and ports. */
     refresh() {
+        if (!this.watch || this.watch.readyState > WebSocket.OPEN) {
+            this.watch = watchSessions(this.front().place.host, (sessions) => {
+                this.sessions = sessions;
+                this.on.change();
+                shownSessions().then((shown) => {
+                    this.shown = shown;
+                    this.on.change();
+                }, () => {}); // it's going
+            });
+        }
         this.listSessions();
         this.listPorts();
     }
@@ -149,11 +166,14 @@ export class Places {
             const dir = session.short(s.dir ?? "");
             const name = baseName(dir);
             const alone = idle.filter((n) => n === name).length < 2;
+            const state = stateOf(s);
+            const ran = s.command || state && s.last?.command;
+            const says = {"": "", busy: s.activity?.text, asking: s.activity?.text || "Waiting for input", done: s.activity?.text || "Finished", failed: s.activity?.text || "Failed"}[state];
             (s.attached ? open : detached).push({
-                group, id: s.id, icon: s.command ? "busy" : "idle",
-                text: s.command || (alone ? name : dir),
-                under: [s.command && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
-                detail: s.attached ? "" : ago(s.since, "narrow"),
+                group, id: s.id, icon: "session", state,
+                text: ran || (alone ? name : dir),
+                under: [says, ran && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
+                detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
                 run: () => on.attach(beside(this.front().place, {session: s.id})),
             });
         }
@@ -202,6 +222,19 @@ export class Places {
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
         return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
     }
+}
+
+/**
+ * What a session is up to, as its tab would show it. How something ended is
+ * only of interest if nobody was there to see.
+ * @param {import("./app.js").Listed} s
+ * @returns {import("./tab-strip.js").TabLike["state"]}
+ */
+export function stateOf({activity, attached, since = 0}) {
+    if (activity?.state === "working") return "busy";
+    if (activity?.state === "blocked") return "asking";
+    if (attached || (activity?.since ?? 0) < since) return "";
+    return activity?.state === "done" ? "done" : activity?.state === "error" ? "failed" : "";
 }
 
 /** How long ago, roughly: "2 hours ago". @param {number} [then] @param {Intl.RelativeTimeFormatStyle} [style] */

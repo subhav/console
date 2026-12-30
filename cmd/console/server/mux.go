@@ -38,7 +38,8 @@ const MuxVersion = 1
 // and its first line says which: "start", a new one, in dir and
 // with shell if they're given; or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
-// those running, and the shells there are, and which of them is the usual; to
+// those running, and the shells there are, and which of them is the usual; or to
+// "watch" them, and is told each time they change (watch.go); to
 // "open" a file, or to "read" one, whose bytes follow the answer; or
 // of a port, whether a program here is "listening", or to "connect" to it.
 func Mux(c Config) {
@@ -106,9 +107,23 @@ func serveStream(s *yamux.Stream, c Config) {
 			say(s, protocol.Error{Message: err.Error()})
 			return
 		}
-		all := slices.DeleteFunc(running(dir), func(i Info) bool { return i.Private })
+		all := slices.DeleteFunc(running(dir), private)
 		shells, usual := installedShells(cmp.Or(ask.Usual.over(c).Shell, defaultShell()), "/etc/shells")
 		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual})
+	case "watch":
+		dir, err := socketDir()
+		if err != nil {
+			say(s, protocol.Error{Message: err.Error()})
+			return
+		}
+		gone := make(chan struct{})
+		go func() {
+			defer close(gone)
+			io.Copy(io.Discard, in)
+		}()
+		watch(dir, gone, func(all []Info) {
+			json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": slices.DeleteFunc(all, private)})
+		})
 	case "open":
 		var link host.Link
 		json.Unmarshal(line, &link)
@@ -144,6 +159,8 @@ func serveStream(s *yamux.Stream, c Config) {
 		say(s, protocol.Error{Message: "The console there doesn't know " + ask.Type + "."})
 	}
 }
+
+func private(i Info) bool { return i.Private }
 
 // usual is how the user has new sessions be, by the app's settings, where what
 // asks for one doesn't say.

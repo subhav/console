@@ -9,6 +9,7 @@ the code.
 - [The app's window](window.md)
 - [Settings](settings.md)
 - [Windows, apps and sessions](windows-and-sessions.md)
+- [What a session is doing](activity.md)
 - [Keyboard](keyboard.md)
 - [One connection to a host](host-connection.md)
 - [Server-side output](server-side-output.md)

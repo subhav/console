@@ -8,6 +8,7 @@
   --control-height: 22px; --control-padding: 6px;
   --focus: color-mix(in srgb, var(--accent) 50%, transparent);
   --ease: ease-in-out;
+  --failed: #ff3b30; --asking: #ff9500;
   --ground: light-dark(#ececec, #2a2a2a);
   --window-bg: light-dark(#f6f6f6, #323232); --chrome: var(--window-bg);
   --panel: light-dark(#f0f0f0, #2a2a2a);
@@ -61,9 +62,9 @@
       margin-right: 5px;
       &:not(.busy, .asking, .done, .failed) { display: none; }
       & .symbol { width: 13px; height: 13px; }
-      &.done { color: var(--accent); }
-      &.failed { color: #ff3b30; }
-      &.asking { color: #ff9500; }
+      &.done { color: var(--done); }
+      &.failed { color: var(--failed); }
+      &.asking { color: var(--asking); }
     }
     & .ring { width: 13px; height: 13px; stroke: currentColor; }
     /* Closed from its left, once pointed at. */

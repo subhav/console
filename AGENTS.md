@@ -58,6 +58,8 @@ Settled, and easy to undo by accident:
 
 - `prototype` has everything, working. It moves only when its owner says so.
 - Work goes on `claude/prototype`, and is pushed there.
+- `claude/experiments` has what's being tried, on top of `claude/prototype`, each
+  behind a setting that's off.
 - `main` is gone for now. It will be built again from the prototype, in small
   pieces its owner has read: see `main.md` on the `ideas` branch. Don't create
   it, or push to it, unless asked.

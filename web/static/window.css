@@ -25,6 +25,7 @@
   --radius: 4px;                    /* a control's */
   --float-radius: 8px;              /* a menu's */
   --float-shadow: 0 4px 12px var(--popup-shadow);
+  --done: var(--accent); --failed: light-dark(#c42b1c, #ff6b5e); --asking: light-dark(#b36200, #ffb000); /* a dot on what the user may want to see */
   --focus: var(--accent);           /* the ring around what has the focus */
   --ease: cubic-bezier(0, 0, 0, 1); /* how things move */
   --bar-height: 40px; --bar-padding: 0 8px;
@@ -126,6 +127,13 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 /* With how many are detached beside its icon, if any are. It stays pressed as long as its list is open. */
 .sessions { gap: 6px; width: auto; min-width: var(--tool-width); padding: 0 8px; }
 :root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }
+/* One of them needs the user. */
+.sessions.needing { position: relative; }
+:is(.sessions.needing, rag-picker .state:is(.asking, .done, .failed))::after {
+  content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--done);
+}
+.sessions.needing::after { left: 20px; top: calc(50% - 10px); }
+rag-picker .state { position: relative; &::after { right: -3px; top: 1px; } &.failed::after { background: var(--failed); } &.asking::after { background: var(--asking); } }
 /* A tab dragged to it would be put aside. */
 .sessions.taking { background: var(--press-fill); outline: 2px solid var(--accent); outline-offset: -2px; }
 /* In whichever bar the platform has as the title bar, below. */
@@ -275,7 +283,7 @@ rag-picker {
   & .under { display: block; color: var(--text-2); font: var(--caption); }
   /* A session's, as its tab would be: an idle one is dimmed. */
   & .icon { flex: none; display: grid; place-items: center; width: 16px; height: 1lh; margin-right: -6px; }
-  & .choice:has(.symbol-console):not([aria-selected=true]) .text { color: var(--text-2); }
+  & .choice:has(.state:not(.busy, .asking, .done, .failed)):not([aria-selected=true]) .text { color: var(--text-2); }
   & .close { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .group { padding: var(--item-padding); color: var(--text-2); font: var(--caption); }
 }

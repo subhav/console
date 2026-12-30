@@ -6,7 +6,8 @@
  * @property {string} text
  * @property {string} [detail] more about it, beside it
  * @property {string} [under] and under it
- * @property {"busy" | "idle"} [icon] of a session, as its tab would have
+ * @property {"session"} [icon] what it is, if a list has several kinds
+ * @property {import("./tab-strip.js").TabLike["state"]} [state] a session's, as its tab would show it
  * @property {string} [group] the heading it's under, with those beside it
  * @property {string} [id] what tells it from others with the same text
  * @property {string} [action] what choosing it does, if that's not plain:
@@ -94,7 +95,7 @@ export class ChoiceList {
 
 /** @param {Choice} c */
 function parts(c) {
-    return html`${c.icon ? html`<span class="icon">${c.icon === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${c.text}${
+    return html`${c.icon ? html`<span class="icon state ${c.state ?? ""}">${c.state === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${c.text}${
         c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
         c.action ? html`<span class="action">${c.action}</span>` : nothing}${
         c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {

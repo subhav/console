@@ -50,6 +50,23 @@ type Session struct {
 	ran        map[string]string // by statuses' commands (run.go)
 	cancelRuns func()            // stops those running
 	statusSent *protocol.Status
+	reports    reports // by its programs, of what they're doing
+
+	onChange func() // see OnChange, or nil
+}
+
+// OnChange has f called whenever what Info says may have changed. It isn't to
+// wait, or to ask anything of the session.
+func (s *Session) OnChange(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onChange = f
+}
+
+func (s *Session) changed() {
+	if s.onChange != nil {
+		s.onChange()
+	}
 }
 
 // Start starts a session's shell; id is the session's, which hello says. It
@@ -88,6 +105,10 @@ func (s *Session) event(e shell.Event) {
 	case shell.Output:
 		s.write(e.ID, e.Stream, e.Data)
 		return
+	case shell.Report:
+		s.reported(s.reports.add(e.Report))
+		s.changed()
+		return
 	case shell.Vars:
 		s.vars, s.canBack, s.canForward = e.Vars, e.Back, e.Forward
 		s.status()
@@ -96,6 +117,7 @@ func (s *Session) event(e shell.Event) {
 		s.in(e.Dir)
 	case shell.Exit:
 		s.in(e.Dir)
+		s.reported(s.reports.ended())
 	case shell.Dir:
 		s.in(e.Dir)
 	}
@@ -103,6 +125,7 @@ func (s *Session) event(e shell.Event) {
 	if c != nil {
 		c.event(e)
 	}
+	defer s.changed() // once it has
 	if e, ok := e.(shell.Job); ok {
 		// A loop may start hundreds a second: it's sent with the output, as
 		// often as that is.

@@ -46,6 +46,8 @@ func (s *Session) started(c Client, id int, line string) bool {
 	}
 	run := newCommand(id, line, s.dir())
 	s.add(run)
+	s.reported(s.reports.seen())
+	s.changed()
 	u := run.update()
 	u.New = true
 	for other := range s.clients {
@@ -135,6 +137,9 @@ func (s *Session) replay(to Client) {
 		if s.statusSent != nil {
 			to.Write(*s.statusSent)
 		}
+		if a := s.reports.activity(); a.State != "" {
+			to.Write(a)
+		}
 	}
 	for _, c := range s.commands {
 		for _, u := range c.snapshot() {
@@ -155,16 +160,21 @@ type Info struct {
 	Shell   string            `json:"shell"`
 	Dir     string            `json:"dir,omitempty"`     // the shell's folder, once it has started
 	Command string            `json:"command,omitempty"` // the command running, if any
-	Waiting bool              `json:"waiting,omitempty"` // for the user, that is: it asks for something
-	Prompt  string            `json:"prompt,omitempty"`  // what it asks with, if anything
 	Last    *protocol.Command `json:"last,omitempty"`    // the last command, running or not
+	// Activity is what it's doing: as a program says, or else as its last
+	// command looks.
+	Activity protocol.Activity `json:"activity"`
 }
 
 // Info says what the session is doing.
 func (s *Session) Info() Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := Info{ID: s.id, Shell: s.name, Dir: s.dir()}
+	i := Info{ID: s.id, Shell: s.name, Dir: s.dir(), Activity: s.reports.activity()}
+	reported := i.Activity.State != ""
+	if !reported {
+		i.Activity.State = "idle"
+	}
 	for _, c := range slices.Backward(s.commands) {
 		if c.id == 0 {
 			continue
@@ -173,7 +183,9 @@ func (s *Session) Info() Info {
 		i.Last = &last
 		if c.code == nil {
 			i.Command = c.line
-			i.Prompt, i.Waiting = c.asks()
+		}
+		if !reported {
+			i.Activity = c.activity()
 		}
 		break
 	}

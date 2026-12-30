@@ -93,7 +93,8 @@ func (s *server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	s.serve(socket{conn, r.Context()})
 }
 
-// serve relays a session to a page: the one at the place it says first.
+// serve relays a session to a page: the one at the place it says first. Or if it
+// says to watch, it's told of the sessions there.
 func (s *server) serve(p page) {
 	defer p.Close()
 	msg, err := p.Receive()
@@ -107,7 +108,11 @@ func (s *server) serve(p page) {
 		sendError(p, err)
 		return
 	}
-	relay.serve(p, at)
+	if at.Watch {
+		relay.watch(p)
+	} else {
+		relay.serve(p, at)
+	}
 }
 
 // serveRaise brings the window with a session to the front: only one of the

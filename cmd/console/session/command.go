@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -400,13 +401,35 @@ func (c *command) update() protocol.Command {
 	return protocol.Command{ID: c.id, Command: c.line, Dir: c.dir, Started: c.started, Code: c.code, Ended: c.ended}
 }
 
+// activity is what it seems to be doing, by itself: a program that reads keys,
+// or lines in an editor of its own, waits for the user more than it works.
+func (c *command) activity() protocol.Activity {
+	mode, known := c.state["mode"].(protocol.Mode)
+	prompt, asks := c.asks()
+	switch {
+	case asks && !mode.Echo:
+		return protocol.Activity{State: "blocked", Kind: "auth", Text: prompt, Since: c.started}
+	case asks:
+		return protocol.Activity{State: "blocked", Kind: "question", Text: prompt, Since: c.started}
+	case c.code == nil && known && (mode.LineEditor || !mode.Canonical):
+		return protocol.Activity{State: "idle", Since: c.started}
+	case c.code == nil:
+		return protocol.Activity{State: "working", Since: c.started}
+	case *c.code == 0:
+		return protocol.Activity{State: "done", Since: c.ended}
+	case *c.code < 0 || *c.code == 130: // it didn't run, or the user stopped it
+		return protocol.Activity{State: "idle", Since: c.ended}
+	}
+	return protocol.Activity{State: "error", Text: fmt.Sprintf("Exit code %d", *c.code), Since: c.ended}
+}
+
 // asks reports whether the command seems to ask the user for something, and
 // what with: it waits for a line, after a prompt ("Name: ") or with echo off,
 // as for a password. (The client's prompting, in web/src/session.js, is the
 // same.)
 func (c *command) asks() (prompt string, asks bool) {
 	mode, _ := c.state["mode"].(protocol.Mode)
-	if !mode.Waiting {
+	if !mode.Waiting || c.code != nil {
 		return "", false
 	}
 	if n := len(c.cells); n > 0 {

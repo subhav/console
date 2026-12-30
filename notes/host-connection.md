@@ -49,8 +49,8 @@ asked over its socket, as `console sessions` does; and the shells it has besides
 the usual, which a new tab can have. A window keeps one list of
 them, for all its tabs, and asks as it's opened; and for the number that are
 detached, which the sessions button says, as a shell starts or is left, and as the
-window gets the focus. In between it may be out of date: for it not to be, each
-session would have to tell every app of its changes.
+window gets the focus. In between, a stream that asks to `watch` says as the
+sessions change: see [activity.md](activity.md).
 
 How long it lasts
 -----------------

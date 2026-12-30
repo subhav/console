@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"time"
+
+	"github.com/raggedy/console/internal/vt"
 )
 
 // hidden is the command whose output isn't shown: what a shell's line editor
@@ -17,13 +19,19 @@ const maxEarly = 4096
 // all that hold them have closed them.
 func (s *Shell) readOutput(nonce string) {
 	defer s.readers.Done()
-	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{
-		s.terminalSplitter(nonce),
-		newSplitter(nonce,
-			func(id int, data []byte) { s.output(id, "stderr", data) },
-			func(id int) { s.signal(id, nil) },
-		),
-	})
+	stdout := s.terminalSplitter(nonce)
+	stderr := newSplitter(nonce,
+		func(id int, data []byte) { s.output(id, "stderr", data) },
+		func(id int) { s.signal(id, nil) },
+	)
+	for _, sp := range []*splitter{stdout, stderr} {
+		sp.report = func(id int, r vt.Report) {
+			if id != hidden {
+				s.emit(Report{ID: id, Report: r})
+			}
+		}
+	}
+	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{stdout, stderr})
 }
 
 // chunks reads f to its end, which closes the channel.

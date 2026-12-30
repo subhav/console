@@ -42,12 +42,12 @@ test("app mode", {skip}, async (t) => {
         await c.start("sleep 100");
         await c.page.evaluate(() => {
             window.before = document.querySelector("rag-console").session.running;
-            window.sockets.at(-1).close();
+            window.sockets[0].close(); // the session's; another tells of the others
         });
         // What it was, until the session's told anew.
         await c.page.waitForFunction(() => {
             const s = document.querySelector("rag-console").session;
-            return window.sockets.length === 2 && s.connected && s.running?.input === "sleep 100" && s.running !== window.before;
+            return window.sockets.length > 2 && s.connected && s.running?.input === "sleep 100" && s.running !== window.before;
         });
         await c.press("Control+c");
         await c.idle();
