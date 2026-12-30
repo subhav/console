@@ -12,6 +12,7 @@
 //	console web [flags]     serve the console to a browser, with no window
 //	console server [flags]  start a session, or attach to one (-attach), on stdin and stdout, as for an editor; with -mux, many, for the app
 //	console sessions        list the sessions running (with -ssh, on that host); -kill id ends one, -json lists them as JSON
+//	console log SESSION     list the commands run in a session on this machine; or with SESSION/COMMAND, print one and its output
 //
 // Run from the repository root. During development, serve the client straight
 // from disk so that editing a file and refreshing the browser is the whole loop:
@@ -38,6 +39,7 @@ var (
 	webDir     = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
 	startDir   = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
 	shellCmd   = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
+	agent      = flag.String("agent", "", "Command that starts a coding agent where shells run, one that speaks the Agent Client Protocol (ACP) on its stdin and stdout. The default is claude-agent-acp")
 	sshHost    = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd     = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	attach     = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
@@ -59,6 +61,7 @@ func init() {
   console [flags]      open a window: the console, as an app
   console web [flags]  serve it to a browser, at the URL it prints
   console sessions     list the sessions running (with -ssh, on that host); -kill id ends one
+  console log SESSION  list what was run in a session on this machine; with /COMMAND after it, print that and its output
 
 Flags:
 `)
@@ -93,6 +96,10 @@ func main() {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		command, args = args[0], args[1:]
 	}
+	of := ""
+	if command == "log" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		of, args = args[0], args[1:]
+	}
 	flag.CommandLine.Parse(args)
 	if flag.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "unexpected %q\n", flag.Arg(0))
@@ -105,6 +112,8 @@ func main() {
 		os.Exit(app.Run(appConfig(true)))
 	case "server":
 		runServer()
+	case "log":
+		os.Exit(log(of))
 	case "sessions":
 		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
 			// Where sessions run.
@@ -127,12 +136,12 @@ func main() {
 }
 
 // serverArgs are the flags for shells given, to pass on to servers:
-// -dir and -shell. Those not given are left to the server, whose home
+// -dir, -shell and -agent. Those not given are left to the server, whose home
 // directory, on another machine, may be another.
 func serverArgs() []string {
 	var args []string
 	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "dir" || f.Name == "shell" {
+		if f.Name == "dir" || f.Name == "shell" || f.Name == "agent" {
 			args = append(args, "-"+f.Name+"="+f.Value.String())
 		}
 	})

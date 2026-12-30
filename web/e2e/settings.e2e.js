@@ -190,6 +190,23 @@ test("settings", {skip}, async (t) => {
         assert.equal(await page.locator(".current .states").count(), 0);
         assert.deepEqual(saved(), {font: "Hack", later: 1, status: ["venv"]});
 
+        // What's tried is only there once it's on.
+        const items = async () => {
+            await page.getByRole("button", {name: "Menu", exact: true}).click();
+            const items = await page.locator("rag-menu:popover-open .item .text").allInnerTexts();
+            await page.keyboard.press("Escape");
+            return items;
+        };
+        assert.ok(!(await items()).includes("New Agent Tab"));
+        await group("Experiments").click();
+        await own.getByLabel("Agents").click();
+        await page.locator(".current").hover();
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
+        assert.ok((await items()).includes("New Agent Tab"));
+        await own.getByLabel("Agents").click();
+        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
+        assert.deepEqual(saved(), {font: "Hack", later: 1, status: ["venv"]});
+
         await own.getByRole("button", {name: "Open settings.json"}).click();
         for (let i = 0; i < 50 && !existsSync(opened); i++) await page.waitForTimeout(20);
         assert.equal(readFileSync(opened, "utf8").trim(), file);

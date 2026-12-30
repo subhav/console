@@ -6,13 +6,14 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {ALL, appURL, beside, inApp, localPlace, placeOf, sameHost} from "./app.js";
+import {ConsoleTab} from "./console-tab.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
-import {Page} from "./page.js";
+import {Page, onConsole} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {settings} from "./settings-file.js";
@@ -23,7 +24,7 @@ import {moveByTitleBar} from "./title-bar.js";
 import {onTold} from "./window.js";
 
 /** @typedef {import("./app.js").Place} Place */
-/** @typedef {import("./tab.js").Tab} Tab */
+/** @typedef {import("./page.js").Tab} Tab */
 
 /** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
 const TYPED = "input, textarea, .cm-content, .xterm";
@@ -38,8 +39,8 @@ export class AppWindow extends Page {
         /** The sessions the window was last told of. */
         this.ids = "";
         this.text = new TextSize({
-            steady: (change, y) => this.front ? this.front.view.scroller.steady(change, y) : change(),
-            magnify: (by, y) => this.front?.view.scroller.magnify(by, y),
+            steady: (change, y) => this.front ? this.front.steady(change, y) : change(),
+            magnify: (by, y) => this.front?.magnify(by, y),
             keep: (size) => win.keepTextSize(size),
         });
 
@@ -54,7 +55,7 @@ export class AppWindow extends Page {
             move: (tab, to) => this.move(tab, to),
             picture: win.picture,
             drags: win.drags,
-            carry: (tab, at) => win.carry(tab?.session.id && at ? {place: tab.place, label: tab.label, ...at} : null),
+            carry: (tab, at) => win.carry(tab?.movable && at ? {place: tab.place, label: tab.label, ...at} : null),
             moveOut: (tab, at) => {
                 this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
                 this.update(this.front ?? tab);
@@ -90,7 +91,6 @@ export class AppWindow extends Page {
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             ...opens,
             find: () => this.act("find"),
-            note: (text) => this.toast.show(text),
         }, win.frame);
         onTold("show", (id) => {
             const tab = this.showing(id);
@@ -148,7 +148,7 @@ export class AppWindow extends Page {
      */
     contextMenu(e) {
         const target = /** @type {Element} */ (e.target);
-        const text = target.closest("rag-console, rag-file, rag-variables") && selectedIn(target);
+        const text = target.closest("rag-console, rag-file, rag-variables, rag-agent") && selectedIn(target);
         if (e.defaultPrevented || target.closest(TYPED) || text && platform === "mac") return;
         e.preventDefault();
         this.textItems = text ? [{text: "Copy", run: () => void this.win.copy(text)}] : this.consoleItems(target);
@@ -162,9 +162,10 @@ export class AppWindow extends Page {
      */
     consoleItems(el) {
         const tab = this.front;
-        if (!tab || !el.closest("rag-console .cells")) return [];
+        if (!tab || !el.closest("rag-console .cells, rag-agent")) return [];
         const link = el.closest("a.link");
         if (link instanceof HTMLAnchorElement) return link.protocol === "file:" ? this.fileItems(tab, link.href) : this.addressItems(tab, link.href);
+        if (!(tab instanceof ConsoleTab)) return [];
         const command = el.closest(".command");
         const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
         return [
@@ -190,14 +191,14 @@ export class AppWindow extends Page {
     show(tab) {
         super.show(tab);
         this.nav.close();
-        this.nav.client = tab.client;
+        this.nav.tab = tab;
     }
 
     /** @param {Tab} front */
     update(front) {
         super.update(front);
         const {tabs, strip, bar, nav} = this;
-        strip.tabs = tabs.filter((t) => t.session.leaving !== "detach"); // it goes once the host has said
+        strip.tabs = tabs.filter((t) => !(t instanceof ConsoleTab && t.session.leaving === "detach")); // it goes once the host has said
         strip.front = front;
         strip.requestUpdate();
         bar.requestUpdate();
@@ -205,7 +206,7 @@ export class AppWindow extends Page {
         this.sessions.requestUpdate();
         this.ports.requestUpdate();
         if (!this.places.ports.length) this.ports.hidePopover(); // with its button
-        const ids = tabs.map((t) => t.session.id).filter(Boolean).join(",");
+        const ids = tabs.map((t) => t.id).filter(Boolean).join(",");
         if (ids !== this.ids) this.win.showing(ids.split(","));
         this.ids = ids;
     }
@@ -216,21 +217,20 @@ export class AppWindow extends Page {
      * @param {Tab} tab
      */
     close(tab) {
+        const {place, folder, unused} = tab;
         if (this.tabs.length === 1) {
-            tab.conn.bye(); // it's the tab they close, though the window goes too: see keepSessions
+            tab.bye(); // it's the tab they close, though the window goes too: see keepSessions
             return this.win.close();
         }
-        const {session, place, folder} = tab;
         const at = this.tabs.indexOf(tab);
-        const lost = Boolean(session.id) && !session.ended && !tab.client.unused;
         this.remove(tab);
-        if (lost) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, Math.min(at, this.tabs.length))});
+        if (!unused) this.toast.show(`Closed ${folder}`, {text: "Reopen", run: () => this.open(place, Math.min(at, this.tabs.length))});
     }
 
     /**
      * A tab's session has ended, or been left: the tab goes, and with the
      * last, the window.
-     * @param {Tab} tab
+     * @param {ConsoleTab} tab
      */
     ended(tab) {
         if (this.tabs.length === 1) return this.win.close();
@@ -240,7 +240,7 @@ export class AppWindow extends Page {
     }
 
     /**
-     * Beside its console.
+     * Beside what links to it.
      * @param {Tab} tab
      * @param {string} uri
      * @param {Promise<import("./file-tab.js").File>} file
@@ -250,7 +250,7 @@ export class AppWindow extends Page {
     }
 
     /**
-     * What can be done with a file a link in output names: what it opens in,
+     * What can be done with a file a link names: what it opens in,
      * with what a click does first.
      * @param {Tab} tab
      * @param {string} uri
@@ -258,7 +258,7 @@ export class AppWindow extends Page {
      */
     fileItems(tab, uri) {
         const {[tab.opener(uri)]: first, ...others} = {
-            app: tab.session.desktop && {text: "Open", run: () => tab.openFile(uri, "app")},
+            app: Boolean(tab.about.desktop) && {text: "Open", run: () => tab.openFile(uri, "app")},
             editor: Boolean(tab.editor) && {text: `Open in ${tab.editor}`, run: () => tab.openFile(uri, "editor")},
             panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
         };
@@ -299,7 +299,7 @@ export class AppWindow extends Page {
      * @param {(place: Place) => void} to one of its own
      */
     moveOut(tab, to = this.win.open) {
-        if (this.tabs.length === 1 || !tab.session.id) return;
+        if (this.tabs.length === 1 || !tab.movable) return;
         to(tab.place);
         this.remove(tab);
     }
@@ -310,12 +310,12 @@ export class AppWindow extends Page {
      */
     actions = new Actions({
         ...this.doings,
-        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.session.dir}))},
+        newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}))},
         // On this machine; in the same folder, if that's where it is.
         newWindow: {
             run: (tab) => {
                 const local = localPlace();
-                this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.session.dir}) : local);
+                this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.dir}) : local);
             },
         },
         // Those with no session to leave, or that have lost theirs, only close.
@@ -329,15 +329,15 @@ export class AppWindow extends Page {
             can: () => this.tabs.some(attached),
         },
         attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
-        previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
-        nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
+        previousDir: onConsole({run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running}),
+        nextDir: onConsole({run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running}),
         address: {run: () => this.nav.edit("path")},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},
         nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
         previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
-        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && Boolean(tab.session.id)},
+        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && tab.movable},
         closeTab: {run: (tab) => this.close(tab)},
         closeOthers: {
             run: (tab) => {
@@ -380,9 +380,9 @@ export class AppWindow extends Page {
     }
 }
 
-/** Whether a tab has a session it can leave. @param {Tab} tab */
-function attached({session}) {
-    return session.ready && Boolean(session.id);
+/** Whether a tab has a session it can leave. @param {Tab} tab @returns {tab is ConsoleTab} */
+function attached(tab) {
+    return tab instanceof ConsoleTab && tab.session.ready && Boolean(tab.id);
 }
 
 /** The text selected, if any of it's in an element. @param {Element} el */

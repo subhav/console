@@ -11,12 +11,12 @@
  * that; and here, where there's no desktop. A script that would run opens to
  * be read: in the editor, or if there's none, here. Or what the user has set, if
  * it can be that.
- * @param {{desktop: boolean, editor: string, scripts: string[]}} host what it has: see Host (protocol.d.ts)
+ * @param {import("./protocol").Host} host its, but for the editor, which may be this computer's
  * @param {string} uri its fragment may be a line and column: "#12:5"
  * @param {Opener | ""} [set]
  * @returns {Opener}
  */
-export function clickOpens({desktop, editor, scripts}, uri, set = "") {
+export function clickOpens({desktop, editor, scripts = []}, uri, set = "") {
     if (set === "panel" || set === "editor" && editor) return set;
     if (!desktop) return "panel";
     const {path, line} = fileAt(uri);

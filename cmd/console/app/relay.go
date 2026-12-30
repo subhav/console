@@ -80,6 +80,7 @@ type place struct {
 	Shell   string // to start, or "" for what Args say
 	Session string // to attach to, instead
 	Watch   bool   // to be told of the host's sessions, instead, as they change
+	Agent   bool   // or for a coding agent: see agent.go
 }
 
 // start asks for a new session at a place.
@@ -135,31 +136,39 @@ func (r *Relay) serve(p page, at place) {
 		}
 		s.end()
 	}()
-	// The page's requests, to the session, a line each.
+	// The page's requests, to the session.
+	err = fromPage(p, s.stream, func(line []byte) {
+		switch {
+		case bytes.HasPrefix(line, []byte(`{"type":"run"`)):
+			s.used.Store(true)
+		case bytes.HasPrefix(line, []byte(`{"type":"bye"`)):
+			s.closed.Store(true)
+		}
+	})
+	if err != nil && !errors.Is(err, errLost) {
+		r.leave(s)
+	}
+	s.stream.Close()
+}
+
+// fromPage writes a page's messages to a stream, a line each, until the page
+// goes, which it returns how; or the stream does. Each goes to sent first.
+func fromPage(p page, stream io.Writer, sent func(line []byte)) error {
 	for {
 		msg, err := p.Receive()
 		if err != nil {
-			if !errors.Is(err, errLost) {
-				r.leave(s)
-			}
-			break
+			return err
 		}
 		var line bytes.Buffer
 		if json.Compact(&line, msg) != nil {
 			continue
 		}
-		switch {
-		case bytes.HasPrefix(line.Bytes(), []byte(`{"type":"run"`)):
-			s.used.Store(true)
-		case bytes.HasPrefix(line.Bytes(), []byte(`{"type":"bye"`)):
-			s.closed.Store(true)
-		}
+		sent(line.Bytes())
 		line.WriteByte('\n')
-		if _, err := s.stream.Write(line.Bytes()); err != nil {
-			break
+		if _, err := stream.Write(line.Bytes()); err != nil {
+			return nil
 		}
 	}
-	s.stream.Close()
 }
 
 // watch tells a page of the host's sessions, each time they change, for as long

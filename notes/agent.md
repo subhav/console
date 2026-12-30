@@ -1,0 +1,166 @@
+# Agents (an experiment)
+
+Off, unless it's turned on in [Settings](settings.md), under Experiments.
+
+A coding agent on the shell's host, in a tab of its own: a page to read, as agents
+on the web are, in place of a terminal's screen, which is just what a console is to
+get away from.
+
+It's any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com)
+(ACP), version 1: JSON-RPC on its stdin and stdout, a message a line. `-agent`
+says which; it's `claude-agent-acp` if nothing does:
+
+```bash
+npm install -g @agentclientprotocol/claude-agent-acp
+```
+
+"New agent tab" starts one in the folder of the tab in front. It lists the
+conversations there have been in that folder, whichever program they were in: Up and
+Enter opens one.
+
+**It knows nothing of the shells.** "Copy for an agent", on a command, copies a
+reference (`console log`, in [windows and sessions](windows-and-sessions.md)), which
+one pastes to any agent on the host, this or another. There was more: a conversation
+in a panel beside a shell, a menu on each command of whom to ask about it, commands
+that went to the prompt, and an agent told how to read the shell by itself. It was
+taken out (after 1131a0a) for a simpler thing to build on.
+
+## Its parts
+
+- `cmd/console/server/agent.go` runs it, on the shell's host, as one more thing
+  a stream of the mux may ask for ("agent"). It's run by the user's login shell,
+  for the `$PATH` that npm and the like need, and which ssh doesn't give the mux.
+  First it says which folder that's in, as the one asked for may be gone.
+- `cmd/console/app/agent.go` relays it to a page, on a connection as a session's,
+  whose first message says it's for an agent.
+- `web/src/agent.js` is the client, and all that knows ACP: neither the server nor
+  the app reads its messages. An `Agent` is one connection at a time, and the
+  conversation shown, as turns.
+- `web/src/agent-view.js` draws it, `agent-work.js` says what of a turn is shown and
+  what is folded, and `agent-edits.js` shows what was changed, in the panel. What
+  the agent ran is drawn with a console's cells (`app.css`, and `agent.css`).
+- `agent-files.js` reads what goes with a question, and `agent-form.js` a form the
+  agent asks for.
+- `markdown.js` draws what the agent writes, with Marked's lexer and our own
+  elements: no HTML is made of its text.
+- `agent-tab.js` has it in a tab.
+
+The session protocol has nothing of it.
+
+## Conversations
+
+- **The agent keeps them.** Each tab has an agent process of its own, which
+  ends with it. A reload, a lost connection, or another window starts one
+  again, which loads the conversation by its id (`session/load`); a turn that was
+  going on has stopped.
+- **One from Recent is gone on with, not copied**, so a terminal's Claude Code and
+  the console can take turns at one. An agent reads a conversation only as it
+  starts, so when the prompt is focused, and before a question is asked, we ask when
+  the conversation last changed (`updatedAt`, in `session/list`). If that isn't when
+  it did for us, another program has gone on with it, and the agent is started again
+  to read it. That stops what it left running in the background. Claude's
+  `updatedAt` is its file's time, so something it writes there late, without a word,
+  starts it again for nothing.
+- **Two programs at one at the same time isn't prevented**, and one's part may be
+  lost, as with two terminals. It's to be dealt with later. Codex's adapter refuses
+  one that's open elsewhere, and we say so. Claude's does only for JetBrains' client
+  (`sessionWriterGuard`); asking for that has it take us for that client in all else,
+  too, with no exit statuses but 1.
+- **It may be asked things elsewhere, through the same agent**: `/remote-control` has
+  Claude's be on the web and a phone too (for good: `remoteControlAtStartup`, in its
+  own settings). The adapter tells us of them as they come, so such a question is
+  shown as one of ours, and what it needs allowed can be, here too. It doesn't say
+  when that turn is done, so the tab doesn't say that one is going on, nor can it be
+  stopped from here, but as something it asks is answered. From then on the agent
+  isn't started again to read what's new, as that would end the sharing. A question
+  from elsewhere while one of ours is being answered isn't shown till it's loaded
+  again. It's from the adapter's code, and not tried with a real Claude yet.
+- An agent that can't list or load them has no Recent, and a new conversation after
+  a reload.
+
+## What's shown
+
+- The prompt follows the conversation, and once that fills the view, stays a quarter
+  up from its end, as a shell's does.
+- A question is shown whole, on gray. As its answer scrolls, only a line of it stays at the
+  top, and that only once the rest has scrolled away.
+- As it works: the last it said, lines for what it has done before and since ("Read
+  22 files, edited 9, ran 31 commands"), and what it's doing now, with a button to
+  stop it. If it says what it plans, that's the step it's at, and unfolds to them all.
+  Once it's done: one such line, and the answer. All it did is there to unfold.
+- Then the files it changed, and by how much; Review shows the changes in the
+  panel, in the order they were made. They're what its own tools say they changed:
+  not what a command did, and a line changed twice counts twice.
+- A command's output is its last eight lines, and a change its first 24, with a line
+  that shows the rest. Output is an extension of Claude's and others'
+  (`terminal_output`, in `_meta`), or without it, a block of code. It's text without
+  its colors, but with the same marks as a console's (`line.js`).
+- What it needs of the user is in a yellow box: something to allow, with its own
+  answers, or a form (`elicitation/create`), which Claude's and Codex's have for
+  questions with answers to choose from. If that's one choice, a click answers it, and
+  what's typed in the prompt does if the form has a field for it. Enter never allows. What's
+  typed otherwise calls off what it asked, and is asked instead.
+- What's asked as it works waits, and can be taken back. Stopping (Esc, Ctrl-C or
+  the button) gives it back to the prompt.
+
+## What goes with a question
+
+- **Files of the user's own machine**: chosen, dropped anywhere in the tab, or
+  pasted. The agent gets what's in them, not a path, as it may be on another machine.
+  Texts up to 400 kB go as embedded resources (`console:file/NAME`), or as text for an
+  agent that takes none; pictures as pictures, made smaller if models wouldn't take
+  them. Nothing else does: one says so, as agents can't be relied on to. Files on the
+  host only need naming.
+- **A paste of more than 30 lines, or 3,000 characters,** is a file too, so that the
+  question can be seen. It's the agent's to read as any file: instructions that long
+  are better typed, or in a file on the host.
+- They're there again when the conversation is, by how the agents keep them (`partOf`):
+  but for the names of pictures, which they don't.
+
+## Files it names
+
+- They open as those in a shell's output do, by the same code (`tab.js`), as they're
+  the host's: they aren't asked for on the agent's connection, which has only ACP,
+  after what's said of the host and of the agent's folder.
+- A link in Markdown that isn't to the web is to a file. So is code that has the
+  name of one it has read or changed, wherever that is; or has a line, or a folder
+  and an extension (`agent-links.js`). Others, such as `os.Exit`, only look like one.
+  None is looked for till it's clicked.
+- What it read is a link, and so are places in what its commands print, which are
+  taken to be from the conversation's folder.
+
+## Pictures of the agent's
+
+- **What it looked at, or a tool gave it,** is by that step, and small. While that's
+  folded they stay under its line, the last six, as they're often what it was for.
+  One that's part of what it says is larger. All open in the panel.
+- They come as what's in them, or, some of Codex's, as a link with it all in
+  its address. One that's only a path, as Codex's of a picture it views, isn't shown.
+- **One on the web is a link.** To get it would tell its host, and an address that
+  the agent was tricked into writing can have in it what it knows.
+
+## What it's told, and may do
+
+- It has the host's files and programs by itself; the console offers it no
+  terminals or files (ACP's client capabilities). It doesn't use the user's shell.
+- When it asks is up to its mode, which it names, and starts in as it's set up:
+  Claude's may be one that asks nothing.
+- The console has no part in signing in. If it isn't, the view says to use its
+  own program.
+
+## What's not done
+
+- **It works only as long as its tab is there.** To go on with the window closed, it
+  would be kept by the mux, or be a session as shells' are.
+- One that's going on in another program is shown as it was, and doesn't follow.
+  Claude's adapter has a way to (`_session/read`), which hasn't been tried.
+- Find doesn't look in a conversation.
+- Its thoughts and slash commands aren't shown, nor a choice of model. It can't ask
+  one to open a page (a form's `url` mode).
+- When an old turn was, or how long it took, isn't known: ACP doesn't say.
+- VS Code hasn't got it, and has agents of its own.
+- It has been tried with a stand-in (`web/e2e/fake-agent.js`), written from the
+  protocol and the code of Claude's adapter (0.119.2). That itself has only been
+  taken as far as opening a conversation. Forms are after the code of Codex's (2.18.0), too.
+- Dropping and choosing files has been tried in Chromium, not in the app's own
+  windows, whose WebViews do it by themselves.

@@ -5,10 +5,9 @@
  * @typedef {import("./protocol").Update} Update
  */
 import {connect} from "./app.js";
+import {readMessage} from "./message.js";
 
 /** @typedef {import("./app.js").Place} Place */
-
-const decoder = new TextDecoder();
 
 /**
  * A connection to the server, which reconnects when it's lost until it's
@@ -93,7 +92,7 @@ export class Connection extends EventTarget {
         };
         ws.onmessage = (/** @type {MessageEvent} */ e) => {
             /** @type {Update} */
-            const update = JSON.parse(typeof e.data === "string" ? e.data : decoder.decode(e.data));
+            const update = readMessage(e);
             this.dispatchEvent(new CustomEvent("update", {detail: update}));
         };
     }

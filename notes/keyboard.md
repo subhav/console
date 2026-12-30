@@ -183,7 +183,7 @@ Keys
 |---|---|---|
 | Close it | `Ctrl-W`, `Esc` | `Cmd-W`, `Esc` |
 
-### Left to the browser (its other shortcuts are off: see browserKey)
+### Left to the browser (its other shortcuts are off: see keepFromBrowser)
 
 | Action | Windows, Linux | Mac |
 |---|---|---|

@@ -48,6 +48,7 @@ async function read(request) {
     const {style, classList} = document.documentElement;
     style.colorScheme = settings.appearance === "system" ? "" : settings.appearance; // app.css's: either, as the system is
     classList.toggle("always-tab-bar", settings.alwaysShowTabBar);
+    classList.toggle("trying-layout", trying("layout"));
     if (themed) trouble ||= await theme();
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);
@@ -62,6 +63,11 @@ const theme = () => useTheme(dark() ? settings.darkTheme : settings.lightTheme, 
 /** What of the shell's status is shown in one of the two places. @param {typeof settings.statusIn} place */
 export function statusIn(place) {
     return settings.statusIn === place ? settings.status : [];
+}
+
+/** Whether an experiment is on. @param {import("./settings.js").Experiment} name */
+export function trying(name) {
+    return settings.experiments.includes(name);
 }
 
 /**

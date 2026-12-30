@@ -40,7 +40,6 @@ export class NavElement extends LitElement {
      * @param {() => void} on.find
      * @param {() => void} on.newTab
      * @param {(e: MouseEvent) => void} on.newMenu
-     * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
     constructor(menu, places, sessions, ports, on, frame) {
@@ -50,8 +49,8 @@ export class NavElement extends LitElement {
         this.ports = ports;
         this.on = on;
         this.frame = frame;
-        /** @type {import("./client.js").Client | null} the console in front */
-        this.client = null;
+        /** @type {import("./tab.js").Tab | null} the one in front */
+        this.tab = null;
         this.places = places;
         this.editing = false;
         /** Whether the press on the box is what began that: its click selects all. */
@@ -80,10 +79,6 @@ export class NavElement extends LitElement {
         return /** @type {HTMLInputElement} */ (this.querySelector("input"));
     }
 
-    get session() {
-        return /** @type {import("./client.js").Client} */ (this.client).session;
-    }
-
     firstUpdated() {
         this.menu.under(/** @type {HTMLElement} */ (this.querySelector(".more")));
         this.fitted.observe(this.input);
@@ -100,7 +95,7 @@ export class NavElement extends LitElement {
 
     /** The folder, home as ~. */
     get path() {
-        return this.session.short(this.session.dir);
+        return this.tab?.short(this.tab.dir) ?? "";
     }
 
     /** What's before it, in full: the host, if it has a name. */
@@ -166,7 +161,7 @@ export class NavElement extends LitElement {
 
     /** Done with the address: back to where commands are typed. */
     leave() {
-        this.client?.view.focusInput();
+        this.tab?.focus();
         this.input.blur(); // if there's nowhere to
     }
 
@@ -206,9 +201,9 @@ export class NavElement extends LitElement {
 
     /** The folders the shell has been in, the last first. */
     recent() {
-        const {session} = this;
-        const dirs = session.commandList.map((c) => c.dir).reverse();
-        return [...new Set([...dirs, session.home])].filter((d) => d && d !== session.dir).slice(0, RECENT).map((d) => session.short(d));
+        const {tab} = this;
+        if (!tab) return [];
+        return [...new Set(tab.recentDirs)].filter((d) => d && d !== tab.dir).slice(0, RECENT).map((d) => tab.short(d));
     }
 
     /**
@@ -231,7 +226,7 @@ export class NavElement extends LitElement {
         this.list.moved = false;
         this.known = (async () => {
             const {host, path, here} = this.parse(text);
-            const folders = path && !host ? await this.session.folders(path) : [];
+            const folders = path && !host ? await this.tab?.folders(path) ?? [] : [];
             if (!this.editing || this.input.value !== text) return; // more has been typed since
             this.typed = host || path ? {host, path, here, folders} : null;
             this.list.forget();
@@ -299,39 +294,32 @@ export class NavElement extends LitElement {
 
     /** Goes to a folder, as typed. @param {string} path */
     go(path) {
-        if (path === this.path) return;
-        if (!this.session.ready) return this.on.note("No shell is running here");
-        if (this.session.running) return this.on.note("Can't change folders while a command is running");
-        this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+        if (path !== this.path) this.tab?.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
     }
 
     render() {
-        const {client} = this;
-        if (!client) return nothing;
-        const s = client.session;
+        const {tab} = this;
+        if (!tab) return nothing;
         const {editing, open, from, places} = this;
         const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
         const shown = host && places.shortHost;
-        // Here, a shell starts at once.
-        const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
-        const lost = s.state.is === "lost";
+        const busy = tab.reach === "busy", lost = tab.reach === "lost";
         const newTab = newTabButton(this.on.newTab, this.on.newMenu);
         return html`
             ${windowButtons(this.frame, "left")}
             ${sessionsButton(this.places, this.sessions)}
             ${platform === "mac" ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
-                <button type="button" class="host" title=${busy || lost ? s.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
+                <button type="button" class="host" title=${busy || lost ? tab.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
-                    aria-activedescendant=${this.list.active} title=${editing ? nothing : s.dir}
+                    aria-activedescendant=${this.list.active} title=${editing ? nothing : tab.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
                     @focus=${this.focused} @blur=${this.blurred} @input=${this.changed} @keydown=${this.key}
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
                     @mousedown=${() => (this.clicked = !this.editing)}>
                 <span class="states">
-                    ${client.modes.map((m) => html`<span>${m}</span>`)}
-                    ${s.status.filter((st) => statusIn("bar").includes(st.name)).map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
+                    ${tab.shown.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name ?? nothing}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @click=${() => this.toggle("path")}>${symbol("chevron")}</button>

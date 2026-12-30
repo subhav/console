@@ -84,6 +84,7 @@ func existing(dir string) string {
 		}
 	}
 	for dir != "" {
+		dir = filepath.Clean(dir)
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			break
 		}
@@ -179,6 +180,12 @@ func (d *sessionServer) serve(conn net.Conn) {
 		conn.Close()
 	case "watch":
 		d.watch(l)
+	case "log":
+		var ask struct{ Command int }
+		json.Unmarshal(first, &ask)
+		data, _ := json.Marshal(logOf(d.s, ask.Command))
+		l.send(append(data, '\n'))
+		conn.Close()
 	case "kill":
 		log.Print("killed")
 		d.s.Close()

@@ -25,6 +25,7 @@ import {menuText} from "./platform.js";
 export const ACTIONS = {
     newTab: {title: "New tab"},
     newWindow: {title: "New window"},
+    newAgentTab: {title: "New agent tab", about: "A coding agent, in this folder"},
     detach: {title: "Detach session", about: "Close it here, and leave the session running"},
     detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
     attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
@@ -34,6 +35,7 @@ export const ACTIONS = {
     find: {title: "Find…"},
     stop: {title: "Stop the running command"},
     variables: {title: "Show or hide variables"},
+    refer: {title: "Copy session for an agent", about: "A reference, with which one on this host can read what you ran"},
     largerText: {title: "Larger text"},
     smallerText: {title: "Smaller text"},
     usualText: {title: "Reset text size"},
@@ -54,8 +56,8 @@ export const ACTIONS = {
  * @satisfies {Record<string, ActionName[][]>}
  */
 export const MENUS = {
-    window: [["newTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["settings", "about"]],
-    new: [["newTab", "newWindow"]], // the new tab button's, with the host's shells under them
+    window: [["newTab", "newAgentTab", "newWindow"], ["previousDir", "nextDir"], ["palette"], ["detach", "detachWindow", "attachAll"], ["find", "variables"], ["settings", "about"]],
+    new: [["newTab", "newAgentTab", "newWindow"]], // the new tab button's, with the host's shells under them
     tab: [["newTab", "moveOut"], ["detach"], ["closeTab", "closeOthers"]],
 };
 
@@ -76,7 +78,8 @@ export const MENU_BAR = [
  * @typedef {object} Doing
  * @property {(on: T) => void} run
  * @property {(on: T) => boolean} [can] whether it can be now; if not given, always
- * @property {(on: T) => string} [title] what it's called now, if that changes
+ * @property {() => boolean} [offered] whether there is such an action, for one that's an experiment
+ * @property {(on: T) => string | undefined} [title] what it's called now, if that changes
  */
 
 /**
@@ -92,7 +95,12 @@ export class Actions {
     /** Whether it can be done now. @param {ActionName} name @param {T} on */
     can(name, on) {
         const doing = this.doings[name];
-        return doing !== undefined && (doing.can?.(on) ?? true);
+        return doing !== undefined && this.offered(name) && (doing.can?.(on) ?? true);
+    }
+
+    /** @param {ActionName} name */
+    offered(name) {
+        return this.doings[name]?.offered?.() ?? true;
     }
 
     /** Does one, if it can be done. @param {ActionName} name @param {T} on */
@@ -107,7 +115,7 @@ export class Actions {
      * @returns {(MenuItem | null)[]}
      */
     menu(groups, on) {
-        return groups.flatMap((names, i) => [...i ? [null] : [], ...names.map((name) => ({
+        return groups.flatMap((names, i) => [...i ? [null] : [], ...names.filter((name) => this.offered(name)).map((name) => ({
             text: this.title(name, on),
             key: firstKey(name),
             disabled: !this.can(name, on),

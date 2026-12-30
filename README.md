@@ -130,6 +130,26 @@ You can open one session in several windows, and use it from any of them.
 `console sessions` lists the running sessions, and `console sessions -kill ID`
 ends one. Add `-ssh HOST` for those on another machine.
 
+### With a coding agent
+
+**New agent tab**, in the menu, opens a conversation with Claude in the shell's
+folder, or goes on with one you've had there. It needs Claude's adapter on that
+machine, signed in as you are to Claude Code:
+
+```bash
+npm install -g @agentclientprotocol/claude-agent-acp
+```
+
+`-agent` runs another that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com). Files, pictures
+and long texts can be pasted or dropped into a question.
+
+To ask about something you ran, point at the command, press **Copy for an agent**,
+and paste that in your question. It's a reference, with which any agent on that
+machine can read the command and its output: one in a tab, or Claude Code in a
+terminal. **Copy session for an agent**, in the command palette, does the same for
+all you ran.
+
 ### Over ssh
 
 ```bash

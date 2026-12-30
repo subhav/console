@@ -32,7 +32,7 @@ const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "Ar
 const SCROLLING = 500;
 
 /** The least room kept below the prompt, as a fraction of the view's height. */
-const RESERVE = 0.25;
+export const RESERVE = 0.25;
 
 /** How many lines of a command's input are held at the top, scrolled down past: --held, in app.css. */
 const HELD = 3;
@@ -40,11 +40,12 @@ const HELD = 3;
 /**
  * How much taller a command's input is than what's held of it.
  * @param {HTMLElement} input
+ * @param {number} [held] how many lines are
  */
-function beyond(input) {
+export function beyond(input, held = HELD) {
     if (input.matches(".stuck.long")) return parseFloat(input.style.getPropertyValue("--beyond"));
     const {height, lineHeight} = getComputedStyle(input);
-    return Math.max(0, parseFloat(height) - HELD * parseFloat(lineHeight));
+    return Math.max(0, parseFloat(height) - held * parseFloat(lineHeight));
 }
 
 export class Scroller {

@@ -10,6 +10,7 @@
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, watchSessions} from "./app.js";
 import {tip} from "./platform.js";
 import {baseName} from "./session.js";
+import {ago} from "./time.js";
 
 export class Places {
     /**
@@ -42,18 +43,14 @@ export class Places {
         this.watch = undefined;
     }
 
-    get session() {
-        return this.front().session;
-    }
-
     /** The host's other sessions than the one in front. */
     get others() {
-        return this.sessions?.filter((s) => s.id !== this.session.id && !s.closing);
+        return this.sessions?.filter((s) => s.id !== this.front().id && !s.closing);
     }
 
     /** What the host is called: as the user goes to it, or its own name. */
     get host() {
-        return this.front().place.to || this.session.host;
+        return this.front().place.to || this.front().host;
     }
 
     /** Without its domain, "devbox" of "devbox.example.com", unless it's an address. */
@@ -63,7 +60,7 @@ export class Places {
 
     /** Whether it's another machine than the user's. */
     get remote() {
-        return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
+        return Boolean(this.front().host) || !sameHost(this.front().place, localPlace());
     }
 
     /** The sessions that have no window. */
@@ -127,7 +124,7 @@ export class Places {
      * @returns {Choice[]}
      */
     sessionChoices() {
-        const {session, others, on, host} = this;
+        const {others, on, host} = this;
         if (this.problem) return [{group: "Sessions", text: this.problem.split("\n")[0]}];
         if (!others) return [{group: "Sessions", text: "Looking for sessions…"}];
         /** @type {Record<string, Choice[]>} */
@@ -137,7 +134,7 @@ export class Places {
                 : this.shown.includes(s.id) ? ["window", "In another window", "Switch to"]
                 : s.attached ? ["elsewhere", "Open elsewhere", "Open"]
                 : ["detached", `Detached${host && ` on ${host}`}`, "Attach"];
-            const dir = session.short(s.dir ?? "");
+            const dir = this.front().short(s.dir ?? "");
             const since = where === "detached" ? ago(s.since) : "";
             groups[where].push({
                 group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
@@ -154,16 +151,17 @@ export class Places {
      * @returns {Choice[]}
      */
     sessionRows() {
-        const {session, others, on, shortHost} = this;
+        const {others, on, shortHost} = this;
+        const front = this.front();
         const group = `Other sessions${shortHost && ` on ${shortHost}`}`;
         if (this.problem) return [{group, text: this.problem.split("\n")[0]}];
         if (!others) return [{group, text: "Looking for sessions…"}];
         const elsewhere = others.filter((s) => !on.shows(s.id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
-        const idle = elsewhere.filter((s) => !s.command).map((s) => baseName(session.short(s.dir ?? "")));
+        const idle = elsewhere.filter((s) => !s.command).map((s) => baseName(front.short(s.dir ?? "")));
         /** @type {Choice[][]} those left running first, from the last one left */
         const [detached, open] = [[], []];
         for (const s of elsewhere) {
-            const dir = session.short(s.dir ?? "");
+            const dir = front.short(s.dir ?? "");
             const name = baseName(dir);
             const alone = idle.filter((n) => n === name).length < 2;
             const state = stateOf(s);
@@ -174,7 +172,7 @@ export class Places {
                 text: ran || (alone ? name : dir),
                 under: [says, ran && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
                 detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
-                run: () => on.attach(beside(this.front().place, {session: s.id})),
+                run: () => on.attach(beside(front.place, {session: s.id})),
             });
         }
         return [...detached, ...open];
@@ -235,11 +233,4 @@ export function stateOf({activity, attached, since = 0}) {
     if (activity?.state === "blocked") return "asking";
     if (attached || (activity?.since ?? 0) < since) return "";
     return activity?.state === "done" ? "done" : activity?.state === "error" ? "failed" : "";
-}
-
-/** How long ago, roughly: "2 hours ago". @param {number} [then] @param {Intl.RelativeTimeFormatStyle} [style] */
-function ago(then = Date.now(), style = "long") {
-    const minutes = (Date.now() - then) / 60_000;
-    const [n, unit] = minutes < 1 ? [0, ""] : minutes < 60 ? [minutes, "minute"] : minutes < 48 * 60 ? [minutes / 60, "hour"] : [minutes / 60 / 24, "day"];
-    return unit ? new Intl.RelativeTimeFormat("en", {style}).format(-Math.floor(n), /** @type {Intl.RelativeTimeFormatUnit} */ (unit)) : "just now";
 }

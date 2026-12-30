@@ -31,7 +31,7 @@ export const CONTEXTS = {
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
     settings: "In the settings' window",
-    browser: "Left to the browser (its other shortcuts are off: see browserKey)",
+    browser: "Left to the browser (its other shortcuts are off: see keepFromBrowser)",
 };
 
 /** @type {Record<Context, Entry[]>} */

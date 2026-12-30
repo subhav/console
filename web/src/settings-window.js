@@ -63,6 +63,9 @@ const GROUPS = [
         ${choice("Show in", "statusIn", [["bar", win.app ? "Address bar" : "Status bar"], ["prompt", "Prompt"]])}
         ${[["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]
             .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="status" value=${value}></label>`)}`},
+    {name: "Experiments", rows: () => html`
+        ${[["layout", "Sidebar and split tabs"], ["agents", "Agents"]]
+            .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="experiments" value=${value}></label>`)}`},
 ];
 
 /** The last change, being saved. */
@@ -128,7 +131,7 @@ function turn(e) {
 function fill() {
     for (const [name, value] of Object.entries(settings)) {
         for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (form().querySelectorAll(`[name=${name}]`))) {
-            if (Array.isArray(value)) control.checked = value.includes(control.value);
+            if (Array.isArray(value)) control.checked = value.some((v) => v === control.value);
             else if (typeof value === "boolean") control.checked = value;
             else control.value = String(value);
         }

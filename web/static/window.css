@@ -55,6 +55,7 @@
 .symbol-close { mask-image: url(icons/close.svg); }
 .symbol-chevron { mask-image: url(icons/chevron.svg); }
 .symbol-console { mask-image: url(icons/console.svg); }
+.symbol-agent { mask-image: url(icons/agent.svg); }
 .symbol-host { mask-image: url(icons/host.svg); }
 .symbol-disconnected { mask-image: url(icons/disconnected.svg); }
 .symbol-dock-left { mask-image: url(icons/dock-left.svg); }

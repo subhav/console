@@ -59,6 +59,7 @@
   & .symbol-ports::before { content: "\E8AB"; } /* Switch */
   & .symbol-search::before { content: "\E721"; } /* Search */
   & .symbol-more::before { content: "\E712"; } /* More */
+  & .symbol-agent::before { content: "\E8BD"; } /* Message */
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */
   & .symbol-host::before { content: "\E7F4"; } /* TVMonitor */
   & .symbol-disconnected::before { content: "\EA14"; } /* DisconnectDisplay */

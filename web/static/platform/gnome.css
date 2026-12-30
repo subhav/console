@@ -57,6 +57,7 @@
   & :is(.symbol-close, .symbol-close-window) { mask-image: url(gnome/close.svg); } /* window-close */
   & .symbol-chevron { mask-image: url(gnome/chevron.svg); } /* pan-down */
   & .symbol-console { mask-image: url(gnome/console.svg); } /* utilities-terminal */
+  & .symbol-agent { mask-image: url(gnome/agent.svg); } /* the theme has none */
   & .symbol-host { mask-image: url(gnome/host.svg); } /* computer */
   & .symbol-disconnected { mask-image: url(gnome/disconnected.svg); } /* computer-fail */
   & .symbol-minimize { mask-image: url(gnome/minimize.svg); } /* window-minimize */

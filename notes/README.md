@@ -10,6 +10,7 @@ the code.
 - [Settings](settings.md)
 - [Windows, apps and sessions](windows-and-sessions.md)
 - [What a session is doing](activity.md)
+- [Agents](agent.md): an experiment
 - [Keyboard](keyboard.md)
 - [One connection to a host](host-connection.md)
 - [Server-side output](server-side-output.md)

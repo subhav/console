@@ -12,7 +12,7 @@ import {html, nothing, svg} from "lit";
 /**
  * An icon of the window's own, for its buttons: which one is the style
  * sheets' to say, as each platform has its own (static/window.css).
- * @param {"sessions" | "ports" | "search" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "disconnected"
+ * @param {"sessions" | "ports" | "search" | "more" | "new-tab" | "close" | "chevron" | "console" | "agent" | "host" | "disconnected"
  *     | "minimize" | "maximize" | "restore" | "close-window" | "dock-left" | "dock-right" | "dock-bottom"} name
  */
 export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;
@@ -32,6 +32,9 @@ export const stderrIcon = icon(svg`<path d="M2 2l6 6M8 2l-6 6"/>`);
 export const terminalIcon = icon(svg`<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M0 7V2C0 .9.9 0 2 0h6c1.1 0 2 .9 2 2v5c0 1.1-.9 2-2 2H2C.9 9 0 8.1 0 7zM1.47 3.03L2.94 4.5 1.47 5.97l1.06 1.06L5.06 4.5 2.53 1.97zM5.5 7.25h3v-1.5h-3z"/>`);
 /** Paused: more output waits to be read. */
 export const pausedIcon = icon(svg`<path d="M3 2v6M7 2v6" stroke-width="2"/>`);
+
+/** Stops what's running. */
+export const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="1.3">${shape}</svg>`;
@@ -55,6 +58,6 @@ const shapes = {
  * they're the same on all, with lines as thick as those of the platform's own
  * (--icon-line). They're drawn at the size they show at, 14 by 14, and fitted
  * to its pixels, as the gutter's are.
- * @param {import("./protocol.js").Shown} shown
+ * @param {Partial<import("./protocol.js").Shown>} shown
  */
 export const stateIcon = ({icon}) => icon && shapes[icon] ? html`<svg class="state-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${shapes[icon]}</svg>` : nothing;

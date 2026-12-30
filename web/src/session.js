@@ -105,6 +105,15 @@ export class Command {
 }
 
 /**
+ * A folder, with home as ~.
+ * @param {string} dir
+ * @param {string} home "" if it isn't known
+ */
+export function shortDir(dir, home) {
+    return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+}
+
+/**
  * A folder's name, the last part of its path; "" for none.
  * @param {string} path
  */
@@ -191,12 +200,10 @@ export class Session extends EventTarget {
         this.shellName = "";
         /** The session's, to attach to it again, if the server says. */
         this.id = "";
-        /** Whether a file the server opens opens where the user sees it. */
-        this.desktop = false;
-        /** What the user's editor there is called, if they have one that opens files. */
-        this.editor = "";
-        /** @type {string[]} the extensions of text files that could run if opened there */
-        this.scripts = [];
+        /** @type {import("./protocol").Host} what its host says of itself */
+        this.about = {type: "host"};
+        /** How a program on the shell's machine reads what was run, if it can: "console log". */
+        this.log = "";
         /** The user's home folder, on the shell's machine. */
         this.home = "";
         /** The shell's machine's name, if the user is at another (over ssh). */
@@ -324,12 +331,22 @@ export class Session extends EventTarget {
     }
 
     /**
+     * What to paste to a program on the shell's machine, such as a coding
+     * agent, for it to read a command and its output; or without one, all.
+     * @param {Command<O>} [c]
+     */
+    reference(c) {
+        if (!c) return `What I ran: \`${this.log} ${this.id}\``;
+        const [line, ...more] = c.input.split("\n");
+        return `Output of \`${line}${more.length ? " …" : ""}\`: \`${this.log} ${this.id}/${c.id}\``;
+    }
+
+    /**
      * A folder on the shell's machine, with home as ~.
      * @param {string} dir
      */
     short(dir) {
-        const {home} = this;
-        return home && (dir === home || dir.startsWith(`${home}/`)) ? `~${dir.slice(home.length)}` : dir;
+        return shortDir(dir, this.home);
     }
 
     /**
@@ -687,9 +704,7 @@ export class Session extends EventTarget {
     apply(u) {
         switch (u.type) {
             case "host":
-                this.desktop = u.desktop ?? false;
-                this.editor = u.editor ?? "";
-                this.scripts = u.scripts ?? [];
+                this.about = u;
                 this.home = u.home ?? "";
                 this.host = u.name ?? "";
                 break;
@@ -698,6 +713,7 @@ export class Session extends EventTarget {
                 this.id = u.session ?? "";
                 this.state = {is: "ready"};
                 this.shellName = u.shell;
+                this.log = u.log ?? "";
                 this.dir = u.dir;
                 this.historyAnswers = 0;
                 this.send({type: "history"});

@@ -13,6 +13,8 @@ import {isColor} from "./theme-file.js";
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
+/** @typedef {"layout" | "agents"} Experiment what's being tried, and may change or go: see notes/settings.md */
+
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 
@@ -52,6 +54,8 @@ export const SETTINGS = {
     alwaysShowTabBar: setting(platform === "windows", (v) => typeof v === "boolean"),
     /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
+    /** Which experiments are on; it may name some that are no more. */
+    experiments: setting(/** @type {Experiment[]} */ ([]), Array.isArray),
 
     /*
      * These are the app's to go by. The last two aren't in the settings' window.
