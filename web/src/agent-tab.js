@@ -16,13 +16,13 @@ import {Tab} from "./tab.js";
 
 export class AgentTab extends Tab {
     /**
-     * @param {import("./app.js").Place} place
+     * @param {import("./app-protocol").Place} place
      * @param {import("./page.js").Page} owner
      */
     constructor(place, owner) {
         super(place, owner);
         const {host} = place;
-        this.agent = new Agent((agent) => new Connection(() => /** @type {any} */ ({host, dir: agent.dir, session: agent.session, agent: true})),
+        this.agent = new Agent((agent) => new Connection(() => ({host, dir: agent.dir, session: agent.session, agent: agent.id || NEW})),
             place.dir ?? "", place.agent === NEW ? "" : place.agent, place.session);
         this.agent.addEventListener("left", () => owner.ended(this));
         this.agent.addEventListener("change", () => this.changed());

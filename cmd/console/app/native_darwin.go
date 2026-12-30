@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -19,7 +18,7 @@ import (
 // noWebView is nil: a Mac has WKWebView.
 func noWebView() error { return nil }
 
-func platformApp(opts *application.Options, page url.Values) {
+func platformApp(opts *application.Options, page *launch) {
 	opts.Mac.ApplicationShouldTerminateAfterLastWindowClosed = true
 	// Before a page has any of its files, as it's too late for a style sheet
 	// that's been read; and Wails has the web view only once it's loading.
@@ -35,7 +34,7 @@ func platformApp(opts *application.Options, page url.Values) {
 		})
 	}
 	if version, err := syscall.Sysctl("kern.osproductversion"); err == nil && hasGlass(version) {
-		page.Set("material", "glass")
+		page.Material = "glass"
 	}
 }
 
@@ -107,7 +106,7 @@ func useAppearance() {
 func platformTheme() application.Theme { return application.SystemDefault }
 
 // platformFrame has nothing more: the system draws the title bar's buttons.
-func platformFrame(application.Window) map[string]any { return nil }
+func platformFrame(application.Window, *frame) {}
 
 // menuBar is what the menu bar has of the console's, made of the page's
 // actions (web/src/actions.js) by npm run keymap.

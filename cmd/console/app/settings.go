@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ type settingsFile struct {
 
 // appSettings are the settings that the app goes by itself, as a page can't: it
 // may not be there yet, or be gone. One that isn't set, or can't be what it
-// says, is as usual, which is empty; what it can't be, a page says.
+// says, is as usual, which is empty; that it can't be, a page says.
 type appSettings struct {
 	Appearance   string // "light" or "dark", if not the system's
 	KeepSessions string // "always", or "remote" for other hosts', if not never
@@ -49,14 +50,40 @@ func (f *settingsFile) app() appSettings {
 	return appSettingsOf(set)
 }
 
+// appSettingsOf is the app's of those set. A page's settingsOf goes by the same
+// (web/test/shared/settings.json has examples).
 func appSettingsOf(set map[string]json.RawMessage) appSettings {
-	data, _ := json.Marshal(set)
-	var s appSettings
-	json.Unmarshal(data, &s) // all it can, past what's of another type
-	if s.Appearance != "light" && s.Appearance != "dark" {
-		s.Appearance = ""
+	return appSettings{
+		Appearance:   setting(set, "appearance", oneOf("light", "dark")),
+		KeepSessions: setting(set, "keepSessions", oneOf("remote", "always")),
+		Experiments:  setting[[]string](set, "experiments", nil),
+		PhoneAddress: setting[string](set, "phoneAddress", nil),
+		forSessions: forSessions{
+			Folder:     setting[string](set, "folder", nil),
+			Shell:      setting[string](set, "shell", nil),
+			KeepOutput: int(setting(set, "keepOutput", whole(1, 4096))),
+			KeepClosed: int(setting(set, "keepClosed", whole(1, 1440))),
+		},
 	}
-	return s
+}
+
+// setting is what's set for a name; or empty, if that's nothing, or it isn't a T
+// that's valid. If valid is nil, any is.
+func setting[T any](set map[string]json.RawMessage, name string, valid func(T) bool) T {
+	var v, none T
+	if json.Unmarshal(set[name], &v) != nil || valid != nil && !valid(v) {
+		return none
+	}
+	return v
+}
+
+func oneOf(these ...string) func(string) bool {
+	return func(v string) bool { return slices.Contains(these, v) }
+}
+
+// whole is for a whole number, which JSON may write as 8.0.
+func whole(least, most float64) func(float64) bool {
+	return func(v float64) bool { return v == math.Trunc(v) && v >= least && v <= most }
 }
 
 // keeps reports whether a window's sessions go on as it closes.

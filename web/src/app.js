@@ -1,142 +1,22 @@
 /**
- * The app the page is from: what it told the page as it opened it, and what
- * the page asks of it, but for the session itself (connection.js). A client
+ * The app the page is from: what the page asks of it, but for the session itself
+ * (connection.js). What it's told is in launch.js and window.js. A client
  * in something else, such as an editor, has its own in place of all that's
  * here for the app's pages: it starts from client.js, which, with what that
  * uses, knows nothing of the app.
  *
- * @typedef {object} Place where a console's shell is, or starts
- * @property {string} [host] as the app names it (see hosts.go): "" for where
- *     it runs sessions itself
- * @property {string} [to] what to call it, if it has a name: the same always,
- *     for one host (see sameHost)
- * @property {string} [dir] the directory to start in
- * @property {string} [shell] the shell to start, if not the usual: as the host lists it
- * @property {string} [session] the session to attach to, instead; or ALL
- * @property {string} [agent] instead of a shell, the conversation with an agent to show, by its id; or NEW:
- *     which is in session, if that's there still
- *
- * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number,
- *     activity?: Omit<import("./protocol").Activity, "type">, last?: import("./protocol").Command, agent?: string}} Listed
- *     a session, as console sessions -json lists it; agent is the conversation, or NEW, of one that's an agent's; since is when its last client went,
- *     and last the last command, running or not
- *
- * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
- *     commit the app was built from, and when that was, if it was built from one
+ * @typedef {import("./app-protocol").Place} Place
+ * @typedef {import("./app-protocol").Listed} Listed
+ * @typedef {import("./app-protocol").Port} Port
  */
 
 import {WailsSocket} from "@vendor/wails";
+import {launchQuery, launched} from "./launch.js";
 
 /** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
 export const ALL = "all";
 /** In a Place, for a conversation that's yet to begin. */
 export const NEW = "new";
-
-/**
- * Reads what the app launched the page with, the per-launch token first. The
- * app prints a URL like http://localhost:14501/#token=..., and we move
- * all of it out of the address bar into sessionStorage, so the token isn't
- * left in history or bookmarks. A window of the app's own is served in the app's
- * process, and has an empty one.
- * #local= is what the app calls its own machine, if it has a name for it ("WSL").
- * #host=, #to=, #dir=, #shell=, #session= and #agent= are the first console's Place. #accent= is
- * the user's accent color, in the app's windows, and #material= what the
- * system draws behind the page where it's transparent ("mica"), or has its
- * toolbars' buttons made of ("glass"). #text= is the
- * size of the consoles' text, in px, if the user has changed it. #gtk=3 is for
- * a Linux desktop whose apps look as GTK 3's (platform/gtk3.css), and #contrast
- * for a user of another who needs more. #vscode is for a computer that has VS Code. #app is for
- * the app's window, in one of a browser's that the app opened ("window"); or
- * to work on it, in a browser's tab (#app=tab, by console web -app).
- */
-function launch() {
-    const params = new URLSearchParams(location.hash.slice(1));
-    if (!params.has("token")) return;
-    for (const name of ["token", "local", "accent", "material", "gtk", "text"]) sessionStorage.setItem(name, params.get(name) ?? "");
-    for (const name of ["contrast", "vscode"]) sessionStorage.setItem(name, params.has(name) ? "1" : "");
-    sessionStorage.setItem("app", params.has("app") ? params.get("app") || "window" : "");
-    /** @type {Place} */
-    const place = {};
-    for (const name of /** @type {const} */ (["host", "to", "dir", "shell", "session", "agent"])) {
-        const value = params.get(name);
-        if (value) place[name] = value;
-    }
-    savePlaces([place], {panes: [0], fronts: [0]});
-    history.replaceState(null, "", location.pathname + location.search);
-}
-
-/** What the page was launched with, or has kept since; "" for nothing. @param {string} name */
-function launched(name) {
-    launch();
-    return sessionStorage.getItem(name) ?? "";
-}
-
-/** The user's accent color, if the app says it: "" for the console's own. */
-export function accentColor() {
-    return launched("accent");
-}
-
-/** What the system's windows are made of, if not a plain color: "mica", "glass" or "". */
-export function material() {
-    return launched("material");
-}
-
-/** Whether the desktop's apps look as GTK 3's, not as libadwaita's. */
-export function gtk3() {
-    return launched("gtk") === "3";
-}
-
-/** Whether the user needed more contrast as the app started: a browser on Linux doesn't say. */
-export function highContrast() {
-    return Boolean(launched("contrast"));
-}
-
-/** Whether the user's computer has VS Code, to open a file in. */
-export function hasVSCode() {
-    return Boolean(launched("vscode"));
-}
-
-/** Whether to show the app's window, and in what: "window", "tab", or "" for not. */
-export function inApp() {
-    return launched("app");
-}
-
-/**
- * Keeps the accent color for when the page reloads.
- * @param {string} color
- */
-export function keepAccent(color) {
-    sessionStorage.setItem("accent", color);
-}
-
-/** The size of the text, in px, if the user has changed it, or 0. */
-export function textSize() {
-    return Number(launched("text"));
-}
-
-/**
- * Keeps it for when the page reloads.
- * @param {number} size
- */
-export function keepTextSize(size) {
-    sessionStorage.setItem("text", String(size || ""));
-}
-
-/** What savePlaces kept. @returns {{places: Place[], panes: number[], fronts: number[]}} */
-export function savedPlaces() {
-    const places = JSON.parse(launched("places") || "[{}]");
-    return {places, panes: [0], fronts: [0], ...JSON.parse(launched("shown") || "{}")};
-}
-
-/**
- * @param {Place[]} places
- * @param {{panes: number[], fronts: number[]}} shown which pane each is in, and
- *     which are in front, the last the one with the focus
- */
-export function savePlaces(places, shown) {
-    sessionStorage.setItem("places", JSON.stringify(places));
-    sessionStorage.setItem("shown", JSON.stringify(shown));
-}
 
 /**
  * Another place on the same host as one.
@@ -158,24 +38,7 @@ export function sameHost(a, b) {
  * @returns {Place}
  */
 export function localPlace() {
-    return {host: ".", to: launched("local")};
-}
-
-/**
- * A place, for the app to open a window there.
- * @param {Place} place
- */
-export function placeQuery({host = "", to = "", dir, shell, session, agent}) {
-    return String(new URLSearchParams({host, to, ...(dir ? {dir} : {}), ...(shell ? {shell} : {}), ...(session ? {session} : {}), ...(agent ? {agent} : {})}));
-}
-
-/**
- * The place placeQuery made this of.
- * @param {string} query
- * @returns {Place}
- */
-export function placeOf(query) {
-    return Object.fromEntries(new URLSearchParams(query));
+    return {host: ".", to: launched().local};
 }
 
 /**
@@ -183,9 +46,8 @@ export function placeOf(query) {
  * @param {Place} place
  */
 export function pageURL(place) {
-    const app = inApp();
     const url = new URL(location.href);
-    url.hash = `${new URLSearchParams({token: launched("token"), local: launched("local"), ...(app ? {app} : {})})}&${placeQuery(place)}`;
+    url.hash = launchQuery({...launched(), place});
     return url.href;
 }
 
@@ -197,7 +59,8 @@ export function pageURL(place) {
 export function appURL(path, host) {
     const url = new URL(path, location.href); // with any query of its own
     if (host) url.searchParams.set("host", host);
-    if (launched("token")) url.searchParams.set("token", launched("token"));
+    const {token} = launched();
+    if (token) url.searchParams.set("token", token);
     return url;
 }
 
@@ -207,7 +70,7 @@ export function appURL(path, host) {
  * @returns {WebSocket | WailsSocket}
  */
 export function connect() {
-    if (!launched("token")) return new WailsSocket("session");
+    if (!launched().token) return new WailsSocket("session");
     const url = appURL("/ws");
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     return new WebSocket(url);
@@ -249,16 +112,11 @@ export function listFonts() {
 /**
  * The hosts the user can go to from one.
  * @param {string} [host]
- * @returns {Promise<{host: string, name: string}[]>}
+ * @returns {Promise<import("./app-protocol").KnownHost[]>}
  */
 export function listHosts(host) {
     return get("/hosts", host);
 }
-
-/**
- * A port of a host's that's this computer's too: there, and here.
- * @typedef {{there: number, here: number, new?: boolean}} Port
- */
 
 /**
  * The ports forwarded from a host.
@@ -286,7 +144,7 @@ export async function stopForwarding(host, port) {
 
 /**
  * Which build the app is.
- * @returns {Promise<Build>}
+ * @returns {Promise<import("./app-protocol").Build>}
  */
 export function buildInfo() {
     return get("/build");
@@ -353,12 +211,7 @@ export async function openInVSCode(host, file) {
     await post("/vscode", host, file);
 }
 
-/**
- * A phone that's paired.
- * @typedef {{id: string, name: string, paired: number}} Phone
- */
-
-/** @returns {Promise<Phone[]>} */
+/** @returns {Promise<import("./app-protocol").Phone[]>} */
 export function listPhones() {
     return get("/phones");
 }

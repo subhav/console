@@ -16,10 +16,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"maps"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -81,9 +79,9 @@ func Run(c Config) int {
 	}
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
-	first, _ := sessions.relay("")
+	relay, _ := sessions.relay("")
 	if c.Attach == "" {
-		first.Start()
+		relay.Start()
 	}
 	go exitOnSignal(sessions)
 	srv.settings.used = append(srv.settings.used, func(set appSettings) { srv.usePhones(set) })
@@ -93,28 +91,17 @@ func Run(c Config) int {
 		}
 	}
 
-	// What the page is launched with: see launch in web/src/app.js.
-	launch := url.Values{}
-	if to := target(c); to != "" {
-		launch.Set("to", to)
-	}
-	if local := localName(c); local != "" {
-		launch.Set("local", local)
-	}
+	page := launch{Local: localName(c), Place: place{To: target(c)}}
 	if window {
 		// The app's windows have the user's accent color; a tab, the console's.
 		// A browser tells a page the user's only in an installed web app, so the
 		// app does, and its windows look the same in a browser as in a WebView2.
-		if color := accentColor(); color != "" {
-			launch.Set("accent", color)
-		}
-		desktopLook(launch)
-		if vsCode() != "" {
-			launch.Set("vscode", "")
-		}
+		page.Accent = accentColor()
+		page.VSCode = vsCode() != ""
+		desktopLook(&page)
 	}
 	if native != nil {
-		native.run(launch)
+		native.run(page)
 		log.Print("the window has closed")
 		sessions.close()
 		return 0
@@ -127,15 +114,19 @@ func Run(c Config) int {
 	}
 	ln = sameUser(ln)
 	srv.token = rand.Text()
-	launch.Set("token", srv.token)
-	link := func(page url.Values) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.Encode()) }
-	srv.openPage = func(asked string) { openWindow(link(pageFor(launch, asked)) + "&app") }
+	page.Token = srv.token
+	switch {
+	case window:
+		page.App = "window"
+	case c.AppWindow:
+		page.App = "tab"
+	}
+	link := func(at place) string { return fmt.Sprintf("http://%s/#%s", ln.Addr(), page.at(at).query().Encode()) }
+	srv.openPage = func(at place) { openWindow(link(at)) }
 
+	first := link(c.attaching())
+	log.Printf("Open %s", first)
 	if !window {
-		if c.AppWindow {
-			launch.Set("app", "tab") // see launch in web/src/app.js
-		}
-		log.Printf("Open %s", link(pageFor(launch, c.attaching())))
 		log.Print(http.Serve(ln, srv.portHandler()))
 		return 1
 	}
@@ -143,9 +134,7 @@ func Run(c Config) int {
 	// A browser's window, which may reload, or lose its connection as the
 	// computer sleeps: the app exits once none is open.
 	idle := srv.open.watch(windowFirst, windowAfter, windowLost)
-	page := link(pageFor(launch, c.attaching())) + "&app"
-	log.Printf("Open %s", page)
-	openWindow(page)
+	openWindow(first)
 	<-idle
 	log.Print("no window open: exiting")
 	sessions.close()
@@ -160,53 +149,28 @@ func exitOnSignal(sessions *hosts) {
 	os.Exit(0)
 }
 
-// pageFor is what to launch another window's page with: launch, with the accent
-// color as it is now, if it has that; and from asked, a query by the page that
-// wants the window, the host, what to call it (to), and the directory and shell to
-// start in, or the session to attach to, or the agent's conversation to show.
-func pageFor(launch url.Values, asked string) url.Values {
-	page := maps.Clone(launch)
-	q, _ := url.ParseQuery(asked)
-	for _, name := range []string{"host", "to", "dir", "shell", "session", "agent"} {
-		if q.Has(name) {
-			page.Set(name, q.Get(name))
-		}
-	}
-	if page.Has("accent") {
-		page.Set("accent", accentColor())
-	}
-	return page
-}
-
-// attaching is what c's first window attaches to, as pageFor has it: only
-// that one, not those opened from it.
-func (c Config) attaching() string {
+// attaching is what c's first window attaches to, if it's to: only that one,
+// not those opened from it.
+func (c Config) attaching() place {
 	if c.Attach == "" {
-		return ""
+		return place{}
 	}
-	return url.Values{"session": {c.Attach}}.Encode()
+	return place{To: target(c), Session: c.Attach}
 }
 
-// place is where c's first shell starts, or the session it attaches to, as
-// pageFor has it: for the app that's running to open a window there. It's in
-// folder, unless c says.
-func (c Config) place(folder string) url.Values {
-	place := url.Values{"host": {thisHost}, "to": {target(c)}, "dir": {cmp.Or(folder, "~")}}
-	if c.SSH != "" {
-		place.Set("host", c.SSH)
-	}
+// place is where c's first shell starts, or the session it attaches to: for
+// the app that's running to open a window there. It's in folder, unless c says.
+func (c Config) place(folder string) place {
+	at := place{Host: cmp.Or(c.SSH, thisHost), To: target(c), Dir: cmp.Or(folder, "~"), Session: c.Attach}
 	for _, arg := range c.Args {
 		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
 			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
 				dir, _ = filepath.Abs(dir) // from here, not from where the other was launched
 			}
-			place.Set("dir", dir)
+			at.Dir = dir
 		}
 	}
-	if c.Attach != "" {
-		place.Set("session", c.Attach)
-	}
-	return place
+	return at
 }
 
 // target is where sessions run, as the page names it: a host, WSL, or ""

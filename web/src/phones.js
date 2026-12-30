@@ -21,7 +21,7 @@ export function showPhones(set) {
     dialog.setAttribute("closedby", "any");
     dialog.tabIndex = -1;
 
-    /** @type {import("./app.js").Phone[]} */
+    /** @type {import("./app-protocol").Phone[]} */
     let phones = [];
     /** @type {Awaited<ReturnType<typeof pairingCode>> | null} null once it's used, or has expired */
     let code = null;

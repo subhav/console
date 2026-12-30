@@ -5,12 +5,13 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
-import {ALL, appURL, beside, inApp, localPlace, placeOf, sameHost} from "./app.js";
+import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {ConsoleTab} from "./console-tab.js";
 import {drag} from "./drag.js";
 import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
+import {launched, placeOf} from "./launch.js";
 import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
@@ -20,7 +21,7 @@ import {Page, onConsole} from "./page.js";
 import {Pane} from "./pane.js";
 import {lookOf} from "./piece.js";
 import {PickerElement} from "./picker.js";
-import {platform} from "./platform.js";
+import {conventions} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
 import {SessionsElement} from "./sidebar.js";
 import {TabBarElement} from "./tab-bar.js";
@@ -30,7 +31,7 @@ import {moveByTitleBar} from "./title-bar.js";
 import {ViewTab} from "./view-tab.js";
 import {onTold} from "./window.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 /** @typedef {import("./page.js").Tab} Tab */
 
 /** Where the browser's own menu is of use, as it can paste: where one types, and a program's screen, as xterm.js has it do. */
@@ -170,7 +171,7 @@ export class AppWindow extends Page {
         // Going (closed, reloaded): tell the app, so it doesn't wait for this
         // window to come back. A beacon is what browsers reliably send as a
         // page goes.
-        if (inApp() === "window") addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
+        if (launched().app === "window") addEventListener("pagehide", () => navigator.sendBeacon(appURL("/bye")));
         this.text.start();
         document.body.append(this.nav, this.sessions, this.ports, this.menu, this.tabMenu, this.newMenu, this.textMenu);
         if (frame) {
@@ -189,7 +190,7 @@ export class AppWindow extends Page {
 
     /** Whether it may be split, and have a sidebar: an experiment. */
     get divides() {
-        return trying("layout");
+        return trying("panes");
     }
 
     /** Has the sidebar there, or not; and one pane, if there can't be two. */
@@ -287,7 +288,7 @@ export class AppWindow extends Page {
     contextMenu(e) {
         const target = /** @type {Element} */ (e.target);
         const text = target.closest("rag-console, rag-file, rag-variables, rag-agent") && selectedIn(target);
-        if (e.defaultPrevented || target.closest(TYPED) || text && platform === "mac") return;
+        if (e.defaultPrevented || target.closest(TYPED) || text && conventions.browserTextMenu) return;
         e.preventDefault();
         this.textItems = text ? [{text: "Copy", run: () => void this.win.copy(text)}] : this.consoleItems(target);
         if (this.textItems.length) this.textMenu.showAt(e.clientX, e.clientY);

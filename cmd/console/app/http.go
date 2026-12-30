@@ -29,8 +29,8 @@ type server struct {
 	token    string
 	open     windows // a browser's
 	settings settingsFile
-	// openPage opens another browser's window, with what a page asks for.
-	openPage func(asked string)
+	// openPage opens another browser's window, at the place a page asks for.
+	openPage func(at place)
 	phones   *phones // those that may use the console (phone.go)
 }
 
@@ -105,7 +105,10 @@ func (s *server) serve(p page) {
 	if err != nil {
 		return
 	}
-	var at place
+	var at struct {
+		place
+		Watch bool // to be told of the host's sessions, instead, as they change
+	}
 	json.Unmarshal(msg, &at)
 	relay, err := s.sessions.relay(at.Host)
 	if err != nil {
@@ -116,7 +119,7 @@ func (s *server) serve(p page) {
 	case at.Watch:
 		relay.watch(p)
 	default:
-		relay.serve(p, at)
+		relay.serve(p, at.place)
 	}
 }
 
@@ -133,7 +136,7 @@ func (s *server) serveShown(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) serveNew(w http.ResponseWriter, r *http.Request) {
-	s.openPage(body(r))
+	s.openPage(placeOf(body(r)))
 	w.WriteHeader(http.StatusNoContent)
 }
 

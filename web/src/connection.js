@@ -7,7 +7,7 @@
 import {connect} from "./app.js";
 import {readMessage} from "./message.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 /**
  * A connection to the server, which reconnects when it's lost until it's

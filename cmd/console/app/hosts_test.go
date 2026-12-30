@@ -2,7 +2,6 @@ package app
 
 import (
 	"bufio"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,19 +62,5 @@ func TestSessions(t *testing.T) {
 	}
 	if n := len(lines(t, started)); n != 1 {
 		t.Errorf("%d connections, want 1", n)
-	}
-}
-
-func TestPageFor(t *testing.T) {
-	launch := url.Values{"token": {"t"}, "to": {"devbox"}}
-	got := pageFor(launch, "dir=%2Fa+b&token=other").Encode()
-	if want := "dir=%2Fa+b&to=devbox&token=t"; got != want {
-		t.Errorf("page %s, want %s", got, want)
-	}
-	if got := pageFor(launch, "host=.&to=").Encode(); got != "host=.&to=&token=t" {
-		t.Errorf("page %s", got)
-	}
-	if len(launch) != 2 {
-		t.Errorf("launch changed: %v", launch)
 	}
 }

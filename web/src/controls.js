@@ -8,7 +8,7 @@
 import {render} from "lit";
 import {symbol} from "./icons.js";
 import {MenuElement} from "./menu.js";
-import {platform} from "./platform.js";
+import {conventions} from "./platform.js";
 
 /** The keys that open a drop-down. */
 const OPENS = [" ", "Enter", "ArrowDown", "ArrowUp", "F4"];
@@ -17,7 +17,7 @@ const OPENS = [" ", "Enter", "ArrowDown", "ArrowUp", "F4"];
 export function drawControls(form) {
     // Safari's, and so the Mac app's, draws the switch attribute.
     if (!("switch" in HTMLInputElement.prototype)) for (const box of form.querySelectorAll("[role=switch]")) box.classList.add("switch");
-    if (platform !== "mac") for (const select of form.querySelectorAll("select")) dropDown(select);
+    if (conventions.drawnDropDowns) for (const select of form.querySelectorAll("select")) dropDown(select);
 }
 
 /**

@@ -23,7 +23,7 @@ import {TextFinder} from "./text-finder.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol, terminalIcon} from "./icons.js";
 import {appendLine} from "./line.js";
 import {fileLink, markdown} from "./markdown.js";
-import {menuText, platform} from "./platform.js";
+import {conventions, menuText} from "./platform.js";
 import {locationURI, locations} from "./recognize.js";
 import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
@@ -470,7 +470,7 @@ export class AgentElement extends LitElement {
 
     /** Buttons to answer it with, the likeliest where the platform has it. @param {{text: string, usual?: boolean, run?: () => void}[]} all the likeliest last */
     answers(all) {
-        return html`<div class="answers">${(platform === "windows" ? all.toReversed() : all).map(({text, usual, run}) =>
+        return html`<div class="answers">${(conventions.actionFirst ? all.toReversed() : all).map(({text, usual, run}) =>
             html`<button type=${run ? "button" : "submit"} class=${usual ? "usual" : ""} @click=${run ?? nothing}>${menuText(text)}</button>`)}</div>`;
     }
 

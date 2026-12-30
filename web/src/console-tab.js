@@ -9,7 +9,7 @@ import {Tab} from "./tab.js";
 import {VariablesElement} from "./variables.js";
 import {ViewTab} from "./view-tab.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 export class ConsoleTab extends Tab {
     /**

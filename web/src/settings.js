@@ -7,13 +7,25 @@
  * there (vscode/package.json).
  */
 
-import {platform} from "./platform.js";
+import {conventions} from "./platform.js";
 import {isColor} from "./theme-file.js";
 
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
-/** @typedef {"layout" | "agents" | "phone"} Experiment what's being tried, and may change or go: see notes/settings.md */
+/**
+ * What's being tried, and may change or go: each experiment, by its name in the file,
+ * and what the app has more of while it's on (trying, in settings-file.js). What's here
+ * asks for one of those, not for the experiment: so one part of it can be kept, or move to another.
+ */
+export const EXPERIMENTS = {
+    layout: /** @type {const} */ (["sidebar", "panes"]),
+    agents: /** @type {const} */ (["agents"]),
+    phone: /** @type {const} */ (["phones"]),
+};
+
+/** @typedef {keyof typeof EXPERIMENTS} Experiment */
+/** @typedef {(typeof EXPERIMENTS)[Experiment][number]} Tried */
 
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -51,14 +63,14 @@ export const SETTINGS = {
     /** Where it's shown: in the window's bar, or at the right of the prompt. */
     statusIn: setting(/** @type {"bar" | "prompt"} */ ("bar"), oneOf("bar", "prompt")),
     /** Whether a window with one tab has the tab bar too. */
-    alwaysShowTabBar: setting(platform === "windows", (v) => typeof v === "boolean"),
+    alwaysShowTabBar: setting(conventions.tabBarForOne, (v) => typeof v === "boolean"),
     /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
     /** Which experiments are on; it may name some that are no more. */
-    experiments: setting(/** @type {Experiment[]} */ ([]), Array.isArray),
+    experiments: setting(/** @type {Experiment[]} */ ([]), (v) => Array.isArray(v) && v.every((name) => typeof name === "string")),
 
     /*
-     * These are the app's to go by. The last two aren't in the settings' window.
+     * These are the app's to go by, which checks them as well (appSettingsOf, in app/settings.go). The last two aren't in the settings' window.
      */
 
     /** Whose sessions go on once their window has closed: other hosts', or all. */

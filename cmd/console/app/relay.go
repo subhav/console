@@ -72,20 +72,9 @@ func (r *Relay) Start() {
 	}()
 }
 
-// A place is what a page asks for first: where its session is, or is to start (Place, in
-// web/src/app.js).
-type place struct {
-	Host    string // see hosts.go
-	Dir     string // to start in, and
-	Shell   string // to start, or "" for what Args say
-	Session string // to attach to, instead
-	Watch   bool   // to be told of the host's sessions, instead, as they change
-	Agent   bool   // whether it's to start a coding agent, in place of a shell
-}
-
 // start asks for a new session at a place.
 func (r *Relay) start(at place) map[string]any {
-	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "agent": at.Agent, "usual": r.usual()}
+	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "agent": at.Agent != "", "usual": r.usual()}
 }
 
 func (r *Relay) usual() forSessions {
@@ -104,7 +93,7 @@ func (r *Relay) session(at place) (*session, error) {
 			s.used.Store(true) // for all that's known
 		}
 		return s, err
-	case at.Dir != "" || at.Shell != "" || at.Agent:
+	case at.Dir != "" || at.Shell != "" || at.Agent != "":
 		return r.open(r.start(at))
 	}
 	return r.take()

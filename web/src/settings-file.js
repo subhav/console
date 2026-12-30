@@ -5,7 +5,7 @@
  */
 import {appURL} from "./app.js";
 import {appearanceChanged, dark, onSystem} from "./appearance.js";
-import {SETTINGS, settingsOf} from "./settings.js";
+import {EXPERIMENTS, SETTINGS, settingsOf} from "./settings.js";
 import {useTheme} from "./themes.js";
 
 /** @typedef {import("./settings.js").Settings} Settings */
@@ -52,7 +52,7 @@ async function read(request) {
     const {style, classList} = document.documentElement;
     style.colorScheme = settings.appearance === "system" ? "" : settings.appearance; // app.css's: either, as the system is
     classList.toggle("always-tab-bar", settings.alwaysShowTabBar);
-    classList.toggle("trying-layout", trying("layout"));
+    classList.toggle("trying-layout", trying("sidebar"));
     if (themed) trouble ||= await theme();
     style.setProperty("--user-mono", settings.font && `"${CSS.escape(settings.font)}", monospace`);
     style.setProperty("--user-mono-size", `${settings.fontSize}px`);
@@ -69,9 +69,9 @@ export function statusIn(place) {
     return settings.statusIn === place ? settings.status : [];
 }
 
-/** Whether an experiment is on. @param {import("./settings.js").Experiment} name */
-export function trying(name) {
-    return settings.experiments.includes(name);
+/** Whether an experiment that has it is on: now, as they're turned on and off while windows are open. @param {import("./settings.js").Tried} what */
+export function trying(what) {
+    return Object.entries(EXPERIMENTS).some(([name, has]) => settings.experiments.some((on) => on === name) && has.some((h) => h === what));
 }
 
 /**

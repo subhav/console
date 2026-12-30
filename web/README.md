@@ -42,7 +42,8 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
 
 - `main.js` starts one, of two kinds of `page.js`: `app-window.js`, and
   `browser-tab.js`, which has less. Each console in one is a `tab.js`.
-- `app.js` is what the page asks of the app; `connection.js`, a session's
+- `launch.js` is what the app told the page as it opened it; `app.js`, what the page asks
+  of the app (both by `app-protocol.d.ts`); `connection.js`, a session's
   connection; `window.js`, what it can do with the window it's in.
 - `actions.js` is what the user can have the UI do, which its menus (`menu.js`)
   and its palette (`picker.js`) are made of.

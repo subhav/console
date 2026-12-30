@@ -21,6 +21,33 @@ function current() {
 
 export const platform = current();
 
+/**
+ * What the platforms do apart from each other that a style sheet can't. What's
+ * drawn asks for one of these, not which platform it is.
+ */
+const CONVENTIONS = {
+    windows: {
+        /** Whether menus and tooltips are in title case. */
+        titleCase: false,
+        /** Whether a window with one tab has the tab bar, unless the user says. */
+        tabBarForOne: true,
+        /** Whether the button for a new tab is at the end of the bar, with the tools. */
+        newTabAtEnd: false,
+        /** Whether what a dialog or a question is for goes before its Cancel. */
+        actionFirst: true,
+        /** Whether Enter cancels, where going on could do harm; or else does nothing. */
+        enterCancels: true,
+        /** Whether we draw a drop-down's list; or else it's the browser's, which is the system's. */
+        drawnDropDowns: true,
+        /** Whether selected text has the browser's menu, as it has more for it than ours. */
+        browserTextMenu: false,
+    },
+    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false},
+    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true},
+};
+
+export const conventions = CONVENTIONS[platform];
+
 /** Words that stay as they are in a title, unless first; and shells' names. */
 const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "this", "to", "with", "bash", "zsh", "fish", "osh", "ysh"]);
 
@@ -30,7 +57,7 @@ const SMALL = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", 
  * @param {string} text as Windows has it
  */
 export function menuText(text) {
-    return platform === "windows" ? text : titleCase(text);
+    return conventions.titleCase ? titleCase(text) : text;
 }
 
 /** Not what's quoted: that's someone's own words. @param {string} text */

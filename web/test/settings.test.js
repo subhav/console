@@ -29,3 +29,15 @@ test("those that VS Code's extension has too may be the same there", () => {
     assert.ok(keep.enum.every(SETTINGS.keepSessions.valid));
     assert.equal(keep.default, SETTINGS.keepSessions.usual);
 });
+
+// The app's own test (settings_test.go) has the same examples.
+test("those the app goes by, it takes to be the same", () => {
+    const usual = settingsOf({}).settings;
+    for (const {set, app, wrong} of JSON.parse(readFileSync(new URL("shared/settings.json", import.meta.url), "utf8"))) {
+        const got = settingsOf(set);
+        assert.deepEqual(got.wrong.toSorted(), wrong.toSorted());
+        for (const name of /** @type {const} */ (["appearance", "keepSessions", "experiments", "phoneAddress", "shell", "folder", "keepOutput", "keepClosed"])) {
+            assert.deepEqual(got.settings[name], app[name] ?? usual[name], name);
+        }
+    }
+});

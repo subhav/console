@@ -19,7 +19,7 @@ export class PhoneConnection extends Connection {
      */
     #look = new Map();
 
-    /** @param {() => import("../app.js").Place} place */
+    /** @param {() => import("../app-protocol").Place} place */
     constructor(place) {
         super(place);
         this.addEventListener("close", () => (this.#look = new Map()));

@@ -7,7 +7,7 @@
  * console is magnified as it is, and laid out once the fingers rest.
  */
 import {appearanceChanged, fontSize} from "./appearance.js";
-import {keepTextSize, textSize} from "./app.js";
+import {launched, relaunch} from "./launch.js";
 
 const MIN = 6;
 const MAX = 48;
@@ -34,7 +34,7 @@ export class TextSize {
 
     /** Restores the size the last window had, or this one before it reloaded, and has the wheel change it. */
     start() {
-        this.set(textSize() || this.usual);
+        this.set(launched().text || this.usual);
         addEventListener("wheel", (e) => {
             if (!e.ctrlKey) return;
             e.preventDefault();
@@ -99,7 +99,7 @@ export class TextSize {
         }, pinch?.y);
         appearanceChanged();
         const kept = this.changed ? size : 0;
-        keepTextSize(kept);
+        relaunch({text: kept});
         this.on.keep(kept);
     }
 }

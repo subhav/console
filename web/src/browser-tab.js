@@ -37,7 +37,7 @@ export class BrowserTab extends Page {
         return new Pane();
     }
 
-    /** @param {import("./app.js").Place} place */
+    /** @param {import("./app-protocol").Place} place */
     add(place) {
         const tab = super.add(place);
         if (!(tab instanceof ConsoleTab)) return tab;
@@ -61,7 +61,7 @@ export class BrowserTab extends Page {
         this.status.requestUpdate();
     }
 
-    /** @param {import("./app.js").Place} place */
+    /** @param {import("./app-protocol").Place} place */
     open(place) {
         this.win.open(place);
     }

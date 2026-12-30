@@ -36,7 +36,7 @@ export class SessionElement extends LitElement {
         this.on = on;
         /** Whether it's one the phone started. */
         this.isNew = !id;
-        /** @type {import("../app.js").Place} */
+        /** @type {import("../app-protocol").Place} */
         this.place = {session: id};
         if (id) this.id = `session-${id}`;
         this.answered = false;

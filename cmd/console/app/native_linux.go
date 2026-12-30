@@ -3,7 +3,6 @@
 package app
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,7 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-func platformApp(options *application.Options, _ url.Values) {
+func platformApp(options *application.Options, _ *launch) {
 	options.Linux.ProgramName = "raggedy-console" // as the desktop entry is called: see install.sh
 	if gtk3Look() {
 		gtk.setenv("GTK_CSS_DEBUG", "1", 1) // or it doesn't keep what styleString writes: see fade
@@ -156,22 +155,21 @@ func platformMenu(*application.App) {}
 //   - whether they need more contrast, which a GTK 3 theme has itself;
 //   - whether a cursor is steady, and doesn't blink;
 //   - whether the window is the active one, as other apps' windows look.
-func platformFrame(window application.Window) map[string]any {
-	state := map[string]any{"mono": monoFont()}
+func platformFrame(window application.Window, state *frame) {
+	state.Mono = monoFont()
 	if gtk3Look() {
-		_, state["theme"] = theme.current()
+		_, state.Theme = theme.current()
 	}
 	application.InvokeSync(func() {
 		w := uintptr(window.NativeWindow())
 		if w == 0 {
 			return
 		}
-		state["buttons"] = settingString("gtk-decoration-layout")
-		state["contrast"] = !gtk3Look() && gtk.adwInit != nil && gtk.adwHighContrast(gtk.adwStyle())
-		state["steady"] = !settingBool("gtk-cursor-blink")
-		state["active"] = gtk.getStateFlags(w)&gtkBackdrop == 0
+		state.Buttons = new(settingString("gtk-decoration-layout"))
+		state.Contrast = !gtk3Look() && gtk.adwInit != nil && gtk.adwHighContrast(gtk.adwStyle())
+		state.Steady = !settingBool("gtk-cursor-blink")
+		state.Active = new(gtk.getStateFlags(w)&gtkBackdrop == 0)
 	})
-	return state
 }
 
 // settingString is one of GTK's settings: on GTK's thread, as settingBool.

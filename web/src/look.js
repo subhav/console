@@ -3,8 +3,8 @@
  * their desktop. What that is, is the style sheets' to say, by classes of the
  * page's root.
  */
-import {gtk3, highContrast, material} from "./app.js";
 import {appearanceChanged} from "./appearance.js";
+import {launched} from "./launch.js";
 import {platform} from "./platform.js";
 
 /**
@@ -13,10 +13,11 @@ import {platform} from "./platform.js";
  */
 export function takeLook(frame, changed = () => {}) {
     const {classList, style} = document.documentElement;
+    const {material, gtk3, contrast} = launched();
     classList.add("app-window", platform);
-    if (material()) classList.add(material());
+    if (material) classList.add(material);
     const sheet = document.createElement("link");
-    if (platform === "gnome" && gtk3()) {
+    if (platform === "gnome" && gtk3) {
         classList.add("gtk3");
         sheet.rel = "stylesheet";
         sheet.href = "./static/platform/gtk3-theme.css";
@@ -24,7 +25,7 @@ export function takeLook(frame, changed = () => {}) {
         document.head.append(sheet);
     }
     followScale();
-    if (!frame) return void classList.toggle("contrast", highContrast());
+    if (!frame) return void classList.toggle("contrast", contrast);
     classList.add("own");
     let font = "", drawn = 0;
     frame.onState(() => {

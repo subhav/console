@@ -5,11 +5,12 @@
  */
 import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
-import {ALL, NEW, beside, raise, savePlaces, savedPlaces} from "./app.js";
+import {ALL, NEW, beside, raise} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {forProgram, isRawInput} from "./console.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
+import {savePlaces, savedPlaces} from "./launch.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
 import {showPhones} from "./phones.js";
@@ -20,7 +21,7 @@ import {ConsoleTab} from "./console-tab.js";
 import {ToastElement} from "./toast.js";
 
 /** @typedef {import("./pane.js").Pane} Pane */
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 /** @typedef {ConsoleTab | AgentTab | import("./view-tab.js").ViewTab} Tab */
 
 /**
@@ -388,7 +389,7 @@ export class Page extends EventTarget {
             offered: () => trying("agents"),
         },
         palette: {run: () => this.showPalette()},
-        phones: {run: () => showPhones(() => this.win.openSettings()), offered: () => trying("phone")},
+        phones: {run: () => showPhones(() => this.win.openSettings()), offered: () => trying("phones")},
         settings: {run: () => this.win.openSettings()},
         about: {run: (tab) => showAbout(() => tab instanceof ConsoleTab && letLoose(tab))},
     });

@@ -66,7 +66,7 @@ const GROUPS = [
     {name: "Experiments", rows: () => html`
         ${[["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["phone", "Phones"]]
             .map(([value, name]) => html`<label>${name} <input type="checkbox" switch role="switch" name="experiments" value=${value}></label>`)}
-        ${trying("phone") ? html`<label>Address for phones <input class="field" name="phoneAddress" placeholder="https://" spellcheck="false" autocomplete="off"></label>` : nothing}`},
+        ${trying("phones") ? html`<label>Address for phones <input class="field" name="phoneAddress" placeholder="https://" spellcheck="false" autocomplete="off"></label>` : nothing}`},
 ];
 
 /** The last change, being saved. */

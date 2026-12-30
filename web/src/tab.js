@@ -4,15 +4,16 @@
  * open. Here is what the page and its bars ask of any. Tabs not in front stay
  * as they are, unseen.
  */
-import {hasVSCode, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
+import {localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
 import {confirmProgram} from "./confirm.js";
+import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
 import {forward, localPort, needsPort} from "./ports.js";
 import {baseName, shortDir} from "./session.js";
 import {settings} from "./settings-file.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 /**
  * What of its state is worth showing by the address, such as the repo's branch.
@@ -114,7 +115,7 @@ export class Tab {
 
     /** The editor its files open in: the host's, or this computer's VS Code for another's that has none; or "". */
     get editor() {
-        return this.about.editor || (hasVSCode() && !sameHost(this.place, localPlace()) ? "VS Code" : "");
+        return this.about.editor || (launched().vscode && !sameHost(this.place, localPlace()) ? "VS Code" : "");
     }
 
     /** What a click opens a file in. @param {string} uri */

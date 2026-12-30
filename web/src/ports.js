@@ -4,7 +4,7 @@
  */
 import {forwardPort} from "./app.js";
 
-/** @typedef {import("./app.js").Place} Place */
+/** @typedef {import("./app-protocol").Place} Place */
 
 /**
  * The port an address is on, of the machine it's opened on; 0 if it's

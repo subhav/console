@@ -5,7 +5,7 @@
  * what the buttons say, as that may have changed (refresh).
  *
  * @typedef {import("./choices.js").Choice} Choice
- * @typedef {import("./app.js").Place} Place
+ * @typedef {import("./app-protocol").Place} Place
  */
 import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, watchSessions} from "./app.js";
 import {tip} from "./platform.js";
@@ -26,7 +26,7 @@ export class Places {
     constructor(front, on) {
         this.front = front;
         this.on = on;
-        /** @type {import("./app.js").Listed[] | null} the host's sessions; null until it has said */
+        /** @type {import("./app-protocol").Listed[] | null} the host's sessions; null until it has said */
         this.sessions = null;
         /** @type {string[]} the shells the host has, besides the usual */
         this.shells = [];
@@ -36,7 +36,7 @@ export class Places {
         this.problem = "";
         /** @type {{host: string, name: string}[]} */
         this.hosts = [];
-        /** @type {import("./app.js").Port[]} the host's that are this computer's too */
+        /** @type {import("./app-protocol").Port[]} the host's that are this computer's too */
         this.ports = [];
         /** @type {Map<number, string>} the address last opened on each, there: which may have a path, or a key in it */
         this.pages = new Map();
@@ -163,15 +163,15 @@ export class Places {
         if (!others) return [{group, text: "Looking for sessions…"}];
         const elsewhere = others.filter((s) => !on.shows(s.id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
         const idle = elsewhere.filter((s) => !s.command).map((s) => baseName(front.short(s.dir ?? "")));
-        const row = (/** @type {import("./app.js").Listed} */ s) => ({group, ...this.sessionRow(s, idle)});
-        const left = (/** @type {import("./app.js").Listed} */ s) => !s.attached || on.leaves(s.id);
+        const row = (/** @type {import("./app-protocol").Listed} */ s) => ({group, ...this.sessionRow(s, idle)});
+        const left = (/** @type {import("./app-protocol").Listed} */ s) => !s.attached || on.leaves(s.id);
         // Those left running first, from the last one left.
         return [...elsewhere.filter(left).map(row), ...elsewhere.filter((s) => !left(s)).map(row)];
     }
 
     /**
      * A session's row there; or for one that's shown here, that it would have.
-     * @param {import("./app.js").Listed} s
+     * @param {import("./app-protocol").Listed} s
      * @param {string[]} [idle] what the idle ones there are called: those that share a name have their whole path
      * @returns {Choice}
      */
@@ -256,7 +256,7 @@ export class Places {
 /**
  * What a session is up to, as its tab would show it. How something ended is
  * only of interest if nobody was there to see.
- * @param {import("./app.js").Listed} s
+ * @param {import("./app-protocol").Listed} s
  * @returns {import("./tab-strip.js").TabLike["state"]}
  */
 export function stateOf({activity, attached, since = 0}) {

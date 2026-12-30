@@ -55,7 +55,7 @@ test("a window on another host", {skip}, async () => {
     // A tab is on the same host; a window, on this machine; a session, in
     // another tab, though nothing's been done in this one.
     await page.keyboard.press("Control+n");
-    assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
+    assert.deepEqual(await w.newWindow(), {host: "."});
     await page.keyboard.press("Control+t");
     await w.labeled(["src - bash", "src - bash"]);
     await w.idle();
@@ -111,7 +111,7 @@ test("a window on another host", {skip}, async () => {
     await host.click();
     // The app's own machine, by name.
     await offered.getByText("This computer").click();
-    assert.deepEqual(await w.newWindow(), {host: ".", to: ""});
+    assert.deepEqual(await w.newWindow(), {host: "."});
 });
 
 test("a host is shown without its domain, till the address is edited", {skip}, async () => {

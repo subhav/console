@@ -72,7 +72,7 @@ export class SessionsElement extends PickerElement {
 
     /** Whether it's a sidebar now, if it's open; or something over the console. */
     get pushes() {
-        return trying("layout") && roomy.matches;
+        return trying("sidebar") && roomy.matches;
     }
 
     /** Has it out, if it was left so and there's room; or folded. */
@@ -88,7 +88,7 @@ export class SessionsElement extends PickerElement {
 
     /** It's over the console, by the style sheets, or else a menu. @param {HTMLElement} button */
     under(button) {
-        if (trying("layout")) this.classList.add("over");
+        if (trying("sidebar")) this.classList.add("over");
         else super.under(button);
     }
 
@@ -100,7 +100,7 @@ export class SessionsElement extends PickerElement {
      */
     dock(on) {
         if (on === this.docked) return;
-        const moves = trying("layout") && !reducedMotion.matches && this.places.others !== null;
+        const moves = trying("sidebar") && !reducedMotion.matches && this.places.others !== null;
         if (super.open) this.hidePopover();
         this.docked = on;
         root.classList.toggle("docked", on);
@@ -149,7 +149,7 @@ export class SessionsElement extends PickerElement {
      * @param {Choice[]} rows
      */
     inOrder(rows) {
-        if (!trying("layout")) return rows;
+        if (!trying("sidebar")) return rows;
         const place = (/** @type {Choice} */ row) => this.order.indexOf(row.id ?? "");
         /** @type {Choice[]} */
         const sorted = rows.map(({group, ...row}) => row).sort((a, b) => place(a) - place(b));
@@ -251,7 +251,7 @@ export class SessionsElement extends PickerElement {
         const {id = "", text} = row;
         delete row.as;
         this.dragged = false;
-        if (!trying("layout") || press.button !== 0 || !id || this.places.shown.includes(id)) return; // another window has it: that's where a click goes
+        if (!trying("sidebar") || press.button !== 0 || !id || this.places.shown.includes(id)) return; // another window has it: that's where a click goes
         const el = /** @type {HTMLElement} */ (press.currentTarget);
         const {left, top} = el.getBoundingClientRect();
         const held = {x: press.clientX - left, y: press.clientY - top};
@@ -306,7 +306,7 @@ export class SessionsElement extends PickerElement {
     }
 
     render() {
-        if (!trying("layout")) return super.render();
+        if (!trying("sidebar")) return super.render();
         return html`<h2>${this.places.sessionsTitle}</h2>
             ${super.render()}
             <div class="edge" role="separator" aria-orientation="vertical" aria-label="Sidebar's edge"

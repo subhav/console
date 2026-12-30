@@ -1,7 +1,6 @@
 package app
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,13 +9,10 @@ import (
 )
 
 // desktopLook says what else the page should know of how the desktop looks, that
-// it can't tell: see launch in web/src/app.js.
-func desktopLook(launch url.Values) {
-	if gtk3Look() {
-		launch.Set("gtk", "3") // whose themes have their own contrast
-	} else if highContrast() {
-		launch.Set("contrast", "")
-	}
+// it can't tell.
+func desktopLook(page *launch) {
+	page.GTK3 = gtk3Look()
+	page.Contrast = !page.GTK3 && highContrast() // GTK 3's themes have their own
 }
 
 // highContrast is whether the user needs more contrast.

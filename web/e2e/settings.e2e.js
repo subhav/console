@@ -45,7 +45,7 @@ test("settings", {skip}, async (t) => {
 
     await t.test("are kept in a file, and hold in every window", async () => {
         const other = await page.context().newPage();
-        const launch = await page.evaluate(() => String(new URLSearchParams({token: sessionStorage.token, server: sessionStorage.server, app: "tab"})));
+        const launch = await page.evaluate(() => String(new URLSearchParams({token: JSON.parse(sessionStorage.launch).token, app: "tab"})));
         await other.goto(`${new URL("/", page.url())}#${launch}`);
         await other.locator(".current .cm-editor").waitFor();
         await change({font: "Hack", fontSize: 15, status: ["venv"], statusIn: "prompt"});
