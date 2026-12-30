@@ -30,6 +30,8 @@ export class Tab {
         this.owner = owner;
         /** Which half of the window it's in: 0, or if that's split, 1. */
         this.half = 0;
+        /** @type {Tab | undefined} whose it is, if it only shows something of another's (view-tab.js) */
+        this.from = undefined;
         /** What the window is called with it in front. */
         this.title = "";
         /** @type {"" | "done" | "failed"} how something ended that did since it was in front */
@@ -273,6 +275,7 @@ export class Tab {
      * @param {boolean} focus whether it takes the focus
      */
     openPanel(content, focus) {
+        if (this.owner.divides) return this.owner.beside(this, content, focus);
         if (!this.panel) {
             this.panel = new PanelElement(() => this.closePanel());
             this.el.append(this.panel);

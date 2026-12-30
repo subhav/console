@@ -15,15 +15,17 @@ import {MenuElement} from "./menu.js";
 import {NavElement} from "./nav.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
+import {OutputElement} from "./output-view.js";
 import {Page, onConsole} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
-import {SidebarElement} from "./sidebar.js";
+import {SessionsElement} from "./sidebar.js";
 import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
+import {ViewTab} from "./view-tab.js";
 import {onTold} from "./window.js";
 
 /** @typedef {import("./app.js").Place} Place */
@@ -50,12 +52,10 @@ export class AppWindow extends Page {
             keep: (size) => win.keepTextSize(size),
         });
 
-        this.sessions = new PickerElement("Sessions", () => this.places.sessionRows(), {box: false, none: "No other sessions"});
-        this.sessions.id = "sessions";
+        this.drops = new Drops(this);
+        this.sessions = new SessionsElement(this.places, this.drops, () => [...this.halves.map(({bar}) => bar), this.pages]);
         this.ports = new PickerElement("Forwarded ports", () => this.places.portChoices(), {box: false});
         this.ports.id = "ports";
-        this.drops = new Drops(this);
-        this.sidebar = new SidebarElement(this.places, this.drops, () => this.settleLayout());
         /** What the tabs in each half of the window are in. The second is there while there are two. */
         this.halves = [this.half(), this.half()];
         /** How much of it is the first half's. */
@@ -77,7 +77,6 @@ export class AppWindow extends Page {
             newTab: () => this.act("newTab"),
             newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             find: () => this.act("find"),
-            sidebar: this.sidebar,
         }, win.frame);
         onTold("show", (id) => {
             const tab = this.showing(id);
@@ -185,12 +184,10 @@ export class AppWindow extends Page {
 
     /** Has the sidebar there, or not; and one half, if there can't be two. */
     settleLayout() {
-        const {divides, sidebar} = this;
-        if (this.split && !divides) this.join();
-        if (divides && sidebar.open) document.body.append(sidebar);
-        else sidebar.remove();
-        document.documentElement.classList.toggle("with-sidebar", sidebar.isConnected);
-        this.changed();
+        this.sessions.settle();
+        if (this.divides) return;
+        for (const tab of this.tabs.filter((t) => t.from)) this.remove(tab);
+        if (this.split) this.join();
     }
 
     /** @param {number} at how much of the window is the first half's; 0: half of it */
@@ -230,6 +227,28 @@ export class AppWindow extends Page {
             this.fronts.unshift(undefined);
         }
         this.insert(tab, half, at);
+    }
+
+    /**
+     * Shows something of a tab's in the other half, or in place of the same
+     * if that's shown. Without the focus, that stays where it was.
+     * @param {import("./tab.js").Tab} tab
+     * @param {import("./panel.js").Content} content
+     * @param {boolean} focus
+     */
+    beside(tab, content, focus) {
+        const {front} = this;
+        let view = this.tabs.find((t) => t instanceof ViewTab ? t.has(content, tab) : false);
+        if (view instanceof ViewTab) {
+            view.fill(content);
+        } else {
+            view = new ViewTab(content, tab);
+            this.insert(view, 1 - tab.half);
+            this.pages.append(view.el);
+        }
+        this.show(view, focus);
+        if (!focus && front && front.half !== view.half) this.show(front, false);
+        this.changed();
     }
 
     /** Whether it has a session to leave. @param {Tab} tab */
@@ -272,6 +291,7 @@ export class AppWindow extends Page {
         const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
         return [
             ...c ? [{text: "Copy command and output", run: () => void tab.view.copy(c)}] : [],
+            ...c && this.divides && !c.output.screen ? [{text: "Open output in tab", run: () => this.showOutput(tab, c)}] : [],
             ...this.actions.menu([["find"]], tab),
         ];
     }
@@ -324,7 +344,6 @@ export class AppWindow extends Page {
             bar.requestUpdate();
         });
         for (const t of tabs) t.el.classList.toggle("second", t.half === 1);
-        this.sidebar.requestUpdate();
         nav.requestUpdate();
         this.sessions.requestUpdate();
         this.ports.requestUpdate();
@@ -341,7 +360,7 @@ export class AppWindow extends Page {
      */
     close(tab) {
         const {place, folder, unused} = tab;
-        if (this.tabs.length === 1) {
+        if (!this.without(tab).length) {
             tab.bye(); // it's the tab they close, though the window goes too: see keepSessions
             return this.win.close();
         }
@@ -356,7 +375,7 @@ export class AppWindow extends Page {
      * @param {ConsoleTab} tab
      */
     ended(tab) {
-        if (this.tabs.length === 1) return this.win.close();
+        if (!this.without(tab).length) return this.win.close();
         const {state} = tab.session;
         if (state.is === "lost" && state.detached) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
         this.remove(tab);
@@ -372,6 +391,12 @@ export class AppWindow extends Page {
         tab.openPanel(new FileElement(uri, file), false);
     }
 
+    /** What's typed goes on to the console. @param {ConsoleTab} tab @param {import("./scroller.js").Command} c */
+    showOutput(tab, c) {
+        tab.openPanel(new OutputElement(tab.session, c), false);
+        tab.focus();
+    }
+
     /**
      * What can be done with a file a link names: what it opens in,
      * with what a click does first.
@@ -383,7 +408,7 @@ export class AppWindow extends Page {
         const {[tab.opener(uri)]: first, ...others} = {
             app: Boolean(tab.about.desktop) && {text: "Open", run: () => tab.openFile(uri, "app")},
             editor: Boolean(tab.editor) && {text: `Open in ${tab.editor}`, run: () => tab.openFile(uri, "editor")},
-            panel: {text: "Open in side panel", run: () => tab.openFile(uri, "panel")},
+            panel: {text: this.divides ? "Open in tab" : "Open in side panel", run: () => tab.openFile(uri, "panel")},
         };
         return [
             ...[first, ...Object.values(others)].filter((item) => item !== false),
@@ -422,7 +447,7 @@ export class AppWindow extends Page {
      * @param {(place: Place) => void} to one of its own
      */
     moveOut(tab, to = this.win.open) {
-        if (this.tabs.length === 1 || !tab.movable) return;
+        if (!this.without(tab).length || !tab.movable) return;
         to(tab.place);
         this.remove(tab);
     }
@@ -454,19 +479,19 @@ export class AppWindow extends Page {
         attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
         previousDir: onConsole({run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running}),
         nextDir: onConsole({run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running}),
-        sidebar: {run: () => this.sidebar.toggle(), offered: () => this.divides, title: () => this.sidebar.open ? "Hide sidebar" : "Show sidebar"},
+        sidebar: {run: () => this.sessions.toggle(), offered: () => this.divides, title: () => this.sessions.docked ? "Hide sidebar" : "Show sidebar"},
         address: {run: () => this.nav.edit("path")},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},
         nextTab: {run: (tab) => this.step(tab, 1), can: () => this.tabs.length > 1},
         previousTab: {run: (tab) => this.step(tab, -1), can: () => this.tabs.length > 1},
-        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.tabs.length > 1 && tab.movable},
+        moveOut: {run: (tab) => this.moveOut(tab), can: (tab) => this.without(tab).length > 0 && tab.movable},
         closeTab: {run: (tab) => this.close(tab)},
         closeOthers: {
             run: (tab) => {
                 this.show(tab);
-                for (const other of [...this.tabs]) if (other !== tab) this.remove(other);
+                for (const other of [...this.tabs]) if (other !== tab && other !== tab.from) this.remove(other);
             },
             can: () => this.tabs.length > 1,
         },

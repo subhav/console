@@ -10,6 +10,7 @@ import {hasWords} from "./choices.js";
 
 export class VariablesElement extends LitElement {
     heading = "Variables";
+    icon = /** @type {const} */ ("variables");
 
     /** @param {import("./session.js").Session<any>} session */
     constructor(session) {

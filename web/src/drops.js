@@ -47,6 +47,7 @@ export class Drops {
     /** It's over none of them now, or has been let go. */
     clear() {
         for (const {strip} of this.page.halves) if (strip.drag?.guest && this.taker) strip.offer(null);
+        this.page.sessions.offer(null);
         this.half.remove();
         this.taker = undefined;
     }
@@ -55,11 +56,19 @@ export class Drops {
      * @param {Dragged} what @param {Pointer} e @param {{x: number, y: number}} held @param {boolean} out
      * @returns {typeof this.taker}
      */
-    find({label, tab}, e, held, out) {
+    find({label, tab, id}, e, held, out) {
         const {page} = this;
         const at = document.elementsFromPoint(e.clientX, e.clientY);
-        const aside = tab && page.canPutAside(tab) && at.find((el) => el.matches(".sessions") || out && el.localName === "rag-sidebar");
-        if (aside) return {el: aside, drop: () => page.putAside(tab)};
+        const {sessions} = page;
+        if (sessions.docked && at.includes(sessions) && (id || tab && page.canPutAside(tab))) {
+            sessions.offer(e.clientY, id);
+            return {el: sessions, drop: () => {
+                sessions.put(id ?? tab?.id ?? "");
+                if (tab) page.putAside(tab);
+            }};
+        }
+        const button = tab && page.canPutAside(tab) && at.find((el) => el.matches(".sessions"));
+        if (button) return {el: button, drop: () => page.putAside(tab)};
         if (!page.divides) return;
 
         const bar = at.find((el) => el.localName === "rag-tabs");

@@ -11,10 +11,10 @@ test("sessions and hosts", {skip}, async (t) => {
     writeFileSync(join(home, ".ssh", "config"), "Host devbox buildbox\nHost *.internal\n");
     const c = await open(url);
     const button = c.page.locator("rag-status button");
-    const rows = (page = c.page) => page.locator("rag-picker .choice").evaluateAll((els) => els.map((el) => [...el.children].filter((s) => s.className !== "action").map((s) => s.textContent).filter(Boolean).join(" | ")));
-    const chosen = () => c.page.locator("rag-picker [aria-selected=true]").innerText();
-    const isOpen = () => c.page.locator("rag-picker").evaluate((el) => el.open);
-    const listed = (page, text) => page.locator("rag-picker .choice", {hasText: text}).waitFor({state: "attached"});
+    const rows = (page = c.page) => page.locator(".picker .choice").evaluateAll((els) => els.map((el) => [...el.children].filter((s) => s.className !== "action").map((s) => s.textContent).filter(Boolean).join(" | ")));
+    const chosen = () => c.page.locator(".picker [aria-selected=true]").innerText();
+    const isOpen = () => c.page.locator(".picker").evaluate((el) => el.open);
+    const listed = (page, text) => page.locator(".picker .choice", {hasText: text}).waitFor({state: "attached"});
 
     // A session left running, its window lost without a goodbye.
     const other = await open(url);
@@ -66,7 +66,7 @@ test("sessions and hosts", {skip}, async (t) => {
         await fresh.page.waitForFunction(() => document.querySelector("rag-status button").innerText === "1 detached");
         await fresh.page.locator("rag-status button").click();
         const opened = fresh.page.context().waitForEvent("page");
-        await fresh.page.locator("rag-picker .choice", {hasText: "sleep 100"}).click();
+        await fresh.page.locator(".picker .choice", {hasText: "sleep 100"}).click();
         const page = await opened;
         await page.waitForFunction(() => document.querySelector("rag-console")?.session.running?.input === "sleep 100");
         assert.equal(await page.locator("rag-status [role=status]").innerText(), "~/project/left");

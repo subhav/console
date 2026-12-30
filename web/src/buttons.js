@@ -36,20 +36,20 @@ export const newTabButton = (run, menu) => toolButton({icon: "new-tab", kind: "n
 }});
 
 /**
- * Lists the host's other sessions, and says how many have no window; or
- * opens the sidebar, which has them, and closes it.
+ * Lists the host's other sessions, and says how many have no window; or,
+ * with a sidebar, opens and closes that.
  * @param {import("./places.js").Places} places
- * @param {import("./picker.js").PickerElement} list
- * @param {import("./sidebar.js").SidebarElement} [sidebar]
+ * @param {import("./sidebar.js").SessionsElement} list
  */
-export function sessionsButton(places, list, sidebar) {
-    if (sidebar?.open) return toolButton({icon: "sessions", name: "Sessions", title: tip("Hide sidebar"), on: true, run: () => sidebar.toggle()});
+export function sessionsButton(places, list) {
     const detached = places.detached.length, needing = places.needing.length;
+    const {docked, pushes} = list;
     const name = ["Sessions", detached && `${detached} detached`, needing && `${needing} to look at`].filter(Boolean).join(", ");
-    return toolButton({icon: "sessions", kind: `sessions ${needing ? "needing" : ""}`, name, text: detached || "", ...sidebar ? {title: tip("Show sidebar"), on: false, run: () => sidebar.toggle()} : {opens: list, run: (e) => {
+    return toolButton({icon: "sessions", kind: `sessions ${needing && !docked ? "needing" : ""}`, name, text: docked ? "" : detached || "", on: pushes ? docked : undefined, opens: pushes ? undefined : list, run: (e) => {
         places.listSessions();
-        list.under(/** @type {HTMLElement} */ (e.currentTarget));
-    }}});
+        if (pushes) list.toggle();
+        else list.under(/** @type {HTMLElement} */ (e.currentTarget));
+    }});
 }
 
 /**

@@ -12,7 +12,7 @@ export class TabBarElement extends LitElement {
     /**
      * @param {import("./tab-strip.js").TabStripElement<any>} strip
      * @param {import("./places.js").Places} places
-     * @param {import("./picker.js").PickerElement} sessions the list of them
+     * @param {import("./sidebar.js").SessionsElement} sessions the list of them
      * @param {object} on
      * @param {() => void} on.newTab
      * @param {(e: MouseEvent) => void} on.newMenu

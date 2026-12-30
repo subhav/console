@@ -19,7 +19,7 @@ import {ConsoleTab} from "./console-tab.js";
 import {ToastElement} from "./toast.js";
 
 /** @typedef {import("./app.js").Place} Place */
-/** @typedef {ConsoleTab | AgentTab} Tab */
+/** @typedef {ConsoleTab | AgentTab | import("./view-tab.js").ViewTab} Tab */
 
 /**
  * An action that's only for a console, as what's in the tab.
@@ -112,6 +112,20 @@ export class Page {
      */
     ended(tab) {}
 
+    /** Whether what's beside a tab's is a tab too, in the other half of the window, and not in a panel. @returns {boolean} */
+    get divides() {
+        return false;
+    }
+
+    /**
+     * Shows something of a tab's in the other half.
+     * @abstract
+     * @param {import("./tab.js").Tab} tab
+     * @param {import("./panel.js").Content} content
+     * @param {boolean} focus
+     */
+    beside(tab, content, focus) {}
+
     /**
      * Shows a file a link names, which the server can't open.
      * @abstract
@@ -127,6 +141,11 @@ export class Page {
      */
     of(half) {
         return this.tabs.filter((t) => t.half === half);
+    }
+
+    /** Those there'd be without one: with it goes what only shows something of it. @param {Tab} tab */
+    without(tab) {
+        return this.tabs.filter((t) => t !== tab && t.from !== tab);
     }
 
     /** Whether the window has two halves, with tabs of their own. */
@@ -190,7 +209,10 @@ export class Page {
     /** @param {Tab} tab not the only one */
     remove(tab) {
         if (!this.tabs.includes(tab)) return;
+        for (const view of this.tabs.filter((t) => t.from === tab)) this.remove(view);
+        const back = tab === this.front && this.tabs.find((t) => t === tab.from);
         this.takeOut(tab);
+        if (back) this.show(back); // from what's shown beside it, to it
         tab.dispose();
         this.changed();
     }
@@ -255,10 +277,11 @@ export class Page {
             this.win.setTitle(front.title);
         }
         // For if the page reloads.
-        const {tabs, fronts} = this;
-        savePlaces(tabs.map((t) => t.place), {
-            halves: tabs.map((t) => t.half),
-            fronts: [...fronts.filter((t) => t !== front), front].flatMap((t) => t ? [tabs.indexOf(t)] : []),
+        const kept = this.tabs.filter((t) => !t.from);
+        const split = kept.some((t) => t.half !== kept[0].half);
+        savePlaces(kept.map((t) => t.place), {
+            halves: kept.map((t) => split ? t.half : 0),
+            fronts: [...this.fronts.filter((t) => t !== front), front].flatMap((t) => t ? [kept.indexOf(/** @type {Tab} */ (t.from ?? t))] : []),
         });
     }
 
@@ -331,7 +354,7 @@ export class Page {
         variables: onConsole({
             run: (tab) => tab.toggleVariables(),
             can: (tab) => !tab.session.ended,
-            title: (tab) => tab.variables ? "Hide variables" : "Show variables",
+            title: (tab) => tab.variables || tab.variablesTab ? "Hide variables" : "Show variables",
         }),
         refer: {
             ...onConsole({run: (tab) => tab.view.copyReference(), can: (tab) => tab.session.ready && Boolean(tab.session.log)}),

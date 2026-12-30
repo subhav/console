@@ -9,7 +9,7 @@
  * @property {"" | "busy" | "asking" | "done" | "failed"} state what's going
  *     on in it: a command that runs a while, or waits for an answer; and in
  *     one not in front, a command that has ended since it was
- * @property {"console" | "agent"} icon what's in it
+ * @property {"console" | "agent" | "file" | "output" | "variables"} icon what's in it
  */
 import {LitElement, html, nothing} from "lit";
 import {repeat} from "lit/directives/repeat.js";

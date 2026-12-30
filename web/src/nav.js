@@ -21,7 +21,6 @@ import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "
 import {ChoiceList, matching} from "./choices.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {trying} from "./settings-file.js";
 import {platform, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 
@@ -34,13 +33,12 @@ export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
-     * @param {import("./picker.js").PickerElement} sessions the list of them
+     * @param {import("./sidebar.js").SessionsElement} sessions the list of them
      * @param {import("./picker.js").PickerElement} ports and of the host's that are forwarded
      * @param {object} on
      * @param {() => void} on.find
      * @param {() => void} on.newTab
      * @param {(e: MouseEvent) => void} on.newMenu
-     * @param {import("./sidebar.js").SidebarElement} on.sidebar
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
     constructor(menu, places, sessions, ports, on, frame) {
@@ -307,9 +305,11 @@ export class NavElement extends LitElement {
         const busy = tab.reach === "busy", lost = tab.reach === "lost";
         const newTab = newTabButton(this.on.newTab, this.on.newMenu);
         return html`
-            ${windowButtons(this.frame, "left")}
-            ${sessionsButton(this.places, this.sessions, trying("layout") ? this.on.sidebar : undefined)}
-            ${platform === "mac" ? nothing : newTab}
+            <span class="start">
+                ${windowButtons(this.frame, "left")}
+                ${sessionsButton(this.places, this.sessions)}
+                ${platform === "mac" ? nothing : newTab}
+            </span>
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy || lost ? tab.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
                     aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>

@@ -23,7 +23,7 @@ const SIZES = {left: WIDTH, right: WIDTH, bottom: {key: "panel-height", usual: 2
 
 /**
  * What a panel shows.
- * @typedef {HTMLElement & {heading: string, description?: string}} Content
+ * @typedef {HTMLElement & {heading: string, description?: string, icon?: "file" | "output" | "variables"}} Content
  */
 
 export class PanelElement extends LitElement {

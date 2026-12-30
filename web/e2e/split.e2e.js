@@ -7,7 +7,8 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     const {url, env} = await startServer({settings: {experiments: ["layout"]}});
     const w = await openWindow(url, look);
     const {page} = w;
-    const sidebar = page.locator("rag-sidebar"), rows = sidebar.locator(".choice:not(.held)");
+    await page.setViewportSize({width: 1000, height: 600});
+    const sidebar = page.locator("rag-sessions.docked"), rows = sidebar.locator(".choice[id]:not(.held)");
     /** The names of the tabs in each half. */
     const halves = () => page.locator("rag-tabs").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
     const split = async (/** @type {string[][]} */ expected) => {
@@ -27,6 +28,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.mouse.move(to.x, to.y, {steps: 4});
         if (drop) await page.mouse.up();
     };
+    const command = "for i in $(seq 500); do echo line $i; done; read; echo more; read";
     const cd = async (/** @type {string} */ dir) => {
         await w.run(`mkdir -p ~/${dir}; cd ~/${dir}`);
     };
@@ -88,22 +90,43 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     await t.test("the sidebar has the sessions that aren't here: a tab dropped on it is one", async () => {
         assert.equal(await sidebar.count(), 0);
         await page.getByRole("button", {name: "Sessions"}).first().click();
-        await sidebar.waitFor();
+        await page.waitForFunction(() => document.documentElement.classList.contains("with-sidebar"));
+        const side = await sidebar.boundingBox();
+        assert.equal(side?.x, 0);
+        assert.equal((await main()).x, side?.width); // pushed over
+        // With no room for both it folds; and the button has it slide out over the console.
+        await page.setViewportSize({width: 700, height: 600});
+        await page.waitForFunction(() => !document.querySelector("rag-sessions.docked"));
+        assert.equal((await main()).x, 0);
+        await page.getByRole("button", {name: "Sessions"}).first().click();
+        const over = page.locator("rag-sessions:popover-open");
+        await over.waitFor();
+        await page.waitForFunction(() => document.querySelector("rag-sessions")?.getBoundingClientRect().x === 0);
+        assert.equal((await main()).x, 0);
+        await page.mouse.click(600, 400);
+        await over.waitFor({state: "hidden"});
+        await page.setViewportSize({width: 1000, height: 600});
+        await page.waitForFunction(() => document.documentElement.classList.contains("with-sidebar"));
         assert.equal(await rows.count(), 0);
         await drag(tab("three"), {x: 100, y: 200}, false);
-        await page.locator("rag-sidebar.taking").waitFor();
+        await page.locator("rag-sessions.taking").waitFor();
         await page.mouse.up();
         await split([["one - bash"], ["two - bash"]]);
         await rows.filter({hasText: "three"}).waitFor();
         assert.equal(sessions(env).filter((l) => /detached/.test(l)).length, 1);
         // The last of a half closes that.
-        await drag(tab("one"), {x: 100, y: 200});
+        await drag(tab("one"), {x: 100, y: 84});
         await split([["two - bash"]]);
-        await page.waitForFunction(() => document.querySelectorAll("rag-sidebar .choice").length === 2);
+        await page.waitForFunction(() => document.querySelectorAll("rag-sessions .choice[id]").length === 2);
         assert.ok(!await page.evaluate(() => document.documentElement.classList.contains("split")));
     });
 
     await t.test("a session comes from it by a click, or to where it's dropped", async () => {
+        const order = (/** @type {string} */ want) => page.waitForFunction((want) => [...document.querySelectorAll("rag-sessions .choice[id] .text")].map((e) => e.textContent).join() === want, want);
+        // They're where they were put, and can be put elsewhere.
+        await order("one,three");
+        await drag(rows.filter({hasText: "one"}), {x: 100, y: 330});
+        await order("three,one");
         await rows.filter({hasText: "three"}).click();
         await split([["two - bash", "three - bash"]]);
         const {x, y, width, height} = await main();
@@ -122,6 +145,46 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await split([["one - bash", "two - bash", "three - bash"]]);
     });
 
+    await t.test("a command's output has a tab beside it, which goes on with it", async () => {
+        await w.start(command);
+        await page.locator(".tab-page:not(.behind, .aside) .output").getByText("line 500", {exact: true}).waitFor();
+        await page.locator(".tab-page:not(.behind, .aside) rag-console .command", {hasText: "seq 500"}).locator(".cell.input").click({button: "right"});
+        await page.getByRole("menuitem", {name: "Open output in tab"}).click();
+        await split([["one - bash", "two - bash", "three - bash"], [command]]);
+        const output = page.locator(".second rag-output");
+        await output.getByText("line 500", {exact: true}).waitFor();
+        // The console has the focus still, so what's typed goes to it.
+        await page.keyboard.press("Enter");
+        await output.getByText("more", {exact: true}).waitFor();
+        // Scrolled up, lines that weren't sent are loaded, and it stays there.
+        await output.locator(".cells").evaluate((el) => (el.scrollTop = 0));
+        await output.getByText("line 1", {exact: true}).waitFor();
+        await page.keyboard.press("Enter");
+        await w.idle();
+        assert.equal(await output.locator(".cells").evaluate((el) => el.scrollTop), 0);
+        assert.equal(await output.locator(".line").count() < 500, true);
+    });
+
+    await t.test("and so have the variables, and a file; they go with it", async () => {
+        await page.keyboard.press(look === "mac" ? "Meta+Shift+p" : "Control+Shift+p");
+        await page.keyboard.type("Show variables");
+        await page.keyboard.press("Enter");
+        await page.locator(".second:not(.behind) rag-variables input").waitFor();
+        await page.waitForFunction(() => document.activeElement?.closest("rag-variables"));
+        await w.addressed("~/one");
+        assert.deepEqual((await halves())[1][1], "Variables");
+        await tab("Variables").click({button: "middle"}); // which goes back to the console
+        await page.waitForFunction(() => !document.querySelector("rag-variables"));
+        await w.run("echo some text > ~/one/note.txt; echo ./note.txt:1");
+        await page.locator(".tab-page:not(.behind, .aside) a.link.file", {hasText: "note.txt"}).last().click();
+        await page.locator(".second:not(.behind) rag-file").getByText("some text").waitFor();
+        await split([["one - bash", "two - bash", "three - bash"], [command, "note.txt"]]);
+        // Not kept over a reload; the console is.
+        await page.reload();
+        await split([["one - bash", "two - bash", "three - bash"]]);
+        await w.idle();
+    });
+
     await t.test("off, it's all as it was", async () => {
         const {x, y, width, height} = await main();
         await drag(tab("one"), {x: x + width * 0.1, y: y + height / 2});
@@ -129,6 +192,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.evaluate(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).changeSettings({experiments: []}));
         await split([["one - bash", "two - bash", "three - bash"]]);
         assert.equal(await sidebar.count(), 0);
+        assert.equal((await main()).x, 0);
         assert.equal(await page.locator(".tab-page:not(.behind)").count(), 1);
         if (look === "windows") assert.equal((await page.locator("rag-tabs").boundingBox())?.y, 0);
     });

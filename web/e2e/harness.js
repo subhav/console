@@ -316,7 +316,7 @@ export class Console {
     /** Detaches from the session, by the palette. */
     async detach() {
         await this.press("Control+Shift+P");
-        await this.page.locator("rag-picker .choice", {hasText: "Detach session"}).click();
+        await this.page.locator(".picker .choice", {hasText: "Detach session"}).click();
         await this.page.getByText("Detached: the session is still running.").waitFor();
     }
 
@@ -344,7 +344,7 @@ export class Window extends Console {
         this.tabs = page.locator("rag-tabs .tab");
         this.address = page.locator("rag-nav input");
         this.offered = page.locator("rag-nav .offered [role=option]");
-        this.sessions = page.locator("rag-picker.under [role=option]");
+        this.sessions = page.locator(".picker.under [role=option]");
     }
 
     /** Waits for a tab to be in front. @param {number} n from 1 */

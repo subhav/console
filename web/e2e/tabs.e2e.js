@@ -168,7 +168,7 @@ test("tabs", {skip}, async (t) => {
         await w.idle();
         await w.run("cd ../two; echo used");
         await press("Control+Shift+p");
-        const row = page.locator("rag-picker .choice", {hasText: "Switch to"});
+        const row = page.locator(".picker .choice", {hasText: "Switch to"});
         await row.click();
         await w.shows(1);
         const id = await page.locator(".tab-page.behind rag-console").evaluate((el) => el.session.id);

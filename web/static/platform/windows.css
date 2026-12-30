@@ -60,6 +60,9 @@
   & .symbol-search::before { content: "\E721"; } /* Search */
   & .symbol-more::before { content: "\E712"; } /* More */
   & .symbol-agent::before { content: "\E8BD"; } /* Message */
+  & .symbol-file::before { content: "\E8A5"; } /* Document */
+  & .symbol-output::before { content: "\E8E4"; } /* AlignLeft */
+  & .symbol-variables::before { content: "\E943"; } /* Code */
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */
   & .symbol-host::before { content: "\E7F4"; } /* TVMonitor */
   & .symbol-disconnected::before { content: "\EA14"; } /* DisconnectDisplay */
@@ -230,7 +233,9 @@
     & rag-nav { background: var(--title-bar); border-bottom: 0; }
     & rag-tabs { height: 36px; & .strip { margin-left: 0; } }
     &:not(.always-tab-bar, .split):has(rag-tabs.alone:not(.leaving)) rag-nav { border-bottom: 1px solid var(--line); }
-    & rag-sidebar { background: var(--title-bar); border: 0; & .rows { padding: 0 8px; } & .choice { margin-bottom: 2px; } }
+    --bar-gap: 8px;
+    & #sessions { & > [role=listbox] { padding: 0 8px; } & .choice { margin-bottom: 2px; } }
+    & #sessions.docked { background: var(--title-bar); border: 0; }
     &.with-sidebar main { border-top-left-radius: var(--float-radius); overflow: hidden; }
   }
 
@@ -312,7 +317,7 @@
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
-    & :is(rag-menu, rag-picker, dialog) { --leave: var(--faster); }
+    & :is(rag-menu, .picker, dialog) { --leave: var(--faster); }
     & .select rag-menu { --leave: var(--fast); clip-path: inset(-32px); &:not(:popover-open) { clip-path: var(--split); } }
     & .select rag-menu:popover-open { animation: split var(--normal) var(--ease); }
     & .settings nav::before { transition: top var(--normal) var(--ease); }
@@ -320,7 +325,7 @@
     & dialog[open] { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; &::backdrop { animation: seen var(--faster) linear; } }
     & dialog:not([open]) { scale: 1.02; } /* on its way to 1.05, which it takes longer for than to fade */
     & rag-menu:popover-open { animation: unroll var(--normal) var(--ease); &.up { animation-name: unroll-up; } }
-    & rag-picker:popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
+    & .picker:popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
   }
 }
 @keyframes dialog-in { from { scale: 1.05; } }

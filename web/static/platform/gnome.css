@@ -28,7 +28,7 @@
   --done: color-mix(in srgb, var(--accent) 50%, transparent); --failed: #e01b24; --asking: #e5a50a;
   --ground: var(--window-bg);
   --float-shadow: 0 1px 5px 1px rgb(0 0 0 / 9%), 0 2px 14px 3px rgb(0 0 0 / 5%);
-  --bar-height: 46px; --bar-padding: 0 7px 0 6px;
+  --bar-height: 46px; --bar-padding: 0 7px 0 6px; --bar-start: 6px; --bar-gap: 6px;
   --tool-width: 34px; --tool-height: 34px;
   --strip-height: 40px;
   --item-padding: 6px 12px;
@@ -181,7 +181,7 @@
       background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
     }
   }
-  & rag-picker.under [role=listbox] { padding: 6px; }
+  & .picker.under [role=listbox] { padding: 6px; }
   /* A toast is dark, in either appearance. */
   & rag-toast {
     border-color: transparent; border-radius: 150px; padding: 9px 18px; background: light-dark(rgb(0 0 6 / 80%), rgb(80 80 86 / 95%)); color: #fff; --hover-fill: rgb(255 255 255 / 10%);

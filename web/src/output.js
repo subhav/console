@@ -175,6 +175,20 @@ class Cell {
         this.lead = null;
     }
 
+    /** Has it be as another is now. @param {Cell} cell */
+    copy(cell) {
+        if (cell.el.classList.contains("interactive")) this.markInteractive();
+        this.el.classList.toggle("page", cell.el.classList.contains("page"));
+        this.lead = /** @type {HTMLElement | null} */ (cell.lead?.cloneNode(true) ?? null);
+        if (cell.n < 0) this.final.append(...[...cell.final.children].map((el) => el.cloneNode(true))); // not the server's: they're all here
+        if (cell.n < 0) this.total = cell.total;
+        else this.addLines(cell.total, []);
+        this.drop(cell.dropped);
+        if (cell.lost) this.lose(cell.lost);
+        this.liveLines = cell.liveLines;
+        this.cursor = cell.cursor;
+    }
+
     /**
      * Shows it as a terminal's: a program that reads keys with echo off
      * shows what's typed itself, so its output is typing and all.
@@ -467,7 +481,29 @@ export class OutputView {
         this.cursor = false;
         this.loading = false;
         this.checkFrame = 0;
+        /** @type {Set<OutputView>} what shows the same elsewhere, and gets each update too */
+        this.copies = new Set();
         views.set(this.el, this);
+    }
+
+    /**
+     * Another view of the same output, from here on too: the lines there are,
+     * it loads as they're scrolled to.
+     * @param {Pick<ConstructorParameters<typeof OutputView>[0], "steady" | "onRender">} on
+     */
+    copy({steady, onRender}) {
+        const copy = new OutputView({
+            isShell: this.isShell, dir: this.context.dir, range: this.range, steady, onRender, onLoad() {}, onFold() {}, onPrompt() {},
+        });
+        for (const cell of [...this.cells, ...this.footer ? [this.footer] : []]) {
+            const to = cell === this.footer ? copy.addFooter() : copy.add(cell.n, cell.stream);
+            to.copy(cell);
+            copy.drawSoon(to);
+            if (cell === this.footer) copy.footer = to;
+        }
+        copy.checkSoon();
+        this.copies.add(copy);
+        return copy;
     }
 
     /** Checks which blocks are near the view, soon. */
@@ -636,6 +672,7 @@ export class OutputView {
      * @param {Extract<Update, {type: "cell" | "lines" | "dropped" | "live" | "footer" | "output"}>} u
      */
     apply(u) {
+        for (const copy of this.copies) copy.apply(u);
         if (u.type === "output") {
             if (u.stream !== "stdin") this.screen?.write(u.data);
             return;
@@ -714,6 +751,7 @@ export class OutputView {
      * @param {string} text
      */
     note(text) {
+        for (const copy of this.copies) copy.note(text);
         this.add(-1, "stderr").addLines(0, [[{text}]]);
         this.flush();
     }

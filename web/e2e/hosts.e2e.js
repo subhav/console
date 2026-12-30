@@ -84,7 +84,7 @@ test("a window on another host", {skip}, async () => {
     const row = w.sessions.filter({hasText: "just now"});
     await row.hover();
     assert.match(await row.innerText(), /^~\s+just now$/);
-    assert.equal(await page.locator("rag-picker.under .group").first().innerText(), "Other sessions on devbox");
+    assert.equal(await page.locator(".picker.under .group").first().innerText(), "Other sessions on devbox");
     await row.click();
     await w.labeled(["src - bash", "src - bash", "~ - bash"]);
     await w.idle();

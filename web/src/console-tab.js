@@ -7,6 +7,7 @@ import {Connection} from "./connection.js";
 import {statusIn, trying} from "./settings-file.js";
 import {Tab} from "./tab.js";
 import {VariablesElement} from "./variables.js";
+import {ViewTab} from "./view-tab.js";
 
 /** @typedef {import("./app.js").Place} Place */
 
@@ -216,8 +217,14 @@ export class ConsoleTab extends Tab {
         return this.panel?.contents.find((c) => c instanceof VariablesElement);
     }
 
+    /** Or the tab they're in. */
+    get variablesTab() {
+        return this.owner.tabs.find((t) => t instanceof ViewTab && t.from === this && t.content instanceof VariablesElement);
+    }
+
     toggleVariables() {
         if (this.variables) this.panel?.take(this.variables);
+        else if (this.variablesTab) this.owner.remove(this.variablesTab);
         else this.openPanel(new VariablesElement(this.session), true);
     }
 

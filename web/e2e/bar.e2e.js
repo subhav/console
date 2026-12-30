@@ -145,9 +145,9 @@ test("the bar", {skip}, async (t) => {
         await w.labeled(["~ - bash"]);
         const button = page.getByRole("button", {name: "Sessions"});
         await button.click();
-        await page.locator("rag-picker.under .state.busy").waitFor();
+        await page.locator(".picker.under .state.busy").waitFor();
         await w.sessions.filter({hasText: "Go on?"}).waitFor(); // though nothing has asked again
-        await page.locator("rag-picker.under .state.asking").waitFor();
+        await page.locator(".picker.under .state.asking").waitFor();
         await page.getByRole("button", {name: "Sessions, 1 detached, 1 to look at"}).waitFor();
         await page.keyboard.press("Enter");
         await w.shows(2);
@@ -243,7 +243,7 @@ test("the bar", {skip}, async (t) => {
     });
 
     await t.test("the palette does what the menus do, and what can be done now", async () => {
-        const rows = page.locator("rag-picker .choice .text");
+        const rows = page.locator(".picker .choice .text");
         await page.keyboard.press("Control+Shift+P");
         await rows.first().waitFor();
         const all = await rows.allInnerTexts();

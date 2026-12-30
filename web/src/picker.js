@@ -25,6 +25,7 @@ export class PickerElement extends LitElement {
         this.box = box;
         this.none = none;
         this.typed = "";
+        this.classList.add("picker"); // what it's drawn as, whichever list it is
         this.list = new ChoiceList(this, "choice", (c) => this.choose(c));
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         /** Whether it's to list them: closed, it holds on to none, as each may hold a tab that has gone. */
@@ -57,6 +58,11 @@ export class PickerElement extends LitElement {
 
     get open() {
         return this.matches(":popover-open");
+    }
+
+    /** Whether one is selected from the start, for Enter. */
+    get picks() {
+        return true;
     }
 
     /**
@@ -92,7 +98,7 @@ export class PickerElement extends LitElement {
     }
 
     willUpdate() {
-        this.list.list(this.listing ? matching(this.choices(this.typed), this.typed) : []);
+        this.list.list(this.listing ? matching(this.choices(this.typed), this.typed) : [], this.picks);
     }
 
     render() {
