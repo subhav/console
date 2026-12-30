@@ -93,6 +93,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         assert.equal(await sidebar.count(), 0);
         await page.getByRole("button", {name: "Sessions"}).first().click();
         await page.waitForFunction(() => document.documentElement.classList.contains("with-sidebar"));
+        assert.match(await sidebar.locator("h2").innerText(), /^Other sessions( on \S+)?$/);
         const side = await sidebar.boundingBox();
         assert.equal(side?.x, 0);
         assert.equal((await main()).x, side?.width); // pushed over

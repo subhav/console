@@ -307,7 +307,7 @@ export class SessionsElement extends PickerElement {
 
     render() {
         if (!trying("layout")) return super.render();
-        return html`<h2>Not in this window</h2>
+        return html`<h2>${this.places.sessionsTitle}</h2>
             ${super.render()}
             <div class="edge" role="separator" aria-orientation="vertical" aria-label="Sidebar's edge"
                 @pointerdown=${this.press} @dblclick=${() => this.resize(WIDTH.usual)}></div>`;

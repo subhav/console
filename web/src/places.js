@@ -59,6 +59,11 @@ export class Places {
         return this.host.replace(/([^.@]+)\.[^@]*[^.\d@][^@]*$/, "$1");
     }
 
+    /** What the list of its other sessions is headed. */
+    get sessionsTitle() {
+        return `Other sessions${this.shortHost && ` on ${this.shortHost}`}`;
+    }
+
     /** Whether it's another machine than the user's. */
     get remote() {
         return Boolean(this.front().host) || !sameHost(this.front().place, localPlace());
@@ -152,9 +157,8 @@ export class Places {
      * @returns {Choice[]}
      */
     sessionRows() {
-        const {others, on, shortHost} = this;
+        const {others, on, sessionsTitle: group} = this;
         const front = this.front();
-        const group = `Other sessions${shortHost && ` on ${shortHost}`}`;
         if (this.problem) return [{group, text: this.problem.split("\n")[0]}];
         if (!others) return [{group, text: "Looking for sessions…"}];
         const elsewhere = others.filter((s) => !on.shows(s.id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));

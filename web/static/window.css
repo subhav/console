@@ -419,7 +419,7 @@ rag-toast {
   --slide-out: 0.28s cubic-bezier(0.1, 0.75, 0.2, 1); /* as in sidebar.js */
   & #sessions {
     width: var(--sidebar-width);
-    & > h2 { flex: none; margin: 0; padding: 10px 14px 6px; color: var(--text-2); font: var(--caption); }
+    & > h2 { flex: none; margin: 0; padding: 10px 14px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font: var(--caption); }
     & > [role=listbox] { flex: 1; min-height: 0; padding: 0 6px 6px; }
     & > .edge { position: absolute; z-index: 5; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; touch-action: none; }
     & .choice { touch-action: none; }
