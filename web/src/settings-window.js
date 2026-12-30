@@ -13,7 +13,9 @@ import {appURL, listFonts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./controls.js";
 import {bindings} from "./keymap.js";
 import {dispatch} from "./keys.js";
+import {launched} from "./launch.js";
 import {takeLook} from "./look.js";
+import {conventions} from "./platform.js";
 import {changeSettings, onSettings, settings, trouble, trying} from "./settings-file.js";
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
@@ -49,7 +51,7 @@ const namedChoice = (label, name, names) => {
     return choice(label, name, [["", "Default"], ...all.map((name) => /** @type {Option} */ ([name, name]))]);
 };
 
-/** A switch. @param {string} label @param {"alwaysShowTabBar"} name */
+/** A switch. @param {string} label @param {"alwaysShowTabBar" | "accentTitleBar"} name */
 const toggle = (label, name) => html`
     <label>${label}
         <input type="checkbox" switch role="switch" name=${name} .checked=${live(settings[name])}
@@ -131,6 +133,7 @@ class SettingsElement extends LitElement {
                 choice("Appearance", "appearance", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]),
                 namedChoice("Light theme", "lightTheme", themes.light),
                 namedChoice("Dark theme", "darkTheme", themes.dark),
+                conventions.accentTitleBar && launched().accent ? toggle("Tint title bar when transparency is off", "accentTitleBar") : nothing,
             ]},
             {name: "Shell", rows: [
                 namedChoice("Shell", "shell", shells),

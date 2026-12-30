@@ -370,11 +370,5 @@ var (
 	})
 )
 
-func tellFrames() {
-	for _, w := range application.Get().Window.GetAll() {
-		tellFrame(w)
-	}
-}
-
 // The page moves the window itself (web/src/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}

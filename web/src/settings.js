@@ -54,6 +54,8 @@ export const SETTINGS = {
     darkTheme: setting("", (v) => typeof v === "string"),
     /** Colors to have over the theme's, or over ours, by VS Code's names. */
     colors: setting(/** @type {Record<string, string>} */ ({}), (v) => v?.constructor === Object && Object.values(v).every(isColor)),
+    /** Whether a solid title bar is tinted with the accent color, on Windows (conventions.accentTitleBar). */
+    accentTitleBar: setting(false, (v) => typeof v === "boolean"),
     /** What's shown of the shell's status. */
     status: setting(STATUSES, (v) => Array.isArray(v) && v.every((name) => STATUSES.includes(name))),
     /** Where it's shown: in the window's bar, or at the right of the prompt. */

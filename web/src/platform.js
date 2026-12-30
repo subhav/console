@@ -41,9 +41,11 @@ const CONVENTIONS = {
         drawnDropDowns: true,
         /** Whether right-clicking selected text shows the browser's menu, not ours. */
         browserTextMenu: false,
+        /** Whether a solid title bar may be tinted with the accent color. */
+        accentTitleBar: true,
     },
-    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false},
-    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true},
+    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false, accentTitleBar: false},
+    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true, accentTitleBar: false},
 };
 
 export const conventions = CONVENTIONS[platform];

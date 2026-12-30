@@ -98,8 +98,12 @@ func platformMenu(*application.App) {}
 // which Windows' own, for a program such as this, don't look like.
 func platformPopup(*application.App, application.Window, popup) {}
 
-// platformFrame has nothing more: Windows has the title bar's buttons one way.
-func platformFrame(application.Window, *frame) {}
+// platformFrame says whether battery saver is on. The title bar's buttons are
+// always the same on Windows.
+func platformFrame(_ application.Window, state *frame) {
+	watchingBattery.Do(watchBatterySaver)
+	state.BatterySaver = batterySaver.Load()
+}
 
 // mica reports whether Windows has it for the asking (Windows 11, from
 // 22H2). Before that, Wails would blur what's behind the window instead.

@@ -7,7 +7,8 @@
   /* BodyTextBlockStyle, BodyStrong-, Caption-, and Subtitle-, which is a ContentDialog's too */
   --body: 14px/20px var(--face); --strong: 600 14px/20px var(--face); --caption: 12px/16px var(--face);
   --title: 600 20px/28px var(--face); --display: var(--title);
-  --title-bar: light-dark(#dadada, #0a0a0a); /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
+  --title-solid: light-dark(#dadada, #0a0a0a); /* SolidBackgroundFillColorBaseAlt, for Mica Alt */
+  --title-bar: var(--title-solid);
   /* TabViewItemHeaderBackgroundSelected: on the console's own colors it's Fluent's,
      #f9f9f9 and #282828, and on a theme's a tint of that. The title bar stays Windows'. */
   --chrome: light-dark(color-mix(in srgb, #000 2.4%, var(--bg)), color-mix(in srgb, #fff 4.4%, var(--bg)));
@@ -39,7 +40,16 @@
 }
 /* Mica Alt, which Windows draws behind a console's page (native_windows.go), not the settings'. */
 .windows.mica { --title-bar: transparent; }
-.windows.mica body:not(:has(> .settings)) { background: none; }
+/* If the user wants it, a solid title bar is tinted: half of it is what Chrome makes its own of the
+   accent color. It's solid with no Mica, or when Windows draws gray in place of that: on battery saver,
+   or with transparency effects off, which only the media query tells. */
+.windows.accent-title-bar.user-accent {
+  --title-tint: light-dark(oklch(from var(--user-accent) 0.911 calc(c / 3) h), oklch(from var(--user-accent) 0.25 calc(c / 3) h));
+  --title-tinted: color-mix(in srgb, var(--title-tint), var(--title-solid));
+  &:not(.mica), &.battery-saver { --title-bar: var(--title-tinted); }
+  @media (prefers-reduced-transparency: reduce) { --title-bar: var(--title-tinted); }
+}
+.windows.mica body:not(:where(:has(> .settings))) { background: none; }
 
 .windows {
   /* ---- Icons ---- */
@@ -245,7 +255,7 @@
     &:has(#sessions.docked) main::before, &.split main::after { margin-left: calc(-1 * var(--hairline)); border-left-width: var(--hairline); }
     &:has(#sessions.docked) main::before { border-top-left-radius: calc(var(--float-radius) + var(--hairline)); }
     & rag-tabs :is(.sessions, .window-buttons) { display: none; }
-    & rag-nav { background: var(--title-bar); border-bottom: 0; }
+    & rag-nav { background: none; border-bottom: 0; }
     & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 4px; } } /* the line under them is the layer's, and its corner is clear of the first one's foot */
     /* One in front is of what it's over, as a TabView's is: that's the console here, and not the bar. */
     & rag-tabs { --chrome: var(--bg); }

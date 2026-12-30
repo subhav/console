@@ -417,14 +417,15 @@ func ours(url string) bool {
 // frame is the state of a window: Frame, in web/src/app-protocol.d.ts, which says
 // what each is.
 type frame struct {
-	Maximized  bool    `json:"maximized"`
-	Fullscreen bool    `json:"fullscreen"`
-	Contrast   bool    `json:"contrast"`
-	Steady     bool    `json:"steady"`
-	Active     *bool   `json:"active,omitempty"`
-	Theme      int     `json:"theme,omitempty"`
-	Mono       string  `json:"mono,omitempty"`
-	Buttons    *string `json:"buttons,omitempty"`
+	Maximized    bool    `json:"maximized"`
+	Fullscreen   bool    `json:"fullscreen"`
+	Contrast     bool    `json:"contrast"`
+	Steady       bool    `json:"steady"`
+	BatterySaver bool    `json:"batterySaver,omitempty"`
+	Active       *bool   `json:"active,omitempty"`
+	Theme        int     `json:"theme,omitempty"`
+	Mono         string  `json:"mono,omitempty"`
+	Buttons      *string `json:"buttons,omitempty"`
 }
 
 // framing has each tellFrame say what is, not what was as another did.
@@ -438,6 +439,13 @@ func tellFrame(window application.Window) {
 	state := frame{Maximized: window.IsMaximised(), Fullscreen: window.IsFullscreen()}
 	platformFrame(window, &state)
 	tell(window, "frame", state)
+}
+
+// tellFrames tells every window's page.
+func tellFrames() {
+	for _, window := range application.Get().Window.GetAll() {
+		tellFrame(window)
+	}
 }
 
 // tell sends a window's page an event (web/src/window.js).

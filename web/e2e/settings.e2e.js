@@ -263,6 +263,51 @@ test("settings", {skip}, async (t) => {
         await page.close();
     });
 
+    await t.test("may tint a solid title bar with the accent color, and never Mica", async () => {
+        const start = `${url}&accent=${encodeURIComponent("#258292")}`;
+        const w = await openWindow(`${start}&material=mica`, "windows");
+        const {page} = w;
+        const cdp = await page.context().newCDPSession(page);
+        /** @param {"reduce" | "no-preference"} value as Windows' transparency effects are off, or on */
+        const transparency = (value) => cdp.send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-transparency", value}]});
+        /** The bar's color, as it's drawn, about. @param {number[]} want */
+        const shows = (...want) => page.waitForFunction((want) => {
+            const c = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
+            c.fillStyle = getComputedStyle(/** @type {Element} */ (document.querySelector("rag-tabs"))).backgroundColor;
+            c.fillRect(0, 0, 1, 1);
+            const drawn = c.getImageData(0, 0, 1, 1).data;
+            return want.every((v, i) => Math.abs(v - drawn[i]) < 3);
+        }, want);
+        const mica = [0, 0, 0, 0], tinted = [212, 225, 228, 255];
+        await transparency("no-preference");
+        const own = await page.context().newPage();
+        await own.goto(start);
+        await own.goto(`${new URL("/?settings", own.url())}`);
+        await own.getByText("Colors", {exact: true}).first().click();
+        const tint = own.getByLabel("Tint title bar when transparency is off");
+        for (const on of [false, true]) {
+            if (on) await tint.click();
+            await page.waitForFunction((on) => document.documentElement.classList.contains("accent-title-bar") === on, on);
+            await shows(...mica);
+            await w.tell("frame", {batterySaver: true});
+            await shows(...on ? tinted : mica); // Windows draws its gray behind it
+            await w.tell("frame", {batterySaver: false});
+            await shows(...mica);
+            await transparency("reduce");
+            await shows(...on ? tinted : mica);
+            await transparency("no-preference");
+            await shows(...mica);
+        }
+        // With no Mica at all, as on Windows 10.
+        const plain = await openWindow(start, "windows");
+        await shows(...mica);
+        assert.equal(await plain.page.evaluate(() => document.documentElement.matches(".accent-title-bar:not(.mica)")), true);
+        await plain.page.close();
+        await tint.click();
+        await own.close();
+        await page.close();
+    });
+
     await t.test("have drop-downs of ours, and never the browser's too", async () => {
         const {page} = await openWindow(url, "windows");
         await page.goto(`${new URL("/?settings", page.url())}`);

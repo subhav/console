@@ -42,6 +42,11 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   system draw its part the same (`platformAppearance`). A GTK 3 theme may have both, or
   another by its name with `-dark` after it. If it has neither, the page is in Adwaita, and
   the window's edge stays as the theme has it.
+- **`accentTitleBar`** tints Windows' title bar with the accent color when it's solid: Mica is
+  never touched. It's off, as plain gray is what Windows' apps have. Windows can't be asked whether it's
+  drawing Mica, so the page goes by what stops it: transparency effects being off, which
+  `prefers-reduced-transparency` tells, and battery saver, which that doesn't, so the app does
+  (`battery_windows.go`). With the setting off, the page leaves it all to Windows.
 - **The shell and the folder** (`shell`, `folder`) are for a new session, on any host. What's
   asked for goes first, a shell from the menu, or a new tab's folder, which is that of the tab
   before; then `-shell` and `-dir`; then these. The app sees to that (`Relay.startMessage`), and asks the

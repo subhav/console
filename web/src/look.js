@@ -29,12 +29,13 @@ export function takeLook(frame, changed = () => {}) {
     classList.add("own");
     let font = "", drawn = 0;
     frame.onState(() => {
-        const {maximized, fullscreen, buttons, contrast, theme = 0, mono, steady} = frame.state;
+        const {maximized, fullscreen, buttons, contrast, theme = 0, mono, steady, batterySaver} = frame.state;
         classList.toggle("maximized", Boolean(maximized));
         classList.toggle("fullscreen", Boolean(fullscreen));
         classList.toggle("close-left", Boolean(buttons?.split(":")[0].includes("close")));
         classList.toggle("contrast", Boolean(contrast));
         classList.toggle("steady", Boolean(steady));
+        classList.toggle("battery-saver", Boolean(batterySaver));
         if (mono && mono !== font) {
             font = mono;
             style.setProperty("--desktop-mono", `"${CSS.escape(mono)}", monospace`);
