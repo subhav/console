@@ -35,8 +35,7 @@ type appSettings struct {
 	forSessions
 }
 
-// forSessions are those that a host is told of, for a new session: see usual,
-// in server/mux.go.
+// forSessions are those for new sessions: see Relay.start.
 type forSessions struct {
 	Folder     string
 	Shell      string
