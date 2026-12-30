@@ -15,6 +15,7 @@ function fakeOutput() {
         note(text) { this.text += `${text}\n`; },
         flush() {},
         setFullScreen() {},
+        resize() {},
         setInlinePrompt(on) { this.inline = on; },
         promptText() { return this.inline ? this.prompt : ""; },
     };

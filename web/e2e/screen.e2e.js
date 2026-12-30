@@ -145,3 +145,38 @@ test("full screen", {skip}, async (t) => {
         assert.match(await c.output(), /line 79\nline 80\s*$/);
     });
 });
+
+// As Wails' streams have it: all that has come since the last are handed over at once.
+test("a screen has its size before what's drawn in it, however they come", {skip}, async () => {
+    const {url} = await startServer();
+    const c = await open(url);
+    await c.page.addInitScript(() => {
+        const {get, set} = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"));
+        Object.defineProperty(WebSocket.prototype, "onmessage", {get, set(f) {
+            const come = [];
+            set.call(this, (e) => {
+                if (come.push(e) === 1) setTimeout(() => come.splice(0).forEach((e) => f(e)), 100);
+            });
+        }});
+    });
+    await c.page.reload();
+    await c.idle();
+    // It draws as it starts, and again only once it's wider.
+    await c.start(String.raw`(trap r=1 WINCH; draw() { printf '%b%*s' "$1" "$(tput cols)" end | tr ' ' =; }; stty -icanon -echo min 0 time 1; was=$(tput cols); draw '\e[?1049h'; until ${key}; do [ "$r" ] && r= && [ $(tput cols) != $was ] && was=$(tput cols) && draw '\e[H\e[J'; done; printf '\e[?1049l')`);
+    const drawn = async (/** @type {number} */ not) => {
+        await c.page.waitForFunction((not) => document.querySelector(".xterm-rows")?.textContent?.includes("end") && document.querySelector("rag-console").session.terminal.cols !== not, not);
+        await c.page.waitForTimeout(500);
+        const [lines, wide] = await c.page.evaluate(() => [
+            [...document.querySelectorAll(".xterm-rows > *")].map((el) => el.textContent?.trim()).filter(Boolean),
+            document.querySelector("rag-console").session.terminal.cols,
+        ]);
+        assert.deepEqual(lines.map((l) => l.length), [wide], lines.join("\n"));
+        return wide;
+    };
+    const wide = await drawn(80);
+    await c.page.setViewportSize({width: 1000, height: 500});
+    assert.ok(await drawn(wide) > wide);
+    await c.raw();
+    await c.type("q");
+    await c.idle();
+});

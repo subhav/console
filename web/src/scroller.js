@@ -109,8 +109,6 @@ export class Scroller {
         for (const el of sized) if (el && !this.sized.includes(el)) this.sizeObserver.observe(el);
         this.sized = sized.filter((el) => el !== null);
         this.prompt = sized[0];
-        const {terminal, running} = this.host.session;
-        if (terminal) running?.output.screen?.resize(terminal.cols, terminal.rows);
         this.follow();
     }
 
