@@ -38,7 +38,7 @@ func serveBashAt(t *testing.T, sock string) *sessionServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := newSessionServer(s, ln)
+	d := newSessionServer(shellSession{s}, ln)
 	d.bye = 200 * time.Millisecond
 	d.exit = func() {}
 	go d.accept()

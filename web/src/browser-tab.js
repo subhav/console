@@ -65,17 +65,18 @@ export class BrowserTab extends Page {
      * The browser closes a tab for its page only if nothing has been shown
      * in it before, not even another folder. Otherwise it stays, with what
      * was done, and what one may do next.
-     * @param {ConsoleTab} tab
+     * @param {Tab} tab
      */
     ended(tab) {
         this.win.close();
         tab.left = true;
         tab.closePanel();
-        const {place, session} = tab;
-        const detached = session.state.is === "lost" && session.state.detached;
-        tab.view.after(new LeftElement([
+        const {place, dir} = tab;
+        const {state} = tab instanceof ConsoleTab ? tab.session : {state: undefined};
+        const detached = state?.is === "lost" ? state.detached : tab.leaving && tab.id;
+        tab.el.append(new LeftElement([
             ...detached ? [{text: "Reattach", run: () => this.reattach(tab, detached)}] : [],
-            {text: "New shell", run: () => this.open(beside(place, {dir: session.dir}))},
+            {text: "New shell", run: () => this.open(beside(place, {dir}))},
             {text: "Sessions and hosts…", run: () => this.showPalette()},
         ]));
     }

@@ -109,7 +109,7 @@ export class Server {
 /**
  * The sessions running, as console sessions lists them.
  * @param {string} program the console
- * @returns {Promise<{id: string, shell: string, dir?: string, command?: string, attached: boolean, private?: boolean, closing?: boolean}[]>}
+ * @returns {Promise<{id: string, shell: string, dir?: string, command?: string, attached: boolean, private?: boolean, closing?: boolean, agent?: string}[]>}
  */
 export function sessions(program) {
     return new Promise((resolve, reject) => {

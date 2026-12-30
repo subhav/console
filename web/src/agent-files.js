@@ -7,7 +7,7 @@
  * @typedef {{name: string, mimeType: string, data: string}} Picture data is in base64
  * @typedef {TextFile | Picture} Attachment
  *
- * @typedef {{type: string, text?: string, mimeType?: string, data?: string, uri?: string | null}} Content of a message
+ * @typedef {{type: string, text?: string, mimeType?: string, data?: string, uri?: string | null, resource?: {uri: string, text?: string}}} Content of a message
  */
 
 /** A paste of more than this is a file, so that the question can still be seen. */
@@ -90,6 +90,8 @@ async function picture(file) {
 
 /** How a text is addressed, which is not to be a path. @param {string} name */
 const uriOf = (name) => `console:file/${encodeURIComponent(name)}`;
+/** @param {string} uri */
+const nameOf = (uri) => decodeURIComponent(uri.replace(/^console:(file\/)?/, ""));
 
 /**
  * How the agent is told of it.
@@ -104,17 +106,18 @@ export function blockOf(a, embeds) {
 }
 
 /**
- * What a part of an old question was, as agents keep them: a text as its
- * address, and what was in it, together or apart.
+ * What a part of a question was, as it was sent (blockOf), or as agents keep
+ * them: a text as its address, and what was in it, together or apart.
  * @param {Content} content
  * @returns {{text: string} | {file: Attachment} | null} null for no more than an address
  */
 export function partOf(content) {
-    const {type, text = ""} = content;
+    const {type, text = "", resource} = content;
+    if (resource) return {file: {name: nameOf(resource.uri), text: resource.text ?? ""}};
     const file = pictureOf(content, "Picture");
     if (file) return {file};
     if (/^console:\S+$/.test(text)) return null;
-    const [, uri, inside] = /^(?:console:\S+)?\s*<context ref="console:([^"]+)">\n([\s\S]*)\n<\/context>\s*$/.exec(text) ?? [];
-    if (uri) return {file: {name: decodeURIComponent(uri.replace(/^file\//, "")), text: inside}};
+    const [, uri, inside] = /^(?:console:\S+)?\s*<context ref="(console:[^"]+)">\n([\s\S]*)\n<\/context>\s*$/.exec(text) ?? [];
+    if (uri) return {file: {name: nameOf(uri), text: inside}};
     return type === "text" ? {text} : null;
 }

@@ -209,7 +209,7 @@ export class AppWindow extends Page {
     take({tab, row, from}, half, at) {
         if (!this.front) return;
         const look = from && lookOf(from);
-        const taken = tab ?? this.add(beside(this.front.place, {session: row?.id}));
+        const taken = tab ?? this.add(this.places.placeOf(this.places.sessions?.find((s) => s.id === row?.id) ?? {id: row?.id ?? ""}));
         if (half !== undefined) this.put(taken, half, at);
         this.show(taken);
         if (look) this.land(taken.place.session ?? "", look);
@@ -269,7 +269,7 @@ export class AppWindow extends Page {
 
     /** Whether it has a session to leave. @param {Tab} tab */
     canPutAside(tab) {
-        return attached(tab);
+        return tab.attached;
     }
 
     /** @param {Tab} tab */
@@ -388,12 +388,11 @@ export class AppWindow extends Page {
     /**
      * A tab's session has ended, or been left: the tab goes, and with the
      * last, the window.
-     * @param {ConsoleTab} tab
+     * @param {Tab} tab
      */
     ended(tab) {
         if (!this.without(tab).length) return this.win.close();
-        const {state} = tab.session;
-        if (state.is === "lost" && state.detached) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
+        if (tab.leaving) this.toast.show(`Detached from ${tab.folder}: its session is still running`);
         this.remove(tab);
     }
 
@@ -486,11 +485,11 @@ export class AppWindow extends Page {
         detachWindow: {
             run: () => {
                 for (const tab of [...this.tabs]) {
-                    if (attached(tab)) tab.session.detach();
+                    if (tab.attached) tab.detach();
                     else this.remove(tab);
                 }
             },
-            can: () => this.tabs.some(attached),
+            can: () => this.tabs.some((t) => t.attached),
         },
         attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
         previousDir: onConsole({run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running}),
@@ -543,11 +542,6 @@ export class AppWindow extends Page {
             usualText: () => this.act("usualText"),
         })];
     }
-}
-
-/** Whether a tab has a session it can leave. @param {Tab} tab @returns {tab is ConsoleTab} */
-function attached(tab) {
-    return tab instanceof ConsoleTab && tab.session.ready && Boolean(tab.id);
 }
 
 /** The text selected, if any of it's in an element. @param {Element} el */

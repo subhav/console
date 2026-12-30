@@ -84,5 +84,5 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Sidebar**: the sessions button's list, at the window's side beside the console.
 - **View**: a tab with something of another's, to look at beside it, such as a command's output.
 - **Agent**: a coding agent, such as Claude, that runs on the shell's host and
-  is talked to in a tab, or the panel. A **conversation** with one (ACP's
+  is talked to in a tab. It's a session of its own, as a shell is. A **conversation** with one (ACP's
   session) is **turns**: a question, and all the agent does about it. Its **mode** is how much it does without asking.

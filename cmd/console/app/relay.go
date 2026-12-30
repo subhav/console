@@ -80,12 +80,12 @@ type place struct {
 	Shell   string // to start, or "" for what Args say
 	Session string // to attach to, instead
 	Watch   bool   // to be told of the host's sessions, instead, as they change
-	Agent   bool   // or for a coding agent: see agent.go
+	Agent   bool   // whether it's to start a coding agent, in place of a shell
 }
 
 // start asks for a new session at a place.
 func (r *Relay) start(at place) map[string]any {
-	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "usual": r.usual()}
+	return map[string]any{"type": "start", "dir": at.Dir, "shell": at.Shell, "agent": at.Agent, "usual": r.usual()}
 }
 
 func (r *Relay) usual() forSessions {
@@ -104,7 +104,7 @@ func (r *Relay) session(at place) (*session, error) {
 			s.used.Store(true) // for all that's known
 		}
 		return s, err
-	case at.Dir != "" || at.Shell != "":
+	case at.Dir != "" || at.Shell != "" || at.Agent:
 		return r.open(r.start(at))
 	}
 	return r.take()
@@ -139,7 +139,7 @@ func (r *Relay) serve(p page, at place) {
 	// The page's requests, to the session.
 	err = fromPage(p, s.stream, func(line []byte) {
 		switch {
-		case bytes.HasPrefix(line, []byte(`{"type":"run"`)):
+		case bytes.HasPrefix(line, []byte(`{"type":"run"`)), at.Agent && bytes.Contains(line, []byte(`"method":"session/prompt"`)):
 			s.used.Store(true)
 		case bytes.HasPrefix(line, []byte(`{"type":"bye"`)):
 			s.closed.Store(true)

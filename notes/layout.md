@@ -67,7 +67,6 @@ A tab that's shown but whose half hasn't the focus is of the class `aside`: like
 
 Not done:
 
-- An agent's tab can't be put aside: it ends with its tab.
 - A program that fills the screen shows only in the console, not in its output's tab.
 - Find looks only in consoles, not in what's beside them.
 - The order of the rows is the window's own, till it's closed.

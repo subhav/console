@@ -45,6 +45,7 @@ var (
 	attach     = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
 	alone      = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh, -dir and -attach")
 	private    = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
+	agentSess  = flag.Bool("agent_session", false, "With server: start a session with a coding agent (-agent), in place of a shell")
 	keepOutput = flag.Int("keep_output", 0, "With server: about how much of its commands' output the session keeps, in MB; 0 for the usual, 64")
 	keepClosed = flag.Int("keep_closed", 0, "With server: how long the session waits, once closed, to be opened again, in minutes; 0 for the usual, 1")
 	mux        = flag.Bool("mux", false, "With server: run many sessions, each on a stream of its own, as the app asks for them")

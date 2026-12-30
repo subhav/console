@@ -172,7 +172,7 @@ export function activate(ctx) {
  */
 async function otherSessions(path) {
     const shown = new Set([...consoles].map((c) => c.session));
-    const others = (await sessions(path)).filter((s) => !shown.has(s.id) && !s.private && !s.closing);
+    const others = (await sessions(path)).filter((s) => !shown.has(s.id) && !s.private && !s.closing && !s.agent);
     if (!others.length) return [{label: "No other sessions"}];
     return others.map((s) => ({
         label: s.dir || s.shell,

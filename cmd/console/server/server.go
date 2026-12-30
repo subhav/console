@@ -38,6 +38,8 @@ type Config struct {
 	Shell string
 	// Agent is the command that starts a coding agent; "" for defaultAgent.
 	Agent string
+	// AgentSession is for a session with that, in place of a shell.
+	AgentSession bool
 	// Attach is the session to attach to, or "" to start one.
 	Attach string
 	// Private is for a session that's its client's alone, as an editor's: the
@@ -84,7 +86,8 @@ func say(out io.Writer, u protocol.Update) {
 // JSON object with its type, and no more. The first on a connection to a
 // session's socket says what it's for: "attach", to be a client; "info",
 // to be told what the session is doing (an Info), or "watch", each time that
-// changes; "log", what was run in it (a sessionLog); or "kill", to end it.
+// changes; "log", what was run in it (a sessionLog); or "kill", to end it, as a
+// client may say too.
 // "bye", from the app, says the client is going on purpose; and "detach",
 // from the client, that it is, and to leave the session running. "private"
 // and "keep", from an editor's extension, make the session private, or not
@@ -151,6 +154,9 @@ func startSession(c Config) (string, error) {
 	args := []string{"server", "-dir=" + c.Dir}
 	if c.Shell != "" {
 		args = append(args, "-shell="+c.Shell)
+	}
+	if c.AgentSession {
+		args = append(args, "-agent_session", "-agent="+c.Agent)
 	}
 	if c.Private {
 		args = append(args, "-private")

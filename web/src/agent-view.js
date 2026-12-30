@@ -51,6 +51,7 @@ export class AgentElement extends LitElement {
      * @param {(text: string) => void} tab.note says something, for a while
      * @param {(content: import("./panel.js").Content) => void} tab.beside shows something in a panel beside it
      * @param {(url: string) => void} tab.openURL opens a web page
+     * @param {(past: import("./agent.js").Past) => void} tab.open shows a conversation there has been
      */
     constructor(agent, tab) {
         super();
@@ -110,7 +111,7 @@ export class AgentElement extends LitElement {
     /** It's gone, for good. */
     dispose() {
         this.agent.removeEventListener("change", this.redraw);
-        this.agent.end();
+        this.agent.leave();
         this.resized.disconnect();
         this.remove();
     }
@@ -611,6 +612,7 @@ export class AgentElement extends LitElement {
     working() {
         const {agent} = this;
         const {state, turns, queue, id} = agent;
+        if (agent.away) return html`<div class="working" role="status">${ring}<span class="what">Reconnecting…</span></div>`;
         // Opening one takes a while.
         if (state === "starting" && (queue.length || id)) return html`<div class="working" role="status">${ring}<span class="what">Starting…</span></div>`;
         const turn = turns.at(-1);
@@ -635,7 +637,7 @@ export class AgentElement extends LitElement {
             <h3>Recent in ${shortDir(dir, home)}</h3>
             ${shown.map((past) => html`<button type="button" @click=${() => {
                 this.follows = true;
-                this.agent.open(past);
+                this.tab.open(past);
                 this.focus();
             }} @keydown=${(/** @type {KeyboardEvent} */ e) => {
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;

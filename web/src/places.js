@@ -144,7 +144,7 @@ export class Places {
             const since = where === "detached" ? ago(s.since) : "";
             groups[where].push({
                 group, id: s.id, text: s.command || dir, detail: [s.command && dir, since].filter(Boolean).join(" · "), action,
-                run: () => on.attach(beside(this.front().place, {session: s.id})),
+                run: () => on.attach(this.placeOf(s)),
             });
         }
         return Object.values(groups).flat();
@@ -186,12 +186,17 @@ export class Places {
         const ran = s.command || state && s.last?.command;
         const says = {"": "", busy: s.activity?.text, asking: s.activity?.text || "Waiting for input", done: s.activity?.text || "Finished", failed: s.activity?.text || "Failed"}[state];
         return {
-            id: s.id, icon: "session", state,
+            id: s.id, icon: s.agent ? "agent" : "console", state,
             text: ran || (alone ? name : dir),
             under: [says, ran && dir, open && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
             detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
-            run: () => on.attach(beside(front.place, {session: s.id})),
+            run: () => on.attach(this.placeOf(s)),
         };
+    }
+
+    /** Where a session is, for a tab to show it. @param {{id: string, agent?: string}} s @returns {Place} */
+    placeOf({id: session, agent}) {
+        return beside(this.front().place, {session, ...agent ? {agent} : {}});
     }
 
     /**
@@ -201,7 +206,7 @@ export class Places {
      */
     rowOf(tab) {
         const s = this.sessions?.find((s) => s.id === tab.id);
-        return s ? this.sessionRow(s) : {id: tab.id, icon: "session", text: tab.folder};
+        return s ? this.sessionRow(s) : {id: tab.id, icon: tab.icon === "agent" ? "agent" : "console", text: tab.folder};
     }
 
     /**

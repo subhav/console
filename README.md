@@ -142,7 +142,8 @@ npm install -g @agentclientprotocol/claude-agent-acp
 
 `-agent` runs another that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com). Files, pictures
-and long texts can be pasted or dropped into a question.
+and long texts can be pasted or dropped into a question. Detached, as a shell can be, it
+works on, and is listed with the other sessions.
 
 To ask about something you ran, point at the command, press **Copy for an agent**,
 and paste that in your question. It's a reference, with which any agent on that

@@ -154,6 +154,12 @@ const turns = {
         say("Looking");
         return waits();
     },
+    // Something that takes till there's a file, done.
+    "Take a while": async () => {
+        say("On it.");
+        while (!existsSync(join(homedir(), "done"))) await new Promise((resolve) => setTimeout(resolve, 20));
+        say("There.");
+    },
     // Pictures: read, come of a tool as Codex has them, and said; and one that isn't its own.
     "Draw it": () => {
         const [read, made, said] = [PIXELS.red, PIXELS.green, PIXELS.blue];

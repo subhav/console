@@ -27,15 +27,22 @@ taken out (after 1131a0a) for a simpler thing to build on.
 
 ## Its parts
 
-- `cmd/console/server/agent.go` runs it, on the shell's host, as one more thing
-  a stream of the mux may ask for ("agent"). It's run by the user's login shell,
-  for the `$PATH` that npm and the like need, and which ssh doesn't give the mux.
-  First it says which folder that's in, as the one asked for may be gone.
-- `cmd/console/app/agent.go` relays it to a page, on a connection as a session's,
-  whose first message says it's for an agent.
-- `web/src/agent.js` is the client, and all that knows ACP: neither the server nor
-  the app reads its messages. An `Agent` is one connection at a time, and the
-  conversation shown, as turns.
+- `cmd/console/server/agent.go` runs it, on the shell's host, as a session: a process
+  of its own, with a socket, as a shell's has (`runs`, in `session.go`). It's run by the
+  user's login shell, for the `$PATH` that npm and the like need, and which ssh
+  doesn't give the mux. The app relays it as any session.
+- The session keeps all that's said, both ways, in memory, and tells it to each client that
+  comes (`agentSaid`), then that that's all ("live"), and from then on what's said as it
+  is. What a client says is told to all, itself too. So a client that was away for a
+  while, one that has only come, and one that was there all along show the same.
+  Of ACP, it knows only what the list of sessions needs (`agentTalk`): the conversation, its
+  title, and whether it works, waits for the user, or is done.
+- `web/src/agent.js` is the client, and all else that knows ACP. An `Agent` has the
+  conversation shown, as turns, by what was said alone (`told`, `hears`): what it says
+  itself counts once it's told of it. What it's to say next is by how things then are
+  (`next`), so it's no matter who began something, or whether they're still there. What it
+  asks only for itself, such as what conversations there have been, has an ID that starts
+  with `~`, and isn't kept.
 - `web/src/agent-view.js` draws it, `agent-work.js` says what of a turn is shown and
   what is folded, and `agent-edits.js` shows what was changed, in the panel. What
   the agent ran is drawn with a console's cells (`app.css`, and `agent.css`).
@@ -46,14 +53,19 @@ taken out (after 1131a0a) for a simpler thing to build on.
   elements: no HTML is made of its text.
 - `agent-tab.js` has it in a tab.
 
-The session protocol has nothing of it.
+The shells' protocol has nothing of it.
 
 ## Conversations
 
-- **The agent keeps them.** Each tab has an agent process of its own, which
-  ends with it. A reload, a lost connection, or another window starts one
-  again, which loads the conversation by its id (`session/load`); a turn that was
-  going on has stopped.
+- **It goes on without its tab**, as a shell does: through a reload, a lost connection, a
+  move to another window, or detached. It's listed with the other sessions, by
+  the conversation's title and what it's up to. Closing the tab ends it, a minute later,
+  unless that's opened again; and what it was doing.
+- **The agent keeps the conversations**, so one can be gone on with after it has
+  ended: it's started again, and loads that by its id (`session/load`).
+  If one picked from Recent goes on in a session, that's gone to, in place of
+  another agent at it.
+- **Several clients may be at one**, as at a shell: any may ask, and answer.
 - **One from Recent is gone on with, not copied**, so a terminal's Claude Code and
   the console can take turns at one. An agent reads a conversation only as it
   starts, so when the prompt is focused, and before a question is asked, we ask when
@@ -76,8 +88,8 @@ The session protocol has nothing of it.
   being answered is shown after it, and what's said from then on under that, as it
   isn't said which it's an answer to. From then on the agent
   isn't started again to read what's new, as that would end the sharing. It's from the adapter's code, and not tried with a real Claude yet.
-- An agent that can't list or load them has no Recent, and a new conversation after
-  a reload.
+- An agent that can't list or load them has no Recent, and a new conversation once it has
+  ended.
 
 ## What's shown
 
@@ -109,7 +121,7 @@ The session protocol has nothing of it.
   each. They're what it says it has (`configOptions`, or else its modes). What else it
   has, such as Claude's fast mode, is by its commands. What's chosen is for the
   conversation, and is chosen again if the agent is started again for that, but not
-  after a reload.
+  if the page was reloaded since.
 - **Its commands are listed as one is typed**, after a / at the start. Enter asks one, or
   has it in the prompt if something may go with it, as Tab always does.
 - Find looks in what's shown: not in what's folded, nor in the files beside it.
@@ -163,8 +175,8 @@ The session protocol has nothing of it.
 
 ## What's not done
 
-- **It works only as long as its tab is there.** To go on with the window closed, it
-  would be kept by the mux, or be a session as shells' are.
+- What's kept of a session is kept whole: pictures, and other conversations that were opened
+  in the same tab. A very long one may take a while to come to over a slow connection.
 - One that's going on in another program is shown as it was, and doesn't follow.
   Claude's adapter has a way to (`_session/read`), which hasn't been tried.
 - When an old turn was, or how long it took, isn't known: ACP doesn't say.

@@ -85,7 +85,7 @@ export class Drops {
         const half = page.halves.findIndex((h) => h.bar === bar);
         if (half >= 0 && !(tab && tab.half === half)) {
             const {strip} = page.halves[half];
-            strip.offer({x: e.clientX, y: e.clientY, held, label, icon: tab?.icon, state: tab?.state ?? row?.state});
+            strip.offer({x: e.clientX, y: e.clientY, held, label, icon: tab?.icon ?? row?.icon, state: tab?.state ?? row?.state});
             return {el: page.halves[half].bar, drop: (what) => page.take({...what, from: this.shown}, half, strip.offered)};
         }
         if (!out) return;

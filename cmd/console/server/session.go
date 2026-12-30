@@ -31,7 +31,7 @@ const (
 	byeWait   = time.Minute
 )
 
-// runSession runs session id, started by startSession: its shell, and a
+// runSession runs session id, started by startSession: its shell, or agent, and a
 // socket that clients attach to. It says "ready" on file 3 once they can, or
 // why it can't. It exits once the shell does.
 func runSession(id string, c Config) {
@@ -42,6 +42,7 @@ func runSession(id string, c Config) {
 		c.Shell = defaultShell()
 	}
 	ready := os.NewFile(3, "ready")
+	syscall.CloseOnExec(3) // what it runs isn't to hold on to it, as whoever started this reads it to its end
 	fail := func(msg string, err error) {
 		log.Printf("%s: %v", msg, err)
 		fmt.Fprintf(ready, "%s: %v\n", msg, err)
@@ -56,11 +57,15 @@ func runSession(id string, c Config) {
 	if err != nil {
 		fail("the session can't listen", err)
 	}
-	helper := helperCommand()
-	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper}, c.KeepOutput<<20)
+	var s runs
+	if c.AgentSession {
+		s, err = startAgent(id, c.Agent, existing(c.Dir))
+	} else {
+		s, err = startShell(id, c)
+	}
 	if err != nil {
 		os.Remove(path)
-		fail("could not start "+c.Shell, err)
+		fail("could not start the session", err)
 	}
 	d := newSessionServer(s, ln)
 	d.log, d.private = logPath(dir, id), c.Private
@@ -73,6 +78,54 @@ func runSession(id string, c Config) {
 	go d.accept()
 	<-s.Done()
 	d.end()
+}
+
+// runs is what a session runs, a shell (shellSession) or an agent (agentSession),
+// as its server has it.
+type runs interface {
+	// Info is all that it knows of a session's Info.
+	Info() Info
+	// Join tells a client how things are, and from then on, what changes; till
+	// Leave. Heard is a message of that client's.
+	Join(*lineConn)
+	Heard(c *lineConn, line []byte)
+	Leave(*lineConn)
+	Log(command int) sessionLog
+	// OnChange has f called, soon, each time that Info may have changed. f is not
+	// to wait for anything of it.
+	OnChange(f func())
+	Close()
+	Done() <-chan struct{}
+}
+
+// A shellSession is a session with a shell, as most are.
+type shellSession struct{ *session.Session }
+
+func startShell(id string, c Config) (shellSession, error) {
+	helper := helperCommand()
+	s, err := session.Start(id, shell.Options{Shell: c.Shell, Dir: existing(c.Dir), Pager: helper, Browser: helper}, c.KeepOutput<<20)
+	if err != nil {
+		err = fmt.Errorf("%s: %w", c.Shell, err)
+	}
+	return shellSession{s}, err
+}
+
+func (s shellSession) Info() Info                 { return Info{Info: s.Session.Info()} }
+func (s shellSession) Join(c *lineConn)           { s.Session.Join(c) }
+func (s shellSession) Leave(c *lineConn)          { s.Session.Leave(c) }
+func (s shellSession) Log(command int) sessionLog { return logOf(s.Session, command) }
+
+func (s shellSession) Heard(c *lineConn, line []byte) {
+	req, err := protocol.DecodeRequest(line)
+	var syntaxErr *json.SyntaxError
+	switch {
+	case errors.As(err, &syntaxErr):
+		c.Write(protocol.Error{Message: "malformed request"})
+	case err != nil:
+		c.Write(protocol.Error{Message: err.Error()})
+	default:
+		s.Handle(c, req)
+	}
 }
 
 // existing is dir, or if it's gone, as a new window's may be (the one it
@@ -99,7 +152,7 @@ func existing(dir string) string {
 
 // A sessionServer serves a session's socket.
 type sessionServer struct {
-	s       *session.Session
+	s       runs
 	ln      net.Listener
 	bye     time.Duration // byeWait, but in tests
 	exit    func()        // but in tests, os.Exit(0)
@@ -116,7 +169,7 @@ type sessionServer struct {
 	watching watchers
 }
 
-func newSessionServer(s *session.Session, ln net.Listener) *sessionServer {
+func newSessionServer(s runs, ln net.Listener) *sessionServer {
 	d := &sessionServer{s: s, ln: ln, bye: byeWait, exit: func() { os.Exit(0) }, closing: true, started: time.Now()}
 	d.since = d.started
 	if s != nil {
@@ -155,12 +208,13 @@ func (d *sessionServer) accept() {
 // Info is a session's, as console sessions lists it.
 type Info struct {
 	session.Info
-	PID      int   `json:"pid"`
-	Started  int64 `json:"started"` // in ms since the epoch
-	Attached bool  `json:"attached"`
-	Private  bool  `json:"private,omitempty"` // it's not for others to attach to
-	Closing  bool  `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
-	Since    int64 `json:"since,omitempty"`   // when the last client went, in ms since the epoch
+	PID      int    `json:"pid"`
+	Agent    string `json:"agent,omitempty"` // for an agent's, the conversation, as it calls that, or "new"
+	Started  int64  `json:"started"`         // in ms since the epoch
+	Attached bool   `json:"attached"`
+	Private  bool   `json:"private,omitempty"` // it's not for others to attach to
+	Closing  bool   `json:"closing,omitempty"` // it ends soon, unless a client comes: it's new, or its window closed, or is reloading
+	Since    int64  `json:"since,omitempty"`   // when the last client went, in ms since the epoch
 }
 
 // serve serves a connection, whose first message says what it's for (see
@@ -183,7 +237,7 @@ func (d *sessionServer) serve(conn net.Conn) {
 	case "log":
 		var ask struct{ Command int }
 		json.Unmarshal(first, &ask)
-		data, _ := json.Marshal(logOf(d.s, ask.Command))
+		data, _ := json.Marshal(d.s.Log(ask.Command))
 		l.send(append(data, '\n'))
 		conn.Close()
 	case "kill":
@@ -202,7 +256,8 @@ func (d *sessionServer) serve(conn net.Conn) {
 func (d *sessionServer) info() []byte {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	i := Info{Info: d.s.Info(), PID: os.Getpid(), Started: d.started.UnixMilli(), Attached: d.clients > 0, Private: d.private}
+	i := d.s.Info()
+	i.PID, i.Started, i.Attached, i.Private = os.Getpid(), d.started.UnixMilli(), d.clients > 0, d.private
 	if !i.Attached {
 		i.Closing, i.Since = d.closing, d.since.UnixMilli()
 	}
@@ -276,17 +331,12 @@ func (d *sessionServer) attach(l *lineConn) {
 			d.setPrivate(t == "private")
 			l.send([]byte(message(t)))
 			continue
+		case "kill":
+			log.Print("killed")
+			d.s.Close()
+			continue
 		}
-		req, err := protocol.DecodeRequest(line)
-		var syntaxErr *json.SyntaxError
-		switch {
-		case errors.As(err, &syntaxErr):
-			l.Write(protocol.Error{Message: "malformed request"})
-		case err != nil:
-			l.Write(protocol.Error{Message: err.Error()})
-		default:
-			d.s.Handle(l, req)
-		}
+		d.s.Heard(l, line)
 	}
 	d.s.Leave(l)
 	d.mu.Lock()

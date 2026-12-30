@@ -191,6 +191,19 @@ export class Tab {
         return false;
     }
 
+    /** Whether it's at a session that it can leave. @returns {boolean} */
+    get attached() {
+        return false;
+    }
+
+    /** Leaves its session to go on without it: then it's over (Page.ended). */
+    detach() {}
+
+    /** Whether it's doing that, and only waits for the host to say so. @returns {boolean} */
+    get leaving() {
+        return false;
+    }
+
     /** The folders to go back to from here, the last first. @returns {string[]} */
     get recentDirs() {
         return [];

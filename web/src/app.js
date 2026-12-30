@@ -13,11 +13,12 @@
  * @property {string} [dir] the directory to start in
  * @property {string} [shell] the shell to start, if not the usual: as the host lists it
  * @property {string} [session] the session to attach to, instead; or ALL
- * @property {string} [agent] instead of a shell, the conversation with an agent to show, by its id; or NEW
+ * @property {string} [agent] instead of a shell, the conversation with an agent to show, by its id; or NEW:
+ *     which is in session, if that's there still
  *
  * @typedef {{id: string, shell: string, dir?: string, command?: string, attached: boolean, closing?: boolean, started?: number, since?: number,
- *     activity?: Omit<import("./protocol").Activity, "type">, last?: {command: string}}} Listed
- *     a session, as console sessions -json lists it; since is when its last client went,
+ *     activity?: Omit<import("./protocol").Activity, "type">, last?: {command: string}, agent?: string}} Listed
+ *     a session, as console sessions -json lists it; agent is the conversation, or NEW, of one that's an agent's; since is when its last client went,
  *     and last the last command, running or not
  *
  * @typedef {{revision?: string, time?: string, modified?: boolean}} Build the
@@ -213,17 +214,6 @@ export function connect() {
 }
 
 /**
-/**
- * A connection to a coding agent, which starts on place's host, in a folder.
- * @param {Place} place
- * @param {string} dir
- */
-export function connectAgent({host}, dir) {
-    const ws = connect();
-    ws.addEventListener("open", () => ws.send(JSON.stringify({host, dir, agent: true})));
-    return ws;
-}
-
 /**
  * The sessions on a host, over ssh if need be; and the shells it has, and which
  * of them is the usual.

@@ -1,11 +1,13 @@
 /**
  * A tab with a conversation with a coding agent, in a folder: a new one, or
- * one there has been. The agent itself runs only as long as the tab is there;
- * it keeps its conversations, and so the tab can come back to one.
+ * one there has been. The agent is a session, as a shell is, and can be left to
+ * go on without the tab. It keeps its conversations, so that the tab can come
+ * back to one after that has ended, too.
  */
 import {Agent} from "./agent.js";
-import {NEW, beside, connectAgent} from "./app.js";
+import {NEW, beside} from "./app.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
+import {Connection} from "./connection.js";
 import {bindings} from "./keymap.js";
 import {MAC, dispatch} from "./keys.js";
 import {Tab} from "./tab.js";
@@ -17,13 +19,16 @@ export class AgentTab extends Tab {
      */
     constructor(place, owner) {
         super(place, owner);
-        this.agent = new Agent((dir) => connectAgent(place, dir), place.dir ?? "", place.agent === NEW ? "" : place.agent);
+        const {host} = place;
+        this.agent = new Agent((agent) => new Connection(() => /** @type {any} */ ({host, dir: agent.dir, session: agent.session, agent: true})),
+            place.dir ?? "", place.agent === NEW ? "" : place.agent, place.session);
+        this.agent.addEventListener("left", () => owner.ended(this));
         this.agent.addEventListener("change", () => this.changed());
         /** Whether it worked when it last changed. */
         this.worked = false;
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url)});
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.open(past)});
             this.el.append(view);
             return view;
         });
@@ -39,6 +44,23 @@ export class AgentTab extends Tab {
         const view = await this.view;
         await view.updateComplete;
         if (this.active) view.focus();
+    }
+
+    /**
+     * Shows a conversation there has been: where it is, if it goes on, as two
+     * agents at one wouldn't know of each other.
+     * @param {import("./agent.js").Past} past
+     */
+    open(past) {
+        const {places} = this.owner;
+        const s = places.sessions?.find((s) => s.agent === past.sessionId && s.id !== this.id);
+        if (!s) this.agent.open(past);
+        else if (s.attached) places.on.attach(places.placeOf(s));
+        else this.agent.join(s.id);
+    }
+
+    get id() {
+        return this.agent.session;
     }
 
     get dir() {
@@ -101,9 +123,24 @@ export class AgentTab extends Tab {
         return !this.agent.id;
     }
 
-    /** Not while it works: it would be stopped. */
     get movable() {
-        return !this.running;
+        return Boolean(this.id);
+    }
+
+    get reach() {
+        return this.agent.away ? "busy" : "";
+    }
+
+    get attached() {
+        return this.agent.live && Boolean(this.id);
+    }
+
+    get leaving() {
+        return this.agent.leaving;
+    }
+
+    detach() {
+        this.agent.detach();
     }
 
     get recentDirs() {
@@ -128,7 +165,7 @@ export class AgentTab extends Tab {
         const works = agent.state === "working";
         if (this.worked && !works && !this.front) this.unseen = agent.problem ? "failed" : "done";
         this.worked = works;
-        this.at({dir: agent.dir, agent: agent.id || NEW});
+        this.at({dir: agent.dir, agent: agent.id || NEW, session: agent.session || undefined});
         this.title = `${this.label} - Raggedy Console`;
         owner.changed();
     }

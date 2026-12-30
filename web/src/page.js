@@ -108,7 +108,7 @@ export class Page {
     /**
      * A tab's shell has exited, or its session been left.
      * @abstract
-     * @param {ConsoleTab} tab
+     * @param {Tab} tab
      */
     ended(tab) {}
 
@@ -176,19 +176,22 @@ export class Page {
     }
 
     /**
-     * Attaches a tab that's yet to connect to the oldest session that's
-     * detached, and others after it to the rest; or if there's none, it
-     * starts one.
+     * Has a tab for each session that's detached, the oldest first, in place of one
+     * that's yet to connect; or if there's none, that starts one.
      * @param {Tab} tab
      */
     async attachAll(tab) {
         await this.places.listSessions();
         const at = this.of(tab.half).indexOf(tab);
         if (at < 0) return; // closed since
-        const ids = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0)).map((s) => s.id);
-        tab.place = {...tab.place, session: ids.shift()};
-        tab.connect();
-        ids.forEach((session, i) => this.add(beside(tab.place, {session}), at + 1 + i, tab.half));
+        const all = this.places.detached.sort((a, b) => (a.started ?? 0) - (b.started ?? 0));
+        if (!all.length) {
+            tab.place = {...tab.place, session: undefined};
+            return tab.connect();
+        }
+        const [first] = all.map((s, i) => this.add(this.places.placeOf(s), at + 1 + i, tab.half));
+        if (tab === this.front) this.show(first);
+        this.remove(tab);
     }
 
     /**
@@ -258,7 +261,7 @@ export class Page {
      * @param {string} session
      */
     reattach(tab, session) {
-        this.show(this.add(beside(tab.place, {session}), this.of(tab.half).indexOf(tab), tab.half));
+        this.show(this.add(beside(tab.place, {session, agent: tab.place.agent}), this.of(tab.half).indexOf(tab), tab.half));
         this.remove(tab);
     }
 
@@ -292,8 +295,7 @@ export class Page {
 
     /** Whether it's a tab's that has left it, and only waits for the host to say so. @param {string} id */
     leaves(id) {
-        const tab = this.showing(id);
-        return tab instanceof ConsoleTab && tab.session.leaving === "detach";
+        return Boolean(this.showing(id)?.leaving);
     }
 
     showPalette() {
@@ -355,7 +357,7 @@ export class Page {
         // With a shell in the same folder.
         newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.dir}))},
         newAgentTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir, agent: NEW})), offered: () => trying("agents")},
-        detach: onConsole({run: (tab) => tab.session.detach(), can: (tab) => tab.session.ready}),
+        detach: {run: (tab) => tab.detach(), can: (tab) => tab.attached},
         find: {run: (tab) => tab.find(), can: (tab) => tab.finds},
         stop: {run: (tab) => tab.stop(), can: (tab) => tab.running},
         variables: onConsole({

@@ -93,7 +93,7 @@ func (s *server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	s.serve(socket{conn, r.Context()})
 }
 
-// serve relays a session to a page, or an agent: the one at the place it says
+// serve relays a session to a page: the one at the place it says
 // first. Or if it says to watch, it's told of the sessions there.
 func (s *server) serve(p page) {
 	defer p.Close()
@@ -111,8 +111,6 @@ func (s *server) serve(p page) {
 	switch {
 	case at.Watch:
 		relay.watch(p)
-	case at.Agent:
-		relay.serveAgent(p, at.Dir)
 	default:
 		relay.serve(p, at)
 	}

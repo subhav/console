@@ -1,11 +1,18 @@
 // Conversations with a coding agent: a fake one (fake-agent.js), in its place.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
-import {startServer, openWindow, PIXEL, skip} from "./harness.js";
+import {startServer, openWindow, sessions, until, PIXEL, skip} from "./harness.js";
 
 const fake = `${process.execPath} ${new URL("fake-agent.js", import.meta.url).pathname}`;
+
+/** Waits for something outside a page, which is to come. @param {() => boolean} done */
+async function holds(done) {
+    await until(done);
+    assert.ok(done(), String(done));
+}
 
 /** The conversation that's in front in a page. @param {import("playwright").Page} page */
 function conversation(page) {
@@ -181,6 +188,89 @@ test("a conversation in a tab", {skip}, async (t) => {
         await agent.locator(".recent").waitFor({state: "detached"});
         await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value === "~");
         assert.equal(await page.locator("rag-tabs .tab").count(), 4);
+    });
+});
+
+test("it goes on without its tab", {skip}, async (t) => {
+    const {url, home, env, proc} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
+    const w = await openWindow(url);
+    const {page} = w;
+    const {agent, last, ask, idle, shown} = conversation(page);
+    const running = () => sessions(env).filter((l) => l.includes(" agent "));
+    const detach = async () => {
+        await page.locator("rag-tabs .tab.front").click({button: "right"});
+        await page.getByRole("menuitem", {name: "Detach session"}).click();
+        await agent.waitFor({state: "detached"});
+    };
+    await w.menu("New agent tab");
+    await ask("Fix this");
+    await agent.locator(".asks").waitFor();
+
+    await t.test("through a reload, and it still waits for what it asked", async () => {
+        const before = await shown();
+        await page.reload();
+        await agent.locator(".asks").waitFor();
+        assert.deepEqual(await shown(), before);
+        assert.equal(running().length, 1);
+        await agent.getByRole("button", {name: "Allow", exact: true}).click();
+        await agent.getByText("I’ve pushed it").waitFor();
+        await idle();
+    });
+
+    await t.test("and a lost connection, with what's unfolded as it was", async () => {
+        await ask("Take a while");
+        await agent.getByText("On it.").waitFor();
+        await agent.locator(".fold").first().click();
+        await agent.locator(".unfolded").waitFor();
+        const [mux] = execFileSync("pgrep", ["-P", String(proc.pid), "-f", "mux"], {encoding: "utf8"}).split("\n");
+        process.kill(Number(mux));
+        await agent.getByText("Reconnecting…").waitFor();
+        writeFileSync(join(home, "done"), "");
+        await agent.getByText("There.").waitFor();
+        await idle();
+        assert.equal(await agent.locator(".unfolded").count(), 1);
+        assert.equal(await agent.locator(".turn").count(), 2);
+        assert.equal(running().length, 1);
+    });
+
+    await t.test("detached, it's listed by what it's doing, and gone back to", async () => {
+        rmSync(join(home, "done"));
+        await ask("Take a while");
+        await agent.getByText("On it.").last().waitFor();
+        await detach();
+        await page.getByText("its session is still running").waitFor();
+        await page.getByRole("button", {name: "Sessions"}).click();
+        const row = page.locator(".picker.under [role=option]");
+        await row.locator(".state.busy").waitFor();
+        assert.match(await row.innerText(), /^\s*Fix this/);
+        writeFileSync(join(home, "done"), "");
+        await row.locator(".state.done").waitFor();
+        assert.match(await row.innerText(), /Finished/);
+        await page.keyboard.press("Enter");
+        await last.getByText("There.").waitFor();
+        await idle();
+        await ask("more");
+        await agent.getByText("You said: more").waitFor();
+        await idle();
+    });
+
+    await t.test("and from Recent, too", async () => {
+        await detach();
+        await w.menu("New agent tab");
+        await agent.locator(".recent button").click();
+        await agent.getByText("You said: more").waitFor();
+        await page.waitForFunction(() => document.querySelectorAll("rag-tabs .tab").length === 2);
+        await holds(() => running().filter((l) => !l.includes("closing")).length === 1);
+        await ask("and more");
+        await agent.getByText("You said: and more").waitFor();
+    });
+
+    await t.test("closed, it ends, if nobody comes back to it soon", async () => {
+        await page.locator("rag-tabs .tab.front .close").click();
+        await holds(() => running().every((l) => l.includes("closing")));
+        await page.getByRole("button", {name: "Reopen"}).click();
+        await agent.getByText("You said: and more").waitFor();
+        await holds(() => running().filter((l) => l.includes("attached")).length === 1);
     });
 });
 

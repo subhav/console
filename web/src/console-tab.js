@@ -159,6 +159,18 @@ export class ConsoleTab extends Tab {
         return Boolean(this.session.id);
     }
 
+    get attached() {
+        return this.session.ready && Boolean(this.id);
+    }
+
+    get leaving() {
+        return this.session.leaving === "detach";
+    }
+
+    detach() {
+        this.session.detach();
+    }
+
     get recentDirs() {
         const {session} = this;
         return [...session.commandList.map((c) => c.dir).reverse(), session.home];

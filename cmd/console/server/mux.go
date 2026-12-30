@@ -36,13 +36,12 @@ const MuxVersion = 1
 // may have said. From then on the connection is yamux's, which carries many
 // streams, each with its own flow control. The app opens one for each session,
 // and its first line says which: "start", a new one, in dir and
-// with shell if they're given; or "attach", to session. The rest of the stream
+// with shell if they're given, or with a coding agent (agent.go); or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
 // those running, and the shells there are, and which of them is the usual; or to
 // "watch" them, and is told each time they change (watch.go); to
 // "open" a file, or to "read" one, whose bytes follow the answer; or
-// of a port, whether a program here is "listening", or to "connect" to it; or it
-// asks for an "agent", in dir (see serveAgent).
+// of a port, whether a program here is "listening", or to "connect" to it.
 func Mux(c Config) {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Lshortfile)
 	// ^C in the app's terminal, or its closing, is for the app, which says
@@ -86,6 +85,7 @@ func serveStream(s *yamux.Stream, c Config) {
 	var ask struct {
 		Type, Dir, Shell, Session, URI string
 		Port                           int
+		Agent                          bool
 		Usual                          usual
 	}
 	json.Unmarshal(line, &ask)
@@ -93,6 +93,7 @@ func serveStream(s *yamux.Stream, c Config) {
 	case "start":
 		c = ask.Usual.over(c)
 		c.Dir, c.Shell = cmp.Or(ask.Dir, c.Dir), cmp.Or(ask.Shell, c.Shell)
+		c.AgentSession = ask.Agent
 		id, err := startSession(c)
 		if err != nil {
 			log.Print(err)
@@ -102,8 +103,6 @@ func serveStream(s *yamux.Stream, c Config) {
 		relay(id, in, s)
 	case "attach":
 		relay(ask.Session, in, s)
-	case "agent":
-		serveAgent(c.Agent, cmp.Or(ask.Dir, c.Dir), in, s)
 	case "sessions":
 		dir, err := socketDir()
 		if err != nil {
