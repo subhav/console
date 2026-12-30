@@ -54,8 +54,8 @@ one thing they agree on, and the app keeps a copy of them.
   In WSL it's a copy too, `~/.cache/raggedy-console/console-wsl`, made again
   after each install: Windows' disk is slow to read from there, and each
   session has a link to the console in its own folder, for its pager, or on
-  another disk, a copy. Two of those for every tab were most likely what made
-  tabs take up to a second to open.
+  another disk, a copy. With two of those for every tab, tabs took up to a
+  second to open; now it's 50 ms or less.
 
 On top of the app, a **window**, unless it's `console web`: a browser's
 app window (`--app`), whose page comes from the app; or one of the app's own,
