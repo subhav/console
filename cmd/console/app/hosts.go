@@ -43,10 +43,10 @@ func (h *hosts) relay(host string) (*Relay, error) {
 	r := h.relays[host]
 	if r == nil {
 		r = &Relay{
-			Console: func() (*remote, error) { return remoteConsole(c) },
-			Args:    c.Args,
-			Usual:   func() forSessions { return h.settings.app().forSessions.but(c) },
-			Keeps:   func() bool { return h.settings.app().keeps(c.SSH != "") },
+			Console:  func() (*remote, error) { return remoteConsole(c) },
+			Args:     c.Args,
+			Settings: h.settings.app,
+			Remote:   c.SSH != "",
 		}
 		if h.relays == nil {
 			h.relays = map[string]*Relay{}
@@ -54,19 +54,6 @@ func (h *hosts) relay(host string) (*Relay, error) {
 		h.relays[host] = r
 	}
 	return r, nil
-}
-
-// but is without what this app's flags say, which are over the settings.
-func (s forSessions) but(c Config) forSessions {
-	for _, arg := range c.Args {
-		switch {
-		case strings.HasPrefix(arg, "-dir="):
-			s.Folder = ""
-		case strings.HasPrefix(arg, "-shell="):
-			s.Shell = ""
-		}
-	}
-	return s
 }
 
 // close closes them all, as the app exits.
@@ -83,7 +70,7 @@ func (h *hosts) close() {
 // Sessions lists the sessions running where the relay's do, and the shells that
 // others could run, as the host does: as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	h, s, err := r.ask(map[string]any{"type": "sessions", "usual": r.usual()})
+	h, s, err := r.ask(map[string]any{"type": "sessions", "prefer": r.usual().Shell})
 	if err != nil {
 		return nil, err
 	}

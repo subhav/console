@@ -27,13 +27,16 @@ func TestInstalledShells(t *testing.T) {
 		t.Errorf("with no list: %q", got)
 	}
 
-	// What the user has set is over what this was started with, if it's here.
+	// What the app asks for is over what this was started with; but not a shell it only prefers, if it isn't here.
 	c := Config{Dir: "/home/me", Shell: "bash"}
-	if got, want := (usual{Shell: "zsh", Folder: "~/src", KeepOutput: 8}).over(c), (Config{Dir: "~/src", Shell: "zsh", KeepOutput: 8}); got != want {
+	if got, want := (newSession{Prefer: "zsh", Dir: "~/src", KeepOutput: 8}).over(c), (Config{Dir: "~/src", Shell: "zsh", KeepOutput: 8}); got != want {
 		t.Errorf("over: %+v, want %+v", got, want)
 	}
+	if got := (newSession{Shell: "fish", Prefer: "zsh"}).over(c).Shell; got != "fish" {
+		t.Errorf("with fish asked for, it's %s", got)
+	}
 	for _, sh := range []string{"", "fish", opt + "/tcsh"} {
-		if got := (usual{Shell: sh}).over(c); got != c {
+		if got := (newSession{Prefer: sh}).over(c); got != c {
 			t.Errorf("over, with the shell %q: %+v, want %+v", sh, got, c)
 		}
 	}

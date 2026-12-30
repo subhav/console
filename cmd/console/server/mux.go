@@ -35,8 +35,7 @@ const MuxVersion = 1
 // It says it's ready, on a line, past anything that a host's startup files
 // may have said. From then on the connection is yamux's, which carries many
 // streams, each with its own flow control. The app opens one for each session,
-// and its first line says which: "start", a new one, in dir and
-// with shell if they're given; or "attach", to session. The rest of the stream
+// and its first line says which: "start", a new one (newSession); or "attach", to session. The rest of the stream
 // is as Run's stdin and stdout are. Or it asks for "sessions", and is told
 // those running, and the shells there are, and which of them is the usual; to
 // "open" a file, or to "read" one, whose bytes follow the answer; or
@@ -82,16 +81,14 @@ func serveStream(s *yamux.Stream, c Config) {
 		return
 	}
 	var ask struct {
-		Type, Dir, Shell, Session, URI string
-		Port                           int
-		Usual                          usual
+		Type, Session, URI string
+		Port               int
+		newSession         // to start
 	}
 	json.Unmarshal(line, &ask)
 	switch ask.Type {
 	case "start":
-		c = ask.Usual.over(c)
-		c.Dir, c.Shell = cmp.Or(ask.Dir, c.Dir), cmp.Or(ask.Shell, c.Shell)
-		id, err := startSession(c)
+		id, err := startSession(ask.over(c))
 		if err != nil {
 			log.Print(err)
 			say(s, protocol.Error{Message: err.Error()})
@@ -107,7 +104,7 @@ func serveStream(s *yamux.Stream, c Config) {
 			return
 		}
 		all := slices.DeleteFunc(running(dir), func(i Info) bool { return i.Private })
-		shells, usual := installedShells(cmp.Or(ask.Usual.over(c).Shell, defaultShell()), "/etc/shells")
+		shells, usual := installedShells(cmp.Or(ask.over(c).Shell, defaultShell()), "/etc/shells")
 		json.NewEncoder(s).Encode(map[string]any{"type": "sessions", "sessions": all, "shells": shells, "shell": usual})
 	case "open":
 		var link host.Link
@@ -145,21 +142,21 @@ func serveStream(s *yamux.Stream, c Config) {
 	}
 }
 
-// usual is how the user has new sessions be, by the app's settings, where what
-// asks for one doesn't say.
-type usual struct {
-	Folder, Shell          string
-	KeepOutput, KeepClosed int // see Config
+// newSession is how a new session is to be, as the app asks; what it doesn't
+// say is by this server's own flags.
+type newSession struct {
+	Dir, Shell             string
+	Prefer                 string // a shell for if Shell isn't said, and there's this one here
+	KeepOutput, KeepClosed int    // see Config
 }
 
-// over is c with what the user has set. They may have a shell set that this
-// host hasn't: then it's as if they hadn't.
-func (u usual) over(c Config) Config {
-	if _, err := exec.LookPath(u.Shell); err == nil && shell.Kind(u.Shell) != "" {
-		c.Shell = u.Shell
+func (n newSession) over(c Config) Config {
+	c.Dir = cmp.Or(n.Dir, c.Dir)
+	if _, err := exec.LookPath(n.Prefer); err == nil && shell.Kind(n.Prefer) != "" {
+		c.Shell = n.Prefer
 	}
-	c.Dir = cmp.Or(u.Folder, c.Dir)
-	c.KeepOutput, c.KeepClosed = u.KeepOutput, u.KeepClosed
+	c.Shell = cmp.Or(n.Shell, c.Shell)
+	c.KeepOutput, c.KeepClosed = n.KeepOutput, n.KeepClosed
 	return c
 }
 
