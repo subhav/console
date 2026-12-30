@@ -36,9 +36,9 @@
   --item-padding: 4px 11px 5px;              /* MenuFlyoutItemThemePaddingNarrow */
   --vcs: light-dark(#0f7b0f, #6ccb5f);       /* SystemFillColorSuccess */
 }
-/* Mica Alt, which Windows draws behind the page (native_windows.go). */
+/* Mica Alt, which Windows draws behind a console's page (native_windows.go), not the settings'. */
 .windows.mica { --title-bar: transparent; }
-.windows.mica body { background: none; }
+.windows.mica body:not(:has(> .settings)) { background: none; }
 
 .windows {
   /* ---- Icons ---- */

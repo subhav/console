@@ -218,6 +218,17 @@ test("settings", {skip}, async (t) => {
         assert.equal(saved().folder, "~/src");
     });
 
+    await t.test("have a window of a plain color, where a console's is clear", async () => {
+        const {page} = await openWindow(`${url}&material=mica`, "windows");
+        const behind = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        assert.equal(await behind(), "rgba(0, 0, 0, 0)");
+        await page.goto(`${new URL("/?settings", page.url())}`);
+        await page.getByRole("heading", {name: "General"}).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.classList.contains("mica")));
+        assert.equal(await behind(), "rgb(243, 243, 243)");
+        await page.close();
+    });
+
     await t.test("may be light or dark, whatever the system is, and have lines closer", async () => {
         const look = () => page.evaluate(() => ({
             dark: document.documentElement.classList.contains("dark"),
