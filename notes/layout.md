@@ -40,6 +40,25 @@ and loads the lines it shows from the server, as the console does.
 sidebar go to the same places, each of which shows that it would take it. A tab over the
 middle of the window, or out of it, gets a window of its own, as without this.
 
+**It's one thing all the way.** Over the sidebar it's a row and elsewhere a tab, and it
+changes from one to the other in the hand (`piece.js`; in a strip, it's one of the strip's
+own). Where it would go there's an empty place, which the others make way for. Let go, it
+goes there from where it is, and so does a row that's clicked, to its tab. Let go where
+nothing would take it, it goes back.
+
+**What's beside the console looks as the platform has it**, by its own style sheets where
+those can be read, and not by a mockup:
+
+- Windows: the console is a layer on the one sheet of Mica, as a `NavigationView`'s content
+  is: a corner of 8 px by the pane, and a line on that side and along the top (`1,1,0,0`).
+  With no pane, no corner. The second half is a layer too. A pane *over* the console has
+  its right corners round. (WinUI's `generic.xaml`.)
+- GNOME: a sidebar is as tall as the window, bar and all, in its own gray, with a line and no
+  corners (libadwaita's `.sidebar-pane`). In GTK 3's look the header bar is over it all.
+- macOS: also as tall as the window, with a line; and from 26 it's a panel within the window's
+  edges, its corners round with the window's (Apple's guidelines say that it floats, and is
+  concentric; how far in, and how round, are by eye).
+
 A tab that's shown but whose half hasn't the focus is of the class `aside`: like those
 `behind`, its console leaves the window's keys alone.
 

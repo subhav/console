@@ -20,6 +20,7 @@ export class Places {
      * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
      * @param {(place: Place) => void} on.attach goes to a session: where it's shown, or in another tab
      * @param {(id: string) => boolean} on.shows whether this window shows a session
+     * @param {(id: string) => boolean} on.leaves whether it's just being put aside, which the host has yet to say
      * @param {() => void} on.change called as what's known changes
      */
     constructor(front, on) {
@@ -43,9 +44,9 @@ export class Places {
         this.watch = undefined;
     }
 
-    /** The host's other sessions than the one in front. */
+    /** The host's other sessions than the one in front, unless that's just being put aside. */
     get others() {
-        return this.sessions?.filter((s) => s.id !== this.front().id && !s.closing);
+        return this.sessions?.filter((s) => (s.id !== this.front().id || this.on.leaves(s.id)) && !s.closing);
     }
 
     /** What the host is called: as the user goes to it, or its own name. */
@@ -158,24 +159,45 @@ export class Places {
         if (!others) return [{group, text: "Looking for sessions…"}];
         const elsewhere = others.filter((s) => !on.shows(s.id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
         const idle = elsewhere.filter((s) => !s.command).map((s) => baseName(front.short(s.dir ?? "")));
-        /** @type {Choice[][]} those left running first, from the last one left */
-        const [detached, open] = [[], []];
-        for (const s of elsewhere) {
-            const dir = front.short(s.dir ?? "");
-            const name = baseName(dir);
-            const alone = idle.filter((n) => n === name).length < 2;
-            const state = stateOf(s);
-            const ran = s.command || state && s.last?.command;
-            const says = {"": "", busy: s.activity?.text, asking: s.activity?.text || "Waiting for input", done: s.activity?.text || "Finished", failed: s.activity?.text || "Failed"}[state];
-            (s.attached ? open : detached).push({
-                group, id: s.id, icon: "session", state,
-                text: ran || (alone ? name : dir),
-                under: [says, ran && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
-                detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
-                run: () => on.attach(beside(front.place, {session: s.id})),
-            });
-        }
-        return [...detached, ...open];
+        const row = (/** @type {import("./app.js").Listed} */ s) => ({group, ...this.sessionRow(s, idle)});
+        const left = (/** @type {import("./app.js").Listed} */ s) => !s.attached || on.leaves(s.id);
+        // Those left running first, from the last one left.
+        return [...elsewhere.filter(left).map(row), ...elsewhere.filter((s) => !left(s)).map(row)];
+    }
+
+    /**
+     * A session's row there; or for one that's shown here, that it would have.
+     * @param {import("./app.js").Listed} s
+     * @param {string[]} [idle] what the idle ones there are called: those that share a name have their whole path
+     * @returns {Choice}
+     */
+    sessionRow(s, idle = []) {
+        const {on} = this;
+        const front = this.front();
+        const open = s.attached && !on.shows(s.id) && !on.leaves(s.id);
+        const dir = front.short(s.dir ?? "");
+        const name = baseName(dir);
+        const alone = idle.filter((n) => n === name).length < 2;
+        const state = stateOf(s);
+        const ran = s.command || state && s.last?.command;
+        const says = {"": "", busy: s.activity?.text, asking: s.activity?.text || "Waiting for input", done: s.activity?.text || "Finished", failed: s.activity?.text || "Failed"}[state];
+        return {
+            id: s.id, icon: "session", state,
+            text: ran || (alone ? name : dir),
+            under: [says, ran && dir, open && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
+            detail: s.attached ? "" : ago(state ? s.activity?.since : s.since, "narrow"),
+            run: () => on.attach(beside(front.place, {session: s.id})),
+        };
+    }
+
+    /**
+     * The row a tab here would have there.
+     * @param {import("./tab.js").Tab} tab
+     * @returns {Choice}
+     */
+    rowOf(tab) {
+        const s = this.sessions?.find((s) => s.id === tab.id);
+        return s ? this.sessionRow(s) : {id: tab.id, icon: "session", text: tab.folder};
     }
 
     /**

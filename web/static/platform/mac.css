@@ -83,6 +83,7 @@
     & .states { font: var(--caption); }
     & .host .symbol { width: 14px; height: 14px; }
   }
+  &.trying-layout { --under-bar: var(--line); }
   /* After the window's own buttons, which full screen hides. */
   &.own:not(.fullscreen) { --bar-start: 88px; & rag-nav { padding-left: var(--bar-start); } }
   &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); }
@@ -93,7 +94,7 @@
   /* ---- What floats ---- */
 
   /* What floats is of a material that what's under it shows through. */
-  & :is(rag-menu, .picker), & rag-nav .offered, & rag-toast, & dialog {
+  & :is(rag-menu, .picker, .piece), & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
@@ -182,6 +183,17 @@
     & .offered { --radius: 7px; }
   }
   &.own:not(.fullscreen) { --bar-start: 96px; --bar-gap: 8px; & rag-nav { padding-left: var(--bar-start); } }
+  /* The sidebar is a panel of its own, within the window's edges, and its corners go with the window's. */
+  &.trying-layout {
+    --under-bar: transparent;
+    & #sessions.docked {
+      -apple-visual-effect: none; border: 0; background: none;
+      &::before { content: ""; position: absolute; z-index: -1; inset: 8px 0 8px 8px; border-radius: 18px; background: light-dark(#f4f4f4, #2a2a2a); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 7%)); }
+      & > h2 { padding-left: 22px; }
+      & > [role=listbox] { padding: 0 8px 14px 16px; }
+    }
+    &.docked rag-nav > .start .sessions { background-color: transparent; box-shadow: none; }
+  }
   /* The prompt, at the bottom, is clear of the window's corner. */
   &.own:not(.fullscreen) .cell.current:not(.raw) { padding-bottom: 12px; }
   /* A track, with the tab in front raised on it. */

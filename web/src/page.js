@@ -290,6 +290,12 @@ export class Page {
         return this.tabs.find((t) => t.id === id);
     }
 
+    /** Whether it's a tab's that has left it, and only waits for the host to say so. @param {string} id */
+    leaves(id) {
+        const tab = this.showing(id);
+        return tab instanceof ConsoleTab && tab.session.leaving === "detach";
+    }
+
     showPalette() {
         const {palette, front} = this;
         if (palette.open) return palette.hidePopover();
@@ -335,7 +341,8 @@ export class Page {
                 if (shown && !shown.left) return this.show(shown);
                 if (!await raise(id)) this.open(place);
             },
-            shows: (id) => Boolean(this.showing(id)),
+            shows: (id) => Boolean(this.showing(id)) && !this.leaves(id),
+            leaves: (id) => this.leaves(id),
             change: () => {
                 this.changed();
                 this.palette.requestUpdate();

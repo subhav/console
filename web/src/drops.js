@@ -5,8 +5,9 @@
  *
  * @typedef {object} Dragged
  * @property {string} label
- * @property {string} [id] the session's, if it's from the sidebar
+ * @property {import("./choices.js").Choice} [row] the session's, if it's from the sidebar
  * @property {import("./page.js").Tab} [tab] or a tab
+ * @property {Element} [from] what shows it where the pointer is, for it to go from there
  *
  * @typedef {{clientX: number, clientY: number}} Pointer
  */
@@ -33,7 +34,7 @@ export class Drops {
      */
     over(what, e, held, out = true) {
         const taker = this.find(what, e, held, out);
-        if (taker?.el !== this.taker?.el) this.clear();
+        if (taker?.el !== this.taker?.el) this.clear(taker?.el);
         if (taker?.el === this.half) this.page.pages.append(this.half);
         this.taker = taker;
         return taker?.el;
@@ -44,11 +45,18 @@ export class Drops {
         this.taker?.drop(what);
     }
 
-    /** It's over none of them now, or has been let go. */
-    clear() {
-        for (const {strip} of this.page.halves) if (strip.drag?.guest && this.taker) strip.offer(null);
-        this.page.sessions.offer(null);
-        this.half.remove();
+    /** What shows it, if not a strip whose tab it is. */
+    get shown() {
+        const guest = this.page.halves.find(({strip}) => strip.offered !== undefined);
+        return guest ? guest.strip.querySelector(".guest") ?? undefined : this.page.sessions.piece?.el;
+    }
+
+    /** It's over none of them now, or only one; or has been let go. @param {Element} [but] */
+    clear(but) {
+        const {halves, sessions} = this.page;
+        for (const {strip, bar} of halves) if (bar !== but && strip.drag?.guest && this.taker) strip.offer(null);
+        if (sessions !== but) sessions.offer(null);
+        if (this.half !== but) this.half.remove();
         this.taker = undefined;
     }
 
@@ -56,17 +64,19 @@ export class Drops {
      * @param {Dragged} what @param {Pointer} e @param {{x: number, y: number}} held @param {boolean} out
      * @returns {typeof this.taker}
      */
-    find({label, tab, id}, e, held, out) {
+    find({label, tab, row, from}, e, held, out) {
         const {page} = this;
         const at = document.elementsFromPoint(e.clientX, e.clientY);
         const {sessions} = page;
-        if (sessions.docked && at.includes(sessions) && (id || tab && page.canPutAside(tab))) {
-            sessions.offer(e.clientY, id);
+        const here = row ?? (tab && page.canPutAside(tab) ? page.places.rowOf(tab) : undefined);
+        if (sessions.docked && here && at.includes(sessions)) {
+            sessions.offer({row: here, e, held, from});
             return {el: sessions, drop: () => {
-                sessions.put(id ?? tab?.id ?? "");
                 if (tab) page.putAside(tab);
+                sessions.put();
             }};
         }
+        sessions.offer(null);
         const button = tab && page.canPutAside(tab) && at.find((el) => el.matches(".sessions"));
         if (button) return {el: button, drop: () => page.putAside(tab)};
         if (!page.divides) return;
@@ -75,8 +85,8 @@ export class Drops {
         const half = page.halves.findIndex((h) => h.bar === bar);
         if (half >= 0 && !(tab && tab.half === half)) {
             const {strip} = page.halves[half];
-            strip.offer({x: e.clientX, y: e.clientY, held, label});
-            return {el: page.halves[half].bar, drop: (what) => page.take(what, half, strip.offered)};
+            strip.offer({x: e.clientX, y: e.clientY, held, label, icon: tab?.icon, state: tab?.state ?? row?.state});
+            return {el: page.halves[half].bar, drop: (what) => page.take({...what, from: this.shown}, half, strip.offered)};
         }
         if (!out) return;
 

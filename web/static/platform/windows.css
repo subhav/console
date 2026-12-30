@@ -225,18 +225,36 @@
     & .address:has(.offered) { border-radius: var(--radius) var(--radius) 0 0; }
   }
 
-  /* With the tabs under it, the bar is of what's behind them, and so is the sidebar:
-     the console is the one surface. */
+  /* With the tabs under it, the bar is of what's behind them, and so is the sidebar: the console
+     is a layer on that, as a NavigationView's content is. By a pane, that has a round corner
+     (NavigationViewContentGridCornerRadius, 8,0,0,0) and a line on that side and over it
+     (…BorderThickness, 1,1,0,0); and with no pane, no corner. A half by another has them too. */
   &.trying-layout {
-    --split-gap: 6px; --split-line: var(--title-bar);
+    --split-gap: 6px; --split-line: none;
+    & body { background: var(--title-bar); }
+    & main { background: none; }
+    & main > .tab-page {
+      background: var(--bg);
+      &.second, :root:has(#sessions.docked) &:not(.second) { border-top-left-radius: var(--float-radius); overflow: clip; }
+    }
+    /* The lines are around the layers, over what's behind: the first's, and the second's. */
+    & main::before, &.split main::after {
+      content: ""; position: absolute; z-index: 8; inset: calc(-1 * var(--hairline)) 0 0; pointer-events: none; border: 0 solid var(--line); border-top-width: var(--hairline);
+    }
+    &.split main::before { right: calc(100% * (1 - var(--at)) + var(--split-gap) / 2 - var(--hairline)); border-right-width: var(--hairline); }
+    &.split main::after { left: calc(100% * var(--at) + var(--split-gap) / 2); }
+    &:has(#sessions.docked) main::before, &.split main::after {
+      margin-left: calc(-1 * var(--hairline)); border-left-width: var(--hairline); border-top-left-radius: calc(var(--float-radius) + var(--hairline));
+    }
     & rag-tabs :is(.sessions, .window-buttons) { display: none; }
     & rag-nav { background: var(--title-bar); border-bottom: 0; }
-    & rag-tabs { height: 36px; & .strip { margin-left: 0; } }
-    &:not(.always-tab-bar, .split):has(rag-tabs.alone:not(.leaving)) rag-nav { border-bottom: 1px solid var(--line); }
+    & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 0; } } /* the line under them is the layer's */
     --bar-gap: 8px;
-    & #sessions { & > [role=listbox] { padding: 0 8px; } & .choice { margin-bottom: 2px; } }
-    & #sessions.docked { background: var(--title-bar); border: 0; }
-    &.with-sidebar main { border-top-left-radius: var(--float-radius); overflow: hidden; }
+    /* NavigationViewItemButtonMargin, 4,2, and …OnLeftMinHeight. */
+    & #sessions { & > [role=listbox] { padding: 0 4px; } & .choice { box-sizing: border-box; min-height: 36px; margin: 2px 0; padding-block: 8px; &:has(.under) { padding-block: 5px; } } }
+    & #sessions.docked { background: none; border: 0; }
+    /* A SplitView's pane, over what it's by. */
+    & #sessions.over { border-width: 1px 1px 1px 0; border-radius: 0 var(--float-radius) var(--float-radius) 0; }
   }
 
   /* ---- What floats ---- */

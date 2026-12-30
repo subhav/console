@@ -16,6 +16,8 @@
  *     says something, such as that more are on the way
  * @property {{name: string, run: () => void}} [close] ends what it's of, by a
  *     button at its end, as a tab has, or the Delete key; the list stays
+ * @property {"held" | "away"} [as] it's being dragged: here, where there's an
+ *     empty place for it, or elsewhere, and there's none
  */
 import {html, nothing} from "lit";
 import {ring, symbol} from "./icons.js";
@@ -90,7 +92,7 @@ export class ChoiceList {
     rows() {
         return this.shown.map((c, i) => html`
             ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
-            <div class="choice" role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+            <div class=${c.as ? `choice ${c.as}` : "choice"} role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.grab?.(c, e)} @click=${() => this.choose(c)}>${parts(c)}</div>`);
     }
 }

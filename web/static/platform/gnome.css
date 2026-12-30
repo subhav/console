@@ -166,6 +166,8 @@
   /* Another window is in use: the backdrop. */
   &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
 
+  &.trying-layout #sessions.docked { border-color: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 36%)); } /* sidebar-border-color */
+
   /* ---- What floats ---- */
 
   & [aria-haspopup=menu] { anchor-name: --menu-button; }

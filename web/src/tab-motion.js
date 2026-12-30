@@ -46,8 +46,8 @@ export class TabMotion {
         const gone = tabs.filter((t) => !now.includes(t));
         const come = now.some((t) => !tabs.includes(t));
         const changed = come || gone.length > 0 || this.thawed;
-        // All at once: the window's first, and one that was dragged here, or away.
-        const still = !tabs.length || steady.matches || this.dragged || Boolean(strip.drag);
+        // All at once: the window's first, and one that was dragged here, or away, or comes from the sidebar.
+        const still = !tabs.length || steady.matches || this.dragged || Boolean(strip.drag) || Boolean(strip.moved);
         this.tabs = [...now];
         this.dragged = Boolean(strip.drag);
         this.thawed = false;
@@ -118,8 +118,9 @@ export class TabMotion {
         const now = bar.offsetHeight;
         if (!was === !now) return;
         bar.classList.toggle("leaving", !now);
-        const hidden = {marginTop: `${-(now || was)}px`, clipPath: `inset(${now || was}px 0 0)`};
-        const shown = {marginTop: 0, clipPath: "inset(0)"};
+        // Only above it: a tab may be on its way from anywhere else.
+        const hidden = {marginTop: `${-(now || was)}px`, clipPath: `inset(${now || was}px -100vw -100vh)`};
+        const shown = {marginTop: 0, clipPath: "inset(0 -100vw -100vh)"};
         bar.animate(now ? [hidden, shown] : [shown, hidden], {duration: DURATION, easing: this.easing})
             .finished.then(() => bar.classList.remove("leaving"), () => {});
     }

@@ -184,7 +184,8 @@ rag-tabs {
   /* Out of the strip, it's by itself; over a button that takes it, it goes into that. */
   & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); }
   & .strip.dragging .tab.dragged.over-button { scale: 0.2; opacity: 0; }
-  & .strip.dragging .tab.dragged.over-rag-tabs { visibility: hidden; } /* it's in that one */
+  & .strip.dragging .tab.dragged:is(.over-rag-tabs, .over-rag-sessions) { visibility: hidden; } /* it's there */
+  & .strip.landing { overflow: visible; & .tab { z-index: auto; } } /* one's on its way from elsewhere */
   /* tab-motion.js */
   & .tab.going, &.leaving { pointer-events: none; }
   & .tab.guest { pointer-events: none; }
@@ -394,26 +395,27 @@ rag-toast {
   & > #sessions.docked { grid-area: 2 / 1 / 4 / 2; }
 }
 .split.app-window body {
-  --second: calc((100vw - var(--side, 0px)) * (1 - var(--at, 0.5)));
+  --second: calc((100vw - var(--side, 0px)) * (1 - var(--at)));
   grid-template-columns: var(--side, 0px) minmax(0, 1fr) var(--second);
   & > rag-tabs { grid-column: 2; }
   & > rag-tabs + rag-tabs { grid-column: 3; }
 }
 .with-sidebar { --side: var(--sidebar-width); }
 .split {
-  & main > .tab-page { right: calc(100% * (1 - var(--at, 0.5)) + var(--split-gap) / 2); }
-  & main > .tab-page.second { right: 0; left: calc(100% * var(--at, 0.5) + var(--split-gap) / 2); }
+  & main > .tab-page { right: calc(100% * (1 - var(--at)) + var(--split-gap) / 2); }
+  & main > .tab-page.second { right: 0; left: calc(100% * var(--at) + var(--split-gap) / 2); }
   & main { background: var(--split-line); }
   & main > .tab-page { background: var(--bg); }
   /* The half without the focus: as a window that isn't in use. */
   & rag-tabs.aside > * { opacity: 0.6; }
 }
 .divider {
-  position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(100% * var(--at, 0.5) - 4px); width: 8px; cursor: col-resize; touch-action: none;
+  position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(100% * var(--at) - 4px); width: 8px; cursor: col-resize; touch-action: none;
 }
 /* The sessions button's list, as a sidebar: beside the console, or in a narrow
    window over it, sliding out from the side. */
 .trying-layout {
+  --at: 0.5; /* how much of the window is the first half's: the root's style has it, once it's another */
   --slide-out: 0.28s cubic-bezier(0.1, 0.75, 0.2, 1); /* as in sidebar.js */
   & #sessions {
     width: var(--sidebar-width);
@@ -425,10 +427,11 @@ rag-toast {
   & #sessions.docked {
     position: relative; inset: auto; translate: none; opacity: 1; pointer-events: auto; transition: none; display: flex; max-height: none; min-height: 0; overflow: visible;
     border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; background: var(--panel);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   & #sessions.over {
     inset: var(--bar-height) auto 0 0; margin: 0; height: auto; max-height: none; animation: none;
-    border-width: 1px 1px 0 0; border-radius: 0 var(--float-radius) 0 0;
+    border-width: 0 1px 0 0; border-radius: 0;
     translate: -100%; opacity: 1; transition: translate var(--slide-out), display 0.28s allow-discrete, overlay 0.28s allow-discrete;
     &:popover-open { translate: 0; @starting-style { translate: -100%; } }
   }
@@ -437,23 +440,41 @@ rag-toast {
   & body > rag-tabs { position: relative; z-index: 2; }
 }
 #sessions {
-  /* Where one that's dragged here would go. */
-  &.taking .choice { transition: margin 0.15s var(--ease); }
-  & .choice.after { margin-top: 34px; }
-  & .choice.lifted { opacity: 0.35; }
-  & .choice.held {
-    position: fixed; z-index: 30; left: 0; top: 0; box-sizing: border-box; pointer-events: none; background: var(--menu); box-shadow: var(--float-shadow);
+  /* What's dragged has its place among the rows, empty; and what's in the hand is over all (piece.js). */
+  & .choice.held { visibility: hidden; }
+  & .choice.away { display: none; }
+  &:has(> .piece) .choice:not(.piece) { background: none; }
+  & .piece {
+    position: fixed; inset: 0 auto auto 0; margin: 0; border: 0; box-sizing: border-box; overflow: hidden; pointer-events: none;
+    background: var(--menu); color: var(--text); box-shadow: 0 0 0 1px var(--stroke), var(--float-shadow);
+    transition: width 0.2s var(--ease), height 0.2s var(--ease), opacity 0.15s;
     &[hidden] { display: none; }
+    & :is(.under, .detail) { transition: opacity 0.15s; }
+    &.tab :is(.under, .detail) { opacity: 0; }
+    &.nowhere { opacity: 0.6; }
+    &.landing { transition: width 0.2s var(--ease), height 0.2s var(--ease), translate 0.2s var(--ease), box-shadow 0.2s, background-color 0.2s; background: none; box-shadow: none; }
   }
 }
 /* The address is of the console, and begins where that does; what opens a tab is beside it. */
 rag-nav .start {
   display: contents;
   .trying-layout & { display: flex; align-items: center; gap: inherit; flex: none; box-sizing: border-box; min-width: 0; transition: min-width var(--slide-out); }
-  .docked & { min-width: calc(var(--sidebar-width) - var(--bar-start, 8px) - var(--bar-gap, 4px)); }
+  .docked & { min-width: calc(var(--sidebar-width) - var(--bar-start, 8px) - var(--bar-gap, 4px) + var(--bar-inset, 0px)); padding-right: var(--bar-inset, 0px); }
   .docked & .new { margin-left: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .trying-layout { --slide-out: 0s; } }
+/* On GNOME and macOS a sidebar is as tall as the window: the bar over it is its own.
+   So the bar's color, and the line under it, begin where the console does. */
+.trying-layout:is(.gnome:not(.gtk3), .mac) {
+  --bar-inset: 8px;
+  & rag-nav {
+    position: relative; z-index: 3; --from: 0px; border-bottom-color: transparent;
+    background: linear-gradient(var(--under-bar, transparent) 0 0) var(--from) 100% / 100% 1px no-repeat border-box, linear-gradient(var(--chrome) 0 0) var(--from) 0 no-repeat border-box;
+    transition: background-position var(--slide-out);
+  }
+  &.docked rag-nav { --from: var(--sidebar-width); }
+  & body > #sessions.docked { grid-row: 1 / 4; padding-top: var(--bar-height); }
+}
+@media (prefers-reduced-motion: reduce) { .trying-layout { --slide-out: 0s; } #sessions .piece { transition: none !important; } }
 
 /* ---- A tab's console, and its panel ---- */
 
@@ -511,10 +532,11 @@ rag-panel {
 /* Where a panel would go, if let go of. */
 .dock-here {
   position: absolute; z-index: 7; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 18%, transparent); transition: inset 0.12s;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); transition: inset 0.12s, opacity 0.12s;
+  @starting-style { opacity: 0; }
   &.right { inset: 4px 4px 4px 60%; } &.left { inset: 4px 60% 4px 4px; } &.bottom { inset: 60% 4px 4px 4px; }
   /* A half of the window; or all of it, for one more tab there. */
-  main > & { --at: 0.5; .split & { --at: inherit; } &.right { left: calc(100% * var(--at) + 4px); } &.left { right: calc(100% * (1 - var(--at)) + 4px); } &.whole { inset: 4px; } }
+  main > & { :root:not(.split) & { --at: 0.5; } &.right { left: calc(100% * var(--at) + 4px); } &.left { right: calc(100% * (1 - var(--at)) + 4px); } &.whole { inset: 4px; } }
 }
 rag-file {
   flex: 1; min-height: 0; outline: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--fg);

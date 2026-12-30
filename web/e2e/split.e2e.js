@@ -8,7 +8,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     const w = await openWindow(url, look);
     const {page} = w;
     await page.setViewportSize({width: 1000, height: 600});
-    const sidebar = page.locator("rag-sessions.docked"), rows = sidebar.locator(".choice[id]:not(.held)");
+    const sidebar = page.locator("rag-sessions.docked"), rows = sidebar.locator(".choice[id]:not(.held, .away)");
     /** The names of the tabs in each half. */
     const halves = () => page.locator("rag-tabs").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
     const split = async (/** @type {string[][]} */ expected) => {
@@ -19,6 +19,8 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     const main = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
     /** Drags from the middle of something to a place. @param {import("playwright").Locator} from @param {{x: number, y: number}} to */
     const drag = async (from, to, drop = true) => {
+        // Once the tabs and rows are where they're going.
+        await page.waitForFunction(() => [...document.querySelectorAll("rag-tabs, rag-sessions")].every((el) => el.getAnimations({subtree: true}).every((a) => a.effect?.getComputedTiming().endTime === Infinity)));
         const box = await from.boundingBox();
         assert.ok(box);
         await page.mouse.move(box.x + 40, box.y + box.height / 2);
@@ -143,6 +145,37 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         assert.ok(two);
         await drag(tab("one"), {x: two.x + 8, y: two.y + 10});
         await split([["one - bash", "two - bash", "three - bash"]]);
+    });
+
+    await t.test("what's dragged is a row over the sidebar, and a tab elsewhere; and goes to its place", async () => {
+        const piece = page.locator("rag-sessions .piece"), empty = page.locator("rag-sessions .choice.held");
+        await drag(tab("three"), {x: 100, y: 200}, false);
+        await page.waitForFunction(() => {
+            const [piece, place] = [".piece:not(.tab)", ".choice.held:not(.piece)"].map((s) => document.querySelector(`rag-sessions ${s}`));
+            return piece instanceof HTMLElement && place instanceof HTMLElement && piece.offsetWidth === place.offsetWidth && piece.offsetHeight === place.offsetHeight;
+        });
+        await page.mouse.up();
+        await piece.waitFor({state: "detached"});
+        await rows.filter({hasText: "three"}).waitFor();
+        // Let go where nothing would take it, it's back.
+        await drag(rows.filter({hasText: "three"}), {x: 600, y: 300}, false);
+        await page.locator("rag-sessions .piece.tab").waitFor();
+        assert.equal(await empty.count(), 0);
+        await page.mouse.move(500, 20, {steps: 3});
+        await page.locator("rag-sessions .piece.nowhere").waitFor();
+        await page.mouse.up();
+        await piece.waitFor({state: "detached"});
+        assert.equal(await rows.filter({hasText: "three"}).count(), 1);
+        // In the strip it's one of the tabs there, and no half is made for it.
+        const two = await tab("two").boundingBox();
+        assert.ok(two);
+        await drag(rows.filter({hasText: "three"}), {x: two.x + two.width - 4, y: two.y + 10}, false);
+        await page.locator("rag-tabs .tab.guest").waitFor();
+        await page.mouse.up();
+        await split([["one - bash", "two - bash", "three - bash"]]);
+        await w.idle();
+        await tab("one").click();
+        await w.addressed("~/one");
     });
 
     await t.test("a command's output has a tab beside it, which goes on with it", async () => {

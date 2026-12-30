@@ -17,6 +17,7 @@ import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
 import {Page, onConsole} from "./page.js";
+import {lookOf} from "./piece.js";
 import {PickerElement} from "./picker.js";
 import {platform} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
@@ -115,9 +116,10 @@ export class AppWindow extends Page {
                 this.moveOut(tab, (place) => win.carry({place, label: tab.label, ...at, dropped: true}));
                 this.update(this.front ?? tab);
             },
-            over: (tab, e, held, out) => this.drops.over({label: tab.label, tab}, e, held, out),
-            drop: (tab) => {
-                this.drops.drop({label: tab.label, tab});
+            over: (tab, e, held, out, from) => this.drops.over({label: tab.label, tab, from}, e, held, out),
+            shown: () => this.drops.shown,
+            drop: (tab, from) => {
+                this.drops.drop({label: tab.label, tab, from});
                 this.update(this.front ?? tab); // now: the strip has let go of it
             },
             off: () => this.drops.clear(),
@@ -204,15 +206,29 @@ export class AppWindow extends Page {
      * @param {number} [half] or side, if there's one yet; not said: with the rest
      * @param {number} [at] among those there
      */
-    take({tab, id}, half, at) {
+    take({tab, row, from}, half, at) {
         if (!this.front) return;
-        const taken = tab ?? this.add(beside(this.front.place, {session: id}));
+        const look = from && lookOf(from);
+        const taken = tab ?? this.add(beside(this.front.place, {session: row?.id}));
         if (half !== undefined) this.put(taken, half, at);
         this.show(taken);
+        if (look) this.land(taken.place.session ?? "", look);
     }
 
     /**
-     * Moves a tab to a half, or makes one for it on that side.
+     * Has the tab of a session that's come here go to its place from where it was.
+     * @param {string} id
+     * @param {import("./piece.js").Look} from
+     */
+    land(id, from) {
+        const tab = this.tabs.find((t) => t.place.session === id);
+        if (!tab || !this.front) return; // it's in another window
+        this.update(this.front); // now, for it to be in its strip
+        this.halves[this.split ? tab.half : 0].strip.leap(tab, from);
+    }
+
+    /**
+     * Moves a tab to a half, or makes one for it on that side, if it's not to be among those there.
      * @param {Tab} tab
      * @param {number} half
      * @param {number} [at] among those there
@@ -222,7 +238,7 @@ export class AppWindow extends Page {
         const alone = this.of(tab.half).length === 1;
         this.takeOut(tab);
         if (split && alone) half = 0; // it was all its half had, so there's only one now
-        if (!split && half === 0) { // the rest go to the other
+        if (!split && half === 0 && at === undefined) { // the rest go to the other
             for (const t of this.tabs) t.half = 1;
             this.fronts.unshift(undefined);
         }
@@ -337,7 +353,7 @@ export class AppWindow extends Page {
             }
         }
         halves.forEach(({strip, bar}, i) => {
-            strip.tabs = this.of(i).filter((t) => !(t instanceof ConsoleTab && t.session.leaving === "detach")); // it goes once the host has said
+            strip.tabs = this.of(i).filter((t) => !t.id || !this.leaves(t.id)); // it goes once the host has said
             strip.front = this.fronts[i];
             strip.requestUpdate();
             bar.classList.toggle("aside", split && i !== front.half);
