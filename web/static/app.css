@@ -21,7 +21,8 @@
   /* Things floating over the output: find, chips. And bars around it. */
   --surface: var(--color-editorWidget-background, light-dark(var(--bg), color-mix(in srgb, var(--fg) 6.6%, var(--bg))));
   --bar: var(--color-editorWidget-background, color-mix(in srgb, var(--fg) 4.5%, var(--bg)));
-  --border: var(--color-panel-border, var(--color-contrastBorder, color-mix(in srgb, var(--fg) 12.5%, var(--bg))));
+  /* See-through, to show as well on what floats, which in the dark is lighter than the background. */
+  --border: var(--color-panel-border, var(--color-contrastBorder, color-mix(in srgb, var(--fg) 12.5%, transparent)));
   --accent: var(--color-textLink-foreground, light-dark(#2b7cd3, #5aa5e8));
   --muted: var(--color-descriptionForeground, light-dark(color-mix(in srgb, var(--fg) 51%, var(--bg)), color-mix(in srgb, var(--fg) 60%, var(--bg))));
   --dim-fg: color-mix(in srgb, var(--fg) 76%, var(--bg)); /* gutters and icons a step above muted */
@@ -308,7 +309,8 @@ rag-console, rag-agent, rag-output {
 /* Selections CodeMirror draws, while there are several cursors (editor.js).
    Over CodeMirror's theme, whose rule is more specific. */
 .cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
-/* Tab completion list (editor.js) */
+/* Tab completion list (editor.js), and what's said of the one selected */
+.cm-tooltip { border: 1px solid var(--border); } /* CodeMirror has one of its own in the light, and none in the dark */
 .cm-tooltip.cm-tooltip-autocomplete > ul {
   font-family: var(--mono); max-height: 16em;
   /* What the candidates are is in a column of its own. */
@@ -325,7 +327,7 @@ rag-console, rag-agent, rag-output {
 .cm-tooltip-autocomplete .cm-completionDetail { font-family: var(--ui); font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
 /* What the man pages say of the one selected (editor.js). */
-.cm-tooltip.cm-completionInfo { display: flex; flex-direction: column; padding: 0; border: 1px solid light-dark(#bbb, #55555c); }
+.cm-tooltip.cm-completionInfo { display: flex; flex-direction: column; padding: 0; }
 .explained {
   max-height: 19em; overflow: auto; overscroll-behavior: contain; padding: 6px 10px;
   font: 12px/1.5 var(--ui); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: none;
