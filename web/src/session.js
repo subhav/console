@@ -673,6 +673,15 @@ export class Session extends EventTarget {
     }
 
     /**
+     * Whether there's such a folder; or if the connection is lost, there may be.
+     * @param {string} path
+     */
+    async hasFolder(path) {
+        const told = await this.ask("folders", {path});
+        return !told || path === "/" || Boolean(told.folders?.includes(path));
+    }
+
+    /**
      * What the man pages say of a word that may go on from before, a command
      * line: null if nothing.
      * @param {string} before

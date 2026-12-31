@@ -9,8 +9,9 @@
  * commands run in. The host is shown without its domain. It's edited as one, "devbox:~/src": from the folder, that
  * much is selected, to go to another, which runs no command; from the host's
  * button, all of it, to go to another host, in a window of its own. Before
- * anything's typed, the one offers folders the shell has been in, and the
- * other, the hosts there are (places.js). What's typed may be
+ * anything's typed, the one offers folders on the host that commands were run
+ * in lately, and the other, those on any host, then the hosts there are
+ * (places.js). What's typed may be
  * either, so each row says what it does; the first is what Enter does.
  * At its end is the shell's state worth showing (the repo's branch, say).
  *
@@ -24,8 +25,8 @@ import {keyFor} from "./keymap.js";
 import {conventions, tip} from "./platform.js";
 import {windowButtons} from "./title-bar.js";
 
-/** How many of the folders the shell has been in are offered. */
-const RECENT = 6;
+/** How many of the folders used lately are offered: on the host, or before the other hosts. */
+const RECENT = {path: 10, host: 5};
 
 const canvas = document.createElement("canvas").getContext("2d");
 
@@ -145,6 +146,7 @@ export class NavElement extends LitElement {
         this.known = Promise.resolve();
         this.input.value = this.prefix + this.path;
         this.places.listHosts();
+        this.places.listFolders();
         this.requestUpdate();
     }
 
@@ -188,27 +190,51 @@ export class NavElement extends LitElement {
         const {typed, places} = this;
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
-        if (!typed && this.from === "host") {
+        if (!typed) {
+            const recent = this.recent().slice(0, RECENT[this.from]);
+            if (this.from === "path") return recent;
             const hosts = places.hostChoices();
-            return hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}];
+            return [...recent, ...hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}]];
         }
-        if (!typed) return this.recent().map(folder("Recent folders"));
         const {host, path, here, folders} = typed;
         if (host) return [places.connect(host, path)];
         // A folder that's there, or as good as said to be: "src/", "..".
         const there = folders.includes(path) || /(^|\/)\.{0,2}$/.test(path);
         const paths = [...there ? [path] : [], ...folders.filter((f) => f !== path)];
         const hosts = here ? [] : matching(places.hostChoices(path), path);
+        const recent = this.recent(path).filter((c) => !paths.some((p) => [p, `${this.path}/${p}`].includes(c.text))).slice(0, RECENT.path);
         // With nothing it could be, the shell says there's no such folder.
-        if (!paths.length && !hosts.length) paths.push(path);
-        return [...paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`)), ...hosts];
+        if (!paths.length && !hosts.length && !recent.length) paths.push(path);
+        const go = paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`));
+        // A name is more likely of one used lately, unless it's a folder here; a path is what it says.
+        return there || path.includes("/") ? [...go, ...recent, ...hosts] : [...recent, ...go, ...hosts];
     }
 
-    /** The folders the shell has been in, the last first. */
-    recent() {
-        const {tab} = this;
+    /**
+     * The folders commands were run in lately, the last first, after what the
+     * tab has to offer; from the host's button, on any host.
+     * @param {string} [typed] what their name begins with; or that and folders it's in
+     * @returns {Choice[]}
+     */
+    recent(typed = "") {
+        const {tab, places, path} = this;
         if (!tab) return [];
-        return [...new Set(tab.recentDirs)].filter((d) => d && d !== tab.dir).slice(0, RECENT).map((d) => tab.short(d));
+        const here = (/** @type {string} */ dir) => ({host: places.at, dir});
+        const all = [...tab.ownDirs.filter(Boolean).map((d) => here(tab.short(d))), ...places.folders, here("~")]
+            .filter(({host, dir}) => host === places.at ? dir !== path : this.from === "host")
+            .filter(({dir}) => endsIn(dir, typed));
+        const once = new Map(all.map((f) => [`${f.host}:${f.dir}`, f]));
+        return [...once.values()].map(({host, dir}) => ({
+            ...host === places.at ? {text: dir, run: () => this.goBack(dir)} : places.connect(host, dir),
+            group: "Recent folders",
+        }));
+    }
+
+    /** Goes to a folder used lately, which may be gone since. @param {string} dir */
+    async goBack(dir) {
+        const {tab, places} = this;
+        this.go(dir); // the shell says so
+        if (!await tab?.hasFolder(dir)) places.forgetFolder(dir);
     }
 
     /**
@@ -340,6 +366,12 @@ export class NavElement extends LitElement {
             </span>
             ${windowButtons(this.frame, "right")}`;
     }
+}
+
+/** Whether a path ends in what's typed, or what that may go on to: "c/we" in "~/src/c/web". @param {string} dir @param {string} typed */
+function endsIn(dir, typed) {
+    const at = `/${dir}`.toLowerCase().lastIndexOf(`/${typed.toLowerCase()}`);
+    return at >= 0 && !dir.slice(at + typed.length).includes("/");
 }
 
 /**

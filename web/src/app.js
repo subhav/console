@@ -119,6 +119,24 @@ export function listHosts(host) {
 }
 
 /**
+ * The folders the user has run commands in, on any host, the last first.
+ * @returns {Promise<import("./app-protocol").UsedFolder[]>}
+ */
+export function listFolders() {
+    return get("/folders");
+}
+
+/** Has one be the last. @param {import("./app-protocol").UsedFolder} folder */
+export async function useFolder(folder) {
+    await post("/folders", undefined, JSON.stringify(folder));
+}
+
+/** Takes one out, as it's gone. @param {import("./app-protocol").UsedFolder} folder */
+export async function forgetFolder(folder) {
+    await post("/folders?forget", undefined, JSON.stringify(folder));
+}
+
+/**
  * The ports forwarded from a host.
  * @param {string} [host]
  * @returns {Promise<Port[]>}

@@ -203,9 +203,14 @@ export class Tab {
         return false;
     }
 
-    /** The folders to go back to from here, the last first. @returns {string[]} */
-    get recentDirs() {
+    /** The folders to offer before those used lately, to go to from here. @returns {string[]} */
+    get ownDirs() {
         return [];
+    }
+
+    /** Whether there's such a folder, unless that can't be known now. @param {string} path @returns {Promise<boolean>} */
+    async hasFolder(path) {
+        return true;
     }
 
     /** The folders that what's typed may go on to. @param {string} typed @returns {Promise<string[]>} */

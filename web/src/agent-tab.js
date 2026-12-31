@@ -159,8 +159,9 @@ export class AgentTab extends Tab {
         this.agent.detach();
     }
 
-    get recentDirs() {
-        return [...this.agent.dirs, this.home];
+    /** Those with conversations. */
+    get ownDirs() {
+        return this.agent.dirs;
     }
 
     /** A conversation stays in its folder: in another, there's another. @param {string} path */

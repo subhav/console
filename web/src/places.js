@@ -1,13 +1,13 @@
 /**
  * Where else the user can go from a window's consoles, which are all on one
- * host: the other sessions running there, its ports that are forwarded, and
- * other hosts. The app is asked for them as a list that has them opens; and for
+ * host: the other sessions running there, its ports that are forwarded, folders
+ * the user has run commands in, and other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
  * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app-protocol").Place} Place
  */
-import {beside, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, watchSessions} from "./app.js";
+import {beside, forgetFolder, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
 import {tip} from "./platform.js";
 import {baseName} from "./session.js";
 import {ago} from "./time.js";
@@ -36,6 +36,10 @@ export class Places {
         this.problem = "";
         /** @type {import("./app-protocol").KnownHost[]} */
         this.hosts = [];
+        /** @type {import("./app-protocol").UsedFolder[]} on any host, the last first */
+        this.folders = [];
+        /** The last folder this window said a command was run in. */
+        this.used = "";
         /** @type {import("./app-protocol").Port[]} the host's that are this computer's too */
         this.ports = [];
         /** @type {Map<number, string>} the address last opened on each, there: which may have a path, or a key in it */
@@ -52,6 +56,11 @@ export class Places {
     /** What the host is called: as the user goes to it, or its own name. */
     get host() {
         return this.front().place.to || this.front().host;
+    }
+
+    /** What the app calls it; "" if it has no name. */
+    get at() {
+        return this.front().place.to ?? "";
     }
 
     /** Without its domain, "devbox" of "devbox.example.com", unless it's an address. */
@@ -79,7 +88,7 @@ export class Places {
         return this.detached.filter((s) => !["", "busy"].includes(stateOf(s)));
     }
 
-    /** Asks again for what the bar's buttons show: the sessions and ports. */
+    /** Asks again for what the bar shows: the sessions, the ports, and the folders its list has. */
     refresh() {
         if (!this.watch || this.watch.readyState > WebSocket.OPEN) {
             this.watch = watchSessions(this.front().place.host, (sessions) => {
@@ -93,6 +102,7 @@ export class Places {
         }
         this.listSessions();
         this.listPorts();
+        this.listFolders();
     }
 
     async listSessions() {
@@ -113,6 +123,28 @@ export class Places {
             return; // the rest of the list is as good without
         }
         this.on.change();
+    }
+
+    async listFolders() {
+        try {
+            this.folders = await listFolders();
+        } catch {
+            return;
+        }
+        this.on.change();
+    }
+
+    /** Has a folder be the last used on the host, as a command was run in it. @param {string} dir with home as ~ */
+    useFolder(dir) {
+        if (dir === this.used) return;
+        this.used = dir;
+        useFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
+    }
+
+    /** Offers a folder on the host no more. @param {string} dir */
+    forgetFolder(dir) {
+        this.used = "";
+        forgetFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
     }
 
     async listPorts() {
@@ -216,7 +248,7 @@ export class Places {
      * @returns {Choice[]}
      */
     hostChoices(typed = "") {
-        const names = this.hosts.map((h) => h.name).filter((name) => name !== (this.front().place.to ?? ""));
+        const names = this.hosts.map((h) => h.name).filter((name) => name !== this.at);
         if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
         return names.map((name) => this.connect(name));
     }
@@ -249,7 +281,7 @@ export class Places {
     connect(name, dir) {
         const {host, wsl} = this.hosts.find((h) => h.name === name) ?? {host: name};
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
+        return {group: "Connect to", text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 

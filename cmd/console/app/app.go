@@ -70,7 +70,7 @@ func Run(c Config) int {
 	if window {
 		c.Client = desktopIcons(c.Client)
 	}
-	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
+	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}, folders: folderFile{path: configFile("folders.json")}}
 	srv.phones = &phones{file: configFile("phones.json"), addr: c.PhoneAddr}
 	var distros []string
 	if c.inWSL() {

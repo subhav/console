@@ -57,9 +57,9 @@ test("the bar", {skip}, async (t) => {
     const chosen = page.locator("rag-nav [aria-selected=true]");
     const host = page.getByRole("button", {name: /^Host/});
 
-    await t.test("offers folders the shell has been in; Escape leaves it as it was", async () => {
+    await t.test("offers folders commands were run in; Escape leaves it as it was", async () => {
         await page.getByRole("button", {name: "Recent folders"}).click();
-        assert.deepEqual((await rows()).slice(0, 2), ["~/project/src/web", "~/project"]);
+        assert.deepEqual(await rows(), ["~/project/src/web", "~/project"]); // the last first, but this one
         assert.equal(await chosen.count(), 0, "nothing's chosen till the user does");
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Escape");
@@ -89,11 +89,37 @@ test("the bar", {skip}, async (t) => {
         await typed("staging:", ["staging | new window"]);
         await typed("me@staging:~/x", ["me@staging:~/x | new window"]);
         await typed("..", [".."]);
+        await typed("we", ["~/project/src/web", "we | new window"]); // one used lately
         // From the folder, it's one.
         await page.keyboard.press("Alt+d");
         await typed("sr", ["src"]);
         await typed("staging", ["staging"]);
         await typed("staging:", ["staging | new window"]);
+        // One that's gone isn't offered again.
+        await w.run("mkdir ~/gone; cd ~/gone; true; cd ~/project");
+        await w.run("cd ~/gone");
+        await w.run("pwd");
+        await w.run("rmdir ~/gone; cd ~/project");
+        await page.keyboard.press("Alt+d");
+        await typed("gon", ["~/gone"]);
+        await page.keyboard.press("Enter");
+        await page.locator("rag-toast.shown", {hasText: "no folder ~/gone"}).waitFor();
+        await page.keyboard.press("Alt+d");
+        await typed("gon", ["gon"]);
+        // From the host's button, those on any host, before the hosts.
+        await page.evaluate(async () => {
+            const {useFolder} = await import("/src/app.js");
+            await useFolder({host: "staging", dir: "/etc/nginx"});
+        });
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.press("Alt+d");
+        await offered.getByText("staging:/etc/nginx").waitFor();
+        const [first, second] = await rows();
+        assert.deepEqual([first, second], ["staging:/etc/nginx | new window", "~/project/src/web"]);
+        assert.ok(!(await rows()).includes("~/project"), "not the one it's in");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d");
+        await typed("ngi", ["ngi"]);
         // However soon Enter comes.
         await page.keyboard.press("Control+a");
         await page.keyboard.type("~/bo");

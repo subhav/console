@@ -56,6 +56,8 @@ export class ConsoleTab extends Tab {
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
             if (u.type === "hello" || u.type === "gone") owner.places.refresh();
+            // One that went to another folder may have only passed through this one.
+            if (u.type === "exit" && this.session.find(u.id)?.dir === u.dir) owner.places.useFolder(this.short(u.dir));
         });
     }
 
@@ -171,9 +173,14 @@ export class ConsoleTab extends Tab {
         this.session.detach();
     }
 
-    get recentDirs() {
-        const {session} = this;
-        return [...session.commandList.map((c) => c.dir).reverse(), session.home];
+    /** The repo's top folder. */
+    get ownDirs() {
+        return [this.session.root];
+    }
+
+    /** @param {string} path */
+    hasFolder(path) {
+        return this.session.hasFolder(path);
     }
 
     /** @param {string} typed */

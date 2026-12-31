@@ -78,8 +78,13 @@ export class ViewTab extends Tab {
         return this.from.program;
     }
 
-    get recentDirs() {
-        return this.from.recentDirs;
+    get ownDirs() {
+        return this.from.ownDirs;
+    }
+
+    /** @param {string} path */
+    hasFolder(path) {
+        return this.from.hasFolder(path);
     }
 
     /** @param {string} typed */
