@@ -88,7 +88,7 @@ test("where consoles are", {skip}, async (t) => {
         const e = await c.editor();
         await until("focused", () => e.focused());
         await e.start("cd ..; sleep 2");
-        await until("named", () => c.tabs(), (all) => all[0] === "src - sleep*");
+        await until("named", () => c.tabs(), (all) => all[0] === "cd ..; sleep 2*");
         await e.idle();
     });
 

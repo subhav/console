@@ -16,7 +16,7 @@ export class ViewTab extends Tab {
         super(from.place, from.owner);
         this.from = from;
         this.content = content;
-        this.title = `${content.heading} - Raggedy Console`;
+        this.title = [content.heading, from.host, "Raggedy Console"].filter(Boolean).join(" - ");
         this.el.append(content);
     }
 

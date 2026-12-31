@@ -183,7 +183,7 @@ export class AgentTab extends Tab {
         if (this.worked && !works && !this.front) this.unseen = agent.problem ? "failed" : "done";
         this.worked = works;
         this.at({dir: agent.dir, agent: agent.id || NEW, session: agent.session || undefined});
-        this.title = `${this.label} - Raggedy Console`;
+        this.title = [this.label, this.host, "Raggedy Console"].filter(Boolean).join(" - ");
         owner.changed();
     }
 
