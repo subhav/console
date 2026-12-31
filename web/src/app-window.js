@@ -496,7 +496,7 @@ export class AppWindow extends Page {
         previousDir: onConsole({run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running}),
         nextDir: onConsole({run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running}),
         sidebar: {run: () => this.sessions.toggle(), offered: () => this.divides, title: () => this.sessions.docked ? "Hide sidebar" : "Show sidebar"},
-        address: {run: () => this.nav.edit("path")},
+        address: {run: () => this.nav.editNext()},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},
