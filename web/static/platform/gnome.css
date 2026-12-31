@@ -154,7 +154,6 @@
     order: -1; gap: 6px;
     & .window-buttons { display: flex; }
     & .address { max-width: 860px; margin: 0 auto; }
-    & .host { margin-left: 3px; }
     & .address button { border-radius: 6px; }
     & .states { font: var(--caption); }
     & .offered { top: calc(100% + 6px); padding: 6px; }
