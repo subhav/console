@@ -309,7 +309,14 @@ rag-console {
    Over CodeMirror's theme, whose rule is more specific. */
 .cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
 /* Tab completion list (editor.js) */
-.cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  font-family: var(--mono); max-height: 16em;
+  /* What the candidates are is in a column of its own. */
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start;
+  &::before, &::after { grid-column: 1 / -1; } /* there are more */
+  & > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+  & > li > * { overflow: hidden; text-overflow: ellipsis; }
+}
 /* The one selected, in the accent color, over CodeMirror's own blue: in the dark too, one dark enough for its white text. */
 .cm-tooltip-autocomplete li[aria-selected] { background: var(--user-accent-light, oklch(from var(--accent) min(l, 0.53) c h)) !important; }
 /* The letters a fuzzy search (Ctrl-R) matched. */
