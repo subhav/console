@@ -192,6 +192,11 @@ function __rc_serve -S
     if set -q __rc_ready
         __rc_send interrupted
         set -g __rc_skipping
+        # A function that fish was loading from its file isn't defined, but
+        # fish wouldn't load it again. Setting this, though to what it was,
+        # has it do so. (Setting $fish_complete_path would do the same for
+        # completions, but lose those the user's config adds.)
+        set fish_function_path $fish_function_path
     end
     # Canceled while it ran (see above).
     if set -q __rc_id
