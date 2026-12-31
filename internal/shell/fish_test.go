@@ -138,6 +138,22 @@ complete -c nap -f -a '(sleep 30; echo late)'`)
 	}
 }
 
+// A function that fish was loading as it was interrupted isn't gone for good.
+func TestFishInterruptedLoading(t *testing.T) {
+	h := startIn(t, "fish", newHome(t, files{".config/fish/functions/late.fish": `if not test -e ~/tried
+    touch ~/tried
+    while true; end
+end
+function late; echo ok; end`}))
+	h.run("complete -c spin -f -a '(late)'")
+	if err := h.s.Complete(h.next(), 0, "spin "); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	h.alive()
+	h.check(step{cmd: "test -e ~/tried; and late", stdout: "ok\r\n"})
+}
+
 // A suspended command says so, as at fish's prompt; again after fg; and what
 // runs after it doesn't.
 func TestFishSuspend(t *testing.T) {
