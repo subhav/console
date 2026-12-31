@@ -104,6 +104,13 @@ type (
 		Asks
 		Path string `json:"path"`
 	}
+	// Explain asks what the man pages say of Word, which may go on from
+	// Command, the text before it.
+	Explain struct {
+		Asks
+		Command string `json:"command"`
+		Word    string `json:"word"`
+	}
 	AskVariables struct{}
 	EOF          struct{}
 	// Colors are the client's text and background, #rrggbb.
@@ -135,6 +142,7 @@ func (Suggest) requestType() string      { return "suggest" }
 func (PagerAction) requestType() string  { return "pager" }
 func (Move) requestType() string         { return "dir" }
 func (AskFolders) requestType() string   { return "folders" }
+func (Explain) requestType() string      { return "explain" }
 func (AskVariables) requestType() string { return "variables" }
 func (EOF) requestType() string          { return "eof" }
 func (Colors) requestType() string       { return "colors" }
@@ -144,8 +152,8 @@ func (Find) requestType() string         { return "find" }
 // requests are the types of requests, by the type each has on the wire.
 var requests = byType(
 	Run{}, Input{}, Interrupt{}, Suspend{}, Stop{}, Resize{}, AskHistory{},
-	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, AskVariables{},
-	EOF{}, Colors{}, AskLines{}, Find{},
+	Complete{}, Suggest{}, PagerAction{}, Move{}, AskFolders{}, Explain{},
+	AskVariables{}, EOF{}, Colors{}, AskLines{}, Find{},
 )
 
 func byType(all ...Request) map[string]reflect.Type {
@@ -308,6 +316,13 @@ type (
 		Progress *int   `json:"progress,omitempty"` // in percent, if it's known
 		Since    int64  `json:"since,omitempty"`    // ms since the epoch
 	}
+	// Explained is what they say, a paragraph to a line; or nothing.
+	Explained struct {
+		Answers
+		Of   string `json:"of,omitempty"` // as they have it: "-x, --extract"
+		Text string `json:"text,omitempty"`
+		Page string `json:"page,omitempty"` // "tar(1)"
+	}
 	Folders struct {
 		Answers
 		Folders []string `json:"folders,omitempty"` // as path was typed: ~/src, ../src
@@ -372,6 +387,7 @@ func (FoundIn) updateType() string     { return "found" }
 func (Status) updateType() string      { return "status" }
 func (Activity) updateType() string    { return "activity" }
 func (Folders) updateType() string     { return "folders" }
+func (Explained) updateType() string   { return "explained" }
 func (Variables) updateType() string   { return "variables" }
 func (Closed) updateType() string      { return "closed" }
 func (Gone) updateType() string        { return "gone" }

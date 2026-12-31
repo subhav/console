@@ -71,6 +71,8 @@ export class ConsoleElement extends LitElement {
         this.promptShows = [];
         /** Whether commands have a button to copy a reference to them, for a coding agent there to read. */
         this.refers = false;
+        /** Whether a key has what's selected in the completion list explained, from the man pages. */
+        this.explains = false;
         /**
          * Whether the user types on a touch screen's keyboard, which comes up
          * with the focus: so that goes where the user types only as they ask,
@@ -105,6 +107,8 @@ export class ConsoleElement extends LitElement {
             // that reads the line in readline.
             history: () => (session.running ? session.running.history : session.history),
             complete: (before) => session.complete(before),
+            explains: () => this.explains && !session.running, // a program's aren't of a command line
+            explain: (before, word) => session.explain(before, word),
             suggest: (line) => session.suggest(line),
             move: (back) => this.move(back),
         });

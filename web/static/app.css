@@ -324,6 +324,15 @@ rag-console, rag-agent, rag-output {
 /* What a candidate is, as fish describes it: muted, after a gap. */
 .cm-tooltip-autocomplete .cm-completionDetail { font-family: var(--ui); font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
+/* What the man pages say of the one selected (editor.js). */
+.cm-tooltip.cm-completionInfo { display: flex; flex-direction: column; padding: 0; border: 1px solid light-dark(#bbb, var(--border)); }
+.explained {
+  max-height: 19em; overflow: auto; overscroll-behavior: contain; padding: 6px 10px;
+  font: 12px/1.5 var(--ui); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: none;
+  & .of { font-family: var(--mono); font-weight: 600; margin-bottom: 4px; }
+  & .text { margin-bottom: 6px; }
+  & .page { color: var(--muted); }
+}
 
 /* Status markers on the right of a command's input: shown on hover, while
    it runs, and while it's selected. */

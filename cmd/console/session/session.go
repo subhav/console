@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
+	"github.com/raggedy/console/internal/manual"
 	"github.com/raggedy/console/internal/shell"
 )
 
@@ -28,6 +29,8 @@ type Session struct {
 	name  string        // the shell's, as hello says
 	limit int           // of the lines kept, or 0 for keptLimit
 	done  chan struct{} // closed once the shell has exited
+
+	manual manual.Manual
 
 	// mu guards what follows, and orders the updates sent.
 	mu         sync.Mutex
@@ -260,6 +263,11 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 	case *protocol.AskFolders:
 		go func() {
 			send(protocol.Folders{Answers: protocol.Answers{Req: r.Req}, Folders: folders(s.from(), r.Path)})
+		}()
+	case *protocol.Explain:
+		go func() {
+			e, _ := s.manual.Explain(shell.Words(r.Command), r.Word)
+			send(protocol.Explained{Answers: protocol.Answers{Req: r.Req}, Of: e.Of, Text: e.Text, Page: e.Page})
 		}()
 	case *protocol.AskVariables:
 		// The client asks again after a command.

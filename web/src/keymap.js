@@ -74,6 +74,7 @@ export const KEYMAP = {
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
         {keys: ["Shift-Enter"], action: "newline", does: "New line"},
         {keys: ["Tab"], action: "complete", does: "Complete the word, as bash does"},
+        {keys: ["F1"], action: "explain", does: "In a completion list, show what the man pages say of the one selected, or hide it (an experiment)"},
         {keys: ["ArrowUp"], action: "up", does: "Up a line; from the first, the previous command in history (starting with what's typed)"},
         {keys: ["ArrowDown"], action: "down", does: "Down a line; from the last, the next command in history"},
         {keys: ["Ctrl-r"], action: "searchHistory", does: "Search history, fuzzily"},

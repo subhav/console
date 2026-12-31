@@ -98,6 +98,17 @@ func splitWords(before string) (words []word, cur word, line string) {
 	return words, cur, strings.TrimLeft(before[cmdStart:], " \t")
 }
 
+// Words are those of the last command on a line that's being typed, up to the
+// one at its end, as splitWords has them.
+func Words(before string) []string {
+	words, _, _ := splitWords(before)
+	values := make([]string, len(words))
+	for i, w := range words {
+		values[i] = w.value
+	}
+	return values
+}
+
 // baseName is what a file is shown as, of its path: its name, with a "/"
 // after a directory's.
 func baseName(file string) string {

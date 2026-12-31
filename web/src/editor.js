@@ -6,6 +6,7 @@
  *
  * @typedef {import("./protocol").Completion} Completion
  * @typedef {import("./session.js").Completions} Completions
+ * @typedef {import("./protocol").Explained} Explained
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
@@ -31,6 +32,9 @@ const language = StreamLanguage.define(shell);
  * @param {() => string[]} opts.history entries, oldest first
  * @param {(before: string) => Promise<Completions | null>} opts.complete
  *     completions for the text before the cursor, or null for none
+ * @param {() => boolean} opts.explains whether completions can be explained
+ * @param {(before: string, word: string) => Promise<Explained | null>} opts.explain
+ *     what's known of a word that may go on from the text before it
  * @param {(line: string) => Promise<string>} opts.suggest
  *     a longer command line to suggest for one being typed, or ""
  * @param {(back: boolean) => void} opts.move
@@ -38,7 +42,7 @@ const language = StreamLanguage.define(shell);
  * @returns {{view: EditorView, acceptSuggestion: () => boolean, dispose: () => void}}
  *     acceptSuggestion says whether there was one
  */
-export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, suggest, move}) {
+export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, complete, explains, explain, suggest, move}) {
     /** @param {EditorView} view */
     const submit = (view) => {
         if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -54,7 +58,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
      * @param {boolean} forward
      */
     const inList = (view, forward) => completionStatus(view.state) === "active" && moveCompletionSelection(forward)(view);
-    const lists = completions(complete, entries);
+    const lists = completions(complete, explains, explain, entries);
     const past = shellHistory(entries);
     const ahead = suggestions(suggest);
     /** @type {Record<string, (view: EditorView) => boolean>} */
@@ -62,6 +66,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
         run: submit,
         newline: insertNewline,
         complete: lists.tab,
+        explain: lists.explain,
         // Up and Down: in a list, between lines, or through history.
         up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
         down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
@@ -216,11 +221,14 @@ function shellHistory(entries) {
  * bash: one candidate is inserted; several insert their common prefix and
  * open a list. Ctrl-R searches history for the line, fuzzily.
  * @param {(before: string) => Promise<Completions | null>} complete
+ * @param {() => boolean} explains
+ * @param {(before: string, word: string) => Promise<Explained | null>} explain
  * @param {() => string[]} entries history, oldest first
  */
-function completions(complete, entries) {
+function completions(complete, explains, explain, entries) {
     /** @type {import("@codemirror/autocomplete").CompletionResult | null} */
     let pending = null;
+    let explaining = false; // the list open has a box, with what's known of the one selected
     let clears = 0; // clearLine drops a Tab's answer still to come
 
     /**
@@ -282,16 +290,39 @@ function completions(complete, entries) {
         }
         const prefix = commonPrefix(items.map((c) => c.insert));
         if (prefix.length > result.word.length) insert(view, from, pos, prefix);
+        const start = view.state.sliceDoc(0, from);
+        explaining = false;
         pending = {
             from,
-            options: items.map((c) => ({label: c.insert, displayLabel: c.label, detail: c.detail, apply: text(c)})),
+            options: items.map((c) => ({
+                label: c.insert, displayLabel: c.label, detail: c.detail, apply: text(c),
+                info: () => (explaining ? explain(start, c.insert).then(explanation) : null),
+            })),
             validFor: /^\S*$/,
         };
         startCompletion(view);
     }
 
+    /**
+     * F1: shows what's known of the one selected, and then of each as it's
+     * selected; or no longer. CodeMirror asks as the selection moves, so it
+     * moves on, and back.
+     * @param {EditorView} view
+     */
+    function toggleExplaining(view) {
+        if (completionStatus(view.state) !== "active" || !explains()) return false;
+        const on = !explaining;
+        explaining = false;
+        if (moveCompletionSelection(true)(view)) {
+            explaining = on;
+            moveCompletionSelection(false)(view);
+        }
+        return true;
+    }
+
     return {
         searchHistory,
+        explain: toggleExplaining,
         /** @param {EditorView} view */
         tab(view) {
             if (completionStatus(view.state) === "active") return acceptCompletion(view);
@@ -304,12 +335,63 @@ function completions(complete, entries) {
                 override: [(context) => (context.explicit ? pending : null)],
                 activateOnTyping: false,
                 icons: false,
+                positionInfo: (view, list, option, box, space) => ({
+                    style: explanationPlace(list, option, box, space, view.dom.querySelector(".cm-tooltip-above") !== null),
+                }),
             }),
             EditorView.updateListener.of((u) => {
                 if (wasCleared(u)) clears++;
             }),
         ],
     };
+}
+
+/**
+ * What's in the box beside the list.
+ * @param {Explained | null} e
+ */
+function explanation(e) {
+    const el = document.createElement("div");
+    el.className = "explained";
+    /** @param {string} name @param {string} [text] */
+    const add = (name, text = "") => {
+        const part = document.createElement("div");
+        part.className = name;
+        part.textContent = text;
+        el.append(part);
+    };
+    if (e) {
+        add("of", e.of);
+        add("text", e.text);
+    }
+    add("page", e ? e.page : "Nothing in the man pages");
+    // The prompt keeps the focus, without which the list closes.
+    el.addEventListener("mousedown", (down) => down.preventDefault());
+    return el;
+}
+
+/**
+ * Where it goes: beside the list, at the one selected, or if there's no room
+ * there, past the list's end that's away from the prompt. CodeMirror's own
+ * place then covers others in the list.
+ * @typedef {{left: number, top: number, right: number, bottom: number}} Rect
+ * @param {Rect} list
+ * @param {Rect} option
+ * @param {Rect} box
+ * @param {Rect} space
+ * @param {boolean} above whether the list is above the prompt
+ */
+function explanationPlace(list, option, box, space, above) {
+    const width = box.right - box.left;
+    const beside = space.right - list.right >= width ? "left: 100%" : list.left - space.left >= width ? "right: 100%" : "";
+    if (beside) {
+        const top = Math.max(space.top, Math.min(option.top, space.bottom - (box.bottom - box.top)));
+        return `${beside}; top: ${top - list.top}px`;
+    }
+    const left = Math.min(0, space.right - width - list.left);
+    return above
+        ? `left: ${left}px; bottom: 100%; max-height: ${list.top - space.top}px`
+        : `left: ${left}px; top: 100%; max-height: ${space.bottom - list.bottom}px`;
 }
 
 /**

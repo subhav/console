@@ -172,6 +172,7 @@ export function paging(c) {
  * @property {import("./protocol").Range} lines
  * @property {import("./protocol").FoundIn} find
  * @property {import("./protocol").Folders} folders
+ * @property {import("./protocol").Explained} explain
  */
 
 const LOST = "The connection was lost.";
@@ -671,6 +672,18 @@ export class Session extends EventTarget {
         return (await this.ask("folders", {path}))?.folders ?? [];
     }
 
+    /**
+     * What the man pages say of a word that may go on from before, a command
+     * line: null if nothing.
+     * @param {string} before
+     * @param {string} word
+     * @returns {Promise<import("./protocol").Explained | null>}
+     */
+    async explain(before, word) {
+        const u = await this.ask("explain", {command: before, word});
+        return u?.text ? u : null;
+    }
+
     /** Asks for the shell's variables, between commands: a "variables" event. */
     askVariables() {
         if (this.ready && !this.running) this.send({type: "variables"});
@@ -732,6 +745,7 @@ export class Session extends EventTarget {
             case "range":
             case "found":
             case "folders":
+            case "explained":
                 this.asking.get(u.req)?.(u);
                 this.asking.delete(u.req);
                 return;

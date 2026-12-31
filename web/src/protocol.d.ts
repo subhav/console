@@ -17,14 +17,14 @@ import type {Line} from "./style.js";
 /** Client → server */
 export type Request =
   | Run | Input | Interrupt | Suspend | Stop | Resize | Colors | AskLines | Find
-  | AskHistory | Complete | Suggest | PagerAction | Move | AskFolders | AskVariables | EOF
+  | AskHistory | Complete | Suggest | PagerAction | Move | AskFolders | Explain | AskVariables | EOF
   | Detach;
 
 /** Server → client */
 export type Update =
   | Host | Hello | Command | Cell | Lines | Dropped | Live | Footer | Output | Exit | Clear | Mode | Terminal | Screen
   | Keys | Job | History | Completions | Suggestion | Pager | Dir | Browse | Status | Activity
-  | Range | FoundIn | Folders | Variables | Closed | Gone | Error;
+  | Range | FoundIn | Folders | Explained | Variables | Closed | Gone | Error;
 
 /** In a request answered by an update with the same req. */
 export interface Asks {
@@ -120,6 +120,11 @@ export type PagerAction =
 export type Move = {type: "dir"; action: "prev" | "next"} | {type: "dir"; action: "to"; dir: string};
 /** The folders a path being typed may go on to. Answered by "folders". */
 export interface AskFolders extends Asks {type: "folders"; path: string}
+/**
+ * What the man pages say of word, which may go on from command, the text
+ * before it: an option, a subcommand or a command. Answered by "explained".
+ */
+export interface Explain extends Asks {type: "explain"; command: string; word: string}
 /** Answered by "variables", unless a command is running: ask again after it. */
 export interface AskVariables {type: "variables"}
 /**
@@ -293,6 +298,11 @@ export interface Activity {
 }
 /** Folders, as path was typed: "~/src", "../src". */
 export interface Folders extends Answers {type: "folders"; folders?: string[]}
+/**
+ * What page ("tar(1)") says, a paragraph to a line, of what it has as of
+ * ("-x, --extract"); or none of them, if there's nothing.
+ */
+export interface Explained extends Answers {type: "explained"; of?: string; text?: string; page?: string}
 /** The shell's variables, by name: those exported, and those set since it started. */
 export interface Variables {type: "variables"; variables?: Variable[]}
 /**

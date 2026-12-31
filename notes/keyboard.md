@@ -111,6 +111,7 @@ Keys
 | Run the command, or send the line to the running one | `Enter` | same |
 | New line | `Shift-Enter` | same |
 | Complete the word, as bash does | `Tab` | same |
+| In a completion list, show what the man pages say of the one selected, or hide it (an experiment) | `F1` | same |
 | Up a line; from the first, the previous command in history (starting with what's typed) | `↑` | same |
 | Down a line; from the last, the next command in history | `↓` | same |
 | Search history, fuzzily | `Ctrl-R` | same |

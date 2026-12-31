@@ -13,6 +13,7 @@ the code.
 - [Agents](agent.md): an experiment
 - [The sidebar, and tabs side by side](layout.md): an experiment
 - [Keyboard](keyboard.md)
+- [Man pages in completion](man-pages.md): an experiment
 - [One connection to a host](host-connection.md)
 - [Server-side output](server-side-output.md)
 - [Terminal support](terminal-support.md)

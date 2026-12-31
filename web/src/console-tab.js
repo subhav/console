@@ -219,6 +219,7 @@ export class ConsoleTab extends Tab {
 
     settle() {
         this.view.refers = trying("agents");
+        this.view.explains = trying("manual");
         this.view.promptShows = statusIn("prompt");
         this.view.requestUpdate();
     }
