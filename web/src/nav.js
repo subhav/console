@@ -25,6 +25,7 @@ import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "
 import {ChoiceList, matching} from "./choices.js";
 import {inputIcon, ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
+import {menuKey} from "./keys.js";
 import {conventions, tip} from "./platform.js";
 import {settings} from "./settings-file.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
@@ -258,6 +259,7 @@ export class NavElement extends LitElement {
             ...host === places.at ? {text: dir, opens: tab.goesIn, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
             group: "Recent folders",
             star: {name: tip("Add shortcut"), run: () => void addShortcut(host, dir).catch((e) => tab.owner.toast.show(e.message))},
+            ...places.folders.some((f) => f.host === host && f.dir === dir) ? {close: {name: tip("Remove", menuKey("Shift-Delete")), run: () => places.forgetFolder(dir, host)}} : {},
         }));
     }
 
@@ -318,6 +320,7 @@ export class NavElement extends LitElement {
             if (this.open) this.list.move(e.key === "ArrowDown" ? 1 : -1);
             else this.openList();
         } else if (e.key === "Tab" && !e.shiftKey && this.typed) this.complete();
+        else if (e.key === "Delete" && e.shiftKey && this.open && this.list.selected?.close) this.list.selected.close.run(); // as in a browser's
         else return;
         e.preventDefault();
     }

@@ -310,7 +310,7 @@ rag-menu {
   & .named .detail { flex: 1 1 auto; }
   & .opens { flex: none; color: var(--text-2); }
   & .hue { color: var(--hue); }
-  & .choice:not([aria-selected=true], :hover) > .star { display: none; }
+  & .choice:not([aria-selected=true], :hover) > .star, &.offered .choice:not([aria-selected=true], :hover) > .close { display: none; }
   & .star { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .close { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .group { padding: var(--item-padding); color: var(--text-2); font: var(--caption); }

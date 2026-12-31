@@ -18,8 +18,8 @@
  * @property {{name: string, run: () => void}} [star] saves it, by a button at its end
  * @property {() => void} [run] what choosing it does; without one, it only
  *     says something, such as that more are on the way
- * @property {{name: string, run: () => void}} [close] ends what it's of, by a
- *     button at its end, as a tab has, or the Delete key; the list stays
+ * @property {{name: string, run: () => void}} [close] ends what it's of, or has it listed no more, by a
+ *     button at its end, as a tab has, or the Delete key, or with a box to type in, Shift-Delete; the list stays
  * @property {"held" | "away"} [as] it's being dragged: here, where there's an
  *     empty place for it, or elsewhere, and there's none
  */
@@ -53,14 +53,16 @@ export class ChoiceList {
     }
 
     /**
-     * Lists these. The one selected stays so as others come; without one, it's the first.
+     * Lists these. The one selected stays so as others come, or if it's gone, the
+     * one that's there now; without one, it's the first.
      * @param {Choice[]} choices
      * @param {boolean} [first] whether one is, till the user selects it
      */
     list(choices, first = true) {
-        const was = this.shown[this.at];
+        const was = this.shown[this.at], last = Math.min(this.at, choices.length - 1);
         this.shown = choices;
         this.at = choices.findIndex((c) => c.run && was && sameChoice(c, was));
+        if (this.at < 0 && this.moved && choices[last]?.run) this.at = last;
         if (this.at >= 0) return;
         this.moved = false;
         if (first) this.at = choices.findIndex((c) => c.run);

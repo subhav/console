@@ -153,7 +153,8 @@ on to another, as `cd` does. The app keeps them (`folders.json`, beside the
 settings, which are the user's to edit; `folders.go`), the last first and 50 for a host, so any window
 offers them, and before a host is connected to. In a repo, its top folder is
 before them. One that's a shortcut isn't there twice, and the row that's selected has a
-star, to make it one. One that's gone is dropped once it's chosen. With an agent in the
+star, to make it one, and an × that takes it out of the list (so does Shift-Delete, as in a browser's), till it's used
+again. One that's gone is dropped once it's chosen. With an agent in the
 tab, the folders with conversations are first.
 
 Once something's typed, the list is of what it may be: folders it may go on

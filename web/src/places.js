@@ -146,10 +146,10 @@ export class Places {
         useFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
     }
 
-    /** Offers a folder on the host no more. @param {string} dir */
-    forgetFolder(dir) {
+    /** Offers a folder no more, till it's used again. @param {string} dir @param {string} [host] if not this one */
+    forgetFolder(dir, host = this.at) {
         this.used = "";
-        forgetFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
+        forgetFolder({host, dir}).then(() => this.listFolders(), console.warn);
     }
 
     async listPorts() {

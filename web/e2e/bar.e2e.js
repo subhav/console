@@ -106,6 +106,22 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-toast.shown", {hasText: "no folder ~/gone"}).waitFor();
         await page.keyboard.press("Alt+d");
         await typed("gon", ["gon"]);
+        // Nor is one the user takes out, though it's there.
+        for (const c of ["cd ~/box", "pwd", "cd ~/box/in", "pwd", "cd ~/project"]) await w.run(c);
+        await page.getByRole("button", {name: "Recent folders"}).click();
+        const listed = async (/** @type {string[]} */ want) => {
+            for (let i = 0; i < 50 && String((await rows()).slice(0, want.length)) !== String(want); i++) await page.waitForTimeout(50);
+            assert.deepEqual((await rows()).slice(0, want.length), want);
+        };
+        await listed(["~/box/in", "~/box", "~/project/src/web"]);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Shift+Delete");
+        await listed(["~/box", "~/project/src/web"]);
+        assert.equal(await chosen.locator(".text").innerText(), "~/box", "the next is chosen");
+        await chosen.getByRole("button", {name: "Remove"}).click();
+        await listed(["~/project/src/web"]);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
         // From the host's button, those on any host, before the hosts.
         await page.evaluate(async () => {
             const {useFolder} = await import("/src/app.js");
