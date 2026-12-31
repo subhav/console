@@ -112,7 +112,8 @@ func TestPair(t0 *testing.T) {
 	if left := time.Until(until); left > 10*time.Minute {
 		t.Errorf("a code is good for %v", left)
 	}
-	t.status("the wrong code", t.ask("POST", "/pair", "x"+code[1:], ""), http.StatusForbidden)
+	// No code has a 1.
+	t.status("the wrong code", t.ask("POST", "/pair", "1"+code[1:], ""), http.StatusForbidden)
 	r := t.ask("POST", "/pair", " "+strings.ToLower(code), "") // as one types it
 	t.status("the code", r, http.StatusNoContent)
 	c := r.Cookies()[0]
