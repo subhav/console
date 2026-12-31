@@ -125,10 +125,12 @@ rag-console {
   & .cells { position: relative; flex: 1; overflow-y: auto; overscroll-behavior-y: contain; }
 }
 
-/* The user's own accent color (main.js), as dark, or in the dark as light,
-   as it must be to read as text: it can be any color. */
+/* The user's own accent color (main.js), in the system's shade of it; or else as dark,
+   or in the dark as light, as it must be to read as text: it can be any color. */
 :root.user-accent {
-  --accent: var(--color-textLink-foreground, light-dark(oklch(from var(--user-accent) min(l, 0.53) c h), oklch(from var(--user-accent) max(l, 0.72) c h)));
+  --accent: var(--color-textLink-foreground, light-dark(
+    var(--user-accent-light, oklch(from var(--user-accent) min(l, 0.53) c h)),
+    var(--user-accent-dark, oklch(from var(--user-accent) max(l, 0.72) c h))));
 }
 
 .cell {
@@ -308,6 +310,9 @@ rag-console {
 .cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
+/* In the console's colors, over CodeMirror's own gray and blue: the one selected is as selected text is. */
+.cm-tooltip.cm-tooltip-autocomplete { background: var(--surface) !important; border: 1px solid var(--border) !important; color: var(--fg); }
+.cm-tooltip-autocomplete li[aria-selected] { background: var(--selection) !important; color: inherit !important; }
 /* The letters a fuzzy search (Ctrl-R) matched. */
 .cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
 /* What a candidate is, as fish describes it: muted, after a gap. */
