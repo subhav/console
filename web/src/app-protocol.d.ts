@@ -75,6 +75,14 @@ export interface KnownHost {
   wsl?: boolean;
 }
 
+/** A folder a command was run in, for a page to offer. */
+export interface UsedFolder {
+  /** What the host is called, as a Place has it in to; "" if it has no name. */
+  host: string;
+  /** With home as ~. */
+  dir: string;
+}
+
 /** A port of a host's that's this computer's too: there, and here. */
 export interface Port {
   there: number;

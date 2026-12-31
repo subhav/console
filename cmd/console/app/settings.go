@@ -129,7 +129,7 @@ func (f *settingsFile) change(changes map[string]json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	return writeConfig(f.path, append(data, '\n'))
+	return writeConfig(f.path, append(data, '\n'), 0o644)
 }
 
 // serve serves the settings, or with POST, changes them.
@@ -186,7 +186,7 @@ func configFile(name string) string {
 // writeConfig writes one. It writes a new file and renames it into place, so
 // a crash never leaves half a file; if it's a link, as to a repository of the
 // user's settings, where that leads.
-func writeConfig(path string, data []byte) error {
+func writeConfig(path string, data []byte, mode os.FileMode) error {
 	if path == "" {
 		return errors.New("no config directory")
 	}
@@ -197,7 +197,7 @@ func writeConfig(path string, data []byte) error {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

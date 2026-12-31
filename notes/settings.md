@@ -83,5 +83,5 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
 - **VS Code's extension has its own**, in VS Code's settings. Those that are the same
   have the same names.
 - **What isn't a setting:** where the last window was, and how far its text was zoomed
-  (`window.json`), and the side panel's place and size. Those are kept as they're
+  (`window.json`), recent folders (`folders.json`; see The address, in [window](window.md)), and the side panel's place and size. Those are kept as they're
   left. Zooming starts from `fontSize`, and Reset Text Size goes back to it.

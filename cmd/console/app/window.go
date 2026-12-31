@@ -57,7 +57,7 @@ func saveWindow(path string, b Bounds) error {
 		return fmt.Errorf("unlikely window bounds %v", b)
 	}
 	data, _ := json.Marshal(b)
-	return writeConfig(path, data)
+	return writeConfig(path, data, 0o644)
 }
 
 // shown are the app's own windows, by the sessions each shows.

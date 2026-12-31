@@ -108,14 +108,21 @@ once it's edited. A numeric address is shown whole.
 It's edited as one, `[user@]host:folder`, from either part:
 
 - From the folder (a click, Alt-D, the chevron), the folder is selected, to
-  type another. Its list has the folders the shell has been in. Alt-D again is as
+  type another. Its list has recent folders on this host. Alt-D again is as
   the host's button.
 - From the host's button, all of it is, as another host has other folders. Its
-  list has the other hosts.
+  list has recent folders on any host, a few, then the other hosts.
+
+A recent folder is one a command was run in, but for a command that only went
+on to another, as `cd` does. The app keeps them (`folders.json`, beside the
+settings, which are the user's to edit; `folders.go`), the last first and 50 for a host, so any window
+offers them, and before a host is connected to. In a repo, its top folder is
+before them. One that's gone is dropped once it's chosen.
 
 Once something's typed, the list is of what it may be: folders it may go on
-to, under "Go to folder", then hosts, under "Connect to". A folder that's there
-comes first; one that's only begun like it, next. After the host's own name
+to, under "Go to folder", recent ones whose name begins like it, then hosts,
+under "Connect to". A folder that's there comes first. For a name that isn't
+one, recent ones are next, and for a path, the folders it may go on to. After the host's own name
 (`devbox:stag`) it's a folder there, and so is what's typed from the folder, on
 a machine with no name. `staging:` can only be a host, and what has a slash, or
 starts with `~` or `.`, only a folder. The host's own name, by itself, opens
