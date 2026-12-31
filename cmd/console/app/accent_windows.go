@@ -14,8 +14,9 @@ import (
 // key, can be another color than the one Settings shows, and apps have.
 const accentKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`
 
-// accentColor is the accent color the user chose in Windows, as CSS has it;
-// or "", for the console's own. A browser's window has it too, so this isn't
+// accentColor is the accent color the user chose in Windows, and Windows' own
+// shades of it for controls in the light, and in the dark (Launch.accent, in
+// app-protocol.d.ts); or "", for the console's own. A browser's window has it too, so this isn't
 // Wails' GetAccentColor, which a build may be without.
 func accentColor() string {
 	key, err := registry.OpenKey(registry.CURRENT_USER, accentKey, registry.QUERY_VALUE)
@@ -27,11 +28,12 @@ func accentColor() string {
 	// Red, green, blue and one more for each: three lighter shades, the
 	// accent color itself, and the darker ones.
 	shades, _, err := key.GetBinaryValue("AccentPalette")
-	if err != nil || len(shades) < 16 {
+	if err != nil || len(shades) < 20 {
 		log.Printf("no accent color from Windows: %d bytes of shades, %v", len(shades), err)
 		return ""
 	}
-	return fmt.Sprintf("rgb(%d,%d,%d)", shades[12], shades[13], shades[14])
+	shade := func(i int) string { return fmt.Sprintf("rgb(%d,%d,%d)", shades[4*i], shades[4*i+1], shades[4*i+2]) }
+	return shade(3) + " " + shade(4) + " " + shade(1) // WinUI's SystemAccentColor, its Dark1 and Light2
 }
 
 // watchAccent calls changed with each accent color the user chooses from now
