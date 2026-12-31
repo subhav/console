@@ -13,6 +13,8 @@
  * commands were run in lately, and the other, those on any host, then the hosts there are
  * (places.js). What's typed may be
  * either, so each row says what it does; the first is what Enter does.
+ * After the folder is what the tab shows of it, if that's one of several: a
+ * conversation. It has a list of the others, and those are found by their names, too.
  * At its end is the shell's state worth showing (the repo's branch, say), and a
  * star, which saves a shortcut to it.
  *
@@ -21,7 +23,7 @@
 import {LitElement, html, nothing} from "lit";
 import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "./buttons.js";
 import {ChoiceList, matching} from "./choices.js";
-import {ring, stateIcon, symbol} from "./icons.js";
+import {inputIcon, ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {conventions, tip} from "./platform.js";
 import {settings} from "./settings-file.js";
@@ -60,7 +62,7 @@ export class NavElement extends LitElement {
         this.editing = false;
         /** Whether the press on the box is what began that: its click selects all. */
         this.clicked = false;
-        /** @type {"path" | "host"} which part of it that began from */
+        /** @type {"path" | "host" | "within"} which part of it that began from */
         this.from = "path";
         this.open = false;
         /**
@@ -128,8 +130,12 @@ export class NavElement extends LitElement {
         if (this.editing || !canvas) return;
         const style = getComputedStyle(input);
         canvas.font = `${style.fontSize} ${style.fontFamily}`;
-        const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        const fits = (/** @type {string} */ s) => canvas.measureText(s).width <= room;
+        const wide = (/** @type {string} */ s) => canvas.measureText(s).width;
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        // With something after it, it's only as wide as it needs to be.
+        input.style.flex = this.tab?.within ? `0 1 ${Math.ceil(wide(path) + padding)}px` : "";
+        const room = input.clientWidth - padding;
+        const fits = (/** @type {string} */ s) => wide(s) <= room;
         const parts = path.split("/");
         let shown = path;
         for (let i = 2; i < parts.length && !fits(shown); i++) shown = [parts[0], "…", ...parts.slice(i)].join("/");
@@ -137,8 +143,8 @@ export class NavElement extends LitElement {
     }
 
     /**
-     * Edits the address, from its path, or its host.
-     * @param {"path" | "host"} from
+     * Edits the address, from its path, or its host; or finds another conversation.
+     * @param {"path" | "host" | "within"} from
      */
     edit(from) {
         this.begin(from);
@@ -152,14 +158,17 @@ export class NavElement extends LitElement {
         this.openList();
     }
 
-    /** @param {"path" | "host"} from */
+    /** @param {"path" | "host" | "within"} from */
     begin(from) {
         this.editing = true;
         this.from = from;
         this.open = false;
         this.typed = null;
         this.known = Promise.resolve();
-        this.input.value = this.prefix + this.path;
+        this.input.style.flex = "";
+        const within = this.tab?.within;
+        this.input.value = from === "within" && within ? within.name : this.prefix + this.path;
+        within?.list();
         this.places.listHosts();
         this.places.listFolders();
         this.requestUpdate();
@@ -202,12 +211,14 @@ export class NavElement extends LitElement {
      * @returns {Choice[]}
      */
     choices() {
-        const {typed, places} = this;
+        const {typed, places, from} = this;
+        const within = this.tab?.within?.choices() ?? [];
+        if (from === "within") return typed ? matching(within, typed.path) : within;
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, opens: this.tab?.goesIn, run: () => this.go(path)});
         if (!typed) {
-            const recent = [...places.shortcutChoices(this.from === "host"), ...this.recent().slice(0, RECENT[this.from])];
-            if (this.from === "path") return recent;
+            const recent = [...places.shortcutChoices(from === "host"), ...this.recent().slice(0, RECENT[from])];
+            if (from === "path") return recent;
             const hosts = places.hostChoices();
             return [...recent, ...hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}]];
         }
@@ -219,12 +230,13 @@ export class NavElement extends LitElement {
         const hosts = here ? [] : matching(places.hostChoices(path), path);
         const recent = this.recent(path).filter((c) => !paths.some((p) => [p, `${this.path}/${p}`].includes(c.text))).slice(0, RECENT.path);
         const shortcuts = places.shortcutChoices().filter((_, i) => named(settings.shortcuts[i], path));
+        const others = path.includes("/") ? [] : matching(within, path);
         // With nothing it could be, the shell says there's no such folder.
-        if (!paths.length && !hosts.length && !recent.length && !shortcuts.length) paths.push(path);
+        if (!others.length && !paths.length && !hosts.length && !recent.length && !shortcuts.length) paths.push(path);
         const go = paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`));
         // A name is more likely of one saved, or used lately, unless it's a folder here; a path is what it says.
         const known = [...shortcuts, ...recent];
-        return there || path.includes("/") ? [...go, ...known, ...hosts] : [...known, ...go, ...hosts];
+        return there || path.includes("/") ? [...go, ...known, ...others, ...hosts] : [...known, ...go, ...others, ...hosts];
     }
 
     /**
@@ -264,6 +276,7 @@ export class NavElement extends LitElement {
      */
     parse(text) {
         text = text.trim();
+        if (this.from === "within") return {host: "", path: text, here: true};
         const {prefix} = this;
         if (prefix && text.startsWith(prefix)) return {host: "", path: text.slice(prefix.length), here: true};
         const [, host = "", path = text] = /^([^\s/:~-][^\s/:]*):(.*)$/.exec(text) ?? [];
@@ -286,7 +299,7 @@ export class NavElement extends LitElement {
 
     /**
      * Opens the list from a part, or puts it away.
-     * @param {"path" | "host"} from
+     * @param {"path" | "host" | "within"} from
      */
     toggle(from) {
         if (this.open && this.from === from && !this.typed) return this.close();
@@ -352,7 +365,7 @@ export class NavElement extends LitElement {
         if (!tab) return nothing;
         const {editing, open, from, places} = this;
         const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
-        const shown = host && places.shortHost;
+        const shown = host && places.shortHost, within = !editing && tab.within;
         const busy = tab.reach === "busy", lost = tab.reach === "lost";
         const starred = shortcutTo(places.at, this.path), color = settings.hostColors[places.at];
         const newTab = newTabButton(this.on.newTab, this.on.newMenu);
@@ -375,6 +388,8 @@ export class NavElement extends LitElement {
                     @focus=${this.focused} @blur=${this.blurred} @input=${this.changed} @keydown=${this.key}
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
                     @mousedown=${() => (this.clicked = !this.editing)}>
+                ${within ? html`<button type="button" class="within" title=${within.name} aria-label=${`Conversation ${within.name}`} aria-haspopup="listbox"
+                    @click=${() => this.toggle("within")}>${inputIcon}<span>${within.name}</span></button><span class="rest" @click=${() => this.edit("path")}></span>` : nothing}
                 <span class="states">
                     ${tab.shown.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name ?? nothing}>${stateIcon(st)}${st.text}</span>`)}
                 </span>

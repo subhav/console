@@ -217,8 +217,16 @@ rag-nav {
     flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
     background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
   }
+  /* What's shown of the folder; and the rest of the box, which is as the folder is. */
+  & .within {
+    flex: 0 1 auto; justify-content: start; gap: 8px; min-width: 36px; height: calc(100% - 6px); padding: 0 6px;
+    & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & svg { flex: none; color: var(--text-2); }
+  }
+  & .rest { flex: 1 1 0; align-self: stretch; cursor: text; }
   & .states {
     display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
+    &:empty { padding: 0; }
     & > span { overflow: hidden; text-overflow: ellipsis; }
     & .state-icon { margin-right: 4px; vertical-align: -2px; }
     & .vcs { color: var(--vcs); }

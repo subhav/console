@@ -506,6 +506,7 @@ export class Agent extends EventTarget {
         this.listed = false;
     }
 
+    /** Asks for the conversations there have been in its folder, and for all folders with any. */
     async list() {
         this.listed = true;
         if (!this.can.list) return;
@@ -516,7 +517,7 @@ export class Agent extends EventTarget {
             if (dir !== this.dir) return;
             this.recent = recent;
             this.changed();
-            this.dirs = [...new Set((await list({})).map((s) => s.cwd))];
+            if (!this.dirs.length) this.dirs = [...new Set((await list({})).map((s) => s.cwd))];
         } catch (e) {
             if (this.live && conn === this.conn) console.warn("the agent's conversations:", e); // the user can still begin one
         }

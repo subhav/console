@@ -279,6 +279,45 @@ test("it goes on without its tab", {skip}, async (t) => {
         await agent.getByText("You said: and more").waitFor();
     });
 
+    await t.test("the address has it after its folder, and finds the others there", async () => {
+        const within = page.locator("rag-nav .within"), rows = page.locator("#offered .choice");
+        assert.equal(await within.innerText(), "Fix this");
+        assert.equal(await page.getByLabel("Address").inputValue(), "~/project");
+        await within.click();
+        await rows.filter({hasText: "New conversation"}).click();
+        // One that's empty goes there itself; but not to one that's open.
+        await page.waitForFunction(() => document.querySelector("rag-nav .within")?.textContent === "New conversation");
+        await page.waitForFunction(() => document.querySelectorAll("rag-tabs .tab").length === 3);
+        await ask("Another");
+        await agent.getByText("You said: Another").waitFor();
+        await idle();
+        await page.locator("rag-nav .rest").click();
+        assert.equal(await page.evaluate(() => String(getSelection())), "~/project", "the rest of the box is the folder's");
+        await page.keyboard.type("fix");
+        await rows.filter({hasText: "Fix this"}).waitFor();
+        assert.doesNotMatch(await rows.filter({hasText: "Fix this"}).innerText(), /new tab/, "it has one");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.querySelector("rag-nav .within")?.textContent === "Fix this");
+        assert.equal(await page.locator("rag-tabs .tab").count(), 3);
+        // Closed, it's opened again from the list, in a tab of its own.
+        await page.locator("rag-tabs .tab", {hasText: "Another"}).click();
+        await page.locator("rag-tabs .tab.front", {hasText: "Another"}).locator(".close").click();
+        await page.locator("rag-tabs .tab.front", {hasText: "Fix this"}).waitFor();
+        await within.click();
+        await page.keyboard.type("anoth");
+        assert.match(await rows.innerText(), /Another[^]*new tab/);
+        await page.keyboard.press("Enter");
+        await agent.getByText("You said: Another").waitFor();
+        await page.setViewportSize({width: 430, height: 300});
+        assert.ok(await page.evaluate(() => {
+            const right = (/** @type {string} */ s) => /** @type {Element} */ (document.querySelector(s)).getBoundingClientRect().right;
+            return right("rag-nav .chevron") <= right("rag-nav .address");
+        }), "it fits a narrow window");
+        await page.setViewportSize({width: 900, height: 300});
+        await page.locator("rag-tabs .tab.front", {hasText: "Another"}).locator(".close").click();
+        await page.locator("rag-tabs .tab.front", {hasText: "Fix this"}).waitFor();
+    });
+
     await t.test("closed, it ends, if nobody comes back to it soon", async () => {
         await page.locator("rag-tabs .tab.front .close").click();
         await holds(() => running().every((l) => l.includes("closing")));

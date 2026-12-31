@@ -218,6 +218,15 @@ export class Tab {
         return [];
     }
 
+    /**
+     * What it shows of its folder, if that's one of several there: a conversation.
+     * @returns {{name: string, choices: () => import("./choices.js").Choice[], list: () => void} | null} choices are
+     *     those there are to go to; list asks for them again
+     */
+    get within() {
+        return null;
+    }
+
     /** @param {string} path a folder, as typed */
     goTo(path) {}
 

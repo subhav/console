@@ -75,7 +75,11 @@ The shells' protocol has nothing of it.
   unless that's opened again; and what it was doing.
 - **It stays in its folder.** One gone to, by the address, has a new conversation, in a
   new tab, and the list of folders says so (`goesIn`); but if nothing's been asked yet,
-  this one goes there.
+  this one goes there. So it is with another conversation, too, so that going to one never
+  stops what's going on; one that's open somewhere is gone to there.
+- **It's in the address, after its folder**, as a file is in a file manager. A click on it
+  lists the others there, which its name is replaced to find; what's typed for a folder finds
+  them too. The address has it from its tab (`within`), and knows nothing of agents.
 - **The agent keeps the conversations**, so one can be gone on with after it has
   ended: it's started again, and loads that by its id (`session/load`).
   If one picked from Recent goes on in a session, that's gone to, in place of

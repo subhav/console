@@ -13,6 +13,7 @@ import {ConsoleTab} from "./console-tab.js";
 import {bindings} from "./keymap.js";
 import {MAC, dispatch} from "./keys.js";
 import {Tab} from "./tab.js";
+import {ago} from "./time.js";
 
 export class AgentTab extends Tab {
     /**
@@ -56,15 +57,36 @@ export class AgentTab extends Tab {
 
     /**
      * Shows a conversation there has been: where it is, if it goes on, as two
-     * agents at one wouldn't know of each other.
+     * agents at one wouldn't know of each other. It's in this tab only if
+     * nothing else is.
      * @param {import("./agent.js").Past} past
      */
     open(past) {
-        const {places} = this.owner;
-        const s = places.sessions?.find((s) => s.agent === past.sessionId && s.id !== this.id);
-        if (!s) this.agent.open(past);
-        else if (s.attached) places.on.attach(places.sessionPlace(s));
-        else this.agent.join(s.id);
+        const {agent, owner: {places}} = this, s = this.sessionOf(past);
+        if (s && (s.attached || !agent.unused)) places.on.attach(places.sessionPlace(s));
+        else if (s) agent.join(s.id);
+        else if (agent.unused) agent.open(past);
+        else this.owner.open(beside(this.place, {dir: this.dir, agent: past.sessionId}));
+    }
+
+    /** The session, other than this one, that a conversation goes on in. @param {import("./agent.js").Past} past */
+    sessionOf(past) {
+        return this.owner.places.sessions?.find((s) => s.agent === past.sessionId && s.id !== this.id);
+    }
+
+    get within() {
+        const {agent, goesIn} = this, group = `Conversations in ${this.short(this.dir)}`;
+        return {
+            name: agent.called,
+            list: () => void agent.list(),
+            choices: () => [
+                ...agent.recent.filter((past) => past.sessionId !== agent.id).map((past) => ({
+                    group, id: past.sessionId, text: past.title || "Untitled", detail: past.updatedAt ? ago(Date.parse(past.updatedAt)) : "",
+                    opens: this.sessionOf(past)?.attached ? "" : goesIn, run: () => this.open(past),
+                })),
+                ...agent.unused ? [] : [{group, text: "New conversation", opens: goesIn, run: () => this.goTo(this.dir)}],
+            ],
+        };
     }
 
     /** The shell in the other pane, if it's on the same host, for the agent to read. */

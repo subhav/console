@@ -172,6 +172,9 @@ Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.
 While a command runs, they wait for the user to ask again.
 
+A tab may show one of several things in its folder, as an agent's does a conversation
+([agent.md](agent.md#conversations)): that's after the folder, with a list of the others.
+
 In a browser's tab
 ------------------
 
