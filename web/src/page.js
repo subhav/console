@@ -214,7 +214,7 @@ export class Page {
      * @returns {import("./choices.js").Choice[]}
      */
     offered(tab, typed) {
-        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
+        return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.shortcutChoices(), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
     }
 
     /**
@@ -237,6 +237,7 @@ export class Page {
         return {
             open: (place) => this.win.open(place),
             opens: this.win.app ? "new window" : "",
+            tab: (place) => this.open(place),
             attach: async (place) => {
                 const id = place.session ?? "";
                 const shown = this.showing(id);

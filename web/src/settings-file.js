@@ -16,6 +16,9 @@ export let settings = settingsOf({}).settings;
 /** What's wrong with the file, or the theme, or "". */
 export let trouble = "";
 
+/** Those of them that aren't valid in the file, and so are as usual. @type {string[]} */
+export let wrong = [];
+
 /** Whether the page is in the theme. */
 let themed = false;
 
@@ -41,8 +44,7 @@ async function read(request) {
     if (said === last && !request) return;
     last = said;
     if (r.ok) {
-        const {settings: now, wrong} = settingsOf(JSON.parse(said));
-        settings = now;
+        ({settings, wrong} = settingsOf(JSON.parse(said)));
         trouble = wrong.length ? `settings.json: invalid value for ${wrong.join(" and ")}` : "";
     } else trouble = said.trim();
     const {style, classList} = document.documentElement;

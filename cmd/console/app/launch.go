@@ -27,6 +27,7 @@ type place struct {
 	To      string // what to call it
 	Dir     string
 	Shell   string
+	Run     string // a command to run first
 	Session string // to attach to, instead; or "all"
 }
 
@@ -66,7 +67,7 @@ func (l launch) withPlace(p place) launch {
 // query encodes p, leaving out what's empty.
 func (p place) query() url.Values {
 	q := url.Values{}
-	for name, value := range map[string]string{"host": p.Host, "to": p.To, "dir": p.Dir, "shell": p.Shell, "session": p.Session} {
+	for name, value := range map[string]string{"host": p.Host, "to": p.To, "dir": p.Dir, "shell": p.Shell, "run": p.Run, "session": p.Session} {
 		if value != "" {
 			q.Set(name, value)
 		}
@@ -77,5 +78,5 @@ func (p place) query() url.Values {
 // parsePlace decodes a place's query, from place.query or a page's placeQuery.
 func parsePlace(query string) place {
 	q, _ := url.ParseQuery(query)
-	return place{Host: q.Get("host"), To: q.Get("to"), Dir: q.Get("dir"), Shell: q.Get("shell"), Session: q.Get("session")}
+	return place{Host: q.Get("host"), To: q.Get("to"), Dir: q.Get("dir"), Shell: q.Get("shell"), Run: q.Get("run"), Session: q.Get("session")}
 }

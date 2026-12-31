@@ -11,6 +11,9 @@
  * @property {string} [id] what tells it from others with the same text
  * @property {string} [action] what choosing it does, if that's not plain:
  *     said while it's selected
+ * @property {string} [opens] where, if it's an address with a name, which its text then is; "" for here
+ * @property {{name: string, color: string}} [host] whose address its text or detail is, if it has a color
+ * @property {{name: string, run: () => void}} [star] saves it, by a button at its end
  * @property {() => void} [run] what choosing it does; without one, it only
  *     says something, such as that more are on the way
  * @property {{name: string, run: () => void}} [close] ends what it's of, by a
@@ -87,20 +90,31 @@ export class ChoiceList {
     rows() {
         return this.shown.map((c, i) => html`
             ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
-            <div class="choice" role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+            <div class=${["choice", c.opens !== undefined && "named"].filter(Boolean).join(" ")} role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
                 @click=${() => this.choose(c)}>${parts(c)}</div>`);
     }
 }
 
 /** @param {Choice} c */
 function parts(c) {
-    return html`${c.icon ? html`<span class="icon">${c.icon === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${c.text}${
-        c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}${
+    return html`${c.icon ? html`<span class="icon">${c.icon === "busy" ? ring : symbol("console")}</span>` : nothing}<span class="text">${marked(c.text, c)}${
+        c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${marked(c.detail, c)}</span>` : nothing}${
+        c.opens ? html`<span class="opens">${c.opens}</span>` : nothing}${
         c.action ? html`<span class="action">${c.action}</span>` : nothing}${
-        c.close ? html`<button type="button" class="close" tabindex="-1" title=${c.close.name} aria-label=${c.close.name} @click=${(/** @type {Event} */ e) => {
-            e.stopPropagation();
-            c.close?.run();
-        }}>${symbol("close")}</button>` : nothing}`;
+        c.star ? endButton("star", c.star) : nothing}${
+        c.close ? endButton("close", c.close) : nothing}`;
+}
+
+/** @param {"star" | "close"} kind @param {{name: string, run: () => void}} does */
+const endButton = (kind, {name, run}) => html`<button type="button" class=${kind} tabindex="-1" title=${name} aria-label=${name} @click=${(/** @type {Event} */ e) => {
+    e.stopPropagation();
+    run();
+}}>${symbol(kind)}</button>`;
+
+/** An address, with its host in the color that has. @param {string} text @param {Choice} c */
+function marked(text, {host}) {
+    if (!host || !`${text}:`.startsWith(`${host.name}:`)) return text;
+    return html`<span class="hue" data-hue=${host.color}>${host.name}</span>${text.slice(host.name.length)}`;
 }
 
 /** Whether two are one, listed again: a session's folder may have changed since. @param {Choice} a @param {Choice} b */

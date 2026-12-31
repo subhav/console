@@ -11,5 +11,12 @@
   {"set": {"keepOutput": 0, "keepClosed": 1.5, "shell": "zsh"}, "app": {"shell": "zsh"}, "wrong": ["keepOutput", "keepClosed"]},
   {"set": {"keepOutput": "8", "shell": 1, "folder": null, "appearance": "Dark"}, "app": {}, "wrong": ["keepOutput", "shell", "folder", "appearance"]},
   {"set": {"keepSessions": true}, "app": {}, "wrong": ["keepSessions"]},
+  {
+    "set": {"shortcuts": [{"name": "src", "folder": "~/src"}, {"name": "logs", "host": "devbox", "folder": "/var/log", "shell": "zsh", "run": "tail -F app.log"}]},
+    "app": {"shortcuts": [{"name": "src", "folder": "~/src"}, {"name": "logs", "host": "devbox", "folder": "/var/log", "shell": "zsh", "run": "tail -F app.log"}]},
+    "wrong": []
+  },
+  {"set": {"shortcuts": [{"name": "src", "folder": "~/src"}, {"folder": "~/src"}]}, "app": {}, "wrong": ["shortcuts"]},
+  {"set": {"shortcuts": [{"name": "src", "folder": "~/src", "run": 1}]}, "app": {}, "wrong": ["shortcuts"]},
   {"set": {"KeepOutput": 8, "Shell": "zsh"}, "app": {}, "wrong": []}
 ]

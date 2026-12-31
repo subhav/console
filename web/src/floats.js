@@ -16,6 +16,20 @@ function closeFloats(at) {
 }
 
 /**
+ * Puts one under a button: from its left, or in the right half of the window,
+ * to its right.
+ * @param {HTMLElement} el
+ * @param {HTMLElement} button
+ */
+export function placeUnder(el, button) {
+    const {left, right, bottom, width} = button.getBoundingClientRect();
+    const {clientWidth} = document.documentElement;
+    Object.assign(el.style, {top: `${bottom}px`}, left < clientWidth / 2
+        ? {left: `${left}px`, right: "auto", transformOrigin: `${width / 2}px 0`}
+        : {left: "auto", right: `${clientWidth - right}px`, transformOrigin: `calc(100% - ${width / 2}px) 0`});
+}
+
+/**
  * Waits till one that's been closed is out of sight: it may fade.
  * @param {HTMLElement} closed
  */

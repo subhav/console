@@ -69,10 +69,10 @@ export function sessions(env) {
 /**
  * Starts the console serving, by console web, or another command; closed
  * after the test file.
- * @param {{env?: Record<string, string>, command?: string[], args?: string[], bin?: string}} [opts]
+ * @param {{env?: Record<string, string>, command?: string[], args?: string[], bin?: string, settings?: object}} [opts]
  *     bin: a directory with other programs for it to find, such as fakeSSH's
  */
-export async function startServer({env = {}, command = ["web", "-addr", "127.0.0.1:0"], args = [], bin} = {}) {
+export async function startServer({env = {}, command = ["web", "-addr", "127.0.0.1:0"], args = [], bin, settings} = {}) {
     const home = tempDir("home");
     const dir = join(home, "project");
     mkdirSync(dir);
@@ -81,6 +81,12 @@ export async function startServer({env = {}, command = ["web", "-addr", "127.0.0
     const runtime = join(home, "run");
     mkdirSync(runtime, {mode: 0o700});
     env = {...process.env, HOME: home, LANG: "C.UTF-8", XDG_RUNTIME_DIR: runtime, ...bin ? {PATH: `${bin}:${process.env.PATH}`} : {}, ...env};
+    if (settings) {
+        const config = join(home, ".config/raggedy-console");
+        mkdirSync(config, {recursive: true});
+        writeFileSync(join(config, "settings.json"), JSON.stringify(settings));
+        env.XDG_CONFIG_HOME = join(home, ".config");
+    }
     const proc = spawn(build(), [...command, ...args, "-web_dir", join(root, "web"), "-dir", dir], {env, stdio: ["ignore", "ignore", "pipe"]});
     after(() => {
         proc.kill();

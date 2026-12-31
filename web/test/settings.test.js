@@ -18,6 +18,8 @@ test("settings are the file's, and as usual where it doesn't say, or can't be ri
     assert.deepEqual(settingsOf({fontSize: 1000, status: ["gti"], statusIn: "top"}).wrong, ["fontSize", "status", "statusIn"]);
     const colors = {"editor.background": "#123", "terminal.ansiRed": "#ff000080"};
     assert.deepEqual(settingsOf({colors}).settings.colors, colors);
+    assert.deepEqual(settingsOf({hostColors: {prod: "red"}}).wrong, []);
+    assert.deepEqual(settingsOf({hostColors: {prod: "#f00"}}).wrong, ["hostColors"]);
     for (const colors of [["#123"], "#123", null, {"editor.background": "red"}]) assert.deepEqual(settingsOf({colors}).wrong, ["colors"]);
 });
 
@@ -36,7 +38,7 @@ test("those the app goes by, it takes to be the same", () => {
     for (const {set, app, wrong} of JSON.parse(readFileSync(new URL("shared/settings.json", import.meta.url), "utf8"))) {
         const got = settingsOf(set);
         assert.deepEqual(got.wrong.toSorted(), wrong.toSorted());
-        for (const name of /** @type {const} */ (["appearance", "keepSessions", "shell", "folder", "keepOutput", "keepClosed"])) {
+        for (const name of /** @type {const} */ (["appearance", "keepSessions", "shell", "folder", "keepOutput", "keepClosed", "shortcuts"])) {
             assert.deepEqual(got.settings[name], app[name] ?? usual[name], name);
         }
     }
