@@ -66,12 +66,14 @@ export function show(spec, mac = MAC) {
 const SIGNS = {Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘"};
 
 /**
- * A key as the platform's menus have it: "Ctrl+Shift+F", or "⇧⌘F".
+ * A key as the platform's menus have it: "Ctrl+Shift+F", or "⇧⌘F". Letters
+ * are capitals there, so one that is a capital has Shift with it.
  * @param {string} spec
  * @param {boolean} [mac]
  */
 export function menuKey(spec, mac = MAC) {
     const {parts, named: key} = parse(spec);
+    if (/^[A-Z]$/.test(spec)) parts.push("Shift");
     const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
     if (!mac) return [...parts.map((m) => (m === "Mod" ? "Ctrl" : m)), name].join("+");
     const mods = parts.map((m) => (m === "Mod" ? "Meta" : m));

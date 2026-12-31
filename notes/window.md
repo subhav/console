@@ -88,6 +88,15 @@ two hosts. A WSL distribution and a `Host` in `~/.ssh/config` may have the same:
 listed, with how it's reached. What's kept by name (shortcuts, recent folders, a color) is
 the distribution's, so give the other a name of its own.
 
+Keyboard shortcuts
+------------------
+
+Ctrl-Shift-? shows the keys most worth knowing on one sheet (`cheat-sheet.js`), and
+closes it again; it's in the menu too. That's GNOME's key for it, and works even while a program
+is reading keys. Plain Ctrl-/, which some apps have for this, comments a line out at the
+prompt, as in any editor. What the sheet lists, and calls each, in
+a few words, is with the keys, in `keymap.js`.
+
 About it
 --------
 
@@ -372,7 +381,7 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   at, with nothing to ask for that; the sheets say what's different of some. Those with
   only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
-  (`dialog.js`), which answers with the value of the button that closed it.
+  (`dialog.js`), which answers with the value of the button that closed it. One that only tells is `showInfo`, which has the rest.
 - **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
   browser has the system's own, it's left bare: a page that sets a control's border or
   background has it drawn as a plain box instead. That's both on a Mac, but for the switch in
