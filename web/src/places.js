@@ -123,7 +123,7 @@ export class Places {
 
     async listHosts() {
         try {
-            this.hosts = await listHosts(this.front().place.host);
+            this.hosts = await listHosts();
         } catch {
             return; // the rest of the list is as good without
         }
@@ -253,9 +253,10 @@ export class Places {
      * @returns {Choice[]}
      */
     hostChoices(typed = "") {
-        const names = this.hosts.map((h) => h.name).filter((name) => name !== this.at);
-        if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !names.includes(typed)) names.push(typed);
-        return names.map((name) => this.connect(name));
+        const at = this.hosts.find((h) => h.host === this.front().place.host) ?? this.known(this.at);
+        const others = this.hosts.filter((h) => h !== at || typed && h.name === typed);
+        if (/^[^\s/:~.-][^\s/:]*$/.test(typed) && !others.some((h) => h.name === typed)) others.push(this.known(typed));
+        return others.map((h) => this.connect(h));
     }
 
     /**
@@ -309,9 +310,19 @@ export class Places {
         return {...this.here(s) ? beside(this.front().place, {}) : {host: this.known(host).host, to: host}, dir, shell, run};
     }
 
-    /** A host by its name, whether or not it's one the app knows. @param {string} name @returns {import("./app-protocol").KnownHost} */
+    /**
+     * The hosts with a name: a distribution of WSL's, then one by ssh, if there are both;
+     * or one by ssh that the app doesn't know.
+     * @param {string} name
+     */
+    named(name) {
+        const known = this.hosts.filter((h) => h.name === name);
+        return known.length ? known : [/** @type {import("./app-protocol").KnownHost} */ ({host: name, name})];
+    }
+
+    /** The one that's meant by a name alone, as a shortcut has. @param {string} name */
     known(name) {
-        return this.hosts.find((h) => h.name === name) ?? {host: name, name};
+        return this.named(name)[0];
     }
 
     /** What a list needs to have a host's name in its color. @param {string} name @returns {Choice["host"]} */
@@ -322,12 +333,11 @@ export class Places {
 
     /**
      * To go to a host, and a folder there.
-     * @param {string} name
+     * @param {import("./app-protocol").KnownHost} at
      * @param {string} [dir]
      * @returns {Choice}
      */
-    connect(name, dir) {
-        const {host, wsl} = this.known(name);
+    connect({host, name, wsl}, dir) {
         const by = wsl ? "WSL" : name && "SSH"; // this computer has no name but WSL's
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
         return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};

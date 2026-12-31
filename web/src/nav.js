@@ -212,7 +212,7 @@ export class NavElement extends LitElement {
             return [...recent, ...hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}]];
         }
         const {host, path, here, folders} = typed;
-        if (host) return [places.connect(host, path)];
+        if (host) return places.named(host).map((h) => places.connect(h, path));
         // A folder that's there, or as good as said to be: "src/", "..".
         const there = folders.includes(path) || /(^|\/)\.{0,2}$/.test(path);
         const paths = [...there ? [path] : [], ...folders.filter((f) => f !== path)];
@@ -243,7 +243,7 @@ export class NavElement extends LitElement {
             .filter(({dir}) => endsIn(dir, typed));
         const once = new Map(all.map((f) => [`${f.host}:${f.dir}`, f]));
         return [...once.values()].map(({host, dir}) => ({
-            ...host === places.at ? {text: dir, run: () => this.goBack(dir)} : places.connect(host, dir),
+            ...host === places.at ? {text: dir, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
             group: "Recent folders",
             star: {name: tip("Add shortcut"), run: () => void addShortcut(host, dir).catch((e) => tab.owner.toast.show(e.message))},
         }));

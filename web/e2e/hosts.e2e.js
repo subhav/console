@@ -1,10 +1,11 @@
 // Windows on other hosts, and sessions left running and attached to again.
 import {execFileSync} from "node:child_process";
 import {once} from "node:events";
-import {rmSync, writeFileSync} from "node:fs";
+import {mkdirSync, rmSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {build, startServer, startApp, open, openWindow, windowOf, sessions, fakeSSH, skip} from "./harness.js";
+import {build, tempDir, startServer, startApp, open, openWindow, windowOf, sessions, fakeSSH, skip} from "./harness.js";
 
 test("a window on another host", {skip}, async () => {
     const {url, env} = await startServer({bin: fakeSSH().bin, args: ["-app", "-ssh", "devbox"]});
@@ -224,4 +225,21 @@ test("a connection that's lost", {skip}, async () => {
     await page.evaluate(() => document.querySelector("rag-console").session.apply({type: "gone", message: "The session has ended."}));
     await host.locator(".symbol-disconnected").waitFor();
     assert.equal(await host.getAttribute("title"), "The session has ended.");
+});
+
+test("a WSL distribution and an ssh host of one name are each there", {skip}, async () => {
+    const HOME = tempDir("home");
+    mkdirSync(join(HOME, ".ssh"));
+    writeFileSync(join(HOME, ".ssh", "config"), "Host Debian\n");
+    const bin = tempDir("bin");
+    writeFileSync(join(bin, "wsl.exe"), `#!/bin/sh\nexec '${build()}' server -mux\n`, {mode: 0o755});
+    const w = await openWindow((await startApp({bin, env: {HOME}, args: ["-wsl=Debian"]})).url);
+    for (const [by, host] of [["WSL", "."], ["SSH", "Debian"]]) {
+        await w.page.keyboard.press("Alt+d");
+        await w.page.keyboard.press("Alt+d");
+        await w.page.keyboard.type("Debian");
+        await w.offered.filter({hasText: "WSL"}).waitFor(); // it's offered in its own window once it's typed
+        await w.offered.filter({hasText: `${by}, new window`}).click();
+        await w.page.waitForFunction((host) => new URLSearchParams(window.asked.findLast((a) => a.startsWith("new:"))?.slice(4)).get("host") === host, host);
+    }
 });

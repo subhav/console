@@ -89,7 +89,9 @@ tab needs no asking:
 
 A host is known by what the app calls it, `to` in a page's place
 (`sameHost`, in `app.js`): the name the user goes to it by. By two names, it's
-two hosts.
+two hosts. A WSL distribution and a `Host` in `~/.ssh/config` may have the same: each is
+listed, with how it's reached. What's kept by name (shortcuts, recent folders, a color) is
+the distribution's, so give the other a name of its own.
 
 About it
 --------
