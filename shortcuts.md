@@ -1,5 +1,8 @@
 # Shortcuts instead of profiles
 
+Built on `claude/experiments`, all but pinning in the sidebar. A command is saved from its
+right-click menu, not by a star.
+
 Most terminals have profiles, which are clunky for what should be as easy
 as going to a place in a browser. Most of what a profile holds is a place:
 a host, a folder, maybe a shell and a command to start with. The address has
@@ -53,10 +56,8 @@ it's open: the one part of it that isn't about what's running.
 - With a session both pinned and in a tab, it's in two places, which the sidebar otherwise
   avoids. A pin is a way to get there, and not the session, so it may be fine.
 
-## Where they're kept, and what's open
+## What's open
 
-- They'd be kept in `settings.json`, which the user may edit and copy to another
-  machine, and not with recent folders, which the app writes all the time.
-- How the host's box opens: from its button's own menu (right-click) is likely, as a
-  click has the list of hosts.
 - Colors and fonts stay out of them, as settings.
+- GNOME's menu for the app in the dock could have them, by `console -shortcut`, as
+  Windows' taskbar does.
