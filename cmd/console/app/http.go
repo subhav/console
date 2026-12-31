@@ -176,18 +176,13 @@ type knownHost struct {
 	WSL  bool   `json:"wsl,omitempty"` // it's a distribution of WSL's
 }
 
-// serveHosts serves the hosts to run sessions on that are known, for a page
-// whose own run on ?host=, but for that one: this machine (on Windows, each WSL
-// distribution), and the hosts ~/.ssh/config names.
+// serveHosts serves the hosts to run sessions on that are known: this machine (on
+// Windows, each WSL distribution), and the hosts ~/.ssh/config names.
 func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
-	known := []knownHost{}
-	at := req.URL.Query().Get("host")
-	if at != thisHost && (at != "" || h.config.SSH != "") {
-		known = append(known, knownHost{Host: thisHost, Name: localName(h.config), WSL: h.config.inWSL()})
-	}
+	known := []knownHost{{Host: thisHost, Name: localName(h.config), WSL: h.config.inWSL()}}
 	for _, name := range h.distros {
-		if host := inDistro + name; name != h.config.Distro && host != at {
-			known = append(known, knownHost{Host: host, Name: name, WSL: true})
+		if name != h.config.Distro {
+			known = append(known, knownHost{Host: inDistro + name, Name: name, WSL: true})
 		}
 	}
 	home, _ := os.UserHomeDir()

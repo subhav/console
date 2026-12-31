@@ -90,12 +90,11 @@ export function listFonts() {
 }
 
 /**
- * The hosts the user can go to from one.
- * @param {string} [host]
+ * The hosts the user can go to.
  * @returns {Promise<import("./app-protocol").KnownHost[]>}
  */
-export function listHosts(host) {
-    return get("/hosts", host);
+export function listHosts() {
+    return get("/hosts");
 }
 
 /**
