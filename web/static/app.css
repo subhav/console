@@ -310,13 +310,12 @@ rag-console, rag-agent, rag-output {
 .cell .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--selection) !important; }
 /* Tab completion list (editor.js) */
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); max-height: 16em; }
-/* In the console's colors, over CodeMirror's own gray and blue: the one selected is as selected text is. */
-.cm-tooltip.cm-tooltip-autocomplete { background: var(--surface) !important; border: 1px solid var(--border) !important; color: var(--fg); }
-.cm-tooltip-autocomplete li[aria-selected] { background: var(--selection) !important; color: inherit !important; }
+/* The one selected, in the accent color, over CodeMirror's own blue: in the dark too, one dark enough for its white text. */
+.cm-tooltip-autocomplete li[aria-selected] { background: var(--user-accent-light, oklch(from var(--accent) min(l, 0.53) c h)) !important; }
 /* The letters a fuzzy search (Ctrl-R) matched. */
 .cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
 /* What a candidate is, as fish describes it: muted, after a gap. */
-.cm-tooltip-autocomplete .cm-completionDetail { font-style: normal; color: var(--muted); margin-left: 1.5ch; }
+.cm-tooltip-autocomplete .cm-completionDetail { font-family: var(--ui); font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
 
 /* Status markers on the right of a command's input: shown on hover, while
