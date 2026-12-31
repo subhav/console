@@ -6,29 +6,28 @@ a host, a folder, maybe a shell and a command to start with. The address has
 the first two, so a shortcut is an address saved with a name, like a
 bookmark.
 
-![Shortcuts, on Windows and GNOME](images/shortcuts.png)
+![Shortcuts, on Windows in the light and GNOME in the dark](images/shortcuts.png)
 
 1. **Saving one.** A star in the address, as in a browser. It's saved at
-   once, named for its folder; the box is only to change it.
-2. **In the address's list,** above recent folders. Each says what it does
-   if that's more than going there.
-3. **Typing its name** in the address finds it. So does the palette.
-4. **In the new tab button's menu,** those on this window's host.
-5. **A host marked as production.** It's the host that's marked, not the
-   shortcut, so it shows however you got there.
+   once, named for its folder; the box is only to change it. On a place not
+   saved, it's an outline.
+2. **With the folder selected** (Alt-D), the list has the shortcuts on this host,
+   above recent folders, which are built. Each says what it does if that's more
+   than going there. A folder that's both is there once, as the shortcut. The
+   row that's selected has a star, to save a recent folder without going there.
+3. **With all of it selected** (Alt-D again), it has those on every host, and
+   then the hosts.
+4. **Typing** finds a shortcut by its name, on any host, before anything but a
+   folder of just that name here. So does the palette.
+5. **The new tab button's menu** has those on this window's host.
+6. **A host's color,** such as red for production. It's the host that's marked,
+   not the shortcut, so it shows however you got there, and in the lists before you
+   do. It's in a box of the host's own.
 
-The box and the host's color are the strongest parts. The star is fine: it's
-familiar. More that builds on them:
+And from the first round of these: a star beside a command's copy button fills in
+the whole box, its folder, and itself as what to run first:
 
-![More about saving them, and a host's box](images/shortcuts-more.png)
-
-6. **The star, on a place not saved.** An outline.
-7. **Starring a recent folder** in the address's list, without going there.
-   The star is where the list says what a choice does, so that would have to
-   move, or show only on the row that's selected.
-8. **Saving a command that was run.** A star beside its copy button fills in
-   the whole box: its folder, and itself as what to run first.
-9. **A host's own box,** like a shortcut's, only for its color.
+![Saving a command that was run](images/shortcuts-more.png)
 
 ## What choosing one does
 
@@ -54,9 +53,10 @@ it's open: the one part of it that isn't about what's running.
 - With a session both pinned and in a tab, it's in two places, which the sidebar otherwise
   avoids. A pin is a way to get there, and not the session, so it may be fine.
 
-## Open questions
+## Where they're kept, and what's open
 
-- Where are they kept? With the app, so that they're there before a host is
-  connected to. A file that can be edited and copied to another machine
-  would do for the start.
+- They'd be kept in `settings.json`, which the user may edit and copy to another
+  machine, and not with recent folders, which the app writes all the time.
+- How the host's box opens: from its button's own menu (right-click) is likely, as a
+  click has the list of hosts.
 - Colors and fonts stay out of them, as settings.
