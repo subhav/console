@@ -3,7 +3,7 @@
 // Add exports here as the app needs them, then run `npm run vendor`.
 export {EditorState, Prec, Annotation, Compartment, StateField, StateEffect} from "@codemirror/state";
 export {EditorView, keymap, placeholder, drawSelection, lineNumbers, highlightActiveLine, highlightActiveLineGutter, Decoration, WidgetType, showTooltip} from "@codemirror/view";
-export {defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown, toggleComment, isolateHistory, cursorGroupLeft, cursorGroupRight} from "@codemirror/commands";
+export {defaultKeymap, history, historyKeymap, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown, isolateHistory, cursorGroupLeft, cursorGroupRight} from "@codemirror/commands";
 export {StreamLanguage, syntaxHighlighting} from "@codemirror/language";
 export {classHighlighter, highlightCode} from "@lezer/highlight";
 export {shell} from "@codemirror/legacy-modes/mode/shell";

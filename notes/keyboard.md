@@ -120,7 +120,6 @@ Keys
 | On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
 | On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo | `Ctrl-Z` | same |
 | Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
-| Comment the line out, or back in | `Ctrl-/` | `Cmd-/` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |

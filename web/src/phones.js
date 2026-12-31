@@ -4,6 +4,7 @@
  */
 import {html, nothing, render, svg} from "lit";
 import {listPhones, pairingCode, unpair} from "./app.js";
+import {showInfo} from "./dialog.js";
 import {menuText} from "./platform.js";
 import {settings} from "./settings-file.js";
 
@@ -14,12 +15,8 @@ const OFTEN = 1500;
 const MARGIN = 4;
 
 /** @param {() => void} set opens the settings, which have the address */
-export function showPhones(set) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "dialog phones";
-    dialog.setAttribute("aria-label", menuText("Phones"));
-    dialog.setAttribute("closedby", "any");
-    dialog.tabIndex = -1;
+export async function showPhones(set) {
+    const body = document.createElement("div");
 
     /** @type {import("./app-protocol").Phone[]} */
     let phones = [];
@@ -28,10 +25,9 @@ export function showPhones(set) {
     let status = "\u00a0";
 
     const draw = () => render(html`
-        <h1>Phones</h1>
         <p>Scan this with a phone to use your sessions from there. Whoever has the phone can run commands as you.</p>
         ${settings.phoneAddress ? html`<div class="code">${code ? codeOf(code) : html`<span role="status">${status}</span><button class="plain" @click=${renew}>${menuText("Show a new code")}</button>`}</div>` : html`<p>Phones reach this computer at a private https address, such as Tailscale has. <button class="plain" @click=${() => {
-            dialog.close();
+            body.closest("dialog")?.close();
             set();
         }}>${menuText("Set the address")}</button></p>`}
         ${phones.length ? html`<h2>Paired</h2>` : nothing}
@@ -41,8 +37,7 @@ export function showPhones(set) {
                 await unpair(id);
                 await refresh();
             })}>Remove</button>
-        </div>`)}
-        <form method="dialog" class="buttons"><button>Close</button></form>`, dialog);
+        </div>`)}`, body);
 
     /** Does something that asks the app, or says why not. @param {() => Promise<void>} what */
     const attempt = async (what) => {
@@ -73,13 +68,8 @@ export function showPhones(set) {
     draw();
     attempt(refresh).then(() => settings.phoneAddress ? renew() : undefined);
     const timer = setInterval(() => attempt(refresh), OFTEN);
-    dialog.addEventListener("close", () => {
-        clearInterval(timer);
-        dialog.remove();
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.focus();
+    await showInfo("phones", "Phones", body);
+    clearInterval(timer);
 }
 
 /** @param {{link: string, qr: string[] | null}} code */

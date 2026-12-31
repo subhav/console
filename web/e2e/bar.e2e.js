@@ -234,7 +234,7 @@ test("the bar", {skip}, async (t) => {
     await t.test("Ctrl-Shift-? shows the keyboard shortcuts, and closes them", async () => {
         const sheet = page.getByRole("dialog", {name: "Keyboard Shortcuts"});
         await page.keyboard.press("Control+Shift+?");
-        await sheet.getByText("Reset text size").waitFor();
+        await sheet.getByText("Search history").waitFor();
         await page.keyboard.press("Control+Shift+?");
         await sheet.waitFor({state: "detached"});
         assert.ok(await w.focused());

@@ -83,7 +83,6 @@ export const KEYMAP = {
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac"},
         {keys: ["Ctrl-z"], action: "suspend", does: "On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo"},
         {keys: [], mac: ["Mod-d"], action: "selectNext", does: "Select the word at the cursor, then its next match, with another cursor (as VS Code)"},
-        {keys: ["Ctrl-/"], mac: ["Mod-/"], action: "comment", does: "Comment the line out, or back in"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
             keys: ["ArrowRight", "End", "Ctrl-e"],
@@ -161,63 +160,38 @@ export const KEYMAP = {
 };
 
 /**
- * What the cheat sheet (cheat-sheet.js) has: its groups, and in each, actions,
- * by what they're called there, in a few words.
- * @type {{title: string, keys: Record<string, string>, tabs?: boolean}[]}
+ * What the cheat sheet (cheat-sheet.js) has: what's worth knowing and wouldn't
+ * be guessed, or seen in a menu; not what any editor does. In each group, a
+ * row's name, and the actions whose keys it shows.
+ * @type {{title: string, rows: [name: string, ...actions: string[]][], tabs?: boolean}[]}
  *     tabs: whether it's only for a window with tabs, which a browser's has of its own
  */
 export const CHEAT_SHEET = [
-    {title: "Prompt", keys: {
-        newline: "New line",
-        complete: "Complete",
-        comment: "Comment line",
-        acceptSuggestion: "Accept suggestion",
-        acceptSuggestionWord: "Accept a word of it",
-        searchHistory: "Search history",
-        previousDir: "Previous folder",
-        nextDir: "Next folder",
-    }},
-    {title: "Running command", keys: {
-        interrupt: "Interrupt",
-        stop: "Stop",
-        suspend: "Suspend",
-        eof: "End of input",
-    }},
-    {title: "Output", keys: {
-        previousCommand: "Previous command",
-        nextCommand: "Next command",
-        backToPrompt: "Back to prompt",
-        copy: "Copy",
-        find: "Find",
-        findNext: "Next match",
-        findPrevious: "Previous match",
-    }},
-    {title: "Selected command", keys: {
-        fold: "Fold",
-        unfold: "Unfold",
-        foldAll: "Fold all",
-        unfoldAll: "Unfold all",
-        top: "Top of output",
-        bottom: "Bottom of output",
-    }},
-    {title: "Tabs", tabs: true, keys: {
-        newTab: "New tab",
-        closeTab: "Close tab",
-        nextTab: "Next tab",
-        previousTab: "Previous tab",
-        goToTab: "First tab, and so on",
-        lastTab: "Last tab",
-    }},
-    {title: "Window", tabs: true, keys: {
-        newWindow: "New window",
-        address: "Go to folder",
-        palette: "Command palette",
-        largerText: "Larger text",
-        smallerText: "Smaller text",
-        usualText: "Reset text size",
-        settings: "Settings",
-        keys: "Keyboard shortcuts",
-    }},
+    {title: "Prompt", rows: [
+        ["New line", "newline"],
+        ["Accept suggestion", "acceptSuggestion"],
+        ["Accept a word of it", "acceptSuggestionWord"],
+        ["Search history", "searchHistory"],
+        ["Previous, next folder", "previousDir", "nextDir"],
+    ]},
+    {title: "Running command", rows: [
+        ["Interrupt", "interrupt"],
+        ["Stop", "stop"],
+        ["Suspend", "suspend"],
+        ["End of input", "eof"],
+    ]},
+    {title: "Selected command", rows: [
+        ["Select previous, next", "previousCommand", "nextCommand"],
+        ["Fold, unfold", "fold", "unfold"],
+        ["Fold, unfold all", "foldAll", "unfoldAll"],
+        ["Top, bottom of output", "top", "bottom"],
+        ["Back to prompt", "backToPrompt"],
+    ]},
+    {title: "Window", tabs: true, rows: [
+        ["Go to folder", "address"],
+        ["Command palette", "palette"],
+        ["Keyboard shortcuts", "keys"],
+    ]},
 ];
 
 /**

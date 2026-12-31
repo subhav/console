@@ -50,7 +50,7 @@ test("no key means two things in one context", () => {
 });
 
 test("the cheat sheet's actions have keys", () => {
-    for (const action of CHEAT_SHEET.flatMap((g) => Object.keys(g.keys))) assert.ok(firstKey(action, false), action);
+    for (const action of CHEAT_SHEET.flatMap((g) => g.rows.flatMap(([, ...actions]) => actions))) assert.ok(firstKey(action, false), action);
 });
 
 test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {

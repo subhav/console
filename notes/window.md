@@ -387,7 +387,7 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   at, with nothing to ask for that; the sheets say what's different of some. Those with
   only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
-  (`dialog.js`), which answers with the value of the button that closed it.
+  (`dialog.js`), which answers with the value of the button that closed it. One that only tells is `showInfo`, which has the rest.
 - **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
   browser has the system's own, it's left bare: a page that sets a control's border or
   background has it drawn as a plain box instead. That's both on a Mac, but for the switch in

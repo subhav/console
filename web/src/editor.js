@@ -11,7 +11,7 @@
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
     StateField, StateEffect, Decoration, WidgetType, showTooltip,
-    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, toggleComment, cursorLineUp, cursorLineDown,
+    defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
@@ -78,7 +78,6 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
         eof: (view) => (view.state.doc.length ? !MAC && selectNextOccurrence(view) : onEOF()),
         suspend: (view) => !view.state.doc.length && onSuspend(),
         selectNext: selectNextOccurrence,
-        comment: toggleComment,
         deleteWord: deleteGroupBackward,
         acceptSuggestion: ahead.accept,
         acceptSuggestionWord: ahead.acceptWord,
