@@ -32,7 +32,7 @@ export function sameHost(a, b) {
 }
 
 /**
- * The app's own machine; on Windows, its WSL.
+ * The app's own machine; on Windows, its WSL distribution.
  * @returns {Place}
  */
 export function localPlace() {

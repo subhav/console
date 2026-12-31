@@ -4,19 +4,25 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 )
 
 // Pages name the host to run sessions on (?host=): "" for where the app was
-// asked to run them, thisHost, or a host to reach over ssh.
-const thisHost = "."
+// asked to run them, thisHost, another WSL distribution after inDistro, or a
+// host to reach over ssh, which has no colon.
+const (
+	thisHost = "."
+	inDistro = "wsl:"
+)
 
 // hosts has a relay for each host pages ask for.
 type hosts struct {
 	config   Config
 	settings *settingsFile
-	shown    shown // by the app's own windows
+	distros  []string // WSL's, on Windows
+	shown    shown    // by the app's own windows
 
 	mu     sync.Mutex
 	relays map[string]*Relay
@@ -25,6 +31,10 @@ type hosts struct {
 // relay is the relay to host.
 func (h *hosts) relay(host string) (*Relay, error) {
 	c := h.config
+	if host == inDistro+c.Distro {
+		host = thisHost
+	}
+	distro, inWSL := strings.CutPrefix(host, inDistro)
 	switch {
 	case host == c.SSH || host == thisHost && c.SSH == "":
 		host = ""
@@ -32,6 +42,11 @@ func (h *hosts) relay(host string) (*Relay, error) {
 	case host == thisHost:
 		// Its flags for shells were for the other host's.
 		c.SSH, c.SSHConsole, c.Args = "", "", nil
+	case inWSL:
+		if !slices.Contains(h.distros, distro) {
+			return nil, fmt.Errorf("there's no WSL distribution %q", distro)
+		}
+		c.SSH, c.SSHConsole, c.Args, c.Distro = "", "", nil, distro
 	case strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t\r\n"):
 		// Which ssh would take for an option.
 		return nil, fmt.Errorf("%q isn't a host", host)

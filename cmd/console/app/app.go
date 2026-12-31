@@ -53,7 +53,8 @@ type Config struct {
 	// WSL is for sessions in WSL, from Windows: which is the default for
 	// the app on Windows, which can't run them itself.
 	WSL bool
-	// Distro is the WSL distribution, or "" for the default.
+	// Distro is the WSL distribution, or "" for the default, which Run finds
+	// the name of.
 	Distro string
 }
 
@@ -68,7 +69,14 @@ func Run(c Config) int {
 		c.Client = desktopIcons(c.Client)
 	}
 	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}}
-	sessions := &hosts{config: c, settings: &srv.settings}
+	var distros []string
+	if c.inWSL() {
+		distros = wslDistros()
+		if c.Distro == "" && len(distros) > 0 {
+			c.Distro = distros[0]
+		}
+	}
+	sessions := &hosts{config: c, settings: &srv.settings, distros: distros}
 	srv.sessions = sessions
 	var native *native
 	if window {
@@ -166,14 +174,14 @@ func (c Config) place(folder string) place {
 	return at
 }
 
-// target is where sessions run, as the page names it: a host, WSL, or ""
-// for here.
+// target is where sessions run, as the page names it: a host, a WSL
+// distribution, or "" for here.
 func target(c Config) string {
 	switch {
 	case c.SSH != "":
 		return c.SSH
 	case c.Distro != "":
-		return c.Distro + " in WSL"
+		return c.Distro
 	case c.inWSL():
 		return "WSL"
 	}

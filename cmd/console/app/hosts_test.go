@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,9 +44,33 @@ func TestHosts(t *testing.T) {
 	if relay(h, "") != relay(h, thisHost) {
 		t.Error("two relays to this machine")
 	}
-	for _, bad := range []string{"-oProxyCommand=x", "a b"} {
+	for _, bad := range []string{"-oProxyCommand=x", "a b", "wsl:Gone"} {
 		if _, err := h.relay(bad); err == nil {
 			t.Errorf("%q is a host", bad)
+		}
+	}
+}
+
+// Each WSL distribution is a host of its own, and is offered but where it is.
+func TestDistros(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // with no ~/.ssh/config
+	h := &hosts{config: Config{WSL: true, Distro: "Debian"}, distros: []string{"Debian", "Ubuntu-24.04"}}
+	here, err := h.relay("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named, _ := h.relay("wsl:Debian"); named != here {
+		t.Error("two relays to the one distribution")
+	}
+	if other, err := h.relay("wsl:Ubuntu-24.04"); err != nil || other == here || other.Remote {
+		t.Errorf("another distribution's relay: %v, %v", other, err)
+	}
+	const debian, ubuntu = `{"host":".","name":"Debian","wsl":true}`, `{"host":"wsl:Ubuntu-24.04","name":"Ubuntu-24.04","wsl":true}`
+	for at, want := range map[string]string{"": ubuntu, ".": ubuntu, "wsl:Ubuntu-24.04": debian, "devbox": debian + "," + ubuntu} {
+		w := httptest.NewRecorder()
+		h.serveHosts(w, httptest.NewRequest("GET", "/hosts?host="+at, nil))
+		if got := strings.TrimSpace(w.Body.String()); got != "["+want+"]" {
+			t.Errorf("at %q, offered %s, want [%s]", at, got, want)
 		}
 	}
 }

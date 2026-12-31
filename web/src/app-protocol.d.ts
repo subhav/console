@@ -17,9 +17,12 @@ export interface Launch {
    * work on it, a browser's tab (console web -app). A window of the app's own is one anyway.
    */
   app: "" | "window" | "tab";
-  /** What the app calls its own machine, if it has a name for it: "WSL". */
+  /** What the app calls its own machine, if it has a name for it: on Windows, the WSL distribution. */
   local: string;
-  /** The user's accent color, in the app's windows; "" for the console's own. */
+  /**
+   * The user's accent color, in the app's windows; "" for the console's own. After it, if the
+   * system has them, its shades for controls and text in the light, and in the dark: "red maroon pink".
+   */
   accent: string;
   /** What the system draws behind the page where it's transparent, or has its toolbars' buttons made of. */
   material: "" | "mica" | "glass";
@@ -68,6 +71,8 @@ export interface KnownHost {
   /** As a Place has it. */
   host: string;
   name: string;
+  /** Whether it's a distribution of WSL's, on this computer. */
+  wsl?: boolean;
 }
 
 /** A port of a host's that's this computer's too: there, and here. */
@@ -99,7 +104,7 @@ export interface Told {
   take: string;
   /** Chosen in a Mac's menu bar. */
   action: ActionName;
-  /** The user has chosen another accent color. */
+  /** The user has chosen another accent color: as in Launch. */
   accent: string;
   /** What has changed. */
   frame: Frame;
