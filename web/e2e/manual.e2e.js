@@ -49,6 +49,29 @@ OPTIONS
         assert.equal(await page.locator(`${list} [aria-selected] .cm-completionLabel`).innerText(), "--extract");
     });
 
+    await t.test("and at the prompt, of the word at the cursor, or before it", async () => {
+        const w = await openWindow((await startServer({bin, settings: {experiments: ["manual"]}})).url);
+        const box = w.page.locator(".explained");
+        const {keyboard} = w.page;
+        await keyboard.press("F1"); // of nothing
+        await keyboard.type("echo a|pack --exclude=b ");
+        await keyboard.press("F1");
+        await box.getByText("Leaves out files like PATTERN.").waitFor();
+        await keyboard.press("F1");
+        await box.waitFor({state: "detached"});
+        await keyboard.type("--extract");
+        await keyboard.press("ArrowLeft");
+        await keyboard.press("F1");
+        await box.getByText("Takes files out.").waitFor();
+        await keyboard.press("Escape");
+        await box.waitFor({state: "detached"});
+        await keyboard.press("F1");
+        await box.waitFor();
+        await keyboard.type("s");
+        await box.waitFor({state: "detached"});
+        assert.equal(await w.page.evaluate(() => document.activeElement?.classList.contains("cm-content")), true);
+    });
+
     await t.test("but not unless it's being tried", async () => {
         const page = await complete([]);
         await page.keyboard.press("F1");

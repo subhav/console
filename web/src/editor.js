@@ -10,7 +10,7 @@
  */
 import {
     EditorState, EditorView, Prec, Annotation, Compartment, keymap,
-    StateField, StateEffect, Decoration, WidgetType,
+    StateField, StateEffect, Decoration, WidgetType, showTooltip,
     defaultKeymap, history, historyKeymap, isolateHistory, insertNewline, deleteGroupBackward, cursorLineUp, cursorLineDown,
     cursorGroupLeft, cursorGroupRight,
     StreamLanguage, syntaxHighlighting, classHighlighter, highlightCode, shell,
@@ -58,7 +58,8 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
      * @param {boolean} forward
      */
     const inList = (view, forward) => completionStatus(view.state) === "active" && moveCompletionSelection(forward)(view);
-    const lists = completions(complete, explains, explain, entries);
+    const lists = completions(complete, explain, entries);
+    const about = wordExplained(explain);
     const past = shellHistory(entries);
     const ahead = suggestions(suggest);
     /** @type {Record<string, (view: EditorView) => boolean>} */
@@ -66,7 +67,8 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
         run: submit,
         newline: insertNewline,
         complete: lists.tab,
-        explain: lists.explain,
+        explain: (view) => explains() && (lists.explain(view) || about.toggle(view)),
+        hideExplained: about.hide,
         // Up and Down: in a list, between lines, or through history.
         up: (view) => (inList(view, false) || past.back(view) || cursorLineUp(view), true),
         down: (view) => (inList(view, true) || past.forward(view) || cursorLineDown(view), true),
@@ -92,6 +94,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
                 // Before the prompt's keys, so the list's win while it's open.
                 lists.extension,
                 Prec.highest(keymap.of(bindings("prompt", actions))),
+                about.extension,
                 past.extension,
                 ahead.extension,
                 history(),
@@ -221,11 +224,10 @@ function shellHistory(entries) {
  * bash: one candidate is inserted; several insert their common prefix and
  * open a list. Ctrl-R searches history for the line, fuzzily.
  * @param {(before: string) => Promise<Completions | null>} complete
- * @param {() => boolean} explains
  * @param {(before: string, word: string) => Promise<Explained | null>} explain
  * @param {() => string[]} entries history, oldest first
  */
-function completions(complete, explains, explain, entries) {
+function completions(complete, explain, entries) {
     /** @type {import("@codemirror/autocomplete").CompletionResult | null} */
     let pending = null;
     let explaining = false; // the list open has a box, with what's known of the one selected
@@ -310,7 +312,7 @@ function completions(complete, explains, explain, entries) {
      * @param {EditorView} view
      */
     function toggleExplaining(view) {
-        if (completionStatus(view.state) !== "active" || !explains()) return false;
+        if (completionStatus(view.state) !== "active") return false;
         const on = !explaining;
         explaining = false;
         if (moveCompletionSelection(true)(view)) {
@@ -344,6 +346,66 @@ function completions(complete, explains, explain, entries) {
             }),
         ],
     };
+}
+
+/**
+ * F1 with no list open: a box with what's known of the word at the cursor, or
+ * before it, till the line changes or the cursor moves.
+ * @param {(before: string, word: string) => Promise<Explained | null>} explain
+ */
+function wordExplained(explain) {
+    /** @typedef {import("@codemirror/view").Tooltip | null} Box */
+    /** @type {import("@codemirror/state").StateEffectType<Box>} */
+    const set = StateEffect.define();
+    /** @type {StateField<Box>} */
+    const field = StateField.define({
+        create: () => /** @type {Box} */ (null),
+        update(box, tr) {
+            for (const e of tr.effects) if (e.is(set)) return e.value;
+            // A list that opens has a box of its own.
+            return tr.docChanged || tr.selection || completionStatus(tr.state) ? null : box;
+        },
+        provide: (f) => showTooltip.from(f),
+    });
+    /** @param {EditorView} view */
+    const hide = (view) => {
+        if (!view.state.field(field)) return false;
+        view.dispatch({effects: set.of(null)});
+        return true;
+    };
+    /** @param {EditorView} view */
+    const show = async (view) => {
+        const {state} = view;
+        const {head} = state.selection.main;
+        const line = state.doc.toString();
+        const word = wordAt(line, head);
+        if (!word) return;
+        const dom = explanation(await explain(line.slice(0, word.from), word.text));
+        if (view.state.doc !== state.doc || !view.state.selection.eq(state.selection) || completionStatus(view.state)) return;
+        const box = document.createElement("div");
+        box.className = "cm-completionInfo";
+        box.append(dom);
+        view.dispatch({effects: set.of({pos: word.from, create: () => ({dom: box})})});
+    };
+    return {
+        hide,
+        /** @param {EditorView} view */
+        toggle(view) {
+            if (!hide(view)) show(view);
+            return true;
+        },
+        extension: field,
+    };
+}
+
+/**
+ * The word of a command line that the cursor is in, or else after.
+ * @param {string} line
+ * @param {number} cursor
+ */
+function wordAt(line, cursor) {
+    const words = [...line.matchAll(/[^\s;&|()`]+/g)].map((m) => ({from: m.index, text: m[0]}));
+    return words.findLast((w) => w.from <= cursor);
 }
 
 /**

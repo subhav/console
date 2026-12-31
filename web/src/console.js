@@ -71,7 +71,7 @@ export class ConsoleElement extends LitElement {
         this.promptShows = [];
         /** Whether commands have a button to copy a reference to them, for a coding agent there to read. */
         this.refers = false;
-        /** Whether a key has what's selected in the completion list explained, from the man pages. */
+        /** Whether a key has the word at the cursor, or selected in the completion list, explained, from the man pages. */
         this.explains = false;
         /**
          * Whether the user types on a touch screen's keyboard, which comes up

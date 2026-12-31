@@ -325,7 +325,7 @@ rag-console, rag-agent, rag-output {
 .cm-tooltip-autocomplete .cm-completionDetail { font-family: var(--ui); font-style: normal; color: var(--muted); margin-left: 1.5ch; }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.8; }
 /* What the man pages say of the one selected (editor.js). */
-.cm-tooltip.cm-completionInfo { display: flex; flex-direction: column; padding: 0; border: 1px solid light-dark(#bbb, var(--border)); }
+.cm-tooltip.cm-completionInfo { display: flex; flex-direction: column; padding: 0; border: 1px solid light-dark(#bbb, #55555c); }
 .explained {
   max-height: 19em; overflow: auto; overscroll-behavior: contain; padding: 6px 10px;
   font: 12px/1.5 var(--ui); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: none;

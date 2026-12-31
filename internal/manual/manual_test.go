@@ -89,6 +89,8 @@ func TestExplain(t *testing.T) {
 		{[]string{"tar"}, "-x", Entry{"-x, --extract, --get", "Extract files from an archive.  Arguments are optional.", "tar(1)"}},
 		{[]string{"/bin/tar", "x"}, "--exclude=*.o", Entry{"--exclude=PATTERN", "Exclude files matching PATTERN:\n\n    *.o     objects\n\nand so on.", "tar(1)"}},
 		{[]string{"tar"}, "--nosuch", Entry{}},
+		{[]string{"git", "log"}, "-Up", Entry{"-p, -u, --patch", "Generate patch.", "git-log(1)"}},
+		{[]string{"tar"}, "-", Entry{}},
 		{nil, "tar", Entry{"tar", "an archiving utility\n\nGNU tar saves many files together.", "tar(1)"}},
 		{nil, "iptables", Entry{"iptables", "administration tool", "iptables(8)"}},
 		{nil, "nosuch", Entry{}},

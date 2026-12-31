@@ -51,7 +51,6 @@ func (m *Manual) Explain(command []string, word string) (Entry, bool) {
 			others = append(others, w)
 		}
 	}
-	option, _, _ := strings.Cut(word, "=")
 	switch {
 	case !strings.HasPrefix(word, "-"):
 		if len(others) > 0 {
@@ -64,10 +63,10 @@ func (m *Manual) Explain(command []string, word string) (Entry, bool) {
 	// A subcommand may come after an option's value: git -C dir log.
 	for _, sub := range others[:min(len(others), 2)] {
 		if p := m.read(name + "-" + sub); p.lines != nil {
-			return p.option(option)
+			return p.optionTyped(word)
 		}
 	}
-	return m.read(name).option(option)
+	return m.read(name).optionTyped(word)
 }
 
 // page is a man page, a paragraph to a line; or one there isn't, with none.
@@ -139,6 +138,16 @@ func (p page) summary() (Entry, bool) {
 		}
 	}
 	return p.entry(p.name, strings.Join(said, "\n\n"))
+}
+
+// optionTyped is what the page says of an option as typed: with a value, or
+// several of one letter together, of which it's the last, as in completion.
+func (p page) optionTyped(typed string) (Entry, bool) {
+	name, _, _ := strings.Cut(typed, "=")
+	if e, ok := p.option(name); ok || strings.HasPrefix(name, "--") || name == "-" {
+		return e, ok
+	}
+	return p.option("-" + name[len(name)-1:])
 }
 
 // option is what the page says of an option: from the line that starts with it,

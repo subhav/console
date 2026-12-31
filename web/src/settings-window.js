@@ -144,7 +144,7 @@ class SettingsElement extends LitElement {
                 toggles("status", [["git", "Git branch"], ["jj", "Jujutsu change"], ["venv", "Python virtual environment"], ["conda", "Conda environment"], ["nix", "Nix shell"], ["container", "Container"]]),
             ]},
             {name: "Experiments", rows: [
-                toggles("experiments", [["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["manual", "Man pages in completion (F1)"], ["phone", "Phones"]]),
+                toggles("experiments", [["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["manual", "Man pages at the prompt (F1)"], ["phone", "Phones"]]),
                 trying("phones") ? textField("Address for phones", "phoneAddress", "https://") : nothing,
                 inApp && conventions.colorsAsTheyAre ? toggles("experiments", [["srgb", "Assume sRGB display (after restart)"]]) : nothing,
             ]},

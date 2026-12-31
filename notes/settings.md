@@ -95,7 +95,7 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   `trying-layout` of the root of a console's window. Phones (`phone`) has a row of its own under it, their address
   (`phoneAddress`), which the app goes by ([phone](phone.md)). `srgb`, on Windows, is only the app's, as it starts:
   WebView2 doesn't convert colors for a screen that shows more than sRGB, as most apps there don't. `manual` is
-  [man pages in completion](man-pages.md). One that's kept loses its name here, and is just there; one that isn't goes.
+  [man pages at the prompt](man-pages.md). One that's kept loses its name here, and is just there; one that isn't goes.
 - **What isn't a setting:** where the last window was, and how far its text was zoomed
   (`window.json`), and the side panel's place and size. Those are kept as they're
   left. Zooming starts from `fontSize`, and Reset Text Size goes back to it.
