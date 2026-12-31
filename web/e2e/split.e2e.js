@@ -189,7 +189,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await page.locator(".tab-page:not(.behind, .aside) .output").getByText("line 500", {exact: true}).waitFor();
         await page.locator(".tab-page:not(.behind, .aside) rag-console .command", {hasText: "seq 500"}).locator(".cell.input").click({button: "right"});
         await page.getByRole("menuitem", {name: "Open output in tab"}).click();
-        await split([["one - bash", "two - bash", "three - bash"], [command]]);
+        await split([[command, "two - bash", "three - bash"], [command]]);
         const output = page.locator(".second rag-output");
         await output.getByText("line 500", {exact: true}).waitFor();
         // The console has the focus still, so what's typed goes to it.
