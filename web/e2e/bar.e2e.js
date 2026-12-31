@@ -82,19 +82,19 @@ test("the bar", {skip}, async (t) => {
             assert.deepEqual(await rows(), want);
             assert.equal(await chosen.locator(".text").innerText(), want[0].split(" | ")[0]);
         };
-        await typed("src", ["src", "src | new window"]); // a folder first, if there's one
-        await typed("sr", ["src", "sr | new window"]);
-        await typed("staging", ["staging | new window"]);
+        await typed("src", ["src", "src | SSH, new window"]); // a folder first, if there's one
+        await typed("sr", ["src", "sr | SSH, new window"]);
+        await typed("staging", ["staging | SSH, new window"]);
         await typed("src/", ["src/", "src/web", "src/webber"]); // itself, not what's in it
-        await typed("staging:", ["staging | new window"]);
-        await typed("me@staging:~/x", ["me@staging:~/x | new window"]);
+        await typed("staging:", ["staging | SSH, new window"]);
+        await typed("me@staging:~/x", ["me@staging:~/x | SSH, new window"]);
         await typed("..", [".."]);
-        await typed("we", ["~/project/src/web", "we | new window"]); // one used lately
+        await typed("we", ["~/project/src/web", "we | SSH, new window"]); // one used lately
         // From the folder, it's one.
         await page.keyboard.press("Alt+d");
         await typed("sr", ["src"]);
         await typed("staging", ["staging"]);
-        await typed("staging:", ["staging | new window"]);
+        await typed("staging:", ["staging | SSH, new window"]);
         // One that's gone isn't offered again.
         await w.run("mkdir ~/gone; cd ~/gone; true; cd ~/project");
         await w.run("cd ~/gone");
@@ -115,7 +115,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Alt+d");
         await offered.getByText("staging:/etc/nginx").waitFor();
         const [first, second] = await rows();
-        assert.deepEqual([first, second], ["staging:/etc/nginx | new window", "~/project/src/web"]);
+        assert.deepEqual([first, second], ["staging:/etc/nginx | SSH, new window", "~/project/src/web"]);
         assert.ok(!(await rows()).includes("~/project"), "not the one it's in");
         await page.keyboard.press("Escape");
         await page.keyboard.press("Alt+d");
