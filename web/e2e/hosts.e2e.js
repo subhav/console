@@ -20,6 +20,12 @@ test("a window on another host", {skip}, async () => {
     await page.keyboard.press("Alt+d");
     assert.deepEqual([await address.inputValue(), await selected()], ["devbox:~/src", "~/src"]);
     assert.doesNotMatch(await host.innerText(), /devbox/, "it's said once");
+    // Pressed again, all of it, with the hosts; and then the path again.
+    await page.keyboard.press("Alt+d");
+    assert.equal(await selected(), "devbox:~/src");
+    await offered.getByText("This computer").waitFor();
+    await page.keyboard.press("Alt+d");
+    assert.equal(await selected(), "~/src");
     await host.click();
     assert.equal(await selected(), "devbox:~/src");
     await offered.getByText("This computer").waitFor();
