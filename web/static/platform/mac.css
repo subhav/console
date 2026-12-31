@@ -150,10 +150,10 @@
     & .picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
     /* AppKit's ring closes in on what gets the focus; it goes at once. By eye, as is how a switch slides. */
-    & :is(.field, .switch):focus-visible { animation: ring 0.25s ease-out; }
+    & :is(.field, .switch):focus-visible { animation: focus-ring 0.25s ease-out; }
   }
 }
-@keyframes ring { from { outline-width: 8px; outline-color: transparent; } }
+@keyframes focus-ring { from { outline-width: 8px; outline-color: transparent; } }
 @keyframes grow { from { scale: 0.9; opacity: 0; } }
 @keyframes grow-out { from { scale: 0.2; opacity: 0; } }
 @keyframes drop { from { translate: 0 -10px; opacity: 0; } }
