@@ -15,6 +15,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Where to ask the host for a file](host-requests.md) | Decided: streams of their own (B), and built. |
 | [The app's own windows with no port](in-process.md) | Decided: adopted, and built. |
 | [A cell as an element of its own](cells.md) | Later, with a second kind of cell. |
+| [Output that's more than text](rich-output.md): tables, pictures, questions | Talked over. Waits for real commands whose output wasn't enough. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | Mocked up. |
 | [A pinch that magnifies](zoom.md) the console, and doesn't size its text | Later. A rough version first. |
