@@ -18,6 +18,7 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Output that's more than text](rich-output.md): tables, pictures, questions | Talked over. Waits for real commands whose output wasn't enough. |
 | [The console on a phone](phone.md) | Mocked up. Sessions and answering programs come first. |
 | [Shortcuts instead of profiles](shortcuts.md) | On `claude/experiments`, but for pinning. |
+| [Icons for programs](program-icons.md), in the sidebar and tabs | Mocked up. The sidebar first, in one color. |
 | [A pinch that magnifies](zoom.md) the console, and doesn't size its text | Later. A rough version first. |
 | [A settings dialog](settings.md) | Built, on `claude/settings`. |
 | [PowerShell, and sessions on Windows](windows-shell.md) | Read up on, not tried. |
