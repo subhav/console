@@ -73,7 +73,7 @@ export function savePlaces(places, shown) {
     sessionStorage.setItem("shown", JSON.stringify(shown));
 }
 
-const PLACE = /** @type {const} */ (["host", "to", "dir", "shell", "session", "agent"]);
+const PLACE = /** @type {const} */ (["host", "to", "dir", "shell", "run", "session", "agent"]);
 
 /** Encodes a place, for the app. @param {Place} place */
 export function placeQuery(place) {

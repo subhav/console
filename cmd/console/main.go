@@ -44,6 +44,7 @@ var (
 	sshHost    = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd     = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	attach     = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
+	shortcut   = flag.String("shortcut", "", "Open the window at one of your shortcuts, by its name")
 	alone      = flag.Bool("alone", false, "Open the window in a process of its own, even if a console with others is running. So do all flags but -ssh, -dir and -attach")
 	private    = flag.Bool("private", false, "With server: start a session that isn't offered to others, and ends soon after its client goes, even if it's lost")
 	agentSess  = flag.Bool("agent_session", false, "With server: start a session with a coding agent (-agent), in place of a shell")
@@ -154,7 +155,9 @@ func serverArgs() []string {
 // not only for where its first window is.
 func standsAlone() bool {
 	alone := false
-	flag.Visit(func(f *flag.Flag) { alone = alone || f.Name != "ssh" && f.Name != "dir" && f.Name != "attach" })
+	flag.Visit(func(f *flag.Flag) {
+		alone = alone || f.Name != "ssh" && f.Name != "dir" && f.Name != "attach" && f.Name != "shortcut"
+	})
 	return alone
 }
 
@@ -167,7 +170,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, PhoneAddr: *phoneAddr, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, PhoneAddr: *phoneAddr, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, Shortcut: *shortcut, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
 }
 
 // client is the web client's files: those built in, or with -web_dir,

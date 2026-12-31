@@ -30,6 +30,8 @@ export const ACTIONS = {
     detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
     attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
     address: {title: "Go to folder…"},
+    star: {title: "Add shortcut…", about: "To this folder"},
+    hostColor: {title: "Host color…", about: "To know this one by"},
     previousDir: {title: "Previous folder"},
     nextDir: {title: "Next folder"},
     sidebar: {title: "Show or hide sidebar"},

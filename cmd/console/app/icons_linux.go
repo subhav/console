@@ -37,6 +37,8 @@ var iconFiles = map[string]string{
 	"maximize.svg":     "window-maximize",
 	"restore.svg":      "window-restore",
 	"dock-left.svg":    "sidebar-show",
+	"star.svg":         "non-starred",
+	"starred.svg":      "starred",
 	"dock-right.svg":   "sidebar-show-right",
 	"warning.svg":      "dialog-warning",
 }

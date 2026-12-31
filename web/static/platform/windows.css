@@ -77,6 +77,8 @@
   & .symbol-console::before { content: "\E756"; } /* CommandPrompt */
   & .symbol-host::before { content: "\E7F4"; } /* TVMonitor */
   & .symbol-disconnected::before { content: "\EA14"; } /* DisconnectDisplay */
+  & .symbol-star::before { content: "\E734"; } /* FavoriteStar */
+  & .symbol-starred::before { content: "\E735"; } /* FavoriteStarFill */
   & .symbol-dock-left::before { content: "\E90C"; } /* DockLeft */
   & .symbol-dock-right::before { content: "\E90D"; } /* DockRight */
   & .symbol-dock-bottom::before { content: "\E90E"; } /* DockBottom */
@@ -347,7 +349,7 @@
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
-    & :is(rag-menu, .picker, dialog) { --leave: var(--faster); }
+    & :is(rag-menu, .picker, .flyout, dialog) { --leave: var(--faster); }
     & .select rag-menu { --leave: var(--fast); clip-path: inset(-32px); &:not(:popover-open) { clip-path: var(--split); } }
     & .select rag-menu:popover-open { animation: split var(--normal) var(--ease); }
     & .settings nav::before { transition: top var(--normal) var(--ease); }
@@ -355,7 +357,7 @@
     & dialog[open] { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; &::backdrop { animation: seen var(--faster) linear; } }
     & dialog:not([open]) { scale: 1.02; } /* on its way to 1.05, which it takes longer for than to fade */
     & rag-menu:popover-open { animation: unroll var(--normal) var(--ease); &.up { animation-name: unroll-up; } }
-    & .picker:popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
+    & :is(.picker, .flyout):popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
   }
 }
 @keyframes dialog-in { from { scale: 1.05; } }

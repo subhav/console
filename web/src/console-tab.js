@@ -55,6 +55,7 @@ export class ConsoleTab extends Tab {
         // sessions button says how many do; and a new tab may have another shell.
         conn.addEventListener("update", (e) => {
             const u = /** @type {CustomEvent<import("./protocol").Update>} */ (e).detail;
+            if (u.type === "hello") this.runFirst();
             if (u.type === "hello" || u.type === "gone") owner.places.refresh();
             // One that went to another folder may have only passed through this one.
             if (u.type === "exit" && this.session.find(u.id)?.dir === u.dir) owner.places.useFolder(this.short(u.dir));
@@ -63,6 +64,14 @@ export class ConsoleTab extends Tab {
 
     connect() {
         this.conn.connect();
+    }
+
+    /** Runs the command it's to start with, once: its place, by which it may be opened again, is without it then. */
+    runFirst() {
+        const {run} = this.place;
+        if (!run) return;
+        this.at({run: undefined});
+        this.session.run(run);
     }
 
     focus() {

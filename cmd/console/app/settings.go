@@ -32,6 +32,7 @@ type appSettings struct {
 	KeepSessions string // "always", "remote" for only other hosts', or "" for never
 	Experiments  []string
 	PhoneAddress string // the https address that phones use: see phone.go
+	Shortcuts    []shortcut
 	sessionDefaults
 }
 
@@ -59,6 +60,7 @@ func parseAppSettings(set map[string]json.RawMessage) appSettings {
 		KeepSessions: validSetting(set, "keepSessions", isOneOf("remote", "always")),
 		Experiments:  validSetting[[]string](set, "experiments", nil),
 		PhoneAddress: validSetting[string](set, "phoneAddress", nil),
+		Shortcuts:    validSetting(set, "shortcuts", areShortcuts),
 		sessionDefaults: sessionDefaults{
 			Folder:     validSetting[string](set, "folder", nil),
 			Shell:      validSetting[string](set, "shell", nil),

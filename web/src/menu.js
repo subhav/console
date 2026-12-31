@@ -7,6 +7,7 @@
  * @typedef {object} MenuItem
  * @property {string} text
  * @property {string} [key] that does the same, as keymap.js has it, to show beside it
+ * @property {boolean} [asWritten] whether its text is the user's, and not to be as the platform writes a menu's
  * @property {boolean} [disabled]
  * @property {boolean} [checked] of a choice between a few, whether it's this
  * @property {() => void} run
@@ -121,7 +122,7 @@ export class MenuElement extends LitElement {
                 @click=${() => this.choose(item)}
                 @pointermove=${(/** @type {PointerEvent} */ e) => item.disabled || /** @type {HTMLElement} */ (e.currentTarget).focus()}
                 @pointerleave=${() => this.focus()}
-                ><span class="text">${this.asWritten ? item.text : menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
+                ><span class="text">${this.asWritten || item.asWritten ? item.text : menuText(item.text)}</span>${item.key ? html`<span class="key">${menuKey(item.key)}</span>` : nothing}</div>`
             : html`<div class="line" role="separator"></div>`);
     }
 }

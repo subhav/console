@@ -9,7 +9,7 @@
 import {LitElement, html, nothing} from "lit";
 import {keepFocus} from "./buttons.js";
 import {ChoiceList, matching} from "./choices.js";
-import {gone} from "./floats.js";
+import {gone, placeUnder} from "./floats.js";
 
 export class PickerElement extends LitElement {
     /**
@@ -65,18 +65,10 @@ export class PickerElement extends LitElement {
         return true;
     }
 
-    /**
-     * Has it open under a button, whose popovertarget it is: from its left,
-     * or in the right half of the window, to its right.
-     * @param {HTMLElement} button
-     */
+    /** Has it open under a button, whose popovertarget it is. @param {HTMLElement} button */
     under(button) {
-        const {left, right, bottom, width} = button.getBoundingClientRect();
-        const {clientWidth} = document.documentElement;
         this.classList.add("under");
-        Object.assign(this.style, {top: `${bottom}px`}, left < clientWidth / 2
-            ? {left: `${left}px`, right: "auto", transformOrigin: `${width / 2}px 0`}
-            : {left: "auto", right: `${clientWidth - right}px`, transformOrigin: `calc(100% - ${width / 2}px) 0`});
+        placeUnder(this, button);
     }
 
     /** @param {KeyboardEvent} e */

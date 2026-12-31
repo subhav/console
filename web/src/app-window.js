@@ -5,6 +5,7 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
+import {showHost, showShortcut} from "./boxes.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {ConsoleTab} from "./console-tab.js";
 import {drag} from "./drag.js";
@@ -13,7 +14,7 @@ import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./menu.js";
-import {NavElement} from "./nav.js";
+import {NavElement, canStar} from "./nav.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
@@ -23,6 +24,7 @@ import {lookOf} from "./piece.js";
 import {PickerElement} from "./picker.js";
 import {conventions} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
+import {addShortcut, shortcutTo} from "./shortcuts.js";
 import {SessionsElement} from "./sidebar.js";
 import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
@@ -79,7 +81,9 @@ export class AppWindow extends Page {
         this.newMenu = new MenuElement(() => {
             if (!this.front) return [];
             const shells = this.shellItems(this.front);
-            return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
+            const {places} = this;
+            const shortcuts = settings.shortcuts.filter((s) => places.here(s)).map((s) => ({text: s.name, asWritten: true, run: () => this.open(places.shortcutPlace(s))}));
+            return [this.actions.menu(MENUS.new, this.front), shortcuts, shells].filter((items) => items.length).flatMap((items, i) => i ? [null, ...items] : items);
         });
         /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
         this.textItems = [];
@@ -89,6 +93,8 @@ export class AppWindow extends Page {
             newTab: () => this.act("newTab"),
             newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             find: () => this.act("find"),
+            star: () => this.act("star"),
+            host: () => this.act("hostColor"),
         }, win.frame);
         onTold("show", (id) => {
             const tab = this.showing(id);
@@ -270,6 +276,24 @@ export class AppWindow extends Page {
         this.changed();
     }
 
+    /**
+     * Saves a shortcut to a folder, and to run a command there, if one's
+     * given; and shows it, or the one there is, to change.
+     * @param {Tab} tab
+     * @param {string} folder with home as ~
+     * @param {string} [run]
+     */
+    async star(tab, folder, run) {
+        const {places, nav} = this;
+        const saved = shortcutTo(places.at, folder, run);
+        try {
+            const shortcut = saved ?? await addShortcut(places.at, folder, run);
+            await showShortcut(nav.star, saved ? "Shortcut" : "Shortcut added", shortcut, places);
+        } catch (e) {
+            this.toast.show(e instanceof Error ? e.message : String(e));
+        }
+    }
+
     /** Whether it has a session to leave. @param {Tab} tab */
     canPutAside(tab) {
         return tab.attached;
@@ -310,6 +334,7 @@ export class AppWindow extends Page {
         const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
         return [
             ...c ? [{text: "Copy command and output", run: () => void tab.view.copy(c)}] : [],
+            ...c ? [{text: "Add shortcut…", run: () => void this.star(tab, tab.short(c.dir), c.input)}] : [],
             ...c && this.divides && !c.output.screen ? [{text: "Open output in tab", run: () => this.showOutput(tab, c)}] : [],
             ...this.actions.menu([["find"]], tab),
         ];
@@ -497,6 +522,12 @@ export class AppWindow extends Page {
         nextDir: onConsole({run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running}),
         sidebar: {run: () => this.sessions.toggle(), offered: () => this.divides, title: () => this.sessions.docked ? "Hide sidebar" : "Show sidebar"},
         address: {run: () => this.nav.editNext()},
+        star: {
+            run: (tab) => void this.star(tab, tab.short(tab.dir)),
+            can: (tab) => canStar(tab),
+            title: (tab) => shortcutTo(this.places.at, tab.short(tab.dir)) && "Edit shortcut…",
+        },
+        hostColor: {run: () => void showHost(this.nav.host, this.places.host || "This computer", this.places.at)},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},

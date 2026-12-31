@@ -241,7 +241,7 @@ function popups(app) {
         app.postMessage(`menu:${JSON.stringify({
             x, y, width, height,
             items: items.map((item) => item && {
-                text: menuText(item.text), key: item.key && nativeKey(item.key), disabled: item.disabled, checked: item.checked,
+                text: item.asWritten ? item.text : menuText(item.text), key: item.key && nativeKey(item.key), disabled: item.disabled, checked: item.checked,
             }),
         })}`);
         return new Promise((resolve) => (closed = resolve));

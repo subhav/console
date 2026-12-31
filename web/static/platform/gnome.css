@@ -84,7 +84,7 @@
   /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
   & .select {
     width: auto;
-    & select { background: none; text-align: right; }
+    & select { background: none; text-align: right; .flyout & { background: var(--field); text-align: left; } } /* among fields, as one */
     & rag-menu {
       inset: anchor(bottom) auto 4px; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
       &::before {

@@ -1,7 +1,7 @@
 /**
  * Where else the user can go from a window's consoles, which are all on one
  * host: the other sessions running there, its ports that are forwarded, folders
- * the user has run commands in, and other hosts. The app is asked for them as a list that has them opens; and for
+ * the user has run commands in, shortcuts, and other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
  * @typedef {import("./choices.js").Choice} Choice
@@ -10,6 +10,8 @@
 import {beside, forgetFolder, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
 import {tip} from "./platform.js";
 import {baseName} from "./session.js";
+import {settings} from "./settings-file.js";
+import {onlyGoes} from "./shortcuts.js";
 import {ago} from "./time.js";
 
 export class Places {
@@ -18,6 +20,7 @@ export class Places {
      * @param {object} on
      * @param {(place: Place) => void} on.open opens a console on a host: a window, or in a browser, a tab
      * @param {string} on.opens where that is, on another host, if it's worth saying: "new window"
+     * @param {(place: Place) => void} on.tab opens a console on this host, in a tab
      * @param {(place: Place) => void} on.attach goes to a session: where it's shown, or in another tab
      * @param {(id: string) => boolean} on.shows whether this window shows a session
      * @param {(id: string) => boolean} on.leaves whether it's just being put aside, which the host has yet to say
@@ -30,6 +33,8 @@ export class Places {
         this.sessions = null;
         /** @type {string[]} the shells the host has, besides the usual */
         this.shells = [];
+        /** The usual one. */
+        this.shell = "";
         /** @type {string[]} those the app's windows show */
         this.shown = [];
         /** Why they couldn't be listed, if they couldn't. */
@@ -108,7 +113,7 @@ export class Places {
     async listSessions() {
         try {
             const [{sessions, shells, shell}, shown] = await Promise.all([listSessions(this.front().place.host), shownSessions()]);
-            Object.assign(this, {sessions, shells: shells.filter((s) => s !== shell), shown});
+            Object.assign(this, {sessions, shell, shells: shells.filter((s) => s !== shell), shown});
             this.problem = "";
         } catch (e) {
             this.problem = e instanceof Error ? e.message : String(e);
@@ -273,15 +278,58 @@ export class Places {
     }
 
     /**
+     * The shortcuts, on this host or on any. What one does is by what's in it:
+     * the shell goes to a folder here; for another shell, or a command, there's
+     * a tab; and for another host, a window.
+     * @param {boolean} [any]
+     * @returns {Choice[]}
+     */
+    shortcutChoices(any = true) {
+        return settings.shortcuts.filter((s) => any || this.here(s)).map((s) => {
+            const here = this.here(s), stays = here && onlyGoes(s);
+            const {host = "", folder, shell, run} = s;
+            const address = here ? folder : `${host || "This computer"}:${folder}`;
+            return {
+                group: "Shortcuts", id: JSON.stringify(s), text: s.name, host: this.colored(host),
+                detail: [address, shell && baseName(shell), run?.split("\n")[0]].filter(Boolean).join(" · "),
+                opens: stays ? "" : here ? "new tab" : this.on.opens,
+                run: () => stays ? this.front().goTo(folder) : here ? this.on.tab(this.shortcutPlace(s)) : this.on.open(this.shortcutPlace(s)),
+            };
+        });
+    }
+
+    /** Whether a shortcut is on this host. @param {import("./settings.js").Shortcut} s */
+    here(s) {
+        return (s.host ?? "") === this.at;
+    }
+
+    /** @param {import("./settings.js").Shortcut} s @returns {Place} */
+    shortcutPlace(s) {
+        const {host = "", folder: dir, shell, run} = s;
+        return {...this.here(s) ? beside(this.front().place, {}) : {host: this.known(host).host, to: host}, dir, shell, run};
+    }
+
+    /** A host by its name, whether or not it's one the app knows. @param {string} name @returns {import("./app-protocol").KnownHost} */
+    known(name) {
+        return this.hosts.find((h) => h.name === name) ?? {host: name, name};
+    }
+
+    /** What a list needs to have a host's name in its color. @param {string} name @returns {Choice["host"]} */
+    colored(name) {
+        const color = settings.hostColors[name];
+        return color ? {name: name || "This computer", color} : undefined;
+    }
+
+    /**
      * To go to a host, and a folder there.
      * @param {string} name
      * @param {string} [dir]
      * @returns {Choice}
      */
     connect(name, dir) {
-        const {host, wsl} = this.hosts.find((h) => h.name === name) ?? {host: name};
+        const {host, wsl} = this.known(name);
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
+        return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 

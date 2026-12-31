@@ -44,6 +44,8 @@ type Config struct {
 	// Attach is the session the first window attaches to, "all" for each
 	// that's detached, or "" for a new one.
 	Attach string
+	// Shortcut is the user's, by its name, that the first window opens; or "".
+	Shortcut string
 	// Alone keeps this app apart from one that's running, as it has settings
 	// that hold for all its windows. Otherwise the one running opens the
 	// window, and this one exits (see single.go).
@@ -58,6 +60,9 @@ type Config struct {
 	// Distro is the WSL distribution, or "" for the default, which Run finds
 	// the name of.
 	Distro string
+
+	// start is the shortcut's place, which Run finds.
+	start place
 }
 
 // Run opens a window, with a session for each page in it, and returns once all
@@ -79,6 +84,11 @@ func Run(c Config) int {
 			c.Distro = distros[0]
 		}
 	}
+	if c.Shortcut != "" {
+		if c.start = shortcutPlace(srv.settings.app().Shortcuts, c, distros); c.start == (place{}) {
+			log.Printf("there's no shortcut %q", c.Shortcut)
+		}
+	}
 	sessions := &hosts{config: c, settings: &srv.settings, distros: distros}
 	srv.sessions = sessions
 	var native *native
@@ -88,7 +98,7 @@ func Run(c Config) int {
 	// The first session starts now, while the window opens, which says
 	// it's connecting, and why not, if it can't.
 	relay, _ := sessions.relay("")
-	if c.Attach == "" {
+	if c.Attach == "" && c.start == (place{}) {
 		relay.Start()
 	}
 	go exitOnSignal(sessions)
@@ -100,6 +110,7 @@ func Run(c Config) int {
 	}
 
 	page := launch{Local: localName(c), Place: place{To: target(c)}}
+	watchShortcuts(srv, window)
 	if window {
 		// The app's windows have the user's accent color; a tab, the console's.
 		// A browser tells a page the user's only in an installed web app, so the
@@ -134,7 +145,7 @@ func Run(c Config) int {
 	}
 	srv.openPage = func(at place) { openWindow(link(at)) }
 
-	first := link(c.attaching())
+	first := link(c.first())
 	log.Printf("Open %s", first)
 	if !window {
 		log.Print(http.Serve(ln, srv.portHandler()))
@@ -159,11 +170,11 @@ func exitOnSignal(sessions *hosts) {
 	os.Exit(0)
 }
 
-// attaching is what c's first window attaches to, if it's to: only that one,
-// not those opened from it.
-func (c Config) attaching() place {
+// first is where c's first window is, if it's to attach to something, or open a
+// shortcut: only that one, not those opened from it.
+func (c Config) first() place {
 	if c.Attach == "" {
-		return place{}
+		return c.start
 	}
 	return place{To: target(c), Session: c.Attach}
 }
@@ -171,6 +182,9 @@ func (c Config) attaching() place {
 // place is where c's first shell starts, or the session it attaches to: for
 // the app that's running to open a window there. It's in folder, unless c says.
 func (c Config) place(folder string) place {
+	if c.start != (place{}) {
+		return c.start
+	}
 	at := place{Host: cmp.Or(c.SSH, thisHost), To: target(c), Dir: cmp.Or(folder, "~"), Session: c.Attach}
 	for _, arg := range c.Args {
 		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {

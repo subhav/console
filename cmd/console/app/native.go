@@ -93,7 +93,7 @@ func (n *native) run(page launch) {
 	n.page = page
 	last, placed := loadWindow(windowFile())
 	n.text.Store(int64(last.Text))
-	n.open(n.page.withPlace(n.config.attaching()), last, placed)
+	n.open(n.page.withPlace(n.config.first()), last, placed)
 	close(n.ready)
 	// To each page, as an event (web/src/window.js).
 	go watchAccent(func(color string) {

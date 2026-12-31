@@ -62,6 +62,8 @@
 .symbol-variables { mask-image: url(icons/variables.svg); }
 .symbol-host { mask-image: url(icons/host.svg); }
 .symbol-disconnected { mask-image: url(icons/disconnected.svg); }
+.symbol-star { mask-image: url(icons/star.svg); }
+.symbol-starred { mask-image: url(icons/starred.svg); }
 .symbol-dock-left { mask-image: url(icons/dock-left.svg); }
 .symbol-dock-right { mask-image: url(icons/dock-right.svg); }
 .symbol-dock-bottom { mask-image: url(icons/dock-bottom.svg); }
@@ -82,7 +84,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 
 /* Any button in the window's own parts: flat until pointed at. What's said of
    some of them, however simply, is over this. */
-:where(rag-tabs, rag-nav, rag-panel, .picker, rag-toast, dialog, .settings) :where(button) {
+:where(rag-tabs, rag-nav, rag-panel, .picker, .flyout, rag-toast, dialog, .settings) :where(button) {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit;
   &:where(:hover) { background: var(--hover-fill); }
@@ -221,6 +223,8 @@ rag-nav {
     & .state-icon { margin-right: 4px; vertical-align: -2px; }
     & .vcs { color: var(--vcs); }
   }
+  & .host[data-hue] { background: color-mix(in srgb, var(--hue) 16%, transparent); color: var(--hue); }
+  & .star { width: 24px; height: calc(100% - 6px); color: var(--text-2); &.starred { color: var(--accent); } }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }
   & .offered {
     position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
@@ -231,13 +235,13 @@ rag-nav {
 /* What opens keeps its look as it closes, for as long as the platform's takes to
    go: --leave, or at once. How it then looks is what's transitioned to. Nothing in
    it is to click any more. */
-rag-menu, .picker, dialog, dialog::backdrop {
+rag-menu, .picker, .flyout, dialog, dialog::backdrop {
   transition: opacity var(--leave, 0s) linear, scale var(--leave, 0s), clip-path var(--leave, 0s), display var(--leave, 0s) allow-discrete, overlay var(--leave, 0s) allow-discrete;
 }
-:is(rag-menu, .picker, dialog):not(:popover-open, [open]) { pointer-events: none; opacity: 0; &::backdrop { opacity: 0; } }
+:is(rag-menu, .picker, .flyout, dialog):not(:popover-open, [open]) { pointer-events: none; opacity: 0; &::backdrop { opacity: 0; } }
 @keyframes seen { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { rag-menu, .picker, dialog, dialog::backdrop { transition: none !important; } }
-rag-menu, .picker, rag-nav .offered, rag-toast {
+@media (prefers-reduced-motion: reduce) { rag-menu, .picker, .flyout, dialog, dialog::backdrop { transition: none !important; } }
+rag-menu, .picker, .flyout, rag-nav .offered, rag-toast {
   border: 1px solid var(--stroke); border-radius: var(--float-radius);
   background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
 }
@@ -293,9 +297,43 @@ rag-menu {
   /* A session's, as its tab would be: an idle one is dimmed. */
   & .icon { flex: none; display: grid; place-items: center; width: 16px; height: 1lh; margin-right: -6px; }
   & .choice:has(.state:not(.busy, .asking, .done, .failed)):not([aria-selected=true]) .text { color: var(--text-2); }
+  /* An address with a name, and where it opens. */
+  & .named .text { flex: none; min-width: 84px; }
+  & .named .detail { flex: 1 1 auto; }
+  & .opens { flex: none; color: var(--text-2); }
+  & .hue { color: var(--hue); }
+  & .choice:not([aria-selected=true], :hover) > .star { display: none; }
+  & .star { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .close { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .group { padding: var(--item-padding); color: var(--text-2); font: var(--caption); }
 }
+
+/* A small box under a button (flyout.js). */
+.flyout {
+  position: fixed; inset: auto; box-sizing: border-box; width: min(300px, 100vw - 16px); margin: 4px 0 0; padding: 14px 16px; font: var(--body); -webkit-user-select: none;
+  & h1 { margin: 0 0 10px; font: var(--strong); overflow-wrap: anywhere; }
+  & :is(label, .row) { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; min-height: var(--control-height); margin-bottom: 8px; color: var(--text-2); }
+  & :is(.field, .select, select) { width: 100%; min-width: 0; color: var(--text); }
+  & textarea { height: auto; min-height: var(--control-height); max-height: 120px; padding-block: calc((var(--control-height) - 2px - 1lh) / 2); resize: none; field-sizing: content; }
+  & .code { font-family: var(--mono); }
+  & .address { color: var(--text); overflow-wrap: anywhere; -webkit-user-select: text; }
+  & .hues { display: flex; gap: 9px; }
+  & .hues input {
+    appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--text-2); border-radius: 50%; background: none; forced-color-adjust: none;
+    &[data-hue] { border-color: transparent; background: var(--hue); }
+    &:checked { outline: 2px solid var(--text); outline-offset: 2px; }
+  }
+  & .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  & .push { min-width: 0; }
+  & .push.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, var(--menu)); } }
+}
+/* The colors a host can have (HOST_COLORS, in settings.js). */
+[data-hue=red] { --hue: light-dark(#b3262b, #ff8a80); }
+[data-hue=orange] { --hue: light-dark(#a8480a, #ffb074); }
+[data-hue=yellow] { --hue: light-dark(#7d6000, #e8c84a); }
+[data-hue=green] { --hue: light-dark(#107c41, #6ccb8f); }
+[data-hue=blue] { --hue: light-dark(#0a62b5, #75b8ff); }
+[data-hue=purple] { --hue: light-dark(#7442a8, #c9a3f0); }
 
 /* ---- Dialogs ---- */
 
