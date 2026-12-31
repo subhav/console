@@ -10,7 +10,8 @@ What's there
 
 - **Tabs** (`tab-strip.js`, in `tab-bar.js`; `tab.js`). Each is a console, with a session of
   its own, all on the window's host (see One host for a window). The label is the
-  folder, and the shell, or what has run there for a while; the icon says a command is running, wants an answer, or in a tab
+  folder and the shell, or instead the command that has run there for a while, and the window's title is
+  the front tab's, then the host if it's another; the icon says a command is running, wants an answer, or in a tab
   behind, has ended or failed. They're dragged to reorder them, onto another
   window's tabs, or out into a window of their own; or onto the sessions
   button, to detach. Out of the strip, the tab goes with the pointer. The page

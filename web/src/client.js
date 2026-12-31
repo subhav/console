@@ -24,8 +24,8 @@ import {colors, offAppearance, onAppearance} from "./appearance.js";
  * @property {(id: string) => void} showing the session it shows, to attach
  *     to again if that reloads, or "" if none
  * @property {() => void} close as the shell exits, or the session is left
- * @property {(parts: string[]) => void} title what to call it: where
- *     commands run, and what has the terminal
+ * @property {(parts: string[]) => void} title what to call it: its
+ *     label, and the machine's name if it's another
  * @property {(text: string) => void} note says something briefly
  * @property {(url: string) => void} openURL a web page a program opens
  *     (through $BROWSER), in the user's browser
@@ -90,7 +90,7 @@ export class Client {
         let title = "";
         session.on("change", () => {
             if (!session.dir) return;
-            const parts = [session.where(true), session.ready ? session.foreground : ""].filter(Boolean);
+            const parts = [session.label, session.host].filter(Boolean);
             if (parts.join("\n") === title) return;
             title = parts.join("\n");
             embedder.title(parts);

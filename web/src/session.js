@@ -332,11 +332,10 @@ export class Session extends EventTarget {
 
     /**
      * Where commands run: the folder, home as ~, after the machine's name if
-     * it's another; with short, the folder's last part only.
-     * @param {boolean} [short]
+     * it's another.
      */
-    where(short = false) {
-        const dir = short ? baseName(this.short(this.dir)) : this.short(this.dir);
+    where() {
+        const dir = this.short(this.dir);
         return this.host ? `${this.host}:${dir}` : dir;
     }
 
@@ -350,10 +349,11 @@ export class Session extends EventTarget {
         return baseName(dir);
     }
 
-    /** Who has the terminal: the running program, or the shell. */
-    get foreground() {
-        const job = this.running?.job;
-        return (job?.pgid && job.name) || this.shellName;
+    /** What to call it, briefly: the command that runs, once it has for a while; or its folder, and the shell. */
+    get label() {
+        const {running, dir, shellName} = this;
+        const command = running?.slow && running.input.trim().split("\n")[0];
+        return command || [baseName(this.short(dir)), shellName].filter(Boolean).join(" - ");
     }
 
     /** @param {number} id */
