@@ -9,8 +9,10 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// accentKey is where Windows keeps the accent color, in the registry.
-const accentKey = `Software\Microsoft\Windows\DWM`
+// accentKey is where Windows keeps the accent color, in the registry, with its
+// lighter and darker shades. Its AccentColorMenu, and AccentColor in DWM's own
+// key, can be another color than the one Settings shows, and apps have.
+const accentKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`
 
 // accentColor is the accent color the user chose in Windows, as CSS has it;
 // or "", for the console's own. A browser's window has it too, so this isn't
@@ -22,12 +24,14 @@ func accentColor() string {
 		return ""
 	}
 	defer key.Close()
-	c, _, err := key.GetIntegerValue("AccentColor") // 0xAABBGGRR
-	if err != nil {
-		log.Printf("no accent color from Windows: %v", err)
+	// Red, green, blue and one more for each: three lighter shades, the
+	// accent color itself, and the darker ones.
+	shades, _, err := key.GetBinaryValue("AccentPalette")
+	if err != nil || len(shades) < 16 {
+		log.Printf("no accent color from Windows: %d bytes of shades, %v", len(shades), err)
 		return ""
 	}
-	return fmt.Sprintf("rgb(%d,%d,%d)", c&0xff, c>>8&0xff, c>>16&0xff)
+	return fmt.Sprintf("rgb(%d,%d,%d)", shades[12], shades[13], shades[14])
 }
 
 // watchAccent calls changed with each accent color the user chooses from now
