@@ -21,6 +21,7 @@ export async function showDialog(markup) {
     dialog.tabIndex = -1;
     dialog.showModal();
     if (!dialog.querySelector("[autofocus]")) dialog.focus();
+    dialog.scrollTop = 0; // from the button at its foot, which had the focus first
     await new Promise((closed) => dialog.addEventListener("close", closed));
     void gone(dialog).then(() => place.remove());
     return dialog.returnValue;

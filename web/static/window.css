@@ -358,6 +358,17 @@ dialog {
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
 }
+/* The keyboard shortcuts (cheat-sheet.js), in as many columns as there's room for. */
+.cheat-sheet {
+  width: min(820px, 100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+  & .groups { columns: 230px; column-gap: 32px; margin-top: 16px; }
+  & section { break-inside: avoid; padding-bottom: 16px; }
+  & h2 { margin: 0 0 4px; font: var(--strong); }
+  & dl { margin: 0; }
+  & dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  & dd { margin: 0; }
+  & kbd { font: inherit; color: var(--text-2); white-space: nowrap; }
+}
 /* A code to pair a phone with, and those that are (phones.js). */
 .phones {
   width: 360px;

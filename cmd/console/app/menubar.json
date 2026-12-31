@@ -83,5 +83,15 @@
         "key": "CmdOrCtrl+0"
       }
     ]
+  },
+  {
+    "title": "Help",
+    "items": [
+      {
+        "action": "keys",
+        "title": "Keyboard Shortcuts",
+        "key": "CmdOrCtrl+Shift+?"
+      }
+    ]
   }
 ]

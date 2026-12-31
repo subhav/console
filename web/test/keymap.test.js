@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {KEYMAP, bindings, keysFor} from "../src/keymap.js";
+import {CHEAT_SHEET, KEYMAP, bindings, firstKey, keysFor} from "../src/keymap.js";
 import {menuKey, nativeKey, show} from "../src/keys.js";
 import {ACTIONS, Actions, MENUS} from "../src/actions.js";
 import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
@@ -49,6 +49,10 @@ test("no key means two things in one context", () => {
     }
 });
 
+test("the cheat sheet's actions have keys", () => {
+    for (const action of CHEAT_SHEET.flatMap((g) => Object.keys(g.keys))) assert.ok(firstKey(action, false), action);
+});
+
 test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
     // There, Ctrl-letters are the text system's editing keys.
     for (const e of KEYMAP.everywhere) {
@@ -75,6 +79,8 @@ test("keys read as people write them", () => {
     assert.equal(show("g", false), "g");
     assert.equal(menuKey("Mod-Shift-p", false), "Ctrl+Shift+P");
     assert.equal(menuKey("Mod-Shift-p", true), "⇧⌘P");
+    assert.equal(menuKey("g", false), "G");
+    assert.equal(menuKey("G", false), "Shift+G");
     assert.equal(nativeKey("Mod-Shift-p"), "CmdOrCtrl+Shift+P");
     assert.equal(nativeKey("Alt-ArrowLeft"), "Alt+Left");
 });

@@ -7,6 +7,7 @@ import {showAbout} from "./about.js";
 import {Actions} from "./actions.js";
 import {ALL, NEW, beside, raise} from "./app.js";
 import {letLoose} from "./balloon.js";
+import {closeCheatSheet, showCheatSheet} from "./cheat-sheet.js";
 import {forProgram, isRawInput} from "./console.js";
 import {bindings} from "./keymap.js";
 import {dispatch, matches} from "./keys.js";
@@ -130,7 +131,10 @@ export class Page extends EventTarget {
 
     /** @returns {import("./keys.js").Binding[]} */
     keys() {
-        return bindings("page", {settings: () => this.act("settings")});
+        return bindings("page", {
+            settings: () => this.act("settings"),
+            keys: () => void (closeCheatSheet() || this.act("keys")),
+        });
     }
 
     /** Has the page be as the settings say, but for what style sheets do. */
@@ -392,6 +396,7 @@ export class Page extends EventTarget {
         palette: {run: () => this.showPalette()},
         phones: {run: () => showPhones(() => this.win.openSettings()), offered: () => trying("phones")},
         settings: {run: () => this.win.openSettings()},
+        keys: {run: () => showCheatSheet(this.win.app)},
         about: {run: (tab) => showAbout(() => tab instanceof ConsoleTab && letLoose(tab))},
     });
 

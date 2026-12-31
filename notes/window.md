@@ -93,6 +93,15 @@ two hosts. A WSL distribution and a `Host` in `~/.ssh/config` may have the same:
 listed, with how it's reached. What's kept by name (shortcuts, recent folders, a color) is
 the distribution's, so give the other a name of its own.
 
+Keyboard shortcuts
+------------------
+
+Ctrl-Shift-? shows the keys most worth knowing on one sheet (`cheat-sheet.js`), and
+closes it again; it's in the menu too. That's GNOME's key for it, and works even while a program
+is reading keys. Plain Ctrl-/, which some apps have for this, comments a line out at the
+prompt, as in any editor. What the sheet lists, and calls each, in
+a few words, is with the keys, in `keymap.js`.
+
 About it
 --------
 

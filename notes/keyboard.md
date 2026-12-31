@@ -88,6 +88,7 @@ Keys
 | Action | Windows, Linux | Mac |
 |---|---|---|
 | Settings | `Ctrl-,` | `Cmd-,` |
+| Keyboard shortcuts: the most useful of these; again, close them | `Ctrl-Shift-?` | `Cmd-Shift-?` |
 
 ### Everywhere in the app's window, which has tabs
 
@@ -119,6 +120,7 @@ Keys
 | On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac | `Ctrl-D` | same |
 | On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo | `Ctrl-Z` | same |
 | Select the word at the cursor, then its next match, with another cursor (as VS Code) |  | `Cmd-D` |
+| Comment the line out, or back in | `Ctrl-/` | `Cmd-/` |
 | Delete the word before the cursor | `Alt-Backspace` | `Option-Backspace` |
 | At the end of the line, accept the suggestion after it (fish); elsewhere, move as usual | `→`, `End`, `Ctrl-E` | `→`, `Cmd-→`, `Ctrl-E`, `Ctrl-F` |
 | At the end of the line, accept the suggestion's next word; elsewhere, move a word | `Ctrl-→` |  |
@@ -138,6 +140,7 @@ Keys
 | Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
 | Larger or smaller text, or the usual, in the app's window | `Ctrl-=`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd--`, `Cmd-0` |
 | Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
+| Keyboard shortcuts | `Ctrl-Shift-?` | `Cmd-Shift-?` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |

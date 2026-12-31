@@ -52,6 +52,7 @@ export const KEYMAP = {
     ],
     page: [
         {keys: ["Ctrl-,"], mac: ["Mod-,"], action: "settings", does: "Settings"},
+        {keys: ["Ctrl-Shift-?"], mac: ["Mod-Shift-?"], action: "keys", does: "Keyboard shortcuts: the most useful of these; again, close them"},
     ],
     window: [
         {keys: ["Ctrl-t", "Ctrl-Shift-t"], mac: ["Mod-t"], action: "newTab", does: "New tab: a new shell on the same machine, in the same folder"},
@@ -82,6 +83,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-d"], action: "eof", does: "On an empty line: end of input (EOF): to the running command, or else the shell, which exits, closing its tab or window. Otherwise, on Windows and Linux, as Cmd-D on a Mac"},
         {keys: ["Ctrl-z"], action: "suspend", does: "On an empty line, with a command running: suspend it (^Z), for fg or bg. Otherwise, off a Mac, undo"},
         {keys: [], mac: ["Mod-d"], action: "selectNext", does: "Select the word at the cursor, then its next match, with another cursor (as VS Code)"},
+        {keys: ["Ctrl-/"], mac: ["Mod-/"], action: "comment", does: "Comment the line out, or back in"},
         {keys: ["Alt-Backspace"], action: "deleteWord", does: "Delete the word before the cursor"},
         {
             keys: ["ArrowRight", "End", "Ctrl-e"],
@@ -112,6 +114,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-Tab", "Ctrl-Shift-Tab"], does: "Next tab, or the previous one, in the app's window"},
         {keys: ["Ctrl-=", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod--", "Mod-0"], does: "Larger or smaller text, or the usual, in the app's window"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Command palette"},
+        {keys: ["Ctrl-Shift-?"], mac: ["Mod-Shift-?"], does: "Keyboard shortcuts"},
         {keys: ["Ctrl-Shift-ArrowUp", "Ctrl-Shift-ArrowDown"], mac: ["Mod-ArrowUp", "Mod-ArrowDown"], does: "Select the previous or next command"},
         {keys: ["Ctrl-\\"], does: "Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off"},
         {keys: ["Ctrl-c", "Ctrl-v", "Ctrl-l", "Ctrl-ArrowUp", "F3"], does: "Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal"},
@@ -158,6 +161,66 @@ export const KEYMAP = {
 };
 
 /**
+ * What the cheat sheet (cheat-sheet.js) has: its groups, and in each, actions,
+ * by what they're called there, in a few words.
+ * @type {{title: string, keys: Record<string, string>, tabs?: boolean}[]}
+ *     tabs: whether it's only for a window with tabs, which a browser's has of its own
+ */
+export const CHEAT_SHEET = [
+    {title: "Prompt", keys: {
+        newline: "New line",
+        complete: "Complete",
+        comment: "Comment line",
+        acceptSuggestion: "Accept suggestion",
+        acceptSuggestionWord: "Accept a word of it",
+        searchHistory: "Search history",
+        previousDir: "Previous folder",
+        nextDir: "Next folder",
+    }},
+    {title: "Running command", keys: {
+        interrupt: "Interrupt",
+        stop: "Stop",
+        suspend: "Suspend",
+        eof: "End of input",
+    }},
+    {title: "Output", keys: {
+        previousCommand: "Previous command",
+        nextCommand: "Next command",
+        backToPrompt: "Back to prompt",
+        copy: "Copy",
+        find: "Find",
+        findNext: "Next match",
+        findPrevious: "Previous match",
+    }},
+    {title: "Selected command", keys: {
+        fold: "Fold",
+        unfold: "Unfold",
+        foldAll: "Fold all",
+        unfoldAll: "Unfold all",
+        top: "Top of output",
+        bottom: "Bottom of output",
+    }},
+    {title: "Tabs", tabs: true, keys: {
+        newTab: "New tab",
+        closeTab: "Close tab",
+        nextTab: "Next tab",
+        previousTab: "Previous tab",
+        goToTab: "First tab, and so on",
+        lastTab: "Last tab",
+    }},
+    {title: "Window", tabs: true, keys: {
+        newWindow: "New window",
+        address: "Go to folder",
+        palette: "Command palette",
+        largerText: "Larger text",
+        smallerText: "Smaller text",
+        usualText: "Reset text size",
+        settings: "Settings",
+        keys: "Keyboard shortcuts",
+    }},
+];
+
+/**
  * One context's keys on this platform, bound to their actions.
  * @template {(arg: any) => boolean | void} F a handler: keys.js's, or a CodeMirror command
  * @param {Context} context
@@ -185,7 +248,7 @@ export function bindings(context, actions, mac = MAC) {
  */
 export function firstKey(action, mac = MAC) {
     const entry = Object.values(KEYMAP).flat().find((e) => e.action === action);
-    return entry ? keysFor(entry, mac)[0] : "";
+    return (entry && keysFor(entry, mac)[0]) ?? "";
 }
 
 /**

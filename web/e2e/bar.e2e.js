@@ -231,6 +231,29 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Escape"); // the address, which it's in now
     });
 
+    await t.test("Ctrl-Shift-? shows the keyboard shortcuts, and closes them", async () => {
+        const sheet = page.getByRole("dialog", {name: "Keyboard Shortcuts"});
+        await page.keyboard.press("Control+Shift+?");
+        await sheet.getByText("Reset text size").waitFor();
+        await page.keyboard.press("Control+Shift+?");
+        await sheet.waitFor({state: "detached"});
+        assert.ok(await w.focused());
+        // And plain, at the prompt, comments.
+        await page.keyboard.type("true");
+        await page.keyboard.press("Control+/");
+        assert.equal(await w.prompt.innerText(), "# true");
+        await page.keyboard.press("Control+c");
+        // While a program is reading keys, too.
+        await w.start("read -rsn1 k; echo got $k");
+        await page.locator(".raw-input:focus").waitFor();
+        await page.keyboard.press("Control+Shift+?");
+        await sheet.waitFor();
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({state: "detached"});
+        await page.keyboard.press("q");
+        await w.last.locator(".line", {hasText: "got q"}).waitFor();
+    });
+
     await t.test("about it, from the menu, says which build it is", async () => {
         const about = page.getByRole("dialog", {name: "About Raggedy Console"});
         await w.menu("About Raggedy Console");
