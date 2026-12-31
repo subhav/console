@@ -28,13 +28,13 @@ test("sessions and hosts", {skip}, async (t) => {
         // And the shells there are, whichever this computer has.
         const all = await rows();
         const shells = all.filter((r) => r.startsWith("New Tab with "));
-        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "Settings | Ctrl+,", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox", "buildbox"]);
+        assert.deepEqual(all.filter((r) => !shells.includes(r)), ["New Window | Ctrl+N", "Detach Session | Close it here, and leave the session running", "Find… | Ctrl+F", "Show Variables", "Settings | Ctrl+,", "About Raggedy Console", "sleep 100 | ~/project/left", "devbox | SSH", "buildbox | SSH"]);
         assert.match(await chosen(), /^New Window/);
         for (let i = 0; i < 6 + shells.length; i++) await c.press("ArrowDown");
         assert.match(await chosen(), /sleep 100/);
         await c.type("dev");
-        assert.deepEqual(await rows(), ["devbox", "dev"]);
-        assert.equal(await chosen(), "devbox");
+        assert.deepEqual(await rows(), ["devbox | SSH", "dev | SSH"]);
+        assert.match(await chosen(), /^devbox/);
         await c.press("Escape");
         assert.equal(await isOpen(), false);
         await c.type("x"); // at the prompt again
