@@ -328,8 +328,9 @@ export class Places {
      */
     connect(name, dir) {
         const {host, wsl} = this.known(name);
+        const by = wsl ? "WSL" : name && "SSH"; // this computer has no name but WSL's
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
+        return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 
