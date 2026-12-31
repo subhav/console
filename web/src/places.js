@@ -32,7 +32,7 @@ export class Places {
         this.shown = [];
         /** Why they couldn't be listed, if they couldn't. */
         this.problem = "";
-        /** @type {{host: string, name: string}[]} */
+        /** @type {import("./app-protocol").KnownHost[]} */
         this.hosts = [];
         /** @type {import("./app-protocol").Port[]} the host's that are this computer's too */
         this.ports = [];
@@ -198,9 +198,9 @@ export class Places {
      * @returns {Choice}
      */
     connect(name, dir) {
-        const {host} = this.hosts.find((h) => h.name === name) ?? {host: name};
+        const {host, wsl} = this.hosts.find((h) => h.name === name) ?? {host: name};
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: this.on.opens, run: () => this.on.open(place)};
+        return {group: "Connect to", text: dir ? `${name}:${dir}` : name || "This computer", detail: [wsl && "WSL", this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 
