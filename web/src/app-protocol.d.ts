@@ -48,6 +48,8 @@ export interface Place {
   dir?: string;
   /** The shell to start, if not the usual: as the host lists it. */
   shell?: string;
+  /** A command to run in it first. */
+  run?: string;
   /** The session to attach to, instead; or ALL. */
   session?: string;
 }

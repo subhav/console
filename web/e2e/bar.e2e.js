@@ -267,7 +267,7 @@ test("the bar", {skip}, async (t) => {
         const texts = () => page.locator("rag-menu:popover-open .item .text").allInnerTexts();
         await w.run("echo some words; echo more");
         await w.last.locator(".line", {hasText: "some"}).click({button: "right", position: {x: 400, y: 5}});
-        assert.deepEqual(await texts(), ["Copy command and output", "Find…"]);
+        assert.deepEqual(await texts(), ["Copy command and output", "Add shortcut…", "Find…"]);
         await items.first().click();
         await page.getByText("Copied the command and its output").waitFor();
         assert.equal((await w.asked("copy:")).at(-1), "copy:$ echo some words; echo more\nsome words\nmore\n");

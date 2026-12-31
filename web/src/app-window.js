@@ -5,18 +5,20 @@
  * browser's app window has one already.
  */
 import {Actions, MENUS} from "./actions.js";
+import {showHost, showShortcut} from "./boxes.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {FileElement} from "./file-panel.js";
 import {bindings} from "./keymap.js";
 import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./menu.js";
-import {NavElement} from "./nav.js";
+import {NavElement, canStar} from "./nav.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {Page} from "./page.js";
 import {PickerElement} from "./picker.js";
 import {conventions} from "./platform.js";
 import {settings} from "./settings-file.js";
+import {addShortcut, shortcutTo} from "./shortcuts.js";
 import {TabBarElement} from "./tab-bar.js";
 import {TabStripElement} from "./tab-strip.js";
 import {TextSize} from "./text-size.js";
@@ -82,7 +84,9 @@ export class AppWindow extends Page {
         this.newMenu = new MenuElement(() => {
             if (!this.front) return [];
             const shells = this.shellItems(this.front);
-            return [...this.actions.menu(MENUS.new, this.front), ...shells.length ? [null, ...shells] : []];
+            const {places} = this;
+            const shortcuts = settings.shortcuts.filter((s) => places.here(s)).map((s) => ({text: s.name, asWritten: true, run: () => this.open(places.shortcutPlace(s))}));
+            return [this.actions.menu(MENUS.new, this.front), shortcuts, shells].filter((items) => items.length).flatMap((items, i) => i ? [null, ...items] : items);
         });
         /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
         this.textItems = [];
@@ -91,7 +95,10 @@ export class AppWindow extends Page {
         this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
             ...opens,
             find: () => this.act("find"),
+            goTo: (path) => this.front?.goTo(path),
             note: (text) => this.toast.show(text),
+            star: () => this.act("star"),
+            host: () => this.act("hostColor"),
         }, win.frame);
         onTold("show", (id) => {
             const tab = this.showing(id);
@@ -142,6 +149,24 @@ export class AppWindow extends Page {
     }
 
     /**
+     * Saves a shortcut to a folder, and to run a command there, if one's
+     * given; and shows it, or the one there is, to change.
+     * @param {Tab} tab
+     * @param {string} folder with home as ~
+     * @param {string} [run]
+     */
+    async star(tab, folder, run) {
+        const {places, nav} = this;
+        const saved = shortcutTo(places.at, folder, run);
+        try {
+            const shortcut = saved ?? await addShortcut(places.at, folder, run);
+            await showShortcut(nav.star, saved ? "Shortcut" : "Shortcut added", shortcut, places);
+        } catch (e) {
+            this.toast.show(e instanceof Error ? e.message : String(e));
+        }
+    }
+
+    /**
      * The browser's own menu is only for where one types: the rest of it is
      * for web pages. A Mac's is for selected text too, as it has more for that.
      * Elsewhere there's the window's, or none.
@@ -170,6 +195,7 @@ export class AppWindow extends Page {
         const c = command instanceof HTMLElement && tab.session.find(Number(command.dataset.id));
         return [
             ...c ? [{text: "Copy command and output", run: () => void tab.view.copy(c)}] : [],
+            ...c ? [{text: "Add shortcut…", run: () => void this.star(tab, tab.session.short(c.dir), c.input)}] : [],
             ...this.actions.menu([["find"]], tab),
         ];
     }
@@ -333,6 +359,12 @@ export class AppWindow extends Page {
         previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
         nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
         address: {run: () => this.nav.editNext()},
+        star: {
+            run: (tab) => void this.star(tab, tab.session.short(tab.session.dir)),
+            can: ({session}) => canStar(session),
+            title: ({session}) => shortcutTo(this.places.at, session.short(session.dir)) && "Edit shortcut…",
+        },
+        hostColor: {run: () => void showHost(this.nav.host, this.places.host || "This computer", this.places.at)},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},

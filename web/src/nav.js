@@ -9,11 +9,12 @@
  * commands run in. The host is shown without its domain. It's edited as one, "devbox:~/src": from the folder, that
  * much is selected, to go to another, which runs no command; from the host's
  * button, all of it, to go to another host, in a window of its own. Before
- * anything's typed, the one offers folders on the host that commands were run
- * in lately, and the other, those on any host, then the hosts there are
+ * anything's typed, the one offers the shortcuts on the host, and folders there that
+ * commands were run in lately, and the other, those on any host, then the hosts there are
  * (places.js). What's typed may be
  * either, so each row says what it does; the first is what Enter does.
- * At its end is the shell's state worth showing (the repo's branch, say).
+ * At its end is the shell's state worth showing (the repo's branch, say), and a
+ * star, which saves a shortcut to it.
  *
  * @typedef {import("./choices.js").Choice} Choice
  */
@@ -22,8 +23,9 @@ import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "
 import {ChoiceList, matching} from "./choices.js";
 import {ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {statusIn} from "./settings-file.js";
 import {conventions, tip} from "./platform.js";
+import {settings, statusIn} from "./settings-file.js";
+import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders used lately are offered: on the host, or before the other hosts. */
@@ -39,8 +41,11 @@ export class NavElement extends LitElement {
      * @param {import("./picker.js").PickerElement} ports and of the host's that are forwarded
      * @param {object} on
      * @param {() => void} on.find
+     * @param {() => void} on.star
+     * @param {() => void} on.host shows what there is to set of the host
      * @param {() => void} on.newTab
      * @param {(e: MouseEvent) => void} on.newMenu
+     * @param {(path: string) => void} on.goTo has the shell go to a folder
      * @param {(text: string) => void} on.note
      * @param {import("./window.js").Frame} [frame] if the page draws the title bar
      */
@@ -83,6 +88,16 @@ export class NavElement extends LitElement {
 
     get session() {
         return /** @type {import("./client.js").Client} */ (this.client).session;
+    }
+
+    /** What a shortcut's box is under. */
+    get star() {
+        return /** @type {HTMLElement} */ (this.querySelector(".address > .star"));
+    }
+
+    /** And the host's. */
+    get host() {
+        return /** @type {HTMLElement} */ (this.querySelector(".host"));
     }
 
     firstUpdated() {
@@ -137,10 +152,10 @@ export class NavElement extends LitElement {
         this.select();
     }
 
-    /** Edits the folder; or if that's what it does, with nothing typed yet, all of it, listing the hosts. */
+    /** Edits the folder, with its list; or if that's what it does, with nothing typed yet, all of it, listing the hosts too. */
     editNext() {
-        if (this.editing && this.from === "path" && !this.typed) this.toggle("host");
-        else this.edit("path");
+        this.edit(this.editing && this.from === "path" && !this.typed ? "host" : "path");
+        this.openList();
     }
 
     /** @param {"path" | "host"} from */
@@ -197,7 +212,7 @@ export class NavElement extends LitElement {
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
         if (!typed) {
-            const recent = this.recent().slice(0, RECENT[this.from]);
+            const recent = [...places.shortcutChoices(this.from === "host"), ...this.recent().slice(0, RECENT[this.from])];
             if (this.from === "path") return recent;
             const hosts = places.hostChoices();
             return [...recent, ...hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}]];
@@ -209,11 +224,13 @@ export class NavElement extends LitElement {
         const paths = [...there ? [path] : [], ...folders.filter((f) => f !== path)];
         const hosts = here ? [] : matching(places.hostChoices(path), path);
         const recent = this.recent(path).filter((c) => !paths.some((p) => [p, `${this.path}/${p}`].includes(c.text))).slice(0, RECENT.path);
+        const shortcuts = places.shortcutChoices().filter((_, i) => named(settings.shortcuts[i], path));
         // With nothing it could be, the shell says there's no such folder.
-        if (!paths.length && !hosts.length && !recent.length) paths.push(path);
+        if (!paths.length && !hosts.length && !recent.length && !shortcuts.length) paths.push(path);
         const go = paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`));
-        // A name is more likely of one used lately, unless it's a folder here; a path is what it says.
-        return there || path.includes("/") ? [...go, ...recent, ...hosts] : [...recent, ...go, ...hosts];
+        // A name is more likely of one saved, or used lately, unless it's a folder here; a path is what it says.
+        const known = [...shortcuts, ...recent];
+        return there || path.includes("/") ? [...go, ...known, ...hosts] : [...known, ...go, ...hosts];
     }
 
     /**
@@ -227,11 +244,13 @@ export class NavElement extends LitElement {
         const here = (/** @type {string} */ dir) => ({host: places.at, dir});
         const all = [...session.root ? [here(session.short(session.root))] : [], ...places.folders, here("~")]
             .filter(({host, dir}) => host === places.at ? dir !== path : this.from === "host")
+            .filter(({host, dir}) => !settings.shortcuts.some((s) => (s.host ?? "") === host && s.folder === dir && onlyGoes(s))) // it's there as that
             .filter(({dir}) => endsIn(dir, typed));
         const once = new Map(all.map((f) => [`${f.host}:${f.dir}`, f]));
         return [...once.values()].map(({host, dir}) => ({
             ...host === places.at ? {text: dir, run: () => this.goBack(dir)} : places.connect(host, dir),
             group: "Recent folders",
+            star: {name: tip("Add shortcut"), run: () => void addShortcut(host, dir).catch((e) => this.on.note(e.message))},
         }));
     }
 
@@ -330,10 +349,7 @@ export class NavElement extends LitElement {
 
     /** Goes to a folder, as typed. @param {string} path */
     go(path) {
-        if (path === this.path) return;
-        if (!this.session.ready) return this.on.note("No shell is running here");
-        if (this.session.running) return this.on.note("Can't change folders while a command is running");
-        this.session.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+        if (path !== this.path) this.on.goTo(path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
     }
 
     render() {
@@ -346,6 +362,7 @@ export class NavElement extends LitElement {
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;
         const lost = s.state.is === "lost";
+        const starred = shortcutTo(places.at, this.path), color = settings.hostColors[places.at];
         const newTab = newTabButton(this.on.newTab, this.on.newMenu);
         return html`
             ${windowButtons(this.frame, "left")}
@@ -353,7 +370,11 @@ export class NavElement extends LitElement {
             ${conventions.newTabAtEnd ? nothing : newTab}
             <div class="address ${this.editing ? "editing" : ""}">
                 <button type="button" class="host" title=${busy || lost ? s.why : (shown === host ? "" : `${host}\n`) + tip("Connect to another host")} aria-label=${`Host ${host}`} aria-busy=${String(busy)}
-                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} @click=${() => this.toggle("host")}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
+                    aria-haspopup="listbox" aria-expanded=${String(open && from === "host")} data-hue=${color ?? nothing}
+                    @click=${() => this.toggle("host")} @contextmenu=${(/** @type {Event} */ e) => {
+                        e.preventDefault();
+                        this.on.host();
+                    }}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
                 <input type="text" role="combobox" aria-label="Address" aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.list.active} title=${editing ? nothing : s.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -364,6 +385,8 @@ export class NavElement extends LitElement {
                     ${client.modes.map((m) => html`<span>${m}</span>`)}
                     ${s.status.filter((st) => statusIn("bar").includes(st.name)).map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name}>${stateIcon(st)}${st.text}</span>`)}
                 </span>
+                ${canStar(s) ? html`<button type="button" class=${starred ? "star starred" : "star"} tabindex="-1" aria-label="Shortcut" aria-pressed=${String(Boolean(starred))}
+                    title=${tip(starred ? "Edit shortcut" : "Add shortcut")} @click=${this.on.star}>${symbol(starred ? "starred" : "star")}</button>` : nothing}
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
                 ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
@@ -377,6 +400,12 @@ export class NavElement extends LitElement {
             ${windowButtons(this.frame, "right")}`;
     }
 }
+
+/** Whether a session is somewhere, for a shortcut to go to. @param {import("./session.js").Session<any>} session */
+export const canStar = (session) => Boolean(session.dir);
+
+/** Whether a shortcut is what's typed: its name begins so, or its folder ends in it. @param {import("./settings.js").Shortcut} s @param {string} typed */
+const named = (s, typed) => s.name.toLowerCase().startsWith(typed.toLowerCase()) || endsIn(s.folder, typed);
 
 /** Whether a path ends in what's typed, or what that may go on to: "c/we" in "~/src/c/web". @param {string} dir @param {string} typed */
 function endsIn(dir, typed) {

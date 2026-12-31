@@ -128,7 +128,7 @@ function turn(e) {
 function fill() {
     for (const [name, value] of Object.entries(settings)) {
         for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (form().querySelectorAll(`[name=${name}]`))) {
-            if (Array.isArray(value)) control.checked = value.includes(control.value);
+            if (Array.isArray(value)) control.checked = value.some((v) => v === control.value);
             else if (typeof value === "boolean") control.checked = value;
             else control.value = String(value);
         }

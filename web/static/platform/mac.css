@@ -92,7 +92,7 @@
   /* ---- What floats ---- */
 
   /* What floats is of a material that what's under it shows through. */
-  & :is(rag-menu, rag-picker), & rag-nav .offered, & rag-toast, & dialog {
+  & :is(rag-menu, rag-picker, .flyout), & rag-nav .offered, & rag-toast, & dialog {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
@@ -143,9 +143,9 @@
    of its button, as a popover, and an alert to its size. */
 @media (prefers-reduced-motion: no-preference) {
   .mac {
-    & :is(rag-menu, rag-picker, dialog) { --leave: 0.15s; } /* what closes fades: by eye */
+    & :is(rag-menu, rag-picker, .flyout, dialog) { --leave: 0.15s; } /* what closes fades: by eye */
     & rag-picker:popover-open, & dialog[open] { animation: grow 0.2s ease-out; }
-    & rag-picker.under:popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
+    & :is(rag-picker.under, .flyout):popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
     /* AppKit's ring closes in on what gets the focus; it goes at once. By eye, as is how a switch slides. */
     & :is(.field, .switch):focus-visible { animation: focus-ring 0.25s ease-out; }
@@ -223,7 +223,7 @@
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   .mac.glass {
     & rag-nav > .tool, & rag-nav .tools, & rag-nav .address::before,
-    & :is(rag-menu, rag-picker), & rag-nav .offered, & rag-toast, & dialog, & .find {
+    & :is(rag-menu, rag-picker, .flyout), & rag-nav .offered, & rag-toast, & dialog, & .find {
       -apple-visual-effect: -apple-system-glass-material;
       border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }

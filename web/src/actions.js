@@ -29,6 +29,8 @@ export const ACTIONS = {
     detachWindow: {title: "Detach window", about: "Close it, and leave its sessions running"},
     attachAll: {title: "Attach all detached sessions", about: "Each in a tab"},
     address: {title: "Go to folder…"},
+    star: {title: "Add shortcut…", about: "To this folder"},
+    hostColor: {title: "Host color…", about: "To know this one by"},
     previousDir: {title: "Previous folder"},
     nextDir: {title: "Next folder"},
     find: {title: "Find…"},
@@ -76,7 +78,7 @@ export const MENU_BAR = [
  * @typedef {object} Doing
  * @property {(on: T) => void} run
  * @property {(on: T) => boolean} [can] whether it can be now; if not given, always
- * @property {(on: T) => string} [title] what it's called now, if that changes
+ * @property {(on: T) => string | undefined} [title] what it's called now, if that changes
  */
 
 /**

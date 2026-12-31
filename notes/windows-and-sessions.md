@@ -126,7 +126,11 @@ the one running open its window, in front, beside the last used, and exits
 (`cmd/console/app/single.go`). So a session's window can always be brought to
 the front. It's Wails' doing (`SingleInstance`: a mutex and a message on
 Windows, D-Bus on Linux); what's sent is where the window is to start, which is
-all that `-ssh`, `-dir` and `-attach` say.
+all that `-ssh`, `-dir`, `-attach` and `-shortcut` say.
+
+`-shortcut NAME` is one of the user's shortcuts, looked up in the settings by the launch it's
+given to (`shortcuts.go`). Windows keeps a list of them for the taskbar's menu, which the app
+gives it as they change.
 
 It's the first launch's process, so on Linux its shells here have that one's
 environment, as GNOME Terminal's do.

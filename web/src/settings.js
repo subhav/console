@@ -13,6 +13,22 @@ import {isColor} from "./theme-file.js";
 /** What the shell's status may have: session/status.go's. */
 const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
 
+/** The colors a host can have, to know it by (window.css has what each is). */
+export const HOST_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"];
+
+/**
+ * An address saved with a name (shortcuts.js; and shortcuts.go).
+ * @typedef {object} Shortcut
+ * @property {string} name
+ * @property {string} [host] what the app calls it, as a Place has it in to; not said if it has no name
+ * @property {string} folder with home as ~
+ * @property {string} [shell] if not the usual there
+ * @property {string} [run] a command to start with
+ */
+
+/** @param {any} v @returns {boolean} */
+const isShortcut = (v) => v?.constructor === Object && Boolean(v.name) && Boolean(v.folder) && [v.name, v.host ?? "", v.folder, v.shell ?? "", v.run ?? ""].every((s) => typeof s === "string");
+
 /** @param {any} v @param {number} min @param {number} max */
 const within = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 
@@ -52,12 +68,16 @@ export const SETTINGS = {
     alwaysShowTabBar: setting(conventions.tabBarForOne, (v) => typeof v === "boolean"),
     /** What a click on a file in output opens it in; "" for what suits it (opening.js). */
     openFiles: setting(/** @type {"" | import("./opening.js").Opener} */ (""), oneOf("", "app", "editor", "panel")),
+    /** The color of each host that has one, by what the app calls it. */
+    hostColors: setting(/** @type {Record<string, string>} */ ({}), (v) => v?.constructor === Object && Object.values(v).every((color) => HOST_COLORS.includes(color))),
 
     /*
      * These are the app's to go by, which checks them as well (parseAppSettings, in app/settings.go).
      * The last two aren't in the settings' window.
      */
 
+    /** Those the user has saved, which console -shortcut opens too. */
+    shortcuts: setting(/** @type {Shortcut[]} */ ([]), (v) => Array.isArray(v) && v.every(isShortcut)),
     /** Whose sessions go on once their window has closed: other hosts', or all. */
     keepSessions: setting(/** @type {"never" | "remote" | "always"} */ ("never"), oneOf("never", "remote", "always")),
     /** The shell for new sessions, by name or path, on the hosts that have it; "" for the user's there. */

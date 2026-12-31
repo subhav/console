@@ -20,9 +20,8 @@ import (
 type settingsFile struct {
 	path string // "" for nowhere
 	mu   sync.Mutex
-	// used has the app do as they say, if it's not nil, each time a page asks
-	// for them.
-	used func(appSettings)
+	// used have the app do as they say, each time a page asks for them.
+	used []func(appSettings)
 }
 
 // appSettings are the settings that the app itself uses, for what it does before
@@ -31,6 +30,7 @@ type settingsFile struct {
 type appSettings struct {
 	Appearance   string // "light" or "dark", if not the system's
 	KeepSessions string // "always", "remote" for only other hosts', or "" for never
+	Shortcuts    []shortcut
 	sessionDefaults
 }
 
@@ -56,6 +56,7 @@ func parseAppSettings(set map[string]json.RawMessage) appSettings {
 	return appSettings{
 		Appearance:   validSetting(set, "appearance", isOneOf("light", "dark")),
 		KeepSessions: validSetting(set, "keepSessions", isOneOf("remote", "always")),
+		Shortcuts:    validSetting(set, "shortcuts", areShortcuts),
 		sessionDefaults: sessionDefaults{
 			Folder:     validSetting[string](set, "folder", nil),
 			Shell:      validSetting[string](set, "shell", nil),
@@ -150,8 +151,8 @@ func (f *settingsFile) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if f.used != nil {
-		f.used(parseAppSettings(settings))
+	for _, use := range f.used {
+		use(parseAppSettings(settings))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
