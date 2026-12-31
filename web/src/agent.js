@@ -220,6 +220,11 @@ export class Agent extends EventTarget {
         conn?.leave();
     }
 
+    /** Says that the user is done with it: see Connection. */
+    bye() {
+        this.conn?.bye();
+    }
+
     /** Leaves it to go on by itself. */
     detach() {
         this.leaving = true;

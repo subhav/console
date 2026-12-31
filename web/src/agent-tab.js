@@ -159,6 +159,10 @@ export class AgentTab extends Tab {
         this.agent.detach();
     }
 
+    bye() {
+        this.agent.bye();
+    }
+
     /** Those with conversations. */
     get ownDirs() {
         return this.agent.dirs;

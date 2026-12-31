@@ -274,6 +274,23 @@ test("it goes on without its tab", {skip}, async (t) => {
     });
 });
 
+test("a conversation's tab, closed, ends it, though it's the last and windows keep their sessions", {skip}, async () => {
+    const {url, env} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"], keepSessions: "always"}});
+    const w = await openWindow(url, "gnome");
+    const {page} = w;
+    await w.menu("New Agent Tab");
+    const c = conversation(page);
+    await c.ask("hello");
+    await c.agent.getByText("You said: hello").waitFor();
+    const shell = page.locator("rag-tabs .tab").first();
+    await shell.hover(); // or its × isn't shown
+    await shell.locator(".close").click();
+    await page.keyboard.press("Control+w");
+    await w.asks("close");
+    await page.close();
+    await holds(() => sessions(env).some((l) => l.includes(" agent ") && l.includes("closing")));
+});
+
 test("what's said and asked of it", {skip}, async (t) => {
     const {url} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
     const w = await openWindow(url);
