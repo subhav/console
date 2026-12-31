@@ -332,7 +332,7 @@ export class AppWindow extends Page {
         attachAll: {run: (tab) => this.open(beside(tab.place, {session: ALL})), can: () => this.places.detached.length > 0},
         previousDir: {run: ({session}) => session.move(true), can: ({session}) => session.back && !session.running},
         nextDir: {run: ({session}) => session.move(false), can: ({session}) => session.forward && !session.running},
-        address: {run: () => this.nav.edit("path")},
+        address: {run: () => this.nav.editNext()},
         largerText: {run: () => this.text.by(1)},
         smallerText: {run: () => this.text.by(-1)},
         usualText: {run: () => this.text.reset(), can: () => this.text.changed},

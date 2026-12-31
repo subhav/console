@@ -136,6 +136,12 @@ export class NavElement extends LitElement {
         this.select();
     }
 
+    /** Edits the folder; or if that's what it does, with nothing typed yet, all of it, listing the hosts. */
+    editNext() {
+        if (this.editing && this.from === "path" && !this.typed) this.toggle("host");
+        else this.edit("path");
+    }
+
     /** @param {"path" | "host"} from */
     begin(from) {
         this.editing = true;

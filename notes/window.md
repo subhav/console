@@ -74,7 +74,7 @@ tab needs no asking:
   Its shell is the user's there. For another that the host has, there's the new
   tab button's own menu (right-click), and the palette; and the tab after it has
   the usual again.
-- A new window (Ctrl-N) is on this machine (on Windows, its WSL), in the same
+- A new window (Ctrl-N) is on this machine (on Windows, its WSL distribution), in the same
   folder if the window it's asked in is on it too.
 - Going to another host opens a window, always. A tab dropped on a window of
   another host's opens one too.
@@ -108,7 +108,8 @@ once it's edited. A numeric address is shown whole.
 It's edited as one, `[user@]host:folder`, from either part:
 
 - From the folder (a click, Alt-D, the chevron), the folder is selected, to
-  type another. Its list has the folders the shell has been in.
+  type another. Its list has the folders the shell has been in. Alt-D again is as
+  the host's button.
 - From the host's button, all of it is, as another host has other folders. Its
   list has the other hosts.
 
