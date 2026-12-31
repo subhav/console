@@ -22,7 +22,7 @@ test("status", {skip}, async (t) => {
     await t.test("the title says what's running", async () => {
         await c.prompt.fill("sleep 3");
         await c.press("Enter");
-        await c.page.waitForFunction(() => document.title === "project - sleep - Raggedy Console");
+        await c.page.waitForFunction(() => document.title === "sleep 3 - Raggedy Console");
         await c.press("Control+c");
         await c.page.waitForFunction(() => document.title === "project - bash - Raggedy Console");
     });
@@ -63,6 +63,6 @@ test("status", {skip}, async (t) => {
         const host = hostname().split(".")[0];
         assert.equal(await remote.page.locator("rag-status [role=status]").innerText(), "~/project");
         assert.equal(await remote.page.locator("rag-status button").innerText(), host);
-        assert.equal(await remote.page.title(), `${host}:project - bash - Raggedy Console`);
+        assert.equal(await remote.page.title(), `project - bash - ${host} - Raggedy Console`);
     });
 });

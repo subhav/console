@@ -90,11 +90,8 @@ export class Tab {
         return place.to || (place.dir ?? "").split("/").at(-1) || "Console";
     }
 
-    /** The folder, and what's there: the shell, or what has run in it for a while. */
     get label() {
-        const {session} = this;
-        const program = session.running?.slow ? session.foreground : session.shellName;
-        return [this.folder, program].filter(Boolean).join(" - ");
+        return this.session.dir ? this.session.label : this.folder;
     }
 
     get description() {
