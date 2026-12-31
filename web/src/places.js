@@ -291,9 +291,9 @@ export class Places {
             const {host = "", folder, shell, run} = s;
             const address = here ? folder : `${host || "This computer"}:${folder}`;
             return {
-                group: "Shortcuts", id: JSON.stringify(s), text: s.name, host: this.colored(host),
+                group: "Shortcuts", id: JSON.stringify(s), text: s.name, named: true, host: this.colored(host),
                 detail: [address, shell && baseName(shell), run?.split("\n")[0]].filter(Boolean).join(" · "),
-                opens: stays ? "" : here ? "new tab" : this.on.opens,
+                opens: stays ? this.front().goesIn : here ? "new tab" : this.on.opens,
                 run: () => stays ? this.front().goTo(folder) : here ? this.on.tab(this.shortcutPlace(s)) : this.on.open(this.shortcutPlace(s)),
             };
         });

@@ -73,6 +73,9 @@ The shells' protocol has nothing of it.
   move to another window, or detached. It's listed with the other sessions, by
   the conversation's title and what it's up to. Closing the tab ends it, a minute later,
   unless that's opened again; and what it was doing.
+- **It stays in its folder.** One gone to, by the address, has a new conversation, in a
+  new tab, and the list of folders says so (`goesIn`); but if nothing's been asked yet,
+  this one goes there.
 - **The agent keeps the conversations**, so one can be gone on with after it has
   ended: it's started again, and loads that by its id (`session/load`).
   If one picked from Recent goes on in a session, that's gone to, in place of

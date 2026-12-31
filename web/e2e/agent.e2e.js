@@ -41,6 +41,15 @@ test("a conversation in a tab", {skip}, async (t) => {
     const {agent, input, last, ask, idle, shown} = c;
     const front = page.locator("rag-tabs .tab.front");
 
+    /** The home folder, as the address lists it. */
+    const listed = async () => {
+        await page.getByLabel("Recent folders").click();
+        const said = await page.locator("#offered .choice", {has: page.getByText("~", {exact: true})}).innerText();
+        await page.keyboard.press("Escape");
+        await input.focus();
+        return said.trim().replace(/\s+/g, " ");
+    };
+
     await t.test("starts in the shell's folder, to be asked something", async () => {
         await w.menu("New agent tab");
         await agent.getByLabel("Mode", {exact: true}).waitFor();
@@ -48,6 +57,7 @@ test("a conversation in a tab", {skip}, async (t) => {
         assert.ok(await input.evaluate((el) => el === document.activeElement));
         assert.equal(await page.getByLabel("Address").inputValue(), "~/project");
         assert.equal(await agent.locator(".recent").count(), 0);
+        assert.equal(await listed(), "~");
     });
 
     await t.test("shows what it does as it goes on", async () => {
@@ -62,6 +72,10 @@ test("a conversation in a tab", {skip}, async (t) => {
             "\treturn e.value, ok", "\tif !ok || c.now().After(e.expires) {", "\t\treturn nil, false", "\t}", "\treturn e.value, true",
         ]);
         assert.match(await last.locator(".does", {hasText: "go test"}).innerText(), /ok\s+example\/cache\s+0\.004s/);
+    });
+
+    await t.test("a folder opens in a new tab, as the list of them says: it stays in its own", async () => {
+        assert.equal(await listed(), "~ new tab");
     });
 
     await t.test("has what needs allowing allowed, in its own words, and not by Enter", async () => {

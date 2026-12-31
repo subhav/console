@@ -175,6 +175,10 @@ export class AgentTab extends Tab {
         else this.owner.open(beside(this.place, {dir, agent: NEW}));
     }
 
+    get goesIn() {
+        return this.agent.unused ? "" : "new tab";
+    }
+
     /** @param {boolean} front @param {boolean} [focus] */
     setFront(front, focus) {
         super.setFront(front, focus);

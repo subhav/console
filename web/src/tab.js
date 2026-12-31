@@ -221,6 +221,11 @@ export class Tab {
     /** @param {string} path a folder, as typed */
     goTo(path) {}
 
+    /** Where that opens, if not in this tab, as a list of folders says it: "new tab". */
+    get goesIn() {
+        return "";
+    }
+
     /** Makes a change to its layout, with what's in view left there. @param {() => void} change @param {number} [y] */
     steady(change, y) {
         change();

@@ -96,4 +96,8 @@ export class ViewTab extends Tab {
     goTo(path) {
         this.from.goTo(path);
     }
+
+    get goesIn() {
+        return this.from.goesIn;
+    }
 }

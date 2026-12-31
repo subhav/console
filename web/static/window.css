@@ -297,7 +297,7 @@ rag-menu {
   /* A session's, as its tab would be: an idle one is dimmed. */
   & .icon { flex: none; display: grid; place-items: center; width: 16px; height: 1lh; margin-right: -6px; }
   & .choice:has(.state:not(.busy, .asking, .done, .failed)):not([aria-selected=true]) .text { color: var(--text-2); }
-  /* An address with a name, and where it opens. */
+  /* An address with a name; and where one opens. */
   & .named .text { flex: none; min-width: 84px; }
   & .named .detail { flex: 1 1 auto; }
   & .opens { flex: none; color: var(--text-2); }

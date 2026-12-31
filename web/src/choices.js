@@ -12,7 +12,8 @@
  * @property {string} [id] what tells it from others with the same text
  * @property {string} [action] what choosing it does, if that's not plain:
  *     said while it's selected
- * @property {string} [opens] where, if it's an address with a name, which its text then is; "" for here
+ * @property {string} [opens] where: "new tab"; or "" for here
+ * @property {boolean} [named] its text is a name, and its detail the address
  * @property {{name: string, color: string}} [host] whose address its text or detail is, if it has a color
  * @property {{name: string, run: () => void}} [star] saves it, by a button at its end
  * @property {() => void} [run] what choosing it does; without one, it only
@@ -95,7 +96,7 @@ export class ChoiceList {
     rows() {
         return this.shown.map((c, i) => html`
             ${c.group && c.group !== this.shown[i - 1]?.group ? html`<div class="group" role="presentation">${c.group}</div>` : nothing}
-            <div class=${["choice", c.as, c.opens !== undefined && "named"].filter(Boolean).join(" ")} role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
+            <div class=${["choice", c.as, c.named && "named"].filter(Boolean).join(" ")} role="option" id=${`${this.id}-${i}`} aria-selected=${String(i === this.at)} aria-disabled=${String(!c.run)}
                 @pointerdown=${(/** @type {PointerEvent} */ e) => this.grab?.(c, e)} @click=${() => this.choose(c)}>${parts(c)}</div>`);
     }
 }

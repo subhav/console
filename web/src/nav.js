@@ -204,7 +204,7 @@ export class NavElement extends LitElement {
     choices() {
         const {typed, places} = this;
         /** @returns {(path: string) => Choice} */
-        const folder = (/** @type {string} */ group) => (path) => ({group, text: path, run: () => this.go(path)});
+        const folder = (/** @type {string} */ group) => (path) => ({group, text: path, opens: this.tab?.goesIn, run: () => this.go(path)});
         if (!typed) {
             const recent = [...places.shortcutChoices(this.from === "host"), ...this.recent().slice(0, RECENT[this.from])];
             if (this.from === "path") return recent;
@@ -243,7 +243,7 @@ export class NavElement extends LitElement {
             .filter(({dir}) => endsIn(dir, typed));
         const once = new Map(all.map((f) => [`${f.host}:${f.dir}`, f]));
         return [...once.values()].map(({host, dir}) => ({
-            ...host === places.at ? {text: dir, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
+            ...host === places.at ? {text: dir, opens: tab.goesIn, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
             group: "Recent folders",
             star: {name: tip("Add shortcut"), run: () => void addShortcut(host, dir).catch((e) => tab.owner.toast.show(e.message))},
         }));
