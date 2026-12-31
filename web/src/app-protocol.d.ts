@@ -93,6 +93,18 @@ export interface UsedFolder {
   dir: string;
 }
 
+/** A conversation there is with an agent, as that listed it last, for a page to offer. */
+export interface KeptConversation {
+  /** As a UsedFolder's are. */
+  host: string;
+  dir: string;
+  id: string;
+  /** "" if it has none. */
+  title: string;
+  /** When it last changed, as the agent says it; or "". */
+  updated: string;
+}
+
 /** A port of a host's that's this computer's too: there, and here. */
 export interface Port {
   there: number;

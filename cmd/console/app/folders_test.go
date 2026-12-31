@@ -11,7 +11,7 @@ import (
 )
 
 func TestFolders(t *testing.T) {
-	f := &folderFile{path: filepath.Join(t.TempDir(), "config", "folders.json")}
+	f := &folderFile{keptList[usedFolder]{path: filepath.Join(t.TempDir(), "config", "folders.json")}}
 	tell := func(query, body string, status int) {
 		t.Helper()
 		w := httptest.NewRecorder()

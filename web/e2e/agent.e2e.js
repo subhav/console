@@ -205,6 +205,56 @@ test("a conversation in a tab", {skip}, async (t) => {
     });
 });
 
+test("a shell's address finds conversations, with no agent started", {skip}, async (t) => {
+    const {url, home, dir, env} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
+    const past = (/** @type {string} */ title, /** @type {string} */ cwd, /** @type {number} */ hours) => ({
+        cwd, title, updatedAt: new Date(Date.now() - hours * 3600e3).toISOString(),
+        updates: [{sessionUpdate: "user_message_chunk", messageId: title, content: {type: "text", text: title}}],
+    });
+    writeFileSync(join(home, ".fake-agent.json"), JSON.stringify({
+        a: past("Why does Len count expired entries?", dir, 2), b: past("Split the parser out", dir, 22), c: past("Rename the backups", home, 5),
+    }));
+    const w = await openWindow(url);
+    const {page} = w;
+    await w.idle();
+    const rows = page.locator("#offered .choice"), agents = () => sessions(env).filter((l) => l.includes("agent")).length;
+    const conversations = () => rows.filter({hasText: /ago|Look for more/}).locator(".text").allInnerTexts();
+    const list = async (/** @type {string[]} */ want) => {
+        for (let i = 0; i < 60 && String(await conversations()) !== String(want); i++) await page.waitForTimeout(50);
+        assert.deepEqual(await conversations(), want);
+    };
+
+    await t.test("once an agent has said what there are", async () => {
+        await page.keyboard.press("Alt+d");
+        await list(["Look for more"]);
+        await rows.filter({hasText: "Look for more"}).click();
+        await page.locator(".tab-page:not(.behind) .recent button").first().waitFor();
+        await page.locator("rag-tabs .tab.front", {hasText: "New conversation"}).locator(".close").click();
+        await page.locator("rag-tabs .tab.front", {hasText: "project"}).waitFor();
+        await page.keyboard.press("Alt+d");
+        await list(["Why does Len count expired entries?", "Split the parser out", "Look for more"]);
+    });
+
+    await t.test("by their names, here or in any folder; and takes one out", async () => {
+        const before = agents();
+        await page.keyboard.type("the");
+        await list(["Split the parser out", "Rename the backups"]);
+        assert.match(await rows.last().innerText(), /~ · 5 hours ago/);
+        await page.keyboard.press("Shift+Delete");
+        await list(["Rename the backups"]);
+        assert.ok(agents() <= before, "none was started to look");
+        assert.equal(await rows.locator("visible=true").first().getAttribute("aria-selected"), "true");
+    });
+
+    await t.test("and goes to one in a tab of its own, in its folder", async () => {
+        await page.keyboard.press("Enter");
+        await page.locator(".tab-page:not(.behind) rag-agent").getByText("Rename the backups").first().waitFor();
+        assert.equal(await page.getByLabel("Address").inputValue(), "~");
+        assert.equal(await page.locator("rag-nav .within").innerText(), "Rename the backups");
+        assert.equal(await page.locator("rag-tabs .tab").count(), 2);
+    });
+});
+
 test("it goes on without its tab", {skip}, async (t) => {
     const {url, home, env, proc} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
     const w = await openWindow(url);

@@ -78,8 +78,15 @@ The shells' protocol has nothing of it.
   this one goes there. So it is with another conversation, too, so that going to one never
   stops what's going on; one that's open somewhere is gone to there.
 - **It's in the address, after its folder**, as a file is in a file manager. A click on it
-  lists the others there, which its name is replaced to find; what's typed for a folder finds
-  them too. The address has it from its tab (`within`), and knows nothing of agents.
+  lists the others there, which its name is replaced to find.
+- **They're found from a shell's address too**, by their names, in its folder and then in
+  others, and before anything's typed, its folder's are after the recent folders. That
+  starts no agent: the app keeps what agents list, each time they do (`conversations.json`,
+  beside `folders.json`; `conversations.go`): 500 for a host, by their folders and titles.
+  So one that's only been in a terminal is there once an agent has been started on that
+  host, which "Look for more" does, in a new tab. One the user takes out, by its × or
+  Shift-Delete, is only out of that list: the agent still has it, and it's still
+  under Recent in a new tab. It's back once it has been gone on with.
 - **The agent keeps the conversations**, so one can be gone on with after it has
   ended: it's started again, and loads that by its id (`session/load`).
   If one picked from Recent goes on in a session, that's gone to, in place of

@@ -30,6 +30,8 @@ type server struct {
 	open     windows // a browser's
 	settings settingsFile
 	folders  folderFile
+	// conversations are those with agents.
+	conversations conversationFile
 	// openPage opens another browser's window, at the place a page asks for.
 	openPage func(at place)
 	phones   *phones // those that may use the console (phone.go)
@@ -55,12 +57,17 @@ func (s *server) handler() http.Handler {
 		"POST /settings/open": s.settings.serveOpen,
 		"GET /folders":        s.folders.serve,
 		"POST /folders":       s.folders.serveUse,
-		"GET /fonts":          serveFonts,
-		"GET /phones":         s.servePhoneList,
-		"POST /pair":          s.serveCode,
-		"POST /unpair":        s.serveUnpair,
-		"GET /themes":         s.serveThemes,
-		"GET /themes/{name}":  s.serveTheme,
+
+		"GET /conversations":         s.conversations.serve,
+		"POST /conversations":        s.conversations.serveListed,
+		"POST /conversations/remove": s.conversations.serveRemove,
+
+		"GET /fonts":         serveFonts,
+		"GET /phones":        s.servePhoneList,
+		"POST /pair":         s.serveCode,
+		"POST /unpair":       s.serveUnpair,
+		"GET /themes":        s.serveThemes,
+		"GET /themes/{name}": s.serveTheme,
 	} {
 		mux.Handle(path, handler)
 	}

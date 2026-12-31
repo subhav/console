@@ -135,6 +135,23 @@ export async function forgetFolder(folder) {
     await post("/folders?forget", undefined, JSON.stringify(folder));
 }
 
+/** @typedef {import("./app-protocol").KeptConversation} KeptConversation */
+
+/** The conversations with agents there are, on any host, as far as the app was told. @returns {Promise<KeptConversation[]>} */
+export function listConversations() {
+    return get("/conversations");
+}
+
+/** Tells it of a host's, as the agent there lists them: of a folder's, or of all. @param {{host: string, dir?: string, conversations: Omit<KeptConversation, "host">[]}} listed */
+export async function keepConversations(listed) {
+    await post("/conversations", undefined, JSON.stringify(listed));
+}
+
+/** Has one be listed no more, till it's gone on with. The agent still has it. @param {{host: string, id: string}} one */
+export async function removeConversation(one) {
+    await post("/conversations/remove", undefined, JSON.stringify(one));
+}
+
 /**
  * The ports forwarded from a host.
  * @param {string} [host]

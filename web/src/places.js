@@ -7,10 +7,12 @@
  * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app-protocol").Place} Place
  */
-import {beside, forgetFolder, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
+import {beside, forgetFolder, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
+import {hasWords} from "./choices.js";
+import {menuKey} from "./keys.js";
 import {tip} from "./platform.js";
 import {baseName} from "./session.js";
-import {settings} from "./settings-file.js";
+import {settings, trying} from "./settings-file.js";
 import {onlyGoes} from "./shortcuts.js";
 import {ago} from "./time.js";
 
@@ -43,6 +45,8 @@ export class Places {
         this.hosts = [];
         /** @type {import("./app-protocol").UsedFolder[]} on any host, the last first */
         this.folders = [];
+        /** @type {import("./app-protocol").KeptConversation[]} on any host */
+        this.conversations = [];
         /** The last folder this window said a command was run in. */
         this.used = "";
         /** @type {import("./app-protocol").Port[]} the host's that are this computer's too */
@@ -108,6 +112,7 @@ export class Places {
         this.listSessions();
         this.listPorts();
         this.listFolders();
+        this.listConversations();
     }
 
     async listSessions() {
@@ -150,6 +155,51 @@ export class Places {
     forgetFolder(dir, host = this.at) {
         this.used = "";
         forgetFolder({host, dir}).then(() => this.listFolders(), console.warn);
+    }
+
+    async listConversations() {
+        if (!trying("agents")) return;
+        try {
+            this.conversations = await listConversations();
+        } catch {
+            return;
+        }
+        this.on.change();
+    }
+
+    /**
+     * Keeps what a tab's agent has listed, to be found without one.
+     * @param {import("./tab.js").Tab} tab
+     * @param {import("./agent.js").Past[]} listed
+     * @param {string} [dir] whose they are, if not all
+     */
+    keepConversations(tab, listed, dir) {
+        const conversations = listed.map((past) => ({dir: tab.short(past.cwd), id: past.sessionId, title: past.title ?? "", updated: past.updatedAt ?? ""}));
+        keepConversations({host: tab.place.to ?? "", ...dir ? {dir: tab.short(dir)} : {}, conversations}).then(() => this.listConversations(), console.warn);
+    }
+
+    /**
+     * The conversations on the host, but the one in the tab in front: those in its
+     * folder, the last first; and by what's typed, those in others after them.
+     * @param {string} dir its folder, with home as ~
+     * @param {string} [typed]
+     * @returns {Choice[]}
+     */
+    conversationChoices(dir, typed = "") {
+        const tab = this.front();
+        const all = this.conversations
+            .filter((c) => c.host === this.at && c.id !== tab.place.agent && (typed ? hasWords(c.title, typed) : c.dir === dir))
+            .sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0));
+        const row = (/** @type {import("./app-protocol").KeptConversation} */ c) => ({
+            group: c.dir === dir ? `Conversations in ${dir}` : "Conversations in other folders",
+            id: c.id, text: c.title || "Untitled", detail: [c.dir !== dir && c.dir, c.updated && ago(Date.parse(c.updated))].filter(Boolean).join(" · "),
+            ...tab.toConversation(c),
+            close: {
+                name: tip("Remove", menuKey("Shift-Delete")),
+                run: () => removeConversation({host: c.host, id: c.id}).then(() => this.listConversations(), console.warn),
+            },
+        });
+        return [...all.filter((c) => c.dir === dir), ...all.filter((c) => c.dir !== dir)].map(row);
     }
 
     async listPorts() {

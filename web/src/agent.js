@@ -510,17 +510,22 @@ export class Agent extends EventTarget {
     async list() {
         this.listed = true;
         if (!this.can.list) return;
-        const list = async (/** @type {object} */ params) => /** @type {Past[]} */ ((await this.aside("session/list", params)).sessions);
-        const {dir, conn} = this;
+        const {conn} = this;
         try {
-            const recent = await list({cwd: dir});
-            if (dir !== this.dir) return;
-            this.recent = recent;
+            await this.listIn(this.dir);
             this.changed();
-            if (!this.dirs.length) this.dirs = [...new Set((await list({})).map((s) => s.cwd))];
+            if (!this.dirs.length) this.dirs = [...new Set((await this.listIn()).map((s) => s.cwd))];
         } catch (e) {
             if (this.live && conn === this.conn) console.warn("the agent's conversations:", e); // the user can still begin one
         }
+    }
+
+    /** Those in a folder, or in any. @param {string} [dir] @returns {Promise<Past[]>} */
+    async listIn(dir) {
+        const {sessions} = await this.aside("session/list", dir ? {cwd: dir} : {});
+        if (dir === this.dir) this.recent = sessions;
+        this.dispatchEvent(new CustomEvent("listed", {detail: {sessions, dir}}));
+        return sessions;
     }
 
     /** Shows a conversation there has been, to go on with. @param {Past} past */
@@ -536,8 +541,7 @@ export class Agent extends EventTarget {
     async changedAt() {
         if (!this.can.list || !this.id) return "";
         const {sessionId, dir} = this;
-        const {sessions} = await this.aside("session/list", {cwd: dir});
-        return /** @type {Past[]} */ (sessions).find((s) => s.sessionId === sessionId)?.updatedAt ?? "";
+        return (await this.listIn(dir)).find((s) => s.sessionId === sessionId)?.updatedAt ?? "";
     }
 
     /** What's shown is all there is of the conversation. */

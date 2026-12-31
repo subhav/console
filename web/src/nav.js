@@ -14,7 +14,8 @@
  * (places.js). What's typed may be
  * either, so each row says what it does; the first is what Enter does.
  * After the folder is what the tab shows of it, if that's one of several: a
- * conversation. It has a list of the others, and those are found by their names, too.
+ * conversation. It has a list of the others. In any tab, conversations are found by their
+ * names, too, with no agent to ask (Places.conversationChoices).
  * At its end is the shell's state worth showing (the repo's branch, say), and a
  * star, which saves a shortcut to it.
  *
@@ -27,12 +28,14 @@ import {inputIcon, ring, stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {menuKey} from "./keys.js";
 import {conventions, tip} from "./platform.js";
-import {settings} from "./settings-file.js";
+import {settings, trying} from "./settings-file.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders used lately are offered: on the host, or before the other hosts. */
 const RECENT = {path: 10, host: 5};
+/** And of the folder's conversations, with those. */
+const CONVERSATIONS = 5;
 
 const canvas = document.createElement("canvas").getContext("2d");
 
@@ -172,6 +175,7 @@ export class NavElement extends LitElement {
         within?.list();
         this.places.listHosts();
         this.places.listFolders();
+        this.places.listConversations();
         this.requestUpdate();
     }
 
@@ -213,13 +217,12 @@ export class NavElement extends LitElement {
      */
     choices() {
         const {typed, places, from} = this;
-        const within = this.tab?.within?.choices() ?? [];
-        if (from === "within") return typed ? matching(within, typed.path) : within;
+        if (from === "within") return typed ? places.conversationChoices(this.path, typed.path) : this.conversations();
         /** @returns {(path: string) => Choice} */
         const folder = (/** @type {string} */ group) => (path) => ({group, text: path, opens: this.tab?.goesIn, run: () => this.go(path)});
         if (!typed) {
             const recent = [...places.shortcutChoices(from === "host"), ...this.recent().slice(0, RECENT[from])];
-            if (from === "path") return recent;
+            if (from === "path") return [...recent, ...this.conversations(CONVERSATIONS)];
             const hosts = places.hostChoices();
             return [...recent, ...hosts.length ? hosts : [{group: "Connect to", text: "Enter a host name"}]];
         }
@@ -231,13 +234,25 @@ export class NavElement extends LitElement {
         const hosts = here ? [] : matching(places.hostChoices(path), path);
         const recent = this.recent(path).filter((c) => !paths.some((p) => [p, `${this.path}/${p}`].includes(c.text))).slice(0, RECENT.path);
         const shortcuts = places.shortcutChoices().filter((_, i) => named(settings.shortcuts[i], path));
-        const others = path.includes("/") ? [] : matching(within, path);
+        const others = path.includes("/") ? [] : places.conversationChoices(this.path, path).slice(0, RECENT.path);
         // With nothing it could be, the shell says there's no such folder.
         if (!others.length && !paths.length && !hosts.length && !recent.length && !shortcuts.length) paths.push(path);
         const go = paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`));
         // A name is more likely of one saved, or used lately, unless it's a folder here; a path is what it says.
         const known = [...shortcuts, ...recent];
         return there || path.includes("/") ? [...go, ...known, ...others, ...hosts] : [...known, ...go, ...others, ...hosts];
+    }
+
+    /** The conversations in the folder; and another. @param {number} [most] @returns {Choice[]} */
+    conversations(most) {
+        const {tab, places, path} = this;
+        if (!tab || !trying("agents")) return [];
+        const others = places.conversationChoices(path).slice(0, most);
+        // One that's new, and still empty, is another already.
+        const another = !tab.within || tab.goesIn ? [{
+            group: `Conversations in ${path}`, text: tab.within ? "New conversation" : "Look for more", opens: "new tab", run: () => tab.newConversation(),
+        }] : [];
+        return [...others, ...another];
     }
 
     /**

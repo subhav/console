@@ -380,7 +380,7 @@ export class Page extends EventTarget {
     doings = /** @satisfies {ConstructorParameters<typeof Actions<Tab>>[0]} */ ({
         // With a shell in the same folder.
         newWindow: {run: (tab) => this.win.open(beside(tab.place, {dir: tab.dir}))},
-        newAgentTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir, agent: NEW})), offered: () => trying("agents")},
+        newAgentTab: {run: (tab) => tab.newConversation(), offered: () => trying("agents")},
         detach: {run: (tab) => tab.detach(), can: (tab) => tab.attached},
         find: {run: (tab) => tab.find(), can: (tab) => tab.finds},
         stop: {run: (tab) => tab.stop(), can: (tab) => tab.running},
