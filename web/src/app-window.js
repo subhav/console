@@ -195,6 +195,7 @@ export class AppWindow extends Page {
 
     /** Has the sidebar there, or not; and one pane, if there can't be two. */
     settleLayout() {
+        document.documentElement.classList.toggle("trying-layout", this.divides);
         this.sessions.settle();
         if (this.divides) return;
         for (const tab of this.tabs.filter((t) => t.from)) this.remove(tab);

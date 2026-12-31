@@ -16,7 +16,6 @@ export function lookLike(settings) {
     style.setProperty("--user-line-spacing", String(settings.lineSpacing));
     classList.toggle("always-tab-bar", settings.alwaysShowTabBar);
     classList.toggle("accent-title-bar", settings.accentTitleBar);
-    classList.toggle("trying-layout", settings.experiments.includes("layout"));
     appearanceChanged();
 }
 

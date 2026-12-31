@@ -92,7 +92,7 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   look that belongs to one asks whether what it's part of is on, as `trying("sidebar")`. Which experiment
   each is of is in one table (`EXPERIMENTS`): `sidebar` and `panes` are of `layout`. It's asked each time, as they change while windows
   are open. The server isn't told of them, and a style sheet goes by the class
-  `trying-layout` of the page's root. Phones (`phone`) has a row of its own under it, their address
+  `trying-layout` of the root of a console's window. Phones (`phone`) has a row of its own under it, their address
   (`phoneAddress`), which the app goes by ([phone](phone.md)). One that's kept loses its name here, and is just there; one that isn't goes.
 - **What isn't a setting:** where the last window was, and how far its text was zoomed
   (`window.json`), and the side panel's place and size. Those are kept as they're

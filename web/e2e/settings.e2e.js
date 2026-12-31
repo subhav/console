@@ -260,6 +260,14 @@ test("settings", {skip}, async (t) => {
         await page.getByRole("heading", {name: "General"}).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.classList.contains("mica")));
         assert.equal(await behind(), "rgb(243, 243, 243)");
+        // The sidebar is the consoles' windows' alone.
+        await page.getByText("Experiments").first().click();
+        await page.getByLabel("Sidebar and split tabs").click();
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).trying("sidebar"));
+        assert.equal(await behind(), "rgb(243, 243, 243)");
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains("trying-layout")), false);
+        await page.getByLabel("Sidebar and split tabs").click();
+        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).trying("sidebar"));
         await page.close();
     });
 
