@@ -350,7 +350,7 @@ dialog {
 /* One that only tells (showInfo): what it says scrolls, between its title and what closes it. */
 .info {
   width: 360px;
-  &[open] { display: flex; flex-direction: column; }
+  flex-direction: column; &[open] { display: flex; } /* the direction as it fades, too */
   & > * { flex: none; }
   & > h1 { margin-bottom: 12px; }
   & > .body { flex: 0 1 auto; overflow: auto; margin-inline: -24px; padding-inline: 24px; }

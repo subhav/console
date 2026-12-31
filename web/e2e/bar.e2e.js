@@ -235,6 +235,17 @@ test("the bar", {skip}, async (t) => {
         const sheet = page.getByRole("dialog", {name: "Keyboard Shortcuts"});
         await page.keyboard.press("Control+Shift+?");
         await sheet.getByText("Search history").waitFor();
+        // It keeps its shape as it fades.
+        const [open, closing] = await sheet.evaluate((el) => {
+            const shape = () => [...el.children].map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]);
+            const open = shape();
+            el.close();
+            return [open, shape()];
+        });
+        assert.deepEqual(closing, open);
+        await sheet.waitFor({state: "detached"});
+        await page.keyboard.press("Control+Shift+?");
+        await sheet.waitFor();
         await page.keyboard.press("Control+Shift+?");
         await sheet.waitFor({state: "detached"});
         assert.ok(await w.focused());

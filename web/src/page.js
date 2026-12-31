@@ -133,7 +133,7 @@ export class Page extends EventTarget {
     keys() {
         return bindings("page", {
             settings: () => this.act("settings"),
-            keys: () => void (closeCheatSheet() || this.act("keys")),
+            keys: (e) => void (e.repeat || closeCheatSheet() || this.act("keys")),
         });
     }
 
