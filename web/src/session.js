@@ -652,6 +652,15 @@ export class Session extends EventTarget {
         return (await this.ask("folders", {path}))?.folders ?? [];
     }
 
+    /**
+     * Whether there's such a folder; or if the connection is lost, there may be.
+     * @param {string} path
+     */
+    async hasFolder(path) {
+        const told = await this.ask("folders", {path});
+        return !told || path === "/" || Boolean(told.folders?.includes(path));
+    }
+
     /** Asks for the shell's variables, between commands: a "variables" event. */
     askVariables() {
         if (this.ready && !this.running) this.send({type: "variables"});
