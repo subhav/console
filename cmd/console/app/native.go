@@ -69,6 +69,11 @@ func newNative(c Config, s *server) *native {
 	n.appearance.Store(appearance)
 	platformAppearance(appearance, nil)
 	platformApp(&options, &n.page)
+	if s.settings.app().experimentOn("srgb") {
+		// WebView2 is told that the screen is sRGB, so it doesn't convert colors for
+		// one that shows more. Most Windows apps don't, and look stronger beside it.
+		options.Windows.AdditionalBrowserArgs = []string{"--force-color-profile=srgb"}
+	}
 	n.app = n.join(options)
 	s.settings.used = append(s.settings.used, n.use)
 	if runtime.GOOS == "windows" { // elsewhere the system sees to it

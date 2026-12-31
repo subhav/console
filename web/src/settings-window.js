@@ -146,6 +146,7 @@ class SettingsElement extends LitElement {
             {name: "Experiments", rows: [
                 toggles("experiments", [["layout", "Sidebar and split tabs"], ["agents", "Agents"], ["phone", "Phones"]]),
                 trying("phones") ? textField("Address for phones", "phoneAddress", "https://") : nothing,
+                inApp && conventions.colorsAsTheyAre ? toggles("experiments", [["srgb", "Same colors as native apps (after restart)"]]) : nothing,
             ]},
         ];
     }

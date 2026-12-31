@@ -93,7 +93,8 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   each is of is in one table (`EXPERIMENTS`): `sidebar` and `panes` are of `layout`. It's asked each time, as they change while windows
   are open. The server isn't told of them, and a style sheet goes by the class
   `trying-layout` of the root of a console's window. Phones (`phone`) has a row of its own under it, their address
-  (`phoneAddress`), which the app goes by ([phone](phone.md)). One that's kept loses its name here, and is just there; one that isn't goes.
+  (`phoneAddress`), which the app goes by ([phone](phone.md)). `srgb`, on Windows, is only the app's, as it starts:
+  WebView2 doesn't convert colors for a screen that shows more than sRGB, as most apps there don't. One that's kept loses its name here, and is just there; one that isn't goes.
 - **What isn't a setting:** where the last window was, and how far its text was zoomed
   (`window.json`), and the side panel's place and size. Those are kept as they're
   left. Zooming starts from `fontSize`, and Reset Text Size goes back to it.

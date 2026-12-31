@@ -92,5 +92,14 @@ test("sessions and hosts", {skip}, async (t) => {
         assert.ok(a.h > 200 && a.h < 280, `the console's own is blue: ${a.h}`);
         assert.ok(b.h > 60 && b.h < 100 && b.l < 0.55, `yellow, darkened: ${b.h} ${b.l}`);
         assert.ok(d.h > 60 && d.h < 100 && d.l > 0.7, `yellow, light: ${d.h} ${d.l}`);
+        // Windows has its own shades for that, which are taken as they are.
+        const shades = `${url}&accent=${encodeURIComponent("rgb(37,130,146) rgb(29,105,120) rgb(113,212,219)")}`;
+        for (const [colorScheme, shade] of /** @type {const} */ ([["light", "rgb(29, 105, 120)"], ["dark", "rgb(113, 212, 219)"]])) {
+            const {page} = await open(shades, {colorScheme});
+            assert.equal(await page.evaluate(() => {
+                document.body.style.color = "var(--accent)";
+                return getComputedStyle(document.body).color;
+            }), shade);
+        }
     });
 });

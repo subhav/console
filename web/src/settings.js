@@ -18,7 +18,7 @@ const STATUSES = ["git", "jj", "venv", "conda", "nix", "container"];
  * in settings.json. Code checks for a part, as in trying("sidebar"), so that a part can be kept,
  * or moved to another experiment, without changing that code.
  */
-export const EXPERIMENTS = /** @type {const} */ ({sidebar: "layout", panes: "layout", agents: "agents", phones: "phone"});
+export const EXPERIMENTS = /** @type {const} */ ({sidebar: "layout", panes: "layout", agents: "agents", phones: "phone", nativeColors: "srgb"});
 
 /** @typedef {keyof typeof EXPERIMENTS} ExperimentPart */
 /** @typedef {(typeof EXPERIMENTS)[ExperimentPart]} Experiment */

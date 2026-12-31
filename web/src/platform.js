@@ -43,9 +43,11 @@ const CONVENTIONS = {
         browserTextMenu: false,
         /** Whether a solid title bar may be tinted with the accent color. */
         accentTitleBar: true,
+        /** Whether other apps show colors as they are, on a screen that shows more than sRGB, where a web view converts them. */
+        colorsAsTheyAre: true,
     },
-    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false, accentTitleBar: false},
-    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true, accentTitleBar: false},
+    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false, accentTitleBar: false, colorsAsTheyAre: false},
+    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true, accentTitleBar: false, colorsAsTheyAre: false},
 };
 
 export const conventions = CONVENTIONS[platform];
