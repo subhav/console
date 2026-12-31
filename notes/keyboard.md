@@ -88,6 +88,7 @@ Keys
 | Action | Windows, Linux | Mac |
 |---|---|---|
 | Settings | `Ctrl-,` | `Cmd-,` |
+| Keyboard shortcuts: the most useful of these; again, close them | `Ctrl-Shift-?` | `Cmd-Shift-?` |
 
 ### Everywhere in the app's window, which has tabs
 
@@ -136,6 +137,7 @@ Keys
 | Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
 | Larger or smaller text, or the usual, in the app's window | `Ctrl-=`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd--`, `Cmd-0` |
 | Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
+| Keyboard shortcuts | `Ctrl-Shift-?` | `Cmd-Shift-?` |
 | Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |

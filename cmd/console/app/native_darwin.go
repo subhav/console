@@ -129,6 +129,9 @@ func platformMenu(app *application.App) {
 	bar := app.NewMenu()
 	menus := map[string]*application.Menu{}
 	for i, m := range ours {
+		if m.Title == "Help" {
+			bar.AddRole(application.WindowMenu) // before it, as every app has it
+		}
 		menu := bar.AddSubmenu(m.Title)
 		menus[m.Title] = menu
 		if i == 0 { // the app's own, as Wails' AppMenu has it, but for its settings
@@ -161,7 +164,6 @@ func platformMenu(app *application.App) {
 	view := menus["View"]
 	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
-	bar.AddRole(application.WindowMenu)
 	app.Menu.SetApplicationMenu(bar)
 }
 

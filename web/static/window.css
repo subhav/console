@@ -331,16 +331,35 @@ dialog {
   & p { margin: 0 0 12px; }
   & .buttons { display: flex; justify-content: center; margin: 20px 0 0; }
 }
-/* What closes it is a button at its foot, or one as a window has, by the platform. */
+/* One that only tells (showInfo): what it says scrolls, between its title and what closes it. */
+.info {
+  width: 360px;
+  flex-direction: column; &[open] { display: flex; } /* the direction as it fades, too */
+  & > * { flex: none; }
+  & > h1 { margin-bottom: 12px; }
+  & > .body { flex: 0 1 auto; overflow: auto; margin-inline: -24px; padding-inline: 24px; }
+  & h2 { margin: 0 0 4px; font: var(--strong); }
+}
 .about {
-  width: 360px; text-align: center; text-wrap: balance;
+  text-align: center; text-wrap: balance;
+  & > h1 { display: none; } /* the logo says it */
   & .logo {
     height: 150px; background: url(balloon.svg) center / contain no-repeat;
     .dark & { background-image: url(balloon-dark.svg); }
   }
-  & h1 { margin: 14px 0 2px; font: var(--display); }
+  & h2 { margin: 14px 0 2px; font: var(--display); }
   & .build { color: var(--text-2); }
   & a { color: var(--accent); }
+}
+/* The keyboard shortcuts (cheat-sheet.js), in two columns if there's room. */
+.cheat-sheet {
+  width: 640px;
+  & .body { columns: 2 230px; column-gap: 36px; }
+  & section { break-inside: avoid; & + section { margin-top: 14px; } }
+  & dl { margin: 0; }
+  & dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  & dd { display: flex; gap: 10px; margin: 0; }
+  & kbd { font: inherit; color: var(--text-2); white-space: nowrap; }
 }
 /* What it asks about, over a button for each answer. */
 .alert {
