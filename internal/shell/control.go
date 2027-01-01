@@ -2,19 +2,15 @@ package shell
 
 import (
 	"bufio"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
-
-	"github.com/raggedy/console/internal/termios"
-	"golang.org/x/sys/unix"
 )
 
 // readControl handles the shell's responses, until it closes its end.
 func (s *Shell) readControl() {
 	defer s.readers.Done()
-	in := &responses{r: bufio.NewReader(s.respR)}
+	in := &responses{r: bufio.NewReader(s.responses)}
 	for {
 		kind := in.field()
 		if in.err != nil {
@@ -76,61 +72,6 @@ func sorted(vars []Variable) []Variable {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return vars
-}
-
-// saveModes records the terminal's modes for resetModes: those startup files
-// left it with, but for EXTPROC, which stty sane clears (openSUSE's
-// /etc/profile runs it).
-func (s *Shell) saveModes() {
-	termios.External(s.ptyFd)
-	if tio, err := termios.Get(s.ptyFd); err == nil {
-		s.mu.Lock()
-		s.modes = tio
-		s.mu.Unlock()
-	}
-}
-
-// resetModes puts back the modes saveModes recorded, undoing whatever a
-// command changed (stty raw, or a program that crashed in raw mode).
-func (s *Shell) resetModes() {
-	s.mu.Lock()
-	tio := s.modes
-	s.mu.Unlock()
-	if tio == nil {
-		return
-	}
-	// By the terminal, not its master (see termios.Set).
-	tty, err := os.OpenFile(s.ttyName, os.O_RDWR|unix.O_NOCTTY, 0)
-	if err != nil {
-		return // no process has it anymore
-	}
-	defer tty.Close()
-	termios.Set(int(tty.Fd()), tio)
-}
-
-// takeUnread takes lines typed to a command that it ended without reading,
-// so that the next doesn't get them. They're returned if they were shown as
-// they were typed: not a password.
-func (s *Shell) takeUnread() string {
-	fd, err := unix.Open(s.ttyName, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return ""
-	}
-	defer unix.Close(fd)
-	var unread []byte
-	for buf := make([]byte, 4096); ; {
-		n, err := unix.Read(fd, buf)
-		if n <= 0 || err != nil {
-			break
-		}
-		unread = append(unread, buf[:n]...)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !strings.HasSuffix(s.typed, string(unread)) {
-		return ""
-	}
-	return string(unread)
 }
 
 // signal records one of the three "done" signals for a command, with the

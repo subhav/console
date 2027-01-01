@@ -32,7 +32,7 @@ func (d lineDriver) call(fields ...string) string {
 }
 
 func (d lineDriver) sendLine(line string) error {
-	_, err := io.WriteString(d.s.req, line+"\n")
+	_, err := io.WriteString(d.s.requests, line+"\n")
 	return err
 }
 

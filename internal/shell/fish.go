@@ -1,3 +1,5 @@
+//go:build unix
+
 package shell
 
 import (
@@ -156,7 +158,7 @@ func (f *fishDriver) exitCode() (int, bool) {
 	return *f.exitStatus, true
 }
 
-func (f *fishDriver) send(fields ...string) error { return writeFields(f.s.req, fields...) }
+func (f *fishDriver) send(fields ...string) error { return writeFields(f.s.requests, fields...) }
 
 // run asks fish to run a command, once it has dropped what it was
 // asked, if anything. f.s.mu is held.
@@ -184,7 +186,7 @@ func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
 	// Fish leads its process group, which holds what it runs for itself,
 	// but not the commands it runs, each of which has its own.
-	syscall.Kill(-f.s.cmd.Process.Pid, syscall.SIGINT)
+	syscall.Kill(-f.s.process.Pid, syscall.SIGINT)
 	// If it had just answered, and was about to wait for a request, it sees
 	// the interrupt only once it has read one, which it then drops: this one,
 	// which asks nothing, not the command.
@@ -299,7 +301,7 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 		s.saveModes()
 		s.mu.Lock()
 		if kind == "latemodes" {
-			s.modes = externalModes(s.modes)
+			s.terminal.modes = externalModes(s.terminal.modes)
 		}
 		f.send("")
 		s.mu.Unlock()

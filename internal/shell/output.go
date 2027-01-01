@@ -2,7 +2,7 @@ package shell
 
 import (
 	"bytes"
-	"os"
+	"io"
 	"time"
 )
 
@@ -17,7 +17,7 @@ const maxEarly = 4096
 // all that hold them have closed them.
 func (s *Shell) readOutput(nonce string) {
 	defer s.readers.Done()
-	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{
+	inOrder([2]<-chan []byte{chunks(s.terminal), chunks(s.stderr)}, [2]*splitter{
 		s.terminalSplitter(nonce),
 		newSplitter(nonce,
 			func(id int, data []byte) { s.output(id, "stderr", data) },
@@ -27,7 +27,7 @@ func (s *Shell) readOutput(nonce string) {
 }
 
 // chunks reads f to its end, which closes the channel.
-func chunks(f *os.File) <-chan []byte {
+func chunks(f io.Reader) <-chan []byte {
 	c := make(chan []byte)
 	go func() {
 		defer close(c)

@@ -1,10 +1,6 @@
 package shell
 
-import (
-	"syscall"
-
-	"github.com/raggedy/console/internal/pager"
-)
+import "github.com/raggedy/console/internal/pager"
 
 // paging is a pager (pager.Main) writing paged output to the terminal.
 type paging struct {
@@ -124,13 +120,7 @@ func (s *Shell) closePager(id int) {
 		p.Close()
 	}
 	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
-		// Anything can write a marker, so only signal a process that's part
-		// of what's running: in the terminal's foreground process group.
-		if pgid, err := syscall.Getpgid(p.pid); err == nil {
-			if fg, ok := s.foreground(); ok && fg != 0 && fg == pgid {
-				syscall.Kill(p.pid, syscall.SIGTERM)
-			}
-		}
+		s.quitPager(p.pid)
 	}
 }
 

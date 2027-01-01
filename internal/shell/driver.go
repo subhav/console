@@ -2,13 +2,12 @@ package shell
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"golang.org/x/sys/unix"
 )
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
@@ -150,7 +149,7 @@ func (d baseDriver) ready() { d.s.saveModes() }
 
 func (baseDriver) started() {}
 
-func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
+func (d baseDriver) interrupt() error { return d.s.terminal.interrupt() }
 
 // suggest answers none: only fish and PowerShell suggest.
 func (d baseDriver) suggest(req int, _ string) error {
@@ -170,8 +169,8 @@ func (baseDriver) jobControl() bool { return true }
 
 // writeFields writes fields to a pipe, each ended by a NUL, as responses reads
 // them.
-func writeFields(pipe *os.File, fields ...string) error {
-	_, err := pipe.WriteString(strings.Join(fields, "\x00") + "\x00")
+func writeFields(pipe io.Writer, fields ...string) error {
+	_, err := io.WriteString(pipe, strings.Join(fields, "\x00")+"\x00")
 	return err
 }
 

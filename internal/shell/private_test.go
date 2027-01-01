@@ -68,7 +68,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 			if c.shell != "osh" && nonce == "" {
 				t.Error("no nonce")
 			}
-			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.cmd.Process.Pid))
+			environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", h.s.process.Pid))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ complete -c probed -f -a '(sh ~/probe ~/completion)'
 				if fds == "" {
 					t.Errorf("%s: nothing was run", place)
 				}
-				for name, pipe := range map[string]*os.File{"responses": h.s.respR, "requests": h.s.req} {
+				for name, pipe := range map[string]*os.File{"responses": h.s.responses.(*os.File), "requests": h.s.requests.(*os.File)} {
 					info, err := pipe.Stat()
 					if err != nil {
 						t.Fatal(err)

@@ -48,7 +48,7 @@ func (*powershellDriver) quiet() bool { return true }
 // runs, though nothing reads it, unless PowerShell asks for something
 // (Read-Host).
 func (p *powershellDriver) modeOf(m Mode) Mode {
-	if !m.Canonical && !p.s.beingRead() && len(sessionPIDs(p.s.cmd.Process.Pid)) == 1 {
+	if !m.Canonical && !p.s.beingRead() && len(sessionPIDs(p.s.process.Pid)) == 1 {
 		m.Echo, m.Canonical = true, true
 	}
 	return m
@@ -57,7 +57,7 @@ func (p *powershellDriver) modeOf(m Mode) Mode {
 // jobControl: what it runs shares its process group, as Oils' does.
 func (*powershellDriver) jobControl() bool { return false }
 
-func (p *powershellDriver) send(fields ...string) error { return writeFields(p.s.req, fields...) }
+func (p *powershellDriver) send(fields ...string) error { return writeFields(p.s.requests, fields...) }
 
 func (p *powershellDriver) run(id int, command string) error {
 	return p.send("run", strconv.Itoa(id), command)
