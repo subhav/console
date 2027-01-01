@@ -4,7 +4,7 @@
  * open. Here is what the page and its bars ask of any. Tabs not in front stay
  * as they are, unseen.
  */
-import {NEW, beside, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
+import {NEW, beside, isRemote, openFile, openInVSCode, readFile} from "./app.js";
 import {confirmed} from "./ui/confirm.js";
 import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
@@ -120,7 +120,7 @@ export class Tab {
 
     /** The editor its files open in: the host's, or this computer's VS Code for another's that has none; or "". */
     get editor() {
-        return this.about.editor || (launched().vscode && !sameHost(this.place, localPlace()) ? "VS Code" : "");
+        return this.about.editor || (launched().vscode && isRemote(this.place) ? "VS Code" : "");
     }
 
     /** What a click opens a file in. @param {string} uri */
@@ -287,7 +287,7 @@ export class Tab {
 
     /** Whether an address in it leads to its host, which isn't this computer. @param {string} url */
     elsewhere(url) {
-        return !sameHost(this.place, localPlace()) && needsPort(url);
+        return isRemote(this.place) && needsPort(url);
     }
 
     /** @param {string} url a web page or an email address, in it or that a program there opens */

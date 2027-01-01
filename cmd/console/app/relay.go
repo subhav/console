@@ -81,13 +81,13 @@ func (r *Relay) Start() {
 func (r *Relay) startMessage(at place) map[string]any {
 	defaults := r.sessionDefaults()
 	return map[string]any{
-		"type":           "start",
-		"agent":          at.Agent != "",
-		"dir":            cmp.Or(at.Dir, defaults.Folder),
-		"shell":          at.Shell,
-		"preferredShell": defaults.Shell, // separate, as the host may not have it
-		"keepOutput":     defaults.KeepOutput,
-		"keepClosed":     defaults.KeepClosed,
+		"type":            "start",
+		"agent":           at.Agent != "",
+		"dir":             cmp.Or(at.Dir, defaults.Folder),
+		"shell":           at.Shell,
+		"preferredShells": defaults.Shell, // separate, as the host may not have them
+		"keepOutput":      defaults.KeepOutput,
+		"keepClosed":      defaults.KeepClosed,
 	}
 }
 
@@ -100,7 +100,7 @@ func (r *Relay) sessionDefaults() sessionDefaults {
 		case strings.HasPrefix(arg, "-dir="):
 			defaults.Folder = ""
 		case strings.HasPrefix(arg, "-shell="):
-			defaults.Shell = ""
+			defaults.Shell = nil
 		}
 	}
 	return defaults

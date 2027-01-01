@@ -191,8 +191,8 @@ func private(i Info) bool { return i.Private }
 type sessionOptions struct {
 	Dir   string
 	Shell string
-	// PreferredShell is used if Shell is empty and this host has it.
-	PreferredShell string
+	// PreferredShells are for if Shell is empty: the first that this host has.
+	PreferredShells []string
 	// Agent asks for a coding agent in place of a shell.
 	Agent bool
 	// KeepOutput and KeepClosed are as in Config.
@@ -202,11 +202,10 @@ type sessionOptions struct {
 // applyTo returns c with the options set in it.
 func (o sessionOptions) applyTo(c Config) Config {
 	c.Dir = cmp.Or(o.Dir, c.Dir)
-	switch {
-	case o.Shell != "":
+	if o.Shell != "" {
 		c.Shell = o.Shell
-	case canRun(o.PreferredShell):
-		c.Shell = o.PreferredShell
+	} else if i := slices.IndexFunc(o.PreferredShells, canRun); i >= 0 {
+		c.Shell = o.PreferredShells[i]
 	}
 	c.AgentSession = o.Agent
 	c.KeepOutput, c.KeepClosed = o.KeepOutput, o.KeepClosed

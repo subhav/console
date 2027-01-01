@@ -503,7 +503,7 @@ export class NavbarElement extends LitElement {
         const {tab} = this;
         if (!tab) return nothing;
         const {editing, open, from, places} = this;
-        const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
+        const host = editing || !places.elsewhere ? "" : places.host; // edited, it's in the box
         const shown = host && places.shortHost, within = !editing && tab.within;
         const busy = tab.reach === "busy", lost = tab.reach === "lost";
         const starred = shortcutTo(places.at, this.path), color = settings.hostColors[places.at];

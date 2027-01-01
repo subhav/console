@@ -41,6 +41,12 @@ export function localPlace() {
     return {host: ".", to: launched().local};
 }
 
+/** Whether a place is on a host that the app goes to over ssh, and not on this computer, as WSL is. @param {Place} place */
+export function isRemote({host, to}) {
+    if (host) return host !== "." && !host.includes(":"); // see hosts.go
+    return !sameHost({to}, localPlace());
+}
+
 /**
  * This page's URL, for another like it, at place.
  * @param {Place} place

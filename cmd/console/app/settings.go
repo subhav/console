@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -29,6 +30,7 @@ type settingsFile struct {
 // is empty, which means the default. (The page tells the user what's invalid.)
 type appSettings struct {
 	Appearance   string // "light" or "dark", if not the system's
+	Host         string // where windows open, as shortcuts name one
 	KeepSessions string // "always", "remote" for only other hosts', or "" for never
 	Experiments  []string
 	PhoneAddress string // the https address that phones use: see phone.go
@@ -40,9 +42,21 @@ type appSettings struct {
 // specific was asked for: see Relay.startMessage.
 type sessionDefaults struct {
 	Folder     string
-	Shell      string
+	Shell      oneOrMore // the first that the host has
 	KeepOutput int
 	KeepClosed int
+}
+
+// oneOrMore is a string in JSON, or a list of them.
+type oneOrMore []string
+
+func (o *oneOrMore) UnmarshalJSON(data []byte) error {
+	var one string
+	if json.Unmarshal(data, &one) == nil {
+		*o = oneOrMore{one}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(o))
 }
 
 // app reads the file, and returns the settings that the app uses.
@@ -57,13 +71,14 @@ func (f *settingsFile) app() appSettings {
 func parseAppSettings(set map[string]json.RawMessage) appSettings {
 	return appSettings{
 		Appearance:   validSetting(set, "appearance", isOneOf("light", "dark")),
+		Host:         validSetting(set, "host", isHost),
 		KeepSessions: validSetting(set, "keepSessions", isOneOf("remote", "always")),
 		Experiments:  validSetting[[]string](set, "experiments", nil),
 		PhoneAddress: validSetting[string](set, "phoneAddress", nil),
 		Shortcuts:    validSetting(set, "shortcuts", areShortcuts),
 		sessionDefaults: sessionDefaults{
 			Folder:     validSetting[string](set, "folder", nil),
-			Shell:      validSetting[string](set, "shell", nil),
+			Shell:      validSetting[oneOrMore](set, "shell", nil),
 			KeepOutput: int(validSetting(set, "keepOutput", isWholeBetween(1, 4096))),
 			KeepClosed: int(validSetting(set, "keepClosed", isWholeBetween(1, 1440))),
 		},
@@ -85,6 +100,11 @@ func validSetting[T any](set map[string]json.RawMessage, name string, valid func
 
 func isOneOf(allowed ...string) func(string) bool {
 	return func(value string) bool { return slices.Contains(allowed, value) }
+}
+
+// isHost accepts what ssh wouldn't take for an option, or for more than a host.
+func isHost(name string) bool {
+	return !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, " \t\r\n")
 }
 
 // isWholeBetween accepts whole numbers from min to max. It takes a float64, as

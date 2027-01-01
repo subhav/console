@@ -6,7 +6,7 @@
  */
 import {Actions, MENUS} from "./actions.js";
 import {showHost, showShortcut} from "./boxes.js";
-import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
+import {ALL, appURL, beside, sameHost} from "./app.js";
 import {APP_KEYS, keyFor} from "./app-keymap.js";
 import {ConsoleTab} from "./console-tab.js";
 import {drag, lookOf} from "./ui/drag.js";
@@ -500,11 +500,11 @@ export class AppWindow extends Page {
     actions = new Actions({
         ...this.doings,
         newTab: {run: (tab) => this.open(beside(tab.place, {dir: tab.dir}), undefined, this.paneOf(tab))},
-        // On this machine; in the same folder, if that's where it is.
+        // Where windows open; in the same folder, if that's where it is.
         newWindow: {
             run: (tab) => {
-                const local = localPlace();
-                this.win.open(sameHost(tab.place, local) ? beside(tab.place, {dir: tab.dir}) : local);
+                const usual = this.places.usual();
+                this.win.open(sameHost(tab.place, usual) ? beside(tab.place, {dir: tab.dir}) : usual);
             },
         },
         // Those with no session to leave, or that have lost theirs, only close.

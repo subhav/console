@@ -51,7 +51,12 @@ window is on, not of the hosts it goes to. They're changed in a window of their 
   asked for goes first, a shell from the menu, or a new tab's folder, which is that of the tab
   before; then `-shell` and `-dir`; then these. The app sees to that (`Relay.startMessage`), and asks the
   host for one session, all said. Only the host knows which shells it has: so the one that's set goes as
-  the one to prefer, and if it's lacking, it's as if not set.
+  the one to prefer, and if it's lacking, it's as if not set. `shell` may be a list, of which
+  the host takes the first it has: so one who has fish on some hosts gets bash on the others.
+  A list is only to be made in the file; the window shows it as one more choice.
+- **`host`** is where windows open, by the name shortcuts have for it (`Config.openOn`).
+  `-ssh` and `-wsl` go first; and a launch with a folder or a session of its own is for this
+  computer, as that's what it named. Each launch looks at it, so it holds without a restart.
 - **`keepSessions`** is what closing a window does with its sessions, as in VS Code's
   extension. Closing a tab ends its session whatever that says, the last tab too; and one
   that nothing was run in ends anyway.

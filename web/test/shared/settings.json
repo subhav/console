@@ -10,6 +10,8 @@
   {"set": {"keepOutput": 99999, "keepClosed": -5}, "app": {}, "wrong": ["keepOutput", "keepClosed"]},
   {"set": {"keepOutput": 0, "keepClosed": 1.5, "shell": "zsh"}, "app": {"shell": "zsh"}, "wrong": ["keepOutput", "keepClosed"]},
   {"set": {"keepOutput": "8", "shell": 1, "folder": null, "appearance": "Dark"}, "app": {}, "wrong": ["keepOutput", "shell", "folder", "appearance"]},
+  {"set": {"shell": ["fish", "bash"], "host": "devbox"}, "app": {"shell": ["fish", "bash"], "host": "devbox"}, "wrong": []},
+  {"set": {"shell": ["fish", 1], "host": "-oProxyCommand=x"}, "app": {}, "wrong": ["shell", "host"]},
   {"set": {"experiments": ["phone", 1], "keepSessions": true, "phoneAddress": []}, "app": {}, "wrong": ["experiments", "keepSessions", "phoneAddress"]},
   {"set": {"experiments": "phone"}, "app": {}, "wrong": ["experiments"]},
   {

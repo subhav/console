@@ -8,7 +8,7 @@
  * @typedef {import("./app-protocol").Place} Place
  * @typedef {import("./app-protocol").KeptConversation} KeptConversation
  */
-import {beside, findConversations, forgetFolder, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
+import {beside, findConversations, forgetFolder, isRemote, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
 import {hasWords} from "./ui/choices.js";
 import {menuKey} from "./ui/keys.js";
 import {tip} from "./ui/platform.js";
@@ -83,9 +83,19 @@ export class Places {
         return `Other sessions${this.shortHost && ` on ${this.shortHost}`}`;
     }
 
-    /** Whether it's another machine than the user's. */
+    /** Whether it's one that the app goes to over ssh. */
     get remote() {
+        return isRemote(this.front().place);
+    }
+
+    /** Whether it's to be said which it is: it's not where the user is by default, or the shell says it's on another. */
+    get elsewhere() {
         return Boolean(this.front().host) || !sameHost(this.front().place, localPlace());
+    }
+
+    /** Where windows open. @returns {Place} */
+    usual() {
+        return settings.host ? {host: this.known(settings.host).host, to: settings.host} : localPlace();
     }
 
     /** The sessions that have no window. */

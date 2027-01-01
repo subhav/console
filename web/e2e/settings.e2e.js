@@ -252,6 +252,22 @@ test("settings", {skip}, async (t) => {
         assert.equal(saved().folder, "~/src");
     });
 
+    await t.test("name the host windows open on, and several shells, for the first a host has", async () => {
+        await edit('{"host": "devbox", "shell": ["nosuchsh", "sh"]}');
+        const w = await open(url);
+        const tab = w.page;
+        await w.run("echo $0");
+        await w.idle();
+        assert.match(await tab.locator(".cells").innerText(), /\n(.*\/)?sh\n/);
+        const popup = tab.waitForEvent("popup");
+        await tab.keyboard.press("Control+,");
+        const own = await popup;
+        await own.locator("select[name=shell] option", {hasText: "nosuchsh, sh"}).waitFor({state: "attached"});
+        assert.deepEqual(await own.evaluate(() => [...document.querySelectorAll("select")].filter((s) => ["host", "shell"].includes(s.name)).map((s) => s.value)), ["devbox", "nosuchsh,sh"]);
+        await own.close();
+        await tab.close();
+    });
+
     await t.test("have a window of a plain color, where a console's is clear", async () => {
         const {page} = await openWindow(`${url}&material=mica`, "windows");
         const behind = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);

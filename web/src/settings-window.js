@@ -9,7 +9,7 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {live} from "lit/directives/live.js";
-import {appURL, listFonts, listSessions, localPlace} from "./app.js";
+import {appURL, listFonts, listHosts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./ui/controls.js";
 import {APP_KEYS} from "./app-keymap.js";
 import {bindings, dispatch} from "./ui/keys.js";
@@ -37,18 +37,18 @@ function save(changes) {
 const choice = (label, name, options) => html`
     <label>${label}
         <select name=${name} @change=${(/** @type {Event} */ e) => save({[name]: inputOf(e).value})}>
-            ${options.map(([value, text]) => html`<option value=${value} .selected=${live(settings[name] === value)}>${text}</option>`)}
+            ${options.map(([value, text]) => html`<option value=${value} .selected=${live(String(settings[name]) === value)}>${text}</option>`)}
         </select>
     </label>`;
 
 /**
- * A drop-down of names, or none of them. If the one that's set isn't among them, it's added.
- * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "shell"} name @param {string[]} names
+ * A drop-down of names, or none of them. If the one that's set isn't among them, or it's several, it's added.
+ * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "host" | "shell"} name @param {string[]} names
  */
 const namedChoice = (label, name, names) => {
-    const chosen = settings[name];
+    const chosen = String(settings[name]);
     const all = chosen && !names.includes(chosen) ? [...names, chosen] : names;
-    return choice(label, name, [["", "Default"], ...all.map((name) => /** @type {Option} */ ([name, name]))]);
+    return choice(label, name, [["", "Default"], ...all.map((name) => /** @type {Option} */ ([name, name.replaceAll(",", ", ")]))]);
 };
 
 /** A switch. @param {string} label @param {"alwaysShowTabBar" | "accentTitleBar"} name */
@@ -93,6 +93,7 @@ class SettingsElement extends LitElement {
         /** What this computer has to choose from. The shells are its WSL's, if that's where consoles run. */
         this.fonts = /** @type {string[]} */ ([]);
         this.themes = /** @type {{light: string[], dark: string[]}} */ ({light: [], dark: []});
+        this.hosts = /** @type {string[]} */ ([]);
         this.shells = /** @type {string[]} */ ([]);
         /** Why the file couldn't be opened, or "". */
         this.notOpened = "";
@@ -112,12 +113,13 @@ class SettingsElement extends LitElement {
             this.shells = shells;
             this.requestUpdate();
         }, console.warn);
-        [this.themes, this.fonts] = await Promise.all([themesByLight(), listFonts().catch(() => [])]);
+        const [themes, fonts, hosts] = await Promise.all([themesByLight(), listFonts().catch(() => []), listHosts().catch(() => [])]);
+        Object.assign(this, {themes, fonts, hosts: [...new Set(hosts.map((h) => h.name))].filter(Boolean)});
     }
 
     /** The settings, as they're listed. @returns {{name: string, rows: unknown}[]} */
     groups() {
-        const {inApp, fonts, themes, shells} = this;
+        const {inApp, fonts, themes, hosts, shells} = this;
         return [
             {name: "General", rows: [
                 choice("When a window closes", "keepSessions", [["never", "End sessions"], ["remote", "Keep remote sessions"], ["always", "Keep sessions"]]),
@@ -136,6 +138,7 @@ class SettingsElement extends LitElement {
                 conventions.accentTitleBar && launched().accent ? toggle("Tint title bar when transparency is off", "accentTitleBar") : nothing,
             ]},
             {name: "Shell", rows: [
+                namedChoice("Host", "host", hosts),
                 namedChoice("Shell", "shell", shells),
                 textField("Starting folder", "folder", "Home"),
             ]},

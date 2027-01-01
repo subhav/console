@@ -79,8 +79,11 @@ tab needs no asking:
   Its shell is the user's there. For another that the host has, there's the new
   tab button's own menu (right-click), and the palette; and the tab after it has
   the usual again.
-- A new window (Ctrl-N) is on this machine (on Windows, its WSL distribution), in the same
-  folder if the window it's asked in is on it too.
+- A new window (Ctrl-N) is where windows open: this machine (on Windows, its WSL
+  distribution), or the host in the settings. It's in the same folder if the window it's
+  asked in is there too.
+- Only an ssh host is remote. Another WSL distribution's name is in the address, to tell
+  it from the usual one, but there's no ring while its shell starts.
 - Going to another host opens a window, always. A tab dropped on a window of
   another host's opens one too.
 - Attaching to a session opens a tab, or goes to the one that has it. The tab
