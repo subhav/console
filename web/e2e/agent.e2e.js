@@ -577,6 +577,25 @@ test("how it works is chosen, and what it takes", {skip}, async (t) => {
         await agent.getByLabel("Effort").waitFor({state: "detached"});
         assert.deepEqual(await chosen(), ["Small"]);
         assert.ok(await input.evaluate((el) => el === document.activeElement));
+        // From its list, as the platform's menus are.
+        await agent.getByLabel("Model").click();
+        await page.getByRole("menuitemradio", {name: "Big"}).click();
+        await agent.getByLabel("Effort").waitFor();
+        assert.deepEqual(await chosen(), ["Big", "Low"]);
+        assert.ok(await input.evaluate((el) => el === document.activeElement));
+    });
+
+    await t.test("how full its memory is, from half full", async () => {
+        const full = agent.locator(".states").getByText("%");
+        await ask("Read it all");
+        await agent.getByText("Not half full.").waitFor();
+        assert.equal(await full.count(), 0);
+        await ask("Read more");
+        await full.waitFor();
+        assert.deepEqual([await full.innerText(), await full.getAttribute("title")], ["86%", "Context: 172K of 200K tokens"]);
+        await idle();
+        await ask("Think first");
+        await idle();
     });
 
     await t.test("what it thought is folded", async () => {

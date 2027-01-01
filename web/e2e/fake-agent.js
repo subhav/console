@@ -127,6 +127,14 @@ const turns = {
         did(id, {_meta: {terminal_output: {terminal_id: id, data: " * [new branch]      fix-expiry -> fix-expiry\n"}, terminal_exit: {terminal_id: id, exit_code: 0}}});
         say("Expired entries are no longer returned, and `TestExpire` passes. I’ve pushed it as `fix-expiry`.");
     },
+    "Read it all": () => {
+        send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "usage_update", used: 86000, size: 200000}}});
+        say("Not half full.");
+    },
+    "Read more": () => {
+        send({method: "session/update", params: {sessionId: session, update: {sessionUpdate: "usage_update", used: 172000, size: 200000}}});
+        say("Nearly full.");
+    },
     "Test everything": async () => {
         say("Running all of it.");
         runs("go test ./...", [Array.from({length: 40}, (_, i) => `\x1b[32mok\x1b[0m  \texample/p${i}\t0.012s\n`).join(""), "FAIL\n"], 1);

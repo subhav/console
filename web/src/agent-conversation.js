@@ -65,6 +65,8 @@ export class Conversation {
         this.touched = new Set();
         /** @type {Map<string | number, {turn: Turn, did: Did}>} what waits for an answer of the user's, by what it calls its asking */
         this.waits = new Map();
+        /** How full its memory is, from 0 to 1, and in words, if the agent says. */
+        this.context = {full: 0, about: ""};
         /** Whether what's told is of before. */
         this.replaying = false;
     }
@@ -200,6 +202,11 @@ export class Conversation {
     /** What's new, as the agent says. @param {any} update */
     update(update) {
         switch (update.sessionUpdate) {
+            case "usage_update": {
+                const {used, size} = update, count = (/** @type {number} */ n) => n.toLocaleString("en", {notation: "compact"});
+                if (size > 0) this.context = {full: used / size, about: `${count(used)} of ${count(size)} tokens`};
+                return;
+            }
             case "agent_message_chunk":
             case "agent_thought_chunk": {
                 const turn = this.current(), {parts} = turn;

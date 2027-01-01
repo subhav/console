@@ -159,10 +159,12 @@ The shells' protocol has nothing of it.
 - Its model and effort are chosen by the prompt, if there's more than one of each; and
   its mode, which is what it may do by itself, in the address, after the repo's branch: that's
   about where it is, not what's asked next. A phone has no address, so it's by the
-  prompt there. They're what it says it has (`configOptions`, or else its modes). What else it
+  prompt there. They're words till pressed, and their lists are as the platform's menus
+  are (`flatDropDown`). They're what it says it has (`configOptions`, or else its modes). What else it
   has, such as Claude's fast mode, is by its commands. What's chosen is for the
   conversation, and is chosen again if the agent is started again for that, but not
   if the page was reloaded since.
+- How full its memory is (`usage_update`) is there too, once that's half.
 - **Its commands are listed as one is typed**, after a / at the start. Enter asks one, or
   has it in the prompt if something may go with it, as Tab always does.
 - Find looks in what's shown: not in what's folded, nor in the files beside it.

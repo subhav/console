@@ -159,8 +159,13 @@ rag-agent {
     & :is(.files, .reads) { flex: 1 0 100%; padding: 2px 0; }
     & > .body { white-space: normal; align-items: center; gap: 4px 8px; padding: 0; min-width: 0; }
     & > .gutter > .dir { color: var(--accent); }
-    & .states { gap: 4px; align-items: center; padding-left: 0; }
-    & select { max-width: 16em; padding: 1px 2px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: end; &:hover { background: var(--button-hover); color: var(--button-hover-fg); } }
+    & .states { gap: 2px; align-items: center; padding-left: 0; & > span { padding: 0 6px; } }
+    & select {
+      appearance: none; field-sizing: content; max-width: 16em; padding: 0 6px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: 1.5;
+      &:is(:hover, [aria-expanded=true]) { background: var(--button-hover); color: var(--button-hover-fg); }
+    }
+    /* Their lists, over the prompt if there's no room under it. */
+    & rag-menu.under { bottom: 4px; max-height: none; align-self: start; position-try-fallbacks: flip-block; }
     /* Its commands, as one is typed: in the page, under it. */
     & .offered { flex: 1 0 100%; box-sizing: border-box; max-height: 172px; overflow-y: auto; margin-bottom: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: var(--words); & .under { font: var(--small); } }
     & option { background: var(--surface); color: var(--fg); }

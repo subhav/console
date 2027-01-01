@@ -18,6 +18,7 @@ import {commandOf, doing, edited, outline, outputOf, picturesOf, summary, textOf
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
+import {flatDropDown} from "./controls.js";
 import {ChoiceList} from "./choices.js";
 import {TextFinder} from "./text-finder.js";
 import {inputIcon, outputIcon, ring, stopIcon, symbol, terminalIcon} from "./icons.js";
@@ -37,6 +38,8 @@ const LINES = {output: 8, change: 24};
 const FILES = 6;
 /** How many of the pictures there were in what is folded are shown, the last. */
 const PICTURES = 6;
+/** How full the agent's memory is for that to be said: before, it's no matter. */
+const FULL = 0.5;
 
 const attachIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 7.5l-5 5a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.6 10.9a1 1 0 0 1-1.5-1.5L10 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const fileIcon = html`<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10H4zM9.5 1.5v3h3M6 8h4.5M6 10.5h4.5" fill="none" stroke="currentColor"/></svg>`;
@@ -369,6 +372,7 @@ export class AgentElement extends LitElement {
 
     updated() {
         this.follow();
+        if (!this.touch) for (const select of this.querySelectorAll("select")) flatDropDown(select);
         const works = this.agent.state === "working" && this.isConnected;
         if (works && !this.ticking) this.ticking = window.setInterval(this.redraw, 1000);
         else if (!works && this.ticking) {
@@ -680,7 +684,7 @@ export class AgentElement extends LitElement {
 
     prompt() {
         const {agent} = this;
-        const {name} = agent;
+        const {name, conversation: {context}} = agent;
         this.commands.list(this.offered());
         const lists = this.commands.shown.length > 0;
         const {shell} = this;
@@ -703,6 +707,13 @@ export class AgentElement extends LitElement {
                     this.typed();
                 }}></textarea>
                 <span class="states">
+                    ${agent.settings.filter((s) => this.tab.settings.includes(s.kind ?? "") && s.choices.length > 1).map((s) => html`<select aria-label=${s.name}
+                        title=${[s.name, s.choices.find((c) => c.value === s.value)?.about].filter(Boolean).join(": ")}
+                        @change=${(/** @type {Event} */ e) => {
+                            agent.set(s.id, /** @type {HTMLSelectElement} */ (e.target).value);
+                            this.focus();
+                        }}>${s.choices.map((c) => html`<option value=${c.value} .selected=${c.value === s.value}>${c.name}</option>`)}</select>`)}
+                    ${context.full >= FULL ? html`<span title=${`Context: ${context.about}`}>${Math.round(context.full * 100)}%</span>` : nothing}
                     <input type="file" multiple hidden @change=${(/** @type {Event} */ e) => {
                         const input = /** @type {HTMLInputElement} */ (e.target);
                         this.attach([...input.files ?? []]);
@@ -710,12 +721,6 @@ export class AgentElement extends LitElement {
                     }}>
                     <button type="button" class="icon" title="Attach files" aria-label="Attach files" @click=${(/** @type {MouseEvent} */ e) =>
                         /** @type {HTMLInputElement} */ (/** @type {HTMLElement} */ (e.currentTarget).previousElementSibling).click()}>${attachIcon}</button>
-                    ${agent.settings.filter((s) => this.tab.settings.includes(s.kind ?? "") && s.choices.length > 1).map((s) => html`<select aria-label=${s.name}
-                        title=${[s.name, s.choices.find((c) => c.value === s.value)?.about].filter(Boolean).join(": ")}
-                        @change=${(/** @type {Event} */ e) => {
-                            agent.set(s.id, /** @type {HTMLSelectElement} */ (e.target).value);
-                            this.focus();
-                        }}>${s.choices.map((c) => html`<option value=${c.value} .selected=${c.value === s.value}>${c.name}</option>`)}</select>`)}
                 </span>
                 ${lists ? html`<div class="offered" id="agent-commands" role="listbox" aria-label="Commands">${this.commands.rows()}</div>` : nothing}
             </div>
