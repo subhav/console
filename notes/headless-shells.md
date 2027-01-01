@@ -3,7 +3,8 @@ Headless shells
 
 The console runs commands in a shell that has no prompt or line editor of its
 own. How each shell serves it is that shell's driver (`internal/shell`): a
-command server in the shell's own language for bash, zsh, fish and sh, and for
+command server in the shell's own language for bash, zsh, fish and sh
+([PowerShell](windows-shells.md) too, whose console asks it for commands), and for
 Oils' osh and ysh, the headless mode they come with, over FANOS (netstrings
 on a Unix socket, each with three file descriptors: the stdin, stdout and
 stderr to evaluate it with).

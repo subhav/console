@@ -16,5 +16,6 @@ the code.
 - [Stderr](stderr.md)
 - [Recognizers](recognizers.md)
 - [Headless shells](headless-shells.md)
+- [PowerShell, and shells on Windows](windows-shells.md)
 - [The VS Code extension](vscode.md)
 - [System versions](system-versions.md)

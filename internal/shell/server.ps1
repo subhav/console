@@ -67,8 +67,18 @@ $global:__rc = @{
     Known     = $null # variables there were at first
     Utf8      = New-Object System.Text.UTF8Encoding $false
 }
-$__rc.Requests = New-Object System.IO.FileStream $env:RAGGEDY_REQUESTS, Open, Read, ReadWrite
-$__rc.Responses = New-Object System.IO.FileStream $env:RAGGEDY_RESPONSES, Open, Write, ReadWrite
+# __rc_open <path> In|Out: a pipe of Go's: on Windows, a named one.
+function global:__rc_open($path, $direction) {
+    if ($path -like '\\.\pipe\*') {
+        $pipe = New-Object System.IO.Pipes.NamedPipeClientStream '.', $path.Substring(9), $direction, Asynchronous
+        $pipe.Connect(5000)
+        return $pipe
+    }
+    $access = if ($direction -eq 'In') { 'Read' } else { 'Write' }
+    New-Object System.IO.FileStream $path, Open, $access, ReadWrite
+}
+$__rc.Requests = __rc_open $env:RAGGEDY_REQUESTS In
+$__rc.Responses = __rc_open $env:RAGGEDY_RESPONSES Out
 Remove-Item env:RAGGEDY_REQUESTS, env:RAGGEDY_RESPONSES, env:RAGGEDY_VARS
 
 # __rc_send <field>...: sends a response. A list is a field for each.
