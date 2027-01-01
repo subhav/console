@@ -46,11 +46,11 @@ test("a window on another host", {skip}, async () => {
     await page.keyboard.press("Alt+d");
     await page.keyboard.type("stag");
     await offered.getByText("stag", {exact: true}).waitFor(); // not what "sta" may be
-    await page.locator("rag-nav .group", {hasText: "Go to folder on devbox"}).waitFor();
+    await page.locator("rag-navbar .group", {hasText: "Go to folder on devbox"}).waitFor();
     assert.deepEqual([await address.inputValue(), await rows()], ["devbox:stag", ["stag"]]);
     await host.click();
     await page.keyboard.type("devbox");
-    await page.locator("rag-nav [aria-selected=true]", {hasText: "devbox"}).waitFor();
+    await page.locator("rag-navbar [aria-selected=true]", {hasText: "devbox"}).waitFor();
     assert.deepEqual(await rows(), ["devbox"]);
     await page.keyboard.press("Enter");
     await w.asks("new:");
@@ -73,7 +73,7 @@ test("a window on another host", {skip}, async () => {
     await w.labeled(["src - bash"]);
     assert.ok(sessions(env).some((l) => l.startsWith(left) && /detached/.test(l)));
     // The button says so at once; and when another's gone, as the user's back.
-    const count = (text) => page.waitForFunction((text) => (document.querySelector("rag-tabs .sessions")?.getAttribute("title")?.match(/\d+ detached/)?.[0] ?? "") === text, text);
+    const count = (text) => page.waitForFunction((text) => (document.querySelector("rag-tabbar .sessions")?.getAttribute("title")?.match(/\d+ detached/)?.[0] ?? "") === text, text);
     await count("1 detached");
     const other = await open(url);
     await other.detach();
@@ -109,7 +109,7 @@ test("a window on another host", {skip}, async () => {
     assert.deepEqual(await w.sessions.locator(".text").allInnerTexts(), ["~/src", "~/src"], "their names don't tell them apart");
     await page.keyboard.press("ArrowDown");
     await page.evaluate(async () => {
-        const nav = document.querySelector("rag-nav");
+        const nav = document.querySelector("rag-navbar");
         await nav.places.listSessions();
         await nav.updateComplete;
     });
@@ -125,14 +125,14 @@ test("a host is shown without its domain, till the address is edited", {skip}, a
     const name = "first.last@devbox.example.com";
     const {url} = await startServer({bin: fakeSSH().bin, args: ["-app", "-ssh", name]});
     const w = await openWindow(url);
-    const host = w.page.locator("rag-nav .host");
+    const host = w.page.locator("rag-navbar .host");
     await w.idle();
     assert.equal((await host.innerText()).trim(), "first.last@devbox");
     assert.match(await host.getAttribute("title") ?? "", /^first\.last@devbox\.example\.com\n/);
     await host.click();
     assert.ok((await w.address.inputValue()).startsWith(`${name}:`));
     const short = (/** @type {string} */ to) => w.page.evaluate((to) => {
-        const {places} = document.querySelector("rag-nav");
+        const {places} = document.querySelector("rag-navbar");
         return Object.getOwnPropertyDescriptor(Object.getPrototypeOf(places), "shortHost")?.get?.call({host: to});
     }, to);
     for (const [to, want] of [["devbox", "devbox"], ["devbox.corp.example.com", "devbox"], ["me@10.0.0.12", "me@10.0.0.12"], ["::1", "::1"], ["first.last@devbox", "first.last@devbox"]]) assert.equal(await short(to), want);
@@ -200,7 +200,7 @@ test("a connection that's lost", {skip}, async () => {
     const {url, proc} = await startServer({bin, args: ["-ssh", "devbox"]});
     const w = await openWindow(url, "gnome");
     const {page} = w;
-    const host = page.locator("rag-nav .host");
+    const host = page.locator("rag-navbar .host");
     assert.equal(await host.innerText(), "devbox");
     assert.equal(await host.locator(".ring").count(), 0);
     await w.run("echo kept");
@@ -210,7 +210,7 @@ test("a connection that's lost", {skip}, async () => {
     execFileSync("pkill", ["-P", String(proc.pid)]);
     await host.locator(".ring").waitFor();
     assert.equal(await host.innerText(), "devbox", "the ring says it");
-    await page.waitForFunction(() => /Reconnecting[^]*Connection reset/.test(document.querySelector("rag-nav .host")?.getAttribute("title") ?? ""));
+    await page.waitForFunction(() => /Reconnecting[^]*Connection reset/.test(document.querySelector("rag-navbar .host")?.getAttribute("title") ?? ""));
     await w.front.locator(".info", {hasText: "Connection reset"}).waitFor();
     assert.equal(await page.locator("rag-toast.shown").count(), 0, "nor a note at each try");
     await w.shot("lost");

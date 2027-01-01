@@ -270,7 +270,7 @@ export class SessionsElement extends PickerElement {
                 const over = this.drops.over(what, e, held);
                 if (over !== this) piece.be("tab");
                 piece.move(e);
-                piece.el.hidden = over?.localName === "rag-tabs"; // it's a tab there
+                piece.el.hidden = over?.localName === "rag-tabbar"; // it's a tab there
                 piece.el.classList.toggle("nowhere", !over);
             },
             done: (_, dropped) => {

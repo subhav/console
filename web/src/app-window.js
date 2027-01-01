@@ -15,7 +15,7 @@ import {FileElement} from "./file-panel.js";
 import {bindings} from "./ui/keys.js";
 import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./ui/menu.js";
-import {NavElement, canStar} from "./nav.js";
+import {NavbarElement, canStar} from "./navbar.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
@@ -26,7 +26,7 @@ import {conventions, tip} from "./ui/platform.js";
 import {settings, trying} from "./settings-file.js";
 import {addShortcut, shortcutTo} from "./shortcuts.js";
 import {SessionsElement} from "./sidebar.js";
-import {TabBarElement} from "./tab-bar.js";
+import {TabbarElement} from "./tabbar.js";
 import {TabStripElement} from "./ui/tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
@@ -47,7 +47,7 @@ const EDGES = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
 /** One with a strip its tabs are in, and the bar that's in, with buttons that open more there. */
 class WindowPane extends Pane {
-    /** @param {TabStripElement<Tab>} strip @param {TabBarElement} bar */
+    /** @param {TabStripElement<Tab>} strip @param {TabbarElement} bar */
     constructor(strip, bar) {
         super();
         this.strip = strip;
@@ -89,7 +89,7 @@ export class AppWindow extends Page {
         this.textItems = [];
         this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
-        this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
+        this.nav = new NavbarElement(this.menu, this.places, this.sessions, this.ports, {
             newTab: () => this.act("newTab"),
             newMenu: (e) => this.newMenu.showAt(e.clientX, e.clientY),
             find: () => this.act("find"),
@@ -145,7 +145,7 @@ export class AppWindow extends Page {
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
         }, tip("Close tab", keyFor("closeTab")));
-        const bar = new TabBarElement(strip, places, sessions, {
+        const bar = new TabbarElement(strip, places, sessions, {
             newTab: () => {
                 if (pane.front) this.actions.run("newTab", pane.front);
             },
@@ -368,7 +368,7 @@ export class AppWindow extends Page {
         super.update(front);
         const {tabs, panes, split, nav} = this;
         document.documentElement.classList.toggle("split", split);
-        for (const bar of document.querySelectorAll("rag-tabs")) if (!panes.some((pane) => pane.bar === bar)) bar.remove();
+        for (const bar of document.querySelectorAll("rag-tabbar")) if (!panes.some((pane) => pane.bar === bar)) bar.remove();
         // Each before the next, and the last before the address; those that are stay as they are.
         panes.reduceRight((/** @type {Element} */ next, {bar}) => {
             if (bar.nextElementSibling !== next) next.before(bar);

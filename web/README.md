@@ -53,7 +53,7 @@ first two of these, which know nothing of the app; VS Code's extension starts fr
   connection; `window.js`, what it can do with the window it's in.
 - `actions.js` is what the user can have the UI do, which its menus and its palette
   (both in `ui/`) are made of.
-- `tab-bar.js`, with the tabs themselves (`ui/tab-strip.js`), and `nav.js` are the
+- `tabbar.js`, with the tabs themselves (`ui/tab-strip.js`), and `navbar.js` are the
   window's bars, `status.js` a browser's tab's, and `places.js` what they say of the host. `panel.js` is at the side of
   a console, with a file (`file-panel.js`) or the shell's variables
   (`variables.js`); a browser's tab shows a file in another (`file-tab.js`).

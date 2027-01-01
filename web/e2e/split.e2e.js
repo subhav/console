@@ -10,17 +10,17 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     await page.setViewportSize({width: 1000, height: 600});
     const sidebar = page.locator("rag-sessions.docked"), rows = sidebar.locator(".choice[id]:not(.held, .away)");
     /** The names of the tabs in each pane. */
-    const panes = () => page.locator("rag-tabs").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
+    const panes = () => page.locator("rag-tabbar").evaluateAll((bars) => bars.map((bar) => [...bar.querySelectorAll(".tab:not(.going, .guest)")].map((t) => t.querySelector(".label")?.textContent)));
     const split = async (/** @type {string[][]} */ expected) => {
         for (let i = 0; i < 100 && JSON.stringify(await panes()) !== JSON.stringify(expected); i++) await page.waitForTimeout(20);
         assert.deepEqual(await panes(), expected);
     };
-    const tab = (/** @type {string} */ name) => page.locator("rag-tabs .tab", {hasText: name});
+    const tab = (/** @type {string} */ name) => page.locator("rag-tabbar .tab", {hasText: name});
     const main = async () => /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
     /** Drags from the middle of something to a place. @param {import("playwright").Locator} from @param {{x: number, y: number}} to */
     const drag = async (from, to, drop = true) => {
         // Once the tabs and rows are where they're going.
-        await page.waitForFunction(() => [...document.querySelectorAll("rag-tabs, rag-sessions")].every((el) => el.getAnimations({subtree: true}).every((a) => a.timeline !== document.timeline || a.effect?.getComputedTiming().endTime === Infinity)));
+        await page.waitForFunction(() => [...document.querySelectorAll("rag-tabbar, rag-sessions")].every((el) => el.getAnimations({subtree: true}).every((a) => a.timeline !== document.timeline || a.effect?.getComputedTiming().endTime === Infinity)));
         const box = await from.boundingBox();
         assert.ok(box);
         await page.mouse.move(box.x + 40, box.y + box.height / 2);
@@ -36,15 +36,15 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     };
 
     await t.test("the tabs are under the bar, if there are any to choose from", async () => {
-        const nav = await page.locator("rag-nav").boundingBox();
+        const nav = await page.locator("rag-navbar").boundingBox();
         assert.equal(nav?.y, 0);
-        assert.equal(await page.locator("rag-tabs").isVisible(), look === "windows"); // where one alone has it too
+        assert.equal(await page.locator("rag-tabbar").isVisible(), look === "windows"); // where one alone has it too
         await cd("one");
-        await page.locator("rag-tabs .new, rag-nav .new").filter({visible: true}).first().click();
+        await page.locator("rag-tabbar .new, rag-navbar .new").filter({visible: true}).first().click();
         await w.shows(2);
         await w.idle();
         await cd("two");
-        assert.equal((await page.locator("rag-tabs").boundingBox())?.y, nav?.height);
+        assert.equal((await page.locator("rag-tabbar").boundingBox())?.y, nav?.height);
         await split([["one - bash", "two - bash"]]);
     });
 
@@ -57,7 +57,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         assert.equal(await page.locator(".dock-here").count(), 0);
         // On Windows a tab in front is one with the console under it.
         if (look === "windows") await page.waitForFunction(() => {
-            const colors = ["rag-tabs .tab.front", "main > .tab-page"].flatMap((s) => [...document.querySelectorAll(s)].map((el) => getComputedStyle(el).backgroundColor));
+            const colors = ["rag-tabbar .tab.front", "main > .tab-page"].flatMap((s) => [...document.querySelectorAll(s)].map((el) => getComputedStyle(el).backgroundColor));
             return colors.length === 4 && new Set(colors).size === 1;
         });
         assert.deepEqual(await page.locator(".tab-page").evaluateAll((els) => els.map((el) => el.checkVisibility({contentVisibilityAuto: true}) && el.offsetWidth > 300)), [true, true]);
@@ -73,7 +73,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         await w.idle();
         assert.equal(await page.locator(".tab-page.second .command").count(), 1);
         // A new tab is in it too.
-        await page.locator("rag-tabs .new, rag-nav .new").filter({visible: true}).first().click();
+        await page.locator("rag-tabbar .new, rag-navbar .new").filter({visible: true}).first().click();
         await split([["one - bash", "one - bash"], ["two - bash"]]);
         await w.idle();
         await cd("three");
@@ -176,7 +176,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         const two = await tab("two").boundingBox();
         assert.ok(two);
         await drag(rows.filter({hasText: "three"}), {x: two.x + two.width - 4, y: two.y + 10}, false);
-        await page.locator("rag-tabs .tab.guest").waitFor();
+        await page.locator("rag-tabbar .tab.guest").waitFor();
         await page.mouse.up();
         await split([["one - bash", "two - bash", "three - bash"]]);
         await w.idle();
@@ -253,6 +253,6 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         assert.equal(await sidebar.count(), 0);
         assert.equal((await main()).x, 0);
         assert.equal(await page.locator(".tab-page:not(.behind)").count(), 1);
-        if (look === "windows") assert.equal((await page.locator("rag-tabs").boundingBox())?.y, 0);
+        if (look === "windows") assert.equal((await page.locator("rag-tabbar").boundingBox())?.y, 0);
     });
 });

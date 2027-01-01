@@ -32,9 +32,9 @@ const shapes = {
     python: svg`<g fill="currentColor" fill-rule="evenodd" stroke="none"><path d="M3 3V2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2.2A1.8 1.8 0 0 1 8.2 6H4.6A2.6 2.6 0 0 0 2 8.6V10h-.2A1.8 1.8 0 0 1 0 8.2V5.8A1.8 1.8 0 0 1 1.8 4H7V3zM5 1v1h1V1z"/><path transform="rotate(180 6.5 6.5)" d="M3 3V2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2.2A1.8 1.8 0 0 1 8.2 6H4.6A2.6 2.6 0 0 0 2 8.6V10h-.2A1.8 1.8 0 0 1 0 8.2V5.8A1.8 1.8 0 0 1 1.8 4H7V3zM5 1v1h1V1z"/></g>`,
     // Its logo's six lambdas.
     nix: svg`<path stroke-linecap="butt" d="M1.82 3.88L7.79 3.88M4.84 3.88L3.49 1.54M7.11 0.95L10.1 6.13M8.62 3.57L9.97 1.23M12.29 4.07L9.3 9.24M10.78 6.69L13.48 6.69M12.18 10.12L6.21 10.12M9.16 10.12L10.51 12.46M6.89 13.05L3.9 7.87M5.38 10.43L4.03 12.77M1.71 9.93L4.7 4.76M3.22 7.31L0.52 7.31"/>`,
-    // A box.
     // A shield: what an agent may do.
     shield: svg`<path d="M6.5 1L11.5 2.8v3.7c0 3-2 5-5 6.3c-3-1.3-5-3.3-5-6.3V2.8z"/>`,
+    // A box.
     container: svg`<path d="M6.5 1.2L11.5 4v6l-5 2.8L1.5 10V4zM1.5 4l5 2.8 5-2.8M6.5 6.8v6"/>`,
 };
 /**

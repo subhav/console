@@ -40,7 +40,7 @@ test("a conversation in a tab", {skip}, async (t) => {
     const {page} = w;
     const c = conversation(page);
     const {agent, input, last, ask, idle, shown} = c;
-    const front = page.locator("rag-tabs .tab.front");
+    const front = page.locator("rag-tabbar .tab.front");
 
     /** The home folder, as the address lists it. */
     const listed = async () => {
@@ -162,13 +162,13 @@ test("a conversation in a tab", {skip}, async (t) => {
     await t.test("is there again after a reload", async () => {
         const before = await agent.locator(".turn .question").allInnerTexts();
         await page.reload();
-        await page.locator("rag-tabs .tab", {hasText: "Fix this"}).click();
+        await page.locator("rag-tabbar .tab", {hasText: "Fix this"}).click();
         await agent.locator(".turn").nth(3).waitFor();
         assert.deepEqual(await agent.locator(".turn .question").allInnerTexts(), before);
     });
 
     await t.test("can be found again, and gone on with", async () => {
-        await page.locator("rag-tabs .tab.front .close").click();
+        await page.locator("rag-tabbar .tab.front .close").click();
         await w.menu("New agent tab");
         const recent = agent.locator(".recent button");
         await recent.waitFor();
@@ -191,7 +191,7 @@ test("a conversation in a tab", {skip}, async (t) => {
         conversation.updates.push({sessionUpdate: "user_message_chunk", messageId: "t1", content: {type: "text", text: "from a terminal"}});
         conversation.updatedAt = new Date(Date.now() + 1000).toISOString();
         writeFileSync(store, JSON.stringify(kept));
-        await page.locator("rag-tabs .tab", {hasText: "Fix this"}).click();
+        await page.locator("rag-tabbar .tab", {hasText: "Fix this"}).click();
         await agent.locator(".question", {hasText: "from a terminal"}).waitFor();
     });
 
@@ -201,8 +201,8 @@ test("a conversation in a tab", {skip}, async (t) => {
         await page.getByLabel("Address").fill("~");
         await page.keyboard.press("Enter");
         await agent.locator(".recent").waitFor({state: "detached"});
-        await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value === "~");
-        assert.equal(await page.locator("rag-tabs .tab").count(), 4);
+        await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-navbar input")).value === "~");
+        assert.equal(await page.locator("rag-tabbar .tab").count(), 4);
     });
 });
 
@@ -219,9 +219,9 @@ test("the address fits its folder, and then the conversation", {skip}, async () 
     const address = page.getByLabel("Address");
     const fits = async (/** @type {number} */ width, /** @type {RegExp} */ shown) => {
         await page.setViewportSize({width, height: 400});
-        await page.waitForFunction((shown) => new RegExp(shown).test(/** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value), shown.source);
+        await page.waitForFunction((shown) => new RegExp(shown).test(/** @type {HTMLInputElement} */ (document.querySelector("rag-navbar input")).value), shown.source);
         // Its own width, with no gap before what's after it.
-        const [input, within] = await Promise.all([address, page.locator("rag-nav .within")].map(async (l) => await l.boundingBox() ?? assert.fail()));
+        const [input, within] = await Promise.all([address, page.locator("rag-navbar .within")].map(async (l) => await l.boundingBox() ?? assert.fail()));
         assert.ok(Math.abs(input.x + input.width - within.x) < 1);
         assert.ok(await address.evaluate((el) => el.scrollWidth <= el.clientWidth));
     };
@@ -254,7 +254,7 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
     const w = await openWindow(url);
     const {page} = w;
     await w.idle();
-    const address = page.getByLabel("Address"), rows = page.locator("#offered .choice"), scope = page.locator("rag-nav .scope");
+    const address = page.getByLabel("Address"), rows = page.locator("#offered .choice"), scope = page.locator("rag-navbar .scope");
     const list = async (/** @type {string[]} */ want, which = /\bago\b|Space|Nothing/) => {
         const shown = () => rows.filter({hasText: which}).locator(".text").allInnerTexts().then((all) => all.map((text) => text.replace(/\s*\n\s*/, " | ")));
         for (let i = 0; i < 80 && String(await shown()) !== String(want); i++) await page.waitForTimeout(50);
@@ -299,7 +299,7 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
         await page.keyboard.type("~/project/a"); // as Tab leaves it, though its name has a space
         await rows.getByText("~/project/a b").waitFor();
         await page.keyboard.press("Tab");
-        await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value === "~/project/a b/");
+        await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-navbar input")).value === "~/project/a b/");
         await page.keyboard.press("Space");
         await scope.getByText("~/project/a b").waitFor();
         await page.keyboard.press("Escape");
@@ -341,8 +341,8 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
         const agent = page.locator(".tab-page:not(.behind) rag-agent");
         await agent.locator(".find").getByText("1 of 1").waitFor();
         assert.equal(await agent.locator(".find input").inputValue(), "expired");
-        assert.equal(await page.locator("rag-nav .within").innerText(), "Why is Len so high?");
-        assert.equal(await page.locator("rag-tabs .tab").count(), 2);
+        assert.equal(await page.locator("rag-navbar .within").innerText(), "Why is Len so high?");
+        assert.equal(await page.locator("rag-tabbar .tab").count(), 2);
         // Folders are found there too, with no shell to ask.
         await page.keyboard.press("Alt+d");
         await page.keyboard.type("~/proj");
@@ -359,7 +359,7 @@ test("it goes on without its tab", {skip}, async (t) => {
     const {agent, last, ask, idle, shown} = conversation(page);
     const running = () => sessions(env).filter((l) => l.includes(" agent "));
     const detach = async () => {
-        await page.locator("rag-tabs .tab.front").click({button: "right"});
+        await page.locator("rag-tabbar .tab.front").click({button: "right"});
         await page.getByRole("menuitem", {name: "Detach session"}).click();
         await agent.waitFor({state: "detached"});
     };
@@ -420,35 +420,35 @@ test("it goes on without its tab", {skip}, async (t) => {
         await w.menu("New agent tab");
         await agent.locator(".recent button").click();
         await agent.getByText("You said: more").waitFor();
-        await page.waitForFunction(() => document.querySelectorAll("rag-tabs .tab").length === 2);
+        await page.waitForFunction(() => document.querySelectorAll("rag-tabbar .tab").length === 2);
         await holds(() => running().filter((l) => !l.includes("closing")).length === 1);
         await ask("and more");
         await agent.getByText("You said: and more").waitFor();
     });
 
     await t.test("the address has it after its folder, and finds the others there", async () => {
-        const within = page.locator("rag-nav .within"), rows = page.locator("#offered .choice");
+        const within = page.locator("rag-navbar .within"), rows = page.locator("#offered .choice");
         assert.equal(await within.innerText(), "Fix this");
         assert.equal(await page.getByLabel("Address").inputValue(), "~/project");
         await within.click();
         await rows.filter({hasText: "New conversation"}).click();
         // One that's empty goes there itself; but not to one that's open.
-        await page.waitForFunction(() => document.querySelector("rag-nav .within")?.textContent === "New conversation");
-        await page.waitForFunction(() => document.querySelectorAll("rag-tabs .tab").length === 3);
+        await page.waitForFunction(() => document.querySelector("rag-navbar .within")?.textContent === "New conversation");
+        await page.waitForFunction(() => document.querySelectorAll("rag-tabbar .tab").length === 3);
         await ask("Another");
         await agent.getByText("You said: Another").waitFor();
         await idle();
-        await page.locator("rag-nav .rest").click();
+        await page.locator("rag-navbar .rest").click();
         assert.equal(await page.evaluate(() => String(getSelection())), "~/project", "the rest of the box is the folder's");
         await page.keyboard.type("fix");
         await rows.filter({hasText: "Fix this"}).waitFor();
         await page.keyboard.press("Enter");
-        await page.waitForFunction(() => document.querySelector("rag-nav .within")?.textContent === "Fix this");
-        assert.equal(await page.locator("rag-tabs .tab").count(), 3);
+        await page.waitForFunction(() => document.querySelector("rag-navbar .within")?.textContent === "Fix this");
+        assert.equal(await page.locator("rag-tabbar .tab").count(), 3);
         // Closed, it's opened again from the list, in a tab of its own.
-        await page.locator("rag-tabs .tab", {hasText: "Another"}).click();
-        await page.locator("rag-tabs .tab.front", {hasText: "Another"}).locator(".close").click();
-        await page.locator("rag-tabs .tab.front", {hasText: "Fix this"}).waitFor();
+        await page.locator("rag-tabbar .tab", {hasText: "Another"}).click();
+        await page.locator("rag-tabbar .tab.front", {hasText: "Another"}).locator(".close").click();
+        await page.locator("rag-tabbar .tab.front", {hasText: "Fix this"}).waitFor();
         await within.click();
         await page.keyboard.type("anoth");
         await rows.filter({hasText: "Another"}).waitFor();
@@ -457,15 +457,15 @@ test("it goes on without its tab", {skip}, async (t) => {
         await page.setViewportSize({width: 430, height: 300});
         assert.ok(await page.evaluate(() => {
             const right = (/** @type {string} */ s) => /** @type {Element} */ (document.querySelector(s)).getBoundingClientRect().right;
-            return right("rag-nav .chevron") <= right("rag-nav .address");
+            return right("rag-navbar .chevron") <= right("rag-navbar .address");
         }), "it fits a narrow window");
         await page.setViewportSize({width: 900, height: 300});
-        await page.locator("rag-tabs .tab.front", {hasText: "Another"}).locator(".close").click();
-        await page.locator("rag-tabs .tab.front", {hasText: "Fix this"}).waitFor();
+        await page.locator("rag-tabbar .tab.front", {hasText: "Another"}).locator(".close").click();
+        await page.locator("rag-tabbar .tab.front", {hasText: "Fix this"}).waitFor();
     });
 
     await t.test("closed, it ends, if nobody comes back to it soon", async () => {
-        await page.locator("rag-tabs .tab.front .close").click();
+        await page.locator("rag-tabbar .tab.front .close").click();
         await holds(() => running().every((l) => l.includes("closing")));
         await page.getByRole("button", {name: "Reopen"}).click();
         await agent.getByText("You said: and more").waitFor();
@@ -481,7 +481,7 @@ test("a conversation's tab, closed, ends it, though it's the last and windows ke
     const c = conversation(page);
     await c.ask("hello");
     await c.agent.getByText("You said: hello").waitFor();
-    const shell = page.locator("rag-tabs .tab").first();
+    const shell = page.locator("rag-tabbar .tab").first();
     await shell.hover(); // or its × isn't shown
     await shell.locator(".close").click();
     await page.keyboard.press("Control+w");
@@ -520,7 +520,7 @@ test("what's said and asked of it", {skip}, async (t) => {
         await w.page.getByRole("button", {name: "Mode: Ask first"}).click();
         await w.page.getByRole("menuitemradio", {name: "Auto"}).click();
         await w.page.getByRole("button", {name: "Mode: Auto"}).waitFor();
-        assert.match(await w.page.locator("rag-nav .states").innerText(), /^main\s+Auto$/);
+        assert.match(await w.page.locator("rag-navbar .states").innerText(), /^main\s+Auto$/);
         await ask("edit");
         await agent.getByRole("button", {name: "Deny"}).click();
         await agent.getByText("Answered no, in auto.").waitFor();
@@ -766,7 +766,7 @@ test("files go with a question", {skip}, async (t) => {
         await agent.getByText("You said: nothing, with").waitFor();
         await idle();
         await page.reload();
-        await page.locator("rag-tabs .tab", {hasText: "What’s this?"}).click();
+        await page.locator("rag-tabbar .tab", {hasText: "What’s this?"}).click();
         await agent.locator(".turn").nth(1).waitFor();
         assert.deepEqual(await agent.locator(".asked .question").allInnerTexts(), ["What’s this?"]);
         assert.deepEqual((await agent.locator(".asked .file .name").allInnerTexts()).toSorted(), ["Pasted text", "Pasted text", "Picture", "main.go"]);
@@ -839,7 +839,7 @@ test("pictures the agent has are shown, and open beside it", {skip}, async () =>
     assert.equal(await last.getByRole("link", {name: "Elsewhere"}).getAttribute("href"), "https://example.com/a.png");
     assert.deepEqual(fetched.filter((u) => u.includes("example.com")), []);
     await page.reload();
-    await page.locator("rag-tabs .tab", {hasText: "Draw it"}).click();
+    await page.locator("rag-tabbar .tab", {hasText: "Draw it"}).click();
     await seen();
 });
 
@@ -955,7 +955,7 @@ test("reads the shell beside it", {skip}, async (t) => {
 
     await t.test("once it's in the other pane, which it says", async () => {
         const main = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("main").boundingBox());
-        const tab = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("rag-tabs .tab.front").boundingBox());
+        const tab = /** @type {{x: number, y: number, width: number, height: number}} */ (await page.locator("rag-tabbar .tab.front").boundingBox());
         await page.mouse.move(tab.x + 40, tab.y + tab.height / 2);
         await page.mouse.down();
         await page.mouse.move(main.x + main.width - 60, main.y + main.height / 2, {steps: 6});

@@ -1,7 +1,7 @@
 /**
  * <rag-strip>: tabs in a row, which are dragged to reorder them, and out of
  * it. It knows nothing of where it is, but that it's directly in a bar: the
- * window's, <rag-tabs> (tab-bar.js).
+ * window's, <rag-tabbar> (tabbar.js).
  *
  * @typedef {object} TabLike
  * @property {string} label

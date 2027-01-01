@@ -8,7 +8,7 @@ the same: see [In a browser's tab](#in-a-browsers-tab).
 What's there
 ------------
 
-- **Tabs** (`tab-strip.js`, in `tab-bar.js`; `tab.js`). Each is a console, with a session of
+- **Tabs** (`tab-strip.js`, in `tabbar.js`; `tab.js`). Each is a console, with a session of
   its own (`console-tab.js`), or a conversation with a coding agent
   (`agent-tab.js`; see [agent.md](agent.md)), all on the window's host (see One
   host for a window). `Tab` is what the bars ask of either. A console's label is the
@@ -42,7 +42,7 @@ What's there
   ([activity.md](activity.md)). It says how long it has been so, or was detached, or
   that it's in another window, which choosing it goes to. This window's own are its
   tabs; the palette has those too, and says what choosing each does.
-- **The bar** (`nav.js`): an address, with the host, the folder, and the
+- **The bar** (`navbar.js`): an address, with the host, the folder, and the
   shell's state worth showing (the branch): see The address; then a button for
   the host's ports that are forwarded, while there are any, one to find text,
   and the window's menu. It has no back, forward or home: going to a
@@ -446,7 +446,7 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
 What makes these is in `src/ui/`, with the tab strip and the matching of keys. It's of no app in
 particular: it knows nothing of hosts, sessions or settings, is told what to say, and imports only
 its like (`test/layers.test.js`). `controls.css` is its sheet. What's ours is in `src/`, such as
-`bar-buttons.js`, `shell-icons.js` and the keymaps.
+`shell-icons.js` and the keymaps.
 
 What a browser opens for a control is the system's in some, and a page of its own in others.
 As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:

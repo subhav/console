@@ -81,7 +81,7 @@ export class Drops {
         if (button) return {el: button, drop: () => page.putAside(tab)};
         if (!page.divides) return;
 
-        const bar = at.find((el) => el.localName === "rag-tabs");
+        const bar = at.find((el) => el.localName === "rag-tabbar");
         const own = tab && page.paneOf(tab), pane = page.panes.find((p) => p.bar === bar);
         if (pane && pane !== own) {
             const {strip} = pane;

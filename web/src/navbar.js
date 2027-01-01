@@ -1,5 +1,5 @@
 /**
- * <rag-nav>: the bar about the tab in front, under the tabs, or in the
+ * <rag-navbar>: the bar about the tab in front, under the tabs, or in the
  * window's title bar with them under it, as the platform's style sheet has
  * it: the host's sessions, and a new tab, if those aren't by the tabs; its
  * address; the ports forwarded from the host, while there are any; what
@@ -25,7 +25,6 @@
 import {LitElement, html, nothing} from "lit";
 import {findConversations} from "./app.js";
 import {keyFor} from "./app-keymap.js";
-import {newTabButton, portsButton, sessionsButton, statePart} from "./bar-buttons.js";
 import {keepFocus, toolButton} from "./ui/buttons.js";
 import {ChoiceList, hasWords, matching} from "./ui/choices.js";
 import {ring, symbol} from "./ui/icons.js";
@@ -35,6 +34,8 @@ import {settings, trying} from "./settings-file.js";
 import {inputIcon} from "./shell-icons.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
 import {absolute} from "./recognize.js";
+import {statePart} from "./status.js";
+import {newTabButton, sessionsButton} from "./tabbar.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders used lately are offered: on the host, or before the other hosts. */
@@ -44,7 +45,21 @@ const CONVERSATIONS = 3;
 /** How long after a key what's typed is searched for, in ms: another may well be next. */
 const PAUSE = 120;
 
-export class NavElement extends LitElement {
+/**
+ * Lists the host's ports that are forwarded.
+ * @param {import("./places.js").Places} places
+ * @param {import("./ui/picker.js").PickerElement} list
+ */
+function portsButton(places, list) {
+    const ports = new Intl.ListFormat("en").format(places.ports.map((p) => String(p.there)));
+    const name = `Forwarding ${places.ports.length > 1 ? "ports" : "port"} ${ports} from ${places.host}`;
+    return toolButton({icon: "ports", name, title: name, opens: list, run: (e) => {
+        places.listPorts();
+        list.under(/** @type {HTMLElement} */ (e.currentTarget));
+    }});
+}
+
+export class NavbarElement extends LitElement {
     /**
      * @param {import("./ui/menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
@@ -557,4 +572,4 @@ function common(folders, typed) {
     return same.length > typed.length ? same : typed;
 }
 
-customElements.define("rag-nav", NavElement);
+customElements.define("rag-navbar", NavbarElement);

@@ -1,5 +1,5 @@
 /**
- * A list to choose from: the palette's (picker.js), or the address's (nav.js).
+ * A list to choose from: the palette's (picker.js), or the address's (navbar.js).
  * The arrow keys move through it, while the focus stays in the box it's of.
  *
  * @typedef {object} Choice

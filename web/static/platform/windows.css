@@ -67,7 +67,7 @@
     &:is(.symbol-new-tab, .symbol-close, .symbol-chevron) { font-size: 12px; }
     &:is(.symbol-minimize, .symbol-maximize, .symbol-restore, .symbol-close-window) { font-size: 10px; }
   }
-  & rag-nav .symbol { font-size: 14px; }
+  & rag-navbar .symbol { font-size: 14px; }
   & .symbol-sessions::before { content: "\E7C4"; } /* TaskView */
   & .symbol-ports::before { content: "\E8AB"; } /* Switch */
   & .symbol-search::before { content: "\E721"; } /* Search */
@@ -146,7 +146,7 @@
 
   /* ---- Tabs, in the title bar ---- */
 
-  & rag-tabs {
+  & rag-tabbar {
     align-items: flex-end; padding-left: 8px; background: var(--title-bar); box-shadow: inset 0 calc(-1 * var(--hairline)) var(--line); font: var(--caption);
     /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
     & .strip { margin: 0 -4px; padding: 0 4px; }
@@ -206,27 +206,27 @@
     }
   }
   /* What's empty in the title bar moves the window; and with one tab, it. */
-  &.own:not(.trying-layout) rag-tabs {
+  &.own:not(.trying-layout) rag-tabbar {
     --grip: move;
     & button, &:not(.alone) .tab { --grip: none; }
   }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
   /* Another window is in use. */
-  &.unfocused rag-tabs { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
+  &.unfocused rag-tabbar { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
 
   /* ---- The bar ---- */
 
   /* They're by the tabs, if those are there. */
-  &:is(.always-tab-bar, :has(rag-tabs:not(.alone))) rag-nav { & .new { display: none; } :root:not(.trying-layout) & .sessions { display: none; } }
+  &:is(.always-tab-bar, :has(rag-tabbar:not(.alone))) rag-navbar { & .new { display: none; } :root:not(.trying-layout) & .sessions { display: none; } }
   /* If not, the bar is the title bar. */
-  &.own:is(.trying-layout, :not(.always-tab-bar):has(rag-tabs.alone:not(.leaving))) rag-nav {
+  &.own:is(.trying-layout, :not(.always-tab-bar):has(rag-tabbar.alone:not(.leaving))) rag-navbar {
     --grip: move; padding-right: 0;
     & :is(input, button, [role=listbox]) { --grip: none; }
     & .window-buttons { display: flex; }
     & .tools { display: flex; margin-right: 32px; }
   }
-  & rag-nav {
+  & rag-navbar {
     border-bottom: 1px solid var(--line);
     & .address {
       margin: 0 4px; border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong);
@@ -259,12 +259,12 @@
     &.split main::after { left: calc(100% * var(--at) + var(--split-gap) / 2); }
     &:has(#sessions.docked) main::before, &.split main::after { margin-left: calc(-1 * var(--hairline)); border-left-width: var(--hairline); }
     &:has(#sessions.docked) main::before { border-top-left-radius: calc(var(--float-radius) + var(--hairline)); }
-    & rag-tabs :is(.sessions, .window-buttons) { display: none; }
-    & rag-nav { background: none; border-bottom: 0; }
-    & rag-tabs { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 4px; } } /* the line under them is the layer's, and its corner is clear of the first one's foot */
+    & rag-tabbar :is(.sessions, .window-buttons) { display: none; }
+    & rag-navbar { background: none; border-bottom: 0; }
+    & rag-tabbar { height: 36px; background: none; box-shadow: none; & .strip { margin-left: 4px; } } /* the line under them is the layer's, and its corner is clear of the first one's foot */
     /* One in front is of what it's over, as a TabView's is: that's the console here, and not the bar. */
-    & rag-tabs { --chrome: var(--bg); }
-    &.split rag-tabs.aside { & > * { opacity: 1; } & :is(.state, .label, .close, .new) { opacity: 0.6; } }
+    & rag-tabbar { --chrome: var(--bg); }
+    &.split rag-tabbar.aside { & > * { opacity: 1; } & :is(.state, .label, .close, .new) { opacity: 0.6; } }
     --bar-gap: 8px;
     /* NavigationViewItemButtonMargin, 4,2, and …OnLeftMinHeight. */
     & #sessions { & > [role=listbox] { padding: 0 4px; } & .choice { box-sizing: border-box; min-height: 36px; margin: 2px 0; padding-block: 8px; &:has(.under) { padding-block: 5px; } } }

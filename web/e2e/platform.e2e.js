@@ -13,7 +13,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
 
     await t.test("Windows: the tabs are the title bar", async () => {
         const w = await openWindow(url);
-        assert.deepEqual(await tops(w, "rag-tabs", "rag-nav"), [0, 40]);
+        assert.deepEqual(await tops(w, "rag-tabbar", "rag-navbar"), [0, 40]);
         const height = (b) => w.page.locator(`.window-buttons:visible .${b}`).evaluate((e) => e.getBoundingClientRect().height);
         assert.deepEqual([await height("minimize"), await height("maximize"), await height("close")], [40, 40, 40]);
         await w.page.getByRole("button", {name: "Menu"}).click();
@@ -76,14 +76,14 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("GNOME: the bar is, with the tabs under it once there are two", async () => {
         const w = await openWindow(url, "gnome");
         const {page} = w;
-        assert.equal(await page.locator("rag-tabs").isVisible(), false);
+        assert.equal(await page.locator("rag-tabbar").isVisible(), false);
         await page.getByRole("button", {name: "New tab"}).click();
-        await page.locator("rag-tabs .tab").nth(1).waitFor();
-        await page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations().length);
-        assert.deepEqual(await tops(w, "rag-nav", "rag-tabs"), [0, 46]);
+        await page.locator("rag-tabbar .tab").nth(1).waitFor();
+        await page.waitForFunction(() => !document.querySelector("rag-tabbar").getAnimations().length);
+        assert.deepEqual(await tops(w, "rag-navbar", "rag-tabbar"), [0, 46]);
         // The user's own arrangement of its buttons.
         await w.tell("frame", {buttons: "close:"});
-        await page.locator("rag-nav .window-buttons.left .close").waitFor();
+        await page.locator("rag-navbar .window-buttons.left .close").waitFor();
         assert.equal(await page.locator(".window-buttons button:visible").count(), 1);
         // And the font, the cursor and the contrast.
         const look = () => page.evaluate(() => {
@@ -112,7 +112,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
     await t.test("a Linux desktop from before libadwaita: GTK 3's look", async () => {
         const w = await openWindow(url, "gnome");
         const {page} = w;
-        const bar = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSource);
+        const bar = () => page.locator("rag-navbar").evaluate((el) => getComputedStyle(el).borderImageSource);
         assert.equal(await bar(), "none");
         await launchedAs(page, {gtk3: true});
         await page.reload();
@@ -123,35 +123,35 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         await page.waitForTimeout(400); // it fades
         assert.match(await bar(), /^url\("data:image\/png/);
         // Its corners are of its own pixels, of which there are more for a denser screen.
-        const slice = () => page.locator("rag-nav").evaluate((el) => getComputedStyle(el).borderImageSlice);
+        const slice = () => page.locator("rag-navbar").evaluate((el) => getComputedStyle(el).borderImageSlice);
         assert.equal(await slice(), "12 fill");
         const cdp = await page.context().newCDPSession(page);
         const {width, height} = page.viewportSize();
         const at100 = await bar();
         await cdp.send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 2, mobile: false});
         await page.evaluate(() => dispatchEvent(new Event("resize"))); // or a media query's, neither of which this sends
-        await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-nav")).borderImageSlice === "24 fill");
+        await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-navbar")).borderImageSlice === "24 fill");
         await page.waitForTimeout(400);
         assert.notEqual(await bar(), at100);
         await cdp.send("Emulation.clearDeviceMetricsOverride");
         await page.evaluate(() => dispatchEvent(new Event("resize")));
         // Each state fades as the theme says; and nothing does, if the user wants no animations.
-        const fade = () => page.locator("rag-nav .search").evaluate((el) => getComputedStyle(el).transitionDuration.split(", ")[0]);
+        const fade = () => page.locator("rag-navbar .search").evaluate((el) => getComputedStyle(el).transitionDuration.split(", ")[0]);
         const seconds = async () => Number.parseFloat(await fade());
         assert.equal(await seconds(), 0.3);
-        await page.locator("rag-nav .search").hover();
+        await page.locator("rag-navbar .search").hover();
         await page.mouse.down();
         assert.equal(await seconds(), 0.05);
         await page.mouse.move(400, 300);
         await page.mouse.up();
         await page.emulateMedia({reducedMotion: "reduce"});
-        assert.deepEqual(await page.evaluate(() => ["rag-nav", ".address", ".tab", ".tab .close"].map((s) => getComputedStyle(document.querySelector(s)).transitionProperty)), Array(4).fill("none"));
+        assert.deepEqual(await page.evaluate(() => ["rag-navbar", ".address", ".tab", ".tab .close"].map((s) => getComputedStyle(document.querySelector(s)).transitionProperty)), Array(4).fill("none"));
         await page.emulateMedia({reducedMotion: null});
         // The user changes their theme: the app has drawn it again.
         await page.route("**/gtk3-theme.css?2", (route) => route.fulfill({contentType: "text/css", body: ".gnome.gtk3 { --theme-base: #102030; --bar-height: 60px; }"}));
         for (const theme of [1, 2]) await w.tell("frame", {theme});
         await ground("rgb(16, 32, 48)");
-        assert.equal(await page.locator("rag-nav").evaluate((el) => el.getBoundingClientRect().height), 60);
+        assert.equal(await page.locator("rag-navbar").evaluate((el) => el.getBoundingClientRect().height), 60);
     });
 
     await t.test("a Mac: room for the system's buttons, and what its menu bar asks for", async () => {
@@ -160,7 +160,7 @@ test("a window looks as its platform's do", {skip}, async (t) => {
         assert.equal(await page.locator(".window-buttons:visible").count(), 0);
         assert.ok(((await page.getByRole("button", {name: "Sessions"}).boundingBox())?.x ?? 0) >= 80);
         await w.tell("action", "newTab");
-        await page.locator("rag-tabs .tab").nth(1).waitFor();
+        await page.locator("rag-tabbar .tab").nth(1).waitFor();
         await page.getByRole("button", {name: "Menu"}).click();
         assert.match(await page.getByRole("menuitem").first().innerText(), /^New Tab\s+⌘T$/);
     });

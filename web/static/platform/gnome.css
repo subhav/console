@@ -120,7 +120,7 @@
 
   /* ---- Tabs ---- */
 
-  & rag-tabs {
+  & rag-tabbar {
     padding: 0 6px 6px; background: var(--chrome);
     & .strip { flex: 1; gap: 6px; }
     & .rest { display: none; }
@@ -150,7 +150,7 @@
 
   /* ---- The bar, which is the title bar ---- */
 
-  & rag-nav {
+  & rag-navbar {
     /* The title bar: even its buttons move the window. */
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; gap: 6px;
@@ -169,7 +169,7 @@
     }
   }
   /* Another window is in use: the backdrop. */
-  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
+  &.unfocused :is(rag-tabbar, rag-navbar) > * { filter: opacity(0.5); }
 
   &.trying-layout #sessions.docked { border-color: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 36%)); } /* sidebar-border-color */
 

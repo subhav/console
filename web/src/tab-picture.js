@@ -39,7 +39,7 @@ export async function tabPicture(tab, width) {
     const root = document.documentElement;
     const style = document.createElement("style");
     style.textContent = await styles();
-    const bar = document.createElement("rag-tabs"); // not of this document's: only its styles are wanted
+    const bar = document.createElement("rag-tabbar"); // not of this document's: only its styles are wanted
     bar.style.cssText = "display: block; height: auto; padding: 0; background: none; box-shadow: none; border: 0; border-image: none";
     const strip = document.createElement("div");
     strip.className = "strip dragging";

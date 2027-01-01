@@ -48,7 +48,7 @@
 
   /* ---- Tabs ---- */
 
-  & rag-tabs {
+  & rag-tabbar {
     background: color-mix(in srgb, var(--window-bg) 92%, #000); border-bottom: 1px solid var(--line); font: var(--caption);
     & .strip { flex: 1; }
     & .rest { display: none; }
@@ -76,7 +76,7 @@
 
   /* ---- The bar, which is the title bar ---- */
 
-  & rag-nav {
+  & rag-navbar {
     /* The title bar: even its buttons move the window. */
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; border-bottom: 1px solid var(--line);
@@ -87,10 +87,10 @@
   }
   &.trying-layout { --under-bar: var(--line); }
   /* After the window's own buttons, which full screen hides. */
-  &.own:not(.fullscreen) { --bar-start: 88px; & rag-nav { padding-left: var(--bar-start); } }
-  &.unfocused :is(rag-tabs, rag-nav) { color: var(--text-off); }
-  &.unfocused rag-tabs > * { opacity: 0.7; }
-  &.unfocused rag-nav .tool { color: var(--symbol-off); }
+  &.own:not(.fullscreen) { --bar-start: 88px; & rag-navbar { padding-left: var(--bar-start); } }
+  &.unfocused :is(rag-tabbar, rag-navbar) { color: var(--text-off); }
+  &.unfocused rag-tabbar > * { opacity: 0.7; }
+  &.unfocused rag-navbar .tool { color: var(--symbol-off); }
   &.unfocused .settings nav :has(:checked) { background: var(--press-fill); color: inherit; }
 
   /* ---- What floats ---- */
@@ -101,7 +101,7 @@
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu { padding: 5px; & .line { margin: 5px 10px; } }
-  & rag-menu .item:focus, & :is(rag-nav .offered, .picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
+  & rag-menu .item:focus, & :is(rag-navbar .offered, .picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
     background: var(--chosen-fill); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
   }
 
@@ -175,7 +175,7 @@
   --track: light-dark(rgb(0 0 0 / 10.5%), rgb(255 255 255 / 6%));
   --raised: light-dark(#f7f7f7, #494949); --raised-edge: light-dark(#fff, #606060);
 
-  & rag-nav {
+  & rag-navbar {
     position: relative; z-index: 8; /* its shadow falls on what's under it */
     --radius: 18px; gap: 8px; border: 0;
     & > .tool, & .tools, & .address { background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); }
@@ -184,7 +184,7 @@
     & .host { padding: 0 8px; }
     & .offered { --radius: 7px; }
   }
-  &.own:not(.fullscreen) { --bar-start: 96px; --bar-gap: 8px; & rag-nav { padding-left: var(--bar-start); } }
+  &.own:not(.fullscreen) { --bar-start: 96px; --bar-gap: 8px; & rag-navbar { padding-left: var(--bar-start); } }
   /* The sidebar is a panel of its own, within the window's edges, and its corners go with the window's. */
   &.trying-layout {
     --under-bar: transparent;
@@ -194,16 +194,16 @@
       & > h2 { padding-left: 22px; }
       & > [role=listbox] { padding: 0 8px 14px 16px; }
     }
-    &.docked rag-nav > .start .sessions { background-color: transparent; box-shadow: none; }
+    &.docked rag-navbar > .start .sessions { background-color: transparent; box-shadow: none; }
     /* The bar, the tabs and the console are of one color, so the line between two panes goes by their tabs too. */
-    & rag-tabs + rag-tabs::before {
+    & rag-tabbar + rag-tabbar::before {
       content: ""; position: absolute; inset: 0 auto 0 calc(var(--split-gap) / -2); width: var(--split-gap); background: var(--split-line);
     }
   }
   /* The prompt, at the bottom, is clear of the window's corner. */
   &.own:not(.fullscreen) .cell.current:not(.raw) { padding-bottom: 12px; }
   /* A track, with the tab in front raised on it. */
-  & rag-tabs {
+  & rag-tabbar {
     padding: 0 8px 8px; border: 0; background: var(--window-bg);
     & .strip { border-radius: 14px; background: var(--track); }
     & .tab {
@@ -216,7 +216,7 @@
     }
     & .tab .close { top: 4px; border-radius: 50%; }
   }
-  &.unfocused rag-nav input { color: var(--text-2); }
+  &.unfocused rag-navbar input { color: var(--text-2); }
   & .find {
     top: 8px; right: 12px; gap: 6px; padding: 6px 10px 6px 6px; border-radius: 18px;
     & input { padding: 4px 10px; border: 0; border-radius: 12px; background: var(--hover-fill); }
@@ -241,17 +241,17 @@
    (native_darwin.go). */
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   .mac.glass {
-    & rag-nav > .tool, & rag-nav .tools, & rag-nav .address::before,
+    & rag-navbar > .tool, & rag-navbar .tools, & rag-navbar .address::before,
     & :is(.float, .find) {
       -apple-visual-effect: -apple-system-glass-material;
       border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }
     /* Under what's in it: its list is of glass too, which can't be in glass. */
-    & rag-nav .address {
+    & rag-navbar .address {
       z-index: 10; background: none; box-shadow: none;
       &::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; }
     }
   }
   /* A toolbar's is lighter than what floats. */
-  .mac.glass :is(rag-nav > .tool, rag-nav .tools, rag-nav .address::before) { background-color: light-dark(transparent, rgb(255 255 255 / 6%)); }
+  .mac.glass :is(rag-navbar > .tool, rag-navbar .tools, rag-navbar .address::before) { background-color: light-dark(transparent, rgb(255 255 255 / 6%)); }
 }

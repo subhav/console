@@ -34,7 +34,7 @@
 
 /* Any button in what floats, or in one of the window's own parts, which only this rule
    names: flat until pointed at. What's said of some of them, however simply, is over this. */
-:where(.float, dialog, .buttons, .settings, rag-tabs, rag-nav, rag-panel) :where(button) {
+:where(.float, dialog, .buttons, .settings, rag-tabbar, rag-navbar, rag-panel) :where(button) {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit;
   &:where(:hover) { background: var(--hover-fill); }
