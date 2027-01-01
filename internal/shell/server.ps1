@@ -79,7 +79,8 @@ function global:__rc_open($path, $direction) {
 }
 $__rc.Requests = __rc_open $env:RAGGEDY_REQUESTS In
 $__rc.Responses = __rc_open $env:RAGGEDY_RESPONSES Out
-Remove-Item env:RAGGEDY_REQUESTS, env:RAGGEDY_RESPONSES, env:RAGGEDY_VARS
+# On Windows, one that's empty is none.
+Remove-Item env:RAGGEDY_REQUESTS, env:RAGGEDY_RESPONSES, env:RAGGEDY_VARS -ErrorAction Ignore
 
 # __rc_send <field>...: sends a response. A list is a field for each.
 function global:__rc_send {

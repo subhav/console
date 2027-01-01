@@ -112,7 +112,7 @@ func processes() (names map[uint32]string, threads map[uint32][]uint32) {
 func reads(threads []uint32) string {
 	var in []string
 	for _, id := range threads {
-		h, err := windows.OpenThread(windows.THREAD_QUERY_INFORMATION, false, id)
+		h, err := windows.OpenThread(windows.THREAD_QUERY_INFORMATION|windows.THREAD_GET_CONTEXT, false, id)
 		if err != nil {
 			continue
 		}

@@ -3,7 +3,7 @@ PowerShell, and shells on Windows
 
 An experiment, on a branch of its own: whether the console can run PowerShell,
 and then, whether it can run on Windows itself, with no WSL or ssh. The first
-works, on Linux. The second waits for what `cmd/conptyprobe` finds.
+works, on Linux. The second could, by what `cmd/conptyprobe` found, and isn't built.
 
 PowerShell
 ----------
@@ -59,12 +59,17 @@ Not as it should be:
 
 ### 5.1
 
-The one that comes with Windows, and no newer one will. `server.ps1` uses nothing
-newer, by PSScriptAnalyzer's rules for 5.1 (but for `TabExpansion2`, which those
-don't list, as it's a function). It's loaded as text, since Windows doesn't let
-script files run until told to. It hasn't been run there. What may differ: how it
-encodes what programs write, its progress bar, which it draws at the top of the
-screen, and how long it takes to start.
+The one that comes with Windows, and no newer one will: a PC may well have no
+other. `server.ps1` is loaded as text, since Windows doesn't let script files run
+until told to. By the probe, on Windows 11, it works as on 7: statuses, `$?`, errors
+apart, ^C, `Read-Host`, incomplete commands, and folders. It was ready in 1.4 s
+at first, and then 0.6.
+
+- Its progress bar is drawn over the top of the screen, and then what was there is
+  put back, which is an earlier command's output.
+- Programs' output is taken to be in the system's old code page (437), so UTF-8 a
+  program writes may come out wrong, and what it writes to stderr isn't converted.
+- After each program it sets the title back, to the path of ours that started it.
 
 ConPTY
 ------
@@ -86,33 +91,55 @@ What's known, and from where:
   with that and the pipe. It's in the console, so it can ask its modes, and what
   runs there, which nobody outside can.
 
-What isn't, which the probe asks of both, with 5.1, 7 and cmd:
+What the probe found, on Windows 11 (build 26300), with 5.1 and cmd; that PC had no
+PowerShell 7:
 
-- Do our markers come through, in order with the output around them?
-- Is a long line sent whole, or broken where the screen ends? Are 120 lines of
-  output all there, on a screen of 30?
-- Does a resize send anything, as a command runs, or between two?
-- Do PowerShell and cmd pass stderr's pipe on to programs?
-- Can it be told that a program waits for input? The system call each thread
-  waits in can be asked for, but whether that tells a console's read from
-  others is to be seen.
+| | Windows' own | The new one (1.25) |
+|---|---|---|
+| Our markers | overtake the output before them | in order |
+| A line of 200 columns | broken at the screen's edge | whole |
+| 120 lines, on a screen of 30 | all there | all there |
+| A resize | the whole screen again, with earlier commands' output | nothing |
+| `cls` | 30 lines erased one by one | the usual three sequences |
 
-It's run from WSL, and takes a few minutes:
+So Windows' own won't do: output that comes after its command's end can't be told
+from the next one's. The new one will, and has to be shipped.
 
-    cmd/conptyprobe/run.sh
+With either, stderr comes apart, from PowerShell, cmd and the programs they run;
+^C, typed, ends a command and leaves the shell; and a program that reads keys
+(`pause`, `choice`) can be told by the console's modes.
 
-In Wine the probe itself works, but that has a ConPTY and a cmd of its own, which
-say nothing of Windows'.
+What the port has to see to:
 
-If the new one's output is clean, what's left is a port: `internal/shell` is
-written for Unix's ptys, signals and process groups. If it isn't, this stops
-there, and PowerShell is for other systems.
+- **The cursor.** The new ConPTY asks where it is before much of what it writes,
+  waits for the answer, and then moves it there. So the answer has to be right,
+  where we always say the last line's start: the text after would go over what's
+  there. The session knows (`internal/lines`), but the shell, which answers,
+  doesn't.
+- **What's left on its screen.** It keeps one of its own, and a program that uses the
+  console's old calls (5.1's progress bar, `color`) has it draw from that, so earlier
+  commands' output comes again. Clearing it before each command may do.
+- **Whether a program waits for a line.** `set /p` and `Read-Host` have the modes
+  there are anyway. The system call a thread waits in might tell, but the probe
+  asked for it with too few rights, and got nothing. It asks properly now.
+
+It can be run again, from WSL (`cmd/conptyprobe/run.sh`), and by GitHub, on its
+Windows (`cmd/conptyprobe/test.sh`).
 
 cmd
 ---
 
-Not ruled out. It has no hooks, nor has a plain `sh`, for which it was enough to
-send the command, and then a line that says how it ended. The probe tries that two
-ways: with the lines from a pipe, and each command's stdin set back to the console;
-and with them typed at its prompt. What would rule it out is ^C, or a command with
-an open parenthesis, leaving it where it can't be asked anything.
+Not hopeless, by the probe. `echo`, `cd`, `set`, `for`, pipes, `%ERRORLEVEL%`, ^C and
+stderr all work, with the new ConPTY, sending it commands either way:
+
+- **From a pipe**, with each command in parentheses, its stdin set back to the
+  console. Commands run, but one with a parenthesis of its own (`echo a)`,
+  `if 1==1 (`) does nothing, and says nothing; `choice` and `timeout` are denied
+  the console; and it reads the line in the old code page.
+- **Typed at its prompt.** All of those work, but for the open parenthesis, which
+  has it ask for more, until ^C. The line that says how a command ended was typed
+  too soon, though, and `set /p` read it. It would have to wait for the prompt,
+  which can have a marker in it. What's typed is echoed, and has to be taken out.
+
+`exit /b` ends it, as it does at its prompt. Typed is the one to build, if any: with
+completion of files all our own. After PowerShell.
