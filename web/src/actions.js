@@ -11,11 +11,11 @@
  * To add one: name it here, put it in a menu if it belongs in one, and do it
  * in one of those. `npm run keymap` writes the Mac's menu bar.
  *
- * @typedef {import("./menu.js").MenuItem} MenuItem
- * @typedef {import("./choices.js").Choice} Choice
+ * @typedef {import("./ui/menu.js").MenuItem} MenuItem
+ * @typedef {import("./ui/choices.js").Choice} Choice
  */
 import {firstKey, keyFor} from "./app-keymap.js";
-import {menuText} from "./platform.js";
+import {menuText} from "./ui/platform.js";
 
 /**
  * Each action's title, as Windows' menus have it (see menuText), and more

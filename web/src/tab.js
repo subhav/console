@@ -5,7 +5,7 @@
  * as they are, unseen.
  */
 import {NEW, beside, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
-import {confirmed} from "./confirm.js";
+import {confirmed} from "./ui/confirm.js";
 import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
@@ -22,7 +22,7 @@ import {settings} from "./settings-file.js";
  * @property {string} [name] what it is
  * @property {string} [title] its tooltip, if that's more than its name
  * @property {Parameters<typeof import("./shell-icons.js").stateIcon>[0]["icon"]} [icon]
- * @property {import("./menu.js").MenuElement} [menu] what else it could be, if that's the user's to say
+ * @property {import("./ui/menu.js").MenuElement} [menu] what else it could be, if that's the user's to say
  */
 
 /** @abstract */
@@ -148,12 +148,12 @@ export class Tab {
         return "";
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    /** @returns {import("./ui/tab-strip.js").TabLike["state"]} */
     get state() {
         return this.unseen;
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["icon"]} */
+    /** @returns {import("./ui/tab-strip.js").TabLike["icon"]} */
     get icon() {
         return "console";
     }

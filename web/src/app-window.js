@@ -9,25 +9,25 @@ import {showHost, showShortcut} from "./boxes.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {APP_KEYS, keyFor} from "./app-keymap.js";
 import {ConsoleTab} from "./console-tab.js";
-import {drag, lookOf} from "./drag.js";
+import {drag, lookOf} from "./ui/drag.js";
 import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
-import {bindings} from "./keys.js";
+import {bindings} from "./ui/keys.js";
 import {launched, parsePlace} from "./launch.js";
-import {MenuElement} from "./menu.js";
+import {MenuElement} from "./ui/menu.js";
 import {NavElement, canStar} from "./nav.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
 import {Page, onConsole} from "./page.js";
 import {Pane} from "./pane.js";
-import {PickerElement} from "./picker.js";
-import {conventions, tip} from "./platform.js";
+import {PickerElement} from "./ui/picker.js";
+import {conventions, tip} from "./ui/platform.js";
 import {settings, trying} from "./settings-file.js";
 import {addShortcut, shortcutTo} from "./shortcuts.js";
 import {SessionsElement} from "./sidebar.js";
 import {TabBarElement} from "./tab-bar.js";
-import {TabStripElement} from "./tab-strip.js";
+import {TabStripElement} from "./ui/tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
 import {ViewTab} from "./view-tab.js";
@@ -85,7 +85,7 @@ export class AppWindow extends Page {
             const shortcuts = settings.shortcuts.filter((s) => places.here(s)).map((s) => ({text: s.name, asWritten: true, run: () => this.open(places.shortcutPlace(s))}));
             return [this.actions.menu(MENUS.new, this.front), shortcuts, shells].filter((items) => items.length).flatMap((items, i) => i ? [null, ...items] : items);
         });
-        /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
+        /** @type {(import("./ui/menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
         this.textItems = [];
         this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
@@ -322,7 +322,7 @@ export class AppWindow extends Page {
     /**
      * What can be done with a part of a console: a link, or a command.
      * @param {Element} el
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     consoleItems(el) {
         const tab = this.front;
@@ -442,7 +442,7 @@ export class AppWindow extends Page {
      * with what a click does first.
      * @param {Tab} tab
      * @param {string} uri
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     fileItems(tab, uri) {
         const {[tab.opener(uri)]: first, ...others} = {
@@ -461,7 +461,7 @@ export class AppWindow extends Page {
      * And with a web page or an email address.
      * @param {Tab} tab
      * @param {string} url
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     addressItems(tab, url) {
         return [

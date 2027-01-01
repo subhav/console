@@ -4,14 +4,14 @@
  * the user has run commands in, shortcuts, and other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
- * @typedef {import("./choices.js").Choice & {folder?: string}} Choice with the folder it goes to, if that's on this host
+ * @typedef {import("./ui/choices.js").Choice & {folder?: string}} Choice with the folder it goes to, if that's on this host
  * @typedef {import("./app-protocol").Place} Place
  * @typedef {import("./app-protocol").KeptConversation} KeptConversation
  */
 import {beside, findConversations, forgetFolder, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
-import {hasWords} from "./choices.js";
-import {menuKey} from "./keys.js";
-import {tip} from "./platform.js";
+import {hasWords} from "./ui/choices.js";
+import {menuKey} from "./ui/keys.js";
+import {tip} from "./ui/platform.js";
 import {baseName} from "./session.js";
 import {settings, trying} from "./settings-file.js";
 import {onlyGoes} from "./shortcuts.js";
@@ -435,7 +435,7 @@ const hasPhrase = (/** @type {string} */ text, /** @type {string} */ typed) => t
  * What a session is up to, as its tab would show it. How something ended is
  * only of interest if nobody was there to see.
  * @param {import("./app-protocol").Listed} s
- * @returns {import("./tab-strip.js").TabLike["state"]}
+ * @returns {import("./ui/tab-strip.js").TabLike["state"]}
  */
 export function stateOf({activity, attached, since = 0}) {
     if (activity?.state === "working") return "busy";

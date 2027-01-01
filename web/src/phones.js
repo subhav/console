@@ -4,8 +4,8 @@
  */
 import {html, nothing, render, svg} from "lit";
 import {listPhones, pairingCode, unpair} from "./app.js";
-import {pushButton} from "./buttons.js";
-import {showInfo} from "./dialog.js";
+import {pushButton} from "./ui/buttons.js";
+import {showInfo} from "./ui/dialog.js";
 import {settings} from "./settings-file.js";
 
 /** How often it looks for one that's just been paired, in ms. */

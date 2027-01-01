@@ -10,7 +10,7 @@
  * @typedef {import("./agent-conversation.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
-import {buttonRow} from "./buttons.js";
+import {buttonRow} from "./ui/buttons.js";
 import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
 import {attach, isLong, sizeOf, urlOf} from "./agent-files.js";
 import {answersOf, choiceOf} from "./agent-form.js";
@@ -19,14 +19,14 @@ import {commandOf, doing, edited, outline, outputOf, picturesOf, summary, textOf
 import {diffLines} from "./diff.js";
 import {highlighted} from "./editor.js";
 import {FileElement} from "./file-panel.js";
-import {flatDropDown} from "./controls.js";
-import {ChoiceList} from "./choices.js";
+import {flatDropDown} from "./ui/controls.js";
+import {ChoiceList} from "./ui/choices.js";
 import {TextFinder} from "./text-finder.js";
-import {ring, symbol} from "./icons.js";
+import {ring, symbol} from "./ui/icons.js";
 import {inputIcon, outputIcon, stopIcon, terminalIcon} from "./shell-icons.js";
 import {appendLine} from "./line.js";
 import {fileLink, markdown} from "./markdown.js";
-import {conventions, menuText} from "./platform.js";
+import {conventions, menuText} from "./ui/platform.js";
 import {locationURI, locations} from "./recognize.js";
 import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
@@ -257,7 +257,7 @@ export class AgentElement extends LitElement {
         }));
     }
 
-    /** Has a command in the prompt; or asked, if nothing goes with it. @param {import("./choices.js").Choice} c @param {boolean} [ask] */
+    /** Has a command in the prompt; or asked, if nothing goes with it. @param {import("./ui/choices.js").Choice} c @param {boolean} [ask] */
     take(c, ask = !c.detail) {
         this.type(`${c.text}${ask ? "" : " "}`);
         if (ask) this.submit();

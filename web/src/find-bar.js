@@ -27,7 +27,7 @@
  */
 import {html, nothing} from "lit";
 import {findIn, MAX_MATCHES} from "./find.js";
-import {bindings, dispatch} from "./keys.js";
+import {bindings, dispatch} from "./ui/keys.js";
 import {KEYMAP} from "./keymap.js";
 import {paging} from "./session.js";
 

@@ -9,7 +9,7 @@
 import {LitElement, html, nothing, svg} from "lit";
 import {keyFor} from "./app-keymap.js";
 import {statePart} from "./bar-buttons.js";
-import {ring} from "./icons.js";
+import {ring} from "./ui/icons.js";
 import {statusIn} from "./settings-file.js";
 
 const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"

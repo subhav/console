@@ -5,7 +5,7 @@
  *
  * @license GPL-3.0
  */
-import {ToastElement} from "../toast.js";
+import {ToastElement} from "../ui/toast.js";
 import {ConversationElement} from "./conversation.js";
 import {IOS} from "./look.js";
 import {PairElement, paired} from "./pair.js";

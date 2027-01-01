@@ -5,7 +5,7 @@
  * words, not letters, to hold it with.
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus} from "../buttons.js";
+import {keepFocus} from "../ui/buttons.js";
 
 /** @type {[key: string, shown: string, name?: string][]} */
 const KEYS = [

@@ -10,12 +10,12 @@
 import {LitElement, html, nothing} from "lit";
 import {live} from "lit/directives/live.js";
 import {appURL, listFonts, listSessions, localPlace} from "./app.js";
-import {drawControls} from "./controls.js";
+import {drawControls} from "./ui/controls.js";
 import {APP_KEYS} from "./app-keymap.js";
-import {bindings, dispatch} from "./keys.js";
+import {bindings, dispatch} from "./ui/keys.js";
 import {launched} from "./launch.js";
 import {takeLook} from "./look.js";
-import {conventions} from "./platform.js";
+import {conventions} from "./ui/platform.js";
 import {changeSettings, onSettings, settings, trouble, trying} from "./settings-file.js";
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";

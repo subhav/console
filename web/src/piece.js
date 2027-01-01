@@ -5,9 +5,9 @@
  * goes, and once it's let go of, goes to its place. In a strip it's a tab of
  * that's (tab-strip.js), and this is out of sight.
  *
- * @typedef {import("./drag.js").Look} Look
+ * @typedef {import("./ui/drag.js").Look} Look
  */
-import {lookOf} from "./drag.js";
+import {lookOf} from "./ui/drag.js";
 
 /** How large it is as a tab: as one out of its strip (tab-strip.js). */
 const TAB = {width: 200, height: 32};

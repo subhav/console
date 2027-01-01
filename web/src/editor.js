@@ -18,7 +18,7 @@ import {
     drawSelection, selectNextOccurrence,
 } from "@vendor/codemirror";
 import {KEYMAP} from "./keymap.js";
-import {MAC, bindings} from "./keys.js";
+import {MAC, bindings} from "./ui/keys.js";
 import {dark, offAppearance, onAppearance} from "./appearance.js";
 
 const language = StreamLanguage.define(shell);

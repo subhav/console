@@ -2,7 +2,7 @@
  * What the browser would do with keys, where the page is an app.
  */
 import {KEYMAP} from "./keymap.js";
-import {MAC, keysFor, matches} from "./keys.js";
+import {MAC, keysFor, matches} from "./ui/keys.js";
 
 /** The keys left to the browser (see keepFromBrowser). */
 const BROWSER_KEYS = KEYMAP.browser.flatMap((e) => keysFor(e, MAC));

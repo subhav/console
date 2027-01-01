@@ -6,7 +6,7 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {readFile} from "../app.js";
-import {keepFocus} from "../buttons.js";
+import {keepFocus} from "../ui/buttons.js";
 import {Client} from "../client.js";
 import {TIME, endedHow} from "../console.js";
 import {showFile} from "../file-tab.js";

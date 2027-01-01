@@ -2,7 +2,7 @@
  * Which phone it is, for what the style sheet can't do: words, as its own apps
  * have them.
  */
-import {titleCase} from "../platform.js";
+import {titleCase} from "../ui/platform.js";
 
 export const IOS = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
 

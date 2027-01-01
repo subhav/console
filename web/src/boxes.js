@@ -1,7 +1,7 @@
 /** The boxes of the address: a shortcut's, under its star, and a host's, under its button. */
 import {html, nothing} from "lit";
-import {buttonRow} from "./buttons.js";
-import {showFlyout} from "./flyout.js";
+import {buttonRow} from "./ui/buttons.js";
+import {showFlyout} from "./ui/flyout.js";
 import {baseName} from "./session.js";
 import {HOST_COLORS} from "./settings.js";
 import {changeSettings, settings} from "./settings-file.js";

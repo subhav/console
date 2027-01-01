@@ -4,8 +4,8 @@
 import {readFileSync, writeFileSync} from "node:fs";
 import {ACTIONS, MENU_BAR} from "../src/actions.js";
 import {CONTEXTS, KEYMAP, firstKey} from "../src/app-keymap.js";
-import {keysFor, nativeKey, show} from "../src/keys.js";
-import {titleCase} from "../src/platform.js";
+import {keysFor, nativeKey, show} from "../src/ui/keys.js";
+import {titleCase} from "../src/ui/platform.js";
 
 export const DOC = new URL("../../notes/keyboard.md", import.meta.url);
 export const BAR = new URL("../../cmd/console/app/menubar.json", import.meta.url);

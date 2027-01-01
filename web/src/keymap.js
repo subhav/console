@@ -3,7 +3,7 @@
  * notes/keyboard.md shows it, with the app's (app-keymap.js). See that doc for
  * the rules a new key must follow.
  *
- * @typedef {import("./keys.js").Entry} Entry
+ * @typedef {import("./ui/keys.js").Entry} Entry
  * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
  */
 

@@ -26,11 +26,11 @@ import {LitElement, html, nothing} from "lit";
 import {findConversations} from "./app.js";
 import {keyFor} from "./app-keymap.js";
 import {newTabButton, portsButton, sessionsButton, statePart} from "./bar-buttons.js";
-import {keepFocus, toolButton} from "./buttons.js";
-import {ChoiceList, hasWords, matching} from "./choices.js";
-import {ring, symbol} from "./icons.js";
-import {menuKey} from "./keys.js";
-import {conventions, tip} from "./platform.js";
+import {keepFocus, toolButton} from "./ui/buttons.js";
+import {ChoiceList, hasWords, matching} from "./ui/choices.js";
+import {ring, symbol} from "./ui/icons.js";
+import {menuKey} from "./ui/keys.js";
+import {conventions, tip} from "./ui/platform.js";
 import {settings, trying} from "./settings-file.js";
 import {inputIcon} from "./shell-icons.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
@@ -46,10 +46,10 @@ const PAUSE = 120;
 
 export class NavElement extends LitElement {
     /**
-     * @param {import("./menu.js").MenuElement} menu the window's
+     * @param {import("./ui/menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
      * @param {import("./sidebar.js").SessionsElement} sessions the list of them
-     * @param {import("./picker.js").PickerElement} ports and of the host's that are forwarded
+     * @param {import("./ui/picker.js").PickerElement} ports and of the host's that are forwarded
      * @param {object} on
      * @param {() => void} on.find
      * @param {() => void} on.star

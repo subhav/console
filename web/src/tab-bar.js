@@ -6,12 +6,12 @@
  */
 import {LitElement, html} from "lit";
 import {newTabButton, sessionsButton} from "./bar-buttons.js";
-import {keepFocus} from "./buttons.js";
+import {keepFocus} from "./ui/buttons.js";
 import {windowButtons} from "./title-bar.js";
 
 export class TabBarElement extends LitElement {
     /**
-     * @param {import("./tab-strip.js").TabStripElement<any>} strip
+     * @param {import("./ui/tab-strip.js").TabStripElement<any>} strip
      * @param {import("./places.js").Places} places
      * @param {import("./sidebar.js").SessionsElement} sessions the list of them
      * @param {object} on

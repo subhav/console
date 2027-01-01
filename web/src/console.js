@@ -14,7 +14,7 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
-import {MAC, bindings, dispatch, matches} from "./keys.js";
+import {MAC, bindings, dispatch, matches} from "./ui/keys.js";
 import {encodeKey} from "./termkeys.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {KEYMAP} from "./keymap.js";

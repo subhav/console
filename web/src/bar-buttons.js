@@ -6,8 +6,8 @@
  */
 import {html, nothing} from "lit";
 import {keyFor} from "./app-keymap.js";
-import {toolButton} from "./buttons.js";
-import {tip} from "./platform.js";
+import {toolButton} from "./ui/buttons.js";
+import {tip} from "./ui/platform.js";
 import {stateIcon} from "./shell-icons.js";
 
 /**
@@ -40,7 +40,7 @@ export function sessionsButton(places, list) {
 /**
  * Lists the host's ports that are forwarded.
  * @param {import("./places.js").Places} places
- * @param {import("./picker.js").PickerElement} list
+ * @param {import("./ui/picker.js").PickerElement} list
  */
 export function portsButton(places, list) {
     const ports = new Intl.ListFormat("en").format(places.ports.map((p) => String(p.there)));

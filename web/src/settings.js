@@ -7,7 +7,7 @@
  * there (vscode/package.json).
  */
 
-import {conventions} from "./platform.js";
+import {conventions} from "./ui/platform.js";
 import {isColor} from "./theme-file.js";
 
 /** What the shell's status may have: session/status.go's. */

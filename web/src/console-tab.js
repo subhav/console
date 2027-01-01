@@ -104,7 +104,7 @@ export class ConsoleTab extends Tab {
         return [session.where(), running, session.shellName].filter(Boolean).join("\n");
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    /** @returns {import("./ui/tab-strip.js").TabLike["state"]} */
     get state() {
         const {session} = this;
         const c = session.running;

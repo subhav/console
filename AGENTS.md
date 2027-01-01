@@ -49,7 +49,7 @@ Settled, and easy to undo by accident:
 - Follow each platform's own conventions, in CSS where possible.
 - What someone can do is an action (`web/src/actions.js`), so that menus, the
   palette and keys share it.
-- A dialog that only tells is `showInfo` (`web/src/dialog.js`): give it a title
+- A dialog that only tells is `showInfo` (`web/src/ui/dialog.js`): give it a title
   and contents, and it's laid out and closed as the platform's are.
 - American spelling.
 

@@ -282,7 +282,7 @@ It's in layers, so a platform can be changed without the others:
   settings for it. In a browser's window, high contrast is as the app started
   (`Launch.contrast`): Chromium doesn't ask the desktop. No animations, and larger text, reach the page by
   themselves, from WebKitGTK, which for the latter magnifies all of it.
-- `src/platform.js` has what a style sheet can't do, as `conventions`: a platform is a row of answers,
+- `src/ui/platform.js` has what a style sheet can't do, as `conventions`: a platform is a row of answers,
   such as which button of a dialog goes first, and what's drawn asks for one of those, not
   which platform it is, as with a sheet's variables. Words are one, "New tab"
   or "New Tab": `text-transform` would capitalize "to" as well, and doesn't
@@ -443,10 +443,10 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
 
-What's used to make any of these knows nothing of hosts, sessions or settings, and imports only its
-like: `buttons.js`, `controls.js`, `menu.js`, `dialog.js`, `confirm.js`, `flyout.js`, `floats.js`,
-`picker.js`, `choices.js`, `toast.js`, `tab-strip.js`, `tab-motion.js`, `drag.js`, `keys.js`, `platform.js`
-and `icons.js`. They're told what to say. What's ours is beside them: `bar-buttons.js`, `shell-icons.js`, the keymaps.
+What makes these is in `src/ui/`, with the tab strip and the matching of keys. It's of no app in
+particular: it knows nothing of hosts, sessions or settings, is told what to say, and imports only
+its like (`test/layers.test.js`). `controls.css` is its sheet. What's ours is in `src/`, such as
+`bar-buttons.js`, `shell-icons.js` and the keymaps.
 
 What a browser opens for a control is the system's in some, and a page of its own in others.
 As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:

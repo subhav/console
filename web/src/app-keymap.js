@@ -4,10 +4,10 @@
  * tables; a test checks they're current), and what a menu or a button says of an
  * action's key.
  *
- * @typedef {import("./keys.js").Entry} Entry
+ * @typedef {import("./ui/keys.js").Entry} Entry
  */
 import {CONTEXTS as CONSOLE_CONTEXTS, KEYMAP as CONSOLE_KEYS} from "./keymap.js";
-import {MAC, keysFor, menuKey} from "./keys.js";
+import {MAC, keysFor, menuKey} from "./ui/keys.js";
 
 /** @satisfies {Record<string, Entry[]>} */
 export const APP_KEYS = {

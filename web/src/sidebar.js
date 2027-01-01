@@ -11,11 +11,11 @@
  * it would go, and the others make way (piece.js is what's in the hand). Nothing
  * in it moves by itself: each stays where the user put it, or saw it last.
  *
- * @typedef {import("./choices.js").Choice} Choice
+ * @typedef {import("./ui/choices.js").Choice} Choice
  */
 import {html} from "lit";
-import {drag, lookOf} from "./drag.js";
-import {PickerElement} from "./picker.js";
+import {drag, lookOf} from "./ui/drag.js";
+import {PickerElement} from "./ui/picker.js";
 import {Piece} from "./piece.js";
 import {trying} from "./settings-file.js";
 

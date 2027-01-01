@@ -17,7 +17,7 @@
  *     typeInput(text: string): void,
  * }} Host
  */
-import {bindings, dispatch} from "./keys.js";
+import {bindings, dispatch} from "./ui/keys.js";
 import {KEYMAP} from "./keymap.js";
 import {paging} from "./session.js";
 

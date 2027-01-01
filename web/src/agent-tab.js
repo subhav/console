@@ -11,8 +11,8 @@ import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {Connection} from "./connection.js";
 import {ConsoleTab} from "./console-tab.js";
 import {KEYMAP} from "./keymap.js";
-import {MAC, bindings, dispatch} from "./keys.js";
-import {MenuElement} from "./menu.js";
+import {MAC, bindings, dispatch} from "./ui/keys.js";
+import {MenuElement} from "./ui/menu.js";
 import {settings} from "./settings-file.js";
 import {Tab} from "./tab.js";
 
@@ -123,13 +123,13 @@ export class AgentTab extends Tab {
         return this.agent.name;
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    /** @returns {import("./ui/tab-strip.js").TabLike["state"]} */
     get state() {
         const {agent} = this;
         return agent.conversation.asks ? "asking" : agent.state === "working" ? "busy" : this.unseen;
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["icon"]} */
+    /** @returns {import("./ui/tab-strip.js").TabLike["icon"]} */
     get icon() {
         return "agent";
     }

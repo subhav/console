@@ -7,7 +7,7 @@ import {nothing} from "lit";
 import {findBar, ofMatches, rangeRect} from "./find-bar.js";
 import {MAX_MATCHES, findIn} from "./find.js";
 import {KEYMAP} from "./keymap.js";
-import {bindings, dispatch} from "./keys.js";
+import {bindings, dispatch} from "./ui/keys.js";
 
 export class TextFinder {
     /**

@@ -1,8 +1,8 @@
 /** The keyboard shortcuts most worth knowing, on one sheet: app-keymap.js has which. */
 import {html, nothing} from "lit";
-import {showInfo} from "./dialog.js";
+import {showInfo} from "./ui/dialog.js";
 import {CHEAT_SHEET, keyFor} from "./app-keymap.js";
-import {menuText} from "./platform.js";
+import {menuText} from "./ui/platform.js";
 
 /** Shows it. @param {boolean} tabs whether the window has tabs */
 export function showCheatSheet(tabs) {

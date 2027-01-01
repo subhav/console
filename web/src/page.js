@@ -10,16 +10,16 @@ import {letLoose} from "./balloon.js";
 import {closeCheatSheet, showCheatSheet} from "./cheat-sheet.js";
 import {forProgram, isRawInput} from "./console.js";
 import {APP_KEYS} from "./app-keymap.js";
-import {bindings, dispatch, matches} from "./keys.js";
+import {bindings, dispatch, matches} from "./ui/keys.js";
 import {savePlaces, savedPlaces} from "./launch.js";
-import {PickerElement} from "./picker.js";
+import {PickerElement} from "./ui/picker.js";
 import {Places} from "./places.js";
 import {showPhones} from "./phones.js";
-import {menuText} from "./platform.js";
+import {menuText} from "./ui/platform.js";
 import {onSettings, trouble, trying} from "./settings-file.js";
 import {AgentTab} from "./agent-tab.js";
 import {ConsoleTab} from "./console-tab.js";
-import {ToastElement} from "./toast.js";
+import {ToastElement} from "./ui/toast.js";
 
 /** @typedef {import("./pane.js").Pane} Pane */
 /** @typedef {import("./app-protocol").Place} Place */
@@ -129,7 +129,7 @@ export class Page extends EventTarget {
         dispatch(e, this.keys());
     }
 
-    /** @returns {import("./keys.js").Binding[]} */
+    /** @returns {import("./ui/keys.js").Binding[]} */
     keys() {
         return bindings(APP_KEYS.page, {
             settings: () => this.act("settings"),
@@ -334,7 +334,7 @@ export class Page extends EventTarget {
      * What the palette offers.
      * @param {Tab} tab the one in front
      * @param {string} typed
-     * @returns {import("./choices.js").Choice[]}
+     * @returns {import("./ui/choices.js").Choice[]}
      */
     offered(tab, typed) {
         return [...this.actions.choices(tab), ...this.shellItems(tab).map((i) => ({...i, text: menuText(i.text)})), ...this.places.shortcutChoices(), ...this.places.sessionChoices(), ...this.places.hostChoices(typed)];
@@ -343,7 +343,7 @@ export class Page extends EventTarget {
     /**
      * To open a tab with another shell the host has, in the same folder.
      * @param {Tab} tab
-     * @returns {import("./menu.js").MenuItem[]}
+     * @returns {import("./ui/menu.js").MenuItem[]}
      */
     shellItems(tab) {
         return this.places.shells.map((shell) => ({

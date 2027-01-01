@@ -5,7 +5,7 @@
  *
  * @typedef {object} Dragged
  * @property {string} label
- * @property {import("./choices.js").Choice} [row] the session's, if it's from the sidebar
+ * @property {import("./ui/choices.js").Choice} [row] the session's, if it's from the sidebar
  * @property {import("./page.js").Tab} [tab] or a tab
  * @property {Element} [from] what shows it where the pointer is, for it to go from there
  *
