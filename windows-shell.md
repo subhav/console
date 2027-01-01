@@ -1,7 +1,9 @@
 # PowerShell, and sessions on Windows
 
 Whether the console could run commands on Windows itself, not only in WSL or over ssh.
-Read up on, not tried. They're two pieces of work, and only the second is uncertain.
+They're two pieces of work, and only the second is uncertain. The first works, on Linux, on
+the branch `claude/windows`, whose `notes/windows-shells.md` has what came of it; the second
+has a probe there, to be run on Windows.
 
 ## PowerShell as a shell
 
