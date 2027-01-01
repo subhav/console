@@ -10,8 +10,8 @@ import {NEW, beside, findFolders, sameHost} from "./app.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {Connection} from "./connection.js";
 import {ConsoleTab} from "./console-tab.js";
-import {bindings} from "./keymap.js";
-import {MAC, dispatch} from "./keys.js";
+import {KEYMAP} from "./keymap.js";
+import {MAC, bindings, dispatch} from "./keys.js";
 import {MenuElement} from "./menu.js";
 import {settings} from "./settings-file.js";
 import {Tab} from "./tab.js";
@@ -238,7 +238,7 @@ export class AgentTab extends Tab {
     /** The console's keys that suit a conversation, wherever the focus is. @param {KeyboardEvent} e */
     key = (e) => {
         if (e.isComposing || !this.active) return;
-        dispatch(e, bindings("everywhere", {
+        dispatch(e, bindings(KEYMAP.everywhere, {
             palette: () => this.owner.showPalette(),
             newWindow: (e) => void (e.repeat || this.owner.act("newWindow")),
             find: () => void this.find(),

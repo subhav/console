@@ -5,8 +5,8 @@
  * WebView2), which the page asks things of by message.
  */
 import {appURL, pageURL} from "./app.js";
-import {dispatch, nativeKey} from "./keys.js";
-import {bindings} from "./keymap.js";
+import {bindings, dispatch, nativeKey} from "./keys.js";
+import {KEYMAP} from "./keymap.js";
 import {MAC} from "./keys.js";
 import {launched, placeQuery} from "./launch.js";
 import {menuText} from "./platform.js";
@@ -152,7 +152,7 @@ function ownWindow(app, grip) {
     // took.
     addEventListener("keydown", (e) => {
         if (e.defaultPrevented) return;
-        dispatch(e, bindings("browser", {
+        dispatch(e, bindings(KEYMAP.browser, {
             fullScreen: () => app.postMessage("fullscreen"),
             reload: () => location.reload(),
         }));

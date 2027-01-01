@@ -9,8 +9,8 @@ import {ALL, NEW, beside, raise} from "./app.js";
 import {letLoose} from "./balloon.js";
 import {closeCheatSheet, showCheatSheet} from "./cheat-sheet.js";
 import {forProgram, isRawInput} from "./console.js";
-import {bindings} from "./keymap.js";
-import {dispatch, matches} from "./keys.js";
+import {APP_KEYS} from "./app-keymap.js";
+import {bindings, dispatch, matches} from "./keys.js";
 import {savePlaces, savedPlaces} from "./launch.js";
 import {PickerElement} from "./picker.js";
 import {Places} from "./places.js";
@@ -131,7 +131,7 @@ export class Page extends EventTarget {
 
     /** @returns {import("./keys.js").Binding[]} */
     keys() {
-        return bindings("page", {
+        return bindings(APP_KEYS.page, {
             settings: () => this.act("settings"),
             keys: (e) => void (e.repeat || closeCheatSheet() || this.act("keys")),
         });

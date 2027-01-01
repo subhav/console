@@ -1,7 +1,7 @@
-/** The keyboard shortcuts most worth knowing, on one sheet: keymap.js has which. */
+/** The keyboard shortcuts most worth knowing, on one sheet: app-keymap.js has which. */
 import {html, nothing} from "lit";
 import {showInfo} from "./dialog.js";
-import {CHEAT_SHEET, keyFor} from "./keymap.js";
+import {CHEAT_SHEET, keyFor} from "./app-keymap.js";
 import {menuText} from "./platform.js";
 
 /** Shows it. @param {boolean} tabs whether the window has tabs */

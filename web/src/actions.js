@@ -4,7 +4,7 @@
  * is a shell's.
  *
  * What's listed here is only what they're called, and where. Their keys are
- * in keymap.js, by the same names; what they do is up to the page: page.js
+ * in app-keymap.js, by the same names; what they do is up to the page: page.js
  * gives a Doing for each that a browser's tab has too, and app-window.js for
  * the rest.
  *
@@ -14,7 +14,7 @@
  * @typedef {import("./menu.js").MenuItem} MenuItem
  * @typedef {import("./choices.js").Choice} Choice
  */
-import {firstKey, keyFor} from "./keymap.js";
+import {firstKey, keyFor} from "./app-keymap.js";
 import {menuText} from "./platform.js";
 
 /**

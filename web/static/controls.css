@@ -84,6 +84,9 @@
 }
 @media (prefers-reduced-motion: reduce) { .field, .switch, .switch::before { transition: none !important; } }
 
+/* A window's own, and a dialog's that's closed as one: where the platform has them. */
+.window-buttons { display: none; flex: none; }
+
 /* ---- What floats (.float) ---- */
 
 /* What opens keeps its look as it closes, for as long as the platform's takes to
@@ -102,9 +105,9 @@
 rag-menu {
   position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
   outline: 0; font: var(--body); -webkit-user-select: none;
-  /* Under its button, which is its anchor; or, before Safari 26, the bar. It scrolls if there's no room for it there. */
+  /* Under its button, which is its anchor. It scrolls if there's no room for it there. */
   &.under {
-    inset: var(--bar-height) 8px 4px 4px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin: 2px 0 0; justify-self: safe end;
+    inset: 4px 8px 4px 4px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin: 2px 0 0; justify-self: safe end;
     width: fit-content; height: fit-content; max-height: -webkit-fill-available; max-height: stretch;
   }
   & .item {

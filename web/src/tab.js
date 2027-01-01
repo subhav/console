@@ -5,7 +5,7 @@
  * as they are, unseen.
  */
 import {NEW, beside, localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
-import {confirmProgram} from "./confirm.js";
+import {confirmed} from "./confirm.js";
 import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
 import {PanelElement} from "./panel.js";
@@ -21,7 +21,7 @@ import {settings} from "./settings-file.js";
  * @property {string} text
  * @property {string} [name] what it is
  * @property {string} [title] its tooltip, if that's more than its name
- * @property {Parameters<typeof import("./icons.js").stateIcon>[0]["icon"]} [icon]
+ * @property {Parameters<typeof import("./shell-icons.js").stateIcon>[0]["icon"]} [icon]
  * @property {import("./menu.js").MenuElement} [menu] what else it could be, if that's the user's to say
  */
 
@@ -355,4 +355,15 @@ export class Tab {
     dispose() {
         this.el.remove();
     }
+}
+
+/**
+ * Asks whether to open a program that a link in output names, by its own name:
+ * the link's text could be any.
+ * @param {string} path
+ */
+function confirmProgram(path) {
+    // Nor may what can't be seen in a name have it look like another.
+    const seen = path.replace(/\p{C}/gu, "\u{fffd}");
+    return confirmed({title: `Open “${seen.split("/").at(-1)}”?`, text: "This is a program, and opening it could run it.", detail: seen, action: "Open"});
 }

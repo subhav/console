@@ -2,7 +2,8 @@ Keyboard
 ========
 
 Status: in use. The tables below are written from `web/src/keymap.js`,
-which the code binds from, so they're what the console does.
+a console's keys, and `app-keymap.js`, the app's, which the code binds from,
+so they're what the console does.
 
 This is a shell GUI, not a terminal. Its keys follow the platform's
 conventions first (CUA on Windows and Linux, Apple's on the Mac), and keep
@@ -58,13 +59,13 @@ Rules
    first. On a Mac, Option with a character types it instead (Option-F
    is ƒ), as Terminal.app does unless told to use Option as Meta.
 
-A new key goes in `keymap.js` and must follow these; `npm run keymap`
+A new key goes in one of those and must follow these; `npm run keymap`
 updates the tables here, and `npm test` fails until it's run.
 
 Keys
 ----
 
-<!-- keymap: written by `npm run keymap` from web/src/keymap.js -->
+<!-- keymap: written by `npm run keymap` from web/src/keymap.js and app-keymap.js -->
 
 ### Everywhere
 
@@ -82,28 +83,6 @@ Keys
 | Select the previous command | `Ctrl-↑`, `Ctrl-Shift-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
 | Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
-
-### Everywhere but in VS Code
-
-| Action | Windows, Linux | Mac |
-|---|---|---|
-| Settings | `Ctrl-,` | `Cmd-,` |
-| Keyboard shortcuts: the most useful of these; again, close them | `Ctrl-Shift-?` | `Cmd-Shift-?` |
-
-### Everywhere in the app's window, which has tabs
-
-| Action | Windows, Linux | Mac |
-|---|---|---|
-| New tab: a new shell on the same machine, in the same folder | `Ctrl-T`, `Ctrl-Shift-T` | `Cmd-T` |
-| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W`, `Ctrl-F4` | `Cmd-W` |
-| Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
-| Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
-| The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
-| The last tab | `Ctrl-9` | `Cmd-9` |
-| Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
-| Smaller text | `Ctrl--` | `Cmd--` |
-| The usual size of text | `Ctrl-0` | `Cmd-0` |
-| Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
 
 ### At the prompt, and in a running command's input
 
@@ -181,12 +160,6 @@ Keys
 | Find in this command | `/` | same |
 | Back to the prompt | `Esc` | same |
 
-### In the settings' window
-
-| Action | Windows, Linux | Mac |
-|---|---|---|
-| Close it | `Ctrl-W`, `Esc` | `Cmd-W`, `Esc` |
-
 ### Left to the browser (its other shortcuts are off: see keepFromBrowser)
 
 | Action | Windows, Linux | Mac |
@@ -197,6 +170,34 @@ Keys
 | Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
 | In a browser's tab, the browser's own tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
+
+### Everywhere but in VS Code
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Settings | `Ctrl-,` | `Cmd-,` |
+| Keyboard shortcuts: the most useful of these; again, close them | `Ctrl-Shift-?` | `Cmd-Shift-?` |
+
+### Everywhere in the app's window, which has tabs
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| New tab: a new shell on the same machine, in the same folder | `Ctrl-T`, `Ctrl-Shift-T` | `Cmd-T` |
+| Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W`, `Ctrl-F4` | `Cmd-W` |
+| Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
+| Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
+| The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
+| The last tab | `Ctrl-9` | `Cmd-9` |
+| Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
+| Smaller text | `Ctrl--` | `Cmd--` |
+| The usual size of text | `Ctrl-0` | `Cmd-0` |
+| Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
+
+### In the settings' window
+
+| Action | Windows, Linux | Mac |
+|---|---|---|
+| Close it | `Ctrl-W`, `Esc` | `Cmd-W`, `Esc` |
 
 <!-- /keymap -->
 

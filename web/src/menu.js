@@ -6,7 +6,7 @@
  *
  * @typedef {object} MenuItem
  * @property {string} text
- * @property {string} [key] that does the same, as keymap.js has it, to show beside it
+ * @property {string} [key] that does the same, as keys.js writes it, to show beside it
  * @property {boolean} [asWritten] whether its text is the user's, and not to be as the platform writes a menu's
  * @property {boolean} [disabled]
  * @property {boolean} [checked] of a choice between a few, whether it's this
@@ -20,7 +20,7 @@ import {menuText} from "./platform.js";
 export class MenuElement extends LitElement {
     /**
      * Shows a menu of the system's, if the window can.
-     * @type {import("./window.js").ConsoleWindow["popup"]}
+     * @type {((items: (MenuItem | null)[], at: DOMRect) => Promise<void>) | undefined}
      */
     static system = undefined;
 

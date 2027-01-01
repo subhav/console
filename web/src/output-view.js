@@ -5,7 +5,7 @@
  * in the console.
  */
 import {highlighted} from "./editor.js";
-import {inputIcon} from "./icons.js";
+import {inputIcon} from "./shell-icons.js";
 import {render} from "lit";
 
 /** @typedef {import("./output.js").OutputView} OutputView */

@@ -1,6 +1,6 @@
 /**
  * Matching keys against specs, and running the first binding that matches.
- * Which keys do what is in keymap.js.
+ * Which keys do what is in keymap.js, and app-keymap.js.
  *
  * A key is written like CodeMirror's: modifiers, then the key's name as
  * KeyboardEvent.key gives it, joined by "-": "Ctrl-l", "Shift-ArrowLeft",
@@ -105,4 +105,48 @@ export function dispatch(e, bindings) {
         }
     }
     return false;
+}
+
+/**
+ * What a key does, in a table of them (keymap.js, app-keymap.js). One with an action is bound
+ * from there, by bindings(). One without describes what's done elsewhere (the
+ * browser, CodeMirror, or another context's action), so the table tells the
+ * whole story.
+ * @typedef {{
+ *     keys: string[],
+ *     mac?: string[],
+ *     action?: string,
+ *     does: string,
+ * }} Entry
+ *     keys, in the notation above, for Windows and Linux, and for the Mac
+ *     too unless mac says otherwise.
+ */
+
+/**
+ * A table's keys on this platform, bound to their actions.
+ * @template {(arg: any) => boolean | void} F a handler: dispatch's, or a CodeMirror command
+ * @param {Entry[]} entries
+ * @param {Record<string, F>} actions
+ *     one for each action the entries name, and no others
+ * @param {boolean} [mac]
+ * @returns {{key: string, run: F}[]}
+ */
+export function bindings(entries, actions, mac = MAC) {
+    const named = new Set(entries.flatMap((e) => (e.action ? [e.action] : [])));
+    for (const a of new Set([...named, ...Object.keys(actions)])) {
+        if (!named.has(a) || !actions[a]) throw new Error(`keymap: action ${a} is ${named.has(a) ? "not implemented" : "not in the table"}`);
+    }
+    return entries.flatMap((e) => {
+        const run = e.action && actions[e.action];
+        return run ? keysFor(e, mac).map((key) => ({key, run})) : [];
+    });
+}
+
+/**
+ * An entry's keys, on a Mac or not.
+ * @param {Entry} e
+ * @param {boolean} mac
+ */
+export function keysFor(e, mac) {
+    return (mac && e.mac) || e.keys;
 }

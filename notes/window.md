@@ -100,7 +100,7 @@ Ctrl-Shift-? shows the keys most worth knowing on one sheet (`cheat-sheet.js`), 
 closes it again; it's in the menu too. That's GNOME's key for it, and works even while a program
 is reading keys. Plain Ctrl-/, which some apps have for this, comments a line out at the
 prompt, as in any editor. What the sheet lists, and calls each, in
-a few words, is with the keys, in `keymap.js`.
+a few words, is with the keys, in `app-keymap.js`.
 
 About it
 --------
@@ -443,6 +443,11 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
 
+What's used to make any of these knows nothing of hosts, sessions or settings, and imports only its
+like: `buttons.js`, `controls.js`, `menu.js`, `dialog.js`, `confirm.js`, `flyout.js`, `floats.js`,
+`picker.js`, `choices.js`, `toast.js`, `tab-strip.js`, `tab-motion.js`, `drag.js`, `keys.js`, `platform.js`
+and `icons.js`. They're told what to say. What's ours is beside them: `bar-buttons.js`, `shell-icons.js`, the keymaps.
+
 What a browser opens for a control is the system's in some, and a page of its own in others.
 As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:
 
@@ -486,7 +491,7 @@ Actions
 
 What the UI can be told to do is an action (a command is a shell's), all of
 them in one table, `web/src/actions.js`: what each is called, and which
-menus have it. Its key is in `keymap.js`, by the same name. How it's done is
+menus have it. Its key is in `app-keymap.js`, or a console's in `keymap.js`, by the same name. How it's done is
 the page's: `page.js` gives each that a browser's tab has too a function, and
 `app-window.js` the rest, and says if it can be done now. An action is done to a
 tab: the one in front, or the one whose menu it's chosen from.
@@ -516,7 +521,7 @@ is, with what a click does first:
 
 - "Open": its default application, as a file manager opens it. If it's a
   program, which could run, the window asks first, with its own name, as what
-  printed the link chose its text (`confirm.js`). In WSL that's by extension, and
+  printed the link chose its text (`confirmed`, in `confirm.js`). In WSL that's by extension, and
   many are scripts, such as `.py`: a click opens those in the editor, or if
   there's none, the side panel.
 - "Open in VS Code", or whichever editor is the user's: at the line, if the link

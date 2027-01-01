@@ -14,9 +14,9 @@
  * @typedef {import("./choices.js").Choice} Choice
  */
 import {html} from "lit";
-import {drag} from "./drag.js";
+import {drag, lookOf} from "./drag.js";
 import {PickerElement} from "./picker.js";
-import {Piece, lookOf} from "./piece.js";
+import {Piece} from "./piece.js";
 import {trying} from "./settings-file.js";
 
 const WIDTH = {key: "sidebar-width", usual: 264, least: 180, most: 480};

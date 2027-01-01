@@ -5,7 +5,8 @@
  * has it.
  */
 import {LitElement, html} from "lit";
-import {keepFocus, newTabButton, sessionsButton} from "./buttons.js";
+import {newTabButton, sessionsButton} from "./bar-buttons.js";
+import {keepFocus} from "./buttons.js";
 import {windowButtons} from "./title-bar.js";
 
 export class TabBarElement extends LitElement {

@@ -20,17 +20,19 @@
  * At its end is the shell's state worth showing (the repo's branch, say), and a
  * star, which saves a shortcut to it.
  *
- * @typedef {import("./choices.js").Choice} Choice
+ * @typedef {import("./places.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus, newTabButton, portsButton, sessionsButton, statePart, toolButton} from "./buttons.js";
 import {findConversations} from "./app.js";
+import {keyFor} from "./app-keymap.js";
+import {newTabButton, portsButton, sessionsButton, statePart} from "./bar-buttons.js";
+import {keepFocus, toolButton} from "./buttons.js";
 import {ChoiceList, hasWords, matching} from "./choices.js";
-import {inputIcon, ring, symbol} from "./icons.js";
-import {keyFor} from "./keymap.js";
+import {ring, symbol} from "./icons.js";
 import {menuKey} from "./keys.js";
 import {conventions, tip} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
+import {inputIcon} from "./shell-icons.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
 import {absolute} from "./recognize.js";
 import {windowButtons} from "./title-bar.js";
@@ -85,6 +87,7 @@ export class NavElement extends LitElement {
         this.typed = null;
         /** @type {Promise<void>} when typed is what's in the box */
         this.known = Promise.resolve();
+        /** @type {ChoiceList<Choice>} */
         this.list = new ChoiceList(this, "offered", (c) => this.choose(c));
         this.fitted = new ResizeObserver(() => this.fit());
         this.addEventListener("mousedown", keepFocus);

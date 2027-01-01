@@ -5,8 +5,9 @@
  * goes, and once it's let go of, goes to its place. In a strip it's a tab of
  * that's (tab-strip.js), and this is out of sight.
  *
- * @typedef {{at: DOMRect, look: Keyframe}} Look where something is, and how it's drawn, for what takes its place to go from
+ * @typedef {import("./drag.js").Look} Look
  */
+import {lookOf} from "./drag.js";
 
 /** How large it is as a tab: as one out of its strip (tab-strip.js). */
 const TAB = {width: 200, height: 32};
@@ -76,10 +77,4 @@ export class Piece {
     remove() {
         this.el.remove();
     }
-}
-
-/** @param {Element} el @returns {Look} */
-export function lookOf(el) {
-    const {backgroundColor, borderRadius, boxShadow} = getComputedStyle(el);
-    return {at: el.getBoundingClientRect(), look: {backgroundColor, borderRadius, boxShadow}};
 }

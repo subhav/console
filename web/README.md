@@ -34,8 +34,8 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
   renders (`internal/lines`), with what's found in them (`recognize.js`).
   `screen.js` is a program's full screen (xterm.js).
 - `editor.js` is the prompt (CodeMirror).
-- `keymap.js` is every key binding, in one table, the app's too; `npm run keymap`
-  writes it into `notes/keyboard.md`. `termkeys.js` is what a program gets for a
+- `keymap.js` is every key of a console's, in one table, as `app-keymap.js` is of the app's;
+  `npm run keymap` writes both into `notes/keyboard.md`. `termkeys.js` is what a program gets for a
   key.
 
 **The app's pages**

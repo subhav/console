@@ -6,8 +6,8 @@
 import {nothing} from "lit";
 import {findBar, ofMatches, rangeRect} from "./find-bar.js";
 import {MAX_MATCHES, findIn} from "./find.js";
-import {bindings} from "./keymap.js";
-import {dispatch} from "./keys.js";
+import {KEYMAP} from "./keymap.js";
+import {bindings, dispatch} from "./keys.js";
 
 export class TextFinder {
     /**
@@ -111,7 +111,7 @@ export class TextFinder {
         this.find(true);
     };
 
-    key = (/** @type {KeyboardEvent} */ e) => dispatch(e, bindings("find", {
+    key = (/** @type {KeyboardEvent} */ e) => dispatch(e, bindings(KEYMAP.find, {
         next: () => this.step(1),
         previous: () => this.step(-1),
         widen: () => false,

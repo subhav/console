@@ -26,6 +26,7 @@ export class PickerElement extends LitElement {
         this.none = none;
         this.typed = "";
         this.classList.add("float", "picker"); // what it's drawn as, whichever list it is
+        /** @type {ChoiceList} */
         this.list = new ChoiceList(this, "choice", (c) => this.choose(c));
         this.popover = "auto"; // on top, until Esc, or a click elsewhere
         /** Whether it's to list them: closed, it holds on to none, as each may hold a tab that has gone. */

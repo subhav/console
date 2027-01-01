@@ -7,11 +7,12 @@
 import {Actions, MENUS} from "./actions.js";
 import {showHost, showShortcut} from "./boxes.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
+import {APP_KEYS, keyFor} from "./app-keymap.js";
 import {ConsoleTab} from "./console-tab.js";
-import {drag} from "./drag.js";
+import {drag, lookOf} from "./drag.js";
 import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
-import {bindings} from "./keymap.js";
+import {bindings} from "./keys.js";
 import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./menu.js";
 import {NavElement, canStar} from "./nav.js";
@@ -20,9 +21,8 @@ import {fileAt} from "./opening.js";
 import {OutputElement} from "./output-view.js";
 import {Page, onConsole} from "./page.js";
 import {Pane} from "./pane.js";
-import {lookOf} from "./piece.js";
 import {PickerElement} from "./picker.js";
-import {conventions} from "./platform.js";
+import {conventions, tip} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
 import {addShortcut, shortcutTo} from "./shortcuts.js";
 import {SessionsElement} from "./sidebar.js";
@@ -144,7 +144,7 @@ export class AppWindow extends Page {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
-        });
+        }, tip("Close tab", keyFor("closeTab")));
         const bar = new TabBarElement(strip, places, sessions, {
             newTab: () => {
                 if (pane.front) this.actions.run("newTab", pane.front);
@@ -557,7 +557,7 @@ export class AppWindow extends Page {
     /** The window's own too. */
     keys() {
         const {tabs} = this;
-        return [...super.keys(), ...bindings("window", {
+        return [...super.keys(), ...bindings(APP_KEYS.window, {
             // One, however long it's held.
             newTab: (e) => void (e.repeat || this.act("newTab")),
             closeTab: (e) => void (e.repeat || this.act("closeTab")),

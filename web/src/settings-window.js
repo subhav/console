@@ -11,8 +11,8 @@ import {LitElement, html, nothing} from "lit";
 import {live} from "lit/directives/live.js";
 import {appURL, listFonts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./controls.js";
-import {bindings} from "./keymap.js";
-import {dispatch} from "./keys.js";
+import {APP_KEYS} from "./app-keymap.js";
+import {bindings, dispatch} from "./keys.js";
 import {launched} from "./launch.js";
 import {takeLook} from "./look.js";
 import {conventions} from "./platform.js";
@@ -200,7 +200,7 @@ export async function showSettings(win) {
         await saving;
         win.close();
     };
-    addEventListener("keydown", (e) => void dispatch(e, bindings("settings", {close: () => void close()})));
+    addEventListener("keydown", (e) => void dispatch(e, bindings(APP_KEYS.settings, {close: () => void close()})));
     addEventListener("contextmenu", (e) => {
         if (!/** @type {Element} */ (e.target).matches(".field")) e.preventDefault(); // the browser's is for web pages
     });

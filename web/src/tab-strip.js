@@ -1,7 +1,7 @@
 /**
  * <rag-strip>: tabs in a row, which are dragged to reorder them, and out of
- * it. It knows nothing of where it is: the window's are in its <rag-tabs>
- * (tab-bar.js).
+ * it. It knows nothing of where it is, but that it's directly in a bar: the
+ * window's, <rag-tabs> (tab-bar.js).
  *
  * @typedef {object} TabLike
  * @property {string} label
@@ -13,11 +13,8 @@
  */
 import {LitElement, html, nothing} from "lit";
 import {repeat} from "lit/directives/repeat.js";
-import {drag} from "./drag.js";
+import {drag, lookOf} from "./drag.js";
 import {ring, symbol} from "./icons.js";
-import {keyFor} from "./keymap.js";
-import {lookOf} from "./piece.js";
-import {tip} from "./platform.js";
 import {TabMotion} from "./tab-motion.js";
 
 /** How far out of the strip a tab is dragged before it leaves it. */
@@ -82,10 +79,12 @@ export class TabStripElement extends LitElement {
      * @param {() => void} on.off it's no longer over it, or has been let go
      * @param {(tab: T) => boolean} on.only whether it's all the window has: it moves the window then (title-bar.js)
      * @param {(tab: T, e: MouseEvent) => void} on.menu
+     * @param {string} closes what the button that closes one says, pointed at
      */
-    constructor(on) {
+    constructor(on, closes) {
         super();
         this.on = on;
+        this.closes = closes;
         /** @type {T[]} */
         this.tabs = [];
         /** @type {T | undefined} */
@@ -201,7 +200,7 @@ export class TabStripElement extends LitElement {
     /**
      * The app drags it from now on (null), and says where it is, or was let go:
      * the page has no more of the pointer.
-     * @param {import("./app-protocol").Dragged | null} at
+     * @param {{x: number, y: number, end: "" | "dropped" | "canceled"} | null} at
      */
     dragged(at) {
         if (!at) return this.letGo();
@@ -298,7 +297,7 @@ export class TabStripElement extends LitElement {
 
     /** What it's in, which is styled by whether there's one alone. */
     get bar() {
-        return /** @type {HTMLElement | null} */ (this.closest("rag-tabs"));
+        return this.parentElement;
     }
 
     /** One like the last here, as wide as they'd be with one more. @param {{label: string, icon?: TabLike["icon"], state?: TabLike["state"]}} what @returns {Drag} */
@@ -354,7 +353,7 @@ export class TabStripElement extends LitElement {
     /**
      * A tab is about to be elsewhere, or here: it goes there from where it is.
      * @param {T} tab
-     * @param {import("./piece.js").Look} [from] that, if it isn't here, or something else shows it
+     * @param {import("./drag.js").Look} [from] that, if it isn't here, or something else shows it
      */
     leap(tab, from) {
         const el = this.elements[this.tabs.indexOf(tab)];
@@ -437,7 +436,7 @@ export class TabStripElement extends LitElement {
                 ? ring
                 : symbol(tab.icon)}</span>
             <span class="label">${tab.label}</span>
-            <button type="button" class="close" tabindex="-1" title=${tip("Close tab", keyFor("closeTab"))} aria-label="Close tab"
+            <button type="button" class="close" tabindex="-1" title=${this.closes} aria-label="Close tab"
                 @click=${() => this.on.close(tab)}>${symbol("close")}</button>
         </div>`;
     }
