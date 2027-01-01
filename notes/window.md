@@ -230,9 +230,11 @@ Each platform has its own arrangement, not only its own colors:
 
 It's in layers, so a platform can be changed without the others:
 
-- `static/window.css` has all of the parts, laid out and plainly drawn. With no other sheet
-  the window works, and is where a new platform's would start from. At its top are
-  variables, whose defaults are the console's own colors. Beside those, they're a design
+- `static/controls.css` has what any app's window is made of: text styles, colors, buttons,
+  fields, drop-downs, switches, menus, dialogs and alerts. It knows nothing of tabs or hosts.
+- `static/window.css` has our window's parts, made of those: laid out and plainly drawn. With
+  no other sheet than these the window works, and they're where a new platform's would start
+  from. At their tops are variables, whose defaults are the console's own colors. Beside those, they're a design
   system's scale: its text styles by what they're for (`--body`, `--strong`, `--caption`,
   `--title`, `--display`), how tall a control is, how round, the ring of what has the focus,
   and how things move. A rule asks for one of these, not for a size of its own; a number
@@ -241,7 +243,8 @@ It's in layers, so a platform can be changed without the others:
   by its padding); WinUI's colors are a list, and written down as one.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
   have what only that one does, all under a class of the page's root, in the sections
-  that `window.css` has and in their order. A value
+  that `window.css` has and in their order, its controls among them: they're a section or two
+  of each, so they aren't a sheet of their own there. A value
   has the name the platform has for it beside it, to look up when it changes.
   That's also which bar is on top and has the window's buttons, where a
   button's menu goes, and the icons: SVG files, used as masks so that they're in
@@ -410,7 +413,7 @@ the list's style.
 What the window's parts are made of
 -----------------------------------
 
-As far as they can be, of plain HTML, in layers. `window.css` has the elements themselves, styled as
+As far as they can be, of plain HTML, in layers. `controls.css` has the elements themselves, styled as
 little as makes them alike in every browser. A platform's sheet says how each is there: of
 the element, not of where it's used. And in a window of the app's own, the app may show one
 of the system's instead, as with menus (`MenuElement.system`); the page's is there without it.

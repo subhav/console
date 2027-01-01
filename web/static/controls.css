@@ -1,0 +1,150 @@
+/* The controls a window is made of, which are of no app in particular: its text
+   styles and colors, buttons, fields, drop-downs and switches, and what floats,
+   which is menus, dialogs and alerts. They work as they are, in the page's own
+   colors (app.css); a platform sets the variables, and paints over the rest
+   (platform/). What's made of them is window.css's. */
+:root {
+  /* Text styles, by what they're for: */
+  --body: 13px/20px var(--ui);
+  --strong: 600 13px/20px var(--ui); /* what heads a few lines, or is chosen */
+  --caption: 12px/16px var(--ui);    /* what's beside something, or under it */
+  --title: 600 1.15em/1.3 var(--ui); /* a dialog's */
+  --display: 600 1.5em/1.3 var(--ui); /* the app's name */
+  --menu: var(--surface);
+  --field: var(--bg);               /* where one types */
+  --text: var(--fg); --text-2: var(--dim-fg); --text-off: var(--muted);
+  --hover-fill: var(--button-hover); --press-fill: var(--border);
+  --control: var(--hover-fill); --control-hover: var(--press-fill); --control-press: var(--press-fill); /* a button with words */
+  --on-accent: light-dark(#fff, #000); /* text on the accent color; and that as it's pointed at, and pressed */
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, transparent); --accent-press: color-mix(in srgb, var(--accent) 80%, transparent);
+  --line: var(--border);            /* between parts of the window */
+  --stroke: var(--border);          /* around fields, and what floats */
+  --control-height: 28px; --control-padding: 8px; /* a field's, or a button's with words */
+  --radius: 4px;                    /* a control's */
+  --float-radius: 8px;              /* a menu's */
+  --float-shadow: 0 4px 12px var(--popup-shadow);
+  --focus: var(--accent);           /* the ring around what has the focus */
+  --ease: cubic-bezier(0, 0, 0, 1); /* how things move */
+  --move: 0.2s var(--ease);         /* and for how long (DURATION, in tab-motion.js) */
+  --switch-width: 36px; --switch-height: 20px; --thumb: 14px;
+  --item-padding: 4px 10px;         /* a menu's */
+}
+
+/* ---- Controls ---- */
+
+/* Any button in what floats, or in one of the window's own parts, which only this rule
+   names: flat until pointed at. What's said of some of them, however simply, is over this. */
+:where(.float, dialog, .buttons, .settings, rag-tabs, rag-nav, rag-panel) :where(button) {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit;
+  &:where(:hover) { background: var(--hover-fill); }
+  &:where(:active, [aria-expanded=true]) { background: var(--press-fill); }
+  &:where(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+}
+/* Where one types. */
+.field {
+  height: var(--control-height); box-sizing: border-box; padding: 0 var(--control-padding); outline: 0;
+  border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--field); color: inherit; font: inherit;
+  &::placeholder { color: var(--text-2); }
+}
+/* A button that looks like one: with words, to press. The usual one is what most would. */
+.push {
+  display: inline-block; min-height: var(--control-height); max-width: 100%; padding: 2px 16px; border: 1px solid var(--stroke); background-color: var(--control);
+  &:hover { background-color: var(--control-hover); }
+  &:active { background-color: var(--control-press); }
+  &:focus-visible { outline-offset: 0; }
+  &.usual { --control: var(--accent); --control-hover: var(--accent-hover); --control-press: var(--accent-press); border-color: transparent; color: var(--on-accent); }
+}
+/* Those at the foot of something (buttons.js): on more lines, if there isn't room. */
+.buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* One of a few, and its list (controls.js): under it, or if the platform's covers it, with the one that's chosen over it. */
+.select {
+  position: relative; display: flex; align-items: center; anchor-scope: --select;
+  & select { flex: 1; min-width: 0; appearance: none; padding-right: 28px; anchor-name: --select; }
+  & .symbol { position: absolute; right: 8px; pointer-events: none; }
+  & rag-menu {
+    position-anchor: --select; inset: anchor(bottom) auto 4px anchor(left); min-width: anchor-size(width); margin: 4px 0;
+    height: fit-content; max-height: -webkit-fill-available; max-height: stretch; /* it scrolls if it's longer */
+    & .item:hover { background: var(--hover-fill); }
+  }
+}
+/* What's on or off, by its thumb's place: a checkbox, where the browser draws no switches (controls.js). The thumb is in the middle of a square, which slides. */
+.switch {
+  appearance: none; flex: none; box-sizing: border-box; margin: 0; width: var(--switch-width); height: var(--switch-height); border-radius: 99px;
+  background: var(--switch, var(--press-fill)); transition: background-color 0.1s linear, box-shadow 0.1s linear;
+  &::before {
+    content: ""; display: block; width: var(--thumb); height: var(--thumb); margin: calc((var(--switch-height) - var(--thumb)) / 2); border-radius: 99px;
+    background: var(--thumb-color, #fff); forced-color-adjust: none; transition: translate var(--slide, 0.2s ease-out), background-color 0.1s linear;
+  }
+  &:checked {
+    background: var(--accent);
+    &::before { translate: calc(var(--switch-width) - var(--switch-height)); background: var(--thumb-on, #fff); }
+  }
+  &:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .field, .switch, .switch::before { transition: none !important; } }
+
+/* ---- What floats (.float) ---- */
+
+/* What opens keeps its look as it closes, for as long as the platform's takes to
+   go: --leave, or at once. How it then looks is what's transitioned to. Nothing in
+   it is to click any more. */
+:where(.float), dialog::backdrop {
+  transition: opacity var(--leave, 0s) linear, scale var(--leave, 0s), clip-path var(--leave, 0s), display var(--leave, 0s) allow-discrete, overlay var(--leave, 0s) allow-discrete;
+}
+.float:is([popover], dialog):not(:popover-open, [open]) { pointer-events: none; opacity: 0; &::backdrop { opacity: 0; } }
+@keyframes seen { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .float, dialog::backdrop { transition: none !important; } }
+:where(.float) {
+  border: 1px solid var(--stroke); border-radius: var(--float-radius);
+  background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
+}
+rag-menu {
+  position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
+  outline: 0; font: var(--body); -webkit-user-select: none;
+  /* Under its button, which is its anchor; or, before Safari 26, the bar. It scrolls if there's no room for it there. */
+  &.under {
+    inset: var(--bar-height) 8px 4px 4px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin: 2px 0 0; justify-self: safe end;
+    width: fit-content; height: fit-content; max-height: -webkit-fill-available; max-height: stretch;
+  }
+  & .item {
+    display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
+    &:focus { background: var(--hover-fill); }
+    &[aria-disabled=true], &[aria-disabled=true] .key { color: var(--text-off); }
+    & .text { flex: 1; }
+  }
+  /* With one that can be checked, room for it before them all. */
+  &:has([aria-checked]) .item::before { content: ""; flex: none; width: 16px; margin-right: -20px; }
+  &:has([aria-checked]) .item[aria-checked=true]::before { content: "\2713"; }
+  & .key { color: var(--text-2); }
+  & .line { height: 1px; margin: 4px 0; background: var(--line); }
+}
+
+/* ---- Dialogs ---- */
+
+dialog {
+  --inset: 24px;
+  box-sizing: border-box; padding: var(--inset); font: var(--body); overflow-wrap: anywhere; box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
+  outline: 0; -webkit-user-select: none;
+  &::backdrop { background: rgb(0 0 0 / 25%); }
+  & h1 { margin: 0; font: var(--title); }
+  & p { margin: 0 0 12px; }
+  & a { color: var(--accent); }
+  & .buttons { justify-content: center; margin-top: 20px; & .push { min-width: 96px; } }
+}
+/* One that only tells (showInfo): what it says scrolls, between its title and what closes it. */
+.info {
+  width: 360px; overflow-x: hidden; /* WebKit, till lately, had it wider by its padding, for the body's margin */
+  flex-direction: column; &[open] { display: flex; } /* the direction as it fades, too */
+  & > * { flex: none; }
+  & > h1 { margin-bottom: 12px; }
+  & > .body { flex: 0 1 auto; overflow: auto; margin-inline: calc(-1 * var(--inset)); padding-inline: var(--inset); }
+  & h2 { margin: 0 0 4px; font: var(--strong); }
+}
+/* What it asks about, over a button for each answer. */
+.alert {
+  width: 340px; text-align: center; text-wrap: balance;
+  & h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 8px; }
+  & .detail { max-height: 6em; margin: 0; overflow-y: auto; }
+  & .buttons .push { flex: 1 0 0; min-width: max-content; } /* as wide as each other, or under each other */
+}
