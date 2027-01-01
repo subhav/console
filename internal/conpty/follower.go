@@ -22,11 +22,17 @@ import (
 // list of lines. So these are made into movements from where the cursor is, of
 // which most are none. A program on the alternate screen has a screen, and its
 // places.
+//
+// What a program does to that screen by the console's old calls, as PowerShell 5.1's
+// progress bar and color, the console shows by drawing the rows again, earlier
+// commands' too, and going back to where it was. That's left out.
 type follower struct {
 	cols, rows int
 	row, col   int // from 1; col is one more than cols after a full line
 	saved      [2]int
 	full       bool // on the alternate screen
+	goes       bool // the last was to save the cursor: what goes to a place now draws aside
+	aside      bool // drawing rows again, until the cursor is back
 
 	sc   vt.Scanner
 	held []byte // of a sequence that's not finished
@@ -57,12 +63,19 @@ func (f *follower) follow(p []byte) (out []byte, answer string) {
 		p = p[n:]
 		switch found {
 		case vt.Text:
-			f.text(part)
-			out = f.show(out, part)
+			f.goes = false
+			if f.text(part); !f.aside {
+				out = f.show(out, part)
+			}
 		case vt.Control:
 			f.held = append(f.held, part[:n-1]...) // if in a sequence, of it
-			f.control(part[n-1])
-			out = f.show(out, part[n-1:])
+			f.goes = false
+			if part[n-1] == '\n' { // the console's own have none
+				out = append(out, f.stay()...)
+			}
+			if f.control(part[n-1]); !f.aside {
+				out = f.show(out, part[n-1:])
+			}
 		case vt.More:
 			if f.held = append(f.held, part...); len(f.held) > maxHeld {
 				out, f.held = append(out, f.held...), nil
@@ -70,9 +83,11 @@ func (f *follower) follow(p []byte) (out []byte, answer string) {
 		case vt.Seq:
 			f.held = append(f.held, part...)
 			instead, a, ok := f.sequence(&f.sc.Seq)
-			if ok {
+			switch {
+			case f.aside:
+			case ok:
 				out = append(out, instead...)
-			} else {
+			default:
 				out = append(out, f.held...)
 			}
 			answer += a
@@ -80,6 +95,17 @@ func (f *follower) follow(p []byte) (out []byte, answer string) {
 		}
 	}
 	return out, answer
+}
+
+// stay is to go where what's drawn aside has the cursor, if it's not for going back.
+func (f *follower) stay() string {
+	if !f.aside {
+		return ""
+	}
+	f.aside = false
+	row, col := f.row, f.col
+	f.row, f.col = f.saved[0], f.saved[1]
+	return f.goTo(row, col)
 }
 
 // show adds text to out, but for what's an echo.
@@ -162,6 +188,7 @@ func (f *follower) control(c byte) {
 func (f *follower) sequence(seq *vt.Sequence) (instead, answer string, ok bool) {
 	n := seq.Param(0, 1)
 	if on, is := seq.AltScreen(); is {
+		f.aside = false
 		if f.full = on; on {
 			f.saved = [2]int{f.row, f.col}
 		} else {
@@ -170,10 +197,13 @@ func (f *follower) sequence(seq *vt.Sequence) (instead, answer string, ok bool) 
 		return "", "", false
 	}
 	col := min(f.col, f.cols)
+	goes := f.goes && !f.full
+	f.goes = seq.SavesCursor()
 	switch {
 	case seq.IsCSI('n') && string(seq.Params) == "6":
 		return "", fmt.Sprintf("\x1b[%d;%dR", f.row, col), true
 	case seq.IsCSI('H'), seq.IsCSI('f'):
+		f.aside = f.aside || goes
 		instead = f.goTo(min(f.rows, n), min(f.cols, seq.Param(1, 1)))
 		return instead, "", !f.full
 	case seq.IsCSI('d'):
@@ -183,6 +213,10 @@ func (f *follower) sequence(seq *vt.Sequence) (instead, answer string, ok bool) 
 		f.saved = [2]int{f.row, f.col}
 		return "", "", !f.full
 	case seq.RestoresCursor():
+		if f.aside {
+			f.aside, f.row, f.col = false, f.saved[0], f.saved[1]
+			return "", "", true
+		}
 		instead = f.goTo(max(1, f.saved[0]), max(1, f.saved[1]))
 		return instead, "", !f.full
 	case seq.IsCSI('A'), seq.IsCSI('F'):

@@ -86,7 +86,27 @@ $ & $env:WINDIR\System32\timeout.exe /t 1
 < \n
   Waiting for 1 seconds, press a key to continue ......
 
-== A program's error output, and the shell's own, by color
+== Progress, by the shell. 5.1's isn't shown
+$ 'before'
+< before
+$ 1..3 | % { Write-Progress Busy -PercentComplete ($_ * 30); Start-Sleep -Milliseconds 300 }; 'done'
+< ...done
+  ...
+$ 'after'
+< after
+
+== A cleared screen doesn't bring back what was there
+$ 'before'
+< before
+$ cmd /c 'echo one& color 0A& echo two'
+< one
+  two
+$ cmd /c cls; 'after'
+< after
+$ Clear-Host; 'after'
+< after
+
+== The shell's warnings
 $ Write-Warning careful
 < WARNING: careful
 
