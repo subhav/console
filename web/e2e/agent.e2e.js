@@ -272,6 +272,22 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
         await rows.getByText("~/project/a b").waitFor();
         assert.equal(await scope.count(), 0);
         await page.keyboard.press("Control+a");
+        await page.keyboard.type("~/project/a"); // as Tab leaves it, though its name has a space
+        await rows.getByText("~/project/a b").waitFor();
+        await page.keyboard.press("Tab");
+        await page.waitForFunction(() => /** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value === "~/project/a b/");
+        await page.keyboard.press("Space");
+        await scope.getByText("~/project/a b").waitFor();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d"); // one that's selected
+        await rows.getByText("~", {exact: true}).waitFor();
+        const selected = page.locator("#offered [aria-selected=true] .text");
+        do await page.keyboard.press("ArrowDown"); while (await selected.innerText() !== "~");
+        await page.keyboard.press("Space");
+        await list(["Rename the backups"]);
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Control+a");
         await page.keyboard.type("~ expired");
         await list(["Rename the backups | The expired ones too?"]);
         assert.equal(await scope.innerText(), "~");

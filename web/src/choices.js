@@ -14,6 +14,7 @@
  * @property {string} [action] what choosing it does, if that's not plain:
  *     said while it's selected
  * @property {string} [opens] where: "new tab"; or "" for here
+ * @property {string} [folder] the folder it goes to, if that's on this host: a space after it searches its conversations
  * @property {boolean} [named] its text is a name, and its detail the address
  * @property {{name: string, color: string}} [host] whose address its text or detail is, if it has a color
  * @property {{name: string, run: () => void}} [star] saves it, by a button at its end

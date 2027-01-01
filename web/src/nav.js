@@ -32,6 +32,7 @@ import {menuKey} from "./keys.js";
 import {conventions, tip} from "./platform.js";
 import {settings, trying} from "./settings-file.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
+import {absolute} from "./recognize.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders used lately are offered: on the host, or before the other hosts. */
@@ -231,7 +232,7 @@ export class NavElement extends LitElement {
         const {typed, places, from} = this;
         if (from === "within") return typed ? this.searched(typed.path) : this.conversations();
         /** @returns {(path: string) => Choice} */
-        const folder = (/** @type {string} */ group) => (path) => ({group, text: path, opens: this.tab?.goesIn, run: () => this.go(path)});
+        const folder = (/** @type {string} */ group) => (path) => ({group, text: path, folder: path, opens: this.tab?.goesIn, run: () => this.go(path)});
         if (!typed) {
             const recent = [...places.shortcutChoices(from === "host"), ...this.recent().slice(0, RECENT[from])];
             if (from === "path") return [...recent, ...this.conversations(CONVERSATIONS)];
@@ -316,12 +317,20 @@ export class NavElement extends LitElement {
         if (!tab || !trying("agents") || !text.includes(" ")) return null;
         if (text.startsWith(prefix)) text = text.slice(prefix.length);
         if (text.startsWith(" ")) return {scope: path, typed: text.trim()};
-        const dir = text.startsWith(`${path} `) ? path : text.slice(0, text.indexOf(" "));
-        const typed = text.slice(dir.length).trim();
-        if (!dir || (await tab.folders(text)).length) return null;
-        if (dir === path) return {scope: path, typed};
-        if (!(await tab.folders(dir)).includes(dir)) return null;
-        return {scope: tab.short(/^[~/]/.test(dir) ? dir : `${tab.dir}/${dir}`.replace("//", "/")), typed};
+        if ((await tab.folders(text)).length) return null;
+        // Before the last space that one's before, as its name may have others.
+        for (let at = text.lastIndexOf(" "); at > 0; at = text.lastIndexOf(" ", at - 1)) {
+            const dir = text.slice(0, at).replace(/(?<=.)\/+$/, ""); // Tab leaves a slash after it
+            if (dir === path || (await tab.folders(dir)).includes(dir)) return {scope: this.full(dir), typed: text.slice(at).trim()};
+        }
+        return null;
+    }
+
+    /** A folder as typed, in full, home as ~. @param {string} dir */
+    full(dir) {
+        const {tab} = this;
+        if (!tab) return dir;
+        return tab.short(absolute(dir.replace(/^~(?=\/|$)/, tab.home), tab.dir) ?? dir);
     }
 
     /**
@@ -340,7 +349,7 @@ export class NavElement extends LitElement {
             .filter(({dir}) => endsIn(dir, typed));
         const once = new Map(all.map((f) => [`${f.host}:${f.dir}`, f]));
         return [...once.values()].map(({host, dir}) => ({
-            ...host === places.at ? {text: dir, opens: tab.goesIn, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
+            ...host === places.at ? {text: dir, folder: dir, opens: tab.goesIn, run: () => this.goBack(dir)} : places.connect(places.known(host), dir),
             group: "Recent folders",
             star: {name: tip("Add shortcut"), run: () => void addShortcut(host, dir).catch((e) => tab.owner.toast.show(e.message))},
             ...places.folders.some((f) => f.host === host && f.dir === dir) ? {close: {name: tip("Remove", menuKey("Shift-Delete")), run: () => places.forgetFolder(dir, host)}} : {},
@@ -413,7 +422,8 @@ export class NavElement extends LitElement {
         else if (e.key === "Backspace" && this.from === "within" && !this.input.selectionEnd) {
             this.edit("path");
             this.openList();
-        } else if (e.key === "Delete" && e.shiftKey && this.open && this.list.selected?.close) this.list.selected.close.run(); // as in a browser's
+        } else if (e.key === " " && this.open && this.list.moved && this.list.selected?.folder && trying("agents")) this.search(this.full(this.list.selected.folder));
+        else if (e.key === "Delete" && e.shiftKey && this.open && this.list.selected?.close) this.list.selected.close.run(); // as in a browser's
         else return;
         e.preventDefault();
     }
