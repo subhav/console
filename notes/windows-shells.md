@@ -52,6 +52,8 @@ Not as it should be:
 - Off Windows, .NET asks where the cursor is, and we always say at the start of the
   last line. So progress bars leave a line for each step, and what's typed to `Read-Host`
   shows on lines of its own.
+- A ^C in the first milliseconds of a command is lost, one in ten or so there; the next
+  isn't.
 - There's no job control, as with Oils: no ^Z, and no name for what runs.
 - A command waits for a completion that's still being worked out; fish's is
   interrupted.

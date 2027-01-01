@@ -82,7 +82,7 @@ func (s *Shell) typeQueued(id int) error {
 		s.emit(Output{ID: id, Stream: "stdin", Data: q.text + "\r\n"})
 		q.text = readline.Line(q.text)
 	}
-	_, err := io.WriteString(s.terminal, q.text)
+	_, err := io.WriteString(&s.terminal, q.text)
 	return err
 }
 

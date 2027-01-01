@@ -48,6 +48,7 @@ func each(t *testing.T, test func(t *testing.T, shell string), shells ...string)
 func TestInterrupt(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
+		h.run("$null") // it loses a ^C that comes as a command starts, longest the first
 		for _, cmd := range []string{
 			"while ($true) { }; 'after'",
 			"Start-Sleep 5; 'after'",
@@ -125,7 +126,7 @@ func TestVariablesAndHistory(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := startWith(t, Options{Shell: shell, Vars: []string{"VIRTUAL_ENV"}})
 		h.run("$x = 'é'; $env:VIRTUAL_ENV = 'C:\\p'")
-		until(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == `C:\p` })
+		told(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == `C:\p` })
 		h.s.Variables()
 		vars := until(h, func(Variables) bool { return true }).Variables
 		if !slices.ContainsFunc(vars, func(v Variable) bool { return v.Name == "x" && v.Value == "é" }) {

@@ -26,7 +26,7 @@ func (s *Shell) Input(id int, data string) error {
 func (s *Shell) typeText(text string) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	io.WriteString(s.terminal, text)
+	io.WriteString(&s.terminal, text)
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,

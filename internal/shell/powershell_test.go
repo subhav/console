@@ -55,7 +55,7 @@ func TestPowerShellVariables(t *testing.T) {
 	home := newHome(t, files{rcfile["pwsh"]: "$mine = 1\n"})
 	h := startWith(t, Options{Shell: "pwsh", Dir: home, Vars: []string{"VIRTUAL_ENV"}})
 	h.run("$x = \"a\nb\"; $list = 1, 'two'; $env:VIRTUAL_ENV = '/p/.venv'")
-	until(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == "/p/.venv" })
+	told(h, func(e Vars) bool { return e.Vars["VIRTUAL_ENV"] == "/p/.venv" })
 	if err := h.s.Variables(); err != nil {
 		t.Fatal(err)
 	}

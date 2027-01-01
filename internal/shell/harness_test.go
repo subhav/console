@@ -293,6 +293,15 @@ func until[E Event](h *harness, match func(E) bool) E {
 	}
 }
 
+// told waits for an event of type E that matches, unless there has been one: those of
+// a command's end come in any order.
+func told[E Event](h *harness, match func(E) bool) {
+	h.t.Helper()
+	if !seen(h, match) {
+		until(h, match)
+	}
+}
+
 // got notes an event received.
 func (h *harness) got(e Event) {
 	h.log = append(h.log, e)

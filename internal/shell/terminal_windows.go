@@ -153,13 +153,13 @@ func (s *Shell) takeUnread() string {
 func (s *Shell) typeKeys(id int, data string) error {
 	seen, err := s.terminal.keeper.tell("look")
 	if err != nil || seen.Modes&windows.ENABLE_LINE_INPUT == 0 || data == "\x03" {
-		_, err := io.WriteString(s.terminal, data)
+		_, err := io.WriteString(&s.terminal, data)
 		return err
 	}
 	// ^D, at the start of a line, is the end of input, which is ^Z here.
 	data = strings.NewReplacer("\r\n", "\r", "\n", "\r", "\x04", "\x1a\r").Replace(data)
 	if seen.Modes&windows.ENABLE_ECHO_INPUT == 0 {
-		_, err := io.WriteString(s.terminal, data)
+		_, err := io.WriteString(&s.terminal, data)
 		return err
 	}
 	s.emit(Output{ID: id, Stream: "stdin", Data: strings.NewReplacer("\r", "\r\n", "\x1a", "").Replace(data)})

@@ -158,7 +158,7 @@ func (s *Shell) typeKeys(id int, data string) error {
 		}
 		data = mapInput(data, tio)
 	}
-	_, err := io.WriteString(s.terminal, data)
+	_, err := io.WriteString(&s.terminal, data)
 	return err
 }
 
@@ -181,7 +181,7 @@ func (s *Shell) typeInterrupt() error {
 	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
 		return s.driver.interrupt()
 	}
-	_, err = io.WriteString(s.terminal, "\x03")
+	_, err = io.WriteString(&s.terminal, "\x03")
 	return err
 }
 

@@ -91,7 +91,7 @@ $ 'before'
 < before
 $ 1..3 | % { Write-Progress Busy -PercentComplete ($_ * 30); Start-Sleep -Milliseconds 300 }; 'done'
 < ...done
-  ...
+  ...\c
 $ 'after'
 < after
 

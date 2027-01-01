@@ -116,7 +116,7 @@ func (s *Shell) completeInProgram(req int, before string) error {
 
 	go func() {
 		s.ptyMu.Lock()
-		if _, err := io.WriteString(s.terminal, c.Request(before)); err == nil {
+		if _, err := io.WriteString(&s.terminal, c.Request(before)); err == nil {
 			select {
 			case <-c.Done():
 			case <-time.After(2 * time.Second):
