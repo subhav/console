@@ -73,6 +73,7 @@ export const KEYMAP = {
         {keys: ["Ctrl-Shift-f"], mac: ["Mod-f"], does: "Find"},
         {keys: ["Ctrl-Shift-n"], mac: ["Mod-n"], does: "New window"},
         {keys: ["Ctrl-Shift-t", "Ctrl-Shift-w"], mac: ["Mod-t", "Mod-w"], does: "New tab, or close the tab, in the app's window"},
+        {keys: ["Ctrl-Shift-l"], mac: ["Mod-l"], does: "Edit the address, in the app's window"},
         {keys: ["Ctrl-Tab", "Ctrl-Shift-Tab"], does: "Next tab, or the previous one, in the app's window"},
         {keys: ["Ctrl-=", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod--", "Mod-0"], does: "Larger or smaller text, or the usual, in the app's window"},
         {keys: ["Ctrl-Shift-p"], mac: ["Mod-Shift-p"], does: "Command palette"},

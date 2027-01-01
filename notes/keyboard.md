@@ -28,9 +28,14 @@ Rules
    Ctrl-Up do (j and k as in vim; on a Mac this takes Ctrl-K from
    kill-line). Not kept, off a Mac: readline's Ctrl-A,
    E, B, F, K, U, W, Y, T.
-3. **Ctrl-Shift is the app's, wherever the focus is** (Cmd on a Mac).
-   Ctrl-Shift-F finds and Ctrl-Shift-C copies even where plain Ctrl means
-   something else, as in terminal emulators.
+3. **Ctrl-Shift is the app's, wherever the focus is,** as in terminal emulators;
+   on a Mac, Cmd is, which leaves Ctrl to the terminal. On Windows and Linux plain
+   Ctrl has to do for both: it's the app's too, but only where the shell, or a
+   program reading keys, doesn't need it. So there, a key of the app's that it may not
+   get has one with Ctrl-Shift that does the same, and no other meaning:
+   Ctrl-Shift-T is a new tab, as Ctrl-T is, and not the last one again, as in
+   a browser. Ctrl-L is a terminal's, so Ctrl-Shift-L is a browser's Ctrl-L,
+   the address; so is Alt-D, but where a program gets it.
 4. **Single letters only in selection mode,** where there's no text to
    type into. Any other character typed there goes to the prompt, so
    clicking a command (which selects it) and then typing still types.
@@ -115,6 +120,7 @@ Keys
 | Find | `Ctrl-Shift-F` | `Cmd-F` |
 | New window | `Ctrl-Shift-N` | `Cmd-N` |
 | New tab, or close the tab, in the app's window | `Ctrl-Shift-T`, `Ctrl-Shift-W` | `Cmd-T`, `Cmd-W` |
+| Edit the address, in the app's window | `Ctrl-Shift-L` | `Cmd-L` |
 | Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
 | Larger or smaller text, or the usual, in the app's window | `Ctrl-=`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd--`, `Cmd-0` |
 | Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
@@ -191,7 +197,7 @@ Keys
 | Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
 | Smaller text | `Ctrl--` | `Cmd--` |
 | The usual size of text | `Ctrl-0` | `Cmd-0` |
-| Edit the address: the folder to go to, or a host | `Alt-D` | `Cmd-L` |
+| Edit the address: the folder to go to, or a host | `Alt-D`, `Ctrl-Shift-L` | `Cmd-L` |
 
 ### In the settings' window
 
