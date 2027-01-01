@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/yamux"
 
 	"github.com/raggedy/console/cmd/console/host"
+	"github.com/raggedy/console/cmd/console/session"
 	"github.com/raggedy/console/cmd/console/session/protocol"
 	"github.com/raggedy/console/internal/shell"
 )
@@ -91,6 +92,7 @@ func serveStream(s *yamux.Stream, c Config) {
 	var ask struct {
 		Type, Session, URI string
 		Look               string // for "conversations"
+		Path               string // for "folders"
 		Port               int
 		sessionOptions     // for "start"
 	}
@@ -155,6 +157,9 @@ func serveStream(s *yamux.Stream, c Config) {
 			return
 		}
 		json.NewEncoder(s).Encode(map[string]any{"type": "conversations", "conversations": found})
+	case "folders":
+		found := session.Folders(absolute(ask.Dir), ask.Path)
+		json.NewEncoder(s).Encode(map[string]any{"type": "folders", "folders": append([]string{}, found...)})
 	case "listening":
 		if !listening(ask.Port) {
 			say(s, protocol.Error{Message: notListening(ask.Port)})

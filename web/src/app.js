@@ -160,6 +160,22 @@ export async function findConversations(host, dir, look = "", signal) {
     return (await r.json()).conversations;
 }
 
+/**
+ * The folders on a host that a path being typed may go on to, for what has no
+ * shell there to ask: none, if that can't be known now.
+ * @param {string | undefined} host
+ * @param {string} dir where it's from
+ * @param {string} path
+ * @returns {Promise<string[]>}
+ */
+export async function findFolders(host, dir, path) {
+    const url = appURL("/folders/find", host);
+    url.searchParams.set("dir", dir);
+    url.searchParams.set("path", path);
+    const r = await fetch(url).catch(() => null);
+    return r?.ok ? (await r.json()).folders : [];
+}
+
 /** Tells it of a host's, as the agent there lists them: of a folder's, or of all. @param {{host: string, dir?: string, conversations: Omit<KeptConversation, "host">[]}} listed */
 export async function keepConversations(listed) {
     await post("/conversations", undefined, JSON.stringify(listed));

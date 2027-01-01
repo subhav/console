@@ -32,6 +32,43 @@ test("the bar", {skip}, async (t) => {
         assert.match(await w.output(), /\/project\/src\/web$/);
     });
 
+    await t.test("Tab goes in folders, and Shift-Tab out", async () => {
+        const has = (/** @type {string} */ value) => page.waitForFunction((value) => /** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value === value, value);
+        const press = async (/** @type {string} */ key, /** @type {string} */ value) => {
+            await page.keyboard.press(key);
+            await has(value);
+        };
+        await page.keyboard.press("Alt+d");
+        await press("Tab", "~/project/src/web/"); // from where it is
+        await press("Shift+Tab", "~/project/src/");
+        await press("Shift+Tab", "~/project/");
+        await page.keyboard.type("src/we");
+        await press("Tab", "~/project/src/web");
+        await press("Tab", "~/project/src/web/"); // though there's a webber
+        await press("Shift+Tab", "~/project/src/");
+        await offered.getByText("~/project/src/webber").waitFor();
+        await page.keyboard.press("Tab"); // they have "web" in common
+        await has("~/project/src/web");
+        await press("Shift+Tab", "~/project/src/");
+        await press("Shift+Tab", "~/project/");
+        await press("Shift+Tab", "~/");
+        await page.keyboard.type("proj");
+        await press("Tab", "~/project/");
+        await page.keyboard.press("Tab"); // with none in common, on to the next
+        await page.locator("rag-nav .offered [aria-selected=true]", {hasText: "~/project/other"}).waitFor();
+        await press("Tab", "~/project/other/");
+        // A recent one that's selected.
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.press("ArrowDown");
+        const recent = await page.locator("rag-nav .offered [aria-selected=true] .text").innerText();
+        await press("Tab", `${recent}/`);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        assert.ok(await w.focused());
+    });
+
     await t.test("the menu goes back through folders, and forward", async () => {
         await menu.click();
         await previous.click();

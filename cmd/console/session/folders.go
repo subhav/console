@@ -55,10 +55,10 @@ func fullPath(dir, typed string) string {
 // maxFolders is how many folders are offered for a path.
 const maxFolders = 100
 
-// folders are those a path being typed in dir may go on to: in the folder
+// Folders are those a path being typed in dir may go on to: in the folder
 // it names so far, those whose names start as it ends, in any case; hidden
 // ones only if it ends in a dot name. They're as it was typed.
-func folders(dir, typed string) []string {
+func Folders(dir, typed string) []string {
 	if typed == "~" {
 		return []string{"~"}
 	}

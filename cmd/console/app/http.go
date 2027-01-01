@@ -60,6 +60,7 @@ func (s *server) handler() http.Handler {
 
 		"GET /conversations":         s.conversations.serve,
 		"GET /conversations/find":    s.sessions.serveConversations,
+		"GET /folders/find":          s.sessions.serveFoldersIn,
 		"POST /conversations":        s.conversations.serveListed,
 		"POST /conversations/remove": s.conversations.serveRemove,
 

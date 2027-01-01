@@ -6,7 +6,7 @@
  */
 import {Agent} from "./agent.js";
 import {shellToRead} from "./agent-files.js";
-import {NEW, beside, sameHost} from "./app.js";
+import {NEW, beside, findFolders, sameHost} from "./app.js";
 import {keepFromBrowser, textSelected} from "./browser-keys.js";
 import {Connection} from "./connection.js";
 import {ConsoleTab} from "./console-tab.js";
@@ -204,6 +204,11 @@ export class AgentTab extends Tab {
         const dir = /^[~/]/.test(path) ? path : `${this.dir}/${path}`;
         if (this.agent.unused) this.agent.goTo(dir);
         else this.owner.open(beside(this.place, {dir, agent: NEW}));
+    }
+
+    /** @param {string} typed */
+    folders(typed) {
+        return findFolders(this.place.host, this.dir, typed);
     }
 
     get goesIn() {

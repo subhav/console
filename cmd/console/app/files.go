@@ -32,6 +32,13 @@ func (h *hosts) serveConversations(w http.ResponseWriter, req *http.Request) {
 	h.serveFile(w, req, map[string]any{"type": "conversations", "dir": q.Get("dir"), "look": q.Get("look")})
 }
 
+// serveFoldersIn serves the folders on a host that a path being typed (?path=)
+// may go on to, from a folder (&dir=), for what has no shell there to ask.
+func (h *hosts) serveFoldersIn(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+	h.serveFile(w, req, map[string]any{"type": "folders", "dir": q.Get("dir"), "path": q.Get("path")})
+}
+
 // serveFile serves what a host answers of files: a file, of the kind it says,
 // or if there's none, the answer.
 func (h *hosts) serveFile(w http.ResponseWriter, req *http.Request, ask map[string]any) {

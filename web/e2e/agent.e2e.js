@@ -206,6 +206,30 @@ test("a conversation in a tab", {skip}, async (t) => {
     });
 });
 
+test("the address fits its folder, and then the conversation", {skip}, async () => {
+    const {url, dir} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
+    mkdirSync(join(dir, "source/console-things/packages/window-manager"), {recursive: true});
+    const w = await openWindow(url);
+    const {page} = w;
+    await w.run("cd source/console-things/packages/window-manager");
+    await w.menu("New agent tab");
+    const c = conversation(page);
+    await c.agent.getByLabel("Model").waitFor();
+    await c.ask("Explain why Len counts expired entries");
+    const address = page.getByLabel("Address");
+    const fits = async (/** @type {number} */ width, /** @type {RegExp} */ shown) => {
+        await page.setViewportSize({width, height: 400});
+        await page.waitForFunction((shown) => new RegExp(shown).test(/** @type {HTMLInputElement} */ (document.querySelector("rag-nav input")).value), shown.source);
+        // Its own width, with no gap before what's after it.
+        const [input, within] = await Promise.all([address, page.locator("rag-nav .within")].map(async (l) => await l.boundingBox() ?? assert.fail()));
+        assert.ok(Math.abs(input.x + input.width - within.x) < 1);
+        assert.ok(await address.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    };
+    await fits(1200, /^~\/project\/source\/console-things\/packages\/window-manager$/);
+    await fits(620, /^~\/…\/.*window-manager$/);
+    await fits(1200, /^~\/project\/source\/console-things\/packages\/window-manager$/);
+});
+
 test("a shell's address finds conversations, with no agent started", {skip}, async (t) => {
     const config = mkdtempSync(join(tmpdir(), "console-e2e-claude-"));
     t.after(() => rmSync(config, {recursive: true}));
@@ -319,6 +343,12 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
         assert.equal(await agent.locator(".find input").inputValue(), "expired");
         assert.equal(await page.locator("rag-nav .within").innerText(), "Why is Len so high?");
         assert.equal(await page.locator("rag-tabs .tab").count(), 2);
+        // Folders are found there too, with no shell to ask.
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.type("~/proj");
+        await page.keyboard.press("Tab");
+        await rows.getByText("~/project/a b").waitFor();
+        assert.equal(await address.inputValue(), "~/project/");
     });
 });
 

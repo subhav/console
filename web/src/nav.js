@@ -42,8 +42,6 @@ const CONVERSATIONS = 3;
 /** How long after a key what's typed is searched for, in ms: another may well be next. */
 const PAUSE = 120;
 
-const canvas = document.createElement("canvas").getContext("2d");
-
 export class NavElement extends LitElement {
     /**
      * @param {import("./menu.js").MenuElement} menu the window's
@@ -112,7 +110,7 @@ export class NavElement extends LitElement {
 
     firstUpdated() {
         this.menu.under(/** @type {HTMLElement} */ (this.querySelector(".more")));
-        this.fitted.observe(this.input);
+        this.fitted.observe(/** @type {HTMLElement} */ (this.querySelector(".address"))); // not the input, which may fit what it shows
     }
 
     /** Lists what's offered: none is selected till something's typed. */
@@ -141,19 +139,16 @@ export class NavElement extends LitElement {
      */
     fit() {
         const {input, path} = this;
-        if (this.editing || !canvas) return;
-        const style = getComputedStyle(input);
-        canvas.font = `${style.fontSize} ${style.fontFamily}`;
-        const wide = (/** @type {string} */ s) => canvas.measureText(s).width;
-        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        // With something after it, it's only as wide as it needs to be.
-        input.style.flex = this.tab?.within ? `0 1 ${Math.ceil(wide(path) + padding)}px` : "";
-        const room = input.clientWidth - padding;
-        const fits = (/** @type {string} */ s) => wide(s) <= room;
+        if (this.editing) return;
+        const fits = (/** @type {string} */ s) => {
+            if (input.value !== s) input.value = s;
+            const all = input.scrollWidth <= input.clientWidth;
+            input.style.textOverflow = all ? "clip" : ""; // it may still be over by part of a pixel
+            return all;
+        };
         const parts = path.split("/");
         let shown = path;
-        for (let i = 2; i < parts.length && !fits(shown); i++) shown = [parts[0], "…", ...parts.slice(i)].join("/");
-        if (input.value !== shown) input.value = shown;
+        for (let i = 2; !fits(shown) && i < parts.length; i++) shown = [parts[0], "…", ...parts.slice(i)].join("/");
     }
 
     /**
@@ -181,7 +176,6 @@ export class NavElement extends LitElement {
         this.typed = null;
         this.stopSearching();
         this.known = Promise.resolve();
-        this.input.style.flex = "";
         const within = this.tab?.within;
         this.input.value = from !== "within" ? this.prefix + this.path : scope === this.path && within ? within.name : "";
         within?.list();
@@ -248,9 +242,9 @@ export class NavElement extends LitElement {
         const recent = this.recent(path).filter((c) => !paths.some((p) => [p, `${this.path}/${p}`].includes(c.text))).slice(0, RECENT.named);
         const shortcuts = places.shortcutChoices().filter((_, i) => named(settings.shortcuts[i], path));
         const others = path.includes("/") ? [] : places.conversationsNamed(path, this.path, from === "host").slice(0, RECENT.named);
+        const goTo = folder(`Go to folder${places.host && ` on ${places.host}`}`), go = paths.map(goTo);
         // With nothing it could be, the shell says there's no such folder.
-        if (!others.length && !paths.length && !hosts.length && !recent.length && !shortcuts.length) paths.push(path);
-        const go = paths.map(folder(`Go to folder${places.host && ` on ${places.host}`}`));
+        if (!others.length && !go.length && !hosts.length && !recent.length && !shortcuts.length) go.push({...goTo(path), folder: undefined});
         // A name is more likely of one saved, or used lately, unless it's a folder here; a path is what it says.
         const known = [...shortcuts, ...recent];
         return there || path.includes("/") ? [...go, ...known, ...others, ...hosts] : [...known, ...go, ...others, ...hosts];
@@ -418,7 +412,8 @@ export class NavElement extends LitElement {
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             if (this.open) this.list.move(e.key === "ArrowDown" ? 1 : -1);
             else this.openList();
-        } else if (e.key === "Tab" && !e.shiftKey && this.typed) this.complete();
+        } else if (e.key === "Tab" && !e.shiftKey && (this.typed || this.open && (this.from === "path" || this.list.moved))) this.complete();
+        else if (e.key === "Tab" && e.shiftKey && this.open && this.from === "path") this.goUp();
         else if (e.key === "Backspace" && this.from === "within" && !this.input.selectionEnd) {
             this.edit("path");
             this.openList();
@@ -444,15 +439,31 @@ export class NavElement extends LitElement {
         else this.leave();
     }
 
-    /** As a shell completes: the folder the user selected, or the only one, or all they have in common. */
+    /**
+     * As a shell completes: the folder the user selected, or the only one, or all
+     * they have in common. If that's no more than there is, it goes in the one
+     * that's highlighted, as "web" is, though there's a "web-old"; or if it's in
+     * that, on to the next.
+     */
     async complete() {
         await this.known;
+        await this.updateComplete;
+        if (!this.editing) return;
         const {input, typed, list, prefix} = this;
-        if (!typed?.folders.length) return;
-        const {path, folders} = typed;
-        const selected = list.moved && list.selected?.text || "";
-        const one = folders.includes(selected) ? selected : folders.length === 1 ? folders[0] : "";
-        input.value = (input.value.startsWith(prefix) ? prefix : "") + (one ? `${one}/` : common(folders, path));
+        const path = typed?.path ?? this.path, folders = typed?.folders ?? [], row = list.selected?.folder;
+        const one = list.moved && row || folders.length === 1 && folders[0], shared = common(folders, path);
+        const to = one || shared === path && (typed ? row : path);
+        const text = to ? to.replace(/\/?$/, "/") : shared;
+        if (text === path) return list.move(1);
+        input.value = (typed && !input.value.startsWith(prefix) ? "" : prefix) + text;
+        this.changed();
+    }
+
+    /** The other way: to the folder that what's typed is in. */
+    goUp() {
+        const {input, prefix} = this, {host, path} = this.parse(input.value);
+        if (host) return;
+        input.value = (input.value.startsWith(prefix) ? prefix : "") + this.full(`${path || this.path}/..`).replace(/\/?$/, "/");
         this.changed();
     }
 
@@ -536,7 +547,7 @@ function endsIn(dir, typed) {
  * @param {string} typed
  */
 function common(folders, typed) {
-    let same = folders[0];
+    let same = folders[0] ?? "";
     for (const f of folders) while (!f.startsWith(same)) same = same.slice(0, -1);
     return same.length > typed.length ? same : typed;
 }

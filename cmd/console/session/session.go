@@ -262,7 +262,7 @@ func (s *Session) Handle(c Client, req protocol.Request) {
 		}
 	case *protocol.AskFolders:
 		go func() {
-			send(protocol.Folders{Answers: protocol.Answers{Req: r.Req}, Folders: folders(s.from(), r.Path)})
+			send(protocol.Folders{Answers: protocol.Answers{Req: r.Req}, Folders: Folders(s.from(), r.Path)})
 		}()
 	case *protocol.Explain:
 		go func() {

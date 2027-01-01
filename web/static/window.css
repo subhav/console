@@ -217,10 +217,11 @@ rag-nav {
     flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
     background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
   }
+  & .address:not(.editing) > input:has(~ .within) { flex: 0 1 auto; field-sizing: content; }
   /* What's shown of the folder; and the rest of the box, which is as the folder is. Its name is the first
      to be cut, as its tab has it too. */
   & .within {
-    flex: 0 99 auto; justify-content: start; gap: 8px; min-width: 36px; height: calc(100% - 6px); padding: 0 6px;
+    flex: 0 9999 auto; justify-content: start; gap: 8px; min-width: min(110px, 25%); height: calc(100% - 6px); padding: 0 6px;
     & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     & svg { flex: none; color: var(--text-2); }
   }

@@ -169,6 +169,13 @@ selected, and is what Enter does, which waits for the shell to say what
 folders there are: how fast one types changes nothing. Until something's
 typed, no row is selected, and Enter goes nowhere.
 
+Tab completes a folder as a shell does, and goes on in it: if what's typed can't be
+completed further, in the one that's highlighted, as `web` is though there's a `web-old`;
+or from one it's in already, on to the next row. Before anything's typed, it goes in the folder
+that's shown, or the row that's selected. Shift-Tab goes out of one, to the folder it's
+in; Escape is how to leave the address. An agent's tab has no shell to ask for folders, so
+its host's are asked for (`/folders/find`).
+
 Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.
 While a command runs, they wait for the user to ask again.

@@ -25,7 +25,7 @@ func TestFolders(t *testing.T) {
 		{"../none/", nil},
 		{"~", []string{"~"}},
 	} {
-		if got := folders(home, tc.typed); !slices.Equal(got, tc.want) {
+		if got := Folders(home, tc.typed); !slices.Equal(got, tc.want) {
 			t.Errorf("%q: %q, want %q", tc.typed, got, tc.want)
 		}
 	}
