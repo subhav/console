@@ -9,17 +9,6 @@
  */
 import {html, nothing, svg} from "lit";
 
-/**
- * An icon of the window's own, for its buttons: which one is the style
- * sheets' to say, as each platform has its own (static/window.css).
- * @param {"sessions" | "ports" | "search" | "more" | "new-tab" | "close" | "chevron" | "console" | "host" | "disconnected" | "star" | "starred"
- *     | "minimize" | "maximize" | "restore" | "close-window" | "dock-left" | "dock-right" | "dock-bottom"} name
- */
-export const symbol = (name) => html`<span class="symbol symbol-${name}" aria-hidden="true"></span>`;
-
-/** Busy: a ring that turns, the size of a symbol. */
-export const ring = html`<svg class="ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/></svg>`;
-
 /** @param {import("lit").TemplateResult<2>} shape */
 const icon = (shape) => html`<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"
     fill="none" stroke="currentColor" stroke-width="1.5">${shape}</svg>`;
@@ -33,12 +22,8 @@ export const terminalIcon = icon(svg`<path fill="currentColor" stroke="none" fil
 /** Paused: more output waits to be read. */
 export const pausedIcon = icon(svg`<path d="M3 2v6M7 2v6" stroke-width="2"/>`);
 
-const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
-    fill="none" stroke="currentColor" stroke-width="1.3">${shape}</svg>`;
-/** The status bar's, in a browser's tab. */
-export const hostIcon = smallIcon(svg`<rect x="1.7" y="2.7" width="12.6" height="8.1" rx="1"/><path d="M5 13.8h6M8 10.8v3"/>`);
-/** One whose session was lost. */
-export const disconnectedIcon = smallIcon(svg`<path d="M4.8 2.7h8.5a1 1 0 0 1 1 1v6.1a1 1 0 0 1-.9 1M8.6 10.8H2.7a1 1 0 0 1-1-1V4.4M5 13.8h6M8 10.8v3M1.5 1.5l13 13"/>`);
+/** Stops what's running. */
+export const stopIcon = html`<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>`;
 
 const shapes = {
     // A branch, forking.
@@ -55,6 +40,6 @@ const shapes = {
  * they're the same on all, with lines as thick as those of the platform's own
  * (--icon-line). They're drawn at the size they show at, 14 by 14, and fitted
  * to its pixels, as the gutter's are.
- * @param {import("./protocol.js").Shown} shown
+ * @param {{icon?: keyof typeof shapes}} shown
  */
 export const stateIcon = ({icon}) => icon && shapes[icon] ? html`<svg class="state-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${shapes[icon]}</svg>` : nothing;

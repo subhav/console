@@ -8,19 +8,20 @@ import {Actions, MENUS} from "./actions.js";
 import {showHost, showShortcut} from "./boxes.js";
 import {ALL, appURL, beside, localPlace, sameHost} from "./app.js";
 import {FileElement} from "./file-panel.js";
-import {bindings} from "./keymap.js";
+import {bindings} from "./ui/keys.js";
 import {launched, parsePlace} from "./launch.js";
-import {MenuElement} from "./menu.js";
-import {NavElement, canStar} from "./nav.js";
+import {MenuElement} from "./ui/menu.js";
+import {NavbarElement, canStar} from "./navbar.js";
 import {takeLook} from "./look.js";
 import {fileAt} from "./opening.js";
+import {APP_KEYS, keyFor} from "./app-keymap.js";
 import {Page} from "./page.js";
-import {PickerElement} from "./picker.js";
-import {conventions} from "./platform.js";
+import {PickerElement} from "./ui/picker.js";
+import {conventions, tip} from "./ui/platform.js";
 import {settings} from "./settings-file.js";
 import {addShortcut, shortcutTo} from "./shortcuts.js";
-import {TabBarElement} from "./tab-bar.js";
-import {TabStripElement} from "./tab-strip.js";
+import {TabbarElement} from "./tabbar.js";
+import {TabStripElement} from "./ui/tab-strip.js";
 import {TextSize} from "./text-size.js";
 import {moveByTitleBar} from "./title-bar.js";
 import {onTold} from "./window.js";
@@ -63,21 +64,24 @@ export class AppWindow extends Page {
                 this.update(this.front ?? tab);
             },
             over: (tab, e) => attached(tab) ? document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches(".sessions")) : undefined,
-            putAside: (tab) => {
+            shown: () => undefined, // the button only has it go
+            drop: (tab) => {
                 this.actions.run("detach", tab);
                 this.update(this.front ?? tab); // now: the strip has let go of it
             },
+            off: () => {},
+            only: () => this.tabs.length < 2,
             menu: (tab, e) => {
                 this.menuTab = tab;
                 this.tabMenu.showAt(e.clientX, e.clientY);
             },
-        });
+        }, tip("Close tab", keyFor("closeTab")));
         /** For the buttons by the tabs, or in the bar. */
         const opens = {
             newTab: () => this.act("newTab"),
             newMenu: (/** @type {MouseEvent} */ e) => this.newMenu.showAt(e.clientX, e.clientY),
         };
-        this.bar = new TabBarElement(this.strip, this.places, this.sessions, opens, win.frame);
+        this.bar = new TabbarElement(this.strip, this.places, this.sessions, opens, win.frame);
         /** @type {Tab | undefined} whose menu it is */
         this.menuTab = undefined;
         this.tabMenu = new MenuElement(() => this.menuTab ? this.actions.menu(MENUS.tab, this.menuTab) : []);
@@ -88,11 +92,11 @@ export class AppWindow extends Page {
             const shortcuts = settings.shortcuts.filter((s) => places.here(s)).map((s) => ({text: s.name, asWritten: true, run: () => this.open(places.shortcutPlace(s))}));
             return [this.actions.menu(MENUS.new, this.front), shortcuts, shells].filter((items) => items.length).flatMap((items, i) => i ? [null, ...items] : items);
         });
-        /** @type {(import("./menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
+        /** @type {(import("./ui/menu.js").MenuItem | null)[]} what can be done with what was right-clicked in a console or a panel */
         this.textItems = [];
         this.textMenu = new MenuElement(() => this.textItems);
         this.menu = new MenuElement(() => this.front ? this.actions.menu(MENUS.window, this.front) : []);
-        this.nav = new NavElement(this.menu, this.places, this.sessions, this.ports, {
+        this.nav = new NavbarElement(this.menu, this.places, this.sessions, this.ports, {
             ...opens,
             find: () => this.act("find"),
             goTo: (path) => this.front?.goTo(path),
@@ -184,7 +188,7 @@ export class AppWindow extends Page {
     /**
      * What can be done with a part of a console: a link, or a command.
      * @param {Element} el
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     consoleItems(el) {
         const tab = this.front;
@@ -281,7 +285,7 @@ export class AppWindow extends Page {
      * with what a click does first.
      * @param {Tab} tab
      * @param {string} uri
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     fileItems(tab, uri) {
         const {[tab.opener(uri)]: first, ...others} = {
@@ -300,7 +304,7 @@ export class AppWindow extends Page {
      * And with a web page or an email address.
      * @param {Tab} tab
      * @param {string} url
-     * @returns {(import("./menu.js").MenuItem | null)[]}
+     * @returns {(import("./ui/menu.js").MenuItem | null)[]}
      */
     addressItems(tab, url) {
         return [
@@ -394,7 +398,7 @@ export class AppWindow extends Page {
     /** The window's own too. */
     keys() {
         const {tabs} = this;
-        return [...super.keys(), ...bindings("window", {
+        return [...super.keys(), ...bindings(APP_KEYS.window, {
             // One, however long it's held.
             newTab: (e) => void (e.repeat || this.act("newTab")),
             closeTab: (e) => void (e.repeat || this.act("closeTab")),

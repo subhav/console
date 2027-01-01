@@ -13,6 +13,7 @@ const ACTION_MS = 8000;
 export class ToastElement extends LitElement {
     constructor() {
         super();
+        this.classList.add("float");
         this.text = "";
         /** @type {{text: string, run: () => void} | undefined} */
         this.action = undefined;

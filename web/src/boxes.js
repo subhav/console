@@ -1,7 +1,7 @@
 /** The boxes of the address: a shortcut's, under its star, and a host's, under its button. */
 import {html, nothing} from "lit";
-import {showFlyout} from "./flyout.js";
-import {conventions} from "./platform.js";
+import {buttonRow} from "./ui/buttons.js";
+import {showFlyout} from "./ui/flyout.js";
 import {baseName} from "./session.js";
 import {HOST_COLORS} from "./settings.js";
 import {changeSettings, settings} from "./settings-file.js";
@@ -21,17 +21,13 @@ export async function showShortcut(button, title, shortcut, {shells, shell}) {
     const own = shortcut.shell ?? "";
     const others = own && !shells.includes(own) ? [own, ...shells] : shells;
     const usual = shell && ` (${baseName(shell)})`;
-    const buttons = [
-        html`<button type="submit" class="push usual" value="done">Done</button>`,
-        html`<button type="button" class="push" value="remove">Remove</button>`,
-    ];
     const {chose, fields} = await showFlyout(button, html`
         <h1>${title}</h1>
         <label>Name<input class="field" name="name" autocomplete="off" spellcheck="false" required autofocus .defaultValue=${name} @focus=${selectAll}></label>
-        <div class="row">Address<span class="address">${host ? `${host}:` : ""}${folder}</span></div>
+        <label>Address<output>${host ? `${host}:` : ""}${folder}</output></label>
         <label>Shell<select name="shell"><option value="">Default${usual}</option>${others.map((s) => html`<option value=${s} ?selected=${s === own}>${baseName(s)}</option>`)}</select></label>
         <label>Run first<textarea class="field code" name="run" rows=${run.split("\n").length} autocomplete="off" spellcheck="false" placeholder="Nothing" .defaultValue=${run} @keydown=${done}></textarea></label>
-        <div class="buttons">${conventions.actionFirst ? buttons : buttons.toReversed()}</div>`);
+        ${buttonRow({text: "Done", usual: true, value: "done"}, {text: "Remove", value: "remove", sends: false})}`);
     if (chose === "remove") return changeShortcut(shortcut);
     if (!fields) return;
     const said = (/** @type {string} */ field) => String(fields.get(field) ?? "").trim();
@@ -58,7 +54,7 @@ export async function showHost(button, name, host) {
             return html`<input type="radio" name="color" value=${color} data-hue=${color || nothing} title=${called} aria-label=${called}
                 ?checked=${color === now} ?autofocus=${color === now} @change=${() => choose(color)}>`;
         })}</span></div>
-        <div class="buttons"><button type="submit" class="push usual" value="done">Done</button></div>`);
+        ${buttonRow({text: "Done", usual: true, value: "done"})}`);
 }
 
 /** @param {FocusEvent} e */

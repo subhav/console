@@ -32,7 +32,8 @@ Settled, and easy to undo by accident:
 - When a command someone runs in the console (`top`, `dialog`, `python`)
   misbehaves, find what's general about it. Don't detect that command by name,
   or keep state just for it.
-- Use what the browser, the platform or Wails already has.
+- Use what the browser, the platform or Wails already has. What an older web view lacks is for a
+  polyfill to add, not a reason to do without (the baseline is in `notes/window.md`).
 - What's general goes in shared code; a shell's own ways, in its driver and
   `server.*` script; a system's, in a file for it (`_linux.go`, `wsl.go`); a
   platform's look, in its style sheet. The console element
@@ -46,7 +47,7 @@ Settled, and easy to undo by accident:
 - Follow each platform's own conventions, in CSS where possible.
 - What someone can do is an action (`web/src/actions.js`), so that menus, the
   palette and keys share it.
-- A dialog that only tells is `showInfo` (`web/src/dialog.js`): give it a title
+- A dialog that only tells is `showInfo` (`web/src/ui/dialog.js`): give it a title
   and contents, and it's laid out and closed as the platform's are.
 - American spelling.
 

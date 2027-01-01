@@ -6,6 +6,7 @@
  * style sheets' to say.
  */
 import {html, render} from "lit";
+import {buttonRow} from "./buttons.js";
 import {gone} from "./floats.js";
 import {symbol} from "./icons.js";
 import {menuText} from "./platform.js";
@@ -20,6 +21,7 @@ export async function showDialog(markup) {
     render(markup, place);
     document.body.append(place);
     const dialog = /** @type {HTMLDialogElement} */ (place.querySelector("dialog"));
+    dialog.classList.add("float");
     dialog.tabIndex = -1;
     dialog.showModal();
     if (!dialog.querySelector("[autofocus]")) dialog.focus();
@@ -43,6 +45,6 @@ export function showInfo(kind, title, body) {
             <form method="dialog" class="window-buttons"><button class="close" aria-label="Close">${symbol("close-window")}</button></form>
             <h1 id="info-title">${menuText(title)}</h1>
             <div class="body">${body}</div>
-            <form method="dialog" class="buttons"><button class="push">Close</button></form>
+            <form method="dialog">${buttonRow({text: "Close"})}</form>
         </dialog>`);
 }

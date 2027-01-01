@@ -16,7 +16,7 @@ import {gone, placeUnder} from "./floats.js";
  */
 export async function showFlyout(button, markup) {
     const form = document.createElement("form");
-    form.className = "flyout";
+    form.className = "float flyout";
     form.popover = "auto";
     render(markup, form);
     document.body.append(form);

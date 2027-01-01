@@ -5,7 +5,7 @@
  */
 import {appearanceChanged} from "./appearance.js";
 import {launched} from "./launch.js";
-import {platform} from "./platform.js";
+import {platform} from "./ui/platform.js";
 
 /**
  * @param {import("./window.js").Frame} [frame] the window's, if it's the app's own

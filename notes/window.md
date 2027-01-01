@@ -8,7 +8,7 @@ the same: see [In a browser's tab](#in-a-browsers-tab).
 What's there
 ------------
 
-- **Tabs** (`tab-strip.js`, in `tab-bar.js`; `tab.js`). Each is a console, with a session of
+- **Tabs** (`tab-strip.js`, in `tabbar.js`; `tab.js`). Each is a console, with a session of
   its own, all on the window's host (see One host for a window). The label is the
   folder and the shell, or instead the command that has run there for a while, and the window's title is
   the front tab's, then the host if it's another; the icon says a command is running, wants an answer, or in a tab
@@ -38,7 +38,7 @@ What's there
   only if another's is called the same. It says how long ago one was detached, or
   that it's in another window, which choosing it goes to. This window's own are its
   tabs; the palette has those too, and says what choosing each does.
-- **The bar** (`nav.js`): an address, with the host, the folder, and the
+- **The bar** (`navbar.js`): an address, with the host, the folder, and the
   shell's state worth showing (the branch): see The address; then a button for
   the host's ports that are forwarded, while there are any, one to find text,
   and the window's menu. It has no back, forward or home: going to a
@@ -95,7 +95,7 @@ Ctrl-Shift-? shows the keys most worth knowing on one sheet (`cheat-sheet.js`), 
 closes it again; it's in the menu too. That's GNOME's key for it, and works even while a program
 is reading keys. Plain Ctrl-/, which some apps have for this, comments a line out at the
 prompt, as in any editor. What the sheet lists, and calls each, in
-a few words, is with the keys, in `keymap.js`.
+a few words, is with the keys, in `app-keymap.js`.
 
 About it
 --------
@@ -211,16 +211,21 @@ Each platform has its own arrangement, not only its own colors:
 
 It's in layers, so a platform can be changed without the others:
 
-- `static/window.css` has all of the parts, laid out and plainly drawn. With no other sheet
-  the window works, and is where a new platform's would start from. At its top are
-  variables, whose defaults are the console's own colors. Beside those, they're a design
+- `static/controls.css` has what any app's window is made of: text styles, colors, buttons,
+  fields, drop-downs, switches, menus, dialogs and alerts. It knows nothing of tabs or hosts.
+- `static/window.css` has our window's parts, made of those: laid out and plainly drawn. With
+  no other sheet than these the window works, and they're where a new platform's would start
+  from. At their tops are variables, whose defaults are the console's own colors. Beside those, they're a design
   system's scale: its text styles by what they're for (`--body`, `--strong`, `--caption`,
   `--title`, `--display`), how tall a control is, how round, the ring of what has the focus,
   and how things move. A rule asks for one of these, not for a size of its own; a number
-  is for what's a single part's.
+  is for what's a single part's. What the platform works out from another value is worked out
+  here too (GNOME's buttons are so much of the text's color, a popover is rounder than its rows
+  by its padding); WinUI's colors are a list, and written down as one.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
   have what only that one does, all under a class of the page's root, in the sections
-  that `window.css` has and in their order. A value
+  that `window.css` has and in their order, its controls among them: they're a section or two
+  of each, so they aren't a sheet of their own there. A value
   has the name the platform has for it beside it, to look up when it changes.
   That's also which bar is on top and has the window's buttons, where a
   button's menu goes, and the icons: SVG files, used as masks so that they're in
@@ -258,18 +263,35 @@ It's in layers, so a platform can be changed without the others:
   settings for it. In a browser's window, high contrast is as the app started
   (`Launch.contrast`): Chromium doesn't ask the desktop. No animations, and larger text, reach the page by
   themselves, from WebKitGTK, which for the latter magnifies all of it.
-- `src/platform.js` has what a style sheet can't do, as `conventions`: a platform is a row of answers,
+- `src/ui/platform.js` has what a style sheet can't do, as `conventions`: a platform is a row of answers,
   such as which button of a dialog goes first, and what's drawn asks for one of those, not
   which platform it is, as with a sheet's variables. Words are one, "New tab"
   or "New Tab": `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.
 
-Roughly which browsers the page works in, as of December 2026: Chrome or Edge
-125, Safari 26, Firefox 147. It's no promise, only what the newest things it uses
-came with, by MDN's tables: menus are placed by their buttons with `anchor()`, or
-by the bar without it.
-Something newer may well be worth using; what to look at then is WebKitGTK, which
-is as new as the distribution keeps it (2.50 in Ubuntu 22.04 and Debian 12, which works), and a Mac's, which comes with its system. WebView2 updates itself.
+The baseline is the oldest web views that the app is to work in, as of January 2027. In a browser,
+it's for a current one.
+
+| | Web view | As new as |
+|---|---|---|
+| macOS 15 | the system's WebKit | Safari 18.6, whichever Safari is installed |
+| Ubuntu 22.04, Debian 12 | WebKitGTK 2.50, the last they get | about Safari 26.0 |
+| Windows 10 and 11 | WebView2, which updates itself | Edge |
+
+- What both WebKits have is there to use: popovers, `light-dark()`, container queries, `:has()`,
+  `@starting-style`, `@property`, highlights.
+- What one doesn't have may still be used if the page is as good to use without it. The ends of a row of
+  tabs fade by `animation-timeline`, and on macOS 15 just end. Menus are placed with
+  `anchor()`: on a Mac they're the system's, and a browser without it has them by the bar.
+- Otherwise it's written for the web platform as it is, with a polyfill for what's older: one to delete
+  some day, not another way for all of them. Still to be turned around so: `placeUnder`
+  (`floats.js`), for `anchor()`.
+- To look at again as the baseline moves: `field-sizing` (Safari 26.2), `overflow-anchor` (27),
+  `appearance: base-select` (27), which would take the place of code here; `closedby` (27.3), which
+  only lets a click outside close a dialog too.
+
+MDN's tables say which Safari has something, and `CSS.supports` in a web view says for the others:
+WebKitGTK may be built without a thing.
 
 What's the web view's, not the platform's, is in `src/window.js`: how the window
 is moved and sized, where its buttons are if the user has moved them, and
@@ -372,14 +394,17 @@ the list's style.
 What the window's parts are made of
 -----------------------------------
 
-As far as they can be, of plain HTML, in layers. `window.css` has the elements themselves, styled as
+As far as they can be, of plain HTML, in layers. `controls.css` has the elements themselves, styled as
 little as makes them alike in every browser. A platform's sheet says how each is there: of
 the element, not of where it's used. And in a window of the app's own, the app may show one
 of the system's instead, as with menus (`MenuElement.system`); the page's is there without it.
 
 - **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
   at, with nothing to ask for that; the sheets say what's different of some. Those with
-  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
+  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`,
+  and what most would press of a few, `.push.usual`. Those at the foot of something are a `buttonRow`:
+  in the platform's order, and on more lines if they don't fit. A button does something, and a link
+  (`<a>`) goes somewhere, so there's no button that looks like a link.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it. One that only tells is `showInfo`, which has the rest.
 - **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
@@ -388,7 +413,8 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   a browser other than Safari. Else `drawControls` (`controls.js`) gives it the class that the
   sheets draw, and a drop-down its list: over the box in WinUI and GTK 3, under it with a
   check in libadwaita. How a switch moves is WinUI's (`ToggleSwitch`) and GtkSwitch's.
-- **What floats** is a popover, which the browser has on top, and closes. How it comes is an
+- **What floats** is a `.float`, for its surface, shadow and material: most are a popover, which the
+  browser has on top, and closes, or a dialog. How it comes is an
   animation of its platform's sheet, and how it goes, a transition to how it looks closed
   (`--leave`, for how long). WinUI's fade, and its drop-down closes back to what's chosen;
   libadwaita's dialogs spring in and shrink away, as filmed of one, while GTK's menus and
@@ -397,6 +423,11 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   the system's, or this window being moved, `floats.js` does, as the page then loses the keyboard.
 - **A list to choose from** has one look, and one way through it with the keys, wherever it is
   (`choices.js`): in the palette, under a button, or under the address.
+
+What makes these is in `src/ui/`, with the tab strip and the matching of keys. It's of no app in
+particular: it knows nothing of hosts, sessions or settings, is told what to say, and imports only
+its like (`test/layers.test.js`). `controls.css` is its sheet. What's ours is in `src/`, such as
+`shell-icons.js` and the keymaps.
 
 What a browser opens for a control is the system's in some, and a page of its own in others.
 As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:
@@ -441,7 +472,7 @@ Actions
 
 What the UI can be told to do is an action (a command is a shell's), all of
 them in one table, `web/src/actions.js`: what each is called, and which
-menus have it. Its key is in `keymap.js`, by the same name. How it's done is
+menus have it. Its key is in `app-keymap.js`, or a console's in `keymap.js`, by the same name. How it's done is
 the page's: `page.js` gives each that a browser's tab has too a function, and
 `app-window.js` the rest, and says if it can be done now. An action is done to a
 tab: the one in front, or the one whose menu it's chosen from.
@@ -471,7 +502,7 @@ is, with what a click does first:
 
 - "Open": its default application, as a file manager opens it. If it's a
   program, which could run, the window asks first, with its own name, as what
-  printed the link chose its text (`confirm.js`). In WSL that's by extension, and
+  printed the link chose its text (`confirmed`, in `confirm.js`). In WSL that's by extension, and
   many are scripts, such as `.py`: a click opens those in the editor, or if
   there's none, the side panel.
 - "Open in VS Code", or whichever editor is the user's: at the line, if the link

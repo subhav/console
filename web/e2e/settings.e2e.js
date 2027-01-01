@@ -175,7 +175,7 @@ test("settings", {skip}, async (t) => {
         await page.waitForFunction(() => !document.querySelector(".current .states"));
         assert.deepEqual(saved(), {font: "Hack", later: 1, status: [], statusIn: "prompt"});
         // Shown in the address bar, or at the prompt: not in both.
-        const bar = page.locator("rag-nav .states", {hasText: "blue"});
+        const bar = page.locator("rag-navbar .states", {hasText: "blue"});
         assert.equal(await bar.count(), 0);
         await own.getByLabel("Python virtual environment").click();
         await page.locator(".current .states", {hasText: "blue"}).waitFor();
@@ -281,7 +281,7 @@ test("settings", {skip}, async (t) => {
                 await page.evaluate(() => dispatchEvent(new Event("focus")));
                 await page.waitForFunction((on) => document.documentElement.classList.contains("always-tab-bar") === on, on);
             }};
-            const bar = page.locator("rag-tabs"), add = page.locator(":is(.new, rag-tabs .add):visible"), close = page.locator(".window-buttons .close:visible");
+            const bar = page.locator("rag-tabbar"), add = page.locator(":is(.new, rag-tabbar .add):visible"), close = page.locator(".window-buttons .close:visible");
             assert.equal(await bar.isVisible(), look === "windows");
             for (const on of [true, false]) {
                 await ask(on);

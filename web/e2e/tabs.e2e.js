@@ -34,11 +34,11 @@ test("tabs", {skip}, async (t) => {
     await t.test("says what a command behind does, and how it ended", async () => {
         await press("Control+2");
         await w.start("sleep 1; false");
-        await page.locator("rag-tabs .tab:nth-child(2) .state.busy").waitFor();
+        await page.locator("rag-tabbar .tab:nth-child(2) .state.busy").waitFor();
         await press("Control+1");
-        await page.locator("rag-tabs .tab:nth-child(2) .state.failed").waitFor();
+        await page.locator("rag-tabbar .tab:nth-child(2) .state.failed").waitFor();
         await press("Control+2");
-        await page.locator("rag-tabs .state.failed").waitFor({state: "detached"});
+        await page.locator("rag-tabbar .state.failed").waitFor({state: "detached"});
     });
 
     await t.test("a program reading keys keeps a terminal's, but not Ctrl-Tab", async () => {
@@ -105,7 +105,7 @@ test("tabs", {skip}, async (t) => {
         await page.getByRole("menuitem", {name: "New tab"}).click();
         await w.idle();
         await w.run("mkdir -p ~/later; cd ~/later");
-        await page.locator("rag-tabs .tab.front").click({button: "right"});
+        await page.locator("rag-tabbar .tab.front").click({button: "right"});
         await page.getByRole("menuitem", {name: "Detach session"}).click();
         await page.getByRole("button", {name: "Sessions, 2 detached"}).click();
         await w.sessions.filter({hasText: "later"}).waitFor();
@@ -168,11 +168,11 @@ test("tabs", {skip}, async (t) => {
 test("a browser's app window has tabs once there are two", {skip}, async () => {
     const {url} = await startApp();
     const w = await windowOf(await open(url));
-    assert.equal(await w.page.locator("rag-tabs").isVisible(), false);
+    assert.equal(await w.page.locator("rag-tabbar").isVisible(), false);
     assert.equal(await w.page.locator("rag-status").count(), 0);
     await w.press("Control+t");
     await w.labeled(["project - bash", "project - bash"]);
-    assert.equal(await w.page.locator("rag-tabs").isVisible(), true);
+    assert.equal(await w.page.locator("rag-tabbar").isVisible(), true);
     assert.equal(await w.page.locator(".window-buttons").count(), 0);
 });
 
@@ -185,7 +185,7 @@ test("a pinch sizes the consoles' text, and nothing else", {skip}, async () => {
         const cells = document.querySelector("rag-console .cells");
         return {
             text: getComputedStyle(document.querySelector(".cell.stdout")).fontSize,
-            tabs: document.querySelector("rag-tabs").getBoundingClientRect().height,
+            tabs: document.querySelector("rag-tabbar").getBoundingClientRect().height,
             scale: visualViewport?.scale,
             end: cells.scrollHeight - cells.scrollTop - cells.clientHeight,
         };
@@ -286,7 +286,7 @@ test("a middle click closes a tab, and pastes nothing", {skip}, async () => {
     const {url} = await startServer();
     const w = await openWindow(url);
     const {page} = w;
-    const tabs = page.locator("rag-tabs .tab");
+    const tabs = page.locator("rag-tabbar .tab");
     // Selected, it's what Linux pastes.
     await w.run("echo selected");
     await w.front.getByText("selected", {exact: true}).last().dblclick();
@@ -387,13 +387,13 @@ test("tabs grow as they're opened, and hold still under the pointer as they're c
     const {page} = w;
     await w.idle();
     const row = () => page.locator("rag-strip .tab").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
-    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations({subtree: true}).length);
+    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabbar").getAnimations({subtree: true}).some((a) => a.timeline === document.timeline));
     /** The row as it is halfway: held there, as a test can't be quick enough. */
     const halfway = async (act) => {
         await act();
-        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty), null, {polling: 5});
+        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty && a.timeline === document.timeline), null, {polling: 5});
         const move = (time) => page.evaluate((time) => {
-            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty) time ? (a.pause(), a.currentTime = time) : a.play();
+            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty && a.timeline === document.timeline) time ? (a.pause(), a.currentTime = time) : a.play();
         }, time);
         await move(60);
         const widths = await row();
@@ -482,7 +482,7 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
     let n = 0;
     /** Drags the last tab out, till the app has it. */
     const out = async () => {
-        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.timeline !== document.timeline));
         const at = await tabs.last().boundingBox();
         await page.mouse.move(at.x + 30, at.y + 10);
         await page.mouse.down();
@@ -569,7 +569,7 @@ test("a tab of another window's is shown where it would be", {skip}, async () =>
         await w.tell("offer", null);
         await guest.waitFor({state: "detached"});
         assert.equal(await tabs.count(), 1);
-        assert.equal(await page.locator("rag-tabs.alone").count(), 1);
+        assert.equal(await page.locator("rag-tabbar.alone").count(), 1);
         // Taken, it's where it was shown.
         await w.tell("offer", {x: 0, y: 20, held: {x: 30, y: 10}, label: "it - bash", place});
         await w.tell("take", place);
@@ -633,7 +633,8 @@ test("many tabs: narrow ones keep their names, and the rest are scrolled to", {s
         await page.setViewportSize({width: 700, height: 300});
         const newTab = platform === "mac" ? "Meta+t" : "Control+t";
         const strip = page.locator("rag-strip");
-        const fades = () => strip.evaluate((el) => ["more-before", "more-after"].filter((c) => el.classList.contains(c)).join());
+        /** How far in it fades at each end, in px. */
+        const fades = () => strip.evaluate((el) => ["--before", "--after"].map((end) => parseFloat(getComputedStyle(el).getPropertyValue(end))).join());
         const open = async (n) => {
             for (let i = await tabs.count() + 1; i <= n; i++) {
                 await page.keyboard.press(newTab);
@@ -648,12 +649,12 @@ test("many tabs: narrow ones keep their names, and the rest are scrolled to", {s
         await tabs.last().hover();
         assert.equal(await tabs.last().locator(".close").isVisible(), true, platform);
         for (const tab of [tabs.first(), tabs.last()]) assert.ok((await tab.locator(".label").boundingBox()).width > 40, platform);
-        assert.equal(await fades(), "", platform);
+        assert.equal(await fades(), "0,0", platform);
         await open(14);
-        assert.equal(await fades(), "more-before", platform);
+        assert.equal(await fades(), "24,0", platform);
         await page.mouse.wheel(0, -5000);
-        await page.waitForFunction(() => document.querySelector("rag-strip").className.includes("more-after"));
-        assert.equal(await fades(), "more-after", platform);
+        await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-strip")).getPropertyValue("--after") === "24px");
+        assert.equal(await fades(), "0,24", platform);
         await page.close();
     }
 });
