@@ -380,7 +380,7 @@ dialog {
 }
 /* One that only tells (showInfo): what it says scrolls, between its title and what closes it. */
 .info {
-  width: 360px;
+  width: 360px; overflow-x: hidden; /* WebKit, till lately, had it wider by its padding, for the body's margin */
   flex-direction: column; &[open] { display: flex; } /* the direction as it fades, too */
   & > * { flex: none; }
   & > h1 { margin-bottom: 12px; }
@@ -401,7 +401,7 @@ dialog {
 /* The keyboard shortcuts (cheat-sheet.js), in two columns if there's room. */
 .cheat-sheet {
   width: 640px;
-  & .body { columns: 2 230px; column-gap: 36px; }
+  & .columns { columns: 2 230px; column-gap: 36px; } /* in what scrolls: as tall as that, they'd go on sideways */
   & section { break-inside: avoid; & + section { margin-top: 14px; } }
   & dl { margin: 0; }
   & dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }

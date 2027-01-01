@@ -6,11 +6,11 @@ import {menuText} from "./platform.js";
 
 /** Shows it. @param {boolean} tabs whether the window has tabs */
 export function showCheatSheet(tabs) {
-    return showInfo("cheat-sheet", "Keyboard shortcuts", html`${CHEAT_SHEET.filter((g) => tabs || !g.tabs).map(({title, rows}) => html`
+    return showInfo("cheat-sheet", "Keyboard shortcuts", html`<div class="columns">${CHEAT_SHEET.filter((g) => tabs || !g.tabs).map(({title, rows}) => html`
         <section>
             <h2>${menuText(title)}</h2>
             <dl>${rows.map(([name, ...actions]) => row(name, actions.map(keyFor).filter(Boolean)))}</dl>
-        </section>`)}`);
+        </section>`)}</div>`);
 }
 
 /** One, if it has a key on this platform. @param {string} name @param {string[]} keys */

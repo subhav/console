@@ -297,7 +297,10 @@ it's for a current one.
 - What one doesn't have may still be used if the page is as good to use without it. The ends of a row of
   tabs fade by `animation-timeline`, and on macOS 15 just end. Menus are placed with
   `anchor()`: on a Mac they're the system's, and a browser without it has them by the bar.
-- Otherwise what's older does for all of them. Not yet: `field-sizing` (Safari 26.2), `overflow-anchor` (27),
+- Otherwise it's written for the web platform as it is, with a polyfill for what's older: one to delete
+  some day, not another way for all of them. Still to be turned around so: `placeUnder`
+  (`floats.js`), for `anchor()`, and the folder's width in the address, for `field-sizing`.
+- To look at again as the baseline moves: `field-sizing` (Safari 26.2), `overflow-anchor` (27),
   `appearance: base-select` (27), which would take the place of code here; `closedby` (27.3), which
   only lets a click outside close a dialog too.
 
