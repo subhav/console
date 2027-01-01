@@ -86,7 +86,7 @@ The shells' protocol has nothing of it.
 - **A space after a folder searches its conversations**, by what was said in them: `~/src
   expired`, or a space by itself, for this one. It's as a browser's space after a site's
   keyword, as Tab completes folders, and after the slash that leaves. With a folder
-  selected by the arrow keys, it searches that one's. Backspace goes back. A folder whose name goes on after
+  selected by the arrow keys, or a shortcut on this host, it searches that one's. Backspace goes back. A folder whose name goes on after
   the space comes first. What's shown with each is the first message that has every word
   typed; choosing it finds that in the conversation. What tools did isn't searched.
 - **The host reads the agent's files for that** (`host/conversations.go`), as the protocol

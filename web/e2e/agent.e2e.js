@@ -211,7 +211,7 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
     t.after(() => rmSync(config, {recursive: true}));
     const command = join(config, "claude-agent-acp"); // whose files are known
     writeFileSync(command, `#!/bin/sh\nexec ${fake}\n`, {mode: 0o755});
-    const {url, home, dir, env} = await startServer({args: ["-agent", command], env: {CLAUDE_CONFIG_DIR: config}, settings: {experiments: ["agents"]}});
+    const {url, home, dir, env} = await startServer({args: ["-agent", command], env: {CLAUDE_CONFIG_DIR: config}, settings: {experiments: ["agents"], shortcuts: [{name: "Home", folder: "~", run: "ls"}]}});
     /** @type {Record<string, object>} */
     const kept = {};
     const past = (/** @type {string} */ n, /** @type {string} */ cwd, /** @type {number} */ hours, /** @type {string} */ title, /** @type {string} */ answer) => {
@@ -285,6 +285,14 @@ test("a shell's address finds conversations, with no agent started", {skip}, asy
         const selected = page.locator("#offered [aria-selected=true] .text");
         do await page.keyboard.press("ArrowDown"); while (await selected.innerText() !== "~");
         await page.keyboard.press("Space");
+        await list(["Rename the backups"]);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d"); // or a shortcut's, whatever it runs
+        await rows.getByText("Home").waitFor();
+        do await page.keyboard.press("ArrowDown"); while (await selected.innerText() !== "Home");
+        await page.keyboard.press("Space");
+        await scope.getByText("~", {exact: true}).waitFor();
         await list(["Rename the backups"]);
         await page.keyboard.press("Backspace");
         await page.keyboard.press("Control+a");
