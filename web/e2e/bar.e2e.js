@@ -224,6 +224,11 @@ test("the bar", {skip}, async (t) => {
         // While a program is reading keys, too.
         await w.start("read -rsn1 k; echo got $k");
         await page.locator(".raw-input:focus").waitFor();
+        await page.keyboard.press("Control+Shift+L"); // Alt-D is the program's
+        await page.locator("rag-navbar input:focus").waitFor();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.locator(".raw-input:focus").waitFor();
         await page.keyboard.press("Control+Shift+?");
         await sheet.waitFor();
         await page.keyboard.press("Escape");
