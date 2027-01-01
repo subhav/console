@@ -7,7 +7,7 @@
  * @typedef {import("./ui/choices.js").Choice} Choice
  * @typedef {import("./app-protocol").Place} Place
  */
-import {beside, forgetFolder, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder} from "./app.js";
+import {beside, forgetFolder, isRemote, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder} from "./app.js";
 import {tip} from "./ui/platform.js";
 import {baseName} from "./session.js";
 import {settings} from "./settings-file.js";
@@ -73,9 +73,19 @@ export class Places {
         return this.host.replace(/([^.@]+)\.[^@]*[^.\d@][^@]*$/, "$1");
     }
 
-    /** Whether it's another machine than the user's. */
+    /** Whether it's one that the app goes to over ssh. */
     get remote() {
+        return isRemote(this.front().place);
+    }
+
+    /** Whether it's to be said which it is: it's not where the user is by default, or the shell says it's on another. */
+    get elsewhere() {
         return Boolean(this.session.host) || !sameHost(this.front().place, localPlace());
+    }
+
+    /** Where windows open. @returns {Place} */
+    usual() {
+        return settings.host ? {host: this.known(settings.host).host, to: settings.host} : localPlace();
     }
 
     /** The sessions that have no window. */

@@ -38,7 +38,7 @@ The app opens a stream for each session. Its first line says which:
 
 | | |
 | --- | --- |
-| `{"type":"start","dir":…,"shell":…}` | a new one, in that folder, or else in its `-dir`; with that shell, or else its `-shell`, or the user's |
+| `{"type":"start","dir":…,"shell":…}` | a new one, in that folder, or else in its `-dir`; with that shell, or else the first it has of `preferredShells`, or else its `-shell`, or the user's |
 | `{"type":"attach","session":…}` | one that's running |
 
 and the rest of the stream is as `console server`'s stdin and stdout are. That's

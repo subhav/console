@@ -8,7 +8,7 @@
  * that may be in it. The groups are in a list at the side, and one is shown.
  */
 import {html, nothing, render} from "lit";
-import {appURL, listFonts, listSessions, localPlace} from "./app.js";
+import {appURL, listFonts, listHosts, listSessions, localPlace} from "./app.js";
 import {drawControls} from "./ui/controls.js";
 import {APP_KEYS} from "./app-keymap.js";
 import {bindings, dispatch} from "./ui/keys.js";
@@ -17,10 +17,11 @@ import {changeSettings, onSettings, settings, trouble} from "./settings-file.js"
 import {themesByLight} from "./themes.js";
 import {onTold} from "./window.js";
 
-/** What there is on this computer to choose from: its themes, its fonts, and the shells it has, or its WSL. */
+/** What there is on this computer to choose from: its themes, its fonts, the hosts it knows, and the shells it has, or its WSL. */
 const there = {
     themes: /** @type {Awaited<ReturnType<typeof themesByLight>>} */ ({light: [], dark: []}),
     fonts: /** @type {string[]} */ ([]),
+    hosts: /** @type {string[]} */ ([]),
     shells: /** @type {string[]} */ ([]),
 };
 
@@ -31,12 +32,13 @@ const choice = (label, name, options) => html`
     <label>${label} <select name=${name}>${options.map(([value, text]) => html`<option value=${value}>${text}</option>`)}</select></label>`;
 
 /**
- * One of the names there are, or the usual; or what's set, though there's none of that name.
- * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "shell"} name @param {string[]} names
+ * One of the names there are, or the usual; or what's set, though there's none of that name, or it's several.
+ * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "host" | "shell"} name @param {string[]} names
  */
 const named = (label, name, names) => {
-    const set = settings[name];
-    return choice(label, name, [["", "Default"], ...[...names, ...set && !names.includes(set) ? [set] : []].map((n) => /** @type {[string, string]} */ ([n, n]))]);
+    const set = String(settings[name]);
+    const others = set && !names.includes(set) ? [set] : [];
+    return choice(label, name, [["", "Default"], ...[...names, ...others].map((n) => /** @type {[string, string]} */ ([n, n.replaceAll(",", ", ")]))]);
 };
 
 /**
@@ -57,6 +59,7 @@ const GROUPS = [
         named("Light theme", "lightTheme", there.themes.light), named("Dark theme", "darkTheme", there.themes.dark),
     ]},
     {name: "Shell", rows: () => html`
+        ${named("Host", "host", there.hosts)}
         ${named("Shell", "shell", there.shells)}
         <label>Starting folder <input class="field" name="folder" placeholder="Home" spellcheck="false" autocomplete="off"></label>`},
     {name: "Shell status", rows: (win) => html`
@@ -71,7 +74,8 @@ let saving = Promise.resolve();
 /** @param {import("./window.js").ConsoleWindow} win */
 export async function showSettings(win) {
     takeLook(win.frame);
-    [there.themes, there.fonts] = await Promise.all([themesByLight(), listFonts().catch(() => [])]);
+    const [themes, fonts, hosts] = await Promise.all([themesByLight(), listFonts().catch(() => []), listHosts().catch(() => [])]);
+    Object.assign(there, {themes, fonts, hosts: [...new Set(hosts.map((h) => h.name))].filter(Boolean)});
     win.setTitle("Settings");
     window.name = "settings"; // which openSettings finds it by, and Wails' streams have added to
     const draw = () => render(html`
@@ -128,7 +132,7 @@ function turn(e) {
 function fill() {
     for (const [name, value] of Object.entries(settings)) {
         for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (form().querySelectorAll(`[name=${name}]`))) {
-            if (Array.isArray(value)) control.checked = value.some((v) => v === control.value);
+            if (Array.isArray(value) && control.type === "checkbox") control.checked = value.some((v) => v === control.value);
             else if (typeof value === "boolean") control.checked = value;
             else control.value = String(value);
         }
@@ -142,8 +146,8 @@ function change(e) {
     if (!control.reportValidity()) return;
     const {type, value} = control;
     const name = /** @type {keyof Settings} */ (control.name);
-    saving = changeSettings({[name]: Array.isArray(settings[name]) ? new FormData(form()).getAll(name)
-        : type === "checkbox" ? control.checked : type === "number" ? Number(value) : value.trim()});
+    saving = changeSettings({[name]: type === "checkbox" ? Array.isArray(settings[name]) ? new FormData(form()).getAll(name) : control.checked
+        : type === "number" ? Number(value) : value.trim()});
 }
 
 /** Opens the file, in whatever the user edits such files with. */

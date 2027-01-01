@@ -357,7 +357,7 @@ func TestSend(t *testing.T) {
 
 // A new session is as its place says, or else the flags, or else the settings.
 func TestStart(t *testing.T) {
-	set := appSettings{sessionDefaults: sessionDefaults{Folder: "~/src", Shell: "fish", KeepOutput: 8}}
+	set := appSettings{sessionDefaults: sessionDefaults{Folder: "~/src", Shell: oneOrMore{"fish"}, KeepOutput: 8}}
 	for _, c := range []struct {
 		args               []string
 		at                 place
@@ -371,7 +371,7 @@ func TestStart(t *testing.T) {
 	} {
 		r := &Relay{Args: c.args, Settings: func() appSettings { return set }}
 		got := r.startMessage(c.at)
-		if got["dir"] != c.dir || got["shell"] != c.shell || got["preferredShell"] != c.prefer || got["keepOutput"] != 8 {
+		if got["dir"] != c.dir || got["shell"] != c.shell || strings.Join(got["preferredShells"].(oneOrMore), " ") != c.prefer || got["keepOutput"] != 8 {
 			t.Errorf("with %q, at %+v: %v", c.args, c.at, got)
 		}
 	}
