@@ -4,8 +4,8 @@
  */
 import {html, nothing, render, svg} from "lit";
 import {listPhones, pairingCode, unpair} from "./app.js";
+import {pushButton} from "./buttons.js";
 import {showInfo} from "./dialog.js";
-import {menuText} from "./platform.js";
 import {settings} from "./settings-file.js";
 
 /** How often it looks for one that's just been paired, in ms. */
@@ -26,14 +26,14 @@ export async function showPhones(set) {
 
     const draw = () => render(html`
         <p>Scan this with a phone to use your sessions from there. Whoever has the phone can run commands as you.</p>
-        ${settings.phoneAddress ? html`<div class="code">${code ? codeOf(code) : html`<span role="status">${status}</span><button class="plain" @click=${renew}>${menuText("Show a new code")}</button>`}</div>` : html`<p>Phones reach this computer at a private https address, such as Tailscale has. <button class="plain" @click=${() => {
+        ${settings.phoneAddress ? html`<div class="code">${code ? codeOf(code) : html`<span role="status">${status}</span>${pushButton({text: "Show a new code", run: renew})}`}</div>` : html`<p>Phones reach this computer at a private https address, such as Tailscale has.</p>${pushButton({text: "Set the address", run() {
             body.closest("dialog")?.close();
             set();
-        }}>${menuText("Set the address")}</button></p>`}
+        }})}`}
         ${phones.length ? html`<h2>Paired</h2>` : nothing}
         ${phones.map(({id, name, paired}) => html`<div class="phone">
             <span>${name}</span><span class="date">${new Date(paired).toLocaleDateString(undefined, {dateStyle: "medium"})}</span>
-            <button class="plain" aria-label=${`Remove ${name}`} @click=${() => attempt(async () => {
+            <button type="button" class="push" aria-label=${`Remove ${name}`} @click=${() => attempt(async () => {
                 await unpair(id);
                 await refresh();
             })}>Remove</button>

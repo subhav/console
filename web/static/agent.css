@@ -114,7 +114,7 @@ rag-agent {
     & fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; } & legend { padding: 0; }
     & .field { display: block; margin-bottom: 12px; & input { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; } }
   }
-  & .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  & .buttons { margin-top: 8px; }
 
   /* The files it changed. */
   & .edited {
@@ -125,13 +125,7 @@ rag-agent {
     & .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   }
 
-  /* Buttons, as in the platform's dialogs. */
-  & :is(.answers, .code .does, .problem) button {
-    padding: 3px 12px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: var(--small);
-    &:hover { background: var(--button-hover); }
-  }
-  & .code .does button { padding: 1px 8px; border-color: transparent; background: none; color: var(--dim-fg); }
-  & .answers button.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); } }
+  & .code .does button { padding: 2px 9px; border: 0; border-radius: var(--radius); background: none; color: var(--dim-fg); font: var(--small); &:hover { background: var(--button-hover); } }
   & :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   & .icon {
     display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer;

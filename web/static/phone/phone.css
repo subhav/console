@@ -121,7 +121,7 @@ rag-keys {
 /* ---- An agent's conversation ---- */
 
 rag-agent { --mono-size: 15px; --side: var(--edge); --pad: 10px;
-  & .asks .answers button, & .choice { min-height: 44px; } /* for a finger */
+  & .push, & .choice { min-height: 44px; } /* for a finger */
 }
 /* What a tab has beside it. */
 .over {

@@ -28,6 +28,7 @@ export class MenuElement extends LitElement {
     constructor(items) {
         super();
         this.items = items;
+        this.classList.add("float");
         /** @type {(MenuItem | null)[]} */
         this.shown = [];
         /** @type {HTMLElement | undefined} whose menu it is */

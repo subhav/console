@@ -6,7 +6,25 @@
 import {html, nothing} from "lit";
 import {stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
-import {tip} from "./platform.js";
+import {conventions, menuText, tip} from "./platform.js";
+
+/**
+ * One that looks like a button: with words, to press.
+ * @typedef {object} Push
+ * @property {string} text
+ * @property {string} [value] what closing a dialog with it says
+ * @property {boolean} [usual] whether it's what most would press
+ * @property {boolean} [focus] whether it has the focus as what it's in opens
+ * @property {boolean} [sends] whether it sends the form it's in, as Enter in a field does the first that would
+ * @property {() => void} [run] what else it does
+ */
+
+/** @param {Push} push */
+export const pushButton = ({text, value = "", usual = false, focus = false, run, sends = !run}) => html`
+    <button type=${sends ? "submit" : "button"} class="push ${usual ? "usual" : ""}" value=${value} ?autofocus=${focus} @click=${run ?? nothing}>${menuText(text)}</button>`;
+
+/** Those at the foot of something, in the platform's order. @param {...Push} all the main one first */
+export const buttonRow = (...all) => html`<div class="buttons">${(conventions.actionFirst ? all : all.toReversed()).map(pushButton)}</div>`;
 
 /**
  * One with only an icon.

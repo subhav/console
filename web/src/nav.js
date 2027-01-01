@@ -519,7 +519,7 @@ export class NavElement extends LitElement {
                     title=${tip(starred ? "Edit shortcut" : "Add shortcut")} @click=${this.on.star}>${symbol(starred ? "starred" : "star")}</button>` : nothing}
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
-                ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
+                ${this.list.shown.length ? html`<div class="float offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">

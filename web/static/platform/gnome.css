@@ -77,6 +77,17 @@
   }
   & .address:focus-within, & .field:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
   & .field { border: 0; }
+  /* A button (_buttons.scss), and a .suggested-action. */
+  & .push {
+    padding-inline: 17px; border: 0; font-weight: 700; background: color-mix(in srgb, currentColor 10%, transparent);
+    &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+    &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
+    &.usual:not(.alert *) { /* an alert's Cancel is only focused */
+      background: var(--accent);
+      &:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+      &:active { background: color-mix(in srgb, var(--accent) 80%, #000); }
+    }
+  }
   /* What has the focus gets its ring from around it. */
   & :is(.field, .switch):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
   & :is(.field, .switch) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
@@ -212,10 +223,7 @@
     & h1 { margin-bottom: 10px; }
     & .buttons { gap: 12px; margin-top: 21px; }
     & .push {
-      --control-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font: var(--strong); background: color-mix(in srgb, currentColor 10%, transparent);
-      &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
-      &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
-      &:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+      --control-height: 44px; border-radius: 12px; color: inherit;
     }
   }
 
@@ -227,11 +235,10 @@
     /* A sidebar (.navigation-sidebar). */
     & nav {
       padding: 6px; background: light-dark(#ebebeb, #303030);
-      & label {
+      & :is(label, button) {
         min-height: 36px; margin-bottom: 2px; padding: 0 8px; border-radius: 6px;
         &:has(:checked) { background: var(--front); &:hover { background: var(--front-hover); } }
       }
-      & .link { padding: 4px 8px; }
     }
     & .rows label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
     & .rows { overflow: clip; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }

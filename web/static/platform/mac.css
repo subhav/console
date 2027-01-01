@@ -94,7 +94,7 @@
   /* ---- What floats ---- */
 
   /* What floats is of a material that what's under it shows through. */
-  & :is(rag-menu, .picker, .flyout, .piece), & rag-nav .offered, & rag-toast, & dialog {
+  & :is(.float, .piece) {
     -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
   }
   /* What's chosen in a menu, or a list, is in the accent color. */
@@ -114,7 +114,7 @@
     & p { font: var(--caption); }
     & :is(h1, p) { margin-inline: 6px; }
     & .buttons { margin-top: 16px; }
-    & .push { padding: 0; }
+    & .push { padding-inline: 8px; }
   }
 
   /* ---- Settings ---- */
@@ -125,12 +125,11 @@
     /* A source list, as System Settings has. */
     & nav {
       padding: 10px; border-color: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 40%)); background: light-dark(#e4e4e4, #242424);
-      & label {
+      & :is(label, button) {
         min-height: 28px; padding: 0 8px; border-radius: 5px;
         &:hover { background: none; }
         &:has(:checked) { background: var(--accent); color: #fff; }
       }
-      & .link { padding: 4px 8px; }
     }
     & h2 { margin-inline: 11px; }
     & .rows {
@@ -145,7 +144,7 @@
    of its button, as a popover, and an alert to its size. */
 @media (prefers-reduced-motion: no-preference) {
   .mac {
-    & :is(rag-menu, .picker, .flyout, dialog) { --leave: 0.15s; } /* what closes fades: by eye */
+    & .float { --leave: 0.15s; } /* what closes fades: by eye */
     & .picker:popover-open, & dialog[open] { animation: grow 0.2s ease-out; }
     & :is(.picker.under, .flyout):popover-open { animation: grow-out 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
     & .find { animation: drop 0.2s ease-out; }
@@ -223,7 +222,7 @@
   }
   & .settings nav {
     margin: 8px 0 8px 8px; border: 0; border-radius: 18px; background: light-dark(#f4f4f4, #2a2a2a);
-    & label { min-height: 32px; border-radius: 8px; }
+    & :is(label, button) { min-height: 32px; border-radius: 8px; }
   }
   & .settings .rows { border-color: transparent; border-radius: 12px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%)) border-box; }
   /* As one that's a sheet, which has no icon. */
@@ -240,7 +239,7 @@
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   .mac.glass {
     & rag-nav > .tool, & rag-nav .tools, & rag-nav .address::before,
-    & :is(rag-menu, .picker, .flyout), & rag-nav .offered, & rag-toast, & dialog, & .find {
+    & :is(.float, .find) {
       -apple-visual-effect: -apple-system-glass-material;
       border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
     }

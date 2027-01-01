@@ -43,6 +43,7 @@
     border: 1px solid var(--stroke); transition: border-color var(--ring), box-shadow var(--ring);
     &:focus { outline: 0; border-color: var(--theme-selected); box-shadow: inset 0 0 0 1px var(--theme-selected); }
   }
+  & .push:not(.alert *) { border: 1px solid var(--stroke); font-weight: inherit; &.usual { border-color: transparent; } }
   /* A GtkComboBox: a field, which its list covers, at its width. */
   & .select {
     width: 180px;
@@ -160,11 +161,10 @@
     /* A GtkStackSidebar: rows from side to side. */
     & nav {
       padding: 0; background: var(--field);
-      & label {
+      & :is(label, button) {
         margin: 0; padding: 0 12px; border-radius: 0;
         &:has(:checked), &:has(:checked):hover { background: var(--theme-selected); color: var(--theme-selected-text); }
       }
-      & .link { padding: 8px 12px; }
     }
   }
 }

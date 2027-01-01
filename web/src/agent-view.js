@@ -10,6 +10,7 @@
  * @typedef {import("./agent-conversation.js").Turn} Turn
  */
 import {LitElement, html, noChange, nothing} from "lit";
+import {buttonRow} from "./buttons.js";
 import {drawCounts, drawDiff, EditsElement} from "./agent-edits.js";
 import {attach, isLong, sizeOf, urlOf} from "./agent-files.js";
 import {answersOf, choiceOf} from "./agent-form.js";
@@ -470,12 +471,6 @@ export class AgentElement extends LitElement {
         });
     }
 
-    /** Buttons to answer it with, the likeliest where the platform has it. @param {{text: string, usual?: boolean, run?: () => void}[]} all the likeliest last */
-    answers(all) {
-        return html`<div class="answers">${(conventions.actionFirst ? all.toReversed() : all).map(({text, usual, run}) =>
-            html`<button type=${run ? "button" : "submit"} class=${usual ? "usual" : ""} @click=${run ?? nothing}>${menuText(text)}</button>`)}</div>`;
-    }
-
     /** @param {Did} did @param {Parameters<NonNullable<Did["answer"]>>[0]} answer */
     answer(did, answer) {
         did.answer?.(answer);
@@ -491,20 +486,20 @@ export class AgentElement extends LitElement {
         if (page) return html`<div class="asks" role="group" aria-label=${`${name} asks to open a page`}>
             <p class="who">${name} asks you to open a page</p>
             <p class="message">${page.message}</p><p class="address">${page.url}</p>
-            ${this.answers([{text: "Skip", run: () => this.answer(did, null)}, ...isWeb(page.url) ? [{text: "Open page", usual: true, run: () => {
+            ${buttonRow(...isWeb(page.url) ? [{text: "Open page", usual: true, run: () => {
                 this.tab.openURL(page.url);
                 this.answer(did, "opened");
-            }}] : []])}</div>`;
+            }}] : [], {text: "Skip", run: () => this.answer(did, null)})}</div>`;
         const does = call.kind === "execute" ? "run this" : call.kind === "edit" ? "make this change" : "do this";
-        const order = ["reject_always", "reject_once", "allow_always", "allow_once"];
+        const order = ["allow_once", "allow_always", "reject_once", "reject_always"];
         const sorted = options.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-        const usual = sorted.findLast((o) => o.kind === "allow_once");
+        const usual = sorted.find((o) => o.kind === "allow_once");
         const says = textOf(did);
         return html`<div class="asks" role="group" aria-label=${`${name} asks to ${does}`}>
             <p class="who">${name} asks to ${does}</p>
             ${this.did(did, turn)}
             ${says && says !== call.title ? this.markdown(says) : nothing}
-            ${this.answers(sorted.map((o) => ({text: o.name, usual: o === usual, run: () => this.answer(did, o.optionId)})))}
+            ${buttonRow(...sorted.map((o) => ({text: o.name, usual: o === usual, run: () => this.answer(did, o.optionId)})))}
         </div>`;
     }
 
@@ -519,7 +514,7 @@ export class AgentElement extends LitElement {
         // Of the two, one's the question, and the other what it's on: which is up to the agent.
         if (one) return html`${one.choice.title === message ? nothing : html`<p class="heading">${one.choice.title}</p>`}${says}
             ${one.choice.choices.map((c) => html`<button type="button" class="choice" @click=${() => this.answer(did, {[one.choice.key]: c.value})}>${about(c)}</button>`)}
-            ${this.answers([skip])}`;
+            ${buttonRow(skip)}`;
         return html`<form @submit=${(/** @type {SubmitEvent} */ e) => {
             e.preventDefault();
             this.answer(did, answersOf(form, new FormData(/** @type {HTMLFormElement} */ (e.currentTarget))));
@@ -528,7 +523,7 @@ export class AgentElement extends LitElement {
                     ?required=${f.required && f.is === "one"} ?checked=${[f.usual].flat().includes(c.value)}><span>${about(c)}</span></label>`)}</fieldset>`
             : f.is === "yes" ? html`<label class="choice"><input type="checkbox" name=${f.key} ?checked=${f.usual}><span>${about(f)}</span></label>`
             : html`<label class="field">${about(f)}<input type=${f.is} step="any" name=${f.key} value=${f.usual ?? ""} ?required=${f.required}></label>`)}
-            ${this.answers([skip, {text: "Answer", usual: true}])}</form>`;
+            ${buttonRow({text: "Answer", usual: true}, skip)}</form>`;
     }
 
     /** Something it did, or asks to do. @param {Did} did @param {Turn} turn */
@@ -737,8 +732,8 @@ export class AgentElement extends LitElement {
         }} @mousedown=${this.pressed} @click=${this.clicked}>
             <div>${turns.map((t) => this.turn(t))}</div>
             ${turns.length || id ? nothing : this.start()}
-            ${problem ? html`<div class="problem"><p>${problem}</p><button type="button" @click=${() => agent.connect()}>${menuText("Try again")}</button>
-                ${id ? html`<button type="button" @click=${this.fresh}>${menuText("New conversation")}</button>` : nothing}</div>` : nothing}
+            ${problem ? html`<div class="problem"><p>${problem}</p>
+                ${buttonRow({text: "Try again", run: () => agent.connect()}, ...id ? [{text: "New conversation", run: this.fresh}] : [])}</div>` : nothing}
             ${this.working()}
             ${queue.map((q) => html`<div class="asked queued"><div><div class="question">${q.text}</div>${this.attached(q.files)}</div>
                 <button type="button" class="icon" title="Don’t ask this" aria-label="Don’t ask this" @click=${() => agent.unask(q)}>${symbol("close")}</button></div>`)}

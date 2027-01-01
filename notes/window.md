@@ -415,7 +415,10 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
 
 - **A button** is a `<button>`. In any of the window's parts it's flat until it's pointed
   at, with nothing to ask for that; the sheets say what's different of some. Those with
-  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`.
+  only an icon are `toolButton`s (`buttons.js`); one that's to look like a button is a `.push`,
+  and what most would press of a few, `.push.usual`. Those at the foot of something are a `buttonRow`:
+  in the platform's order, and on more lines if they don't fit. A button does something, and a link
+  (`<a>`) goes somewhere, so there's no button that looks like a link.
 - **A dialog** is a `<dialog>`, written as markup and shown by `showDialog`
   (`dialog.js`), which answers with the value of the button that closed it. One that only tells is `showInfo`, which has the rest.
 - **A drop-down** is a `<select>`, and **a switch** a checkbox with `role=switch`. Where the
@@ -424,7 +427,8 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
   a browser other than Safari. Else `drawControls` (`controls.js`) gives it the class that the
   sheets draw, and a drop-down its list: over the box in WinUI and GTK 3, under it with a
   check in libadwaita. How a switch moves is WinUI's (`ToggleSwitch`) and GtkSwitch's.
-- **What floats** is a popover, which the browser has on top, and closes. How it comes is an
+- **What floats** is a `.float`, for its surface, shadow and material: most are a popover, which the
+  browser has on top, and closes, or a dialog. How it comes is an
   animation of its platform's sheet, and how it goes, a transition to how it looks closed
   (`--leave`, for how long). WinUI's fade, and its drop-down closes back to what's chosen;
   libadwaita's dialogs spring in and shrink away, as filmed of one, while GTK's menus and

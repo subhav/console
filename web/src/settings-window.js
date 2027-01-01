@@ -168,9 +168,9 @@ class SettingsElement extends LitElement {
         const groups = this.groups();
         return html`
             <nav aria-label="Settings">
-                ${groups.map(({name}, i) => html`
-                    <label><input type="radio" name="group" .checked=${i === this.group} @change=${() => this.show(i)}>${name}</label>`)}
-                <button type="button" class="link" @click=${this.openFile}>Open settings.json</button>
+                <div>${groups.map(({name}, i) => html`
+                    <label><input type="radio" name="group" .checked=${i === this.group} @change=${() => this.show(i)}>${name}</label>`)}</div>
+                <button type="button" @click=${this.openFile}>Open settings.json</button>
             </nav>
             <form name="settings" @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
                 ${groups.map(({name, rows}, i) => html`
