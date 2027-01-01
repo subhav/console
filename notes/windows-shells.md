@@ -43,7 +43,7 @@ is replaced, what kind each is, and describes them. PowerShell 3 was the first t
 have it, so 5.1 does. It's what PSReadLine calls too. The ISE, whose source isn't
 published, came with the same engine, and has nothing we lack.
 
-A session starts in 0.6 s here (bash's takes a few hundredths), a command takes
+A session starts in 0.6 s here, a command takes
 8 ms more than what it does, completion 0.1 s the first time and then 13 ms.
 
 Not as it should be:
