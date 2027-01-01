@@ -67,7 +67,11 @@ func findEditor() *editor {
 		if !ok {
 			continue
 		}
-		if bin, err := lookPath(args[0]); err == nil {
+		bin, err := lookPath(args[0])
+		if err != nil {
+			continue
+		}
+		if bin, ok := editorProgram(bin); ok {
 			args[0] = bin
 			e.command = args
 			return &e

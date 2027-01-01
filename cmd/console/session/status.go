@@ -88,7 +88,7 @@ func shown(vars map[string]string, r repo, ran map[string]string) []protocol.Sho
 
 // base is a path's last element that isn't hidden, or its last.
 func base(path string) string {
-	elems := strings.Split(filepath.Clean(path), "/")
+	elems := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
 	for i := len(elems) - 1; i >= 0; i-- {
 		if e := elems[i]; e != "" && !strings.HasPrefix(e, ".") {
 			return e

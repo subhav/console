@@ -21,7 +21,7 @@ import (
 // terminal is the one a shell and its commands run in: a console of Windows'.
 type terminal struct {
 	*conpty.Console
-	keeper keeper
+	keeper *keeper
 	// The names of the shell's pipes, which it opens by them.
 	requests, responses string
 }
@@ -84,6 +84,7 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 		return ch, err
 	}
 	var errs [4]error
+	s.terminal.keeper = &keeper{}
 	errs[0] = s.terminal.keeper.open()
 	s.stderr, ch.stderr, errs[1] = os.Pipe()
 	s.terminal.requests, s.requests, errs[2] = newRequests()
@@ -111,7 +112,7 @@ func (s *Shell) start(cmd *exec.Cmd) (*os.Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &s.terminal.keeper
+	k := s.terminal.keeper
 	files := append(k.theirs, cmd.Stderr.(*os.File))
 	defer func() {
 		for _, f := range k.theirs {

@@ -22,6 +22,8 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   other end: the session, mostly.
 - **Mux**: `console server -mux`, the same for all the app's sessions on a host,
   over one connection.
+- **Keeper**: on Windows, a program of ours in a shell's console, which starts the shell
+  and says what goes on there, as only a program in it can know.
 - **App**: `console` itself: it opens the windows, serves the page, and relays
   each session to it. VS Code's extension is in its place there.
 - **Host**: the machine the shells are on; often this one. Not a process. (In

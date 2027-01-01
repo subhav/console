@@ -19,21 +19,17 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"runtime"
-	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/raggedy/console/cmd/console/host"
 	"github.com/raggedy/console/cmd/console/session/protocol"
-	"github.com/raggedy/console/internal/shell"
 )
 
 // Config says how to run shells, and which session to attach to.
 type Config struct {
 	// Dir is where shells start.
 	Dir string
-	// Shell is the shell to run: bash, zsh, fish, osh, ysh, pwsh or sh, or a path to
+	// Shell is the shell to run: bash, zsh, fish, osh, ysh, pwsh, powershell or sh, or a path to
 	// one; "" for defaultShell.
 	Shell string
 	// Attach is the session to attach to, or "" to start one.
@@ -130,6 +126,7 @@ func startSession(c Config) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	sweep(dir)
 	id := newID()
 	exe, err := os.Executable()
 	if err != nil {
@@ -162,10 +159,7 @@ func startSession(c Config) (string, error) {
 	cmd.Env = append(os.Environ(), sessionEnv+"="+id)
 	cmd.Dir = "/"
 	cmd.Stdout, cmd.Stderr = logFile, logFile
-	cmd.ExtraFiles = []*os.File{readyW}
-	// With no terminal, and so to outlive this process, and the ssh
-	// connection it may have come by.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	detach(cmd, readyW)
 	err = cmd.Start()
 	readyW.Close()
 	if err != nil {
@@ -185,24 +179,6 @@ func startSession(c Config) (string, error) {
 
 // sessionEnv names the session that a server started with it is to run.
 const sessionEnv = "RAGGEDY_CONSOLE_SESSION"
-
-// defaultShell is the user's shell if sessions can run it, and bash
-// otherwise, or on a system without it, sh. Not sh if that's the user's shell
-// and there's bash: it does more. On a Mac it's zsh in place of bash, whose own
-// is 3.2: too old, and never to be newer.
-func defaultShell() string {
-	mac := runtime.GOOS == "darwin"
-	if sh := os.Getenv("SHELL"); slices.Contains(shell.Kinds, shell.Kind(sh)) && !(mac && sh == "/bin/bash") {
-		return sh
-	}
-	if mac {
-		return "zsh"
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		return "sh"
-	}
-	return "bash"
-}
 
 // helperCommand is this binary, which runs as the shell's pager and
 // browser (by links), or "" to page with cat, and leave $BROWSER be, if

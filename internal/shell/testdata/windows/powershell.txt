@@ -103,17 +103,17 @@ closed 1
 == Folders, by command and by hand
 write a/b/file
 $ cd a
-in ~\a
+in ~/a
 $ cd b
-in ~\a\b
+in ~/a/b
 back
-  ~\a
+  ~/a
 back
   ~
 forward
-  ~\a
+  ~/a
 $ cd HKCU:
-in ~\a
+in ~/a
 
 == Completions
 write my dir/file

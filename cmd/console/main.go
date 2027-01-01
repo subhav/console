@@ -36,8 +36,8 @@ import (
 var (
 	addr       = flag.String("addr", "", "Address to listen on, host:port: by default 127.0.0.1:14501 for web, and a free port for a window")
 	webDir     = flag.String("web_dir", "", "Serve the client from this directory instead of the embedded copy (for development)")
-	startDir   = flag.String("dir", os.Getenv("HOME"), "Directory to start shells in")
-	shellCmd   = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh, pwsh or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it")
+	startDir   = flag.String("dir", home(), "Directory to start shells in")
+	shellCmd   = flag.String("shell", "", "Shell to run: bash, zsh, fish, osh, ysh, pwsh, powershell or sh, or a path to one. The default is $SHELL if it's one of those but sh, and otherwise bash (on a Mac, zsh), or sh without it; on Windows, pwsh, or powershell without it")
 	sshHost    = flag.String("ssh", "", "Run shells on this host over ssh ([user@]host, or a name from ~/.ssh/config)")
 	sshCmd     = flag.String("ssh_console", "", "With -ssh: the console command on the host, if it's not to be copied there")
 	attach     = flag.String("attach", "", "Open the window on this session, as console sessions lists it; or, with all, on every one that's detached, each in a tab. If there's none, on a new shell. With server: the session to attach to")
@@ -54,7 +54,7 @@ var (
 )
 
 func init() {
-	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there; -wsl=name for a distribution other than the default")
+	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there if it's installed; -wsl=name for a distribution other than the default, and -wsl=false for Windows' own shells")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
   console [flags]      open a window: the console, as an app
@@ -67,9 +67,11 @@ Flags:
 	}
 }
 
-// wslFlag is -wsl, for the default distribution, or -wsl=name.
+// wslFlag is -wsl, for the default distribution, -wsl=name, or -wsl=false, for
+// Windows itself.
 type wslFlag struct {
 	set    bool
+	no     bool // -wsl=false
 	distro string
 }
 
@@ -77,8 +79,8 @@ func (w *wslFlag) String() string   { return w.distro }
 func (w *wslFlag) IsBoolFlag() bool { return true }
 
 func (w *wslFlag) Set(v string) error {
-	w.set = true
-	if v != "true" {
+	*w = wslFlag{set: v != "false", no: v == "false"}
+	if w.set && v != "true" {
 		w.distro = v
 	}
 	return nil
@@ -107,7 +109,7 @@ func main() {
 	case "server":
 		runServer()
 	case "sessions":
-		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" {
+		if *sshHost != "" || wsl.set || runtime.GOOS == "windows" && !wsl.no {
 			// Where sessions run.
 			var args []string
 			if *kill != "" {
@@ -159,7 +161,12 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, Shortcut: *shortcut, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, Shortcut: *shortcut, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Windows: wsl.no, Distro: wsl.distro}
+}
+
+func home() string {
+	dir, _ := os.UserHomeDir()
+	return dir
 }
 
 // client is the web client's files: those built in, or with -web_dir,

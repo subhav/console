@@ -53,8 +53,10 @@ type Config struct {
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
 	// WSL is for sessions in WSL, from Windows: which is the default for
-	// the app on Windows, which can't run them itself.
+	// the app on Windows, if there's any.
 	WSL bool
+	// Windows is for sessions on Windows itself, from there.
+	Windows bool
 	// Distro is the WSL distribution, or "" for the default, which Run finds
 	// the name of.
 	Distro string
@@ -75,10 +77,14 @@ func Run(c Config) int {
 	}
 	srv := &server{client: c.Client, settings: settingsFile{path: configFile("settings.json")}, folders: folderFile{path: configFile("folders.json")}}
 	var distros []string
-	if c.inWSL() {
+	if c.onWindows() {
 		distros = wslDistros()
-		if c.Distro == "" && len(distros) > 0 {
+		switch {
+		case c.Windows || c.Distro != "":
+		case len(distros) > 0:
 			c.Distro = distros[0]
+		default:
+			c.Windows = !c.WSL
 		}
 	}
 	if c.Shortcut != "" {
@@ -194,6 +200,8 @@ func target(c Config) string {
 	switch {
 	case c.SSH != "":
 		return c.SSH
+	case c.Windows:
+		return windowsName
 	case c.Distro != "":
 		return c.Distro
 	case c.inWSL():

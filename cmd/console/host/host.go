@@ -5,6 +5,7 @@ package host
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -15,7 +16,7 @@ import (
 // the PATH has Windows' folders, which are slow to look for an editor in.
 var About = sync.OnceValue(func() protocol.Host {
 	home, _ := os.UserHomeDir()
-	h := protocol.Host{Name: remoteName(), Home: home, Desktop: hasDesktop(), Scripts: scripts()}
+	h := protocol.Host{Name: remoteName(), Home: filepath.ToSlash(home), Desktop: hasDesktop(), Scripts: scripts()}
 	if h.Desktop {
 		if e := findEditor(); e != nil {
 			h.Editor = e.name

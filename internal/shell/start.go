@@ -76,7 +76,6 @@ func Start(opts Options) (*Shell, error) {
 		wake:    make(chan struct{}, 1),
 		stirred: make(chan struct{}, 1),
 	}
-	s.terminal = &terminal{}
 	s.watcher.s = s
 	s.driver = newDriver(Kind(opts.Shell), s)
 	if err := s.startShell(opts, nonce); err != nil {

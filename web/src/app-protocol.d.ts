@@ -74,7 +74,7 @@ export interface KnownHost {
   host: string;
   name: string;
   /** Whether it's a distribution of WSL's, on this computer. */
-  wsl?: boolean;
+  via?: string;
 }
 
 /** A folder a command was run in, for a page to offer. */

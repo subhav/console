@@ -41,6 +41,7 @@ func Sessions(kill string, asJSON bool, w io.Writer) int {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "SESSION\tSTATE\tSHELL\tFOLDER\tRUNNING")
 	home, _ := os.UserHomeDir()
+	home = filepath.ToSlash(home)
 	for _, i := range all {
 		state := "attached"
 		switch {

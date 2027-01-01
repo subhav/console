@@ -268,7 +268,7 @@ export class Places {
      */
     named(name) {
         const known = this.hosts.filter((h) => h.name === name);
-        return known.length ? known : [/** @type {import("./app-protocol").KnownHost} */ ({host: name, name})];
+        return known.length ? known : [/** @type {import("./app-protocol").KnownHost} */ ({host: name, name, via: "SSH"})];
     }
 
     /** The one that's meant by a name alone, as a shortcut has. @param {string} name */
@@ -288,10 +288,9 @@ export class Places {
      * @param {string} [dir]
      * @returns {Choice}
      */
-    connect({host, name, wsl}, dir) {
-        const by = wsl ? "WSL" : name && "SSH"; // this computer has no name but WSL's
+    connect({host, name, via}, dir) {
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", hue: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
+        return {group: "Connect to", hue: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [via, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 

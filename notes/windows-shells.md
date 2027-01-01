@@ -2,8 +2,9 @@ PowerShell, and shells on Windows
 =================================
 
 An experiment, on a branch of its own: whether the console can run PowerShell,
-and then, whether it can run on Windows itself, with no WSL or ssh. The first
-works, on Linux. The second could, by what `cmd/conptyprobe` found, and isn't built.
+and then, whether it can run on Windows itself, with no WSL or ssh. Both work, by
+tests on Windows Server 2022 and 2025, with PowerShell 7 and 5.1. cmd could, and
+isn't built.
 
 PowerShell
 ----------
@@ -48,8 +49,8 @@ A session starts in 0.6 s here, a command takes
 
 Not as it should be:
 
-- .NET asks where the cursor is, and we always say at the start of the last line.
-  So progress bars leave a line for each step, and what's typed to `Read-Host`
+- Off Windows, .NET asks where the cursor is, and we always say at the start of the
+  last line. So progress bars leave a line for each step, and what's typed to `Read-Host`
   shows on lines of its own.
 - There's no job control, as with Oils: no ^Z, and no name for what runs.
 - A command waits for a completion that's still being worked out; fish's is
@@ -61,14 +62,11 @@ Not as it should be:
 
 The one that comes with Windows, and no newer one will: a PC may well have no
 other. `server.ps1` is loaded as text, since Windows doesn't let script files run
-until told to. By the probe, on Windows 11, it works as on 7: statuses, `$?`, errors
-apart, ^C, `Read-Host`, incomplete commands, and folders. It was ready in 1.4 s
-at first, and then 0.6.
+until told to. It works as on 7: statuses, `$?`, errors apart, ^C, `Read-Host`, incomplete
+commands, completion, history and folders.
 
-- Its progress bar is drawn over the top of the screen, and then what was there is
-  put back, which is an earlier command's output.
-- Programs' output is taken to be in the system's old code page (437), so UTF-8 a
-  program writes may come out wrong, and what it writes to stderr isn't converted.
+- Programs' output was taken to be in the system's old code page (437), on the PC the
+  probe ran on. Its console is set to UTF-8 now, before it starts.
 - After each program it sets the title back, to the path of ours that started it.
 
 ConPTY
@@ -109,22 +107,51 @@ With either, stderr comes apart, from PowerShell, cmd and the programs they run;
 ^C, typed, ends a command and leaves the shell; and a program that reads keys
 (`pause`, `choice`) can be told by the console's modes.
 
-What the port has to see to:
+On Windows itself
+-----------------
+
+`internal/conpty` is the console's terminal, in place of a pty, and `internal/shell`
+has what's each system's in files of its own: `terminal_unix.go`, `terminal_windows.go`.
+What's different there:
 
 - **The cursor.** The new ConPTY asks where it is before much of what it writes,
-  waits for the answer, and then moves it there. So the answer has to be right,
-  where we always say the last line's start: the text after would go over what's
-  there. The session knows (`internal/lines`), but the shell, which answers,
-  doesn't.
+  waits for the answer, and then moves it there. So `internal/conpty` follows the
+  cursor on the console's own screen (`follower.go`), to answer, and leaves out moves
+  to where it is already.
 - **What's left on its screen.** It keeps one of its own, and a program that uses the
-  console's old calls (5.1's progress bar, `color`) has it draw from that, so earlier
-  commands' output comes again. Clearing it before each command may do.
-- **Whether a program waits for a line.** `set /p` and `Read-Host` have the modes
-  there are anyway. The system call a thread waits in might tell, but the probe
-  asked for it with too few rights, and got nothing. It asks properly now.
+  console's old calls has it draw from that, so earlier commands' output would come
+  again. It's cleared before each command.
+- **The keeper** is a program of ours in the shell's console, as nobody outside can see
+  in. It starts the shell, and says what modes the console has, which programs run, and
+  whether one waits for a line.
+- **Waiting for a line.** `set /p` and `Read-Host` have the modes there are anyway. What
+  tells is the last system call of the program's threads
+  ([`NtQueryInformationThread`](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationthread),
+  which Windows may change): one that's asking the console for something, and hasn't
+  been answered.
+- **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
+- **Requests** come by a named pipe, as a process there is only given three files.
+- **Folders** have slashes wherever the client sees them, `C:/Windows`. Windows and
+  PowerShell take those, and the client needn't know which system it is.
 
-It can be run again, from WSL (`cmd/conptyprobe/run.sh`), and by GitHub, on its
-Windows (`cmd/conptyprobe/test.sh`).
+In the app, `Windows` is a host, beside WSL's distributions; or where shells run, if
+there are none, or with `-wsl=false`. A session is a process with a socket, as on Linux,
+in `%LocalAppData%\raggedy-console\sessions`.
+
+Its program is `console.com`, which is the console again, but built as a console program.
+Windows never gives a console to one that's built as a windowed program, as `console.exe`
+is, and the keeper, the pager and the browser have to be in the shell's. (Visual Studio
+has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without Wails.
+
+Not done:
+
+- cmd.
+- The status commands a user adds need `sh`.
+- Opening a path that a program printed with backslashes: they aren't links yet.
+
+The tests run on GitHub's Windows, when asked to (`cmd/conptyprobe/test.sh`), which also
+opens the app there, and takes pictures of it. They use the user's own startup files and
+history, so they're not for a PC that's someone's.
 
 cmd
 ---

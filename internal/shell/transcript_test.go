@@ -413,6 +413,7 @@ func (p *player) shown(s string) string {
 		s = escapes.ReplaceAllString(s, "")
 	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), p.home, "~")
+	s = strings.ReplaceAll(s, filepath.ToSlash(p.home), "~") // on Windows, as folders are told
 	return controls.ReplaceAllStringFunc(s, func(c string) string { return strings.Trim(strconv.Quote(c), `"`) })
 }
 

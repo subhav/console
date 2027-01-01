@@ -226,8 +226,7 @@ func listening(port int) bool {
 		if err == nil {
 			ln.Close()
 		}
-		// One that's only root's to have can't be tried.
-		return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EACCES)
+		return taken(err)
 	})
 }
 

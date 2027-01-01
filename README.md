@@ -74,8 +74,8 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 ### For Windows
 
-Shells run in WSL. Build the Windows app and the Linux console it runs there
-into the same Windows folder:
+Shells run in WSL, or on Windows itself: PowerShell. Build the app, and the consoles
+that it runs in each, into the same Windows folder:
 
 ```bash
 GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
@@ -83,6 +83,16 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 
 ```bash
 CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
+```
+
+```bash
+GOOS=windows go build -tags nowails -o console.com ./cmd/console
+```
+
+The last needs Microsoft's console beside it:
+
+```bash
+go run ./internal/conpty/fetch .
 ```
 
 Then open `console.exe`. Its window is native, using WebView2.
@@ -111,7 +121,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash (on a Mac, zsh), or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
-| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
+| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default. `-wsl=false` for Windows itself |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
 
 ### Sessions
@@ -210,6 +220,7 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
+| `internal/conpty` | The terminal on Windows, and Microsoft's console for it |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |
 | `internal/conformance` | Runs other terminals' tests on those two |

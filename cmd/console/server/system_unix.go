@@ -1,0 +1,79 @@
+//go:build unix
+
+package server
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"syscall"
+
+	"github.com/raggedy/console/internal/shell"
+)
+
+// Each session has a socket, which clients attach to, and a log, in a
+// folder of the user's on this machine's own disk (not a home folder that
+// other machines share): $XDG_RUNTIME_DIR/raggedy-console, or else
+// raggedy-console-<uid> in the temporary folder.
+
+// socketDir is the folder of sessions' sockets, made if need be.
+func socketDir() (string, error) {
+	dir := filepath.Join(os.TempDir(), fmt.Sprintf("raggedy-console-%d", os.Getuid()))
+	if d := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(d) {
+		dir = filepath.Join(d, "raggedy-console")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// Only the user may reach their sessions: in a temporary folder that
+	// others share, the folder must be theirs alone, not another's ahead of
+	// them.
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !info.IsDir() || !ok || int(st.Uid) != os.Getuid() || info.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("%s isn't a folder of this user's alone", dir)
+	}
+	return dir, nil
+}
+
+// detach has cmd run with no terminal, and so outlive this process, and the ssh
+// connection it may have come by. It gets ready, as readyFile.
+func detach(cmd *exec.Cmd, ready *os.File) {
+	cmd.ExtraFiles = []*os.File{ready}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
+func readyFile() *os.File { return os.NewFile(3, "ready") }
+
+// defaultShell is the user's shell if sessions can run it, and bash
+// otherwise, or on a system without it, sh. Not sh if that's the user's shell
+// and there's bash: it does more. On a Mac it's zsh in place of bash, whose own
+// is 3.2: too old, and never to be newer.
+func defaultShell() string {
+	mac := runtime.GOOS == "darwin"
+	if sh := os.Getenv("SHELL"); slices.Contains(shell.Kinds, shell.Kind(sh)) && !(mac && sh == "/bin/bash") {
+		return sh
+	}
+	if mac {
+		return "zsh"
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		return "sh"
+	}
+	return "bash"
+}
+
+func sweep(string) {} // what a session leaves, which on Windows it can't remove
+
+// taken reports whether that's why a port can't be listened on. One that's only
+// root's to have can't be tried.
+func taken(err error) bool {
+	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EACCES)
+}

@@ -2,14 +2,15 @@ package host
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 )
 
@@ -38,14 +39,13 @@ func Open(o Link) error {
 	if err != nil {
 		return err
 	}
-	var cmd *exec.Cmd
 	if o.Editor {
 		e := findEditor()
 		if e == nil {
 			return fmt.Errorf("couldn't open %s: there's no editor for it", filepath.Base(path))
 		}
 		line, col := lineOf(o.URI)
-		cmd = e.open(path, line, col)
+		err = run(e.open(path, line, col))
 	} else {
 		// What a symbolic link names, whose own name may not say what it is.
 		if path, err = filepath.EvalSymlinks(path); err != nil {
@@ -54,19 +54,24 @@ func Open(o Link) error {
 		if isProgram(path, info) && !o.Program {
 			return &ProgramError{path}
 		}
-		cmd = opener(path)
+		err = opener(path)
 	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	// Its own session, so ^C to the session doesn't reach the application.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			err = fmt.Errorf("%s", msg)
-		}
+	if err != nil {
 		return fmt.Errorf("couldn't open %s: %w", filepath.Base(path), err)
 	}
 	return nil
+}
+
+// run runs a command that opens something: its error is what it said, if it did.
+func run(cmd *exec.Cmd) error {
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	apart(cmd)
+	err := cmd.Run()
+	if msg := strings.TrimSpace(stderr.String()); err != nil && msg != "" {
+		return errors.New(msg)
+	}
+	return err
 }
 
 // maxShown bounds the files Read reads.
@@ -131,13 +136,20 @@ func linkedFile(uri string) (string, os.FileInfo, error) {
 // localPath is the path a file:// URI names, if it's on this machine.
 func localPath(uri string) (string, error) {
 	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "file" || !filepath.IsAbs(u.Path) {
+	if err != nil || u.Scheme != "file" {
+		return "", fmt.Errorf("not a file link: %q", uri)
+	}
+	path := u.Path
+	if runtime.GOOS == "windows" {
+		path = strings.TrimPrefix(path, "/") // of /C:/Windows
+	}
+	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("not a file link: %q", uri)
 	}
 	if !isThisHost(u.Host) {
 		return "", fmt.Errorf("%s is on %s, not this machine", filepath.Base(u.Path), u.Host)
 	}
-	return filepath.Clean(u.Path), nil
+	return filepath.Clean(path), nil
 }
 
 func isThisHost(host string) bool {

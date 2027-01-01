@@ -167,6 +167,9 @@ func (in *responses) field() string {
 	return strings.TrimSuffix(f, "\x00")
 }
 
+// folder reads a path, which has slashes on Windows too.
+func (in *responses) folder() string { return filepath.ToSlash(in.field()) }
+
 func (in *responses) number() int {
 	n, _ := strconv.Atoi(in.field())
 	return n

@@ -27,14 +27,14 @@ func (s *Shell) readControl() {
 func (s *Shell) control(kind string, in *responses) Event {
 	switch kind {
 	case "ready":
-		dir := in.field()
+		dir := in.folder()
 		s.driver.ready()
 		s.mu.Lock()
 		s.ready, s.early = true, nil
 		s.mu.Unlock()
 		return Ready{Dir: dir}
 	case "done":
-		id, code, dir := in.number(), in.number(), in.field()
+		id, code, dir := in.number(), in.number(), in.folder()
 		if in.err != nil {
 			return nil
 		}
@@ -45,7 +45,7 @@ func (s *Shell) control(kind string, in *responses) Event {
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
 	case "dir":
-		return Dir{Dir: in.field()}
+		return Dir{Dir: in.folder()}
 	case "vars": // after each of these
 		e := Vars{Vars: map[string]string{}, Back: in.field() != "", Forward: in.field() != ""}
 		for _, name := range s.vars {

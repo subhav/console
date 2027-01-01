@@ -38,6 +38,8 @@ func shortcutPlace(all []shortcut, c Config, distros []string) place {
 		host = thisHost
 	case slices.Contains(distros, to):
 		host = inDistro + to
+	case to == windowsName && c.onWindows():
+		host = windowsHost
 	}
 	return place{Host: host, To: to, Dir: s.Folder, Shell: s.Shell, Run: s.Run}
 }

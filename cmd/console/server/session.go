@@ -31,7 +31,7 @@ const (
 )
 
 // runSession runs session id, started by startSession: its shell, and a
-// socket that clients attach to. It says "ready" on file 3 once they can, or
+// socket that clients attach to. It says "ready" on readyFile once they can, or
 // why it can't. It exits once the shell does.
 func runSession(id string, c Config) {
 	// Most of its memory is output it keeps, which has no pointers for the
@@ -40,7 +40,7 @@ func runSession(id string, c Config) {
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}
-	ready := os.NewFile(3, "ready")
+	ready := readyFile()
 	fail := func(msg string, err error) {
 		log.Printf("%s: %v", msg, err)
 		fmt.Fprintf(ready, "%s: %v\n", msg, err)
@@ -77,7 +77,7 @@ func runSession(id string, c Config) {
 // existing is dir, or if it's gone, as a new window's may be (the one it
 // came from was in it), the nearest folder above it that isn't.
 func existing(dir string) string {
-	if dir == "~" || strings.HasPrefix(dir, "~/") { // as typed
+	if dir == "~" || strings.HasPrefix(filepath.ToSlash(dir), "~/") { // as typed
 		if home, err := os.UserHomeDir(); err == nil {
 			dir = filepath.Join(home, dir[1:])
 		}

@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,12 +11,16 @@ import (
 )
 
 // Pages name the host to run sessions on (?host=): "" for where the app was
-// asked to run them, thisHost, another WSL distribution after inDistro, or a
-// host to reach over ssh, which has no colon.
+// asked to run them, thisHost, another WSL distribution after inDistro, Windows
+// itself, if that's neither, or a host to reach over ssh, which has no colon.
 const (
-	thisHost = "."
-	inDistro = "wsl:"
+	thisHost    = "."
+	inDistro    = "wsl:"
+	windowsHost = "windows:"
 )
+
+// windowsName is what windowsHost is called.
+const windowsName = "Windows"
 
 // hosts has a relay for each host pages ask for.
 type hosts struct {
@@ -31,7 +36,7 @@ type hosts struct {
 // relay is the relay to host.
 func (h *hosts) relay(host string) (*Relay, error) {
 	c := h.config
-	if host == inDistro+c.Distro {
+	if host == inDistro+c.Distro && c.inWSL() || host == windowsHost && c.Windows {
 		host = thisHost
 	}
 	distro, inWSL := strings.CutPrefix(host, inDistro)
@@ -46,7 +51,12 @@ func (h *hosts) relay(host string) (*Relay, error) {
 		if !slices.Contains(h.distros, distro) {
 			return nil, fmt.Errorf("there's no WSL distribution %q", distro)
 		}
-		c.SSH, c.SSHConsole, c.Args, c.Distro = "", "", nil, distro
+		c.SSH, c.SSHConsole, c.Args, c.Distro, c.Windows = "", "", nil, distro, false
+	case host == windowsHost:
+		if !c.onWindows() {
+			return nil, errors.New("this computer doesn't run Windows")
+		}
+		c.SSH, c.SSHConsole, c.Args, c.Distro, c.Windows = "", "", nil, "", true
 	case strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t\r\n"):
 		// Which ssh would take for an option.
 		return nil, fmt.Errorf("%q isn't a host", host)

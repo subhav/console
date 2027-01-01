@@ -26,19 +26,22 @@ install_linux() {
 	echo "Installed $bin"
 }
 
-# The app, and the console it runs in WSL.
+# The app, and the consoles it runs in WSL and on Windows.
 install_windows() {
 	local=$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n 1)
 	dir=$(wslpath "$local")/raggedy-console
 	linux=console-linux-$(go env GOARCH)
 	mkdir -p "$dir"
 	GOOS=windows go build -ldflags=-H=windowsgui -o "$dir/new-console.exe" ./cmd/console
+	# The same, as a program that may have a console: for sessions on Windows itself.
+	GOOS=windows go build -tags nowails -o "$dir/new-console.com" ./cmd/console
+	go run ./internal/conpty/fetch -arch "$(go env GOARCH)" "$dir"
 	go build -o "$dir/new-$linux" ./cmd/console
 
 	# Windows won't have a running program overwritten or deleted, but it may be
 	# renamed. The old ones go the next time, once they aren't running.
 	rm -f "$dir"/old-* 2>/dev/null || true
-	for name in console.exe "$linux"; do
+	for name in console.exe console.com "$linux"; do
 		if [ -e "$dir/$name" ]; then mv "$dir/$name" "$dir/old-$$-$name"; fi
 		mv "$dir/new-$name" "$dir/$name"
 	done

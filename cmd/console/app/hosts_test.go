@@ -45,7 +45,7 @@ func TestHosts(t *testing.T) {
 	if relay(h, "") != relay(h, thisHost) {
 		t.Error("two relays to this machine")
 	}
-	for _, bad := range []string{"-oProxyCommand=x", "a b", "wsl:Gone"} {
+	for _, bad := range []string{"-oProxyCommand=x", "a b", "wsl:Gone", "windows:"} {
 		if _, err := h.relay(bad); err == nil {
 			t.Errorf("%q is a host", bad)
 		}
@@ -73,7 +73,10 @@ func TestDistros(t *testing.T) {
 	if other, err := h.relay("wsl:Ubuntu-24.04"); err != nil || other == here || other.Remote {
 		t.Errorf("another distribution's relay: %v, %v", other, err)
 	}
-	const want = `[{"host":".","name":"Debian","wsl":true},{"host":"wsl:Ubuntu-24.04","name":"Ubuntu-24.04","wsl":true},{"host":"devbox","name":"devbox"},{"host":"Debian","name":"Debian"}]`
+	if windows, err := h.relay("windows:"); err != nil || windows == here || windows.Remote {
+		t.Errorf("Windows' relay: %v, %v", windows, err)
+	}
+	const want = `[{"host":".","name":"Debian","via":"WSL"},{"host":"wsl:Ubuntu-24.04","name":"Ubuntu-24.04","via":"WSL"},{"host":"windows:","name":"Windows"},{"host":"devbox","name":"devbox","via":"SSH"},{"host":"Debian","name":"Debian","via":"SSH"}]`
 	w := httptest.NewRecorder()
 	h.serveHosts(w, httptest.NewRequest("GET", "/hosts", nil))
 	if got := strings.TrimSpace(w.Body.String()); got != want {
