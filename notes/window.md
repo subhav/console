@@ -236,7 +236,9 @@ It's in layers, so a platform can be changed without the others:
   system's scale: its text styles by what they're for (`--body`, `--strong`, `--caption`,
   `--title`, `--display`), how tall a control is, how round, the ring of what has the focus,
   and how things move. A rule asks for one of these, not for a size of its own; a number
-  is for what's a single part's.
+  is for what's a single part's. What the platform works out from another value is worked out
+  here too (GNOME's buttons are so much of the text's color, a popover is rounder than its rows
+  by its padding); WinUI's colors are a list, and written down as one.
 - `static/platform/windows.css`, `gnome.css` and `mac.css` each set those, and
   have what only that one does, all under a class of the page's root, in the sections
   that `window.css` has and in their order. A value

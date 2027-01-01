@@ -49,10 +49,10 @@
     width: 180px;
     & select { background: var(--field); text-align: left; }
     & rag-menu {
-      top: calc(anchor(top) - 2px - 29px * var(--chosen)); left: anchor(left); justify-self: auto; min-width: anchor-size(width); margin: 0; padding: 4px 0; border-radius: 0;
+      --row: 29px; top: calc(anchor(top) - 2px - var(--row) * var(--chosen)); left: anchor(left); justify-self: auto; min-width: anchor-size(width); margin: 0; padding: 4px 0; border-radius: 0;
       &::before { display: none; }
       & .item {
-        box-sizing: border-box; min-height: 0; height: 29px; padding: 0 8px; border-radius: 0;
+        box-sizing: border-box; min-height: 0; height: var(--row); padding: 0 8px; border-radius: 0;
         &::after { display: none; }
         &:is(:hover, :focus) { background: color-mix(in srgb, currentColor 13%, transparent); }
       }

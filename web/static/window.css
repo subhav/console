@@ -18,6 +18,9 @@
   --field: var(--bg);               /* where one types */
   --text: var(--fg); --text-2: var(--dim-fg); --text-off: var(--muted);
   --hover-fill: var(--button-hover); --press-fill: var(--border);
+  --control: var(--hover-fill); --control-hover: var(--press-fill); --control-press: var(--press-fill); /* a button with words */
+  --on-accent: light-dark(#fff, #000); /* text on the accent color; and that as it's pointed at, and pressed */
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, transparent); --accent-press: color-mix(in srgb, var(--accent) 80%, transparent);
   --line: var(--border);            /* between parts of the window */
   --hairline: 1px;                  /* as wide as a border of 1px is on this screen (app-window.js) */
   --stroke: var(--border);          /* around fields, and what floats */
@@ -28,6 +31,7 @@
   --done: var(--accent); --failed: light-dark(#c42b1c, #ff6b5e); --asking: light-dark(#b36200, #ffb000); /* a dot on what the user may want to see */
   --focus: var(--accent);           /* the ring around what has the focus */
   --ease: cubic-bezier(0, 0, 0, 1); /* how things move */
+  --move: 0.2s var(--ease);         /* and for how long (DURATION, in tab-motion.js) */
   --bar-height: 40px; --bar-padding: 0 8px;
   --tool-width: 32px; --tool-height: 30px;
   --strip-height: 34px;
@@ -104,10 +108,11 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 }
 /* A button that looks like one: with words, to press. The usual one is what most would. */
 .push {
-  display: inline-block; min-height: var(--control-height); max-width: 100%; padding: 2px 16px; border: 1px solid var(--stroke); background: var(--hover-fill);
-  &:hover { background: var(--press-fill); }
+  display: inline-block; min-height: var(--control-height); max-width: 100%; padding: 2px 16px; border: 1px solid var(--stroke); background-color: var(--control);
+  &:hover { background-color: var(--control-hover); }
+  &:active { background-color: var(--control-press); }
   &:focus-visible { outline-offset: 0; }
-  &.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, transparent); } }
+  &.usual { --control: var(--accent); --control-hover: var(--accent-hover); --control-press: var(--accent-press); border-color: transparent; color: var(--on-accent); }
 }
 /* Those at the foot of something (buttons.js): on more lines, if there isn't room. */
 .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -190,7 +195,7 @@ rag-tabs {
   & .tab.front { z-index: 1; background: var(--chrome); }
   /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
   & .strip.parting .tab {
-    transition: margin 0.2s var(--ease), width 0.2s var(--ease), scale 0.2s var(--ease), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s;
+    transition: margin var(--move), width var(--move), scale var(--move), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s;
   }
   & .strip.dragging .tab.dragged { position: absolute; z-index: 2; margin: 0; min-width: 0; }
   /* Out of the strip, it's by itself; over a button that takes it, it goes into that. */
@@ -544,12 +549,12 @@ rag-toast {
   & .piece {
     position: fixed; inset: 0 auto auto 0; margin: 0; border: 0; box-sizing: border-box; overflow: hidden; pointer-events: none;
     background: var(--menu); color: var(--text); box-shadow: 0 0 0 1px var(--stroke), var(--float-shadow);
-    transition: width 0.2s var(--ease), height 0.2s var(--ease), opacity 0.15s;
+    transition: width var(--move), height var(--move), opacity 0.15s;
     &[hidden] { display: none; }
     & :is(.under, .detail) { transition: opacity 0.15s; }
     &.tab :is(.under, .detail) { opacity: 0; }
     &.nowhere { opacity: 0.6; }
-    &.landing { transition: width 0.2s var(--ease), height 0.2s var(--ease), translate 0.2s var(--ease), box-shadow 0.2s, background-color 0.2s; background: none; box-shadow: none; }
+    &.landing { transition: width var(--move), height var(--move), translate var(--move), box-shadow 0.2s, background-color 0.2s; background: none; box-shadow: none; }
   }
 }
 /* The address is of the console, and begins where that does; what opens a tab is beside it. */

@@ -6,6 +6,7 @@ rag-agent {
   --small: calc(var(--mono-size) * 12 / 13)/1.5 var(--ui);
   --side: max(24px, calc(50% - var(--mono-size) * 23)); /* of the column */
   --pad: 14px; /* in its boxes, which stand out by as much */
+  --corner: 8px; /* theirs; a button's are the platform's */
   min-width: 0; color: var(--fg); background: var(--bg);
   &.dropping { outline: 2px solid var(--accent); outline-offset: -4px; }
 
@@ -14,7 +15,7 @@ rag-agent {
 
   /* What's asked. Scrolled past, a line of it stays, with as much as fits. */
   & .asked {
-    margin: 0 calc(-1 * var(--pad)) 10px; padding: 8px var(--pad); border-radius: 8px; background: var(--bar);
+    margin: 0 calc(-1 * var(--pad)) 10px; padding: 8px var(--pad); border-radius: var(--corner); background: var(--bar);
     &.queued { display: flex; gap: 8px; align-items: flex-start; margin-inline: calc(var(--side) - var(--pad)); opacity: .6; & > div { flex: 1; min-width: 0; } }
   }
   & .turn > .asked { position: sticky; top: calc(-1 * var(--beyond, 0px)); z-index: 1; }
@@ -31,8 +32,8 @@ rag-agent {
   & .files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   & .question + .files { margin-top: 6px; }
   & .files > .file {
-    display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font: var(--small);
-    & > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; &:hover { background: var(--hover); } }
+    display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--corner); background: var(--bg); font: var(--small);
+    & > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; border: 0; border-radius: calc(var(--corner) - 1px); background: none; color: inherit; font: inherit; &:hover { background: var(--hover); } }
     & .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } & small { font-size: inherit; color: var(--muted); white-space: nowrap; }
     & svg { flex: none; color: var(--dim-fg); } & .icon { margin-right: 3px; }
     & img { height: 34px; max-width: 80px; object-fit: contain; border-radius: 2px; }
@@ -56,7 +57,7 @@ rag-agent {
     & table { border-collapse: collapse; } & th, & td { padding: 2px 14px 2px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
   }
   & .code {
-    position: relative; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bar);
+    position: relative; margin: 0 0 8px; border: 1px solid var(--border); border-radius: var(--corner); background: var(--bar);
     & pre { margin: 0; padding: 6px 10px; overflow-x: auto; tab-size: 4; font: var(--mono-size)/1.45 var(--mono); }
     & .does { display: flex; justify-content: flex-end; gap: 4px; padding: 0 4px 4px; }
   }
@@ -64,7 +65,7 @@ rag-agent {
   /* What it did, folded; and what it does. */
   & .fold, & .working { font: var(--small); color: var(--muted); }
   & .fold {
-    display: block; margin: 0 0 6px; padding: 0; border: 0; border-radius: 4px; background: none; text-align: start; font-variant-numeric: tabular-nums;
+    display: block; margin: 0 0 6px; padding: 0; border: 0; border-radius: var(--radius); background: none; text-align: start; font-variant-numeric: tabular-nums;
     & svg { margin-left: 5px; } &:hover { color: var(--fg); }
   }
   & :is(.fold, .what) svg { width: var(--icon); height: var(--icon); flex: none; }
@@ -87,7 +88,7 @@ rag-agent {
   /* Pictures of its own: small by what it did, larger if they're what it says. */
   & .pictures {
     display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 6px 0 10px;
-    & > button:not(.more) { display: flex; max-width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: none; &:hover { border-color: var(--dim-fg); } }
+    & > button:not(.more) { display: flex; max-width: 100%; padding: 0; border: 1px solid var(--border); border-radius: var(--corner); overflow: hidden; background: none; &:hover { border-color: var(--dim-fg); } }
     & img { display: block; max-width: 100%; height: auto; max-height: 96px; }
   }
   & .command.does > .pictures { margin-inline: 8px; }
@@ -96,7 +97,7 @@ rag-agent {
   /* What it ran, or changed. */
   & .cell.info.did { font: var(--small); border: 0; grid-template-columns: 1fr; & > .gutter { display: none; } & b { font-weight: 400; color: var(--fg); } }
   & .command.does {
-    margin: 6px 0; border: 1px solid var(--border); border-radius: 6px; overflow: clip; background: var(--bg); color: var(--fg);
+    margin: 6px 0; border: 1px solid var(--border); border-radius: var(--corner); overflow: clip; background: var(--bg); color: var(--fg);
     & .cell > .body { white-space: pre-wrap; }
     & > .cell.input { position: static; & .markers { visibility: inherit; line-height: calc(var(--mono-size) * 1.6); } }
     & > .cell:last-child { padding-bottom: 3px; }
@@ -106,7 +107,7 @@ rag-agent {
 
   /* What it waits for the user to say. */
   & .asks {
-    margin: 12px calc(-1 * var(--pad)) 6px; padding: 8px var(--pad) 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--prompting);
+    margin: 12px calc(-1 * var(--pad)) 6px; padding: 8px var(--pad) 10px; border: 1px solid var(--border); border-radius: var(--corner); background: var(--prompting);
     & p { margin: 0 0 6px; } & .who, & small { color: var(--dim-fg); font: var(--small); } & small { display: block; } & .heading { margin: 0; font-weight: 600; } & .message { white-space: pre-wrap; } & .address { overflow-wrap: anywhere; font: var(--mono-size)/1.45 var(--mono); }
     & .cell.info.did { font: var(--words); & > .body { color: var(--fg); } }
     & .choice { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 5px 11px 6px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; text-align: start; &:hover { background: var(--button-hover); } }
@@ -118,9 +119,9 @@ rag-agent {
 
   /* The files it changed. */
   & .edited {
-    margin: 12px calc(-1 * var(--pad)) 0; padding: 6px 6px; border: 1px solid var(--border); border-radius: 8px; font: var(--small);
+    margin: 12px calc(-1 * var(--pad)) 0; padding: 6px 6px; border: 1px solid var(--border); border-radius: var(--corner); font: var(--small);
     & > * { display: flex; gap: 10px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 2px calc(var(--pad) - 6px); }
-    & b { font-weight: 600; } & button { border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: start; &:hover { background: var(--hover); } }
+    & b { font-weight: 600; } & button { border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: start; &:hover { background: var(--hover); } }
     & .review { margin-left: auto; padding: 0 4px; color: var(--accent); }
     & .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   }
@@ -128,7 +129,7 @@ rag-agent {
   & .code .does button { padding: 2px 9px; border: 0; border-radius: var(--radius); background: none; color: var(--dim-fg); font: var(--small); &:hover { background: var(--button-hover); } }
   & :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   & .icon {
-    display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer;
+    display: inline-flex; align-items: center; padding: 2px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer;
     &:hover { background: var(--button-hover); color: var(--button-hover-fg); }
     & .symbol { width: 14px; height: 14px; font-size: 12px; }
   }
@@ -138,7 +139,7 @@ rag-agent {
     display: flex; flex-direction: column; margin-inline: calc(var(--side) - 8px); padding: 18px 0 8px; font: var(--words);
     & h3 { margin: 0 8px 4px; font: inherit; font-weight: 600; color: var(--dim-fg); -webkit-user-select: none; }
     & button {
-      display: flex; gap: 14px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start;
+      display: flex; gap: 14px; padding: 4px 8px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: start;
       & > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       &:hover { background: var(--hover); } &:focus { background: var(--selected); outline: 0; }
       & .when { color: var(--muted); }
@@ -155,13 +156,13 @@ rag-agent {
     & > .gutter > .dir { color: var(--accent); }
     & .states { gap: 2px; align-items: center; padding-left: 0; & > span { padding: 0 6px; } }
     & select {
-      appearance: none; field-sizing: content; max-width: 16em; padding: 0 6px; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: 1.5;
+      appearance: none; field-sizing: content; max-width: 16em; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; line-height: 1.5;
       &:is(:hover, [aria-expanded=true]) { background: var(--button-hover); color: var(--button-hover-fg); }
     }
     /* Their lists, over the prompt if there's no room under it. */
     & rag-menu.under { bottom: 4px; max-height: none; align-self: start; position-try-fallbacks: flip-block; }
     /* Its commands, as one is typed: in the page, under it. */
-    & .offered { flex: 1 0 100%; box-sizing: border-box; max-height: 172px; overflow-y: auto; margin-bottom: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: var(--words); & .under { font: var(--small); } }
+    & .offered { flex: 1 0 100%; box-sizing: border-box; max-height: 172px; overflow-y: auto; margin-bottom: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--corner); background: var(--surface); font: var(--words); & .under { font: var(--small); } }
     & option { background: var(--surface); color: var(--fg); }
   }
   & textarea {

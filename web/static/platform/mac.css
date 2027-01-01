@@ -17,6 +17,8 @@
   --text-2: light-dark(rgb(0 0 0 / 50%), rgb(255 255 255 / 55%));
   --text-off: light-dark(rgb(0 0 0 / 25%), rgb(255 255 255 / 25%));
   --field: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 8%));
+  --chosen-fill: var(--user-accent, var(--accent)); /* selectedContentBackgroundColor, under white */
+  --sidebar: light-dark(#e4e4e4, #242424);
   --symbol: light-dark(#737373, #939393); --symbol-off: light-dark(#b1b1b1, #4f4f4f); /* on the toolbar, as AppKit draws them */
   --hover-fill: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 7%));
   --press-fill: light-dark(rgb(0 0 0 / 11%), rgb(255 255 255 / 14%));
@@ -100,7 +102,7 @@
   /* What's chosen in a menu, or a list, is in the accent color. */
   & rag-menu { padding: 5px; & .line { margin: 5px 10px; } }
   & rag-menu .item:focus, & :is(rag-nav .offered, .picker) .choice[aria-selected=true]:not([aria-disabled=true]) {
-    background: var(--user-accent, var(--accent)); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
+    background: var(--chosen-fill); color: #fff; & :is(.key, .detail, .under, .action, .close) { color: inherit; } & .ring { stroke: currentColor; }
   }
 
   /* ---- Dialogs ---- */
@@ -124,11 +126,11 @@
     --row-height: 36px; --line: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
     /* A source list, as System Settings has. */
     & nav {
-      padding: 10px; border-color: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 40%)); background: light-dark(#e4e4e4, #242424);
+      padding: 10px; border-color: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 40%)); background: var(--sidebar);
       & :is(label, button) {
         min-height: 28px; padding: 0 8px; border-radius: 5px;
         &:hover { background: none; }
-        &:has(:checked) { background: var(--accent); color: #fff; }
+        &:has(:checked) { background: var(--chosen-fill); color: #fff; }
       }
     }
     & h2 { margin-inline: 11px; }
@@ -162,6 +164,7 @@
    of AppKit's own beside it (app/testdata/appkit.swift). */
 .mac.glass {
   --window-bg: var(--bg); --ground: var(--bg); --panel: light-dark(color-mix(in srgb, #000 3.1%, var(--bg)), color-mix(in srgb, #fff 3.6%, var(--bg)));
+  --sidebar: light-dark(#f4f4f4, #2a2a2a);
   --float-radius: 14px; --item-padding: 4px 10px; --radius: 7px;
   --bar-padding: 0 12px 0 8px; --tool-width: 36px; --tool-height: 36px;
   --strip-height: 36px;
@@ -187,7 +190,7 @@
     --under-bar: transparent;
     & #sessions.docked {
       -apple-visual-effect: none; border: 0; background: none;
-      &::before { content: ""; position: absolute; z-index: -1; inset: 8px 0 8px 8px; border-radius: 18px; background: light-dark(#f4f4f4, #2a2a2a); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 7%)); }
+      &::before { content: ""; position: absolute; z-index: -1; inset: 8px 0 8px 8px; border-radius: 18px; background: var(--sidebar); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 7%)); }
       & > h2 { padding-left: 22px; }
       & > [role=listbox] { padding: 0 8px 14px 16px; }
     }
@@ -221,7 +224,7 @@
     & .icon { border-radius: 10px; }
   }
   & .settings nav {
-    margin: 8px 0 8px 8px; border: 0; border-radius: 18px; background: light-dark(#f4f4f4, #2a2a2a);
+    margin: 8px 0 8px 8px; border: 0; border-radius: 18px;
     & :is(label, button) { min-height: 32px; border-radius: 8px; }
   }
   & .settings .rows { border-color: transparent; border-radius: 12px; background: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%)) border-box; }
