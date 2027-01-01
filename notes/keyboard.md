@@ -195,7 +195,7 @@ Keys
 | Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
 | Smaller text | `Ctrl--` | `Cmd--` |
 | The usual size of text | `Ctrl-0` | `Cmd-0` |
-| Edit the address: the folder to go to, or a host | `Alt-D`, `Ctrl-Shift-L` | `Cmd-L` |
+| Edit the address: the folder to go to, or a host | `Ctrl-Shift-L`, `Alt-D` | `Cmd-L` |
 
 ### In the settings' window
 

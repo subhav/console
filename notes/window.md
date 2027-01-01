@@ -118,8 +118,8 @@ once it's edited. A numeric address is shown whole.
 
 It's edited as one, `[user@]host:folder`, from either part:
 
-- From the folder (a click, Alt-D, the chevron), the folder is selected, to
-  type another. Its list has shortcuts and recent folders on this host. Alt-D again is as
+- From the folder (a click, Ctrl-Shift-L, the chevron), the folder is selected, to
+  type another. Its list has shortcuts and recent folders on this host. Ctrl-Shift-L again is as
   the host's button.
 - From the host's button, all of it is, as another host has other folders. Its
   list has shortcuts and recent folders on any host, a few of these, then the other hosts.
