@@ -34,7 +34,7 @@ var (
 type Shell struct {
 	process   *os.Process
 	driver    driver
-	terminal  terminal
+	terminal  *terminal
 	requests  io.WriteCloser // to the shell
 	responses io.ReadCloser
 	stderr    io.ReadCloser // commands'

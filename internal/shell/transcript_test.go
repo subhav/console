@@ -57,7 +57,7 @@ import (
 // In a cell, ... is anything in a line, or, alone, any lines, or no cell; \c at
 // the end is no newline; \n, alone, an empty line; and ~ the home.
 func TestTranscripts(t *testing.T) {
-	paths, _ := filepath.Glob("testdata/*.txt")
+	paths, _ := filepath.Glob(transcripts)
 	if len(paths) == 0 {
 		t.Fatal("no transcripts")
 	}

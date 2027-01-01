@@ -3,6 +3,9 @@ package shell
 import (
 	_ "embed"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,7 +26,11 @@ func (p *powershellDriver) launch(l launch) (*exec.Cmd, error) {
 		return nil, err
 	}
 	load := ". ([scriptblock]::Create([IO.File]::ReadAllText(" + powershellQuote(script) + ")))"
-	cmd := exec.Command(l.path, "-Login", "-NoLogo", "-NoExit", "-Command", load)
+	args := []string{"-NoLogo", "-NoExit", "-Command", load}
+	if runtime.GOOS != "windows" {
+		args = slices.Insert(args, 0, "-Login") // for the system's profile, which sets $PATH
+	}
+	cmd := exec.Command(l.path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
 	// What changes the prompt would write it to the end of the command that
 	// has it do so: a venv's Activate.ps1, which we show by itself.
@@ -43,16 +50,6 @@ func (*powershellDriver) ready() {}
 // quiet: the prompt it writes between commands, and what .NET does to the
 // terminal.
 func (*powershellDriver) quiet() bool { return true }
-
-// modeOf: .NET keeps the terminal from echoing or editing lines while PowerShell
-// runs, though nothing reads it, unless PowerShell asks for something
-// (Read-Host).
-func (p *powershellDriver) modeOf(m Mode) Mode {
-	if !m.Canonical && !p.s.beingRead() && len(sessionPIDs(p.s.process.Pid)) == 1 {
-		m.Echo, m.Canonical = true, true
-	}
-	return m
-}
 
 // jobControl: what it runs shares its process group, as Oils' does.
 func (*powershellDriver) jobControl() bool { return false }
@@ -96,9 +93,9 @@ func powershellCompletions(fields []string) []Completion {
 		}
 		switch kind {
 		case "ProviderContainer": // a folder
-			c.Label += "/"
+			c.Label += string(filepath.Separator)
 			if !strings.ContainsAny(c.Insert, `'"`) {
-				c.Insert += "/"
+				c.Insert += string(filepath.Separator)
 			}
 			c.NoSpace = true
 		case "Property", "Method", "Variable", "Namespace", "Type":

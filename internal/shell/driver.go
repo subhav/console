@@ -100,18 +100,12 @@ func (l launch) writeFile(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
-// Kinds are the shells there's a driver for, but for sh, which every system has
-// and is only for those with none of these.
-var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh", "pwsh"}
-
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
 // "" for one that isn't known. Its name may go on, as fish-3.7's.
 func Kind(shell string) string {
 	switch filepath.Base(shell) {
 	case "sh", "ash", "dash":
 		return "sh"
-	case "powershell": // 5.1's
-		return "pwsh"
 	}
 	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
@@ -119,27 +113,6 @@ func Kind(shell string) string {
 		}
 	}
 	return ""
-}
-
-// newDriver is the driver for a shell, by its Kind: bash's, for one that
-// isn't known.
-func newDriver(kind string, s *Shell) driver {
-	base := baseDriver{s}
-	lines := lineDriver{base, ansiCQuote, map[int]word{}}
-	switch kind {
-	case "zsh":
-		return &zshDriver{lines}
-	case "fish":
-		return &fishDriver{baseDriver: base}
-	case "osh", "ysh":
-		return &oilsDriver{baseDriver: base, kind: kind}
-	case "pwsh":
-		return &powershellDriver{base}
-	case "sh":
-		lines.quote = shellWord
-		return &shDriver{lineDriver: lines}
-	}
-	return &bashDriver{lines}
 }
 
 // baseDriver is what a driver does, unless its shell differs.

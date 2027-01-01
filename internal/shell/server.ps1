@@ -53,6 +53,7 @@ $global:__rc = @{
     Buffer    = New-Object byte[] 65536
     Input     = New-Object System.IO.MemoryStream # bytes of requests read, not yet taken
     Nonce     = $null
+    Windows   = [IO.Path]::DirectorySeparatorChar -eq '\'
     Vars      = @($env:RAGGEDY_VARS -split ' ' | Where-Object { $_ })
     Running   = $null # the running command's id
     Code      = 0     # the last command's status
@@ -122,6 +123,9 @@ function global:__rc_take($count) {
 # __rc_mark start|done: marks where the command's output starts, or ends.
 function global:__rc_mark($what) {
     $mark = "$([char]27)]6973;$what;$($__rc.Nonce);$($__rc.Running)$([char]7)"
+    # Windows' console has a screen of its own, which each command gets empty: what
+    # the last one left there would come again when some of it is drawn again.
+    if ($__rc.Windows -and $what -eq 'start') { [Console]::Out.Write("$([char]27)[H$([char]27)[2J$([char]27)[3J") }
     [Console]::Out.Write($mark)
     [Console]::Error.Write($mark)
 }

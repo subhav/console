@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -75,6 +76,7 @@ func Start(opts Options) (*Shell, error) {
 		wake:    make(chan struct{}, 1),
 		stirred: make(chan struct{}, 1),
 	}
+	s.terminal = &terminal{}
 	s.watcher.s = s
 	s.driver = newDriver(Kind(opts.Shell), s)
 	if err := s.startShell(opts, nonce); err != nil {
@@ -186,7 +188,7 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 
 	pagerCommand := "cat" // others would take over the screen
 	if opts.Pager != "" {
-		link := filepath.Join(s.tmp, pager.Name)
+		link := s.ownProgram(pager.Name)
 		if err := linkOrCopy(opts.Pager, link); err != nil {
 			return nil, err
 		}
@@ -195,13 +197,22 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 	env = append(env, "PAGER="+pagerCommand, "GIT_PAGER="+pagerCommand, "JJ_PAGER="+pagerCommand)
 
 	if opts.Browser != "" {
-		link := filepath.Join(s.tmp, browse.Name)
+		link := s.ownProgram(browse.Name)
 		if err := linkOrCopy(opts.Browser, link); err != nil {
 			return nil, err
 		}
 		env = append(withoutVars(env, "BROWSER"), "BROWSER="+link, browse.KeyVar+"="+s.openKey)
 	}
 	return env, nil
+}
+
+// ownProgram is the path for a link to a program of ours, by its name. With
+// slashes, on Windows too: git's own sh takes backslashes for escapes.
+func (s *Shell) ownProgram(name string) string {
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.ToSlash(filepath.Join(s.tmp, name))
 }
 
 // watchStart says the shell is Stuck if it isn't ready in time.
@@ -248,7 +259,7 @@ func shellWord(path string) string {
 }
 
 // plainWord matches a word sh reads as itself, needing no quotes.
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-][A-Za-z0-9_@%+=:,./~-]*$`)
 
 // linkOrCopy makes a hard link to a program, or else (on another file
 // system) a copy. Not a symbolic link: man, under Ubuntu's AppArmor profile,

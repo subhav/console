@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 	if browse.Invoked() {
 		os.Exit(browse.Main(os.Args))
 	}
+	runKeeper()
 	os.Exit(m.Run())
 }
 
@@ -88,7 +89,7 @@ func startWith(t *testing.T, opts Options) *harness {
 // there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
-	noisy := opts.Shell == "fish" || opts.Shell == "pwsh"
+	noisy := opts.Shell == "fish" || opts.Shell == "pwsh" || opts.Shell == "powershell"
 	if opts.Shell != "" {
 		opts.Shell = shellPath(t, opts.Shell)
 	}
@@ -96,7 +97,7 @@ func open(t *testing.T, opts Options) *harness {
 		opts.Dir = newHome(t, nil)
 	}
 	if opts.Env == nil {
-		opts.Env = []string{"HOME=" + opts.Dir, "PATH=" + os.Getenv("PATH")}
+		opts.Env = testEnv(opts.Dir)
 	}
 	s, err := Start(opts)
 	if err != nil {
@@ -239,6 +240,23 @@ func (h *harness) complete(before string) Completions {
 		h.t.Fatal(err)
 	}
 	return until(h, func(e Completions) bool { return e.Req == req })
+}
+
+// suggested is fish's suggestion for line.
+func (h *harness) suggested(line string) string {
+	h.t.Helper()
+	req := h.suggest(line)
+	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
+}
+
+// suggest asks for fish's suggestion for line.
+func (h *harness) suggest(line string) (req int) {
+	h.t.Helper()
+	req = h.next()
+	if err := h.s.Suggest(req, line); err != nil {
+		h.t.Fatal(err)
+	}
+	return req
 }
 
 // history checks the shell's history.

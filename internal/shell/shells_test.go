@@ -1,6 +1,9 @@
+//go:build unix
+
 package shell
 
 import (
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +23,12 @@ var rcfile = map[string]string{
 	"dash": ".profile",
 	"pwsh": ".config/powershell/profile.ps1",
 }
+
+func runKeeper() {} // which is Windows'
+
+func testEnv(home string) []string { return []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")} }
+
+const transcripts = "testdata/*.txt"
 
 // each runs a test with each of the shells, or with none given, all there are,
 // but for PowerShell, whose commands are its own (see powershell_test.go).

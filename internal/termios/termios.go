@@ -1,3 +1,5 @@
+//go:build unix
+
 // Package termios gets and sets a terminal's modes, by the requests each
 // system has for it.
 package termios

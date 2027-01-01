@@ -14,6 +14,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
+	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
 	"github.com/raggedy/console/internal/termios"
 )
@@ -262,7 +263,7 @@ func (s *Shell) inReadline() bool {
 func (s *Shell) quitPager(pid int) {
 	if pgid, err := syscall.Getpgid(pid); err == nil {
 		if fg, ok := s.foreground(); ok && fg != 0 && fg == pgid {
-			syscall.Kill(pid, syscall.SIGTERM)
+			pager.Quit(pid)
 		}
 	}
 }
