@@ -197,7 +197,8 @@ With no client left, a session stays until it's ended, if the last detached
 (`detach`, in the menus and the palette) or was lost (the computer slept, or ssh
 dropped). It ends after a minute if the last went on purpose (the page closed or
 reloaded, or the app closed: the app says `bye`; or a tab
-closed: the page does), and is listed as closing till then. A browser's WebSocket
+closed: the page says `leave`, and the app closes their connection once it has heard,
+since what a page sends as it closes one itself may be lost), and is listed as closing till then. A browser's WebSocket
 says which it was, as one can be lost though it's on one machine: Chromium closes
 them all as the computer sleeps. In-process there's nothing to lose. ^C in the app's terminal, or closing it, is
 going on purpose too: ssh, which has the same terminal, is started ignoring them

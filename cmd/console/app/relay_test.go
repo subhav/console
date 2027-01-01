@@ -222,6 +222,7 @@ func TestLost(t *testing.T) {
 		// whose tab they've closed.
 		"kept":   {inProcess(), detach},
 		"closed": {inProcess(`{"type": "bye"}`), bye + bye},
+		"left":   {inProcess(`{"type":"run"}`, `{"type":"leave"}`), `{"type":"run"}` + "\n" + bye},
 	} {
 		set := appSettings{KeepSessions: "always"}
 		if tt.want == bye {
