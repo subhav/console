@@ -13,8 +13,10 @@
   --chrome: light-dark(color-mix(in srgb, #000 2.4%, var(--bg)), color-mix(in srgb, #fff 4.4%, var(--bg)));
   --panel: var(--chrome);
   --menu: light-dark(#f9f9f9, #2c2c2c);      /* AcrylicBackgroundFillColorDefault, without the blur */
-  --field: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)); /* TextControlBackground */
-  --field-hover: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%));
+  --control: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)); /* ControlFillColorDefault, Secondary, Tertiary */
+  --control-hover: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%));
+  --control-press: light-dark(rgb(249 249 249 / 30%), rgb(255 255 255 / 3.1%));
+  --field: var(--control);                   /* TextControlBackground…, which are those but for the last */
   --field-focus: light-dark(#fff, rgb(30 30 30 / 70%));
   --text: light-dark(rgb(0 0 0 / 89.4%), #fff); /* TextFillColor… */
   --text-2: light-dark(rgb(0 0 0 / 62%), rgb(255 255 255 / 77.3%));
@@ -53,7 +55,7 @@
     &:is(.symbol-new-tab, .symbol-close, .symbol-chevron) { font-size: 12px; }
     &:is(.symbol-minimize, .symbol-maximize, .symbol-restore, .symbol-close-window) { font-size: 10px; }
   }
-  & rag-nav .symbol { font-size: 14px; }
+  & rag-navbar .symbol { font-size: 14px; }
   & .symbol-sessions::before { content: "\E7C4"; } /* TaskView */
   & .symbol-ports::before { content: "\E8AB"; } /* Switch */
   & .symbol-search::before { content: "\E721"; } /* Search */
@@ -77,28 +79,27 @@
   /* ---- Controls ---- */
 
   & .field {
-    &:hover { background: var(--field-hover); }
+    &:hover { background: var(--control-hover); }
     border-bottom-color: var(--stroke-strong);
     &:focus { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
   }
   & .push {
-    padding: 0 var(--control-padding);
-    background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5.9%)) padding-box; border-color: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 7%)); border-bottom-color: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 7%));
-    &:hover { background-color: light-dark(rgb(249 249 249 / 50%), rgb(255 255 255 / 8.2%)); }
-    &:active { background-color: light-dark(rgb(249 249 249 / 30%), rgb(255 255 255 / 3.1%)); color: var(--text-2); }
+    padding-inline: var(--control-padding);
+    background-clip: padding-box; border-bottom-color: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 7%)); /* ControlStrokeColorSecondary */
+    &:active { color: var(--text-2); }
     &:focus-visible { outline-offset: 1px; }
-    /* The default button: AccentButtonStyle. */
-    &.cancel {
-      background: var(--accent); color: light-dark(#fff, #000); border-color: rgb(255 255 255 / 8%); border-bottom-color: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 14%));
-      &:hover { background: color-mix(in srgb, var(--accent) 90%, transparent); }
-      &:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+    /* AccentButtonStyle, as a dialog's default button has, with ControlStrokeColorOnAccentDefault and …Secondary. */
+    &.usual {
+      background-clip: border-box; color: var(--on-accent); border-color: rgb(255 255 255 / 8%); border-bottom-color: light-dark(rgb(0 0 0 / 40%), rgb(0 0 0 / 14%));
     }
   }
   /* ComboBox: its list opens from the one that's chosen, which has a pill. */
   & .select {
     & rag-menu {
-      --split: inset(calc(7px + 36px * var(--chosen)) -32px calc(100% - 39px - 36px * var(--chosen))); /* the one that's chosen, alone */
-      top: clamp(8px, anchor(top) - 7px - 36px * var(--chosen), max(8px, 100vh - 18px - 36px * var(--count))); bottom: auto; max-height: calc(100vh - 16px); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px;
+      --row: calc(var(--control-height) + 4px); /* with its margins */
+      --above: calc(7px + var(--row) * var(--chosen)); /* the one that's chosen: the list's edge, and the rows before it */
+      --split: inset(var(--above) -32px calc(100% - var(--control-height) - var(--above))); /* that one, alone */
+      top: clamp(8px, anchor(top) - var(--above), max(8px, 100vh - 18px - var(--row) * var(--count))); bottom: auto; max-height: calc(100vh - 16px); left: calc(anchor(left) - 5px); min-width: calc(anchor-size(width) + 10px); margin: 0; padding: 4px;
       & .item {
         position: relative; box-sizing: border-box; height: var(--control-height); margin: 2px 0; padding: 5px var(--control-padding) 7px;
         &[aria-checked=true] { background: var(--hover-fill); }
@@ -116,7 +117,7 @@
     &::before {
       transition: translate var(--slide), background-color var(--faster) linear, width var(--grow), height var(--grow), margin var(--grow); --grow: var(--faster) var(--ease);
     }
-    &:not(:checked) {
+    &:not(:checked) { /* ControlAltFillColorSecondary, Tertiary, Quarternary */
       --switch: light-dark(rgb(0 0 0 / 2.4%), rgb(0 0 0 / 10%)); box-shadow: inset 0 0 0 1px var(--stroke-strong);
       &:hover { --switch: light-dark(rgb(0 0 0 / 5.9%), rgb(255 255 255 / 4.3%)); }
       &:active { --switch: light-dark(rgb(0 0 0 / 9.4%), rgb(255 255 255 / 7%)); }
@@ -129,7 +130,7 @@
 
   /* ---- Tabs, in the title bar ---- */
 
-  & rag-tabs {
+  & rag-tabbar {
     align-items: flex-end; padding-left: 8px; background: var(--title-bar); box-shadow: inset 0 calc(-1 * var(--hairline)) var(--line); font: var(--caption);
     /* Clipped at the sides, as it scrolls, with room for the front tab's feet. */
     & .strip { margin: 0 -4px; padding: 0 4px; }
@@ -183,36 +184,37 @@
       width: 46px; border-radius: 0;
       &:hover { background: var(--hover-fill); }
       &:active { background: var(--press-fill); color: var(--text-2); }
-      &.close:hover { background: #c42b1c; color: #fff; }
-      &.close:active { background: rgb(196 43 28 / 90%); color: rgb(255 255 255 / 70%); }
+      &.close { --red: #c42b1c; } /* in either appearance */
+      &.close:hover { background: var(--red); color: #fff; }
+      &.close:active { background: color-mix(in srgb, var(--red) 90%, transparent); color: rgb(255 255 255 / 70%); }
     }
   }
   /* What's empty in the title bar moves the window; and with one tab, it. */
-  &.own rag-tabs {
+  &.own rag-tabbar {
     --grip: move;
     & button, &:not(.alone) .tab { --grip: none; }
   }
   /* Filling the screen, the tabs reach its top, where they can't be missed. */
   &.maximized { --strip-height: 32px; }
   /* Another window is in use. */
-  &.unfocused rag-tabs { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
+  &.unfocused rag-tabbar { & .tab, & button { color: var(--text-off); } & .tab.front { color: var(--text-2); } }
 
   /* ---- The bar ---- */
 
   /* They're by the tabs, if those are there. */
-  &:is(.always-tab-bar, :has(rag-tabs:not(.alone))) rag-nav :is(.new, .sessions) { display: none; }
+  &:is(.always-tab-bar, :has(rag-tabbar:not(.alone))) rag-navbar :is(.new, .sessions) { display: none; }
   /* If not, the bar is the title bar. */
-  &.own:not(.always-tab-bar):has(rag-tabs.alone:not(.leaving)) rag-nav {
+  &.own:not(.always-tab-bar):has(rag-tabbar.alone:not(.leaving)) rag-navbar {
     --grip: move; padding-right: 0;
     & :is(input, button, [role=listbox]) { --grip: none; }
     & .window-buttons { display: flex; }
     & .tools { display: flex; margin-right: 32px; }
   }
-  & rag-nav {
+  & rag-navbar {
     border-bottom: 1px solid var(--line);
     & .address {
       margin: 0 4px; border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong);
-      &:hover:not(.editing) { background: var(--field-hover); }
+      &:hover:not(.editing) { background: var(--control-hover); }
       /* The focus is a line under it. */
       &.editing { background: var(--field-focus); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
     }
@@ -237,12 +239,12 @@
   /* A ContentDialog (ContentDialog_themeresources.xaml): what it says, over a
      strip with its buttons, of which one alone has the right half. */
   & dialog {
-    padding-bottom: 0; overflow: hidden; border-color: rgb(117 117 117 / 40%); background: light-dark(#fff, #2b2b2b); box-shadow: 0 32px 64px rgb(0 0 0 / 19%), 0 2px 21px rgb(0 0 0 / 15%);
+    padding-bottom: 0; overflow: hidden; border-color: rgb(117 117 117 / 40%); /* SurfaceStrokeColorDefault */ background: light-dark(#fff, #2b2b2b); box-shadow: 0 32px 64px rgb(0 0 0 / 19%), 0 2px 21px rgb(0 0 0 / 15%);
     &::backdrop { background: rgb(0 0 0 / 30%); }
     & .buttons {
-      gap: 8px; margin: 24px -24px 0; padding: 24px; border-top: 1px solid light-dark(rgb(0 0 0 / 5.9%), rgb(0 0 0 / 10%)); background: var(--ground);
+      justify-content: flex-end; margin: var(--inset) calc(-1 * var(--inset)) 0; padding: var(--inset); border-top: 1px solid light-dark(rgb(0 0 0 / 5.9%), rgb(0 0 0 / 10%)); background: var(--ground);
+      & .push { flex: none; width: calc(50% - 4px); }
     }
-    & .push { flex: none; width: calc(50% - 4px); &:only-child { margin-left: auto; } }
   }
   & .alert { width: fit-content; min-width: 320px; max-width: min(548px, 100vw - 32px); text-align: start; & h1 { margin-bottom: 12px; } }
 
@@ -254,19 +256,18 @@
     /* A NavigationView, with a pill by the one that's chosen, which slides. */
     & nav {
       position: relative; padding: 4px 0; border: 0;
-      & label {
+      & :is(label, button) {
         min-height: 36px; margin: 2px 4px;
         &:has(:checked) { background: var(--hover-fill); anchor-name: --group; &:hover { background: var(--press-fill); } }
       }
       &::before {
         content: ""; position: absolute; position-anchor: --group; left: 4px; top: calc(anchor(center) - 8px); width: 3px; height: 16px; border-radius: 2px; background: var(--accent);
       }
-      & .link { margin-inline: 4px; }
     }
     & h2 { margin-bottom: 12px; font: var(--title); }
     & .rows { display: grid; gap: 3px; }
     & .rows label {
-      padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: var(--radius); background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%));
+      padding: 6px 16px; border: 1px solid light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 10%)); border-radius: var(--radius); background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 5%)); /* CardStrokeColorDefault, CardBackgroundFillColorDefault */
     }
   }
 
@@ -300,7 +301,7 @@
    generic.xaml: that's by eye. */
 @media (prefers-reduced-motion: no-preference) {
   .windows {
-    & :is(rag-menu, rag-picker, .flyout, dialog) { --leave: var(--faster); }
+    & .float { --leave: var(--faster); }
     & .select rag-menu { --leave: var(--fast); clip-path: inset(-32px); &:not(:popover-open) { clip-path: var(--split); } }
     & .select rag-menu:popover-open { animation: split var(--normal) var(--ease); }
     & .settings nav::before { transition: top var(--normal) var(--ease); }
@@ -308,7 +309,7 @@
     & dialog[open] { animation: dialog-in var(--normal) var(--ease), seen var(--faster) linear; &::backdrop { animation: seen var(--faster) linear; } }
     & dialog:not([open]) { scale: 1.02; } /* on its way to 1.05, which it takes longer for than to fade */
     & rag-menu:popover-open { animation: unroll var(--normal) var(--ease); &.up { animation-name: unroll-up; } }
-    & :is(rag-picker, .flyout):popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
+    & :is(.picker, .flyout):popover-open, & .find { animation: slide var(--fast) var(--ease), seen var(--faster) linear; }
   }
 }
 @keyframes dialog-in { from { scale: 1.05; } }

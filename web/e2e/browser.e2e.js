@@ -133,13 +133,13 @@ test("console web -app shows the app's window in a tab", {skip}, async () => {
     const {url} = await startServer({args: ["-app"]});
     const c = await open(`${url}&platform=windows`);
     const {page} = c;
-    await page.locator("rag-nav").waitFor();
+    await page.locator("rag-navbar").waitFor();
     assert.equal(await page.locator("rag-status").count(), 0);
     await c.press("Control+t");
-    await page.locator("rag-tabs .tab").nth(1).waitFor();
+    await page.locator("rag-tabbar .tab").nth(1).waitFor();
     // Another window is another tab, as it is.
     const opened = page.context().waitForEvent("page");
     await page.getByRole("button", {name: "Menu"}).click();
     await page.getByRole("menuitem", {name: "New window"}).click();
-    await (await opened).locator("rag-nav").waitFor();
+    await (await opened).locator("rag-navbar").waitFor();
 });

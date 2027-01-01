@@ -4,11 +4,11 @@
  * the user has run commands in, shortcuts, and other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
- * @typedef {import("./choices.js").Choice} Choice
+ * @typedef {import("./ui/choices.js").Choice} Choice
  * @typedef {import("./app-protocol").Place} Place
  */
 import {beside, forgetFolder, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder} from "./app.js";
-import {tip} from "./platform.js";
+import {tip} from "./ui/platform.js";
 import {baseName} from "./session.js";
 import {settings} from "./settings-file.js";
 import {onlyGoes} from "./shortcuts.js";
@@ -187,7 +187,7 @@ export class Places {
             const name = baseName(dir);
             const alone = idle.filter((n) => n === name).length < 2;
             (s.attached ? open : detached).push({
-                group, id: s.id, icon: s.command ? "busy" : "idle",
+                group, id: s.id, icon: "console", state: s.command ? "busy" : "",
                 text: s.command || (alone ? name : dir),
                 under: [s.command && dir, s.attached && (this.shown.includes(s.id) ? "In another window" : "Open elsewhere")].filter(Boolean).join(" · "),
                 detail: s.attached ? "" : ago(s.since, "narrow"),
@@ -242,7 +242,7 @@ export class Places {
             const {host = "", folder, shell, run} = s;
             const address = here ? folder : `${host || "This computer"}:${folder}`;
             return {
-                group: "Shortcuts", id: JSON.stringify(s), text: s.name, host: this.colored(host),
+                group: "Shortcuts", id: JSON.stringify(s), text: s.name, named: true, hue: this.colored(host),
                 detail: [address, shell && baseName(shell), run?.split("\n")[0]].filter(Boolean).join(" · "),
                 opens: stays ? "" : here ? "new tab" : this.on.opens,
                 run: () => stays ? this.front().goTo(folder) : here ? this.on.tab(this.shortcutPlace(s)) : this.on.open(this.shortcutPlace(s)),
@@ -276,7 +276,7 @@ export class Places {
         return this.named(name)[0];
     }
 
-    /** What a list needs to have a host's name in its color. @param {string} name @returns {Choice["host"]} */
+    /** What a list needs to have a host's name in its color. @param {string} name @returns {Choice["hue"]} */
     colored(name) {
         const color = settings.hostColors[name];
         return color ? {name: name || "This computer", color} : undefined;
@@ -291,7 +291,7 @@ export class Places {
     connect({host, name, wsl}, dir) {
         const by = wsl ? "WSL" : name && "SSH"; // this computer has no name but WSL's
         const place = {host, to: name, ...(dir && dir !== "~" ? {dir} : {})};
-        return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
+        return {group: "Connect to", hue: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
 

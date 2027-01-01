@@ -17,7 +17,7 @@ function closeFloats(at) {
 
 /**
  * Puts one under a button: from its left, or in the right half of the window,
- * to its right.
+ * to its right. (As anchor() would, which an app on macOS 15 doesn't have.)
  * @param {HTMLElement} el
  * @param {HTMLElement} button
  */

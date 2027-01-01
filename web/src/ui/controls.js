@@ -21,11 +21,35 @@ export function drawControls(form) {
 }
 
 /**
- * Has a <select>'s list be as the platform's drop-downs are. The rest of it is
- * as it was: its value, its form and its events.
+ * Draws a <select> of a form's as the platform's.
  * @param {HTMLSelectElement} select
  */
 function dropDown(select) {
+    const box = document.createElement("span");
+    box.className = "select";
+    select.classList.add("field");
+    select.replaceWith(box);
+    render(symbol("chevron"), box);
+    box.prepend(select);
+    platformList(select);
+}
+
+/**
+ * Has one that's flat till it's pressed, as the words of a prompt's are, list
+ * its choices as the platform's menus do. It may be Lit's.
+ * @param {HTMLSelectElement} select
+ */
+export function flatDropDown(select) {
+    if (!conventions.drawnDropDowns || select.nextElementSibling instanceof MenuElement) return;
+    platformList(select).under(select);
+}
+
+/**
+ * Has a <select>'s list be as the platform's are, beside it in the page. The rest
+ * of it is as it was: its value, its form and its events.
+ * @param {HTMLSelectElement} select
+ */
+function platformList(select) {
     const list = new MenuElement(() => [...select.options].map((option) => ({
         text: option.text, checked: option.selected, run() {
             if (option.selected) return;
@@ -34,17 +58,12 @@ function dropDown(select) {
         },
     })));
     list.asWritten = true;
-    const box = document.createElement("span");
-    box.className = "select";
-    select.classList.add("field");
-    select.replaceWith(box);
-    render(symbol("chevron"), box);
-    box.prepend(select, list);
+    select.after(list);
     const open = async () => {
         select.focus();
         list.style.setProperty("--chosen", String(select.selectedIndex)); // which may be over the select
         list.style.setProperty("--count", String(select.options.length));
-        list.showPopover();
+        list.showPopover({source: select});
         await list.updateComplete;
         /** @type {HTMLElement | null} */ (list.querySelector("[aria-checked=true]"))?.focus();
     };
@@ -65,4 +84,5 @@ function dropDown(select) {
         void open();
     });
     list.addEventListener("click", (e) => e.preventDefault()); // not one on the label they're both in, which clicks the select
+    return list;
 }

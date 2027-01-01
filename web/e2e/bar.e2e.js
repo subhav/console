@@ -54,7 +54,7 @@ test("the bar", {skip}, async (t) => {
 
     /** The list's rows, each with what's beside it. */
     const rows = () => offered.evaluateAll((els) => els.map((el) => [...el.querySelectorAll(".text, .detail")].map((s) => s.textContent).join(" | ")));
-    const chosen = page.locator("rag-nav [aria-selected=true]");
+    const chosen = page.locator("rag-navbar [aria-selected=true]");
     const host = page.getByRole("button", {name: /^Host/});
 
     await t.test("offers folders commands were run in; Escape leaves it as it was", async () => {
@@ -139,7 +139,7 @@ test("the bar", {skip}, async (t) => {
         // This window's other tab isn't among them.
         await w.sessions.filter({hasText: "No other sessions"}).waitFor();
         await page.keyboard.press("Escape");
-        await page.locator("rag-tabs .tab", {hasText: "other"}).click({button: "right"});
+        await page.locator("rag-tabbar .tab", {hasText: "other"}).click({button: "right"});
         await page.getByRole("menuitem", {name: "Detach session"}).click();
         await w.labeled(["~ - bash"]);
         await button.click();
@@ -180,9 +180,9 @@ test("the bar", {skip}, async (t) => {
         assert.deepEqual((await w.newWindow()).dir, await w.front.evaluate((el) => el.session.dir));
         assert.ok(await w.focused());
         await menu.click();
-        await page.locator("rag-nav .more[aria-expanded=true]").waitFor(); // pressed
+        await page.locator("rag-navbar .more[aria-expanded=true]").waitFor(); // pressed
         await menu.click();
-        await page.locator("rag-nav .more[aria-expanded=false]").waitFor();
+        await page.locator("rag-navbar .more[aria-expanded=false]").waitFor();
         await list.waitFor({state: "hidden"}); // its button closes it
         // So does the window losing the keyboard: to another, or a menu of the system's.
         await menu.click();
@@ -193,7 +193,7 @@ test("the bar", {skip}, async (t) => {
         // And a right-click elsewhere, which may be for one.
         await menu.click();
         await list.waitFor();
-        await page.locator("rag-nav input").click({button: "right"});
+        await page.locator("rag-navbar input").click({button: "right"});
         await list.waitFor({state: "hidden"});
         await page.keyboard.press("Escape"); // the address, which it's in now
     });
@@ -262,7 +262,7 @@ test("the bar", {skip}, async (t) => {
         await w.run("mkdir -p ~/left; cd ~/left");
         const left = await w.id();
         await page.keyboard.press("Control+1");
-        await page.locator("rag-tabs .tab", {hasText: "left"}).click({button: "right"});
+        await page.locator("rag-tabbar .tab", {hasText: "left"}).click({button: "right"});
         await page.getByRole("menuitem", {name: "Detach session"}).click();
         await page.getByText("Detached from left: its session is still running").waitFor();
         await w.labeled(["~ - bash"]);
@@ -291,8 +291,8 @@ test("the bar", {skip}, async (t) => {
             if (!el) throw new Error(`no ${at}`);
             return el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
         }, at);
-        for (const at of ["rag-console .cells", "rag-nav", "rag-tabs .sessions", "rag-nav .host", "rag-nav .more", "rag-tabs", "rag-tabs .label"]) assert.equal(await offered(at), false, at);
-        for (const at of ["rag-nav input", "rag-console .cm-content"]) assert.equal(await offered(at), true, at);
+        for (const at of ["rag-console .cells", "rag-navbar", "rag-tabbar .sessions", "rag-navbar .host", "rag-navbar .more", "rag-tabbar", "rag-tabbar .label"]) assert.equal(await offered(at), false, at);
+        for (const at of ["rag-navbar input", "rag-console .cm-content"]) assert.equal(await offered(at), true, at);
         await page.keyboard.press("Escape"); // the tab's own
     });
 
@@ -330,17 +330,17 @@ test("the bar", {skip}, async (t) => {
         // Whichever this computer has: found by their names, though bash is its default.
         // They're asked for as a session is, whether or not it's a new one.
         await page.reload();
-        await page.waitForFunction(() => document.querySelector("rag-nav")?.places.sessions);
-        const shells = await page.evaluate(() => document.querySelector("rag-nav").places.shells);
+        await page.waitForFunction(() => document.querySelector("rag-navbar")?.places.sessions);
+        const shells = await page.evaluate(() => document.querySelector("rag-navbar").places.shells);
         assert.ok(!shells.includes("bash"), "that's a new tab's anyway");
         const items = page.getByRole("menuitem");
-        await page.locator("rag-tabs .new").click({button: "right"});
+        await page.locator("rag-tabbar .new").click({button: "right"});
         await items.first().waitFor();
         assert.deepEqual(await page.locator("rag-menu:popover-open .item .text").allInnerTexts(), ["New tab", "New window", ...shells.map((s) => `New tab with ${s}`)]);
         await page.keyboard.press("Escape");
         if (!shells.includes("zsh")) return;
-        const kind = (n, shell) => page.locator(`rag-tabs .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();
-        await page.locator("rag-tabs .new").click({button: "right"});
+        const kind = (n, shell) => page.locator(`rag-tabbar .tab .label >> nth=${n}`).filter({hasText: new RegExp(`${shell}\\s*$`)}).waitFor();
+        await page.locator("rag-tabbar .new").click({button: "right"});
         await items.filter({hasText: "zsh"}).click();
         await w.shows(2);
         await w.idle();

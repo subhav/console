@@ -1,36 +1,20 @@
 /**
- * Every key the console answers, in one table: the code binds from it,
- * and notes/keyboard.md shows it (npm run keymap writes the doc's
- * tables; a test checks they're current). See that doc for the rules a new
- * key must follow.
+ * Every key a console answers, in one table: the code binds from it, and
+ * notes/keyboard.md shows it, with the app's (app-keymap.js). See that doc for
+ * the rules a new key must follow.
  *
- * An entry with an action is bound here, by bindings(). One without
- * describes what's done elsewhere (the browser, CodeMirror, or another
- * context's action), so the table tells the whole story.
- *
- * @typedef {"everywhere" | "page" | "window" | "prompt" | "raw" | "list" | "find" | "selection" | "settings" | "browser"} Context
- * @typedef {{
- *     keys: string[],
- *     mac?: string[],
- *     action?: string,
- *     does: string,
- * }} Entry
- *     keys, in keys.js's notation, for Windows and Linux, and for the Mac
- *     too unless mac says otherwise.
+ * @typedef {import("./ui/keys.js").Entry} Entry
+ * @typedef {"everywhere" | "prompt" | "raw" | "list" | "find" | "selection" | "browser"} Context
  */
-import {MAC, menuKey} from "./keys.js";
 
 /** @type {Record<Context, string>} */
 export const CONTEXTS = {
     everywhere: "Everywhere",
-    page: "Everywhere but in VS Code",
-    window: "Everywhere in the app's window, which has tabs",
     prompt: "At the prompt, and in a running command's input",
     raw: "In a running program that reads keys (a REPL, a menu, fzf)",
     list: "In a completion or history list",
     find: "In the find bar",
     selection: "In selection mode (a command is selected: clicked, or moved to)",
-    settings: "In the settings' window",
     browser: "Left to the browser (its other shortcuts are off: see browserKey)",
 };
 
@@ -49,27 +33,6 @@ export const KEYMAP = {
         {keys: ["Ctrl-ArrowUp", "Ctrl-Shift-ArrowUp", "Ctrl-k"], mac: ["Mod-ArrowUp", "Ctrl-k"], action: "previousCommand", does: "Select the previous command"},
         {keys: ["Ctrl-ArrowDown", "Ctrl-Shift-ArrowDown", "Ctrl-j"], mac: ["Mod-ArrowDown", "Ctrl-j"], action: "nextCommand", does: "Select the next command; past the last, back to the prompt"},
         {keys: ["Ctrl-l"], action: "backToPrompt", does: "Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does"},
-    ],
-    page: [
-        {keys: ["Ctrl-,"], mac: ["Mod-,"], action: "settings", does: "Settings"},
-        {keys: ["Ctrl-Shift-?"], mac: ["Mod-Shift-?"], action: "keys", does: "Keyboard shortcuts: the most useful of these; again, close them"},
-    ],
-    window: [
-        {keys: ["Ctrl-t", "Ctrl-Shift-t"], mac: ["Mod-t"], action: "newTab", does: "New tab: a new shell on the same machine, in the same folder"},
-        {keys: ["Ctrl-w", "Ctrl-Shift-w", "Ctrl-F4"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
-        {keys: ["Ctrl-Tab", "Ctrl-PageDown", "Ctrl-Shift-PageDown"], mac: ["Ctrl-Tab", "Mod-Shift-}"], action: "nextTab", does: "Next tab"},
-        {keys: ["Ctrl-Shift-Tab", "Ctrl-PageUp", "Ctrl-Shift-PageUp"], mac: ["Ctrl-Shift-Tab", "Mod-Shift-{"], action: "previousTab", does: "Previous tab"},
-        {
-            keys: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Ctrl-${n}`),
-            mac: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Mod-${n}`),
-            action: "goToTab",
-            does: "The tab at that place",
-        },
-        {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
-        {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "largerText", does: "Larger text, in the consoles"},
-        {keys: ["Ctrl--"], mac: ["Mod--"], action: "smallerText", does: "Smaller text"},
-        {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "usualText", does: "The usual size of text"},
-        {keys: ["Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
     ],
     prompt: [
         {keys: ["Enter"], action: "run", does: "Run the command, or send the line to the running one"},
@@ -144,9 +107,6 @@ export const KEYMAP = {
         {keys: ["/"], action: "find", does: "Find in this command"},
         {keys: ["Escape"], action: "unselect", does: "Back to the prompt"},
     ],
-    settings: [
-        {keys: ["Ctrl-w", "Escape"], mac: ["Mod-w", "Escape"], action: "close", does: "Close it"},
-    ],
     browser: [
         {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+", "Ctrl--", "Ctrl-0"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+", "Mod--", "Mod-0"], does: "In a browser's tab, zoom"},
         {keys: ["F11"], mac: ["Ctrl-Mod-f"], action: "fullScreen", does: "Full screen"},
@@ -156,86 +116,3 @@ export const KEYMAP = {
         {keys: ["Alt-F4", "Alt-Space"], mac: [], does: "Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them)"},
     ],
 };
-
-/**
- * What the cheat sheet (cheat-sheet.js) has: what's worth knowing and wouldn't
- * be guessed, or seen in a menu; not what any editor does. In each group, a
- * row's name, and the actions whose keys it shows.
- * @type {{title: string, rows: [name: string, ...actions: string[]][], tabs?: boolean}[]}
- *     tabs: whether it's only for a window with tabs, which a browser's has of its own
- */
-export const CHEAT_SHEET = [
-    {title: "Prompt", rows: [
-        ["New line", "newline"],
-        ["Accept suggestion", "acceptSuggestion"],
-        ["Accept a word of it", "acceptSuggestionWord"],
-        ["Search history", "searchHistory"],
-        ["Previous, next folder", "previousDir", "nextDir"],
-    ]},
-    {title: "Running command", rows: [
-        ["Interrupt", "interrupt"],
-        ["Stop", "stop"],
-        ["Suspend", "suspend"],
-        ["End of input", "eof"],
-    ]},
-    {title: "Selected command", rows: [
-        ["Select previous, next", "previousCommand", "nextCommand"],
-        ["Fold, unfold", "fold", "unfold"],
-        ["Fold, unfold all", "foldAll", "unfoldAll"],
-        ["Top, bottom of output", "top", "bottom"],
-        ["Back to prompt", "backToPrompt"],
-    ]},
-    {title: "Window", tabs: true, rows: [
-        ["Go to folder", "address"],
-        ["Command palette", "palette"],
-        ["Keyboard shortcuts", "keys"],
-    ]},
-];
-
-/**
- * One context's keys on this platform, bound to their actions.
- * @template {(arg: any) => boolean | void} F a handler: keys.js's, or a CodeMirror command
- * @param {Context} context
- * @param {Record<string, F>} actions
- *     one for each action the context's entries name, and no others
- * @param {boolean} [mac]
- * @returns {{key: string, run: F}[]}
- */
-export function bindings(context, actions, mac = MAC) {
-    const named = new Set(KEYMAP[context].flatMap((e) => (e.action ? [e.action] : [])));
-    for (const a of new Set([...named, ...Object.keys(actions)])) {
-        if (!named.has(a) || !actions[a]) throw new Error(`keymap: ${context} action ${a} is ${named.has(a) ? "not implemented" : "not in the table"}`);
-    }
-    return KEYMAP[context].flatMap((e) => {
-        const run = e.action && actions[e.action];
-        return run ? keysFor(e, mac).map((key) => ({key, run})) : [];
-    });
-}
-
-/**
- * An action's key on this platform, the first if it has several (or several
- * contexts have it); "" if it has none.
- * @param {string} action
- * @param {boolean} [mac]
- */
-export function firstKey(action, mac = MAC) {
-    const entry = Object.values(KEYMAP).flat().find((e) => e.action === action);
-    return (entry && keysFor(entry, mac)[0]) ?? "";
-}
-
-/**
- * The same, as the platform's menus have it.
- * @param {string} action
- */
-export function keyFor(action) {
-    return menuKey(firstKey(action));
-}
-
-/**
- * An entry's keys, on a Mac or not.
- * @param {Entry} e
- * @param {boolean} mac
- */
-export function keysFor(e, mac) {
-    return (mac && e.mac) || e.keys;
-}

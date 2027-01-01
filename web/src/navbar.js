@@ -1,5 +1,5 @@
 /**
- * <rag-nav>: the bar about the tab in front, under the tabs, or in the
+ * <rag-navbar>: the bar about the tab in front, under the tabs, or in the
  * window's title bar with them under it, as the platform's style sheet has
  * it: the host's sessions, and a new tab, if those aren't by the tabs; its
  * address; the ports forwarded from the host, while there are any; what
@@ -16,16 +16,18 @@
  * At its end is the shell's state worth showing (the repo's branch, say), and a
  * star, which saves a shortcut to it.
  *
- * @typedef {import("./choices.js").Choice} Choice
+ * @typedef {import("./ui/choices.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "./buttons.js";
-import {ChoiceList, matching} from "./choices.js";
-import {ring, stateIcon, symbol} from "./icons.js";
-import {keyFor} from "./keymap.js";
-import {conventions, tip} from "./platform.js";
+import {keyFor} from "./app-keymap.js";
+import {keepFocus, toolButton} from "./ui/buttons.js";
+import {ChoiceList, matching} from "./ui/choices.js";
+import {ring, symbol} from "./ui/icons.js";
+import {conventions, tip} from "./ui/platform.js";
 import {settings, statusIn} from "./settings-file.js";
+import {stateIcon} from "./shell-icons.js";
 import {addShortcut, onlyGoes, shortcutTo} from "./shortcuts.js";
+import {newTabButton, sessionsButton} from "./tabbar.js";
 import {windowButtons} from "./title-bar.js";
 
 /** How many of the folders used lately are offered: on the host, or before the other hosts. */
@@ -33,12 +35,26 @@ const RECENT = {path: 10, host: 5};
 
 const canvas = document.createElement("canvas").getContext("2d");
 
-export class NavElement extends LitElement {
+/**
+ * Lists the host's ports that are forwarded.
+ * @param {import("./places.js").Places} places
+ * @param {import("./ui/picker.js").PickerElement} list
+ */
+function portsButton(places, list) {
+    const ports = new Intl.ListFormat("en").format(places.ports.map((p) => String(p.there)));
+    const name = `Forwarding ${places.ports.length > 1 ? "ports" : "port"} ${ports} from ${places.host}`;
+    return toolButton({icon: "ports", name, title: name, opens: list, run: (e) => {
+        places.listPorts();
+        list.under(/** @type {HTMLElement} */ (e.currentTarget));
+    }});
+}
+
+export class NavbarElement extends LitElement {
     /**
-     * @param {import("./menu.js").MenuElement} menu the window's
+     * @param {import("./ui/menu.js").MenuElement} menu the window's
      * @param {import("./places.js").Places} places where one can go from it
-     * @param {import("./picker.js").PickerElement} sessions the list of them
-     * @param {import("./picker.js").PickerElement} ports and of the host's that are forwarded
+     * @param {import("./ui/picker.js").PickerElement} sessions the list of them
+     * @param {import("./ui/picker.js").PickerElement} ports and of the host's that are forwarded
      * @param {object} on
      * @param {() => void} on.find
      * @param {() => void} on.star
@@ -73,6 +89,7 @@ export class NavElement extends LitElement {
         this.typed = null;
         /** @type {Promise<void>} when typed is what's in the box */
         this.known = Promise.resolve();
+        /** @type {ChoiceList<Choice>} */
         this.list = new ChoiceList(this, "offered", (c) => this.choose(c));
         this.fitted = new ResizeObserver(() => this.fit());
         this.addEventListener("mousedown", keepFocus);
@@ -389,7 +406,7 @@ export class NavElement extends LitElement {
                     title=${tip(starred ? "Edit shortcut" : "Add shortcut")} @click=${this.on.star}>${symbol(starred ? "starred" : "star")}</button>` : nothing}
                 <button type="button" class="chevron" tabindex="-1" aria-label="Recent folders" title=${tip("Recent folders")}
                     @click=${() => this.toggle("path")}>${symbol("chevron")}</button>
-                ${this.list.shown.length ? html`<div class="offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
+                ${this.list.shown.length ? html`<div class="float offered" id="offered" role="listbox" aria-label="Suggestions">${this.list.rows()}</div>` : nothing}
             </div>
             ${places.ports.length ? portsButton(places, this.ports) : nothing}
             <span class="tools">
@@ -424,4 +441,4 @@ function common(folders, typed) {
     return same.length > typed.length ? same : typed;
 }
 
-customElements.define("rag-nav", NavElement);
+customElements.define("rag-navbar", NavbarElement);

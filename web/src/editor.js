@@ -16,8 +16,8 @@ import {
     autocompletion, startCompletion, completionStatus, acceptCompletion, moveCompletionSelection, closeCompletion,
     drawSelection, selectNextOccurrence,
 } from "@vendor/codemirror";
-import {bindings} from "./keymap.js";
-import {MAC} from "./keys.js";
+import {KEYMAP} from "./keymap.js";
+import {MAC, bindings} from "./ui/keys.js";
 import {dark, offAppearance, onAppearance} from "./appearance.js";
 
 const language = StreamLanguage.define(shell);
@@ -86,7 +86,7 @@ export function createPrompt({onSubmit, onEOF, onSuspend, history: entries, comp
                 appearance.of(EditorView.darkTheme.of(dark())),
                 // Before the prompt's keys, so the list's win while it's open.
                 lists.extension,
-                Prec.highest(keymap.of(bindings("prompt", actions))),
+                Prec.highest(keymap.of(bindings(KEYMAP.prompt, actions))),
                 past.extension,
                 ahead.extension,
                 history(),

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {matches} from "../src/keys.js";
+import {matches} from "../src/ui/keys.js";
 
 /** @param {string} key @param {Partial<KeyboardEvent>} [mods] */
 const ev = (key, mods = {}) => ({key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods});

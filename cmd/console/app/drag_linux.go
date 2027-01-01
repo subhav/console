@@ -13,7 +13,7 @@ import (
 // libadwaita's are: so it's seen outside the window, and on Wayland, where no
 // program knows where its windows are, the desktop says which it's over. From
 // when that starts, the page has no more of the pointer; it's told of it
-// instead ("dragged"), and goes on as if it had (dragged, in web/src/tab-strip.js).
+// instead ("dragged"), and goes on as if it had (dragged, in web/src/ui/tab-strip.js).
 
 // tabType is what's dragged, for the desktop: only this app makes anything of it.
 const tabType = "application/x-raggedy-console-tab"

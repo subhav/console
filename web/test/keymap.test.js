@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {CHEAT_SHEET, KEYMAP, bindings, firstKey, keysFor} from "../src/keymap.js";
-import {menuKey, nativeKey, show} from "../src/keys.js";
+import {CHEAT_SHEET, KEYMAP, firstKey} from "../src/app-keymap.js";
+import {bindings, keysFor, menuKey, nativeKey, show} from "../src/ui/keys.js";
 import {ACTIONS, Actions, MENUS} from "../src/actions.js";
 import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
 
@@ -66,9 +66,9 @@ test("app keys anywhere don't take a letter with plain Ctrl on a Mac", () => {
 
 test("bindings needs every action, and only those", () => {
     const run = () => true;
-    assert.equal(bindings("find", {next: run, previous: run, widen: run, close: run}, false).length, 6);
-    assert.throws(() => bindings("find", {next: run, previous: run, widen: run}, false), /close is not implemented/);
-    assert.throws(() => bindings("find", {next: run, previous: run, widen: run, close: run, other: run}, false), /other is not in the table/);
+    assert.equal(bindings(KEYMAP.find, {next: run, previous: run, widen: run, close: run}, false).length, 6);
+    assert.throws(() => bindings(KEYMAP.find, {next: run, previous: run, widen: run}, false), /close is not implemented/);
+    assert.throws(() => bindings(KEYMAP.find, {next: run, previous: run, widen: run, close: run, other: run}, false), /other is not in the table/);
 });
 
 test("keys read as people write them", () => {

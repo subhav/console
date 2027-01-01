@@ -1,37 +1,16 @@
-/* The app's window (app-window.js): its tabs, its bar, its menus and its
-   panels. This is all of them, laid out and plainly drawn: with no other
-   sheet it works, if as no platform's own. platform/ has a sheet for
-   each platform, in the same sections, which sets the variables below, and
-   paints over what that one has otherwise. A console in the window looks as it
-   does anywhere (app.css). */
+/* The app's window (app-window.js): its tabs, its bar, its lists and its
+   panels. This is all of them, laid out and plainly drawn, of what controls.css
+   has: with no other sheet it works, if as no platform's own. platform/ has a
+   sheet for each platform, in the same sections, which sets the variables of
+   both, and paints over what those have otherwise. A console in the window looks
+   as it does anywhere (app.css). */
 :root {
-  /* What a platform sets. As they are here, they're the console's own. */
-  /* Its text styles, by what they're for: */
-  --body: 13px/20px var(--ui);
-  --strong: 600 13px/20px var(--ui); /* what heads a few lines, or is chosen */
-  --caption: 12px/16px var(--ui);    /* what's beside something, or under it */
-  --title: 600 1.15em/1.3 var(--ui); /* a dialog's */
-  --display: 600 1.5em/1.3 var(--ui); /* the app's name */
   --chrome: var(--bar);             /* the bar of the address, and a tab in front */
   --panel: var(--bar);
-  --menu: var(--surface);
-  --field: var(--bg);               /* where one types */
-  --text: var(--fg); --text-2: var(--dim-fg); --text-off: var(--muted);
-  --hover-fill: var(--button-hover); --press-fill: var(--border);
-  --line: var(--border);            /* between parts of the window */
   --hairline: 1px;                  /* as wide as a border of 1px is on this screen (app-window.js) */
-  --stroke: var(--border);          /* around fields, and what floats */
-  --control-height: 28px; --control-padding: 8px; /* a field's, or a button's with words */
-  --radius: 4px;                    /* a control's */
-  --float-radius: 8px;              /* a menu's */
-  --float-shadow: 0 4px 12px var(--popup-shadow);
-  --focus: var(--accent);           /* the ring around what has the focus */
-  --ease: cubic-bezier(0, 0, 0, 1); /* how things move */
   --bar-height: 40px; --bar-padding: 0 8px;
   --tool-width: 32px; --tool-height: 30px;
   --strip-height: 34px;
-  --switch-width: 36px; --switch-height: 20px; --thumb: 14px;
-  --item-padding: 4px 10px;         /* a menu's */
   --ground: var(--menu);            /* under the settings */
   --vcs: light-dark(#107c41, #6ccb8f);
 }
@@ -68,6 +47,11 @@
   transform-origin: 50% 50%; animation: spin 1.2s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* How far in from each end a row that's scrolled fades. */
+@property --before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more-before { to { --before: 24px; } }
+@keyframes more-after { from { --after: 24px; } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
 .app-window { touch-action: pan-x pan-y; } /* a pinch sizes the text (text-size.js), and doesn't magnify the page */
@@ -76,53 +60,7 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 
 /* ---- Controls ---- */
 
-/* Any button in the window's own parts: flat until pointed at. What's said of
-   some of them, however simply, is over this. */
-:where(rag-tabs, rag-nav, rag-panel, rag-picker, .flyout, rag-toast, dialog, .settings) :where(button) {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit;
-  &:where(:hover) { background: var(--hover-fill); }
-  &:where(:active, [aria-expanded=true]) { background: var(--press-fill); }
-  &:where(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
-}
-/* Where one types. */
-.field {
-  height: var(--control-height); box-sizing: border-box; padding: 0 var(--control-padding); outline: 0;
-  border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--field); color: inherit; font: inherit;
-  &::placeholder { color: var(--text-2); }
-}
-/* A button that looks like one: with words, to press. */
-.push {
-  display: block; min-width: 96px; height: var(--control-height); padding: 0 16px; border: 1px solid var(--stroke); background: var(--hover-fill);
-  &:hover { background: var(--press-fill); }
-  &:focus-visible { outline-offset: 0; }
-}
-/* One of a few, and its list (controls.js): under it, or if the platform's covers it, with the one that's chosen over it. */
-.select {
-  position: relative; display: flex; align-items: center; anchor-scope: --select;
-  & select { flex: 1; min-width: 0; appearance: none; padding-right: 28px; anchor-name: --select; }
-  & .symbol { position: absolute; right: 8px; pointer-events: none; }
-  & rag-menu {
-    position-anchor: --select; inset: anchor(bottom) auto 4px anchor(left); min-width: anchor-size(width); margin: 4px 0;
-    height: fit-content; max-height: -webkit-fill-available; max-height: stretch; /* it scrolls if it's longer */
-    & .item:hover { background: var(--hover-fill); }
-  }
-}
-/* What's on or off, by its thumb's place: a checkbox, where the browser draws no switches (controls.js). The thumb is in the middle of a square, which slides. */
-.switch {
-  appearance: none; flex: none; box-sizing: border-box; margin: 0; width: var(--switch-width); height: var(--switch-height); border-radius: 99px;
-  background: var(--switch, var(--press-fill)); transition: background-color 0.1s linear, box-shadow 0.1s linear;
-  &::before {
-    content: ""; display: block; width: var(--thumb); height: var(--thumb); margin: calc((var(--switch-height) - var(--thumb)) / 2); border-radius: 99px;
-    background: var(--thumb-color, #fff); forced-color-adjust: none; transition: translate var(--slide, 0.2s ease-out), background-color 0.1s linear;
-  }
-  &:checked {
-    background: var(--accent);
-    &::before { translate: calc(var(--switch-width) - var(--switch-height)); background: var(--thumb-on, #fff); }
-  }
-  &:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-}
-@media (prefers-reduced-motion: reduce) { .field, .switch, .switch::before { transition: none !important; } }
+/* A button with only an icon, in a bar (buttons.js). */
 .tool { width: var(--tool-width); height: var(--tool-height); }
 /* Some that a platform may draw as one. */
 .tools { display: contents; }
@@ -131,12 +69,10 @@ body > main { position: relative; flex: 1; min-height: 0; background: var(--bg);
 :root:has(#sessions:popover-open) .sessions, :root:has(#ports:popover-open) .ports { background: var(--press-fill); }
 /* A tab dragged to it would be put aside. */
 .sessions.taking { background: var(--press-fill); outline: 2px solid var(--accent); outline-offset: -2px; }
-/* In whichever bar the platform has as the title bar, below. */
-.window-buttons { display: none; flex: none; }
 
 /* ---- Tabs ---- */
 
-rag-tabs {
+rag-tabbar {
   display: flex; align-items: stretch; flex: none; height: var(--strip-height); box-sizing: border-box;
   color: var(--text); font: var(--body);
   -webkit-user-select: none;
@@ -158,21 +94,23 @@ rag-tabs {
       & .label { flex: 1; margin-right: var(--less); text-overflow: clip; mask-image: linear-gradient(to left, transparent, #000 12px); }
     }
   }
-  /* Those there's no room for, it scrolls to: it fades where there are more (tab-strip.js). */
-  & .strip:is(.more-before, .more-after):not(.dragging) {
-    mask-image: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent);
-    &.more-before { --before: 24px; }
-    &.more-after { --after: 24px; }
+  /* Those there's no room for, it scrolls to: it fades where there are more. */
+  @supports (animation-timeline: scroll()) {
+    & .strip:not(.dragging, .landing) {
+      mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+      animation: more-before linear both, more-after linear both; animation-timeline: scroll(self inline); animation-range: 0px 24px, calc(100% - 24px) 100%;
+    }
   }
   & .tab.front { z-index: 1; background: var(--chrome); }
   /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
   & .strip.parting .tab {
-    transition: margin 0.2s var(--ease), width 0.2s var(--ease), scale 0.2s var(--ease), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s;
+    transition: margin var(--move), width var(--move), scale var(--move), opacity 0.2s, box-shadow 0.2s, border-radius 0.2s;
   }
   & .strip.dragging .tab.dragged { position: absolute; z-index: 2; margin: 0; min-width: 0; }
   /* Out of the strip, it's by itself; over a button that takes it, it goes into that. */
   & .strip.dragging .tab.dragged.out { z-index: 20; border-radius: var(--float-radius); background: var(--menu); box-shadow: var(--float-shadow); }
-  & .strip.dragging .tab.dragged.over { scale: 0.2; opacity: 0; }
+  & .strip.dragging .tab.dragged.over-button { scale: 0.2; opacity: 0; }
+  & .strip.landing { overflow: visible; & .tab { z-index: auto; } } /* one's on its way from elsewhere */
   /* tab-motion.js */
   & .tab.going, &.leaving { pointer-events: none; }
   & .tab.guest { pointer-events: none; }
@@ -184,11 +122,11 @@ rag-tabs {
   & .rest { flex: 1; min-width: 32px; }
   & :is(.new, .sessions) { display: none; } /* the bar has them, unless the tabs are the title bar */
 }
-@media (prefers-reduced-motion: reduce) { rag-tabs .strip .tab, .dock-here, rag-toast { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { rag-tabbar .strip .tab, .dock-here, rag-toast { transition: none !important; } }
 
 /* ---- The bar ---- */
 
-rag-nav {
+rag-navbar {
   display: flex; align-items: center; gap: 4px; flex: none; height: var(--bar-height); box-sizing: border-box; padding: var(--bar-padding);
   background: var(--chrome); color: var(--text); font: var(--body);
   -webkit-user-select: none;
@@ -214,43 +152,12 @@ rag-nav {
     position: absolute; z-index: 10; top: calc(100% + 3px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; box-sizing: border-box; padding: 4px;
   }
 }
-/* ---- What floats: menus, lists, notes ---- */
+/* ---- What floats: lists, and boxes ---- */
 
-/* What opens keeps its look as it closes, for as long as the platform's takes to
-   go: --leave, or at once. How it then looks is what's transitioned to. Nothing in
-   it is to click any more. */
-rag-menu, rag-picker, .flyout, dialog, dialog::backdrop {
-  transition: opacity var(--leave, 0s) linear, scale var(--leave, 0s), clip-path var(--leave, 0s), display var(--leave, 0s) allow-discrete, overlay var(--leave, 0s) allow-discrete;
-}
-:is(rag-menu, rag-picker, .flyout, dialog):not(:popover-open, [open]) { pointer-events: none; opacity: 0; &::backdrop { opacity: 0; } }
-@keyframes seen { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { rag-menu, rag-picker, .flyout, dialog, dialog::backdrop { transition: none !important; } }
-rag-menu, rag-picker, .flyout, rag-nav .offered, rag-toast {
-  border: 1px solid var(--stroke); border-radius: var(--float-radius);
-  background: var(--menu); color: var(--text); box-shadow: var(--float-shadow);
-}
-rag-menu {
-  position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box; min-width: 200px; max-height: calc(100vh - 8px); overflow-y: auto;
-  outline: 0; font: var(--body); -webkit-user-select: none;
-  /* Under its button, which is its anchor; or, before Safari 26, the bar. It scrolls if there's no room for it there. */
-  &.under {
-    inset: var(--bar-height) 8px 4px 4px; position-anchor: auto; top: anchor(bottom); right: anchor(right); margin: 2px 0 0; justify-self: safe end;
-    width: fit-content; height: fit-content; max-height: -webkit-fill-available; max-height: stretch;
-  }
-  & .item {
-    display: flex; align-items: center; gap: 32px; padding: var(--item-padding); border-radius: var(--radius); outline: 0; white-space: nowrap;
-    &:focus { background: var(--hover-fill); }
-    &[aria-disabled=true], &[aria-disabled=true] .key { color: var(--text-off); }
-    & .text { flex: 1; }
-  }
-  /* With one that can be checked, room for it before them all. */
-  &:has([aria-checked]) .item::before { content: ""; flex: none; width: 16px; margin-right: -20px; }
-  &:has([aria-checked]) .item[aria-checked=true]::before { content: "\2713"; }
-  & .key { color: var(--text-2); }
-  & .line { height: 1px; margin: 4px 0; background: var(--line); }
-}
+/* Under its button; or, before Safari 26, which has no anchors, the bar. */
+@supports not (top: anchor(bottom)) { rag-menu.under { top: var(--bar-height); left: auto; } }
 /* A palette: at the top, so that the box stays put as the list under it changes. Or a list under its button. */
-rag-picker {
+.picker {
   position: fixed; inset: 8px auto auto 50%; translate: -50%; box-sizing: border-box; width: min(560px, 100vw - 16px); max-height: min(420px, 100vh - 48px);
   flex-direction: column; &:popover-open { display: flex; }
   margin: 0; padding: 0; overflow: hidden; -webkit-user-select: none;
@@ -265,7 +172,7 @@ rag-picker {
   & [role=listbox] { overflow-y: auto; padding: 4px; outline: 0; }
 }
 /* What there is to choose from (choices.js), in any of the lists. */
-:is(rag-picker, rag-nav .offered) {
+:is(.picker, rag-navbar .offered) {
   font: var(--body);
   & .choice {
     display: flex; gap: 16px; padding: var(--item-padding); border-radius: var(--radius); white-space: nowrap;
@@ -277,16 +184,16 @@ rag-picker {
   & :is(.text, .detail, .under) { overflow: hidden; text-overflow: ellipsis; }
   & .text { flex: 1 1 auto; }
   & .detail { flex: 0 1 auto; color: var(--text-2); }
-  & .under { display: block; color: var(--text-2); font: var(--caption); }
+  & .under { display: block; color: var(--text-2); font: var(--caption); & b { color: var(--text); } }
   /* A session's, as its tab would be: an idle one is dimmed. */
   & .icon { flex: none; display: grid; place-items: center; width: 16px; height: 1lh; margin-right: -6px; }
-  & .choice:has(.symbol-console):not([aria-selected=true]) .text { color: var(--text-2); }
-  /* An address with a name, and where it opens. */
+  & .choice:has(.state:not(.busy, .asking, .done, .failed)):not([aria-selected=true]) .text { color: var(--text-2); }
+  /* An address with a name; and where one opens. */
   & .named .text { flex: none; min-width: 84px; }
   & .named .detail { flex: 1 1 auto; }
   & .opens { flex: none; color: var(--text-2); }
   & .hue { color: var(--hue); }
-  & .choice:not([aria-selected=true], :hover) > .star { display: none; }
+  & .choice:not([aria-selected=true], :hover) > .star, &.offered .choice:not([aria-selected=true], :hover) > .close { display: none; }
   & .star { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .close { width: 24px; height: 24px; margin: -3px -6px -3px 0; color: var(--text-2); &:hover { color: var(--text); } }
   & .group { padding: var(--item-padding); color: var(--text-2); font: var(--caption); }
@@ -300,16 +207,14 @@ rag-picker {
   & :is(.field, .select, select) { width: 100%; min-width: 0; color: var(--text); }
   & textarea { height: auto; min-height: var(--control-height); max-height: 120px; padding-block: calc((var(--control-height) - 2px - 1lh) / 2); resize: none; field-sizing: content; }
   & .code { font-family: var(--mono); }
-  & .address { color: var(--text); overflow-wrap: anywhere; -webkit-user-select: text; }
+  & output { color: var(--text); overflow-wrap: anywhere; -webkit-user-select: text; }
   & .hues { display: flex; gap: 9px; }
   & .hues input {
     appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--text-2); border-radius: 50%; background: none; forced-color-adjust: none;
     &[data-hue] { border-color: transparent; background: var(--hue); }
     &:checked { outline: 2px solid var(--text); outline-offset: 2px; }
   }
-  & .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
-  & .push { min-width: 0; }
-  & .push.usual { border-color: transparent; background: var(--accent); color: light-dark(#fff, #000); &:hover { background: color-mix(in srgb, var(--accent) 88%, var(--menu)); } }
+  & .buttons { margin-top: 14px; }
 }
 /* The colors a host can have (HOST_COLORS, in settings.js). */
 [data-hue=red] { --hue: light-dark(#b3262b, #ff8a80); }
@@ -321,25 +226,7 @@ rag-picker {
 
 /* ---- Dialogs ---- */
 
-/* What's about the app (about.js), or asks (confirm.js). */
-dialog {
-  box-sizing: border-box; padding: 24px; font: var(--body); overflow-wrap: anywhere;
-  border: 1px solid var(--stroke); border-radius: var(--float-radius); background: var(--menu); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
-  outline: 0; -webkit-user-select: none;
-  &::backdrop { background: rgb(0 0 0 / 25%); }
-  & h1 { margin: 0; font: var(--title); }
-  & p { margin: 0 0 12px; }
-  & .buttons { display: flex; justify-content: center; margin: 20px 0 0; }
-}
-/* One that only tells (showInfo): what it says scrolls, between its title and what closes it. */
-.info {
-  width: 360px;
-  flex-direction: column; &[open] { display: flex; } /* the direction as it fades, too */
-  & > * { flex: none; }
-  & > h1 { margin-bottom: 12px; }
-  & > .body { flex: 0 1 auto; overflow: auto; margin-inline: -24px; padding-inline: 24px; }
-  & h2 { margin: 0 0 4px; font: var(--strong); }
-}
+/* About the app (about.js). */
 .about {
   text-align: center; text-wrap: balance;
   & > h1 { display: none; } /* the logo says it */
@@ -349,27 +236,17 @@ dialog {
   }
   & h2 { margin: 14px 0 2px; font: var(--display); }
   & .build { color: var(--text-2); }
-  & a { color: var(--accent); }
 }
 /* The keyboard shortcuts (cheat-sheet.js), in two columns if there's room. */
 .cheat-sheet {
   width: 640px;
-  & .body { columns: 2 230px; column-gap: 36px; }
+  & .columns { columns: 2 230px; column-gap: 36px; } /* in what scrolls: as tall as that, they'd go on sideways */
   & section { break-inside: avoid; & + section { margin-top: 14px; } }
   & dl { margin: 0; }
   & dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
   & dd { display: flex; gap: 10px; margin: 0; }
   & kbd { font: inherit; color: var(--text-2); white-space: nowrap; }
 }
-/* What it asks about, over a button for each answer. */
-.alert {
-  width: 340px; text-align: center; text-wrap: balance;
-  & h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 8px; }
-  & .detail { max-height: 6em; margin: 0; overflow-y: auto; }
-  & .buttons { gap: 8px; }
-  & .push { flex: 1; min-width: 0; }
-}
-
 /* ---- Settings ---- */
 
 /* The settings, in a window of their own (settings-window.js): their groups, in a list at the
@@ -378,15 +255,15 @@ dialog {
   display: grid; grid-template-columns: var(--side, 184px) 1fr; height: 100%; font: var(--body); color: var(--text); -webkit-user-select: none;
   body:has(> &) { background: var(--ground); }
   & nav {
-    display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 8px; border-right: 1px solid var(--line);
-    & label {
-      position: relative; flex: none; display: flex; align-items: center; box-sizing: border-box; min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius);
+    display: flex; flex-direction: column; justify-content: space-between; min-height: 0; overflow-y: auto; padding: 8px; border-right: 1px solid var(--line);
+    & > div { display: grid; }
+    & :is(label, button) {
+      position: relative; flex: none; display: flex; align-items: center; justify-content: start; box-sizing: border-box; min-height: var(--control-height); padding: 0 12px; border-radius: var(--radius);
       &:hover { background: var(--hover-fill); }
       &:has(:checked) { background: var(--press-fill); }
       &:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
     }
     & input { appearance: none; position: absolute; inset: 0; margin: 0; outline: 0; } /* the whole row is the button */
-    & .link { justify-content: start; margin-top: auto; padding: 4px 12px; }
   }
   & form { min-height: 0; overflow-y: auto; padding: 20px 24px; }
   & h2 { margin: 0 0 6px; font: var(--strong); }
@@ -395,7 +272,6 @@ dialog {
     & > * { margin: 0; font: inherit; }
     & > :is(.field, .select, select) { width: 180px; min-width: 0; &[type=number] { width: 72px; } }
   }
-  & .link { color: var(--accent); &:hover { background: none; text-decoration: underline; } }
   & output { display: block; margin-top: 20px; color: var(--err-fg); &:empty { display: none; } }
 }
 
@@ -543,8 +419,8 @@ rag-left {
 
 /* Contrast themes. */
 @media (forced-colors: active) {
-  rag-tabs .tab.front, .settings nav :has(:checked), rag-menu .item:focus, .choice[aria-selected=true] {
+  rag-tabbar .tab.front, .settings nav :has(:checked), rag-menu .item:focus, .choice[aria-selected=true] {
     forced-color-adjust: none; background: SelectedItem; color: SelectedItemText;
   }
-  rag-tabs .tab { border: 1px solid ButtonBorder; }
+  rag-tabbar .tab { border: 1px solid ButtonBorder; }
 }

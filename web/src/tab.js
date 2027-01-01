@@ -5,7 +5,7 @@
  */
 import {localPlace, openFile, openInVSCode, readFile, sameHost} from "./app.js";
 import {Client} from "./client.js";
-import {confirmProgram} from "./confirm.js";
+import {confirmed} from "./ui/confirm.js";
 import {Connection} from "./connection.js";
 import {launched} from "./launch.js";
 import {clickOpens, fileAt, positioned} from "./opening.js";
@@ -120,7 +120,12 @@ export class Tab {
         return [session.where(), running, session.shellName].filter(Boolean).join("\n");
     }
 
-    /** @returns {import("./tab-strip.js").TabLike["state"]} */
+    /** What its tab shows it is. @returns {import("./ui/tab-strip.js").TabLike["icon"]} */
+    get icon() {
+        return "console";
+    }
+
+    /** @returns {import("./ui/tab-strip.js").TabLike["state"]} */
     get state() {
         const {session} = this;
         const c = session.running;
@@ -247,4 +252,15 @@ export class Tab {
         this.client.dispose();
         this.el.remove();
     }
+}
+
+/**
+ * Asks whether to open a program that a link in output names, by its own name:
+ * the link's text could be any.
+ * @param {string} path
+ */
+function confirmProgram(path) {
+    // Nor may what can't be seen in a name have it look like another.
+    const seen = path.replace(/\p{C}/gu, "\u{fffd}");
+    return confirmed({title: `Open “${seen.split("/").at(-1)}”?`, text: "This is a program, and opening it could run it.", detail: seen, action: "Open"});
 }

@@ -41,9 +41,13 @@ const CONVENTIONS = {
         drawnDropDowns: true,
         /** Whether right-clicking selected text shows the browser's menu, not ours. */
         browserTextMenu: false,
+        /** Whether a solid title bar may be tinted with the accent color. */
+        accentTitleBar: true,
+        /** Whether other apps show colors as they are, on a screen that shows more than sRGB, where a web view converts them. */
+        colorsAsTheyAre: true,
     },
-    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false},
-    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true},
+    gnome: {titleCase: true, tabBarForOne: false, newTabAtEnd: false, actionFirst: false, enterCancels: true, drawnDropDowns: true, browserTextMenu: false, accentTitleBar: false, colorsAsTheyAre: false},
+    mac: {titleCase: true, tabBarForOne: false, newTabAtEnd: true, actionFirst: false, enterCancels: false, drawnDropDowns: false, browserTextMenu: true, accentTitleBar: false, colorsAsTheyAre: false},
 };
 
 export const conventions = CONVENTIONS[platform];
@@ -60,9 +64,9 @@ export function menuText(text) {
     return conventions.titleCase ? titleCase(text) : text;
 }
 
-/** @param {string} text */
+/** Not what's quoted: that's someone's own words. @param {string} text */
 export function titleCase(text) {
-    return text.replace(/\S+/g, (word, at) => at && SMALL.has(word) ? word : word[0].toUpperCase() + word.slice(1));
+    return text.replace(/“[^”]*”|\S+/g, (word, at) => at && SMALL.has(word) || word[0] === "“" ? word : word[0].toUpperCase() + word.slice(1));
 }
 
 /**

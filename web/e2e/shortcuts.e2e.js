@@ -24,7 +24,7 @@ test("shortcuts", {skip}, async (t) => {
         await star.click();
         await box.getByText("Shortcut added").waitFor();
         assert.equal(await box.getByLabel("Name").inputValue(), "src");
-        await page.locator("rag-nav .star.starred").waitFor();
+        await page.locator("rag-navbar .star.starred").waitFor();
         await page.keyboard.press("Escape");
         await box.waitFor({state: "detached"});
         await w.run("cd ~/b/src");
@@ -101,13 +101,13 @@ test("shortcuts", {skip}, async (t) => {
     });
 
     await t.test("a host's color is wherever its name is", async () => {
-        await page.locator("rag-nav .host").click({button: "right"});
+        await page.locator("rag-navbar .host").click({button: "right"});
         await box.getByRole("radio", {name: "Red"}).click();
-        await page.locator("rag-nav .host[data-hue=red]").waitFor();
+        await page.locator("rag-navbar .host[data-hue=red]").waitFor();
         await page.keyboard.press("Escape");
         await box.waitFor({state: "detached"});
         const other = await openWindow(url);
-        await other.page.locator("rag-nav .host[data-hue=red]").waitFor();
+        await other.page.locator("rag-navbar .host[data-hue=red]").waitFor();
     });
 });
 
@@ -118,7 +118,7 @@ test("console -shortcut opens its window at one", {skip}, async () => {
     });
     const w = await openWindow(url);
     await w.last.locator(".line", {hasText: "in /var/log"}).waitFor();
-    assert.match(await w.page.locator("rag-nav .host").innerText(), /^devbox/);
+    assert.match(await w.page.locator("rag-navbar .host").innerText(), /^devbox/);
 });
 
 test("shortcuts that can't be read aren't written over", {skip}, async () => {

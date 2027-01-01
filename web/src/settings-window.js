@@ -9,9 +9,9 @@
  */
 import {html, nothing, render} from "lit";
 import {appURL, listFonts, listSessions, localPlace} from "./app.js";
-import {drawControls} from "./controls.js";
-import {bindings} from "./keymap.js";
-import {dispatch} from "./keys.js";
+import {drawControls} from "./ui/controls.js";
+import {APP_KEYS} from "./app-keymap.js";
+import {bindings, dispatch} from "./ui/keys.js";
 import {takeLook} from "./look.js";
 import {changeSettings, onSettings, settings, trouble} from "./settings-file.js";
 import {themesByLight} from "./themes.js";
@@ -77,8 +77,8 @@ export async function showSettings(win) {
     const draw = () => render(html`
         <div class="settings">
             <nav aria-label="Settings" @change=${turn}>
-                ${GROUPS.map(({name}, i) => html`<label><input type="radio" name="group" value=${i} ?checked=${!i}>${name}</label>`)}
-                <button type="button" class="link" @click=${openFile}>Open settings.json</button>
+                <div>${GROUPS.map(({name}, i) => html`<label><input type="radio" name="group" value=${i} ?checked=${!i}>${name}</label>`)}</div>
+                <button type="button" @click=${openFile}>Open settings.json</button>
             </nav>
             <form name="settings" @change=${change} @submit=${(/** @type {Event} */ e) => e.preventDefault()}>
                 ${GROUPS.map(({name, rows}, i) => html`<section ?hidden=${i}><h2>${name}</h2><div class="rows">${rows(win)}</div></section>`)}
@@ -104,7 +104,7 @@ export async function showSettings(win) {
         await saving;
         win.close();
     };
-    addEventListener("keydown", (e) => void dispatch(e, bindings("settings", {close: () => void close()})));
+    addEventListener("keydown", (e) => void dispatch(e, bindings(APP_KEYS.settings, {close: () => void close()})));
     addEventListener("contextmenu", (e) => {
         if (!/** @type {Element} */ (e.target).matches(".field")) e.preventDefault(); // the browser's is for web pages
     });

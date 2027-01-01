@@ -17,8 +17,8 @@
  *     typeInput(text: string): void,
  * }} Host
  */
-import {dispatch} from "./keys.js";
-import {bindings} from "./keymap.js";
+import {bindings, dispatch} from "./ui/keys.js";
+import {KEYMAP} from "./keymap.js";
 import {paging} from "./session.js";
 
 export class Selection {
@@ -121,7 +121,7 @@ export class Selection {
         };
         /** @param {"line+" | "line-" | "page+" | "page-" | "top" | "bottom"} how */
         const read = (how) => () => host.scroller.within(el, how);
-        const handled = dispatch(e, bindings("selection", {
+        const handled = dispatch(e, bindings(KEYMAP.selection, {
             lineDown: read("line+"),
             lineUp: read("line-"),
             pageDown: read("page+"),

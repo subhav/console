@@ -6,10 +6,18 @@
  * modes that change what keys do, the shell's state worth showing (its venv,
  * say), and the shell.
  */
-import {LitElement, html, nothing} from "lit";
-import {disconnectedIcon, hostIcon, ring, stateIcon} from "./icons.js";
-import {keyFor} from "./keymap.js";
+import {LitElement, html, nothing, svg} from "lit";
+import {keyFor} from "./app-keymap.js";
+import {ring} from "./ui/icons.js";
 import {statusIn} from "./settings-file.js";
+import {stateIcon} from "./shell-icons.js";
+
+const smallIcon = (/** @type {import("lit").TemplateResult<2>} */ shape) => html`<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
+    fill="none" stroke="currentColor" stroke-width="1.3">${shape}</svg>`;
+/** Its host. */
+const hostIcon = smallIcon(svg`<rect x="1.7" y="2.7" width="12.6" height="8.1" rx="1"/><path d="M5 13.8h6M8 10.8v3"/>`);
+/** One whose session was lost. */
+const disconnectedIcon = smallIcon(svg`<path d="M4.8 2.7h8.5a1 1 0 0 1 1 1v6.1a1 1 0 0 1-.9 1M8.6 10.8H2.7a1 1 0 0 1-1-1V4.4M5 13.8h6M8 10.8v3M1.5 1.5l13 13"/>`);
 
 export class StatusElement extends LitElement {
     /**

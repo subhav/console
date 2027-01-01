@@ -4,7 +4,7 @@
 import {html} from "lit";
 import {until} from "lit/directives/until.js";
 import {buildInfo} from "./app.js";
-import {showInfo} from "./dialog.js";
+import {showInfo} from "./ui/dialog.js";
 
 const SOURCE = "https://github.com/subhav/console";
 

@@ -13,7 +13,7 @@
  * @typedef {import("./style.js").Line} Line
  */
 import {nothing, render} from "lit";
-import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./icons.js";
+import {inputIcon, outputIcon, stderrIcon, terminalIcon} from "./shell-icons.js";
 import {continues, lineText} from "./style.js";
 import {appendLine} from "./line.js";
 import {Screen} from "./screen.js";

@@ -4,7 +4,7 @@
  * understands. Text isn't here: it comes from input events, so that
  * dead keys, IMEs and pastes work.
  *
- * @typedef {import("./keys.js").KeyLike} KeyLike
+ * @typedef {import("./ui/keys.js").KeyLike} KeyLike
  */
 
 /** @type {Record<string, string>} keys sent as CSI <final>, or with modifiers, CSI 1;<mods> <final> */

@@ -27,8 +27,8 @@
  */
 import {html, nothing} from "lit";
 import {findIn, MAX_MATCHES} from "./find.js";
-import {dispatch} from "./keys.js";
-import {bindings} from "./keymap.js";
+import {bindings, dispatch} from "./ui/keys.js";
+import {KEYMAP} from "./keymap.js";
 import {paging} from "./session.js";
 
 /**
@@ -385,7 +385,7 @@ export class Finder {
 
     /** @param {KeyboardEvent} e */
     key = (e) => {
-        dispatch(e, bindings("find", {
+        dispatch(e, bindings(KEYMAP.find, {
             next: () => void this.step(1),
             previous: () => void this.step(-1),
             // In an empty box, Backspace takes the scope away, as a chip would.

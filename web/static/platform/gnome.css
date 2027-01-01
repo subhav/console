@@ -15,12 +15,15 @@
   --text: light-dark(rgb(0 0 6 / 80%), #fff);
   --text-2: color-mix(in srgb, var(--text) 55%, transparent);
   --text-off: color-mix(in srgb, var(--text) 25%, transparent);
-  --field: color-mix(in srgb, var(--text) 10%, transparent); /* $button_color */
+  --control: color-mix(in srgb, currentColor 10%, transparent); /* $button_color, $button_hover_color, $button_active_color */
+  --control-hover: color-mix(in srgb, currentColor 15%, transparent); --control-press: color-mix(in srgb, currentColor 30%, transparent);
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, #fff); --accent-press: color-mix(in srgb, var(--accent) 80%, #000); /* .suggested-action */
+  --field: color-mix(in srgb, var(--text) 10%, transparent);
   --hover-fill: color-mix(in srgb, var(--text) 7%, transparent); --press-fill: color-mix(in srgb, var(--text) 16%, transparent);
   --front: color-mix(in srgb, var(--text) 10%, transparent); --front-hover: color-mix(in srgb, var(--text) 13%, transparent); /* $selected_color */
   --line: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 25%)); /* shade-color */
   --stroke: rgb(0 0 0 / 5%);
-  --radius: 9px; --float-radius: 15px;       /* $button_radius, $popover_radius */
+  --radius: 9px; --float-radius: calc(var(--radius) + 6px); /* $button_radius; and $popover_radius, around its padding */
   --control-height: 34px;
   --focus: color-mix(in srgb, var(--accent) 50%, transparent);
   --ring: 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94); /* $focus_transition */
@@ -75,20 +78,23 @@
   }
   & .address:focus-within, & .field:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
   & .field { border: 0; }
+  & .push { padding-inline: 17px; border: 0; font-weight: 700; }
   /* What has the focus gets its ring from around it. */
   & :is(.field, .switch):not(:focus-visible) { outline: 0 solid transparent; outline-offset: 4px; }
   & :is(.field, .switch) { transition: outline-color var(--ring), outline-width var(--ring), outline-offset var(--ring); }
-  & .switch:checked:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+  /* A popover's arrow, to what it's of: its list, or its menu. */
+  & :is(.select rag-menu, rag-menu.under)::before {
+    content: ""; position: fixed; left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
+    background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
+  }
+  & .select rag-menu::before { position-anchor: --select; top: calc(anchor(bottom) - 1px); }
+  & rag-menu.under::before { position-anchor: --menu-button; top: calc(anchor(bottom) + 5px); }
   /* An AdwComboRow: what's chosen is plain text, and in its list, has a check after it. */
   & .select {
     width: auto;
     & select { background: none; text-align: right; .flyout & { background: var(--field); text-align: left; } } /* among fields, as one */
     & rag-menu {
       inset: anchor(bottom) auto 4px; justify-self: anchor-center; min-width: 120px; margin: 6px 0 0; padding: 6px;
-      &::before {
-        content: ""; position: fixed; position-anchor: --select; top: calc(anchor(bottom) - 1px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
-        background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
-      }
       & .item { min-height: 34px; gap: 6px; padding: 0 12px; }
       & .item::before { display: none; }
       & .item::after { content: ""; width: 16px; height: 16px; }
@@ -112,7 +118,7 @@
 
   /* ---- Tabs ---- */
 
-  & rag-tabs {
+  & rag-tabbar {
     padding: 0 6px 6px; background: var(--chrome);
     & .strip { flex: 1; gap: 6px; }
     & .rest { display: none; }
@@ -142,7 +148,7 @@
 
   /* ---- The bar, which is the title bar ---- */
 
-  & rag-nav {
+  & rag-navbar {
     /* The title bar: even its buttons move the window. */
     --grip: move; & :is(input, [role=listbox]) { --grip: none; }
     order: -1; gap: 6px;
@@ -156,13 +162,13 @@
   & .window-buttons {
     gap: 13px; margin: 0 4px;
     & button {
-      width: 24px; height: 24px; border-radius: 50%; background: var(--field);
-      &:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
-      &:active { background: color-mix(in srgb, var(--text) 30%, transparent); }
+      width: 24px; height: 24px; border-radius: 50%; background: var(--control);
+      &:hover { background: var(--control-hover); }
+      &:active { background: var(--control-press); }
     }
   }
   /* Another window is in use: the backdrop. */
-  &.unfocused :is(rag-tabs, rag-nav) > * { filter: opacity(0.5); }
+  &.unfocused :is(rag-tabbar, rag-navbar) > * { filter: opacity(0.5); }
 
   /* ---- What floats ---- */
 
@@ -172,14 +178,9 @@
     padding: 6px; min-width: 120px;
     & .item { min-height: 32px; box-sizing: border-box; gap: 24px; }
     & .line { margin: 6px 0; }
-    /* Its arrow, to the button it's of. */
     &.under { right: auto; justify-self: anchor-center; margin: 12px 6px 0; }
-    &.under::before {
-      content: ""; position: fixed; position-anchor: --menu-button; top: calc(anchor(bottom) + 5px); left: calc(anchor(center) - 6.5px); width: 13px; height: 13px; rotate: 45deg; border-radius: 3px 0 0;
-      background: var(--menu); box-shadow: -1px -1px 0 var(--stroke); clip-path: polygon(-2px -2px, 15px -2px, -2px 15px);
-    }
   }
-  & rag-picker.under [role=listbox] { padding: 6px; }
+  & .picker.under [role=listbox] { padding: 6px; }
   /* A toast is dark, in either appearance. */
   & rag-toast {
     border-color: transparent; border-radius: 150px; padding: 9px 18px; background: light-dark(rgb(0 0 6 / 80%), rgb(80 80 86 / 95%)); color: #fff; --hover-fill: rgb(255 255 255 / 10%);
@@ -209,10 +210,8 @@
     & h1 { margin-bottom: 10px; }
     & .buttons { gap: 12px; margin-top: 21px; }
     & .push {
-      --control-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font: var(--strong); background: color-mix(in srgb, currentColor 10%, transparent);
-      &:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
-      &:active { background: color-mix(in srgb, currentColor 30%, transparent); }
-      &:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+      --control-height: 44px; border-radius: 12px;
+      --control: inherit; --control-hover: inherit; --control-press: inherit; color: inherit; /* the usual one is only focused */
     }
   }
 
@@ -224,11 +223,10 @@
     /* A sidebar (.navigation-sidebar). */
     & nav {
       padding: 6px; background: light-dark(#ebebeb, #303030);
-      & label {
+      & :is(label, button) {
         min-height: 36px; margin-bottom: 2px; padding: 0 8px; border-radius: 6px;
         &:has(:checked) { background: var(--front); &:hover { background: var(--front-hover); } }
       }
-      & .link { padding: 4px 8px; }
     }
     & .rows label:has(select, .switch) { &:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } &:active { background: color-mix(in srgb, var(--text) 8%, transparent); } }
     & .rows { overflow: clip; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }

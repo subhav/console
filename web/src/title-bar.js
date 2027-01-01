@@ -4,7 +4,7 @@
  * platform's style sheet's to say, so both have the buttons.
  */
 import {html, nothing} from "lit";
-import {symbol} from "./icons.js";
+import {symbol} from "./ui/icons.js";
 
 /** @typedef {import("./window.js").Frame} Frame */
 

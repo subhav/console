@@ -341,27 +341,27 @@ export class Window extends Console {
     /** @param {import("playwright").Page} page */
     constructor(page) {
         super(page, ".tab-page:not(.behind) rag-console");
-        this.tabs = page.locator("rag-tabs .tab");
-        this.address = page.locator("rag-nav input");
-        this.offered = page.locator("rag-nav .offered [role=option]");
+        this.tabs = page.locator("rag-tabbar .tab");
+        this.address = page.locator("rag-navbar input");
+        this.offered = page.locator("rag-navbar .offered [role=option]");
         this.sessions = page.locator("rag-picker.under [role=option]");
     }
 
     /** Waits for a tab to be in front. @param {number} n from 1 */
     shows(n) {
-        return this.page.locator(`rag-tabs .tab:nth-child(${n})[aria-selected=true]`).waitFor();
+        return this.page.locator(`rag-tabbar .tab:nth-child(${n})[aria-selected=true]`).waitFor();
     }
 
     /** Waits for the tabs' labels. @param {string[]} want */
     async labeled(want) {
-        const labels = this.page.locator("rag-tabs .tab .label");
-        await this.page.waitForFunction((want) => [...document.querySelectorAll("rag-tabs .tab .label")].map((e) => e.textContent).join() === want, want.join(), {timeout: 5000})
+        const labels = this.page.locator("rag-tabbar .tab .label");
+        await this.page.waitForFunction((want) => [...document.querySelectorAll("rag-tabbar .tab .label")].map((e) => e.textContent).join() === want, want.join(), {timeout: 5000})
             .catch(async () => assert.deepEqual(await labels.allInnerTexts(), want));
     }
 
     /** Waits for the address, as it's shown. @param {string} want */
     async addressed(want) {
-        await this.page.waitForFunction((want) => document.querySelector("rag-nav input")?.value === want, want, {timeout: 5000})
+        await this.page.waitForFunction((want) => document.querySelector("rag-navbar input")?.value === want, want, {timeout: 5000})
             .catch(async () => assert.equal(await this.address.inputValue(), want));
     }
 

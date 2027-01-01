@@ -6,7 +6,7 @@
  */
 import {appearanceChanged} from "@console/appearance.js";
 import {Client} from "@console/client.js";
-import {matches, MAC} from "@console/keys.js";
+import {matches, MAC} from "@console/ui/keys.js";
 import {Connection, post, save} from "./connection.js";
 
 const conn = new Connection();

@@ -14,14 +14,14 @@
 import {LitElement, html, nothing} from "lit";
 import {createPrompt, highlighted, clearLine} from "./editor.js";
 import {OutputView} from "./output.js";
-import {dispatch, matches, MAC} from "./keys.js";
+import {MAC, bindings, dispatch, keysFor, matches} from "./ui/keys.js";
 import {encodeKey} from "./termkeys.js";
-import {bindings, KEYMAP, keysFor} from "./keymap.js";
+import {KEYMAP} from "./keymap.js";
 import {baseName, paging} from "./session.js";
 import {Scroller} from "./scroller.js";
 import {Selection} from "./selection.js";
 import {Finder} from "./find-bar.js";
-import {inputIcon, pausedIcon, stateIcon} from "./icons.js";
+import {inputIcon, pausedIcon, stateIcon} from "./shell-icons.js";
 
 /** @typedef {import("./session.js").Command<OutputView>} Command */
 
@@ -256,7 +256,7 @@ export class ConsoleElement extends LitElement {
         if (e.isComposing || this.behind) return;
         if (isRawInput(e.target) && forProgram(e)) return; // see rawKey
         if (this.leaves(e)) return;
-        dispatch(e, bindings("everywhere", {
+        dispatch(e, bindings(KEYMAP.everywhere, {
             // One, however long it's held.
             palette: () => void this.dispatchEvent(new Event("palette")),
             newWindow: (e) => void (e.repeat || this.dispatchEvent(new Event("newwindow"))),

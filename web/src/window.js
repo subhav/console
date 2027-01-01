@@ -5,11 +5,11 @@
  * WebView2), which the page asks things of by message.
  */
 import {appURL, pageURL} from "./app.js";
-import {dispatch, nativeKey} from "./keys.js";
-import {bindings} from "./keymap.js";
-import {MAC} from "./keys.js";
+import {bindings, dispatch, nativeKey} from "./ui/keys.js";
+import {KEYMAP} from "./keymap.js";
+import {MAC} from "./ui/keys.js";
 import {launched, placeQuery} from "./launch.js";
-import {menuText} from "./platform.js";
+import {menuText} from "./ui/platform.js";
 import {tabPicture} from "./tab-picture.js";
 
 /**
@@ -32,7 +32,7 @@ import {tabPicture} from "./tab-picture.js";
  * @property {(ids: string[]) => void} showing says which sessions it shows
  * @property {(size: number) => void} keepTextSize keeps the size of the
  *     consoles' text, in px, for the next window, if the app can; 0: the usual
- * @property {(items: (import("./menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
+ * @property {(items: (import("./ui/menu.js").MenuItem | null)[], at: DOMRect) => Promise<void>} [popup]
  *     shows a menu of the system's, of the button at a place in the page, or
  *     where the user right-clicked, if it has no size; and runs what's
  *     chosen. Until it closes, for the promise to say. A browser has none,
@@ -152,7 +152,7 @@ function ownWindow(app, grip) {
     // took.
     addEventListener("keydown", (e) => {
         if (e.defaultPrevented) return;
-        dispatch(e, bindings("browser", {
+        dispatch(e, bindings(KEYMAP.browser, {
             fullScreen: () => app.postMessage("fullscreen"),
             reload: () => location.reload(),
         }));
@@ -228,7 +228,7 @@ function pictures(app) {
  * @returns {NonNullable<ConsoleWindow["popup"]>}
  */
 function popups(app) {
-    /** @type {(import("./menu.js").MenuItem | null)[]} the last one's */
+    /** @type {(import("./ui/menu.js").MenuItem | null)[]} the last one's */
     let shown = [];
     let closed = () => {};
     onTold("menu", (chosen) => {

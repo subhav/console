@@ -42,3 +42,11 @@ export function drag(press, {start, move, done}, least = LEAST) {
         if (el.hasPointerCapture(press.pointerId)) el.releasePointerCapture(press.pointerId);
     };
 }
+
+/** @typedef {{at: DOMRect, look: Keyframe}} Look where something is, and how it's drawn, for what takes its place to go from */
+
+/** @param {Element} el @returns {Look} */
+export function lookOf(el) {
+    const {backgroundColor, borderRadius, boxShadow} = getComputedStyle(el);
+    return {at: el.getBoundingClientRect(), look: {backgroundColor, borderRadius, boxShadow}};
+}

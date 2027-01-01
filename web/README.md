@@ -16,8 +16,14 @@ transpiler in the loop for our own code.
 
 ## Layout
 
-What words mean here is in `notes/glossary.md`. A console needs only the first of
-these, which know nothing of the app; VS Code's extension starts from `client.js`.
+What words mean here is in `notes/glossary.md`. A console needs only the
+first two of these, which know nothing of the app; VS Code's extension starts from `client.js`.
+
+**What any app's window is made of**
+
+- `ui/` has the buttons, menus, dialogs, lists, notes and tabs, the matching of keys (`keys.js`), and
+  what differs by platform that a style sheet can't say (`platform.js`, with `static/platform/`). It
+  knows nothing of the rest here, and imports none of it. See `notes/window.md`.
 
 **A console**
 
@@ -34,8 +40,8 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
   renders (`internal/lines`), with what's found in them (`recognize.js`).
   `screen.js` is a program's full screen (xterm.js).
 - `editor.js` is the prompt (CodeMirror).
-- `keymap.js` is every key binding, in one table, the app's too; `npm run keymap`
-  writes it into `notes/keyboard.md`. `termkeys.js` is what a program gets for a
+- `keymap.js` is every key of a console's, in one table, as `app-keymap.js` is of the app's;
+  `npm run keymap` writes both into `notes/keyboard.md`. `termkeys.js` is what a program gets for a
   key.
 
 **The app's pages**
@@ -45,17 +51,14 @@ these, which know nothing of the app; VS Code's extension starts from `client.js
 - `launch.js` is what the app told the page as it opened it; `app.js`, what the page asks
   of the app (both by `app-protocol.d.ts`); `connection.js`, a session's
   connection; `window.js`, what it can do with the window it's in.
-- `actions.js` is what the user can have the UI do, which its menus (`menu.js`)
-  and its palette (`picker.js`) are made of.
-- `tab-bar.js`, with the tabs themselves (`tab-strip.js`), and `nav.js` are the
+- `actions.js` is what the user can have the UI do, which its menus and its palette
+  (both in `ui/`) are made of.
+- `tabbar.js`, with the tabs themselves (`ui/tab-strip.js`), and `navbar.js` are the
   window's bars, `status.js` a browser's tab's, and `places.js` what they say of the host. `panel.js` is at the side of
   a console, with a file (`file-panel.js`) or the shell's variables
   (`variables.js`); a browser's tab shows a file in another (`file-tab.js`).
-  `drag.js` follows what's dragged: a tab, or the panel.
 - `themes.js` has a page be in a theme, a file of VS Code's (`theme-file.js`), of those in
   `static/themes/` or the user's: see `notes/settings.md`.
-- `platform.js`, with `static/platform/`, is what the app's window has from each
-  platform: see `notes/window.md`.
 
 The elements all render into light DOM, so the page's style sheets apply to them
 directly.
