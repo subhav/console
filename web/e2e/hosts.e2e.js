@@ -243,3 +243,25 @@ test("a WSL distribution and an ssh host of one name are each there", {skip}, as
         await w.page.waitForFunction((host) => new URLSearchParams(window.asked.findLast((a) => a.startsWith("new:"))?.slice(4)).get("host") === host, host);
     }
 });
+
+test("a new window is on the host that's set, and WSL isn't remote", {skip}, async () => {
+    const config = tempDir("config");
+    mkdirSync(join(config, "raggedy-console"));
+    writeFileSync(join(config, "raggedy-console", "settings.json"), '{"host": "devbox"}');
+    const bin = tempDir("bin");
+    writeFileSync(join(bin, "wsl.exe"), `#!/bin/sh\nexec '${build()}' server -mux\n`, {mode: 0o755});
+    const w = await openWindow((await startApp({bin, env: {XDG_CONFIG_HOME: config}, args: ["-wsl=Debian"]})).url);
+    await w.page.keyboard.press("Control+n");
+    await w.asks("new:");
+    const {host, to} = await w.newWindow();
+    assert.deepEqual([host, to], ["devbox", "devbox"]);
+    const looks = (/** @type {object} */ place) => w.page.evaluate((place) => {
+        const {places} = /** @type {any} */ (document.querySelector("rag-navbar"));
+        places.front().place = place;
+        return [places.elsewhere, places.remote];
+    }, place);
+    assert.deepEqual(await looks({host: "", to: "Debian"}), [false, false]);
+    assert.deepEqual(await looks({host: "wsl:Ubuntu", to: "Ubuntu"}), [true, false]);
+    assert.deepEqual(await looks({host: "devbox", to: "devbox"}), [true, true]);
+    assert.deepEqual(await looks({host: "", to: "devbox"}), [true, true]); // as with -ssh
+});

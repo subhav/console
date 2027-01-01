@@ -38,7 +38,7 @@ test("those the app goes by, it takes to be the same", () => {
     for (const {set, app, wrong} of JSON.parse(readFileSync(new URL("shared/settings.json", import.meta.url), "utf8"))) {
         const got = settingsOf(set);
         assert.deepEqual(got.wrong.toSorted(), wrong.toSorted());
-        for (const name of /** @type {const} */ (["appearance", "keepSessions", "shell", "folder", "keepOutput", "keepClosed", "shortcuts"])) {
+        for (const name of /** @type {const} */ (["appearance", "host", "keepSessions", "shell", "folder", "keepOutput", "keepClosed", "shortcuts"])) {
             assert.deepEqual(got.settings[name], app[name] ?? usual[name], name);
         }
     }
