@@ -37,7 +37,7 @@ export const onConsole = ({run, can, title}) => ({
 });
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
-const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
+const TERMINALS = ["Ctrl-Tab", "Ctrl-,", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /**
  * Says "update" as it shows what's changed: in a tab, or in which there are, and where.

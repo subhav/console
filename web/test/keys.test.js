@@ -41,6 +41,14 @@ test("with Ctrl, Shift counts for a letter too", () => {
     assert.ok(matches(ev("G", {metaKey: true, shiftKey: true}), "Mod-Shift-g", true));
 });
 
+test("a digit with Shift is the key it's on", () => {
+    const one = ev("!", {code: "Digit1", ctrlKey: true, shiftKey: true});
+    assert.ok(matches(one, "Ctrl-Shift-1"));
+    assert.ok(!matches(one, "Ctrl-1"));
+    assert.ok(!matches(one, "Ctrl-Shift-2"));
+    assert.ok(!matches(ev("!", {code: "Digit1", shiftKey: true}), "1"));
+});
+
 test("named keys check Shift", () => {
     assert.ok(matches(ev("ArrowLeft"), "ArrowLeft"));
     assert.ok(!matches(ev("ArrowLeft", {shiftKey: true}), "ArrowLeft"));

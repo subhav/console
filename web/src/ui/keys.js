@@ -7,9 +7,10 @@
  * "Space", "G". "Mod" is Cmd on a Mac and Ctrl elsewhere, as in
  * CodeMirror. A character typed on its own, like "G" or "/", already says
  * whether Shift was down, so Shift isn't checked for it; with Ctrl, Cmd or
- * Alt it is, and the letter's case is ignored: "Ctrl-Shift-c".
+ * Alt it is, and the letter's case is ignored: "Ctrl-Shift-c". A digit is the
+ * key it's on: "Ctrl-Shift-1", though that types a "!".
  *
- * @typedef {Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">} KeyLike
+ * @typedef {Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {code?: string}} KeyLike
  * @typedef {{key: string, run: (e: KeyboardEvent) => boolean | void}} Binding
  *     run returns false to let the key through, to the next binding or the
  *     browser.
@@ -30,10 +31,18 @@ export function matches(e, spec, mac = MAC) {
     if (mods.delete("Mod")) mods.add(mac ? "Meta" : "Ctrl");
     const chord = mods.has("Ctrl") || mods.has("Meta") || mods.has("Alt");
     const key = e.key.length === 1 && chord ? e.key.toLowerCase() : e.key;
-    if (key !== name) return false;
+    if (key !== name && !(chord && digit(e) === name)) return false;
     if (e.ctrlKey !== mods.has("Ctrl") || e.metaKey !== mods.has("Meta") || e.altKey !== mods.has("Alt")) return false;
     if ((named.length !== 1 || chord) && e.shiftKey !== mods.has("Shift")) return false;
     return true;
+}
+
+/**
+ * The digit on a key, or "": with Shift, most layouts have it type something else.
+ * @param {KeyLike} e
+ */
+export function digit({key, code = "", shiftKey}) {
+    return /^\d$/.test(key) ? key : shiftKey && /^Digit\d$/.test(code) ? code.slice(-1) : "";
 }
 
 /**

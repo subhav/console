@@ -12,7 +12,7 @@ import {ConsoleTab} from "./console-tab.js";
 import {drag, lookOf} from "./ui/drag.js";
 import {Drops} from "./drops.js";
 import {FileElement} from "./file-panel.js";
-import {bindings} from "./ui/keys.js";
+import {bindings, digit} from "./ui/keys.js";
 import {launched, parsePlace} from "./launch.js";
 import {MenuElement} from "./ui/menu.js";
 import {NavbarElement, canStar} from "./navbar.js";
@@ -564,7 +564,7 @@ export class AppWindow extends Page {
             nextTab: () => this.act("nextTab"),
             previousTab: () => this.act("previousTab"),
             goToTab: (e) => {
-                const tab = tabs[Number(e.key) - 1];
+                const tab = tabs[Number(digit(e)) - 1];
                 if (tab) this.show(tab);
             },
             lastTab: () => this.show(tabs[tabs.length - 1]),
