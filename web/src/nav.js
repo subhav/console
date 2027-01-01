@@ -23,10 +23,10 @@
  * @typedef {import("./choices.js").Choice} Choice
  */
 import {LitElement, html, nothing} from "lit";
-import {keepFocus, newTabButton, portsButton, sessionsButton, toolButton} from "./buttons.js";
+import {keepFocus, newTabButton, portsButton, sessionsButton, statePart, toolButton} from "./buttons.js";
 import {findConversations} from "./app.js";
 import {ChoiceList, hasWords, matching} from "./choices.js";
-import {inputIcon, ring, stateIcon, symbol} from "./icons.js";
+import {inputIcon, ring, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {menuKey} from "./keys.js";
 import {conventions, tip} from "./platform.js";
@@ -500,7 +500,7 @@ export class NavElement extends LitElement {
                 ${within ? html`<button type="button" class="within" title=${within.name} aria-label=${`Conversation ${within.name}`} aria-haspopup="listbox"
                     @click=${() => this.toggle("within")}>${inputIcon}<span>${within.name}</span></button><span class="rest" @click=${() => this.edit("path")}></span>` : nothing}
                 <span class="states">
-                    ${tab.shown.map((st) => html`<span class=${st.icon === "vcs" ? "vcs" : ""} title=${st.name ?? nothing}>${stateIcon(st)}${st.text}</span>`)}
+                    ${tab.shown.map(statePart)}
                 </span>
                 ${canStar(tab) ? html`<button type="button" class=${starred ? "star starred" : "star"} tabindex="-1" aria-label="Shortcut" aria-pressed=${String(Boolean(starred))}
                     title=${tip(starred ? "Edit shortcut" : "Add shortcut")} @click=${this.on.star}>${symbol(starred ? "starred" : "star")}</button>` : nothing}

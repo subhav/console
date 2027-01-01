@@ -51,6 +51,8 @@ const shapes = {
     // Its logo's six lambdas.
     nix: svg`<path stroke-linecap="butt" d="M1.82 3.88L7.79 3.88M4.84 3.88L3.49 1.54M7.11 0.95L10.1 6.13M8.62 3.57L9.97 1.23M12.29 4.07L9.3 9.24M10.78 6.69L13.48 6.69M12.18 10.12L6.21 10.12M9.16 10.12L10.51 12.46M6.89 13.05L3.9 7.87M5.38 10.43L4.03 12.77M1.71 9.93L4.7 4.76M3.22 7.31L0.52 7.31"/>`,
     // A box.
+    // A shield: what an agent may do.
+    shield: svg`<path d="M6.5 1L11.5 2.8v3.7c0 3-2 5-5 6.3c-3-1.3-5-3.3-5-6.3V2.8z"/>`,
     container: svg`<path d="M6.5 1.2L11.5 4v6l-5 2.8L1.5 10V4zM1.5 4l5 2.8 5-2.8M6.5 6.8v6"/>`,
 };
 /**
@@ -58,6 +60,6 @@ const shapes = {
  * they're the same on all, with lines as thick as those of the platform's own
  * (--icon-line). They're drawn at the size they show at, 14 by 14, and fitted
  * to its pixels, as the gutter's are.
- * @param {Partial<import("./protocol.js").Shown>} shown
+ * @param {{icon?: keyof typeof shapes}} shown
  */
 export const stateIcon = ({icon}) => icon && shapes[icon] ? html`<svg class="state-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${shapes[icon]}</svg>` : nothing;

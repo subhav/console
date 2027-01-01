@@ -217,9 +217,10 @@ rag-nav {
     flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
     background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
   }
-  /* What's shown of the folder; and the rest of the box, which is as the folder is. */
+  /* What's shown of the folder; and the rest of the box, which is as the folder is. Its name is the first
+     to be cut, as its tab has it too. */
   & .within {
-    flex: 0 1 auto; justify-content: start; gap: 8px; min-width: 36px; height: calc(100% - 6px); padding: 0 6px;
+    flex: 0 99 auto; justify-content: start; gap: 8px; min-width: 36px; height: calc(100% - 6px); padding: 0 6px;
     & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     & svg { flex: none; color: var(--text-2); }
   }
@@ -232,12 +233,15 @@ rag-nav {
   }
   & .rest { flex: 1 1 0; align-self: stretch; cursor: text; }
   & .states {
-    display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
+    display: flex; flex: 0 1 auto; height: calc(100% - 6px); align-items: center; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
     &:empty { padding: 0; }
-    & > span { overflow: hidden; text-overflow: ellipsis; }
-    & .state-icon { margin-right: 4px; vertical-align: -2px; }
+    & span { overflow: hidden; text-overflow: ellipsis; }
+    & .state-icon { flex: none; margin-right: 4px; vertical-align: -2px; }
+    & button { justify-content: start; height: 100%; min-width: 26px; margin: 0 -6px; padding: 0 6px; color: inherit; }
     & .vcs { color: var(--vcs); }
   }
+  & .within ~ .states { flex: none; }
+  @media (width < 560px) { & .within { & ~ .states span, & ~ .chevron { display: none; } & ~ .states .state-icon { margin: 0; } } }
   & .host[data-hue] { background: color-mix(in srgb, var(--hue) 16%, transparent); color: var(--hue); }
   & .star { width: 24px; height: calc(100% - 6px); color: var(--text-2); &.starred { color: var(--accent); } }
   & .chevron { width: 24px; height: calc(100% - 6px); margin-right: 3px; color: var(--text-2); }

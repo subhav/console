@@ -351,7 +351,7 @@ test("an agent's conversation: what it asks is answered there", {skip}, async ()
     const w = await openWindow(url);
     await w.menu("New agent tab");
     const desk = w.page.locator("rag-agent");
-    await desk.getByLabel("Mode", {exact: true}).waitFor();
+    await desk.getByLabel("Model").waitFor();
     await desk.getByLabel("Ask the agent").fill("Fix this");
     await desk.getByLabel("Ask the agent").press("Enter");
     await desk.locator(".asks").waitFor();

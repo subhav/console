@@ -90,6 +90,8 @@ export class Agent extends EventTarget {
         this.queue = [];
         /** @type {Setting[]} */
         this.settings = [];
+        /** @type {import("./protocol").Shown[]} the repo it's in, as a shell's state has it */
+        this.status = [];
         /** @type {Map<string, string>} the settings that the user has chosen in this conversation, by their ids */
         this.chosen = new Map();
         /** @type {Command[]} */
@@ -249,7 +251,8 @@ export class Agent extends EventTarget {
     /**
      * @param {any} message what its session tells us: of the host, as a shell's
      *     does (protocol.d.ts); where it is ("agent"); what has been said, a message at a
-     *     time ("said"), and that that's all ("live"); or what became of it
+     *     time ("said"), and that that's all ("live"); the repo it's in ("status"),
+     *     as a shell's does too; or what became of it
      */
     receive(message) {
         switch (message.type) {
@@ -272,6 +275,9 @@ export class Agent extends EventTarget {
                 if (!this.asked.has(this.opening)) this.opening = ""; // it didn't get there
                 if (this.state === "ready") this.mark();
                 this.next();
+                return this.changed();
+            case "status":
+                this.status = message.status ?? [];
                 return this.changed();
             case "error":
                 if (this.away) return; // we go on trying

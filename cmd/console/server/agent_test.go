@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,10 +14,10 @@ import (
 )
 
 // serveTestAgent serves a session with an agent that's a line of shell.
-func serveTestAgent(t *testing.T, command string) *sessionServer {
+func serveTestAgent(t *testing.T, command, dir string) *sessionServer {
 	t.Helper()
 	t.Setenv("SHELL", "/bin/sh")
-	a, err := startAgent("a", command, "/")
+	a, err := startAgent("a", command, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func joins(t *testing.T, d *sessionServer) (l *lineConn, said []string) {
 	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	l = newLineConn(conn)
 	l.send([]byte(message("attach")))
-	if hello := reads(t, l); !strings.HasPrefix(hello, `{"type":"agent","session":"a","dir":"/","now":`) {
+	if hello := reads(t, l); !strings.HasPrefix(hello, `{"type":"agent","session":"a","dir":"/`) {
 		t.Fatalf("it said %s first", hello)
 	}
 	for {
@@ -72,7 +73,7 @@ func reads(t *testing.T, l *lineConn) string {
 // All that's said is told to each client, and to those that come later, while
 // the agent goes on.
 func TestAgentGoesOn(t *testing.T) {
-	d := serveTestAgent(t, `echo hello; while read line; do echo "$line"; done`)
+	d := serveTestAgent(t, `echo hello; while read line; do echo "$line"; done`, "/")
 	one, _ := joins(t, d)
 	one.send([]byte("{\"id\":1}\n"))
 	want := []string{`1 client {"id":1}`, `2 agent {"id":1}`}
@@ -115,7 +116,7 @@ func TestAgentFails(t *testing.T) {
 		{"fails", "echo why >&2; exit 3", `exit status 3\nwhy"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			d := serveTestAgent(t, test.command)
+			d := serveTestAgent(t, test.command, "/")
 			<-d.s.(*agentSession).exited
 			l, said := joins(t, d)
 			if len(said) == 0 { // it's only now being told
@@ -134,7 +135,7 @@ func TestAgentFails(t *testing.T) {
 // It ends once its client has gone for good, and all it runs with it, even if
 // it won't by itself.
 func TestAgentEnds(t *testing.T) {
-	d := serveTestAgent(t, "sleep 60 & sleep 60; wait")
+	d := serveTestAgent(t, "sleep 60 & sleep 60; wait", "/")
 	l, _ := joins(t, d)
 	l.send([]byte(message("bye")))
 	l.conn.Close()
@@ -173,4 +174,30 @@ func TestAgentTalk(t *testing.T) {
 	if talk.activity() == (protocol.Activity{}) {
 		t.Error("it has no activity")
 	}
+}
+
+// The branch it's on is told as it's joined, and once it has been on another.
+func TestAgentBranch(t *testing.T) {
+	dir := t.TempDir()
+	on := func(branch string) {
+		os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+		os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("ref: refs/heads/"+branch+"\n"), 0o644)
+	}
+	on("main")
+	d := serveTestAgent(t, `while read line; do echo '{"id":1,"result":{"stopReason":"end_turn"}}'; done`, dir)
+	l, _ := joins(t, d)
+	want := func(branch string) {
+		for {
+			if line := reads(t, l); strings.HasPrefix(line, `{"type":"status"`) {
+				if !strings.Contains(line, `"text":"`+branch+`"`) {
+					t.Fatalf("it's on %s, and was said to be %s", branch, line)
+				}
+				return
+			}
+		}
+	}
+	want("main")
+	on("fix")
+	l.send([]byte(`{"id":1,"method":"session/prompt"}` + "\n"))
+	want("fix")
 }

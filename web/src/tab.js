@@ -17,7 +17,12 @@ import {settings} from "./settings-file.js";
 
 /**
  * What of its state is worth showing by the address, such as the repo's branch.
- * @typedef {Partial<import("./protocol.js").Shown> & {text: string}} Shown
+ * @typedef {object} Shown
+ * @property {string} text
+ * @property {string} [name] what it is
+ * @property {string} [title] its tooltip, if that's more than its name
+ * @property {Parameters<typeof import("./icons.js").stateIcon>[0]["icon"]} [icon]
+ * @property {import("./menu.js").MenuElement} [menu] what else it could be, if that's the user's to say
  */
 
 /** @abstract */

@@ -156,8 +156,10 @@ The shells' protocol has nothing of it.
   open, as to sign in to something it uses: its whole address is shown, and it's
   opened in the user's browser, by a click only, as a link in a console is, so that
   one of another host gets there.
-- Its model, effort and mode are chosen by the prompt, if there's more than one of
-  each. They're what it says it has (`configOptions`, or else its modes). What else it
+- Its model and effort are chosen by the prompt, if there's more than one of each; and
+  its mode, which is what it may do by itself, in the address, after the repo's branch: that's
+  about where it is, not what's asked next. A phone has no address, so it's by the
+  prompt there. They're what it says it has (`configOptions`, or else its modes). What else it
   has, such as Claude's fast mode, is by its commands. What's chosen is for the
   conversation, and is chosen again if the agent is started again for that, but not
   if the page was reloaded since.
@@ -205,6 +207,9 @@ The shells' protocol has nothing of it.
 
 ## What it's told, and may do
 
+- The branch is the session's to say, as a shell's is (`session.RepoStatus`): as a client
+  joins, and as the agent stops working, when it may have changed it. jj's takes running it,
+  by the login shell, for its $PATH.
 - It has the host's files and programs by itself; the console offers it no
   terminals or files (ACP's client capabilities). It doesn't use the user's shell.
 - When it asks is up to its mode, which starts as it's set up: Claude's may be one that

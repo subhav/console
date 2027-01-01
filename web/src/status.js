@@ -7,7 +7,8 @@
  * say), and the shell; or the agent.
  */
 import {LitElement, html, nothing} from "lit";
-import {disconnectedIcon, hostIcon, ring, stateIcon} from "./icons.js";
+import {statePart} from "./buttons.js";
+import {disconnectedIcon, hostIcon, ring} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {statusIn} from "./settings-file.js";
 
@@ -38,7 +39,7 @@ export class StatusElement extends LitElement {
             ? html`<span class="problem" title=${problem}>${problem}</span>`
             : tab.dir ? html`<span title=${tab.dir}>${tab.short(tab.dir)}</span>` : "…";
         const right = [
-            ...tab.shown.map((st) => html`<span title=${st.name ?? nothing}>${stateIcon(st)}${st.text}</span>`),
+            ...tab.shown.map(statePart),
             ...tab.program ? [html`<span class="shell">${tab.program}</span>`] : [],
         ];
         const host = [tab.host, detached ? `${detached} detached` : ""].filter(Boolean).join(" · ");

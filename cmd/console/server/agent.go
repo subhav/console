@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,9 @@ const installAgent = "npm install -g @agentclientprotocol/claude-agent-acp"
 // agentGrace is how long an agent has to end by itself, once it's told no more.
 const agentGrace = 500 * time.Millisecond
 
+// runWait is how long a command of ours may take.
+const runWait = 5 * time.Second
+
 // An agentSession is a session with a coding agent in place of a shell: a
 // program that speaks the Agent Client Protocol, JSON-RPC, a message a line, on
 // its stdin and stdout. What's said is between it and the clients
@@ -55,6 +59,9 @@ type agentSession struct {
 	clients  map[*lineConn]bool
 	log      [][]byte // what's been said, as clients are told it: agentSaid
 	talk     agentTalk
+	status   []protocol.Shown // of the repo it's in, as clients have been told
+
+	looking sync.Mutex // held to see what that is
 }
 
 // An agentHello is what a client is told first: the folder the agent's in, and
@@ -165,9 +172,51 @@ func (a *agentSession) said(from string, message []byte) {
 		return
 	}
 	a.tell(data)
+	was := a.talk.state
 	if a.talk.heed(from, message) && a.onChange != nil {
 		a.onChange()
 	}
+	if now := a.talk.state; now != was && now.State != "working" {
+		go a.look() // as it may have changed branches
+	}
+}
+
+// look tells the clients of the repo the agent's in, if that has changed.
+func (a *agentSession) look() {
+	a.looking.Lock()
+	defer a.looking.Unlock()
+	status := session.RepoStatus(a.dir, a.run)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.Equal(status, a.status) {
+		return
+	}
+	a.status = status
+	for c := range a.clients {
+		a.tellStatus(c)
+	}
+}
+
+// tellStatus is as a shell's session does. a.mu is held.
+func (a *agentSession) tellStatus(c *lineConn) {
+	data, _ := protocol.Encode(protocol.Status{Status: a.status})
+	c.send(append(data, '\n'))
+}
+
+// run runs a command in the agent's folder, as the agent itself was, for its
+// $PATH, and returns the last line it wrote: the user's startup files may write
+// some first.
+func (a *agentSession) run(command string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), runWait)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cmp.Or(os.Getenv("SHELL"), "sh"), "-l", "-c", command)
+	cmd.Dir, cmd.WaitDelay = a.dir, time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	return lines[len(lines)-1]
 }
 
 // heard is a line that the agent wrote.
@@ -210,6 +259,10 @@ func (a *agentSession) Join(c *lineConn) {
 		c.send(line)
 	}
 	c.send([]byte(message("live")))
+	if len(a.status) > 0 {
+		a.tellStatus(c)
+	}
+	go a.look()
 	a.clients[c] = true
 	a.release()
 }

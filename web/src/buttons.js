@@ -4,7 +4,7 @@
  * show one.
  */
 import {html, nothing} from "lit";
-import {symbol} from "./icons.js";
+import {stateIcon, symbol} from "./icons.js";
 import {keyFor} from "./keymap.js";
 import {tip} from "./platform.js";
 
@@ -64,6 +64,19 @@ export function portsButton(places, list) {
         places.listPorts();
         list.under(/** @type {HTMLElement} */ (e.currentTarget));
     }});
+}
+
+/**
+ * A part of a tab's state, at the end of the address or in the status bar: with
+ * a menu of what else it could be, if the user has a say in that.
+ * @param {import("./tab.js").Shown} part
+ */
+export function statePart({name, text, icon, title = name, menu}) {
+    const kind = icon === "vcs" ? "vcs" : "";
+    return menu
+        ? html`<button type="button" class=${kind} title=${title ?? nothing} aria-label=${`${name}: ${text}`} aria-haspopup="menu" .popoverTargetElement=${menu}
+            @click=${(/** @type {MouseEvent} */ e) => menu.under(/** @type {HTMLElement} */ (e.currentTarget))}>${stateIcon({icon})}<span>${text}</span></button>`
+        : html`<span class=${kind} title=${title ?? nothing}>${stateIcon({icon})}${text}</span>`;
 }
 
 /**

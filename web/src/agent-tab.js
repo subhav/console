@@ -12,6 +12,8 @@ import {Connection} from "./connection.js";
 import {ConsoleTab} from "./console-tab.js";
 import {bindings} from "./keymap.js";
 import {MAC, dispatch} from "./keys.js";
+import {MenuElement} from "./menu.js";
+import {settings} from "./settings-file.js";
 import {Tab} from "./tab.js";
 
 export class AgentTab extends Tab {
@@ -32,9 +34,15 @@ export class AgentTab extends Tab {
         });
         /** Whether it worked when it last changed. */
         this.worked = false;
+        /** What there is to choose from of how it works, under that in the address. */
+        this.modes = new MenuElement(() => this.mode?.choices.map((c) => ({text: c.name, asWritten: true, checked: c.value === this.mode?.value, run: () => {
+            this.agent.set(this.mode?.id ?? "", c.value);
+            void this.focus();
+        }})) ?? []);
+        this.el.append(this.modes);
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.goToConversation({id: past.sessionId, dir: past.cwd, title: past.title ?? ""}), shell: () => this.shell});
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.goToConversation({id: past.sessionId, dir: past.cwd, title: past.title ?? ""}), settings: ["model", "thought_level"], shell: () => this.shell});
             this.el.append(view);
             return view;
         });
@@ -128,6 +136,20 @@ export class AgentTab extends Tab {
 
     get running() {
         return this.agent.state === "working";
+    }
+
+    /** What it may do by itself, if there's a choice. */
+    get mode() {
+        return this.agent.settings.find((s) => s.kind === "mode" && s.choices.length > 1);
+    }
+
+    /** @returns {import("./tab.js").Shown[]} */
+    get shown() {
+        /** @type {import("./tab.js").Shown[]} */
+        const parts = this.agent.status.filter((st) => settings.status.includes(st.name));
+        const {mode} = this, now = mode?.choices.find((c) => c.value === mode.value);
+        if (mode && now) parts.push({name: mode.name, text: now.name, icon: "shield", title: [mode.name, now.about].filter(Boolean).join(": "), menu: this.modes});
+        return parts;
     }
 
     get finds() {

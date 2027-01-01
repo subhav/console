@@ -52,6 +52,7 @@ export class ConversationElement extends LitElement {
             beside: (content) => this.show(content),
             openURL: (url) => void window.open(url, "_blank", "noopener"),
             open: (past) => this.agent.open(past),
+            settings: ["model", "thought_level", "mode"],
             shell: () => null,
         });
         this.view.touch = true;

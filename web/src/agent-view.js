@@ -29,9 +29,6 @@ import {RESERVE, beyond} from "./scroller.js";
 import {shortDir} from "./session.js";
 import {ago, formatDuration} from "./time.js";
 
-/** Its settings that are by the prompt; the others have commands. */
-const SETTINGS = ["model", "thought_level", "mode"];
-
 /** How many conversations there have been are listed, till there's more asked for. */
 const RECENT = 8;
 /** How many lines of a command's output are shown, the last, till there's more asked for; and of a change, the first. */
@@ -52,6 +49,7 @@ export class AgentElement extends LitElement {
      * @param {(content: import("./panel.js").Content) => void} tab.beside shows something in a panel beside it
      * @param {(url: string) => void} tab.openURL opens a web page
      * @param {(past: import("./agent.js").Past) => void} tab.open shows a conversation there has been
+     * @param {string[]} tab.settings the kinds of the agent's settings that are by the prompt
      * @param {() => import("./agent-files.js").TextFile | null} tab.shell the shell beside it, for the agent to read
      */
     constructor(agent, tab) {
@@ -712,7 +710,7 @@ export class AgentElement extends LitElement {
                     }}>
                     <button type="button" class="icon" title="Attach files" aria-label="Attach files" @click=${(/** @type {MouseEvent} */ e) =>
                         /** @type {HTMLInputElement} */ (/** @type {HTMLElement} */ (e.currentTarget).previousElementSibling).click()}>${attachIcon}</button>
-                    ${agent.settings.filter((s) => SETTINGS.includes(s.kind ?? "") && s.choices.length > 1).map((s) => html`<select aria-label=${s.name}
+                    ${agent.settings.filter((s) => this.tab.settings.includes(s.kind ?? "") && s.choices.length > 1).map((s) => html`<select aria-label=${s.name}
                         title=${[s.name, s.choices.find((c) => c.value === s.value)?.about].filter(Boolean).join(": ")}
                         @change=${(/** @type {Event} */ e) => {
                             agent.set(s.id, /** @type {HTMLSelectElement} */ (e.target).value);

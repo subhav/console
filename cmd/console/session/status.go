@@ -86,6 +86,19 @@ func shown(vars map[string]string, r repo, ran map[string]string) []protocol.Sho
 	return out
 }
 
+// RepoStatus says what's shown of the repo that dir is in, for what has no shell
+// there, as an agent hasn't. run has a command run there, and returns what it
+// wrote.
+func RepoStatus(dir string, run func(command string) string) []protocol.Shown {
+	r, ran := findRepo(dir), map[string]string{}
+	for _, st := range statuses {
+		if st.run != "" && st.vcs == r.vcs {
+			ran[st.name] = run(st.run)
+		}
+	}
+	return shown(nil, r, ran)
+}
+
 // base is a path's last element that isn't hidden, or its last.
 func base(path string) string {
 	elems := strings.Split(filepath.Clean(path), "/")
