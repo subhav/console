@@ -54,8 +54,8 @@ Rules
    python's basic REPL: the server drives readline, so that gets lines
    from the prompt, with Tab completing through readline, as any program
    reading lines does.) The app keeps only what rule 3 gives it, Cmd on a
-   Mac and Ctrl-Shift, as terminal emulators do; Ctrl-Tab, which terminals
-   have no code for; and Ctrl-\, which stops
+   Mac and Ctrl-Shift, as terminal emulators do; Ctrl-Tab and Ctrl-, (Settings),
+   which terminals have no code for; what sizes the text; and Ctrl-\, which stops
    the program even if it has the terminal's signals off, as programs
    reading keys often do. Every other Ctrl key is the program's, as a
    terminal sends it: Ctrl-C is ^C (which interrupts, as in a terminal),
@@ -85,8 +85,8 @@ Keys
 | Copy the selected text, or else the focused command and its output | `Ctrl-Shift-C` | `Cmd-C` |
 | Paste | `Ctrl-V`, `Ctrl-Shift-V` | `Cmd-V` |
 | Stop the running command: SIGINT, then SIGTERM, then SIGKILL | `Ctrl-\` | same |
-| Select the previous command | `Ctrl-↑`, `Ctrl-Shift-↑`, `Ctrl-K` | `Cmd-↑`, `Ctrl-K` |
-| Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J` | `Cmd-↓`, `Ctrl-J` |
+| Select the previous command | `Ctrl-↑`, `Ctrl-Shift-↑`, `Ctrl-K`, `Ctrl-Shift-K` | `Cmd-↑`, `Ctrl-K` |
+| Select the next command; past the last, back to the prompt | `Ctrl-↓`, `Ctrl-Shift-↓`, `Ctrl-J`, `Ctrl-Shift-J` | `Cmd-↓`, `Ctrl-J` |
 | Back to the prompt; again, to the end, the prompt in its usual place; again, the prompt to the top of the view, as clear does | `Ctrl-L` | same |
 
 ### At the prompt, and in a running command's input
@@ -120,10 +120,12 @@ Keys
 | New tab, or close the tab, in the app's window | `Ctrl-Shift-T`, `Ctrl-Shift-W` | `Cmd-T`, `Cmd-W` |
 | Edit the address, in the app's window | `Ctrl-Shift-L` | `Cmd-L` |
 | Next tab, or the previous one, in the app's window | `Ctrl-Tab`, `Ctrl-Shift-Tab` | same |
+| The first tab (to 8, the one at that place), or the last, in the app's window | `Ctrl-Shift-1`, `Ctrl-Shift-9` | `Cmd-1`, `Cmd-9` |
 | Larger or smaller text, or the usual, in the app's window | `Ctrl-=`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd--`, `Cmd-0` |
 | Command palette | `Ctrl-Shift-P` | `Cmd-Shift-P` |
 | Keyboard shortcuts | `Ctrl-Shift-?` | `Cmd-Shift-?` |
-| Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-↓` | `Cmd-↑`, `Cmd-↓` |
+| Settings | `Ctrl-,` | `Cmd-,` |
+| Select the previous or next command | `Ctrl-Shift-↑`, `Ctrl-Shift-K`, `Ctrl-Shift-↓`, `Ctrl-Shift-J` | `Cmd-↑`, `Cmd-↓` |
 | Stop it: SIGINT, then SIGTERM, then SIGKILL, even if it has the terminal's signals off | `Ctrl-\` | same |
 | Go to the program, as every other key without Shift does, as a terminal sends it: ^C interrupts, as in a terminal | `Ctrl-C`, `Ctrl-V`, `Ctrl-L`, `Ctrl-↑`, `F3` | same |
 
@@ -171,7 +173,7 @@ Keys
 | In a browser's tab, zoom | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+`, `Ctrl--`, `Ctrl-0` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+`, `Cmd--`, `Cmd-0` |
 | Full screen | `F11` | `Ctrl-Cmd-F` |
 | Reload, which attaches to the same session | `Ctrl-Shift-R`, `Ctrl-F5` | `Cmd-Shift-R` |
-| Developer tools | `F12`, `Ctrl-Shift-I`, `Ctrl-Shift-J` | `Cmd-Option-I`, `Cmd-Option-J` |
+| Developer tools | `F12`, `Ctrl-Shift-I` | `Cmd-Option-I`, `Cmd-Option-J` |
 | In a browser's tab, the browser's own tab keys, which a page can't turn off | `Ctrl-W`, `Ctrl-T`, `Ctrl-Tab` | `Cmd-W`, `Cmd-T`, `Cmd-Q` |
 | Close the window, and its menu: Windows', even for a program reading keys (console.exe's window would let the page keep them) | `Alt-F4`, `Alt-Space` |  |
 
@@ -190,12 +192,12 @@ Keys
 | Close the tab; the last one, with its window | `Ctrl-W`, `Ctrl-Shift-W`, `Ctrl-F4` | `Cmd-W` |
 | Next tab | `Ctrl-Tab`, `Ctrl-PageDown`, `Ctrl-Shift-PageDown` | `Ctrl-Tab`, `Cmd-Shift-}` |
 | Previous tab | `Ctrl-Shift-Tab`, `Ctrl-PageUp`, `Ctrl-Shift-PageUp` | `Ctrl-Shift-Tab`, `Cmd-Shift-{` |
-| The tab at that place | `Ctrl-1`, `Ctrl-2`, `Ctrl-3`, `Ctrl-4`, `Ctrl-5`, `Ctrl-6`, `Ctrl-7`, `Ctrl-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
-| The last tab | `Ctrl-9` | `Cmd-9` |
 | Larger text, in the consoles | `Ctrl-=`, `Ctrl-+`, `Ctrl-Shift-+` | `Cmd-=`, `Cmd-+`, `Cmd-Shift-+` |
 | Smaller text | `Ctrl--` | `Cmd--` |
 | The usual size of text | `Ctrl-0` | `Cmd-0` |
 | Edit the address: the folder to go to, or a host | `Ctrl-Shift-L`, `Alt-D` | `Cmd-L` |
+| The tab at that place | `Ctrl-1`, `Ctrl-Shift-1`, `Ctrl-2`, `Ctrl-Shift-2`, `Ctrl-3`, `Ctrl-Shift-3`, `Ctrl-4`, `Ctrl-Shift-4`, `Ctrl-5`, `Ctrl-Shift-5`, `Ctrl-6`, `Ctrl-Shift-6`, `Ctrl-7`, `Ctrl-Shift-7`, `Ctrl-8`, `Ctrl-Shift-8` | `Cmd-1`, `Cmd-2`, `Cmd-3`, `Cmd-4`, `Cmd-5`, `Cmd-6`, `Cmd-7`, `Cmd-8` |
+| The last tab | `Ctrl-9`, `Ctrl-Shift-9` | `Cmd-9` |
 
 ### In the settings' window
 

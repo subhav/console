@@ -47,6 +47,9 @@ test("tabs", {skip}, async (t) => {
         await press("Control+Tab");
         await w.shows(1);
         await press("Control+Shift+Tab");
+        await press("Control+Shift+Digit1");
+        await w.shows(1);
+        await press("Control+Shift+Digit9");
         await press("Control+t");
         await w.idle();
         assert.equal(await w.output(), "$'\\024'");
