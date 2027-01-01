@@ -164,6 +164,10 @@ func (r *Relay) serve(p page, at place) {
 			s.used.Store(true)
 		case bytes.HasPrefix(line, []byte(`{"type":"bye"`)):
 			s.closed.Store(true)
+		case bytes.Equal(line, []byte(`{"type":"leave"}`)): // and the page is done with it: it closes once the session has
+			s.closed.Store(true)
+			r.leave(s)
+			return false
 		}
 		return true
 	})

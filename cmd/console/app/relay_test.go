@@ -223,6 +223,7 @@ func TestLost(t *testing.T) {
 		// whose tab they've closed, or that nothing's been run in.
 		"kept":   {inProcess(), detach, false},
 		"closed": {inProcess(`{"type": "bye"}`), bye + bye, false},
+		"left":   {inProcess(`{"type":"run"}`, `{"type":"leave"}`), `{"type":"run"}` + "\n" + bye, false},
 		"unused": {inProcess(), bye, true},
 		"ran":    {inProcess(`{"type":"run"}`), `{"type":"run"}` + "\n" + detach, true},
 		"used":   {inProcess(`{"type":"used"}`), detach, true}, // which it isn't told
