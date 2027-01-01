@@ -9,6 +9,7 @@
  * @property {"console" | "agent"} [icon] what it is, if a list has several kinds
  * @property {import("./tab-strip.js").TabLike["state"]} [state] a session's, as its tab would show it
  * @property {string} [group] the heading it's under, with those beside it
+ * @property {string} [marks] words in what's under it to have stand out
  * @property {string} [id] what tells it from others with the same text
  * @property {string} [action] what choosing it does, if that's not plain:
  *     said while it's selected
@@ -106,11 +107,17 @@ export class ChoiceList {
 /** @param {Choice} c */
 function parts(c) {
     return html`${c.icon ? html`<span class="icon state ${c.state ?? ""}">${c.state === "busy" ? ring : symbol(c.icon)}</span>` : nothing}<span class="text">${marked(c.text, c)}${
-        c.under ? html`<span class="under">${c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${marked(c.detail, c)}</span>` : nothing}${
+        c.under ? html`<span class="under">${c.marks ? bold(c.under, c.marks) : c.under}</span>` : nothing}</span>${c.detail ? html`<span class="detail">${marked(c.detail, c)}</span>` : nothing}${
         c.opens ? html`<span class="opens">${c.opens}</span>` : nothing}${
         c.action ? html`<span class="action">${c.action}</span>` : nothing}${
         c.star ? endButton("star", c.star) : nothing}${
         c.close ? endButton("close", c.close) : nothing}`;
+}
+
+/** A text with some words in it made bold. @param {string} text @param {string} words */
+function bold(text, words) {
+    const any = words.trim().split(/\s+/).map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|");
+    return text.split(new RegExp(`(${any})`, "gi")).map((part, i) => i % 2 ? html`<b>${part}</b>` : part);
 }
 
 /** @param {"star" | "close"} kind @param {{name: string, run: () => void}} does */

@@ -223,6 +223,13 @@ rag-nav {
     & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     & svg { flex: none; color: var(--text-2); }
   }
+  /* The folder whose conversations are searched, before what's typed. */
+  & .scope {
+    flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-width: 36px; margin-right: 8px; white-space: nowrap;
+    & span { overflow: hidden; text-overflow: ellipsis; }
+    & svg { flex: none; color: var(--text-2); }
+    & + input { min-width: 40%; }
+  }
   & .rest { flex: 1 1 0; align-self: stretch; cursor: text; }
   & .states {
     display: flex; flex: 0 1 auto; min-width: 0; max-width: 40%; gap: 12px; padding: 0 6px; color: var(--text-2); white-space: nowrap;
@@ -301,7 +308,7 @@ rag-menu {
   & :is(.text, .detail, .under) { overflow: hidden; text-overflow: ellipsis; }
   & .text { flex: 1 1 auto; }
   & .detail { flex: 0 1 auto; color: var(--text-2); }
-  & .under { display: block; color: var(--text-2); font: var(--caption); }
+  & .under { display: block; color: var(--text-2); font: var(--caption); & b { color: var(--text); } }
   /* A session's, as its tab would be: an idle one is dimmed. */
   & .icon { flex: none; display: grid; place-items: center; width: 16px; height: 1lh; margin-right: -6px; }
   & .choice:has(.state:not(.busy, .asking, .done, .failed)):not([aria-selected=true]) .text { color: var(--text-2); }

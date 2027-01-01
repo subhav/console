@@ -4,6 +4,7 @@ package app
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -109,6 +110,12 @@ func (p *pipes) Close() error {
 
 // open asks for a session, and reads its first message.
 func (c *connection) open(ask map[string]any) (*session, error) {
+	return c.openWhile(context.Background(), ask)
+}
+
+// openWhile is open, for an answer that may take a while: once ctx is done, the
+// host is told that nobody waits for it.
+func (c *connection) openWhile(ctx context.Context, ask map[string]any) (*session, error) {
 	go c.check()
 	stream, err := c.mux.OpenStream()
 	if err != nil {
@@ -117,6 +124,7 @@ func (c *connection) open(ask map[string]any) (*session, error) {
 	s := &session{stream: stream, out: bufio.NewReader(stream), ended: make(chan struct{})}
 	line, _ := json.Marshal(ask)
 	stream.Write(append(line, '\n'))
+	defer context.AfterFunc(ctx, func() { stream.Close() })()
 	if s.first, err = readMessage(s.out); err != nil {
 		stream.Close()
 		return nil, errLost

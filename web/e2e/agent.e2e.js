@@ -2,7 +2,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {startServer, openWindow, sessions, until, PIXEL, skip} from "./harness.js";
 
@@ -206,51 +207,93 @@ test("a conversation in a tab", {skip}, async (t) => {
 });
 
 test("a shell's address finds conversations, with no agent started", {skip}, async (t) => {
-    const {url, home, dir, env} = await startServer({args: ["-agent", fake], settings: {experiments: ["agents"]}});
-    const past = (/** @type {string} */ title, /** @type {string} */ cwd, /** @type {number} */ hours) => ({
-        cwd, title, updatedAt: new Date(Date.now() - hours * 3600e3).toISOString(),
-        updates: [{sessionUpdate: "user_message_chunk", messageId: title, content: {type: "text", text: title}}],
-    });
-    writeFileSync(join(home, ".fake-agent.json"), JSON.stringify({
-        a: past("Why does Len count expired entries?", dir, 2), b: past("Split the parser out", dir, 22), c: past("Rename the backups", home, 5),
-    }));
+    const config = mkdtempSync(join(tmpdir(), "console-e2e-claude-"));
+    t.after(() => rmSync(config, {recursive: true}));
+    const command = join(config, "claude-agent-acp"); // whose files are known
+    writeFileSync(command, `#!/bin/sh\nexec ${fake}\n`, {mode: 0o755});
+    const {url, home, dir, env} = await startServer({args: ["-agent", command], env: {CLAUDE_CONFIG_DIR: config}, settings: {experiments: ["agents"]}});
+    /** @type {Record<string, object>} */
+    const kept = {};
+    const past = (/** @type {string} */ n, /** @type {string} */ cwd, /** @type {number} */ hours, /** @type {string} */ title, /** @type {string} */ answer) => {
+        const id = `${n.repeat(8)}-1111-1111-1111-111111111111`, at = new Date(Date.now() - hours * 3600e3);
+        const folder = join(config, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")), file = join(folder, `${id}.jsonl`);
+        mkdirSync(folder, {recursive: true});
+        writeFileSync(file, [{type: "user", cwd, message: {content: title}}, {type: "assistant", cwd, message: {content: [{type: "text", text: answer}]}}].map((r) => `${JSON.stringify(r)}\n`).join(""));
+        utimesSync(file, at, at);
+        const said = (/** @type {string} */ kind, /** @type {string} */ text) => ({sessionUpdate: `${kind}_message_chunk`, messageId: kind, content: {type: "text", text}});
+        kept[id] = {cwd, title, updatedAt: at.toISOString(), updates: [said("user", title), said("agent", answer)]};
+    };
+    past("a", dir, 2, "Why is Len so high?", "An expired entry stays in the map.");
+    past("b", dir, 22, "Split the parser out", "Done: the parser has a file of its own.");
+    past("c", home, 5, "Rename the backups", "The expired ones too?");
+    writeFileSync(join(home, ".fake-agent.json"), JSON.stringify(kept));
     const w = await openWindow(url);
     const {page} = w;
     await w.idle();
-    const rows = page.locator("#offered .choice"), agents = () => sessions(env).filter((l) => l.includes("agent")).length;
-    const conversations = () => rows.filter({hasText: /ago|Look for more/}).locator(".text").allInnerTexts();
-    const list = async (/** @type {string[]} */ want) => {
-        for (let i = 0; i < 60 && String(await conversations()) !== String(want); i++) await page.waitForTimeout(50);
-        assert.deepEqual(await conversations(), want);
+    const address = page.getByLabel("Address"), rows = page.locator("#offered .choice"), scope = page.locator("rag-nav .scope");
+    const list = async (/** @type {string[]} */ want, which = /\bago\b|Space|Nothing/) => {
+        const shown = () => rows.filter({hasText: which}).locator(".text").allInnerTexts().then((all) => all.map((text) => text.replace(/\s*\n\s*/, " | ")));
+        for (let i = 0; i < 80 && String(await shown()) !== String(want); i++) await page.waitForTimeout(50);
+        assert.deepEqual(await shown(), want);
     };
 
-    await t.test("once an agent has said what there are", async () => {
+    await t.test("the folder's, and others by their names", async () => {
         await page.keyboard.press("Alt+d");
-        await list(["Look for more"]);
-        await rows.filter({hasText: "Look for more"}).click();
-        await page.locator(".tab-page:not(.behind) .recent button").first().waitFor();
-        await page.locator("rag-tabs .tab.front", {hasText: "New conversation"}).locator(".close").click();
-        await page.locator("rag-tabs .tab.front", {hasText: "project"}).waitFor();
-        await page.keyboard.press("Alt+d");
-        await list(["Why does Len count expired entries?", "Split the parser out", "Look for more"]);
-    });
-
-    await t.test("by their names, here or in any folder; and takes one out", async () => {
-        const before = agents();
+        await list(["Why is Len so high?", "Split the parser out", "Search conversations…"]);
         await page.keyboard.type("the");
         await list(["Split the parser out", "Rename the backups"]);
-        assert.match(await rows.last().innerText(), /~ · 5 hours ago/);
-        await page.keyboard.press("Shift+Delete");
-        await list(["Rename the backups"]);
-        assert.ok(agents() <= before, "none was started to look");
-        assert.equal(await rows.locator("visible=true").first().getAttribute("aria-selected"), "true");
+        assert.match(await rows.last().innerText(), /~ · 5h ago/);
     });
 
-    await t.test("and goes to one in a tab of its own, in its folder", async () => {
+    await t.test("after a space, by what's said in them", async () => {
+        await page.keyboard.press("Control+a");
+        await page.keyboard.press("Space");
+        await scope.waitFor();
+        assert.equal(await scope.innerText(), "~/project");
+        await list(["Why is Len so high?", "Split the parser out"]);
+        await page.keyboard.type("expired");
+        await list(["Why is Len so high? | An expired entry stays in the map."]);
+        assert.equal(await rows.locator("b").innerText(), "expired");
+        await page.keyboard.press("Control+a");
+        await page.keyboard.type("nowhere");
+        await list(["Nothing found"]);
+        await page.keyboard.press("Control+a");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        assert.equal(await address.inputValue(), "~/project", "out of it again");
+        assert.equal(await scope.count(), 0);
+        // In another folder; but a space in a folder's name is that.
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await w.run("mkdir 'a b'");
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.type("~/project/a");
+        await page.keyboard.type(" ");
+        await rows.getByText("~/project/a b").waitFor();
+        assert.equal(await scope.count(), 0);
+        await page.keyboard.press("Control+a");
+        await page.keyboard.type("~ expired");
+        await list(["Rename the backups | The expired ones too?"]);
+        assert.equal(await scope.innerText(), "~");
+        assert.equal(sessions(env).filter((l) => l.includes("agent")).length, 0, "none was started to look");
+    });
+
+    await t.test("and takes one out, or goes to what was found in it", async () => {
+        await page.keyboard.press("Control+a");
+        await page.keyboard.press("Backspace");
+        await list(["Rename the backups"]);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Shift+Delete");
+        await rows.getByText("No conversations").waitFor();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.type("~/project expired"); // however soon Enter comes
         await page.keyboard.press("Enter");
-        await page.locator(".tab-page:not(.behind) rag-agent").getByText("Rename the backups").first().waitFor();
-        assert.equal(await page.getByLabel("Address").inputValue(), "~");
-        assert.equal(await page.locator("rag-nav .within").innerText(), "Rename the backups");
+        const agent = page.locator(".tab-page:not(.behind) rag-agent");
+        await agent.locator(".find").getByText("1 of 1").waitFor();
+        assert.equal(await agent.locator(".find input").inputValue(), "expired");
+        assert.equal(await page.locator("rag-nav .within").innerText(), "Why is Len so high?");
         assert.equal(await page.locator("rag-tabs .tab").count(), 2);
     });
 });
@@ -345,7 +388,6 @@ test("it goes on without its tab", {skip}, async (t) => {
         assert.equal(await page.evaluate(() => String(getSelection())), "~/project", "the rest of the box is the folder's");
         await page.keyboard.type("fix");
         await rows.filter({hasText: "Fix this"}).waitFor();
-        assert.doesNotMatch(await rows.filter({hasText: "Fix this"}).innerText(), /new tab/, "it has one");
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.querySelector("rag-nav .within")?.textContent === "Fix this");
         assert.equal(await page.locator("rag-tabs .tab").count(), 3);
@@ -355,7 +397,7 @@ test("it goes on without its tab", {skip}, async (t) => {
         await page.locator("rag-tabs .tab.front", {hasText: "Fix this"}).waitFor();
         await within.click();
         await page.keyboard.type("anoth");
-        assert.match(await rows.innerText(), /Another[^]*new tab/);
+        await rows.filter({hasText: "Another"}).waitFor();
         await page.keyboard.press("Enter");
         await agent.getByText("You said: Another").waitFor();
         await page.setViewportSize({width: 430, height: 300});

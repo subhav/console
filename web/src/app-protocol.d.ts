@@ -51,6 +51,8 @@ export interface Place {
   shell?: string;
   /** A command to run in it first. */
   run?: string;
+  /** What to find in a conversation once it's there: a page's alone, for a tab of its own. */
+  find?: string;
   /** The session to attach to, instead; or ALL. */
   session?: string;
   /** Instead of a shell, the conversation with an agent to show, by its id; or NEW. It's in session, if that's there still. */
@@ -103,6 +105,16 @@ export interface KeptConversation {
   title: string;
   /** When it last changed, as the agent says it; or "". */
   updated: string;
+}
+
+/** One that a host finds in the files its agent keeps (host/conversations.go). */
+export interface FoundConversation {
+  id: string;
+  dir: string;
+  title: string;
+  updated: string;
+  /** What's said in it about what was looked for, if that's in more than its title. */
+  text?: string;
 }
 
 /** A port of a host's that's this computer's too: there, and here. */

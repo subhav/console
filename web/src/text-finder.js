@@ -34,8 +34,8 @@ export class TextFinder {
         if (this.open) this.find(false);
     }
 
-    show() {
-        const text = getSelection()?.toString() ?? "";
+    /** @param {string} [text] what to find, if not what's selected */
+    show(text = getSelection()?.toString() ?? "") {
         if (text && !text.includes("\n") && text.length < 200) this.query = text;
         this.open = true;
         this.host.requestUpdate();

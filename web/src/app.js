@@ -21,7 +21,7 @@ export const NEW = "new";
 /**
  * Another place on the same host as one.
  * @param {Place} place
- * @param {{dir?: string, shell?: string, session?: string, agent?: string}} at
+ * @param {{dir?: string, shell?: string, session?: string, agent?: string, find?: string}} at
  * @returns {Place}
  */
 export function beside({host, to}, at) {
@@ -140,6 +140,24 @@ export async function forgetFolder(folder) {
 /** The conversations with agents there are, on any host, as far as the app was told. @returns {Promise<KeptConversation[]>} */
 export function listConversations() {
     return get("/conversations");
+}
+
+/**
+ * Those that a host finds in a folder, or if that's "", in any, in the files its agent keeps: all, or
+ * those with what's looked for. It fails if where that keeps them isn't known.
+ * @param {string | undefined} host
+ * @param {string} dir
+ * @param {string} [look]
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<import("./app-protocol").FoundConversation[]>}
+ */
+export async function findConversations(host, dir, look = "", signal) {
+    const url = appURL("/conversations/find", host);
+    url.searchParams.set("dir", dir);
+    url.searchParams.set("look", look);
+    const r = await fetch(url, {signal});
+    if (!r.ok) throw new Error(await r.text());
+    return (await r.json()).conversations;
 }
 
 /** Tells it of a host's, as the agent there lists them: of a folder's, or of all. @param {{host: string, dir?: string, conversations: Omit<KeptConversation, "host">[]}} listed */

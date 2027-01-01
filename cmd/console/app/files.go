@@ -25,7 +25,14 @@ func (h *hosts) serveOpen(w http.ResponseWriter, req *http.Request) {
 	h.serveFile(w, req, link)
 }
 
-// serveFile serves what a host answers of a file: the file, of the kind it says,
+// serveConversations serves the conversations with agents that a host finds in
+// a folder (?dir=), or those with something in them (&look=): see host.Conversations.
+func (h *hosts) serveConversations(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+	h.serveFile(w, req, map[string]any{"type": "conversations", "dir": q.Get("dir"), "look": q.Get("look")})
+}
+
+// serveFile serves what a host answers of files: a file, of the kind it says,
 // or if there's none, the answer.
 func (h *hosts) serveFile(w http.ResponseWriter, req *http.Request, ask map[string]any) {
 	r, err := h.relay(req.URL.Query().Get("host"))
@@ -40,7 +47,7 @@ func (h *hosts) serveFile(w http.ResponseWriter, req *http.Request, ask map[stri
 		http.Error(w, errLost.Error(), http.StatusBadGateway)
 		return
 	}
-	s, err := c.open(ask)
+	s, err := c.openWhile(req.Context(), ask)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

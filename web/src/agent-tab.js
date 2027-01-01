@@ -28,13 +28,13 @@ export class AgentTab extends Tab {
         this.agent.addEventListener("change", () => this.changed());
         this.agent.addEventListener("listed", (e) => {
             const {sessions, dir} = /** @type {CustomEvent<{sessions: import("./agent.js").Past[], dir?: string}>} */ (e).detail;
-            owner.places.keepConversations(this, sessions, dir);
+            void owner.places.keepListed(this, sessions, dir);
         });
         /** Whether it worked when it last changed. */
         this.worked = false;
         /** @type {Promise<import("./agent-view.js").AgentElement>} */
         this.view = import("./agent-view.js").then(({AgentElement}) => {
-            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.toConversation({id: past.sessionId, dir: past.cwd, title: past.title ?? ""}).run(), shell: () => this.shell});
+            const view = new AgentElement(this.agent, {note: (text) => owner.toast.show(text), beside: (content) => this.openPanel(content, true), openURL: (url) => this.openURL(url), open: (past) => this.goToConversation({id: past.sessionId, dir: past.cwd, title: past.title ?? ""}), shell: () => this.shell});
             this.el.append(view);
             return view;
         });
@@ -59,13 +59,15 @@ export class AgentTab extends Tab {
     }
 
     /**
-     * It's in this tab, if nothing else is.
-     * @param {{id: string, dir: string, title?: string}} conversation
+     * In this tab, if nothing else is.
+     * @param {{id: string, dir: string, title?: string, find?: string}} conversation
      */
-    toConversation({id, dir, title}) {
-        const {agent, owner: {places}} = this, s = places.sessions?.find((s) => s.agent === id);
-        if (!agent.unused || s?.attached || this.short(dir) !== this.short(this.dir)) return super.toConversation({id, dir});
-        return {opens: "", run: () => s ? agent.join(s.id) : agent.open({sessionId: id, cwd: this.dir, title})};
+    goToConversation(conversation) {
+        const {id, dir, title, find} = conversation, {agent, owner: {places}} = this, s = places.sessions?.find((s) => s.agent === id);
+        if (!agent.unused || s?.attached || this.short(dir) !== this.short(this.dir)) return super.goToConversation(conversation);
+        if (s) agent.join(s.id);
+        else agent.open({sessionId: id, cwd: this.dir, title});
+        this.at({find});
     }
 
     get within() {
@@ -132,8 +134,9 @@ export class AgentTab extends Tab {
         return true;
     }
 
-    async find() {
-        (await this.view).finder.show();
+    /** @param {string} [text] */
+    async find(text) {
+        (await this.view).finder.show(text);
     }
 
     async stop() {
@@ -196,6 +199,10 @@ export class AgentTab extends Tab {
         const works = agent.state === "working";
         if (this.worked && !works && !this.front) this.unseen = agent.problem ? "failed" : "done";
         this.worked = works;
+        if (this.place.find && agent.id && agent.state === "ready") { // all of it is there
+            void this.find(this.place.find);
+            this.at({find: undefined});
+        }
         this.at({dir: agent.dir, agent: agent.id || NEW, session: agent.session || undefined});
         this.title = [this.label, this.host, "Raggedy Console"].filter(Boolean).join(" - ");
         owner.changed();

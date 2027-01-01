@@ -128,14 +128,20 @@ func (s shellSession) Heard(c *lineConn, line []byte) {
 	}
 }
 
+// absolute is dir, with the home folder for the ~ of one as it's typed.
+func absolute(dir string) string {
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, dir[1:])
+		}
+	}
+	return dir
+}
+
 // existing is dir, or if it's gone, as a new window's may be (the one it
 // came from was in it), the nearest folder above it that isn't.
 func existing(dir string) string {
-	if dir == "~" || strings.HasPrefix(dir, "~/") { // as typed
-		if home, err := os.UserHomeDir(); err == nil {
-			dir = filepath.Join(home, dir[1:])
-		}
-	}
+	dir = absolute(dir)
 	for dir != "" {
 		dir = filepath.Clean(dir)
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {

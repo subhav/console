@@ -227,18 +227,17 @@ export class Tab {
     }
 
     /**
-     * How a conversation with an agent is gone to from here: where it is, if it
-     * goes on, as two agents at one wouldn't know of each other.
-     * @param {{id: string, dir: string, title?: string}} conversation
-     * @returns {{opens: string, run: () => void}} where, as goesIn says it; and does it
+     * Goes to a conversation with an agent: where it is, if it goes on, as two
+     * agents at one wouldn't know of each other; or in a tab of its own.
+     * @param {{id: string, dir: string, title?: string, find?: string}} conversation find is what to find in it
      */
-    toConversation({id, dir}) {
+    goToConversation({id, dir, find}) {
         const {owner, place} = this, s = owner.places.sessions?.find((s) => s.agent === id && s.id !== this.id);
-        if (s) return {opens: s.attached ? "" : "new tab", run: () => owner.places.on.attach(owner.places.sessionPlace(s))};
-        return {opens: "new tab", run: () => owner.open(beside(place, {dir, agent: id}))};
+        if (s) owner.places.on.attach({...owner.places.sessionPlace(s), find});
+        else owner.open(beside(place, {dir, agent: id, find}));
     }
 
-    /** Opens one that's new, in its folder: which lists all there have been there. */
+    /** Opens one that's new, in its folder. */
     newConversation() {
         this.owner.open(beside(this.place, {dir: this.dir, agent: NEW}));
     }
@@ -307,7 +306,8 @@ export class Tab {
         return false;
     }
 
-    find() {}
+    /** @param {string} [text] what to find, if it's known */
+    find(text) {}
 
     /** The settings have changed. */
     settle() {}

@@ -59,6 +59,7 @@ func (s *server) handler() http.Handler {
 		"POST /folders":       s.folders.serveUse,
 
 		"GET /conversations":         s.conversations.serve,
+		"GET /conversations/find":    s.sessions.serveConversations,
 		"POST /conversations":        s.conversations.serveListed,
 		"POST /conversations/remove": s.conversations.serveRemove,
 

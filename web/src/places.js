@@ -6,8 +6,9 @@
  *
  * @typedef {import("./choices.js").Choice} Choice
  * @typedef {import("./app-protocol").Place} Place
+ * @typedef {import("./app-protocol").KeptConversation} KeptConversation
  */
-import {beside, forgetFolder, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
+import {beside, findConversations, forgetFolder, keepConversations, listConversations, listFolders, listHosts, listPorts, listSessions, localPlace, removeConversation, sameHost, shownSessions, stopForwarding, useFolder, watchSessions} from "./app.js";
 import {hasWords} from "./choices.js";
 import {menuKey} from "./keys.js";
 import {tip} from "./platform.js";
@@ -173,33 +174,62 @@ export class Places {
      * @param {import("./agent.js").Past[]} listed
      * @param {string} [dir] whose they are, if not all
      */
-    keepConversations(tab, listed, dir) {
+    async keepListed(tab, listed, dir) {
         const conversations = listed.map((past) => ({dir: tab.short(past.cwd), id: past.sessionId, title: past.title ?? "", updated: past.updatedAt ?? ""}));
-        keepConversations({host: tab.place.to ?? "", ...dir ? {dir: tab.short(dir)} : {}, conversations}).then(() => this.listConversations(), console.warn);
+        await keepConversations({host: tab.place.to ?? "", ...dir ? {dir: tab.short(dir)} : {}, conversations}).catch(console.warn);
+        await this.listConversations();
+    }
+
+    /** Has the app know of the conversations there are, if the host can say with no agent. @param {string} [dir] those in a folder; or all, or the latest of many */
+    async refreshConversations(dir = "") {
+        if (!trying("agents")) return;
+        const tab = this.front(), {host, to = ""} = tab.place;
+        await findConversations(host, dir).then((found) => keepConversations({host: to, dir, conversations: found.map((c) => ({dir: tab.short(c.dir), id: c.id, title: c.title, updated: c.updated}))}), () => {});
+        await this.listConversations();
+    }
+
+    /** The conversations there are, the last first: but the one in the tab in front. @param {(c: KeptConversation) => boolean} which */
+    conversationsThat(which) {
+        const {place} = this.front();
+        return this.conversations.filter((c) => c.id !== place.agent && which(c))
+            .sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0));
     }
 
     /**
-     * The conversations on the host, but the one in the tab in front: those in its
-     * folder, the last first; and by what's typed, those in others after them.
-     * @param {string} dir its folder, with home as ~
-     * @param {string} [typed]
+     * Those whose titles have what's typed: in a folder, then in others on the
+     * host, and if they're wanted, on any.
+     * @param {string} typed
+     * @param {string} dir
+     * @param {boolean} [anywhere]
      * @returns {Choice[]}
      */
-    conversationChoices(dir, typed = "") {
-        const tab = this.front();
-        const all = this.conversations
-            .filter((c) => c.host === this.at && c.id !== tab.place.agent && (typed ? hasWords(c.title, typed) : c.dir === dir))
-            .sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0));
-        const row = (/** @type {import("./app-protocol").KeptConversation} */ c) => ({
-            group: c.dir === dir ? `Conversations in ${dir}` : "Conversations in other folders",
-            id: c.id, text: c.title || "Untitled", detail: [c.dir !== dir && c.dir, c.updated && ago(Date.parse(c.updated))].filter(Boolean).join(" · "),
-            ...tab.toConversation(c),
+    conversationsNamed(typed, dir, anywhere) {
+        const all = this.conversationsThat((c) => (anywhere || c.host === this.at) && hasWords(c.title, typed));
+        const near = (/** @type {KeptConversation} */ c) => c.host !== this.at ? 2 : c.dir !== dir ? 1 : 0;
+        return all.sort((a, b) => near(a) - near(b)).map((c) => this.conversationChoice(c, "Conversations", dir));
+    }
+
+    /**
+     * @param {KeptConversation} c
+     * @param {string} group
+     * @param {string} dir the folder that needn't be said
+     * @param {{text: string, typed: string}} [found] what's in it, of what was looked for
+     * @returns {Choice}
+     */
+    conversationChoice(c, group, dir, found) {
+        const {id, host, title} = c;
+        const away = host !== this.at, {host: to} = this.known(host);
+        const where = away ? `${host || "This computer"}:${c.dir}` : c.dir !== dir && c.dir;
+        return {
+            group, id, text: title || "Untitled", detail: [where, c.updated && ago(Date.parse(c.updated), "narrow")].filter(Boolean).join(" · "),
+            ...found ? {under: found.text, marks: found.typed} : {},
+            ...away ? {host: this.colored(host), opens: this.on.opens, run: () => this.on.open({host: to, to: host, dir: c.dir, agent: id})}
+                : {run: () => this.front().goToConversation({...c, find: found && sought(found)})},
             close: {
                 name: tip("Remove", menuKey("Shift-Delete")),
-                run: () => removeConversation({host: c.host, id: c.id}).then(() => this.listConversations(), console.warn),
+                run: () => removeConversation({host, id}).then(() => this.listConversations(), console.warn),
             },
-        });
-        return [...all.filter((c) => c.dir === dir), ...all.filter((c) => c.dir !== dir)].map(row);
+        };
     }
 
     async listPorts() {
@@ -393,6 +423,13 @@ export class Places {
         return {group: "Connect to", host: this.colored(name), text: `${name || "This computer"}${dir ? `:${dir}` : ""}`, detail: [by, this.on.opens].filter(Boolean).join(", "), run: () => this.on.open(place)};
     }
 }
+
+/** What to find in a conversation, for what was looked for in all: that, if it's in there as typed, or its longest word. @param {{text: string, typed: string}} found */
+function sought({text, typed}) {
+    return hasPhrase(text, typed) ? typed : typed.split(/\s+/).reduce((a, b) => b.length > a.length ? b : a);
+}
+
+const hasPhrase = (/** @type {string} */ text, /** @type {string} */ typed) => text.toLowerCase().includes(typed.toLowerCase());
 
 /**
  * What a session is up to, as its tab would show it. How something ended is

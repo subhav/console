@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,6 +90,7 @@ func serveStream(s *yamux.Stream, c Config) {
 	}
 	var ask struct {
 		Type, Session, URI string
+		Look               string // for "conversations"
 		Port               int
 		sessionOptions     // for "start"
 	}
@@ -140,6 +142,19 @@ func serveStream(s *yamux.Stream, c Config) {
 		}
 		json.NewEncoder(s).Encode(map[string]string{"type": "read", "kind": kind})
 		s.Write(data)
+	case "conversations":
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			io.Copy(io.Discard, in)
+			cancel() // nobody waits for it now
+		}()
+		found, known := host.Conversations(ctx, cmp.Or(c.Agent, defaultAgent), absolute(ask.Dir), ask.Look)
+		if !known {
+			say(s, protocol.Error{Message: "where this agent keeps its conversations isn't known"})
+			return
+		}
+		json.NewEncoder(s).Encode(map[string]any{"type": "conversations", "conversations": found})
 	case "listening":
 		if !listening(ask.Port) {
 			say(s, protocol.Error{Message: notListening(ask.Port)})

@@ -79,12 +79,24 @@ The shells' protocol has nothing of it.
   stops what's going on; one that's open somewhere is gone to there.
 - **It's in the address, after its folder**, as a file is in a file manager. A click on it
   lists the others there, which its name is replaced to find.
-- **They're found from a shell's address too**, by their names, in its folder and then in
-  others, and before anything's typed, its folder's are after the recent folders. That
-  starts no agent: the app keeps what agents list, each time they do (`conversations.json`,
-  beside `folders.json`; `conversations.go`): 500 for a host, by their folders and titles.
-  So one that's only been in a terminal is there once an agent has been started on that
-  host, which "Look for more" does, in a new tab. One the user takes out, by its × or
+- **They're found from a shell's address too**, with no agent started. Before anything's
+  typed, its folder's latest are after the recent folders, if it has any. A name that's typed
+  finds them in any folder; and from the host's button, on any host, in a window there.
+  They're under one heading, with where each is.
+- **A space after a folder searches its conversations**, by what was said in them: `~/src
+  expired`, or a space by itself, for this one. It's as a browser's space after a site's
+  keyword, as Tab completes folders. Backspace goes back. A folder whose name goes on after
+  the space comes first. What's shown with each is the first message that has every word
+  typed; choosing it finds that in the conversation. What tools did isn't searched.
+- **The host reads the agent's files for that** (`host/conversations.go`), as the protocol
+  can't search, and only lists what it's asked once an agent has been started. So it's by agent, as
+  programs' history files are; only Claude's are known (`host/claude.go`). Nothing is
+  kept of it on the host. Listing takes a millisecond or so for each conversation, and
+  looking through all of a huge one (800 MB) under a second; typing more ends a search.
+- **The app keeps a list of them** (`conversations.json`, beside `folders.json`;
+  `conversations.go`), for other hosts' names: 500 for a host, by their folders and titles.
+  It's as hosts last said, when the address is opened, or as agents do, which is how those of
+  one we don't know are found. One the user takes out, by its × or
   Shift-Delete, is only out of that list: the agent still has it, and it's still
   under Recent in a new tab. It's back once it has been gone on with.
 - **The agent keeps the conversations**, so one can be gone on with after it has
