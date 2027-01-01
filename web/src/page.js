@@ -22,7 +22,7 @@ import {ToastElement} from "./ui/toast.js";
 /** @typedef {import("./app-protocol").Place} Place */
 
 /** Keys with plain Ctrl that a terminal's window keeps from its programs. */
-const TERMINALS = ["Ctrl-Tab", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
+const TERMINALS = ["Ctrl-Tab", "Ctrl-,", "Ctrl-=", "Ctrl-+", "Ctrl--", "Ctrl-0"];
 
 /** @abstract */
 export class Page {

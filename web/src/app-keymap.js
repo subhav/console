@@ -20,17 +20,18 @@ export const APP_KEYS = {
         {keys: ["Ctrl-w", "Ctrl-Shift-w", "Ctrl-F4"], mac: ["Mod-w"], action: "closeTab", does: "Close the tab; the last one, with its window"},
         {keys: ["Ctrl-Tab", "Ctrl-PageDown", "Ctrl-Shift-PageDown"], mac: ["Ctrl-Tab", "Mod-Shift-}"], action: "nextTab", does: "Next tab"},
         {keys: ["Ctrl-Shift-Tab", "Ctrl-PageUp", "Ctrl-Shift-PageUp"], mac: ["Ctrl-Shift-Tab", "Mod-Shift-{"], action: "previousTab", does: "Previous tab"},
-        {
-            keys: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Ctrl-${n}`),
-            mac: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Mod-${n}`),
-            action: "goToTab",
-            does: "The tab at that place",
-        },
-        {keys: ["Ctrl-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
         {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "largerText", does: "Larger text, in the consoles"},
         {keys: ["Ctrl--"], mac: ["Mod--"], action: "smallerText", does: "Smaller text"},
         {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "usualText", does: "The usual size of text"},
         {keys: ["Ctrl-Shift-l", "Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
+        // After those for text: where Shift-1 types a "+", it's larger text.
+        {
+            keys: ["1", "2", "3", "4", "5", "6", "7", "8"].flatMap((n) => [`Ctrl-${n}`, `Ctrl-Shift-${n}`]),
+            mac: ["1", "2", "3", "4", "5", "6", "7", "8"].map((n) => `Mod-${n}`),
+            action: "goToTab",
+            does: "The tab at that place",
+        },
+        {keys: ["Ctrl-9", "Ctrl-Shift-9"], mac: ["Mod-9"], action: "lastTab", does: "The last tab"},
     ],
     settings: [
         {keys: ["Ctrl-w", "Escape"], mac: ["Mod-w", "Escape"], action: "close", does: "Close it"},
