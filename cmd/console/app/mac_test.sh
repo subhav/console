@@ -10,7 +10,7 @@ set -x
 
 # Which WebKit an app has, by what it can do: not always that of the Safari there.
 webkit() {
-	osascript -l JavaScript -e 'ObjC.import("WebKit"); $.NSApplication.sharedApplication
+	osascript -l JavaScript -e 'ObjC.import("AppKit"); ObjC.import("WebKit"); $.NSApplication.sharedApplication
 		const view = $.WKWebView.alloc.initWithFrame($.NSMakeRect(0, 0, 100, 100))
 		view.loadHTMLStringBaseURL(`<script>document.title = Object.entries({
 			"light-dark()": ["color", "light-dark(red, blue)"], "anchor()": ["top", "anchor(bottom)"],

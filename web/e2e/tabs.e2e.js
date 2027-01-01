@@ -407,13 +407,13 @@ test("tabs grow as they're opened, and hold still under the pointer as they're c
     const {page} = w;
     await w.idle();
     const row = () => page.locator("rag-strip .tab").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
-    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations({subtree: true}).length);
+    const settled = () => page.waitForFunction(() => !document.querySelector("rag-tabs").getAnimations({subtree: true}).some((a) => a.timeline === document.timeline));
     /** The row as it is halfway: held there, as a test can't be quick enough. */
     const halfway = async (act) => {
         await act();
-        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty), null, {polling: 5});
+        await page.waitForFunction(() => document.querySelector("rag-strip").getAnimations({subtree: true}).some((a) => !a.transitionProperty && a.timeline === document.timeline), null, {polling: 5});
         const move = (time) => page.evaluate((time) => {
-            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty) time ? (a.pause(), a.currentTime = time) : a.play();
+            for (const a of document.querySelector("rag-strip").getAnimations({subtree: true})) if (!a.transitionProperty && a.timeline === document.timeline) time ? (a.pause(), a.currentTime = time) : a.play();
         }, time);
         await move(60);
         const widths = await row();
@@ -502,7 +502,7 @@ test("a tab out of the strip is dragged by the app, where that does it", {skip},
     let n = 0;
     /** Drags the last tab out, till the app has it. */
     const out = async () => {
-        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+        await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.timeline !== document.timeline));
         const at = await tabs.last().boundingBox();
         await page.mouse.move(at.x + 30, at.y + 10);
         await page.mouse.down();
@@ -653,7 +653,8 @@ test("many tabs: narrow ones keep their names, and the rest are scrolled to", {s
         await page.setViewportSize({width: 700, height: 300});
         const newTab = platform === "mac" ? "Meta+t" : "Control+t";
         const strip = page.locator("rag-strip");
-        const fades = () => strip.evaluate((el) => ["more-before", "more-after"].filter((c) => el.classList.contains(c)).join());
+        /** How far in it fades at each end, in px. */
+        const fades = () => strip.evaluate((el) => ["--before", "--after"].map((end) => parseFloat(getComputedStyle(el).getPropertyValue(end))).join());
         const open = async (n) => {
             for (let i = await tabs.count() + 1; i <= n; i++) {
                 await page.keyboard.press(newTab);
@@ -668,12 +669,12 @@ test("many tabs: narrow ones keep their names, and the rest are scrolled to", {s
         await tabs.last().hover();
         assert.equal(await tabs.last().locator(".close").isVisible(), true, platform);
         for (const tab of [tabs.first(), tabs.last()]) assert.ok((await tab.locator(".label").boundingBox()).width > 40, platform);
-        assert.equal(await fades(), "", platform);
+        assert.equal(await fades(), "0,0", platform);
         await open(14);
-        assert.equal(await fades(), "more-before", platform);
+        assert.equal(await fades(), "24,0", platform);
         await page.mouse.wheel(0, -5000);
-        await page.waitForFunction(() => document.querySelector("rag-strip").className.includes("more-after"));
-        assert.equal(await fades(), "more-after", platform);
+        await page.waitForFunction(() => getComputedStyle(document.querySelector("rag-strip")).getPropertyValue("--after") === "24px");
+        assert.equal(await fades(), "0,24", platform);
         await page.close();
     }
 });

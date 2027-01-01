@@ -283,13 +283,26 @@ It's in layers, so a platform can be changed without the others:
   or "New Tab": `text-transform` would capitalize "to" as well, and doesn't
   reach tooltips, or menus of the system's.
 
-Roughly which browsers the page works in, as of December 2026: Chrome or Edge
-125, Safari 26, Firefox 147. It's no promise, only what the newest things it uses
-came with, by MDN's tables: menus are placed by their buttons with `anchor()`, or
-by the bar without it. Before `field-sizing` (Safari 26.2, Firefox 152), there can be a gap between
-the folder in the address and the conversation after it.
-Something newer may well be worth using; what to look at then is WebKitGTK, which
-is as new as the distribution keeps it (2.50 in Ubuntu 22.04 and Debian 12, which works), and a Mac's, which comes with its system. WebView2 updates itself.
+The baseline is the oldest web views that the app is to work in, as of January 2027. In a browser,
+it's for a current one.
+
+| | Web view | As new as |
+|---|---|---|
+| macOS 15 | the system's WebKit | Safari 18.6, whichever Safari is installed |
+| Ubuntu 22.04, Debian 12 | WebKitGTK 2.50, the last they get | about Safari 26.0 |
+| Windows 10 and 11 | WebView2, which updates itself | Edge |
+
+- What both WebKits have is there to use: popovers, `light-dark()`, container queries, `:has()`,
+  `@starting-style`, `@property`, highlights.
+- What one doesn't have may still be used if the page is as good to use without it. The ends of a row of
+  tabs fade by `animation-timeline`, and on macOS 15 just end. Menus are placed with
+  `anchor()`: on a Mac they're the system's, and a browser without it has them by the bar.
+- Otherwise what's older does for all of them. Not yet: `field-sizing` (Safari 26.2), `overflow-anchor` (27),
+  `appearance: base-select` (27), which would take the place of code here; `closedby` (27.3), which
+  only lets a click outside close a dialog too.
+
+MDN's tables say which Safari has something. The Mac test prints what a web view there has of these, and
+`CSS.supports` in one says for the others: WebKitGTK may be built without a thing.
 
 What's the web view's, not the platform's, is in `src/window.js`: how the window
 is moved and sized, where its buttons are if the user has moved them, and

@@ -53,7 +53,7 @@ then resumed by `fg`, says "Interrupted system call" and ends, as it does in
 any terminal there.
 
 Go 1.26 needs macOS 12, and 1.27 needs 13. The version of Go
-also decides which look the app has on macOS 26: see [window.md](window.md). The web view is the
-system's Safari, so 12 to 14 can be older than the
-[baseline](window.md): what's known to be missing before Safari 26 is
-`anchor()`, which has a fallback.
+also decides which look the app has on macOS 26: see [window.md](window.md). An app's web
+view is the WebKit that came with the system, even with a later Safari installed: on 15.8 with
+Safari 27.2, it's 18.6's. 13 and 14 are older than the [baseline](window.md). The page needs
+`light-dark()`, which came with Safari 17.5, so 13 is too old for the window, and 14 may do.

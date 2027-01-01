@@ -74,6 +74,11 @@
   transform-origin: 50% 50%; animation: spin 1.2s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* How far in from each end a row that's scrolled fades. */
+@property --before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more-before { to { --before: 24px; } }
+@keyframes more-after { from { --after: 24px; } }
 @media (prefers-reduced-motion: reduce) { .ring { animation-duration: 4s; } }
 
 .app-window { touch-action: pan-x pan-y; } /* a pinch sizes the text (text-size.js), and doesn't magnify the page */
@@ -172,11 +177,12 @@ rag-tabs {
       & .label { flex: 1; margin-right: var(--less); text-overflow: clip; mask-image: linear-gradient(to left, transparent, #000 12px); }
     }
   }
-  /* Those there's no room for, it scrolls to: it fades where there are more (tab-strip.js). */
-  & .strip:is(.more-before, .more-after):not(.dragging) {
-    mask-image: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent);
-    &.more-before { --before: 24px; }
-    &.more-after { --after: 24px; }
+  /* Those there's no room for, it scrolls to: it fades where there are more. */
+  @supports (animation-timeline: scroll()) {
+    & .strip:not(.dragging, .landing) {
+      mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+      animation: more-before linear both, more-after linear both; animation-timeline: scroll(self inline); animation-range: 0px 24px, calc(100% - 24px) 100%;
+    }
   }
   & .tab.front { z-index: 1; background: var(--chrome); }
   /* One that's dragged is out of the row (tab-strip.js), and the rest part, or close up. */
@@ -213,11 +219,16 @@ rag-nav {
     display: flex; align-items: center; border-radius: var(--radius); background: var(--field);
   }
   & .host { gap: 6px; height: calc(100% - 6px); margin-left: 3px; padding: 0 6px; color: var(--text-2); white-space: nowrap; }
+  & .path { display: grid; flex: 1 1 0; min-width: 40px; height: 100%; }
   & input {
-    flex: 1 1 0; min-width: 40px; height: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
+    grid-area: 1 / 1; width: 0; min-width: 100%; box-sizing: border-box; margin: 0; padding: 0 4px; border: 0; outline: 0;
     background: none; color: inherit; font: inherit; text-overflow: ellipsis; -webkit-user-select: text;
   }
-  & .address:not(.editing) > input:has(~ .within) { flex: 0 1 auto; field-sizing: content; }
+  /* With more after it, it's as wide as what it shows: field-sizing, for a WebKit older than 26.2. */
+  & .address:not(.editing) > .path:has(~ .within) {
+    flex: 0 1 auto;
+    &::after { content: attr(data-shown); grid-area: 1 / 1; overflow: hidden; height: 0; padding: 0 4px; white-space: pre; }
+  }
   /* What's shown of the folder; and the rest of the box, which is as the folder is. Its name is the first
      to be cut, as its tab has it too. */
   & .within {
@@ -230,7 +241,7 @@ rag-nav {
     flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-width: 36px; margin-right: 8px; white-space: nowrap;
     & span { overflow: hidden; text-overflow: ellipsis; }
     & svg { flex: none; color: var(--text-2); }
-    & + input { min-width: 40%; }
+    & + .path { min-width: 40%; }
   }
   & .rest { flex: 1 1 0; align-self: stretch; cursor: text; }
   & .states {
@@ -568,6 +579,7 @@ rag-nav .start {
 
 /* Over those of the others: they keep their size, and their place, unseen. */
 .tab-page {
+  container-type: inline-size;
   position: absolute; inset: 0; display: flex;
   &.dock-left { flex-direction: row-reverse; }
   &.dock-bottom { flex-direction: column; }
@@ -580,15 +592,18 @@ rag-nav .start {
   &:not(.behind) { z-index: 1; }
   & > rag-console { min-width: 0; }
 }
+/* Its size is as the user has dragged it, if that leaves the console some. */
 rag-panel {
+  .dock-bottom > & { height: clamp(min(100px, 100%), var(--size), 100% - 100px); }
+  :is(.dock-left, .dock-right) > & { --leaves: 260px; width: clamp(min(200px, 100%), var(--size), 100% - var(--leaves)); }
   position: relative; flex: none; box-sizing: border-box; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: var(--body);
   .dock-right > & { border-left: 1px solid var(--line); }
   .dock-left > & { border-right: 1px solid var(--line); }
   .dock-bottom > & { border-top: 1px solid var(--line); }
   /* No room beside the console: it's over it. */
-  &.over {
-    position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow);
+  @container (width < 460px) {
+    :is(.dock-left, .dock-right) > & { --leaves: 40px; position: absolute; z-index: 6; top: 0; bottom: 0; box-shadow: var(--float-shadow); }
     .dock-right > & { right: 0; }
     .dock-left > & { left: 0; }
   }

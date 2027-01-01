@@ -112,7 +112,7 @@ func TestAgentGoesOn(t *testing.T) {
 func TestAgentFails(t *testing.T) {
 	for _, test := range []struct{ name, command, want string }{
 		{"not there", "no-such-agent --acp", "Couldn’t find no-such-agent on this host"},
-		{"its interpreter isn’t there", "/usr/bin/env no-such-node", "no-such-node"},
+		{"no interpreter", "/usr/bin/env no-such-node", "no-such-node"},
 		{"fails", "echo why >&2; exit 3", `exit status 3\nwhy"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

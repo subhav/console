@@ -20,7 +20,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
     /** Drags from the middle of something to a place. @param {import("playwright").Locator} from @param {{x: number, y: number}} to */
     const drag = async (from, to, drop = true) => {
         // Once the tabs and rows are where they're going.
-        await page.waitForFunction(() => [...document.querySelectorAll("rag-tabs, rag-sessions")].every((el) => el.getAnimations({subtree: true}).every((a) => a.effect?.getComputedTiming().endTime === Infinity)));
+        await page.waitForFunction(() => [...document.querySelectorAll("rag-tabs, rag-sessions")].every((el) => el.getAnimations({subtree: true}).every((a) => a.timeline !== document.timeline || a.effect?.getComputedTiming().endTime === Infinity)));
         const box = await from.boundingBox();
         assert.ok(box);
         await page.mouse.move(box.x + 40, box.y + box.height / 2);

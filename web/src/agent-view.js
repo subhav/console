@@ -277,7 +277,7 @@ export class AgentElement extends LitElement {
         return true;
     }
 
-    /** Has the prompt be as tall as what's in it, for a browser that doesn't by itself. */
+    /** Has the prompt be as tall as what's in it, for a WebKit that doesn't by itself: before 26.2. */
     fit() {
         const {input} = this;
         if (!input || CSS.supports("field-sizing", "content")) return;

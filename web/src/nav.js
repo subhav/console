@@ -142,8 +142,9 @@ export class NavElement extends LitElement {
         if (this.editing) return;
         const fits = (/** @type {string} */ s) => {
             if (input.value !== s) input.value = s;
-            const all = input.scrollWidth <= input.clientWidth;
-            input.style.textOverflow = all ? "clip" : ""; // it may still be over by part of a pixel
+            /** @type {HTMLElement} */ (input.parentElement).dataset.shown = s; // which the style sheet makes it as wide as
+            const all = input.scrollWidth <= input.clientWidth + 1; // both are rounded, WebKit's away from each other
+            input.style.textOverflow = all ? "clip" : "";
             return all;
         };
         const parts = path.split("/");
@@ -502,12 +503,12 @@ export class NavElement extends LitElement {
                         this.on.host();
                     }}>${busy ? ring : symbol(lost ? "disconnected" : "host")}${shown}</button>
                 ${editing && from === "within" ? html`<span class="scope"><span>${this.scope}</span>${inputIcon}</span>` : nothing}
-                <input type="text" role="combobox" aria-label="Address" placeholder=${editing && from === "within" ? "Search conversations" : nothing} aria-expanded=${String(open)} aria-controls="offered"
+                <span class="path"><input type="text" role="combobox" aria-label="Address" placeholder=${editing && from === "within" ? "Search conversations" : nothing} aria-expanded=${String(open)} aria-controls="offered"
                     aria-activedescendant=${this.list.active} title=${editing ? nothing : tab.dir}
                     autocomplete="off" autocapitalize="off" spellcheck="false"
                     @focus=${this.focused} @blur=${this.blurred} @input=${this.changed} @keydown=${this.key}
                     @mouseup=${() => this.clicked && this.input.selectionStart === this.input.selectionEnd && this.select()}
-                    @mousedown=${() => (this.clicked = !this.editing)}>
+                    @mousedown=${() => (this.clicked = !this.editing)}></span>
                 ${within ? html`<button type="button" class="within" title=${within.name} aria-label=${`Conversation ${within.name}`} aria-haspopup="listbox"
                     @click=${() => this.toggle("within")}>${inputIcon}<span>${within.name}</span></button><span class="rest" @click=${() => this.edit("path")}></span>` : nothing}
                 <span class="states">

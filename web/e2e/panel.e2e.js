@@ -97,11 +97,12 @@ test("the side panel", {skip}, async (t) => {
     });
 
     await t.test("is over the console in a narrow window, and shut by its edge", async () => {
+        const position = () => page.locator("rag-panel").evaluate((el) => getComputedStyle(el).position);
         await page.setViewportSize({width: 420, height: 500});
-        await page.waitForSelector("rag-panel.over");
+        assert.equal(await position(), "absolute");
         assert.equal((await box()).width, 380);
         await page.setViewportSize({width: 800, height: 500});
-        await page.waitForSelector("rag-panel:not(.over)");
+        assert.equal(await position(), "relative");
         const {width} = await box();
         await w.drag([width, 200], [60, 200]);
         assert.equal(await panel.count(), 0);

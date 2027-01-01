@@ -16,10 +16,9 @@ import {tip} from "./platform.js";
 /** @type {Side[]} */
 const SIDES = ["left", "bottom", "right"];
 const SIDE = "panel-side";
-/** Its width beside the console, and the least of that it leaves: with no room for both, it's over it. */
-const WIDTH = {key: "panel-width", usual: 380, least: 200, leaves: 260};
-/** Its size at each side: under the console, its height. */
-const SIZES = {left: WIDTH, right: WIDTH, bottom: {key: "panel-height", usual: 240, least: 100, leaves: 100}};
+/** Its size at each side: its width, or under the console, its height. The least it's to be is the style sheet's. */
+const WIDTH = {key: "panel-width", usual: 380, least: 200};
+const SIZES = {left: WIDTH, right: WIDTH, bottom: {key: "panel-height", usual: 240, least: 100}};
 
 /**
  * What a panel shows.
@@ -40,8 +39,8 @@ export class PanelElement extends LitElement {
         const side = /** @type {Side} */ (localStorage.getItem(SIDE));
         /** @type {Side} */
         this.side = SIDES.includes(side) ? side : "right";
-        /** Its size, if there's room; and as it's shown. */
-        this.size = this.shown = 0;
+        /** Its size, as the user has it. */
+        this.size = 0;
         this.role = "complementary";
         this.menu = new MenuElement(() => SIDES.map((side) => ({
             text: `Dock ${side === "bottom" ? "at the bottom" : side}`, checked: side === this.side, run: () => this.dock(side),
@@ -51,7 +50,6 @@ export class PanelElement extends LitElement {
             e.preventDefault();
             this.take(this.front);
         });
-        this.fitted = new ResizeObserver(() => this.fit());
     }
 
     createRenderRoot() {
@@ -61,12 +59,6 @@ export class PanelElement extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         this.dock(this.side);
-        this.fitted.observe(/** @type {Element} */ (this.parentElement));
-    }
-
-    disconnectedCallback() {
-        super.disconnectedCallback();
-        this.fitted.disconnect();
     }
 
     firstUpdated() {
@@ -110,34 +102,21 @@ export class PanelElement extends LitElement {
         localStorage.setItem(SIDE, side);
         this.size = Number(localStorage.getItem(SIZES[side].key)) || SIZES[side].usual;
         for (const s of SIDES) this.parentElement?.classList.toggle(`dock-${s}`, s === side);
-        this.fit();
+        this.style.setProperty("--size", `${this.size}px`);
         this.requestUpdate();
     }
 
-    /** How much there is for it and the console. */
-    get room() {
-        const page = /** @type {HTMLElement} */ (this.parentElement);
-        return this.side === "bottom" ? page.clientHeight : page.clientWidth;
-    }
-
-    /** Takes its size, or what the window has room for. */
-    fit() {
-        const {side, room} = this;
-        if (!room) return; // not laid out
-        const {least, leaves} = SIZES[side];
-        const over = side !== "bottom" && room < least + leaves;
-        this.shown = Math.round(Math.max(Math.min(least, room), Math.min(this.size, room - (over ? 40 : leaves))));
-        this.classList.toggle("over", over);
-        Object.assign(this.style, side === "bottom" ? {width: "", height: `${this.shown}px`} : {width: `${this.shown}px`, height: ""});
-        this.requestUpdate();
+    /** As it's shown: its size, or what the window has room for. */
+    get shown() {
+        return this.side === "bottom" ? this.offsetHeight : this.offsetWidth;
     }
 
     /** @param {number} size */
     resize(size) {
-        this.size = Math.max(SIZES[this.side].least, size);
-        this.fit();
+        this.style.setProperty("--size", `${size}px`);
         this.size = this.shown;
         localStorage.setItem(SIZES[this.side].key, String(this.size));
+        this.requestUpdate();
     }
 
     /**
@@ -199,7 +178,7 @@ export class PanelElement extends LitElement {
         this.ariaLabel = front.heading;
         return html`
             <div class="edge" role="separator" aria-orientation=${side === "bottom" ? "horizontal" : "vertical"} aria-label="Panel's edge"
-                aria-valuenow=${this.shown} tabindex="0"
+                aria-valuenow=${this.size} tabindex="0"
                 @pointerdown=${this.press} @keydown=${this.key} @dblclick=${() => this.resize(SIZES[side].usual)}></div>
             <header @pointerdown=${this.pressHeader} @mousedown=${keepFocus}>
                 ${contents.length === 1 ? html`<h2 title=${front.description ?? ""}>${front.heading}</h2>`
