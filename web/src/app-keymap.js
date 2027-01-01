@@ -30,7 +30,7 @@ export const APP_KEYS = {
         {keys: ["Ctrl-=", "Ctrl-+", "Ctrl-Shift-+"], mac: ["Mod-=", "Mod-+", "Mod-Shift-+"], action: "largerText", does: "Larger text, in the consoles"},
         {keys: ["Ctrl--"], mac: ["Mod--"], action: "smallerText", does: "Smaller text"},
         {keys: ["Ctrl-0"], mac: ["Mod-0"], action: "usualText", does: "The usual size of text"},
-        {keys: ["Alt-d", "Ctrl-Shift-l"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
+        {keys: ["Ctrl-Shift-l", "Alt-d"], mac: ["Mod-l"], action: "address", does: "Edit the address: the folder to go to, or a host"},
     ],
     settings: [
         {keys: ["Ctrl-w", "Escape"], mac: ["Mod-w", "Escape"], action: "close", does: "Close it"},
