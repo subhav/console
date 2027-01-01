@@ -1,0 +1,152 @@
+# PowerShell. Its programs here are Unix's.
+shells pwsh
+
+== Output, and exit status
+$ 'out'; /bin/sh -c 'echo err >&2; exit 3'
+< out
+x err
+exit 3
+# Both are left for the next command to ask for.
+$ "$? $LASTEXITCODE"
+< False 3
+$ "$? $LASTEXITCODE"
+< True 3
+# A failure of its own has no status, whatever the last program's was.
+$ 1/0
+x RuntimeException: Attempted to divide by zero.
+exit 1
+$ 'on'; Get-Item /none; 'goes'
+< on
+  goes
+x Get-Item: Cannot find path '/none' because it does not exist.
+$ throw 'up'
+x Exception: up
+exit 1
+$ $Error.Count
+< 3
+
+== Programs have the terminal, and so have functions' programs
+$ function f { test -t 0; $?; test -t 1; $? }; f
+< True
+  True
+$ test -t 1 | cat; (sh -c 'test -t 1 && echo tty || echo no')
+< no
+
+== What's incomplete, or wrong, is only said to be
+$ if (1) {
+x ParserError: Missing closing '}' in statement block or type definition.
+exit 1
+$ if (1) { 'x' ]
+x ParserError: ...
+exit 1
+$ # nothing
+$ 'on'
+< on
+
+== Strict mode, stopping at errors, and a prompt of the user's
+rc
+  Set-StrictMode -Version Latest
+  $ErrorActionPreference = 'Stop'
+  function prompt { Write-Host 'mine'; '> ' }
+$ 'on'
+< on
+$ $nosuch
+x ...
+  ...
+exit 1
+$ function prompt { Write-Host 'mine'; '> ' }
+< mine
+  > \c
+$ 'on'
+< on
+complete [Get-ChildI]
+  Get-ChildItem -- ...
+
+== The shell exits
+$ exit 3
+closed 3
+
+== The end of its input ends the shell
+$ /bin/false
+exit 1
+^D
+closed 1
+
+== What a program reads
+$ head -n1
+wait
+type bob\n
+> bob
+< bob
+
+== What PowerShell reads, it shows itself
+$ $x = Read-Host 'Name'; "hi $x"
+< Name: \c
+wait keys
+type bob\r
+  ...
+  hi bob
+
+== Folders, by command and by hand
+write a/b/file
+$ cd a
+in ~/a
+$ cd b
+in ~/a/b
+back
+  ~/a
+back
+  ~
+back
+  ~
+forward
+  ~/a
+$ "$PWD"
+< ~/a
+in ~/a
+# What isn't a folder leaves it in the last.
+$ cd env:
+in ~/a
+
+== Completions
+write my dir/file
+write sub/file
+complete Get-ChildItem [-Recu]
+  Recurse => -Recurse -- [switch] Recurse
+complete ls [su]
+  sub/ => ./sub/ +
+complete ls [my]
+  my dir/ => './my dir' +
+complete [$PSVersionTab]
+  PSVersionTable => $PSVersionTable +
+
+== History is PSReadLine's
+write .local/share/powershell/PSReadLine/ConsoleHost_history.txt
+  'old'
+  'two`
+  lines'
+$ 'new'
+< new
+$ 'new'
+< new
+$ 'more
+  lines'
+< more
+  lines
+# PSReadLine's own handler keeps this from the file.
+$ $password = 'x'
+history
+  'old'
+  'two\nlines'
+  'new'
+  'more\nlines'
+suggest 'n
+  'new'
+suggest 'x
+read .local/share/powershell/PSReadLine/ConsoleHost_history.txt
+  'old'
+  'two`
+  lines'
+  'new'
+  'more`
+  lines'

@@ -10,7 +10,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 
 ## What runs
 
-- **Shell**: bash, zsh, fish, osh, ysh or a plain sh, which runs the commands.
+- **Shell**: bash, zsh, fish, osh, ysh, PowerShell or a plain sh, which runs the commands.
   How each is made to is its **driver** (`internal/shell`); the part of that in
   the shell's own language is its **command server** (`server.bash`).
 - **Session**: a shell and what it has run, in a process of its own, which can

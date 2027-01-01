@@ -409,7 +409,7 @@ var controls = regexp.MustCompile(`[\x00-\x09\x0b-\x1f]`)
 
 // shown is text as transcripts have it.
 func (p *player) shown(s string) string {
-	if p.fish {
+	if p.noisy {
 		s = escapes.ReplaceAllString(s, "")
 	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), p.home, "~")

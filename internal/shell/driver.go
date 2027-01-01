@@ -51,6 +51,9 @@ type driver interface {
 	// quiet: what the shell writes to the terminal between commands is no
 	// output, and isn't shown.
 	quiet() bool
+	// modeOf is how the running command reads its input, by what was seen of
+	// its terminal.
+	modeOf(Mode) Mode
 	// jobControl: commands run in process groups of their own.
 	jobControl() bool
 }
@@ -100,7 +103,7 @@ func (l launch) writeFile(name, text string) (string, error) {
 
 // Kinds are the shells there's a driver for, but for sh, which every system has
 // and is only for those with none of these.
-var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh"}
+var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh", "pwsh"}
 
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
 // "" for one that isn't known. Its name may go on, as fish-3.7's.
@@ -108,6 +111,8 @@ func Kind(shell string) string {
 	switch filepath.Base(shell) {
 	case "sh", "ash", "dash":
 		return "sh"
+	case "powershell": // 5.1's
+		return "pwsh"
 	}
 	for _, kind := range Kinds {
 		if strings.HasPrefix(filepath.Base(shell), kind) {
@@ -129,6 +134,8 @@ func newDriver(kind string, s *Shell) driver {
 		return &fishDriver{baseDriver: base}
 	case "osh", "ysh":
 		return &oilsDriver{baseDriver: base, kind: kind}
+	case "pwsh":
+		return &powershellDriver{base}
 	case "sh":
 		lines.quote = shellWord
 		return &shDriver{lineDriver: lines}
@@ -145,7 +152,7 @@ func (baseDriver) started() {}
 
 func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
 
-// suggest answers none: only fish suggests.
+// suggest answers none: only fish and PowerShell suggest.
 func (d baseDriver) suggest(req int, _ string) error {
 	go d.s.emit(Suggestion{Req: req})
 	return nil
@@ -156,6 +163,8 @@ func (baseDriver) control(string, *responses) Event { return nil }
 func (baseDriver) exitCode() (int, bool) { return 0, false }
 
 func (baseDriver) quiet() bool { return false }
+
+func (baseDriver) modeOf(m Mode) Mode { return m }
 
 func (baseDriver) jobControl() bool { return true }
 

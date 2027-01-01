@@ -94,7 +94,7 @@ func (w *watcher) look(id int) {
 		}
 		// Readline has its modes set only while it reads a line.
 		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
-		w.lookAtMode(e)
+		w.lookAtMode(w.s.driver.modeOf(e))
 	}
 	if !ok {
 		return

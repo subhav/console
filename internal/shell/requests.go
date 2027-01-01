@@ -89,7 +89,7 @@ func (s *Shell) Complete(req, in int, before string) error {
 
 // Suggest asks what to suggest for a command line being typed, with the
 // cursor at its end, as fish's autosuggestions do: answered by a Suggestion
-// event with the same req. Only fish suggests; other shells' answer is always none.
+// event with the same req. Only fish and PowerShell suggest; other shells' answer is always none.
 func (s *Shell) Suggest(req int, line string) error {
 	if strings.ContainsRune(line, 0) {
 		return errNUL
