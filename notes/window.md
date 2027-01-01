@@ -286,7 +286,8 @@ It's in layers, so a platform can be changed without the others:
 Roughly which browsers the page works in, as of December 2026: Chrome or Edge
 125, Safari 26, Firefox 147. It's no promise, only what the newest things it uses
 came with, by MDN's tables: menus are placed by their buttons with `anchor()`, or
-by the bar without it.
+by the bar without it. Before `field-sizing` (Safari 26.2, Firefox 152), there can be a gap between
+the folder in the address and the conversation after it.
 Something newer may well be worth using; what to look at then is WebKitGTK, which
 is as new as the distribution keeps it (2.50 in Ubuntu 22.04 and Debian 12, which works), and a Mac's, which comes with its system. WebView2 updates itself.
 
