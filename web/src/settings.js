@@ -78,10 +78,12 @@ export const SETTINGS = {
 
     /** Those the user has saved, which console -shortcut opens too. */
     shortcuts: setting(/** @type {Shortcut[]} */ ([]), (v) => Array.isArray(v) && v.every(isShortcut)),
+    /** The host that new windows open on, by the name the app has for it (Place.to); "" for this computer, and on Windows, WSL's default. */
+    host: setting("", (v) => typeof v === "string" && !/^-|\s/.test(v)),
     /** Whose sessions go on once their window has closed: other hosts', or all. */
     keepSessions: setting(/** @type {"never" | "remote" | "always"} */ ("never"), oneOf("never", "remote", "always")),
-    /** The shell for new sessions, by name or path, on the hosts that have it; "" for the user's there. */
-    shell: setting("", (v) => typeof v === "string"),
+    /** The shell for new sessions, by name or path, on the hosts that have it; or several, for the first a host has; "" for the user's there. */
+    shell: setting(/** @type {string | string[]} */ (""), (v) => [v].flat().every((name) => typeof name === "string")),
     /** The folder new windows start in; "" for home. */
     folder: setting("", (v) => typeof v === "string"),
     /** About how much output a session keeps, in MB. */

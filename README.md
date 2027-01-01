@@ -195,7 +195,9 @@ They're in the window's menu, or by Ctrl-, (Cmd-, on a Mac). They're kept in
 }
 ```
 
-`shell` is for new sessions on every host that has it. `status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
+`shell` is for new sessions on every host that has it; with several, as in
+`["fish", "bash"]`, it's the first that the host has. `host` is where windows open: a
+host from your `~/.ssh/config`, or on Windows, a WSL distribution. `status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
 `container`, or fewer. `statusIn` is where: `bar`, the address bar, or `prompt`. Windows that are open follow when you go back to them.
 
 Two are only in the file: `keepOutput`, how many megabytes of output a session keeps

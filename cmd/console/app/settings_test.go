@@ -54,7 +54,7 @@ func TestSettings(t *testing.T) {
 	// The app goes by some itself: what it can, of what's there.
 	os.WriteFile(kept, []byte(`{"shell": "fish", "folder": "~/src", "keepOutput": "much", "keepClosed": 5, "keepSessions": "remote", "appearance": "dark"}`), 0o644)
 	s := f.app()
-	if want := (appSettings{Appearance: "dark", KeepSessions: "remote", sessionDefaults: sessionDefaults{Folder: "~/src", Shell: "fish", KeepClosed: 5}}); !reflect.DeepEqual(s, want) {
+	if want := (appSettings{Appearance: "dark", KeepSessions: "remote", sessionDefaults: sessionDefaults{Folder: "~/src", Shell: oneOrMore{"fish"}, KeepClosed: 5}}); !reflect.DeepEqual(s, want) {
 		t.Errorf("the app's: %+v, want %+v", s, want)
 	}
 	if s.keeps(false) || !s.keeps(true) {

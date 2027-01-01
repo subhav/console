@@ -22,6 +22,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -79,6 +80,9 @@ func Run(c Config) int {
 	var distros []string
 	if c.onWindows() {
 		distros = wslDistros()
+	}
+	c = c.openOn(srv.settings.app().Host, distros)
+	if c.onWindows() {
 		switch {
 		case c.Windows || c.Distro != "":
 		case len(distros) > 0:
@@ -182,7 +186,16 @@ func (c Config) place(folder string) place {
 	if c.start != (place{}) {
 		return c.start
 	}
-	at := place{Host: cmp.Or(c.SSH, thisHost), To: target(c), Dir: cmp.Or(folder, "~"), Session: c.Attach}
+	host := thisHost
+	switch {
+	case c.SSH != "":
+		host = c.SSH
+	case c.Windows:
+		host = windowsHost
+	case c.Distro != "":
+		host = inDistro + c.Distro // the app that's running may be for another
+	}
+	at := place{Host: host, To: target(c), Dir: cmp.Or(folder, "~"), Session: c.Attach}
 	for _, arg := range c.Args {
 		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
 			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
@@ -192,6 +205,21 @@ func (c Config) place(folder string) place {
 		}
 	}
 	return at
+}
+
+// openOn is c for the host that the user has windows open on, by its name, if c doesn't
+// say where. Another computer isn't where a folder is that c names, or a session.
+func (c Config) openOn(host string, distros []string) Config {
+	switch {
+	case host == "" || c.SSH != "" || c.WSL || c.Windows:
+	case slices.Contains(distros, host):
+		c.Distro = host
+	case host == windowsName && c.onWindows():
+		c.Windows = true
+	case c.Attach == "" && len(c.Args) == 0:
+		c.SSH = host
+	}
+	return c
 }
 
 // target is where sessions run, as the page names it: a host, a WSL

@@ -374,7 +374,7 @@ export class NavbarElement extends LitElement {
         if (!client) return nothing;
         const s = client.session;
         const {editing, open, from, places} = this;
-        const host = editing || !places.remote ? "" : places.host; // edited, it's in the box
+        const host = editing || !places.elsewhere ? "" : places.host; // edited, it's in the box
         const shown = host && places.shortHost;
         // Here, a shell starts at once.
         const busy = s.state.is === "away" || s.state.is === "starting" && places.remote;

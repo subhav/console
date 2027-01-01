@@ -57,8 +57,7 @@ func (h *hosts) relay(host string) (*Relay, error) {
 			return nil, errors.New("this computer doesn't run Windows")
 		}
 		c.SSH, c.SSHConsole, c.Args, c.Distro, c.Windows = "", "", nil, "", true
-	case strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t\r\n"):
-		// Which ssh would take for an option.
+	case !isHost(host):
 		return nil, fmt.Errorf("%q isn't a host", host)
 	default:
 		c.SSH, c.SSHConsole, c.Args = host, "", nil
@@ -95,7 +94,7 @@ func (h *hosts) close() {
 // Sessions lists the sessions running where the relay's do, and the shells that
 // others could run, as the host does: as JSON.
 func (r *Relay) Sessions() ([]byte, error) {
-	h, s, err := r.ask(map[string]any{"type": "sessions", "preferredShell": r.sessionDefaults().Shell})
+	h, s, err := r.ask(map[string]any{"type": "sessions", "preferredShells": r.sessionDefaults().Shell})
 	if err != nil {
 		return nil, err
 	}

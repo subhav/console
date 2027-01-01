@@ -147,6 +147,8 @@ func TestPlace(t *testing.T) {
 		"dir=/srv&host=.": {Args: []string{"-dir=/srv"}},
 		"dir=" + filepath.Join(cwd, "sub") + "&host=.":  {Args: []string{"-dir=sub"}},
 		"dir=sub&host=me@devbox&to=me@devbox":           {SSH: "me@devbox", Args: []string{"-dir=sub"}},
+		"dir=~&host=wsl:Debian&to=Debian":               {WSL: true, Distro: "Debian"},
+		"dir=~&host=windows:&to=Windows":                {Windows: true},
 		"dir=~&host=me@devbox&session=all&to=me@devbox": {SSH: "me@devbox", Attach: "all"},
 	} {
 		if runtime.GOOS != "linux" {
@@ -161,6 +163,29 @@ func TestPlace(t *testing.T) {
 	}
 	if got := (Config{Args: []string{"-dir=/srv"}}).place("~/src").Dir; got != "/srv" {
 		t.Errorf("with a folder set, and another asked for: %s", got)
+	}
+}
+
+func TestOpenOn(t *testing.T) {
+	distros := []string{"Debian", "Ubuntu"}
+	for _, c := range []struct {
+		host string
+		with Config
+		want string
+	}{
+		{"", Config{}, ""},
+		{"devbox", Config{}, "devbox"},
+		{"Ubuntu", Config{Distro: "Debian"}, "Ubuntu"},
+		{"Ubuntu", Config{Distro: "Debian", Args: []string{"-dir=/srv"}}, "Ubuntu"},
+		{"devbox", Config{SSH: "other"}, "other"},
+		{"Ubuntu", Config{WSL: true, Distro: "Debian"}, "Debian"},
+		{"Ubuntu", Config{Windows: true}, "Windows"},
+		{"devbox", Config{Args: []string{"-dir=/srv"}}, ""},
+		{"devbox", Config{Attach: "all"}, ""},
+	} {
+		if got := c.with.openOn(c.host, distros); target(got) != c.want {
+			t.Errorf("on %q, with %+v: %q, want %q", c.host, c.with, target(got), c.want)
+		}
 	}
 }
 
