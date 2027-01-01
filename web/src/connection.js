@@ -55,12 +55,19 @@ export class Connection extends EventTarget {
         clearTimeout(this.#timer);
     }
 
-    /** Leaves the session on purpose, as a page that closes does: it won't wait long to be attached to again. */
+    /**
+     * Leaves the session on purpose, as a page that closes does: it won't wait
+     * long to be attached to again. Once it has heard, the app closes the
+     * connection: if this did, what was sent last might be lost, as Wails'
+     * streams drop what hasn't gone yet.
+     */
     leave() {
+        const ws = this.#ws;
         this.stop();
         this.#left.abort();
-        this.bye();
-        this.#ws?.close();
+        if (ws?.readyState !== WebSocket.OPEN) return ws?.close();
+        ws.send(`{"type":"leave"}`);
+        ws.onmessage = null;
     }
 
     /** Says that the user is done with the session. */
