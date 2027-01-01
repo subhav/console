@@ -8,7 +8,23 @@ sw_vers
 PS4='+ ${SECONDS}s '
 set -x
 
+# Which WebKit an app has, by what it can do: not always that of the Safari there.
+webkit() {
+	osascript -l JavaScript -e 'ObjC.import("WebKit"); $.NSApplication.sharedApplication
+		const view = $.WKWebView.alloc.initWithFrame($.NSMakeRect(0, 0, 100, 100))
+		view.loadHTMLStringBaseURL(`<script>document.title = Object.entries({
+			"light-dark()": ["color", "light-dark(red, blue)"], "anchor()": ["top", "anchor(bottom)"],
+			"scroll()": ["animation-timeline", "scroll()"], "field-sizing": ["field-sizing", "content"],
+			"overflow-anchor": ["overflow-anchor", "none"],
+		}).map(([name, css]) => name + " " + CSS.supports(...css)).join(", ")</script>`, $())
+		for (let i = 0; i < 50 && !view.title.js; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))
+		"web view: " + view.title.js'
+	defaults read /System/Library/Frameworks/WebKit.framework/Resources/Info CFBundleVersion
+	defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+}
+
 go build -tags purego -o console ./cmd/console || exit
+webkit
 
 # What waits for as long as the system asks whether it may, and there's no one
 # to say.
