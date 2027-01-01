@@ -67,6 +67,21 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
         assert.ok(await w.focused());
+        // Escape closes the list for good, though the folders are still to come.
+        await page.keyboard.press("Alt+d");
+        await page.evaluate(() => {
+            const {tab} = /** @type {any} */ (document.querySelector("rag-nav"));
+            tab.folders = async (/** @type {string} */ typed) => {
+                await new Promise((done) => setTimeout(done, 200));
+                delete tab.folders;
+                return tab.folders(typed);
+            };
+        });
+        await page.keyboard.type("s");
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => /** @type {any} */ (document.querySelector("rag-nav")).known);
+        await page.keyboard.press("Escape");
+        assert.ok(await w.focused());
     });
 
     await t.test("the menu goes back through folders, and forward", async () => {

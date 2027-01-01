@@ -377,6 +377,7 @@ export class NavElement extends LitElement {
     changed() {
         const text = this.input.value;
         this.list.moved = false;
+        this.openList(); // now, as by when it's known, Escape may have closed it
         this.known = (async () => {
             const scoped = this.from === "within" ? null : await this.scopeIn(text);
             if (!this.editing || this.input.value !== text) return; // more has been typed since
@@ -386,7 +387,7 @@ export class NavElement extends LitElement {
             if (!this.editing || this.input.value !== text) return;
             this.typed = host || path ? {host, path, here, folders} : null;
             this.list.forget();
-            this.openList();
+            this.requestUpdate();
             if (this.from !== "within") return;
             if (path) await this.find(path);
             else this.stopSearching();
