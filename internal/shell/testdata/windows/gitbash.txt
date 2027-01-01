@@ -1,0 +1,62 @@
+# Git's bash, on Windows, apart from what's as anywhere (see TestGitBash).
+shells bash
+
+== Programs are MSYS2's, or Windows' own
+$ tty; cd /; pwd -W
+< /dev/cons...
+  C:/...
+$ cmd //c 'echo out& echo err>&2& exit 3'
+< out
+x err
+exit 3
+$ powershell -NoProfile -Command '"$([Console]::IsInputRedirected) $([Console]::IsOutputRedirected)"'
+< False False
+$ git --version
+< git version ...
+
+== Text that isn't English
+$ echo 'é 世界 😀'; cmd //c 'echo é 世界'
+< é 世界 😀
+  é 世界
+
+== A line wider than the screen
+$ printf 'x%.0s' {1..100}; echo y
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy
+
+== What a program of Windows' reads
+$ cmd //v //c 'set /p A=First: & set /p B=Second: & echo !A! !B!'
+< First: \c
+type bob\n
+> bob
+< Second: \c
+type ann\n
+> ann
+< bob ann
+
+== A program of Windows' that reads keys
+$ cmd //c pause; echo after
+< Press any key to continue . . . \c
+wait keys
+type y
+  ...
+  after
+
+== A key is shown by the program
+$ read -n1 k; echo " got $k"
+wait keys
+type y
+< y got y
+
+== Lines typed but not read
+$ echo up; sleep 0.5
+< up
+type ls\npwd\n
+> ls
+  pwd
+$ bash -c 'read -t 1 x; echo "[$x]"'
+< []
+
+== Each command starts with the terminal's modes
+$ stty raw -echo -isig
+$ stty -a | grep -o -w -E -- '-?(echo|icanon|isig|opost|icrnl)' | xargs echo
+< icrnl opost isig icanon echo

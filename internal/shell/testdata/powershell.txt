@@ -72,9 +72,11 @@ exit 1
 ^D
 closed 1
 
+# PowerShell has the terminal for a moment more, and no name for what runs.
 == What a program reads
 $ head -n1
 wait
+pause 200ms
 type bob\n
 > bob
 < bob

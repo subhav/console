@@ -74,7 +74,7 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 ### For Windows
 
-Shells run in WSL, or on Windows itself: PowerShell. Build the app, and the consoles
+Shells run in WSL, or on Windows itself: PowerShell, or Git's bash. Build the app, and the consoles
 that it runs in each, into the same Windows folder:
 
 ```bash

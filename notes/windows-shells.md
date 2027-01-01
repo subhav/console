@@ -3,8 +3,8 @@ PowerShell, and shells on Windows
 
 An experiment, on a branch of its own: whether the console can run PowerShell,
 and then, whether it can run on Windows itself, with no WSL or ssh. Both work, by
-tests on Windows Server 2022 and 2025, with PowerShell 7 and 5.1. cmd could, and
-isn't built.
+tests on Windows Server 2022 and 2025, with PowerShell 7 and 5.1, and Git's bash. cmd
+could, and isn't built.
 
 PowerShell
 ----------
@@ -122,7 +122,8 @@ What's different there:
   to where it is already.
 - **What's left on its screen.** It keeps one of its own, and a program that uses the
   console's old calls has it draw from that, so earlier commands' output would come
-  again. It's cleared before each command.
+  again. It's cleared before each command. Anything else it draws by itself is left out:
+5.1's progress bar, and `color`.
 - **The keeper** is a program of ours in the shell's console, as nobody outside can see
   in. It starts the shell, and says what modes the console has, which programs run, and
   whether one waits for a line.
@@ -132,7 +133,8 @@ What's different there:
   which Windows may change): one that's asking the console for something, and hasn't
   been answered.
 - **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
-- **Requests** come by a named pipe, as a process there is only given three files.
+- **Requests** come by a named pipe, as a process there is only given three files. Git's
+  bash can't open one, and has its own way (below).
 - **Folders** have slashes wherever the client sees them, `C:/Windows`. Windows and
   PowerShell take those, and the client needn't know which system it is.
 
@@ -144,6 +146,32 @@ Its program is `console.com`, which is the console again, but built as a console
 Windows never gives a console to one that's built as a windowed program, as `console.exe`
 is, and the keeper, the pager and the browser have to be in the shell's. (Visual Studio
 has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without Wails.
+
+### Git's bash
+
+The bash that comes with Git for Windows is a whole Unix's, on the MSYS2 runtime, and so
+`server.bash` runs there nearly as it is. It passes the tests that bash does on Linux, but
+for eight that Windows makes different (`/dev/cons0` for `/dev/pts/0`, `echo.exe` beside
+`echo`). ^C, Stop, the pager, and programs of Windows' own work too. What it took:
+
+- **Its files.** The runtime takes three from a program of Windows', and has no `/dev/tty`
+  unless one of them is the console. So stdin is one pipe, for requests and responses
+  both, and stdout the console; then a first bash puts each in its place, and runs the
+  one that serves.
+- **The terminal's modes.** The runtime edits lines and echoes by itself, and has Windows
+  send it keys. Only its own programs can ask it about that, so the keeper runs one:
+  `termios.pl`, as Git comes with perl, and with no `stty` but by starting one each time.
+- **Folders** are `/c/Users` there, and `C:/Users` to the client (`pwd -W`).
+- **Which bash.** The one on the PATH may be WSL's. Git says in the registry where it is.
+
+A session is ready in about a second. Not as on Linux:
+
+- Lines typed that no program read are lost, and don't come back to the prompt.
+- A key that `read -n1` takes is shown as output.
+- It isn't known whether a program of MSYS2's waits for a line.
+
+MSYS2 itself and Cygwin, with zsh and fish, have the same runtime, so the same way should do
+for them. That hasn't been tried.
 
 Not done:
 

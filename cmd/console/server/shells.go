@@ -27,7 +27,7 @@ func installedShells(one, etcShells string) (shells []string, same string) {
 	shells = []string{}
 	for _, kind := range shell.Kinds {
 		found := paths[kind]
-		if _, err := exec.LookPath(kind); err == nil {
+		if _, err := shell.Find(kind); err == nil {
 			found = kind
 		}
 		if found == "" {

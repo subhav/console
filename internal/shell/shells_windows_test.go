@@ -26,14 +26,14 @@ func testEnv(home string) []string { return append(os.Environ(), "HOME="+home) }
 
 const transcripts = "testdata/windows/*.txt"
 
-var rcfile map[string]string
+var rcfile = map[string]string{"bash": ".profile"}
 
 func each(t *testing.T, test func(t *testing.T, shell string), shells ...string) {
 	if conpty.Dir == "" {
 		t.Skip("no $CONPTY_DIR")
 	}
 	if len(shells) == 0 {
-		shells = Kinds
+		shells = []string{"pwsh", "powershell"}
 	}
 	for _, shell := range shells {
 		t.Run(shell, func(t *testing.T) {

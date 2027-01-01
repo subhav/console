@@ -55,9 +55,39 @@ func next(t *testing.T, want string, read func(*update) error) update {
 	}
 }
 
+// Git's bash serves too, and is offered.
+func TestGitBash(t *testing.T) {
+	cmd := installed(t, "console.com", "server", "-shell=bash", "-dir="+t.TempDir())
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stop := time.AfterFunc(20*time.Second, func() { cmd.Process.Kill() })
+	defer stop.Stop()
+	from := json.NewDecoder(out)
+	read := func(u *update) error { return from.Decode(u) }
+	began := time.Now()
+	hello := next(t, "hello", read)
+	t.Logf("ready in %v: %+v", time.Since(began), hello)
+	fmt.Fprintln(in, `{"type":"run","id":1,"command":"echo $BASH"}`)
+	if u := next(t, "lines", read); u.Content[0].Text() != "/usr/bin/bash" {
+		t.Errorf("%+v", u)
+	}
+	fmt.Fprintln(in, `{"type":"run","id":2,"command":"exit 3"}`)
+	if u := next(t, "closed", read); *u.Code != 3 {
+		t.Errorf("closed %+v", u)
+	}
+	in.Close()
+	cmd.Wait()
+}
+
 // A session outlives its connection, is listed, can be attached to again, and
-// ends.
+// ends, and leaves no files.
 func TestSession(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMP", temp)
 	began := time.Now()
 	connect := func(args ...string) (io.WriteCloser, func(string) update) {
 		cmd := installed(t, "console.com", append([]string{"server"}, args...)...)
@@ -110,8 +140,9 @@ func TestSession(t *testing.T) {
 	if got := list(); strings.Contains(got, hello.Session) {
 		t.Errorf("still listed:\n%s", got)
 	}
-	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "console-*", "*"))
-	t.Logf("left %q", left)
+	if left, _ := filepath.Glob(filepath.Join(temp, "console-*", "*")); len(left) > 0 {
+		t.Errorf("left %q", left)
+	}
 }
 
 // The app, a windowed program whose sessions are in WSL, runs others on Windows

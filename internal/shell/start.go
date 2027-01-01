@@ -78,6 +78,9 @@ func Start(opts Options) (*Shell, error) {
 	}
 	s.watcher.s = s
 	s.driver = newDriver(Kind(opts.Shell), s)
+	if path, err := Find(opts.Shell); err == nil {
+		opts.Shell = path
+	}
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
 		os.RemoveAll(s.tmp)

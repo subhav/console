@@ -3,9 +3,9 @@ package shell
 import (
 	"cmp"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -89,7 +89,7 @@ func startWith(t *testing.T, opts Options) *harness {
 // there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
-	noisy := opts.Shell == "fish" || opts.Shell == "pwsh" || opts.Shell == "powershell"
+	noisy := opts.Shell == "fish" || opts.Shell == "pwsh" || runtime.GOOS == "windows"
 	if opts.Shell != "" {
 		opts.Shell = shellPath(t, opts.Shell)
 	}
@@ -118,7 +118,7 @@ func shellPath(t *testing.T, shell string) string {
 	case "ash":
 		program = "busybox"
 	}
-	path, err := exec.LookPath(program)
+	path, err := Find(program)
 	if err != nil {
 		t.Skip("no " + program)
 	}

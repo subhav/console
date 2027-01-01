@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -22,8 +23,6 @@ import (
 type terminal struct {
 	*conpty.Console
 	keeper *keeper
-	// The names of the shell's pipes, which it opens by them.
-	requests, responses string
 }
 
 func (t *terminal) Close() error {
@@ -75,22 +74,20 @@ func (k *keeper) tell(what string) (sight, error) {
 	return seen, err
 }
 
-// openChannel opens the console and pipes. The shell has no ends of them yet, but
-// for stderr's.
+// openChannel opens the console and the pipe for stderr. Those for requests and
+// responses are as the shell can have them (see pipePaths and onePipe).
 func (s *Shell) openChannel(opts Options) (channel, error) {
 	var ch channel
 	var err error
 	if s.terminal.Console, err = conpty.Open(opts.Cols, opts.Rows); err != nil {
 		return ch, err
 	}
-	var errs [4]error
+	var errs [2]error
 	s.terminal.keeper = &keeper{}
 	errs[0] = s.terminal.keeper.open()
 	s.stderr, ch.stderr, errs[1] = os.Pipe()
-	s.terminal.requests, s.requests, errs[2] = newRequests()
-	s.terminal.responses, s.responses, errs[3] = newResponses()
 	// As its end isn't ours, nothing else ends its output.
-	s.kept = append(s.kept, closer(s.terminal.End), closer(func() { connectTo(s.terminal.responses) }))
+	s.kept = append(s.kept, closer(s.terminal.End))
 	return ch, errors.Join(errs[:]...)
 }
 
@@ -100,7 +97,11 @@ type closer func()
 func (c closer) Close() error { c(); return nil }
 
 func (s *Shell) pipePaths(*exec.Cmd, launch) (requests, responses string, err error) {
-	return s.terminal.requests, s.terminal.responses, nil
+	var err1, err2 error
+	requests, s.requests, err1 = newRequests()
+	responses, s.responses, err2 = newResponses()
+	s.kept = append(s.kept, closer(func() { connectTo(responses) }))
+	return requests, responses, errors.Join(err1, err2)
 }
 
 // start starts the shell, by the keeper, whose status is the shell's.
@@ -114,12 +115,16 @@ func (s *Shell) start(cmd *exec.Cmd) (*os.Process, error) {
 	}
 	k := s.terminal.keeper
 	files := append(k.theirs, cmd.Stderr.(*os.File))
+	if in := cmd.Stdin.(*os.File); in != nil {
+		defer in.Close()
+		files = append(files, in)
+	}
 	defer func() {
 		for _, f := range k.theirs {
 			f.Close()
 		}
 	}()
-	args := []string{keeperName}
+	args := []string{keeperName, fmt.Sprint(len(files))}
 	for _, f := range files {
 		args = append(args, fmt.Sprint(f.Fd()))
 	}
@@ -133,8 +138,9 @@ func (s *Shell) hangup() { s.terminal.End() }
 // runs reports whether a program may be run, which goes by its name.
 func runs(string) bool { return true }
 
-// saveModes is the keeper's to do, as it starts.
-func (s *Shell) saveModes() {}
+// saveModes has the keeper save what the shell's startup files have done to the
+// console, and is for Git's bash: PowerShell puts back its modes by itself.
+func (s *Shell) saveModes() { s.terminal.keeper.tell("save " + filepath.Join(s.tmp, "termios.pl")) }
 
 // resetModes has each command start with the console's modes as they were, and
 // with nothing typed.
@@ -238,6 +244,16 @@ func processName(pid int) string {
 
 // processEnv isn't to be had.
 func processEnv(int) ([]string, error) { return nil, errors.ErrUnsupported }
+
+// onePipe is a pipe for both requests and responses, and returns the shell's end.
+func (s *Shell) onePipe() (*os.File, error) {
+	path, ours, err := newPipe(windows.PIPE_ACCESS_DUPLEX | windows.FILE_FLAG_OVERLAPPED) // to read and write at once
+	if err != nil {
+		return nil, err
+	}
+	s.requests, s.responses = ours, ours
+	return os.OpenFile(path, os.O_RDWR, 0)
+}
 
 // The shell's own pipes have names, for it to open them by, and not what it runs:
 // that would have copies of any given it by handle.
