@@ -5,8 +5,9 @@ things, and it passes each request to a **host**: Windows' `conhost.exe`, or the
 `OpenConsole.exe` that ConPTY starts, which tells us of it in escape sequences. Here we'd be the
 host ourselves.
 
-It's an experiment, and ConPTY stays. Whether it ever goes is for later. It was built in a night's
-work, on `claude/console-host`, where `CONHOST=1` has sessions use it.
+It was built in a night's work, on `claude/console-host`, beside ConPTY at first. Since then ConPTY is
+taken out there: some of the code was only for having two, and ConPTY has to be shipped. What's
+below is from when there were both.
 
 ## How it came out
 
@@ -22,25 +23,22 @@ back; nothing ConPTY draws has to be left out again; and no second program of ou
 **What it doesn't have:** a screen to read back, or to draw on by the old calls; and what it stands
 on, Microsoft doesn't document. That's all in `condrv.go` and `consolecontrol_windows.go`.
 
-| Lines of Go, without tests | |
-| --- | --- |
-| `internal/conhost` | 1,700 |
-| `internal/conpty` | 600: what could go, with `conpty.dll` and `OpenConsole.exe` (1.2 MB) |
-| `internal/wincon` | 550, for both |
-| `internal/posix` | 270, for both: a posix's programs look for keys all the time, so their modes still have to be asked |
+**Where it is:** all in `internal/terminal`, which opens one: a pty, or on Windows a console. What's
+under it there is `conhost`, the host, and `posix`, the installation that Git's bash is on.
+Taking ConPTY out took 1,800 lines with it, on balance, with `conpty.dll` and `OpenConsole.exe` (1.2 MB).
 
 **The shell package** has one interface, of 15 methods, and `Shell` doesn't ask which kind it has.
-It went from 4,520 lines to 4,190 on `prototype`'s side, and the pty is tested with no shell. That's three
-commits on top of `prototype`, to `9502e4e`, with nothing of Windows in them.
+It went from 4,520 lines to 4,190 on `prototype`'s side, and the pty is tested with no shell. That's four
+commits on top of `prototype`, to `4654676`, with nothing of Windows in them.
 
 **Still flaky:** ^C in Git's bash while a program of Windows' runs, in the first minute of a fresh
 machine: the program ends, but bash at times goes on with the rest of the line. It does so with
 ConPTY too, and did before any of this.
 
-**Not tried:** the app's own window with it, on a real computer; full-screen programs; double-byte code pages.
+**A test run hung**, once: on Server 2025 it went past its own time limit and left no log, so why isn't
+known. That was with a version between two others that didn't.
 
-**Where packages are** is for another look: five of them are only for terminals, and might be under
-`internal/terminal`.
+**Not tried:** the app's own window with it, on a real computer; full-screen programs; double-byte code pages.
 
 ## What was tried
 
@@ -165,4 +163,4 @@ On `claude/console-host`. Each step is its own commits, and is of use without th
 **It stops early** if one shell needs handling of its own in the host; if the output is much slower
 than ConPTY's; or at the wrong line, above.
 
-**Not in it:** full-screen programs, taking ConPTY away, splitting the two programs, new names.
+**Not in it:** full-screen programs, taking ConPTY away (done since), splitting the two programs, new names.

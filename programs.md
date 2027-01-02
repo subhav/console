@@ -48,12 +48,8 @@ To settle:
 
 ## The shell package, in parts
 
-**Agreed.** The first cut is between the terminal (a pty; or on Windows, ConPTY and our
-program in the console) and the rest. How is in [our own console host](console-host.md#the-shell-package-comes-first),
+**Agreed.** The first cut is between the terminal (a pty, or a console on Windows) and the rest. How is in [our own console host](console-host.md#the-shell-package-comes-first),
 which needs it, so it may come before the rest of this page.
-
-"Keeper", that program's name, says little. "Console helper" is an offer; "agent", the usual
-word, is taken.
 
 ## What Windows showed up
 

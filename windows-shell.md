@@ -15,7 +15,7 @@ stdout, as with any host. What's left is getting there:
 - **The first command** (`runCopy`) is a line of sh, and ssh there runs `cmd`, unless it's
   set to run another. It would take one for PowerShell, and it isn't known to be Windows
   until the first has failed: so two logins, or hosts that are remembered.
-- **What's copied** is three files: `console.com`, `conpty.dll` and `OpenConsole.exe`. An app
+- **What's copied** is `console.com`, and with ConPTY, `conpty.dll` and `OpenConsole.exe`. An app
   on Linux or a Mac would have to come with them.
 - **Sessions that outlast the connection**: Windows' sshd may end all that a login started,
   once it's gone. Not known, and the one to try first, as reattaching depends on it.
