@@ -39,12 +39,12 @@ func (t *Terminal) Runs(pid int) bool {
 // Input is what typing text comes to. A program that reads lines has its terminal edit
 // and show them, where here the UI does both.
 func (t *Terminal) Input(text string) terminal.Input {
-	seen, err := t.Ask(typing)
-	switch {
-	case err != nil:
-		return terminal.Input{Text: text}
-	case text == "\x03" && seen.Signals:
+	if text == "\x03" { // for the console to make a signal or a key
 		return terminal.Input{Signal: terminal.Interrupt}
+	}
+	seen, err := t.Ask(typing)
+	if err != nil {
+		return terminal.Input{Text: text}
 	}
 	return inputOf(text, seen, t.Echoes || seen.Posix)
 }
@@ -60,8 +60,8 @@ func (t *Terminal) Type(in terminal.Input) error {
 
 // Signal is for ^C, which the console makes an event for all that runs in it, or a key.
 // MSYS2's runtime, and Cygwin's, may not see to a key until a program reads the console:
-// there it's had signaled, but not with Git's, which does. Windows has no stopped
-// programs.
+// there it's had signaled. Git's does, unless its stty has just run, so that isn't asked.
+// Windows has no stopped programs.
 func (t *Terminal) Signal(sig terminal.Signal) error {
 	if sig != terminal.Interrupt {
 		return nil

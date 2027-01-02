@@ -31,6 +31,9 @@ func main() {
 		}
 		return
 	}
+	if dir := os.Getenv("CONPTY_DIR"); dir != "" {
+		conpty.Dir = dir
+	}
 	line := strings.Repeat("0123456789", 7) + "\r\n"
 	big := filepath.Join(os.TempDir(), "conhostprobe.tmp")
 	os.WriteFile(big, bytes.Repeat([]byte(line), 200_000), 0o600)

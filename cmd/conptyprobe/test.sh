@@ -23,14 +23,15 @@ go test -v ./internal/conpty ./internal/conhost ./internal/wincon ./internal/pag
 status=$?
 # In each console: ConPTY's, and ours.
 for conhost in "" 1; do
-	export RAGGEDY_CONHOST=$conhost
+	export CONHOST=$conhost
 	out=results/tests${conhost:+-conhost}.txt
-	go test -timeout 5m -v ./internal/shell ./cmd/console ./cmd/console/host >> $out 2>&1 || status=1
+	go test -count=1 -timeout 5m -v ./internal/shell ./cmd/console ./cmd/console/host >> $out 2>&1 || status=1
 	# The rest of the server's tests are for Unix's shells, and the app's for its programs.
-	go test -v -run TestAgent ./cmd/console/server >> $out 2>&1 || status=1
+	go test -count=1 -v -run TestAgent ./cmd/console/server >> $out 2>&1 || status=1
 done
-export RAGGEDY_CONHOST=
+export CONHOST=
 go run ./cmd/conhostprobe > results/speed.txt 2>&1
+CONHOST=1 CONHOST_TRACE=1 go test -count=1 -v ./internal/shell -run 'TestPosix/.*msys64.*(bash|fish).exe/(input|shells)/(A_line|The_shell_exits|The_end_of|What)' > results/trace.txt 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -File cmd/conptyprobe/window.ps1 "$CONPTY_DIR\\console.exe" "$(cygpath -w "$PWD/results")" > results/window.txt 2>&1
 grep -E '^ *(--- FAIL|ok|FAIL|panic)' results/tests*.txt
 printf "%s\n" "$POSIX_SHELLS" > results/shells.txt

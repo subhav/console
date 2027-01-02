@@ -18,6 +18,10 @@ type driver struct {
 	server    windows.Handle
 	reference windows.Handle // for a program to start in this console by
 	typed     windows.Handle // an event that's set while there's input
+
+	asked, waited windows.Handle // events that control waits by, one for next
+	serving       *message       // while that's seen to
+	reply         *completion    // to one answered meanwhile, which goes with asking for the next
 }
 
 // A descriptor begins each message from the driver.
@@ -72,6 +76,13 @@ type completion struct {
 	status      uintptr
 	information uintptr
 	data
+}
+
+func (c *completion) length() uintptr {
+	if c == nil {
+		return 0
+	}
+	return unsafe.Sizeof(*c)
 }
 
 // What a message asks.
@@ -152,16 +163,18 @@ func newDriver() (*driver, error) {
 	if d.server, err = openObject(`\Device\ConDrv\Server`, 0, windows.GENERIC_ALL, 0); err != nil {
 		return nil, fmt.Errorf("the console's driver: %w", err)
 	}
-	if d.reference, err = d.open(`\Reference`); err == nil {
-		d.typed, err = windows.CreateEvent(nil, 1, 0, nil)
+	d.reference, err = d.open(`\Reference`)
+	for _, event := range []*windows.Handle{&d.typed, &d.asked, &d.waited} {
+		if err == nil {
+			*event, err = windows.CreateEvent(nil, 1, 0, nil)
+		}
 	}
 	if err == nil {
-		err = d.control(setServerInfo, unsafe.Pointer(&d.typed), uint32(unsafe.Sizeof(d.typed)), nil, 0)
+		err = d.control(d.asked, setServerInfo, unsafe.Pointer(&d.typed), unsafe.Sizeof(d.typed), nil, 0)
 	}
 	if err != nil {
-		for _, h := range []windows.Handle{d.server, d.reference, d.typed} {
-			windows.CloseHandle(h)
-		}
+		windows.CloseHandle(d.reference)
+		d.close()
 		return nil, fmt.Errorf("the console's driver: %w", err)
 	}
 	return d, nil
@@ -187,15 +200,16 @@ func openObject(name string, parent windows.Handle, access, options uint32) (win
 	return handle, err
 }
 
-// control asks the driver something. Several may at once, so each has its own event.
-func (d *driver) control(code uint32, in unsafe.Pointer, inSize uint32, out unsafe.Pointer, outSize uint32) error {
-	done, err := windows.CreateEvent(nil, 1, 0, nil)
-	if err != nil {
-		return err
+func (d *driver) close() {
+	for _, h := range []windows.Handle{d.server, d.typed, d.asked, d.waited} {
+		windows.CloseHandle(h)
 	}
-	defer windows.CloseHandle(done)
+}
+
+// control asks the driver something, and waits for it by an event.
+func (d *driver) control(done windows.Handle, code uint32, in unsafe.Pointer, inSize uintptr, out unsafe.Pointer, outSize uintptr) error {
 	overlapped := &windows.Overlapped{HEvent: done}
-	err = windows.DeviceIoControl(d.server, code, (*byte)(in), inSize, (*byte)(out), outSize, nil, overlapped)
+	err := windows.DeviceIoControl(d.server, code, (*byte)(in), uint32(inSize), (*byte)(out), uint32(outSize), nil, overlapped)
 	if errors.Is(err, windows.ERROR_IO_PENDING) {
 		var n uint32
 		err = windows.GetOverlappedResult(d.server, overlapped, &n, true)
@@ -204,10 +218,13 @@ func (d *driver) control(code uint32, in unsafe.Pointer, inSize uint32, out unsa
 	return err
 }
 
-// next waits for a message. There are no more once nothing has this console.
+// next waits for a message. There are no more once nothing has this console. Apart from
+// it, all of this is for one goroutine at a time.
 func (d *driver) next() (*message, error) {
 	m := new(message)
-	return m, d.control(readIO, nil, 0, unsafe.Pointer(m), uint32(unsafe.Sizeof(*m)))
+	err := d.control(d.waited, readIO, unsafe.Pointer(d.reply), d.reply.length(), unsafe.Pointer(m), unsafe.Sizeof(*m))
+	d.reply = nil
+	return m, err
 }
 
 // read is what a message came with, past a call's arguments. A program that has gone
@@ -229,7 +246,7 @@ func (d *driver) readAt(m *message, offset, size uint32) []byte {
 	defer pin.Unpin()
 	pin.Pin(&buf[0])
 	op := &operation{m.id, data{unsafe.Pointer(&buf[0]), size, offset}}
-	if d.control(readInput, unsafe.Pointer(op), uint32(unsafe.Sizeof(*op)), nil, 0) != nil {
+	if d.control(d.asked, readInput, unsafe.Pointer(op), unsafe.Sizeof(*op), nil, 0) != nil {
 		return nil
 	}
 	return buf
@@ -242,22 +259,22 @@ func (d *driver) answer(m *message, status uintptr, out []byte) {
 
 // complete is for one where the information isn't how much it reads.
 func (d *driver) complete(m *message, status, information uintptr, out []byte) {
-	var pin runtime.Pinner
-	defer pin.Unpin()
 	c := &completion{id: m.id, status: status, information: information}
 	if m.function == userDefined && len(m.args()) > 0 {
-		pin.Pin(m)
 		c.data = data{unsafe.Pointer(&m.args()[0]), uint32(len(m.args())), 0}
 	}
 	if len(out) > 0 {
-		pin.Pin(&out[0])
 		all := data{unsafe.Pointer(&out[0]), uint32(len(out)), c.size}
 		if m.function == connect {
 			c.data = all
 		} else {
 			op := &operation{m.id, all}
-			d.control(writeToOutput, unsafe.Pointer(op), uint32(unsafe.Sizeof(*op)), nil, 0)
+			d.control(d.asked, writeToOutput, unsafe.Pointer(op), unsafe.Sizeof(*op), nil, 0)
 		}
 	}
-	d.control(completeIO, unsafe.Pointer(c), uint32(unsafe.Sizeof(*c)), nil, 0)
+	if m == d.serving {
+		d.reply = c
+		return
+	}
+	d.control(d.asked, completeIO, unsafe.Pointer(c), unsafe.Sizeof(*c), nil, 0)
 }

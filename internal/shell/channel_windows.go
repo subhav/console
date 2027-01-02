@@ -43,7 +43,7 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 
 // openConsole opens ConPTY's, or to try it, ours.
 func (s *Shell) openConsole(opts Options, on *posix.Posix) error {
-	if os.Getenv("RAGGEDY_CONHOST") != "" {
+	if os.Getenv("CONHOST") != "" {
 		t, err := conhost.Open(opts.Cols, opts.Rows, on)
 		if err == nil {
 			s.terminal = t

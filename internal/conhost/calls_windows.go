@@ -80,6 +80,7 @@ func (h *host) connect(m *message) {
 
 // write writes a program's output.
 func (h *host) write(m *message, text []byte) {
+	trace("write %q", text)
 	if o := h.objects[m.object]; !o.other || h.other == m.object {
 		const keepsColumn = windows.DISABLE_NEWLINE_AUTO_RETURN
 		h.screen.write(text, h.outMode&keepsColumn == 0)

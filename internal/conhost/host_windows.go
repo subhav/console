@@ -71,6 +71,8 @@ func newHost(cols, rows uint16) (*host, error) {
 	return h, nil
 }
 
+var setConsoleCtrlHandler = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler")
+
 // serve answers programs until there can be none.
 func (h *host) serve() {
 	for {
@@ -79,13 +81,14 @@ func (h *host) serve() {
 			break
 		}
 		h.mu.Lock()
+		h.serving = m
 		h.handle(m)
+		h.serving = nil
 		h.mu.Unlock()
 	}
 	h.end()
 	h.window.close()
-	windows.CloseHandle(h.server)
-	windows.CloseHandle(h.typed)
+	h.close()
 }
 
 // end ends the output.
@@ -116,6 +119,7 @@ func (h *host) Read(p []byte) (int, error) {
 		h.more.Wait()
 	}
 	n := copy(p, h.screen.out)
+	trace("out %q", p[:n])
 	h.screen.out = append(h.screen.out[:0], h.screen.out[n:]...)
 	if len(h.screen.out) < maxUnread {
 		h.release()
@@ -134,6 +138,7 @@ func (h *host) resize(cols, rows uint16) {
 
 // Write types, as a terminal sends keys.
 func (h *host) Write(p []byte) (int, error) {
+	trace("typed %q, mode %#x", p, h.Mode())
 	for rest := p; len(rest) > 0; {
 		n := slices.Index(rest, 3) // ^C
 		if n < 0 {
@@ -161,6 +166,7 @@ func (h *host) Write(p []byte) (int, error) {
 func (h *host) TypeLines(text string) error {
 	h.mu.Lock()
 	h.screen.Expect(text)
+	trace("lines %q", text)
 	h.mu.Unlock()
 	_, err := h.Write([]byte(text))
 	return err
@@ -278,7 +284,12 @@ func (h *host) Mode() uint32 {
 	return h.inMode
 }
 
+// Programs are those that the driver knows of: some may have gone, and h not have been
+// told yet, which it is once it has answered what's asked after that.
 func (h *host) Programs() []int {
+	if end, err := h.open(`\Output`); err == nil {
+		windows.CloseHandle(end)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var pids []int
@@ -328,6 +339,8 @@ func (h *host) start(cmd *exec.Cmd, files ...*os.File) (*os.Process, error) {
 		defer windows.CloseHandle(end)
 		std[i] = end
 	}
+	// It inherits whether ^C is ignored, as it may be here.
+	setConsoleCtrlHandler.Call(0, 0)
 	const consoleReference = 10 | 0x20000 // PROC_THREAD_ATTRIBUTE_CONSOLE_REFERENCE
 	in := wincon.Attribute{Name: consoleReference, Value: unsafe.Pointer(&h.reference), Size: unsafe.Sizeof(h.reference)}
 	return wincon.Start(cmd, in, std)
