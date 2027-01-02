@@ -31,14 +31,26 @@ Taking ConPTY out took 1,800 lines with it, on balance, with `conpty.dll` and `O
 It went from 4,520 lines to 4,190 on `prototype`'s side, and the pty is tested with no shell. That's four
 commits on top of `prototype`, to `4654676`, with nothing of Windows in them.
 
-**Still flaky:** ^C in Git's bash while a program of Windows' runs, in the first minute of a fresh
-machine: the program ends, but bash at times goes on with the rest of the line. It does so with
-ConPTY too, and did before any of this.
+**^C in Git's bash** seemed flaky: a program of Windows' ended, and at times the line went on. It's the
+runtime's own rule, and so in any terminal: a program that takes over 0.1 or 0.2 s to end, and ends with 0,
+as PowerShell may, isn't taken to have ended by ^C.
 
 **A test run hung**, once: on Server 2025 it went past its own time limit and left no log, so why isn't
 known. That was with a version between two others that didn't.
 
 **Not tried:** the app's own window with it, on a real computer; full-screen programs; double-byte code pages.
+
+## Later, if it's wanted
+
+**Full-screen programs by the old calls**, such as Far Manager. One that makes a screen of its own
+(`CreateConsoleScreenBuffer`) already has it told as the alternate screen, as on Linux, so xterm.js takes
+over. What it then draws by `WriteConsoleOutput`, a rectangle of characters and colors, is left out: it
+could be made into sequences, row by row, with nothing kept. Setting colors alone, and reading the screen
+back, would need a copy of the screen. A program that draws over the main screen isn't for us, as on Linux.
+
+**PowerShell's progress**, which `Invoke-WebRequest` and others show. We have a footer for apt's, but
+5.1's is a box drawn over the top of the screen, and best not read back from that. `Write-Progress` has records, of what's done and how
+much of it. Whether our script can get those of cmdlets, as they run, is the thing to try first.
 
 ## What was tried
 
