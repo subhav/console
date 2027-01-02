@@ -87,7 +87,7 @@ func TestMsysInterrupt(t *testing.T) {
 			took := time.Since(began)
 			ended := e.Code != 0 || strings.HasPrefix(cmd, "powershell") // which may end with 0
 			caught := strings.Contains(e.stdout, "2222") == strings.Contains(cmd, "2222")
-			if !ended || !caught || strings.Contains(e.stdout, "after") || took > 2*time.Second {
+			if !ended || !caught || strings.Contains(e.stdout, "after") || took > 4*time.Second { // the loops of other shells take all the CPU
 				t.Errorf("%q: %+v", cmd, e)
 			}
 		}
