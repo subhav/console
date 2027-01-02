@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -50,26 +51,40 @@ var tries = []try{
 	{"ctrl-c-ping", []string{"cmd", "/c", "ping -n 30 127.0.0.1 & echo after"}, []string{"^C"}},
 	{"ctrl-c-python", []string{"python", "-c", "\ntry: input('name: ')\nexcept KeyboardInterrupt: print('interrupted')"}, []string{"^C"}},
 	{"ctrl-c-powershell", []string{powershell, "-NoProfile", "-NoLogo"}, []string{"Start-Sleep 30\r", "^C", "echo after\r", "exit\r"}},
+	{"ctrl-c-unannounced", []string{"cmd", "/c", "ping -n 30 127.0.0.1 & echo after"}, []string{"^C"}},
+	{"ctrl-c-bash", []string{gitBash, "-c", "trap 'echo trapped' INT; sleep 20; echo after"}, []string{"^C"}},
+	{"stderr-own", []string{"cmd", "/c", "(echo out& echo err>&2& python -c \"import sys; print('out2', flush=True); print('err2', file=sys.stderr)\") 2>CONOUT$"}, nil},
 	{"git-log", []string{"git", "log", "-3", "--oneline"}, []string{"q"}},
 }
 
 func main() {
+	// ^C may be ignored where we're run, and what we start would ignore it too.
+	windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(0, 0)
 	dir := os.Args[1]
 	failed := false
+	var all sync.WaitGroup
+	some := make(chan bool, 4) // that run at once
 	for _, t := range tries {
 		if len(os.Args) > 2 && !slices.Contains(os.Args[2:], t.name) {
 			continue
 		}
-		file, err := os.Create(filepath.Join(dir, t.name+".txt"))
-		if err != nil {
-			panic(err)
-		}
-		fmt.Fprintf(file, "%q\n", t.args)
-		how := run(t, file)
-		fmt.Printf("%-20s %s\n", t.name, how)
-		failed = failed || !strings.HasPrefix(how, "exit")
-		file.Close()
+		some <- true
+		all.Go(func() {
+			defer func() { <-some }()
+			file, err := os.Create(filepath.Join(dir, t.name+".txt"))
+			if err != nil {
+				panic(err)
+			}
+			defer file.Close()
+			fmt.Fprintf(file, "%q\n", t.args)
+			how := run(t, file)
+			fmt.Printf("%-20s %s\n", t.name, how)
+			if !strings.HasPrefix(how, "exit") {
+				failed = true
+			}
+		})
 	}
+	all.Wait()
 	if failed {
 		os.Exit(1)
 	}
@@ -81,6 +96,7 @@ func run(t try, log *os.File) string {
 	if err != nil {
 		return err.Error()
 	}
+	h.quiet = strings.HasSuffix(t.name, "unannounced")
 	process, err := h.run(t.args)
 	if err != nil {
 		return "starting it: " + err.Error()
@@ -94,11 +110,11 @@ func run(t try, log *os.File) string {
 		state, err := process.Wait()
 		ended <- fmt.Sprintf("%v %v", state, err)
 	}()
-	limit := time.After(25 * time.Second)
+	limit := time.After(15 * time.Second)
 	how := ""
 	for how == "" {
 		// A program may wait for a key with no read for us to see.
-		quiet := time.After(5 * time.Second)
+		quiet := time.After(2 * time.Second)
 		select {
 		case how = <-ended:
 		case <-limit:
@@ -155,6 +171,20 @@ func (h *host) run(args []string) (*os.Process, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		defer windows.CloseHandle(ends[i])
+	}
+	// The driver has one object for \Output, a program's own. See if one that's new can
+	// be had from here.
+	for _, name := range []string{`\CurrentOut`, `\ScreenBuffer`, `\Console`} {
+		for where, parent := range map[string]windows.Handle{"server": h.server, "reference": h.reference, "stdout": ends[1]} {
+			end, err := open(name, parent, windows.GENERIC_READ|windows.GENERIC_WRITE|windows.SYNCHRONIZE, true, windows.FILE_SYNCHRONOUS_IO_NONALERT)
+			h.mu.Lock()
+			h.printf("== %s of the %s: %v", name, where, err)
+			h.mu.Unlock()
+			if err == nil && name == `\CurrentOut` {
+				ends[2] = end
+				break
+			}
+		}
 	}
 	h.mu.Lock()
 	h.opening = ""

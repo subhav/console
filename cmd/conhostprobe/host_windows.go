@@ -164,6 +164,7 @@ type host struct {
 	log                      io.Writer
 	start                    time.Time
 	waiting                  chan string // told of each read that waits
+	window                   uintptr
 	quiet                    bool        // not to tell Windows of each program
 
 	mu       sync.Mutex
@@ -202,8 +203,29 @@ func newHost(log io.Writer) (*host, error) {
 	if err := h.control(ioctlSetServerInfo, unsafe.Pointer(info), 8, nil, 0); err != nil {
 		return nil, fmt.Errorf("its event: %w", err)
 	}
+	made := make(chan uintptr)
+	go makeWindow(made)
+	h.window = <-made
 	go h.serve()
 	return h, nil
+}
+
+// makeWindow makes a window that's never shown, and answers what it's sent. MSYS2's
+// programs take a console without one for none.
+func makeWindow(made chan<- uintptr) {
+	runtime.LockOSThread()
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	class, _ := windows.UTF16PtrFromString("STATIC")
+	const messageOnly = ^uintptr(2) // HWND_MESSAGE
+	window, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0, 0, 0, 0, 0, messageOnly, 0, 0, 0)
+	made <- window
+	var msg [64]byte
+	for {
+		if more, _, _ := user32.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0); int32(more) <= 0 {
+			return
+		}
+		user32.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
+	}
 }
 
 // open opens one of the driver's objects.
@@ -363,7 +385,7 @@ func (h *host) handle(m *message) {
 			h.title = about[36 : 36+min(int(le.Uint16(about[34:])), 520)]
 		}
 		if about[32] != 0 && !h.quiet {
-			h.announce(p.pid)
+			h.announce(p.pid, uint32(m.object))
 		}
 		in, out := h.add("own in"), h.add("own out")
 		h.printf("%s connects, thread %d, group %d, console program %v", h.whoID(id), m.object, p.group, about[32] != 0)
@@ -574,7 +596,10 @@ func (h *host) serveCall(m *message, name string) {
 		}
 		h.answer(m, success, list)
 		return
-	case getWindow, getDisplayMode, getMouseInfo:
+	case getWindow:
+		le.PutUint64(args, uint64(h.window))
+		note("")
+	case getDisplayMode, getMouseInfo:
 		clear(args)
 		note("none")
 	case setCursorInfo, setTextAttribute, setWindowInfo, setScreenBufferInfo, setScreenBufferSize, scrollScreenBuffer, setActiveScreenBuffer, fillOutput:
@@ -718,11 +743,19 @@ func (h *host) giveKeys(m *message) {
 }
 
 // announce tells Windows of a program that's in our console, as conhost does.
-func (h *host) announce(pid uint32) {
+func (h *host) announce(pid, thread uint32) {
 	about := &struct{ pid, flags uint32 }{pid, 1}
 	status, _, _ := procConsoleControl.Call(1, uintptr(unsafe.Pointer(about)), unsafe.Sizeof(*about))
 	if status != 0 {
 		h.printf("== announcing %d: %#x", pid, uint32(status))
+	}
+	if len(h.programs) == 1 { // the window counts as the first one's
+		owner := &struct {
+			window      uintptr
+			pid, thread uint32
+		}{h.window, pid, thread}
+		status, _, _ := procConsoleControl.Call(6, uintptr(unsafe.Pointer(owner)), unsafe.Sizeof(*owner))
+		h.printf("== the window's owner is %d: %#x", pid, uint32(status))
 	}
 }
 
@@ -746,7 +779,7 @@ func (h *host) signal(event, group uint32) {
 		task := &struct {
 			pid, window  uintptr
 			event, flags uint32
-		}{pid: uintptr(p.pid), event: event, flags: 1 << event}
+		}{pid: uintptr(p.pid), window: h.window, event: event, flags: 1 << event}
 		status, _, _ := procConsoleControl.Call(7, uintptr(unsafe.Pointer(task)), unsafe.Sizeof(*task))
 		h.mu.Lock()
 		h.printf("== event %d to %s(%d): %#x", event, p.name, p.pid, uint32(status))
