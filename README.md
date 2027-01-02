@@ -21,7 +21,8 @@ isn't meant to be merged; when an idea is built, its design goes in
 | [Icons for programs](program-icons.md), in the sidebar and tabs | Mocked up. The sidebar first, in one color. |
 | [A pinch that magnifies](zoom.md) the console, and doesn't size its text | Later. A rough version first. |
 | [A settings dialog](settings.md) | Built, on `claude/settings`. |
-| [PowerShell, and sessions on Windows](windows-shell.md) | Built, on `claude/windows`, with Git's bash. |
+| [PowerShell, and sessions on Windows](windows-shell.md) | Built, on `claude/experiments`, with Git's bash. |
+| [Our own console host](console-host.md), in place of ConPTY, and one line between the shell and its terminal | A first try works, on `claude/console-host`. Planned. |
 | [Two programs, and a design that shows itself](programs.md): the app apart, names, the shell package, what Windows showed up | Partly agreed. After the branches are together. |
 | [A bar you can change](bar.md) | Later. The bar itself is built. |
 | [No status bar in a browser's tab](bar.md#no-status-bar-in-a-browsers-tab) | Later. |

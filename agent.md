@@ -142,9 +142,9 @@ it needn't be:
 So: **an install button**, by which agents one has. The new agent tab looks for `claude` and
 `codex` on the host, and offers those. One that has no adapter there has a button that installs
 it, in the console's own folder on the host (not with `-g`), at a version we've tried, for
-the user's own Claude or Codex. An agent one doesn't have isn't offered. Claude's needs Node 22
-there, which the button has to say if it's missing. There are builds that need no Node, but
-those have a whole Claude in them.
+the user's own Claude or Codex. An agent one doesn't have isn't offered. With Node 22 there, it's
+by npm. Without, Claude's has builds for each system that need no Node. They come with a whole
+Claude, which the button would leave out, as the user's own is used.
 
 ## What an agent sends
 

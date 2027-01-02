@@ -1,7 +1,7 @@
 # PowerShell, and sessions on Windows
 
 Whether the console could run commands on Windows itself, not only in WSL or over ssh.
-It can: this is built, on the branch `claude/windows`, with PowerShell 7 and 5.1 and Git's
+It can: this is built, and on `claude/experiments`, with PowerShell 7 and 5.1 and Git's
 bash. Its `notes/windows-shells.md` has what came of it. What follows is from before, when
 it was to be found out, but for the next part.
 
