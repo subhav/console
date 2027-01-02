@@ -94,6 +94,9 @@ func (c *Console) Read(p []byte) (int, error) {
 		n, err := c.out.Read(c.buf)
 		if n > 0 {
 			c.mu.Lock()
+			if os.Getenv("CONHOST_TRACE") != "" {
+				fmt.Fprintf(os.Stderr, "TRACE raw %q\n", c.buf[:n])
+			}
 			out, answer := c.follower.follow(c.buf[:n])
 			c.mu.Unlock()
 			c.unread = out
@@ -121,6 +124,9 @@ func (c *Console) Write(p []byte) (int, error) {
 // and leaves out of the output what the console then shows of them.
 func (c *Console) TypeLines(text string) error {
 	c.mu.Lock()
+	if os.Getenv("CONHOST_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "TRACE lines %q\n", text)
+	}
 	c.follower.Expect(text)
 	c.mu.Unlock()
 	_, err := c.Write([]byte(text))

@@ -265,6 +265,8 @@ The app and the server are one binary. The app shows the window and runs
 | `internal/terminal` | What a shell needs of its terminal |
 | `internal/pty` | That terminal, on Linux and macOS |
 | `internal/conpty` | On Windows, and Microsoft's console for it |
+| `internal/conhost` | There too, in a console that's our own, to try |
+| `internal/wincon` | What those two have in common |
 | `internal/posix` | The Unix that Git's bash is on, there |
 | `internal/process` | What the system knows of a process |
 | `internal/vt` | Parses terminal escape sequences |

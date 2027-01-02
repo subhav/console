@@ -113,9 +113,10 @@ With either, stderr comes apart, from PowerShell, cmd and the programs they run;
 On Windows itself
 -----------------
 
-`internal/conpty` is the console's terminal, in place of a pty, and `internal/shell`
-has what's each system's in files of its own: `terminal_unix.go`, `terminal_windows.go`.
-What's different there:
+`internal/conpty` is the console's terminal, in place of a pty (`internal/terminal` says what
+a shell needs of either), and `internal/shell` has how the shell gets its requests, and which
+shells there are, in files of its own for each system: `channel_windows.go`. What's different
+there:
 
 - **The cursor.** The new ConPTY asks where it is before much of what it writes,
   waits for the answer, and then moves it there. So `internal/conpty` follows the
@@ -153,7 +154,7 @@ has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without
 
 Git for Windows comes with a bash, on the runtime of MSYS2, which is Cygwin's with changes:
 a library that gives programs a Unix's files, terminals, jobs and signals on top of
-Windows'. The code calls each installation of it a posix (`posix_windows.go`). Its shells
+Windows'. The code calls each installation of it a posix (`internal/posix`). Its shells
 are driven as on Linux, by the same scripts. What it took:
 
 - **Its files.** The runtime takes three from a program of Windows', and has no `/dev/tty`
@@ -194,6 +195,44 @@ different (`/dev/tty` for `/dev/pts/0`, `echo.exe` beside `echo`). The others ar
 - fish, on MSYS2: ^C at a `read` doesn't end it, and a config that runs fish again doesn't
   start. Cygwin's fish isn't tested: the config it comes with ends every other fish of the
   user's as it starts.
+
+A console of our own
+--------------------
+
+`internal/conhost` is another terminal for Windows, to try: `CONHOST=1` has sessions use it. What
+ConPTY does by `OpenConsole.exe`, and we by a keeper in there, it does in the session itself.
+Programs in a console ask things of it by a driver, `\Device\ConDrv`, which hands each request to
+whoever made the console. That's for anyone to do, without being an administrator, though Microsoft
+documents none of it: what we know is from [its source](https://github.com/microsoft/terminal).
+
+What's better for it:
+
+- Who waits to read is known, and whether for a line or a key, as they've asked and we haven't
+  answered. With ConPTY it's guessed, by their threads.
+- Nothing is typed back at us, drawn again, or asked of the cursor, so there's none of that to leave
+  out again. But a posix's programs still echo by themselves.
+- What's typed and not read is ours to take back.
+- No DLL, no `OpenConsole.exe` and no keeper for each shell.
+
+What took finding out:
+
+- **A window.** It has one that's never shown: MSYS2's programs take a console without one for
+  none, and Windows signals ^C by it.
+- **^C** is a call of user32's that isn't documented, `ConsoleControl`, for each program; and those
+  that wait for a line are told that it ended.
+- **Who has gone.** The driver says when a program goes, in turn with what others ask. So to
+  know who's there, we ask it something ourselves first, and have seen all before that once it's
+  answered.
+- **Halves.** A character that UTF-16 has in two halves is four keys: both go down, then both up. Cygwin's
+  runtime has the second follow the first at once.
+- **A posix's modes.** As a program of a posix's ends, `stty` too, the console has Windows' own modes
+  for a moment. Unless a program waits for a line then, those aren't to be believed.
+
+What it doesn't have is a screen. It knows where the cursor is, and makes what programs do by the
+console's old calls into sequences where output that's lines can have them: colors, going along a
+line, clearing. It says it did the rest, as the boxes that 5.1's progress draws. Reading the
+screen back gives blanks. Full-screen programs that use sequences pass through, and those that use
+the old calls don't work.
 
 Not done:
 
