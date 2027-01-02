@@ -5,7 +5,42 @@ things, and it passes each request to a **host**: Windows' `conhost.exe`, or the
 `OpenConsole.exe` that ConPTY starts, which tells us of it in escape sequences. Here we'd be the
 host ourselves.
 
-It's an experiment, and ConPTY stays. Whether it ever goes is for later.
+It's an experiment, and ConPTY stays. Whether it ever goes is for later. It was built in a night's
+work, on `claude/console-host`, where `CONHOST=1` has sessions use it.
+
+## How it came out
+
+**Tests**, on GitHub's Windows Server 2022 and 2025: all 217 that run a shell pass with our host, on both.
+With ConPTY all pass on 2022, and on 2025 all but the flaky one below.
+
+**Speed** is about ConPTY's, once an answer goes along with asking for the next request. Before that it
+was half again to nearly twice as slow.
+
+**What it has over ConPTY:** who waits to read is known, and not guessed; what's typed and unread can be taken
+back; nothing ConPTY draws has to be left out again; and no second program of ours for each shell.
+
+**What it doesn't have:** a screen to read back, or to draw on by the old calls; and what it stands
+on, Microsoft doesn't document. That's all in `condrv.go` and `consolecontrol_windows.go`.
+
+| Lines of Go, without tests | |
+| --- | --- |
+| `internal/conhost` | 1,700 |
+| `internal/conpty` | 600: what could go, with `conpty.dll` and `OpenConsole.exe` (1.2 MB) |
+| `internal/wincon` | 550, for both |
+| `internal/posix` | 270, for both: a posix's programs look for keys all the time, so their modes still have to be asked |
+
+**The shell package** has one interface, of 15 methods, and `Shell` doesn't ask which kind it has.
+It went from 4,520 lines to 4,190 on `prototype`'s side, and the pty is tested with no shell. That's three
+commits on top of `prototype`, to `9502e4e`, with nothing of Windows in them.
+
+**Still flaky:** ^C in Git's bash while a program of Windows' runs, in the first minute of a fresh
+machine: the program ends, but bash at times goes on with the rest of the line. It does so with
+ConPTY too, and did before any of this.
+
+**Not tried:** the app's own window with it, on a real computer; full-screen programs; double-byte code pages.
+
+**Where packages are** is for another look: five of them are only for terminals, and might be under
+`internal/terminal`.
 
 ## What was tried
 
