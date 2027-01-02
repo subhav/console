@@ -139,10 +139,12 @@ it needn't be:
 - They change often. One that came with the console would be as old as the console.
 - They run on the host, so a bundle would have to be sent to each.
 
-What might do: when there's none on the host, the new agent tab says so, and has a button that
-installs it, in the console's own folder there (not with `-g`), at a version we've tried, for
-the user's own Claude or Codex. It needs Node 22 there for Claude's. There are builds that
-need no Node, but those have a whole Claude in them.
+So: **an install button**, by which agents one has. The new agent tab looks for `claude` and
+`codex` on the host, and offers those. One that has no adapter there has a button that installs
+it, in the console's own folder on the host (not with `-g`), at a version we've tried, for
+the user's own Claude or Codex. An agent one doesn't have isn't offered. Claude's needs Node 22
+there, which the button has to say if it's missing. There are builds that need no Node, but
+those have a whole Claude in them.
 
 ## What an agent sends
 
