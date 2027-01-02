@@ -147,16 +147,22 @@ func run(t try, log *os.File) string {
 }
 
 func (h *host) press(keys []string) []string {
-	if keys[0] == "^C" {
-		h.signal(windows.CTRL_C_EVENT, 0)
-	} else {
+	h.mu.Lock()
+	event := h.inMode&processedInput != 0
+	h.mu.Unlock()
+	switch {
+	case keys[0] != "^C":
 		h.typeKeys(keys[0])
+	case event:
+		h.signal(windows.CTRL_C_EVENT, 0)
+	default:
+		h.typeKeys("\x03")
 	}
 	return keys[1:]
 }
 
-// run starts a program in the console. Its stdout and stderr are each opened, so
-// that we can tell them apart.
+// run starts a program in the console. Its stdout and stderr are each opened, though
+// the driver gives both as one object, the program's own output.
 func (h *host) run(args []string) (*os.Process, error) {
 	path, err := exec.LookPath(args[0])
 	if err != nil {
@@ -171,20 +177,6 @@ func (h *host) run(args []string) (*os.Process, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		defer windows.CloseHandle(ends[i])
-	}
-	// The driver has one object for \Output, a program's own. See if one that's new can
-	// be had from here.
-	for _, name := range []string{`\CurrentOut`, `\ScreenBuffer`, `\Console`} {
-		for where, parent := range map[string]windows.Handle{"server": h.server, "reference": h.reference, "stdout": ends[1]} {
-			end, err := open(name, parent, windows.GENERIC_READ|windows.GENERIC_WRITE|windows.SYNCHRONIZE, true, windows.FILE_SYNCHRONOUS_IO_NONALERT)
-			h.mu.Lock()
-			h.printf("== %s of the %s: %v", name, where, err)
-			h.mu.Unlock()
-			if err == nil && name == `\CurrentOut` {
-				ends[2] = end
-				break
-			}
-		}
 	}
 	h.mu.Lock()
 	h.opening = ""

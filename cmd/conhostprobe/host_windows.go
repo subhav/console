@@ -165,7 +165,7 @@ type host struct {
 	start                    time.Time
 	waiting                  chan string // told of each read that waits
 	window                   uintptr
-	quiet                    bool        // not to tell Windows of each program
+	quiet                    bool // not to tell Windows of each program
 
 	mu       sync.Mutex
 	programs map[uintptr]*program
@@ -530,6 +530,26 @@ func (h *host) serveCall(m *message, name string) {
 	case flushInput:
 		note("")
 		h.flush()
+	case writeInput:
+		keys := h.read(m, rest, m.input-rest)
+		var put [][20]byte
+		for ; len(keys) >= 20; keys = keys[20:] {
+			put = append(put, [20]byte(keys))
+		}
+		note("%d, after what's there: %v", len(put), args[5] != 0)
+		le.PutUint32(args, uint32(len(put)))
+		h.answer(m, success, nil)
+		if args[5] != 0 {
+			put = append(h.input, put...)
+		}
+		h.input = put
+		if len(h.input) > 0 {
+			windows.SetEvent(h.ready)
+		} else {
+			windows.ResetEvent(h.ready)
+		}
+		h.give()
+		return
 	case getLangID:
 		note("")
 		h.answer(m, notSupported, nil)
@@ -649,6 +669,9 @@ func (h *host) typeKeys(text string) {
 			if key>>8&1 != 0 {
 				le.PutUint32(r[16:], 0x10) // Shift
 			}
+			if c == 3 {
+				le.PutUint32(r[16:], 0x08) // Ctrl
+			}
 			h.input = append(h.input, r)
 		}
 	}
@@ -766,6 +789,9 @@ func (h *host) signal(event, group uint32) {
 	for _, m := range h.reads {
 		if m.function == rawRead || m.call() == readConsole {
 			h.printf("%s's read ends", h.who(m))
+			if m.function == userDefined {
+				binary.LittleEndian.PutUint32(m.args()[16:], 0)
+			}
 			h.answer(m, alerted, nil)
 		}
 	}
