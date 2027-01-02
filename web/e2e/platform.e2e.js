@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {startApp, open, openWindow, skip} from "./harness.js";
 
-/** Has a page be as if the app had launched it so, once it reloads. @param {import("playwright").Page} page @param {Partial<import("../src/app-protocol").Launch>} as */
+/** Has a page be as if the app had launched it so, once it reloads. @param {import("playwright").Page} page @param {Partial<import("../src/app/app-protocol").Launch>} as */
 const launchedAs = (page, as) => page.evaluate((as) => sessionStorage.setItem("launch", JSON.stringify({...JSON.parse(sessionStorage.launch), ...as})), as);
 
 test("a window looks as its platform's do", {skip}, async (t) => {

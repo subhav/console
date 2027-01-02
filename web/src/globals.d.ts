@@ -1,4 +1,4 @@
-import type {ConsoleElement} from "./console.js";
+import type {ConsoleElement} from "./console/console.js";
 
 declare global {
   interface HTMLElementTagNameMap {

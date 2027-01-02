@@ -29,7 +29,7 @@ test("settings", {skip}, async (t) => {
         writeFileSync(file, json);
         await page.evaluate(() => dispatchEvent(new Event("focus")));
     };
-    const change = (/** @type {object} */ changes) => page.evaluate(async (changes) => (await import(/** @type {any} */ ("/src/settings-file.js"))).changeSettings(changes), changes);
+    const change = (/** @type {object} */ changes) => page.evaluate(async (changes) => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).changeSettings(changes), changes);
     const looks = (/** @type {string} */ want, on = page) => on.waitForFunction((want) => {
         const {fontFamily, fontSize} = getComputedStyle(/** @type {Element} */ (document.querySelector(".current .cm-editor")));
         return `${fontSize} ${fontFamily.split(",")[0]}` === want;
@@ -201,22 +201,22 @@ test("settings", {skip}, async (t) => {
         await group("Experiments").click();
         await own.getByLabel("Agents").click();
         await page.locator(".current").hover();
-        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).trying("agents"));
         assert.ok((await items()).includes("New Agent Tab"));
         // Phones need an address too.
         assert.equal(await own.getByLabel("Address for phones").count(), 0);
         await own.getByLabel("Phones", {exact: true}).click();
         await own.getByLabel("Address for phones").fill("https://devbox.example");
         await own.getByLabel("Address for phones").press("Tab");
-        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
-        await own.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).settings.phoneAddress);
+        await own.waitForFunction(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).settings.phoneAddress);
         await own.getByLabel("Address for phones").fill("");
         await own.getByLabel("Address for phones").press("Tab");
-        await own.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).settings.phoneAddress);
+        await own.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/app/settings-file.js"))).settings.phoneAddress);
         await own.getByLabel("Phones", {exact: true}).click();
         await own.getByLabel("Address for phones").waitFor({state: "detached"});
         await own.getByLabel("Agents").click();
-        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).trying("agents"));
+        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/app/settings-file.js"))).trying("agents"));
         assert.deepEqual(saved(), {font: "Hack", later: 1, status: ["venv"]});
 
         await own.getByRole("button", {name: "Open settings.json"}).click();
@@ -279,11 +279,11 @@ test("settings", {skip}, async (t) => {
         // The sidebar is the consoles' windows' alone.
         await page.getByText("Experiments").first().click();
         await page.getByLabel("Sidebar and split tabs").click();
-        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).trying("sidebar"));
+        await page.waitForFunction(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).trying("sidebar"));
         assert.equal(await behind(), "rgb(243, 243, 243)");
         assert.equal(await page.evaluate(() => document.documentElement.classList.contains("trying-layout")), false);
         await page.getByLabel("Sidebar and split tabs").click();
-        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/settings-file.js"))).trying("sidebar"));
+        await page.waitForFunction(async () => !(await import(/** @type {any} */ ("/src/app/settings-file.js"))).trying("sidebar"));
         await page.close();
     });
 

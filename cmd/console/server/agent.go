@@ -38,7 +38,7 @@ const runWait = 5 * time.Second
 // An agentSession is a session with a coding agent in place of a shell: a
 // program that speaks the Agent Client Protocol, JSON-RPC, a message a line, on
 // its stdin and stdout. What's said is between it and the clients
-// (web/src/agent.js). The session keeps all of it, both ways, and tells it to
+// (web/src/agent/agent.js). The session keeps all of it, both ways, and tells it to
 // each client that joins, which is then where the others are: so an agent goes
 // on with none, and can be gone back to. For the list of sessions, it heeds a
 // little of it (agentTalk).

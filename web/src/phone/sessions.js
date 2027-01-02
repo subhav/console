@@ -3,12 +3,12 @@
  * app has to be asked for them, so while it's in view, the list asks every few
  * seconds.
  *
- * @typedef {import("../app-protocol").Listed} Listed
+ * @typedef {import("../app/app-protocol").Listed} Listed
  */
 import {LitElement, html, nothing} from "lit";
-import {listSessions} from "../app.js";
-import {shortDir} from "../session.js";
-import {formatDuration} from "../time.js";
+import {listSessions} from "../app/app.js";
+import {shortDir} from "../console/session.js";
+import {formatDuration} from "../console/time.js";
 import {computer, label} from "./look.js";
 
 /** How often it asks, in ms. */

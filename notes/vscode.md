@@ -35,11 +35,11 @@ The shell's state
 
 There's no item in the status bar: there may be several consoles, and it could
 only speak for one. Each console has its own state at the right of its prompt
-(`promptShows`, in `web/src/console.js`): the environments its shell is in. The
+(`promptShows`, in `web/src/console/console.js`): the environments its shell is in. The
 folder is there already, and the branch is VS Code's to show, unless the setting
 `raggedyConsole.prompt` says otherwise. In the app and a browser's tab it's in
 their bars, or at the prompt if the user has it there (`statusIn`, in
-`web/src/settings.js`).
+`web/src/app/settings.js`).
 
 Keys
 ----

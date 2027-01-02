@@ -41,7 +41,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Live** and **final** lines: those at the end of the last cell, which the program
   can still change, and those before, which it can't.
 - **Block**: so many of a cell's final lines, which the client loads and lets go
-  together, as they're scrolled to and away from (`web/src/output.js`).
+  together, as they're scrolled to and away from (`web/src/console/output.js`).
 - **Footer**: rows a program keeps at the bottom, as `apt` does for its progress
   bar. It's after a command's cells, and isn't one.
 - **Prompt**: where commands are typed. Also what a program asks with ("Name: ").
@@ -75,7 +75,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Window**: one of the app's own, or a browser's without tabs or an address
   bar, which looks the same. Not a **browser's tab**, which has less.
 - **Place**: where a console's shell is, or is to start: a host, and a folder or
-  a session there (`web/src/app-protocol.d.ts`).
+  a session there (`web/src/app/app-protocol.d.ts`).
 - **Action**: what the user can have the UI do, by a key, a menu or the palette.
   Not a command, which is the shell's.
 - **Palette**: the list of actions, sessions and hosts, on Ctrl-Shift-P. It's a

@@ -176,7 +176,7 @@ test("the bar", {skip}, async (t) => {
         await page.keyboard.press("Escape");
         // From the host's button, those on any host, before the hosts.
         await page.evaluate(async () => {
-            const {useFolder} = await import("/src/app.js");
+            const {useFolder} = await import("/src/app/app.js");
             await useFolder({host: "staging", dir: "/etc/nginx"});
         });
         await page.keyboard.press("Alt+d");

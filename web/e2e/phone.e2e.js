@@ -126,7 +126,7 @@ test("turned off, no phones", {skip}, async () => {
     assert.equal(code.status, 409);
     assert.match(await code.text(), /turned off in Settings/);
     // Turned on, it needs an address.
-    await c.page.evaluate(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).changeSettings({experiments: ["phone"]}));
+    await c.page.evaluate(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).changeSettings({experiments: ["phone"]}));
     await c.page.keyboard.press("Escape");
     await c.press("Control+Shift+P");
     await c.page.locator("rag-picker .choice", {hasText: "Phones"}).click();

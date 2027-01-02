@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {matchOffsets} from "../src/find.js";
+import {matchOffsets} from "../src/console/find.js";
 
 test("lowercase queries ignore case", () => {
     assert.deepEqual(matchOffsets("Needle needle NEEDLE", "needle"), [0, 7, 14]);

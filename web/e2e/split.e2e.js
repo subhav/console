@@ -248,7 +248,7 @@ for (const look of /** @type {const} */ (["windows", "gnome", "mac"])) test(`a s
         const {x, y, width, height} = await main();
         await drag(tab("one"), {x: x + width * 0.1, y: y + height / 2});
         await split([["one - bash"], ["two - bash", "three - bash"]]);
-        await page.evaluate(async () => (await import(/** @type {any} */ ("/src/settings-file.js"))).changeSettings({experiments: []}));
+        await page.evaluate(async () => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).changeSettings({experiments: []}));
         await split([["one - bash", "two - bash", "three - bash"]]);
         assert.equal(await sidebar.count(), 0);
         assert.equal((await main()).x, 0);

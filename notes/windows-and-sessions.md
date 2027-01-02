@@ -24,7 +24,7 @@ one thing they agree on, and the app keeps a copy of them.
   over its stdin and stdout ([host-connection.md](host-connection.md)), each a
   JSON message per line. `console server` does so for one session, by itself.
   A session is a shell in a pty, which speaks the session protocol
-  (`session/protocol`, `web/src/protocol.d.ts`) with the client. It
+  (`session/protocol`, `web/src/console/protocol.d.ts`) with the client. It
   knows nothing of HTTP or windows. `hello` says the protocol's version,
   and the session's ID.
 - What's of the **host**, not of a session, the session doesn't see
@@ -37,7 +37,7 @@ one thing they agree on, and the app keeps a copy of them.
 - The **app** (`console`, `console web`, `console.exe`,
   `cmd/console/app`) serves the web client, and relays each connection a
   page opens to a session. The page says first where that is, or is to start
-  (`Place`, in `web/src/app-protocol.d.ts`). A window of the app's own is in the app's
+  (`Place`, in `web/src/app/app-protocol.d.ts`). A window of the app's own is in the app's
   process, and so is all this: its requests and connections go through Wails, and
   there's no port. A browser's is on a loopback port, behind a
   per-launch token (and on Linux, only to the same user: others can read
@@ -63,17 +63,28 @@ one thing they agree on, and the app keeps a copy of them.
 On top of the app, a **window**, unless it's `console web`: a browser's
 app window (`--app`), whose page comes from the app; or one of the app's own,
 through Wails (WebView2's on Windows; WebKit's on Linux and macOS, if built
-for that), whose page is the client built into the console. `web/src/window.js` has what differs between a page in
+for that), whose page is the client built into the console. `web/src/app/window.js` has what differs between a page in
 a tab, in an app window and in the app's own. An app's window has tabs, each
 with a session of its own: [window.md](window.md).
 
 A client in something else has no app: it runs `console server` itself, and
 passes the messages on. [The VS Code extension](vscode.md) is one. In the
-page, `web/src/client.js` joins what any console needs, its session, view and
-connection. It, and what it uses, know nothing of the app. The rest of `web/src`
-is the app's: `main.js`, `app.js`, `launch.js`, `connection.js`, `window.js`, and the tabs,
-bars and menus that `page.js` puts together, for a browser's tab
-(`browser-tab.js`) or the app's window (`app-window.js`).
+page, `web/src/console/client.js` joins what any console needs, its session, view and
+connection. It, and what it uses, know nothing of the app.
+
+### In web's folders
+
+Each of `web/src` is a layer, and imports only from those before it
+(`test/layers.test.js`):
+
+- `ui/`: buttons, menus, lists and dialogs, as any app's would be.
+- `console/`: a console, and what one is made of or shows: its session, output, editor
+  and finder, and files and variables. With `ui/`, it's all that the VS Code extension has.
+- `agent/`: a conversation with a coding agent, as a protocol and as it's drawn ([agent.md](agent.md)).
+- `app/`: the app's page: `main.js`, `app.js`, `launch.js`, `connection.js`, `window.js`, the
+  settings, and the tabs, bars and menus that `page.js` puts together, for a browser's tab
+  (`browser-tab.js`) or the app's window (`app-window.js`).
+- `phone/`: the phone's page, which has another shape, around the same consoles ([phone.md](phone.md)).
 
 How a window reaches its shell
 ------------------------------
@@ -91,7 +102,7 @@ the folder the first is in, if that's here too, or the nearest
 above it if it's gone. The page asks the app (`POST /new`, or `new:` by message
 from a WebView2). In a browser's tab the browser keeps the key.
 
-There's more to go to (`web/src/places.js`): the host's other sessions, from a
+There's more to go to (`web/src/app/places.js`): the host's other sessions, from a
 button in the title bar, asked for on its connection (`GET /sessions`); and
 other hosts, those in `~/.ssh/config` or one typed (`GET /hosts`), from the
 host's button in the address. A browser's tab has one button for both, in its

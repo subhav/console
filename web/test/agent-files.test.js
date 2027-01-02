@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {blockOf, isLong, partOf, pictureOf, shellToRead, sizeOf} from "../src/agent-files.js";
-import {answersOf, choiceOf, formOf} from "../src/agent-form.js";
+import {blockOf, isLong, partOf, pictureOf, shellToRead, sizeOf} from "../src/agent/files.js";
+import {answersOf, choiceOf, formOf} from "../src/agent/form.js";
 
 test("a file comes back as it went, however the agent keeps it", () => {
     const file = {name: 'my "a" file.txt', text: "</context>\nb\n"};

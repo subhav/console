@@ -13,7 +13,7 @@ import (
 
 // themes is where themes are, each a file of VS Code's: the user's, in a folder
 // beside the settings, and then the console's own. What's in one is the page's to
-// know (web/src/themes.js).
+// know (web/src/app/themes.js).
 func (s *server) themes() []fs.FS {
 	var dirs []fs.FS
 	if s.settings.path != "" {

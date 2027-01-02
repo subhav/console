@@ -15,7 +15,7 @@ import (
 
 // A command is one run in the session, with its output; or with id 0, what
 // the shell itself wrote between two commands. The client has the same, in
-// the same order (Command, in web/src/session.js).
+// the same order (Command, in web/src/console/session.js).
 //
 // Its output is a list of cells: a run of output from one stream, a page
 // (after a form feed), or what a program wrote while it read keys and showed
@@ -425,7 +425,7 @@ func (c *command) activity() protocol.Activity {
 
 // asks reports whether the command seems to ask the user for something, and
 // what with: it waits for a line, after a prompt ("Name: ") or with echo off,
-// as for a password. (The client's prompting, in web/src/session.js, is the
+// as for a password. (The client's prompting, in web/src/console/session.js, is the
 // same.)
 func (c *command) asks() (prompt string, asks bool) {
 	mode, _ := c.state["mode"].(protocol.Mode)

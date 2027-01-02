@@ -1,6 +1,6 @@
 import {beforeEach, test} from "node:test";
 import assert from "node:assert/strict";
-import {Agent} from "../src/agent.js";
+import {Agent} from "../src/agent/agent.js";
 
 /** The agents' sessions, as their connections have them, the last of them last. @type {FakeSession[]} */
 let sessions = [];

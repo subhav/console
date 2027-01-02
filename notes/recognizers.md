@@ -1,7 +1,7 @@
 Recognizers
 ===========
 
-Status: line and range recognizers are in use (`web/src/recognize.js`). The
+Status: line and range recognizers are in use (`web/src/console/recognize.js`). The
 ideas below aren't started.
 
 Recognizers find what's in plain output by its shape, so the view can show

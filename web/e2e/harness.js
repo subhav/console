@@ -401,7 +401,7 @@ export class Window extends Console {
         return Object.fromEntries(new URLSearchParams((await this.asked("new:")).at(-1)?.slice("new:".length)));
     }
 
-    /** Tells the page something, as the app does: see Told in src/window.js. @param {string} what @param {any} detail */
+    /** Tells the page something, as the app does: see Told in src/app/window.js. @param {string} what @param {any} detail */
     tell(what, detail) {
         return this.page.evaluate(([what, detail]) => dispatchEvent(new CustomEvent(what, {detail})), [what, detail]);
     }

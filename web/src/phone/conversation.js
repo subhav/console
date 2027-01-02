@@ -1,14 +1,14 @@
 /**
  * <rag-conversation>: a conversation with a coding agent on a phone: the page
- * that a tab has for it (agent-view.js), under what it's called. The phone is one
+ * that a tab has for it (agent/view.js), under what it's called. The phone is one
  * more client of the agent's session, which goes on when it goes.
  */
 import {LitElement, html} from "lit";
-import {Agent} from "../agent.js";
-import {AgentElement} from "../agent-view.js";
-import {readFile} from "../app.js";
-import {FileElement} from "../file-panel.js";
-import {baseName, shortDir} from "../session.js";
+import {Agent} from "../agent/agent.js";
+import {AgentElement} from "../agent/view.js";
+import {readFile} from "../app/app.js";
+import {FileElement} from "../console/file-panel.js";
+import {baseName, shortDir} from "../console/session.js";
 import {PhoneConnection} from "./connection.js";
 
 /** An agent's connection, which the agent isn't told the end of. */
@@ -79,7 +79,7 @@ export class ConversationElement extends LitElement {
         this.remove();
     }
 
-    /** Shows what a tab would beside it, over it. @param {import("../panel.js").Content} content */
+    /** Shows what a tab would beside it, over it. @param {import("../app/panel.js").Content} content */
     show(content) {
         const dialog = document.createElement("dialog");
         dialog.className = "over";

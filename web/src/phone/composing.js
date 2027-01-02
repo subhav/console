@@ -24,8 +24,8 @@ export function retyped(from, to) {
 }
 
 /**
- * @param {import("../console.js").ConsoleElement} view
- * @param {import("../session.js").Session<any>} session
+ * @param {import("../console/console.js").ConsoleElement} view
+ * @param {import("../console/session.js").Session<any>} session
  */
 export function typeAsComposed(view, session) {
     let sent = "";

@@ -2,7 +2,7 @@
  * A phone's connection to a session: one that's running, mostly, in a window on
  * the computer or left there, which only looking at it is to leave as it is.
  */
-import {Connection} from "../connection.js";
+import {Connection} from "../app/connection.js";
 
 /** What uses the shell, as the session has it (Handle, in session.go). */
 const USES = new Set(["run", "input", "interrupt", "suspend", "stop", "eof", "dir", "complete", "suggest"]);
@@ -15,11 +15,11 @@ export class PhoneConnection extends Connection {
      * The size and colors it has yet to be told. If the last to use it goes,
      * another client's are the terminal's, if it has said them: so a phone says
      * them only once it uses the shell.
-     * @type {Map<string, import("../protocol").Request> | null}
+     * @type {Map<string, import("../console/protocol").Request> | null}
      */
     #look = new Map();
 
-    /** @param {() => import("../app-protocol").Place} place */
+    /** @param {() => import("../app/app-protocol").Place} place */
     constructor(place) {
         super(place);
         this.addEventListener("close", () => (this.#look = new Map()));
@@ -30,7 +30,7 @@ export class PhoneConnection extends Connection {
         return new WebSocket(Object.assign(new URL("/ws", location.href), {protocol: location.protocol === "https:" ? "wss:" : "ws:"}));
     }
 
-    /** @param {import("../protocol").Request} req */
+    /** @param {import("../console/protocol").Request} req */
     send(req) {
         if (this.#look && (req.type === "resize" || req.type === "colors")) {
             this.#look.set(req.type, req);
@@ -47,7 +47,7 @@ export class PhoneConnection extends Connection {
     /**
      * Sees that the session is still there, once the phone wakes: the
      * connection may be dead, and the browser not know.
-     * @param {import("../session.js").Session<any>} session
+     * @param {import("../console/session.js").Session<any>} session
      */
     async check(session) {
         if (!session.connected || !session.ready) return;

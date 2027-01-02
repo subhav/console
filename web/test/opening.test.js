@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {clickOpens} from "../src/opening.js";
+import {clickOpens} from "../src/console/opening.js";
 
 test("what a click opens a file in suits the file and the host, or is as set", () => {
     const desktop = {desktop: true, editor: "Vim", scripts: [".bat"]};

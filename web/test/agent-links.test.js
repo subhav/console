@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {codeLink, hrefLink} from "../src/agent-links.js";
+import {codeLink, hrefLink} from "../src/agent/links.js";
 
 const where = {dir: "/src", home: "/home/me", touched: ["/src/old/cache.go", "/src/cache/cache.go", "/src/Makefile"]};
 

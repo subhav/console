@@ -1,7 +1,7 @@
 // Package protocol is what's said in a session, between a client and the
 // server: JSON objects, each with its type, a line each over the server's
 // stdio, and a message each over the app's WebSocket. Keep in sync with
-// web/src/protocol.d.ts, which says what each means. (Detach is only there: it
+// web/src/console/protocol.d.ts, which says what each means. (Detach is only there: it
 // ends a connection, so console server takes it, not the session.) Open, Read
 // and what answers them, and Host, are the host's, which console server says
 // and answers on any connection (package host), not the session.

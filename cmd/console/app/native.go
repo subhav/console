@@ -95,7 +95,7 @@ func (n *native) run(page launch) {
 	n.text.Store(int64(last.Text))
 	n.open(n.page.withPlace(n.config.first()), last, placed)
 	close(n.ready)
-	// To each page, as an event (web/src/window.js).
+	// To each page, as an event (web/src/app/window.js).
 	go watchAccent(func(color string) {
 		for _, window := range n.app.Window.GetAll() {
 			tell(window, "accent", color)
@@ -124,7 +124,7 @@ func (n *native) appear(appearance string) {
 	application.InvokeAsync(func() { platformAppearance(appearance, n.app.Window.GetAll()) })
 }
 
-// asked does what a page asks of its window (web/src/window.js), as a
+// asked does what a page asks of its window (web/src/app/window.js), as a
 // browser's page does with window.close() and document.title.
 func (n *native) asked(window application.Window, msg string, from *application.OriginInfo) {
 	if from == nil || !ours(from.TopOrigin) && !ours(from.Origin) {
@@ -215,7 +215,7 @@ type tabPicture struct {
 }
 
 // offer is a tab dragged over a window, as its page is told: Offer, in
-// web/src/app-protocol.d.ts.
+// web/src/app/app-protocol.d.ts.
 type offer struct {
 	X     int    `json:"x"`
 	Y     int    `json:"y"`
@@ -347,7 +347,7 @@ func (n *native) open(page launch, at Bounds, placed bool) application.Window {
 // settingsWindow names the settings' window, among the consoles'.
 const settingsWindow = "settings"
 
-// openSettings opens the settings' window (web/src/settings-window.js), over
+// openSettings opens the settings' window (web/src/app/settings-window.js), over
 // one that asks for it, or brings it to the front. It's a plain window: its frame
 // is the system's, on every platform.
 func (n *native) openSettings(over application.Window) {
@@ -379,7 +379,7 @@ func keepTold(window application.Window) {
 	}
 }
 
-// popup is a menu a page asks for (web/src/window.js), of the system's: under
+// popup is a menu a page asks for (web/src/app/window.js), of the system's: under
 // the button at a place in the window, or where the user right-clicked, if
 // that has no size. platformPopup shows it, and tells the page which item is
 // chosen: "menu", with its index; and, null, that it's closed.
@@ -419,7 +419,7 @@ func ours(url string) bool {
 	return slices.ContainsFunc(nativeOrigins, func(o string) bool { return strings.HasPrefix(url+"/", o+"/") })
 }
 
-// frame is the state of a window: Frame, in web/src/app-protocol.d.ts, which says
+// frame is the state of a window: Frame, in web/src/app/app-protocol.d.ts, which says
 // what each is.
 type frame struct {
 	Maximized   bool    `json:"maximized"`
@@ -453,7 +453,7 @@ func tellFrames() {
 	}
 }
 
-// tell sends a window's page an event (web/src/window.js).
+// tell sends a window's page an event (web/src/app/window.js).
 func tell(window application.Window, event string, detail any) {
 	b, err := json.Marshal(detail)
 	if err != nil {

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {diffLines} from "../src/diff.js";
+import {diffLines} from "../src/agent/diff.js";
 
 const MARKS = {same: " ", removed: "-", added: "+"};
 const diff = (/** @type {string} */ a, /** @type {string} */ b) => diffLines(a, b).map((l) => MARKS[l.is] + l.text).join("\n");

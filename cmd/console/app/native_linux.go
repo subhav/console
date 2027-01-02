@@ -370,5 +370,5 @@ var (
 	})
 )
 
-// The page moves the window itself (web/src/title-bar.js), with Wails' own message.
+// The page moves the window itself (web/src/app/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}

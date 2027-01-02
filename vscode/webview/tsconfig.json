@@ -5,7 +5,7 @@
   "compilerOptions": {
     "types": [],
     "paths": {
-      "@console/protocol": ["../../web/src/protocol.d.ts"],
+      "@console/console/protocol": ["../../web/src/console/protocol.d.ts"],
       "@console/*": ["../../web/src/*"],
       "@vendor/codemirror": ["../../web/vendor-src/codemirror.js"],
       "@vendor/xterm": ["../../web/vendor-src/xterm.js"]

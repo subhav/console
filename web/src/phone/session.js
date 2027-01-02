@@ -5,13 +5,13 @@
  * phone goes: only its shell's exit ends it.
  */
 import {LitElement, html, nothing} from "lit";
-import {readFile} from "../app.js";
+import {readFile} from "../app/app.js";
 import {keepFocus} from "../ui/buttons.js";
-import {Client} from "../client.js";
-import {TIME, endedHow} from "../console.js";
-import {showFile} from "../file-tab.js";
-import {baseName} from "../session.js";
-import {formatDuration} from "../time.js";
+import {Client} from "../console/client.js";
+import {TIME, endedHow} from "../console/console.js";
+import {showFile} from "../console/file-tab.js";
+import {baseName} from "../console/session.js";
+import {formatDuration} from "../console/time.js";
 import {answersTo} from "./answers.js";
 import {typeAsComposed} from "./composing.js";
 import {PhoneConnection} from "./connection.js";
@@ -36,7 +36,7 @@ export class SessionElement extends LitElement {
         this.on = on;
         /** Whether it's one the phone started. */
         this.isNew = !id;
-        /** @type {import("../app-protocol").Place} */
+        /** @type {import("../app/app-protocol").Place} */
         this.place = {session: id};
         if (id) this.id = `session-${id}`;
         this.answered = false;

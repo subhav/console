@@ -6,7 +6,7 @@ import (
 )
 
 // A launch is what the app tells a page as it opens it, in the page's address.
-// It's Launch in web/src/app-protocol.d.ts, which explains each field.
+// It's Launch in web/src/app/app-protocol.d.ts, which explains each field.
 type launch struct {
 	Token    string
 	App      string // "window" or "tab", for a browser's
@@ -21,7 +21,7 @@ type launch struct {
 }
 
 // A place says where a console's shell is, or where to start one. It's Place in
-// web/src/app-protocol.d.ts.
+// web/src/app/app-protocol.d.ts.
 type place struct {
 	Host    string // see hosts.go
 	To      string // what to call it

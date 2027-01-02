@@ -1,7 +1,7 @@
 // Package session is a session: a shell, run for the console's web clients,
 // and what each of their requests does to it. A client and the
 // session speak the session protocol (package protocol, mirrored in
-// web/src/protocol.d.ts); the server (see package server) carries it.
+// web/src/console/protocol.d.ts); the server (see package server) carries it.
 package session
 
 import (

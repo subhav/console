@@ -1,4 +1,4 @@
-/* A conversation with an agent (agent-view.js): a page to read, in a column. What
+/* A conversation with an agent (agent/view.js): a page to read, in a column. What
    the agent ran, once it's unfolded, is drawn as a console's commands are
    (app.css). It's all in the interface's font, sized by the console's text. */
 rag-agent {
@@ -172,7 +172,7 @@ rag-agent {
   }
 }
 
-/* What it changed, beside the conversation (agent-edits.js); and in it. */
+/* What it changed, beside the conversation (agent/edits.js); and in it. */
 :is(rag-agent, rag-edits) {
   & .counts { white-space: nowrap; font: calc(var(--mono-size) * 12 / 13) var(--ui); font-variant-numeric: tabular-nums; }
   & .plus { color: var(--ok); } & .minus { color: var(--err-fg); }

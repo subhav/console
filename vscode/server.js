@@ -1,6 +1,6 @@
 /**
  * Runs the console's server (console server), which runs shells, and speaks
- * the session protocol (web/src/protocol.d.ts) on its stdin and stdout, a
+ * the session protocol (web/src/console/protocol.d.ts) on its stdin and stdout, a
  * JSON message a line.
  */
 import {execFile, spawn} from "node:child_process";
@@ -10,8 +10,8 @@ import {createInterface} from "node:readline";
 export const VERSION = 3;
 
 /**
- * @typedef {import("../web/src/protocol.d.ts").Request} Request
- * @typedef {import("../web/src/protocol.d.ts").Update} Update
+ * @typedef {import("../web/src/console/protocol.d.ts").Request} Request
+ * @typedef {import("../web/src/console/protocol.d.ts").Update} Update
  */
 
 /**

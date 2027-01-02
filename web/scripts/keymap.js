@@ -1,15 +1,15 @@
-// Writes the key tables in notes/keyboard.md from src/keymap.js and src/app-keymap.js, and
-// a Mac's menu bar from src/actions.js: npm run keymap. test/keymap.test.js
+// Writes the key tables in notes/keyboard.md from src/console/keymap.js and src/app/app-keymap.js, and
+// a Mac's menu bar from src/app/actions.js: npm run keymap. test/keymap.test.js
 // checks they're current.
 import {readFileSync, writeFileSync} from "node:fs";
-import {ACTIONS, MENU_BAR} from "../src/actions.js";
-import {CONTEXTS, KEYMAP, firstKey} from "../src/app-keymap.js";
+import {ACTIONS, MENU_BAR} from "../src/app/actions.js";
+import {CONTEXTS, KEYMAP, firstKey} from "../src/app/app-keymap.js";
 import {keysFor, nativeKey, show} from "../src/ui/keys.js";
 import {titleCase} from "../src/ui/platform.js";
 
 export const DOC = new URL("../../notes/keyboard.md", import.meta.url);
 export const BAR = new URL("../../cmd/console/app/menubar.json", import.meta.url);
-const BEGIN = "<!-- keymap: written by `npm run keymap` from web/src/keymap.js and app-keymap.js -->";
+const BEGIN = "<!-- keymap: written by `npm run keymap` from web/src/console/keymap.js and app-keymap.js -->";
 const END = "<!-- /keymap -->";
 
 /** The doc's tables, one for each context. */
@@ -17,7 +17,7 @@ export function render() {
     /** @param {string[]} keys @param {boolean} mac */
     const cell = (keys, mac) => keys.map((k) => `\`${show(k, mac)}\``).join(", ");
     return Object.entries(KEYMAP).map(([context, entries]) => [
-        `### ${CONTEXTS[/** @type {import("../src/app-keymap.js").Context} */ (context)]}`,
+        `### ${CONTEXTS[/** @type {import("../src/app/app-keymap.js").Context} */ (context)]}`,
         "",
         "| Action | Windows, Linux | Mac |",
         "|---|---|---|",
@@ -39,7 +39,7 @@ export function replaceTables(doc) {
 
 /** A Mac's menu bar, for native_darwin.go: keys as Wails has them, and null for a line. */
 export function menuBar() {
-    /** @param {import("../src/actions.js").ActionName} name */
+    /** @param {import("../src/app/actions.js").ActionName} name */
     const item = (name) => {
         const key = firstKey(name, true);
         return {action: name, title: titleCase(ACTIONS[name].title), ...(key ? {key: nativeKey(key)} : {})};

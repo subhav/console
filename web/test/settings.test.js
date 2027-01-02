@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {SETTINGS, settingsOf} from "../src/settings.js";
+import {SETTINGS, settingsOf} from "../src/app/settings.js";
 
 const ALL = ["git", "jj", "venv", "conda", "nix", "container"];
 

@@ -45,21 +45,21 @@ taken out (after 1131a0a) for a simpler thing to build on.
   while, one that has only come, and one that was there all along show the same.
   Of ACP, it knows only what the list of sessions needs (`agentTalk`): the conversation, its
   title, and whether it works, waits for the user, or is done.
-- `web/src/agent.js` is the client, and all else that knows ACP. An `Agent` heeds what
+- `web/src/agent/agent.js` is the client, and all else that knows ACP. An `Agent` heeds what
   was said alone (`told`, `hears`): what it says
   itself counts once it's told of it. What it's to say next is by how things then are
   (`next`), so it's no matter who began something, or whether they're still there. What it
   asks only for itself, such as what conversations there have been, has an ID that starts
   with `~`, and isn't kept. The app relays it all unread, but for a word of ours that the
   session has been used, and so is one to keep as its window closes (`relay.go`).
-- `web/src/agent-conversation.js` is the conversation shown, as turns: what's drawn, and
+- `web/src/agent/conversation.js` is the conversation shown, as turns: what's drawn, and
   what waits for the user. It knows the agent's updates, but not of requests, sessions or
   connections.
-- `web/src/agent-view.js` draws it, `agent-work.js` says what of a turn is shown and
-  what is folded, and `agent-edits.js` shows what was changed, in the panel. What
+- `web/src/agent/view.js` draws it, `agent/work.js` says what of a turn is shown and
+  what is folded, and `agent/edits.js` shows what was changed, in the panel. What
   the agent ran is drawn with a console's cells (`app.css`, and `agent.css`).
 - `text-finder.js` finds in it, with the bar of a console's find.
-- `agent-files.js` reads what goes with a question, and `agent-form.js` a form the
+- `agent/files.js` reads what goes with a question, and `agent/form.js` a form the
   agent asks for.
 - `markdown.js` draws what the agent writes, with Marked's lexer and our own
   elements: no HTML is made of its text.
@@ -192,7 +192,7 @@ The shells' protocol has nothing of it.
   after what's said of the host and of the agent's folder.
 - A link in Markdown that isn't to the web is to a file. So is code that has the
   name of one it has read or changed, wherever that is; or has a line, or a folder
-  and an extension (`agent-links.js`). Others, such as `os.Exit`, only look like one.
+  and an extension (`agent/links.js`). Others, such as `os.Exit`, only look like one.
   None is looked for till it's clicked.
 - What it read is a link, and so are places in what its commands print, which are
   taken to be from the conversation's folder.

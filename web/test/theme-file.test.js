@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseTheme, variablesOf} from "../src/theme-file.js";
+import {parseTheme, variablesOf} from "../src/app/theme-file.js";
 
 test("a theme's file may have comments, and commas at the ends of lists", () => {
     assert.deepEqual(parseTheme(`{

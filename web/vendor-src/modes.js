@@ -1,4 +1,4 @@
-// Languages to color a file in (src/file-panel.js), by its extension, its
+// Languages to color a file in (src/console/file-panel.js), by its extension, its
 // name, or the program its #! line names. Loaded only when one is shown.
 import {c, cpp, csharp, dart, java, kotlin, scala} from "@codemirror/legacy-modes/mode/clike";
 import {cmake} from "@codemirror/legacy-modes/mode/cmake";
