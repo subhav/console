@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// posixShells are Git's bash, and those whose paths are in $POSIX_SHELLS, a line each.
-func posixShells() []string {
-	return append([]string{"bash"}, strings.Fields(os.Getenv("POSIX_SHELLS"))...)
+// msysShells are Git's bash, and those whose paths are in $MSYS_SHELLS, a line each.
+func msysShells() []string {
+	return append([]string{"bash"}, strings.Fields(os.Getenv("MSYS_SHELLS"))...)
 }
 
-// What shells do elsewhere, they do on a posix too.
-func TestPosix(t *testing.T) {
-	differ := []string{ // see testdata/windows/posix.txt
+// What shells do elsewhere, MSYS2's do too.
+func TestMsys(t *testing.T) {
+	differ := []string{ // see testdata/windows/msys.txt
 		"The terminal is a command's stdin and stdout, not its stderr",        // by another name
 		"Asking for history or completions neither changes $? nor runs hooks", // echo.exe too
 		"Completion",                                    // $HOMEPATH too
@@ -49,10 +49,10 @@ func TestPosix(t *testing.T) {
 				})
 			}
 		}
-	}, posixShells()...)
+	}, msysShells()...)
 }
 
-func TestPosixInterrupt(t *testing.T) {
+func TestMsysInterrupt(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
 		for _, cmd := range []string{
@@ -98,10 +98,10 @@ func TestPosixInterrupt(t *testing.T) {
 		if d := time.Since(began); d > 1500*time.Millisecond {
 			t.Errorf("closing took %v", d)
 		}
-	}, posixShells()...)
+	}, msysShells()...)
 }
 
-func TestPosixPager(t *testing.T) {
+func TestMsysPager(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		exe, err := os.Executable()
 		if err != nil {
@@ -123,5 +123,5 @@ func TestPosixPager(t *testing.T) {
 		if !seen(h, func(e Browse) bool { return e.ID == h.last && e.URL == "https://example.com/a?b=c" }) {
 			t.Errorf("no Browse event: %+v", h.out[h.last])
 		}
-	}, posixShells()...)
+	}, msysShells()...)
 }

@@ -111,7 +111,7 @@ has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without
 
 Git for Windows comes with a bash, on the runtime of MSYS2, which is Cygwin's with changes:
 a library that gives programs a Unix's files, terminals, jobs and signals on top of
-Windows'. The code calls each installation of it a posix (`internal/terminal/posix`). Its shells
+Windows'. The code for that, Cygwin's too, is in `internal/terminal/msys`. Its shells
 are driven as on Linux, by the same scripts. What it took:
 
 - **Its files.** The runtime takes three from a program of Windows', and has no `/dev/tty`
@@ -171,7 +171,7 @@ What we have by it:
 - Who waits to read is known, and whether for a line or a key, as they've asked and we haven't
   answered.
 - Its modes and its programs are ours to look at.
-- What programs write comes as they wrote it. But a posix's programs echo by themselves, and that's
+- What programs write comes as they wrote it. But MSYS2's programs echo by themselves, and that's
   left out.
 - What's typed and not read is ours to take back.
 
@@ -189,7 +189,7 @@ What took finding out:
 - **Dropping what's typed.** Cygwin's runtime looks for input and then reads it, with its other
   programs waiting meanwhile. If all of it's dropped in between, that waits for good. So a
   key's going up is left.
-- **A posix's modes.** As a program of a posix's ends, `stty` too, the console has Windows' own modes
+- **MSYS2's modes.** As one of its programs ends, `stty` too, the console has Windows' own modes
   for a moment. Unless a program waits for a line then, those aren't to be believed.
 
 What it doesn't have is a screen. It knows where the cursor is, and makes what programs do by the

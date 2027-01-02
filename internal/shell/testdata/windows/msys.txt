@@ -1,4 +1,4 @@
-# Git's bash, on Windows, apart from what's as anywhere (see TestPosix).
+# Git's bash, on Windows, apart from what's as anywhere (see TestMsys).
 shells bash
 
 == Programs are MSYS2's, or Windows' own

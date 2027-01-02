@@ -257,7 +257,7 @@ The app and the server are one binary. The app shows the window and runs
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
 | `internal/terminal` | The terminal that a shell and its commands run in |
 | `internal/terminal/conhost` | On Windows, the console that it is there |
-| `internal/terminal/posix` | The Unix that Git's bash is on, there |
+| `internal/terminal/msys` | The Unix that Git's bash is on, there |
 | `internal/process` | What the system knows of a process |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |

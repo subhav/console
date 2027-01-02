@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/raggedy/console/internal/terminal/posix"
+	"github.com/raggedy/console/internal/terminal/msys"
 )
 
 // Kinds are the shells there's a driver for: PowerShell; Windows PowerShell, 5.1,
-// which Windows comes with; and those on a posix.
+// which Windows comes with; and MSYS2's, Git's and Cygwin's.
 var Kinds = []string{"pwsh", "powershell", "bash", "zsh", "fish"}
 
 func newDriver(kind string, s *Shell) driver {
@@ -27,13 +27,13 @@ func newDriver(kind string, s *Shell) driver {
 	return &powershellDriver{base}
 }
 
-// Find finds a shell by its name or path. By name, one on a posix isn't the one on the
+// Find finds a shell by its name or path. By name, one of MSYS2's isn't the one on the
 // PATH, which for bash may be WSL's.
 func Find(shell string) (string, error) {
 	if !slices.Contains([]string{"bash", "zsh", "fish"}, shell) {
 		return exec.LookPath(shell)
 	}
-	for _, folder := range posix.Folders() {
+	for _, folder := range msys.Folders() {
 		path := filepath.Join(folder, shell+".exe")
 		if _, err := os.Stat(path); err == nil {
 			return path, nil

@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/terminal/conhost"
-	"github.com/raggedy/console/internal/terminal/posix"
+	"github.com/raggedy/console/internal/terminal/msys"
 )
 
-// stty asks for the modes of the terminal that programs on a posix have. It
+// stty asks for the modes of the terminal that MSYS2's programs have. It
 // edits their lines, and echoes, by itself, and has Windows send it keys, whatever they
 // asked for. What they did ask for, only a program on it can tell: stty. To start that
 // from here takes 0.1 s, but a sh that waits to be asked starts it in a fifth of that.
@@ -50,7 +50,7 @@ done`
 
 // startStty starts asking in a console, by the sh that on has, which it returns the process
 // of.
-func startStty(in *conhost.Host, on *posix.Posix) (*stty, int, error) {
+func startStty(in *conhost.Host, on *msys.Install) (*stty, int, error) {
 	theirIn, ask, err1 := os.Pipe()
 	said, theirOut, err2 := os.Pipe()
 	defer theirIn.Close()

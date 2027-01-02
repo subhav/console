@@ -13,11 +13,11 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/raggedy/console/internal/terminal"
-	"github.com/raggedy/console/internal/terminal/posix"
+	"github.com/raggedy/console/internal/terminal/msys"
 )
 
 // openChannel opens the console and the pipe for stderr. Those for requests and
-// responses are as the shell can have them: one pipe, if it's on a posix, whose files
+// responses are as the shell can have them: one pipe, if it's MSYS2's, whose files
 // here only stand for others (see command), or by name (pipePaths). Without one, it has
 // no tty: its stdin and stdout are the console if they aren't files.
 func (s *Shell) openChannel(opts Options) (channel, error) {
@@ -32,7 +32,7 @@ func (s *Shell) openChannel(opts Options) (channel, error) {
 	var ch channel
 	var errs [4]error
 	s.stderr, ch.stderr, errs[0] = os.Pipe()
-	if on := posix.Of(opts.Shell); on != nil {
+	if on := msys.Of(opts.Shell); on != nil {
 		s.folder, s.path = on.Windows, on.Path
 		ch.requests, errs[1] = s.onePipe()
 		ch.responses, errs[2] = os.Open(os.DevNull)
@@ -46,7 +46,7 @@ type closer func()
 
 func (c closer) Close() error { c(); return nil }
 
-// pipePaths are the names of the shell's pipes, or on a posix, its fds.
+// pipePaths are the names of the shell's pipes, or for MSYS2's, its fds.
 func (s *Shell) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
 	if l.tty != nil {
 		cmd.ExtraFiles = []*os.File{l.responses, l.requests}
@@ -59,12 +59,12 @@ func (s *Shell) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, 
 	return requests, responses, errors.Join(err1, err2)
 }
 
-// command is what starts cmd, a shell on ch: itself, unless it's on a posix.
+// command is what starts cmd, a shell on ch: itself, unless it's MSYS2's.
 func command(cmd *exec.Cmd, ch channel) *exec.Cmd {
 	if ch.tty == nil || cmd.Err != nil {
 		return cmd
 	}
-	return posix.Of(cmd.Path).Command(cmd, posix.Files{In: ch.requests, Out: ch.responses, Stderr: ch.stderr, TTY: ch.tty})
+	return msys.Of(cmd.Path).Command(cmd, msys.Files{In: ch.requests, Out: ch.responses, Stderr: ch.stderr, TTY: ch.tty})
 }
 
 // runs reports whether a program may be run, which goes by its name.

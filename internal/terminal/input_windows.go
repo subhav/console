@@ -10,7 +10,7 @@ func inputOf(text string, seen sight) Input {
 	}
 	// ^D, at the start of a line, is the end of input, which is ^Z here.
 	end := "\x1a\r"
-	if seen.posix {
+	if seen.msys {
 		end = "\x04"
 	}
 	in := Input{Text: strings.NewReplacer("\r\n", "\r", "\n", "\r", "\x04", end).Replace(text)}

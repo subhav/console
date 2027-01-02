@@ -1,4 +1,4 @@
-package posix
+package msys
 
 import (
 	"fmt"
@@ -14,10 +14,10 @@ import (
 	"github.com/raggedy/console/internal/process"
 )
 
-// Posix is an installation of one. Its programs have a Unix's files,
+// Install is an installation of one. Its programs have a Unix's files,
 // folders, terminals and signals, which Windows knows nothing of. Each installation is
 // one of its own.
-type Posix struct {
+type Install struct {
 	bin    string            // the folder of its programs, and of its runtime
 	drives string            // what its name for C: is in: "/", or "/cygdrive/"
 	names  map[string]string // of folders, by its names for them: Windows'
@@ -25,19 +25,19 @@ type Posix struct {
 }
 
 // Of is what a program is on, or nil if it's a program of Windows' own.
-func Of(program string) *Posix {
+func Of(program string) *Install {
 	bin := filepath.Dir(program)
 	for runtime, drives := range map[string]string{"msys-2.0.dll": "/", "cygwin1.dll": "/cygdrive/"} {
 		if _, err := os.Stat(filepath.Join(bin, runtime)); err == nil {
 			_, err := os.Stat(filepath.Join(bin, `..\..\git-bash.exe`))
-			return &Posix{bin, drives, map[string]string{}, err == nil}
+			return &Install{bin, drives, map[string]string{}, err == nil}
 		}
 	}
 	return nil
 }
 
 // Program is the path of one of its own.
-func (p *Posix) Program(name string) string { return filepath.Join(p.bin, name+".exe") }
+func (p *Install) Program(name string) string { return filepath.Join(p.bin, name+".exe") }
 
 // Folders are where there may be programs of each: Git's, MSYS2's, and Cygwin's.
 func Folders() []string {
@@ -64,7 +64,7 @@ func Folders() []string {
 	return append(folders, filepath.Join(os.Getenv("SystemDrive")+`\`, `msys64\usr\bin`))
 }
 
-// Files are what a program on a posix can be started with, where each stands for
+// Files are what a program of its can be started with, where each stands for
 // itself in a command.
 type Files struct {
 	In, Out *os.File // to read and to write: one pipe, for both
@@ -78,8 +78,8 @@ type Files struct {
 // gives each of files the place it has in cmd.
 //
 // A program can open such a file again, by its name in /dev/fd, as zsh and fish do, only
-// if it's a pipe of the posix's own. So theirs are, with a cat between each and ours.
-func (p *Posix) Command(cmd *exec.Cmd, files Files) *exec.Cmd {
+// if it's a pipe of its own. So theirs are, with a cat between each and ours.
+func (p *Install) Command(cmd *exec.Cmd, files Files) *exec.Cmd {
 	from := map[any]string{
 		files.In: "<&5", files.Out: ">&5", files.Stderr: ">&7", files.TTY: "<>/dev/tty", nil: "</dev/null",
 	}
@@ -110,13 +110,13 @@ func (p *Posix) Command(cmd *exec.Cmd, files Files) *exec.Cmd {
 
 var (
 	windowsDrive = regexp.MustCompile(`^([A-Za-z]):($|[/\\])`)
-	posixDrive   = regexp.MustCompile(`^([a-z])($|/)`)
+	msysDrive    = regexp.MustCompile(`^([a-z])($|/)`)
 )
 
 // Windows is Windows' name for a folder that its programs call dir.
-func (p *Posix) Windows(dir string) string {
+func (p *Install) Windows(dir string) string {
 	if path, ok := strings.CutPrefix(dir, p.drives); ok {
-		if m := posixDrive.FindString(path); m != "" {
+		if m := msysDrive.FindString(path); m != "" {
 			return strings.ToUpper(path[:1]) + ":/" + path[len(m):]
 		}
 	}
@@ -133,7 +133,7 @@ func (p *Posix) Windows(dir string) string {
 }
 
 // Path is its programs' name for a file, by Windows' for it.
-func (p *Posix) Path(name string) string {
+func (p *Install) Path(name string) string {
 	if !windowsDrive.MatchString(name) {
 		return name
 	}

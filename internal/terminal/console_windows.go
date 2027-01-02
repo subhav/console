@@ -10,15 +10,15 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/raggedy/console/internal/terminal/conhost"
-	"github.com/raggedy/console/internal/terminal/posix"
+	"github.com/raggedy/console/internal/terminal/msys"
 )
 
 // A consoleTerminal is a console that we serve. It tells what a command runs from what
-// the shell does, and the modes of a posix's programs from the console's.
+// the shell does, and the modes of MSYS2's programs from the console's.
 type consoleTerminal struct {
 	*conhost.Host
-	shell int          // the process
-	posix *posix.Posix // that it's on, or nil
+	shell int           // the process
+	msys  *msys.Install // that it's from, or nil
 
 	mu     sync.Mutex // guards the rest, and is held to ask stty
 	stty   *stty      // for a shell that is
@@ -36,7 +36,7 @@ func open(cols, rows uint16) (Terminal, *os.File, error) {
 
 // Start starts the shell. What of its files aren't files is the console.
 func (t *consoleTerminal) Start(shell *exec.Cmd) (*os.Process, error) {
-	t.posix = posix.Of(shell.Path)
+	t.msys = msys.Of(shell.Path)
 	p, err := t.Host.Start(shell)
 	if err == nil {
 		t.shell = p.Pid
@@ -56,7 +56,7 @@ func (t *consoleTerminal) Look() (State, error) {
 type sight struct {
 	State
 	programs []int // running in it, but for the shell's own, first to last
-	posix    bool  // whether the modes are those of a program on a posix
+	msys     bool  // whether the modes are those of a program of MSYS2's
 }
 
 // see looks at the console. t.mu is held.
@@ -68,15 +68,15 @@ func (t *consoleTerminal) see() sight {
 		Signals: mode&windows.ENABLE_PROCESSED_INPUT != 0,
 	}}
 	s.Reading = s.Lines && t.Reading()
-	// A posix has the console send it all as keys, but while Windows' programs run, and
+	// MSYS2 has the console send it all as keys, but while Windows' programs run, and
 	// for a moment as its own do, stty too: unless one waits for a line, they're those
 	// it had.
 	switch {
 	case t.stty == nil || s.Reading:
 	case s.Lines:
-		s.State, s.posix = t.stty.last, true
+		s.State, s.msys = t.stty.last, true
 	case mode&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0:
-		s.State, s.posix = t.stty.lately(), true
+		s.State, s.msys = t.stty.lately(), true
 	}
 	for _, pid := range t.Programs() {
 		if pid != t.shell && !slices.Contains(t.ours, pid) {
@@ -109,12 +109,12 @@ func (t *consoleTerminal) Input(text string) Input {
 	return inputOf(text, t.see())
 }
 
-// Type types it. A posix's programs show lines themselves, which is left out of the
+// Type types it. MSYS2's programs show lines themselves, which is left out of the
 // output.
 func (t *consoleTerminal) Type(in Input) error {
 	if in.Shown != "" {
 		t.mu.Lock()
-		echoes := t.see().posix
+		echoes := t.see().msys
 		t.mu.Unlock()
 		if echoes {
 			t.Expect(in.Text)
@@ -136,11 +136,11 @@ func (t *consoleTerminal) Signal(sig Signal) error {
 	return err
 }
 
-// signalJob has a posix signal ^C, where that's for it to do, and reports whether it was.
+// signalJob has MSYS2 signal ^C, where that's for it to do, and reports whether it was.
 func (t *consoleTerminal) signalJob() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.stty == nil || t.posix.Git {
+	if t.stty == nil || t.msys.Git {
 		return false
 	}
 	t.stty.look()
@@ -172,7 +172,7 @@ func (t *consoleTerminal) Kill(_ int, sig Signal) {
 }
 
 // Save is once the shell is ready: what runs in the console is of the shell then. Its
-// modes are only a posix's to save, as PowerShell puts back its own by itself.
+// modes are only MSYS2's to save, as PowerShell puts back its own by itself.
 func (t *consoleTerminal) Save(bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -180,10 +180,10 @@ func (t *consoleTerminal) Save(bool) {
 		t.stty.save()
 	}
 	t.ours = t.Programs()
-	if t.posix == nil || t.stty != nil {
+	if t.msys == nil || t.stty != nil {
 		return
 	}
-	if stty, pid, err := startStty(t.Host, t.posix); err == nil {
+	if stty, pid, err := startStty(t.Host, t.msys); err == nil {
 		t.stty, t.ours = stty, append(t.ours, pid)
 	}
 }
