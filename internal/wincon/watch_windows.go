@@ -88,8 +88,15 @@ func (w *Watch) look() Sight {
 		Lines:   mode&windows.ENABLE_LINE_INPUT != 0,
 		Signals: mode&windows.ENABLE_PROCESSED_INPUT != 0,
 	}}
-	// A posix has the console send it all as keys, but while Windows' programs run.
-	if w.modes != nil && mode&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0 && !s.Lines {
+	s.Reading = s.Lines && w.Reading()
+	// A posix has the console send it all as keys, but while Windows' programs run, and
+	// for a moment as its own do, stty too: unless one waits for a line, they're those
+	// it had.
+	switch {
+	case w.modes == nil || s.Reading:
+	case s.Lines:
+		s.State, s.Posix = w.modes.Last(), true
+	case mode&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0:
 		s.State, s.Posix = w.modes.Lately(), true
 	}
 	for _, pid := range w.Programs() {
@@ -100,6 +107,5 @@ func (w *Watch) look() Sight {
 	if len(s.Programs) > 0 {
 		s.Front = s.Programs[0]
 	}
-	s.Reading = s.Lines && w.Reading()
 	return s
 }

@@ -39,12 +39,16 @@ func TestKeys(t *testing.T) {
 		{"\x1b[A", true, "1b:1b:0 0:5b:0 41:41:10"},
 	} {
 		var got []string
-		for i, e := range layout(american).keys(tt.typed, tt.sequences) {
-			if i%2 == 0 {
+		up := 0
+		for _, e := range layout(american).keys(tt.typed, tt.sequences) {
+			if e[4] != 0 {
 				got = append(got, fmt.Sprintf("%x:%x:%x", int(e[10])|int(e[11])<<8, e.char(), int(e[16])|int(e[17])<<8))
-			} else if e.char() != 0 {
-				t.Errorf("%q: key %d isn't up", tt.typed, i/2)
+			} else if up++; up > len(got) {
+				t.Errorf("%q: key %d goes up before it's down", tt.typed, up)
 			}
+		}
+		if up != len(got) {
+			t.Errorf("%q: %d keys go down, %d up", tt.typed, len(got), up)
 		}
 		if got := strings.Join(got, " "); got != tt.want {
 			t.Errorf("%q: %s, want %s", tt.typed, got, tt.want)

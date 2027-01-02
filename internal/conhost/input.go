@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/raggedy/console/internal/vt"
 )
@@ -76,7 +77,15 @@ func (l layout) keys(text string, sequences bool) []event {
 		events = append(events, key(true, virtual, char, held), key(false, virtual, char, held))
 	}
 	chars := func(text string, with uint32) {
-		for _, c := range utf16.Encode([]rune(text)) {
+		for _, r := range text {
+			if first, second := utf16.EncodeRune(r); first != utf8.RuneError {
+				// Cygwin's runtime has the second follow the first at once.
+				for _, down := range []bool{true, false} {
+					events = append(events, key(down, 0, uint16(first), with), key(down, 0, uint16(second), with))
+				}
+				continue
+			}
+			c := uint16(r)
 			if c == 0x7f && !sequences { // Backspace
 				press(8, 8, with)
 				continue
