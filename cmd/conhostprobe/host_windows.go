@@ -183,6 +183,7 @@ type host struct {
 	said     string // what the last request was, and how often
 	times    int
 	counts   map[string]int
+	wrote    int // bytes
 }
 
 func newHost(log io.Writer) (*host, error) {
@@ -287,6 +288,9 @@ func (h *host) serve() {
 
 // printf logs something, or counts it if it's as the last was.
 func (h *host) printf(format string, args ...any) {
+	if h.log == nil {
+		return
+	}
 	said := fmt.Sprintf(format, args...)
 	if said == h.said {
 		h.times++
@@ -436,6 +440,7 @@ func (h *host) whoID(id uintptr) string { return h.who(&message{descriptor: desc
 
 // write is a program's output.
 func (h *host) write(m *message, text []byte, isWide bool, how string) {
+	h.wrote += len(text)
 	said := string(text)
 	if isWide {
 		said = wide(text)

@@ -9,12 +9,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/raggedy/console/internal/conpty"
 )
 
 // A try is a program to run, and what to type to it, each time that it reads.
@@ -60,6 +63,20 @@ var tries = []try{
 func main() {
 	// ^C may be ignored where we're run, and what we start would ignore it too.
 	windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(0, 0)
+	switch os.Args[1] {
+	case "-speed":
+		conpty.Dir = os.Args[3]
+		speed(os.Args[2])
+		return
+	case "-in":
+		inside(os.Args[2:])
+		return
+	case "-write":
+		times, _ := strconv.Atoi(os.Args[2])
+		lines, _ := strconv.Atoi(os.Args[3])
+		write(times, lines)
+		return
+	}
 	dir := os.Args[1]
 	failed := false
 	var all sync.WaitGroup
