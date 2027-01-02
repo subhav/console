@@ -20,10 +20,18 @@ say() { echo; echo "== $*"; }
 	say who; over 'echo %USERNAME% %SESSIONNAME% %LOCALAPPDATA%'
 	over 'powershell -NoProfile -Command "(Get-Process -Id $PID).SessionId; [Environment]::UserInteractive"'
 	say local session; powershell -NoProfile -Command '(Get-Process -Id $PID).SessionId'
-	pings() { powershell -NoProfile -Command 'Get-CimInstance Win32_Process -Filter "Name=\"PING.EXE\"" | % { "$($_.ProcessId) parent $($_.ParentProcessId) session $($_.SessionId) user $((Invoke-CimMethod $_ GetOwner).User) $($_.CommandLine)" }'; }
-	say here; powershell -NoProfile -ExecutionPolicy Bypass -File cmd/conptyprobe/outlive.ps1; taskkill //f //im ping.exe
-	say over ssh; over "powershell -NoProfile -ExecutionPolicy Bypass -File $here\\cmd\\conptyprobe\\outlive.ps1"
-	say at once; pings
-	sleep 5; say later; pings
+	say which system; over 'echo $env:OS %OS%'
+	serve() { ssh -i installed/key -o IdentitiesOnly=yes -o UserKnownHostsFile=installed/known "$host" "$com server $*" | cut -c1-200; }
+	say a session, closed
+	(sleep 6; echo '{"type":"run","id":1,"command":"$x = 42; $x"}'; sleep 3) | serve
+	sleep 5; say after; there; over "$com sessions -wsl=false"
+	id=$("$INSTALLED/console.com" sessions -wsl=false | sed -n 2p | cut -d' ' -f1)
+	say "attached again: $id"
+	(sleep 3; echo '{"type":"run","id":2,"command":"$x + 1"}'; sleep 2; echo '{"type":"run","id":3,"command":"Start-Sleep 20"}'; sleep 2; echo '{"type":"interrupt","id":3}'; sleep 2; echo '{"type":"run","id":4,"command":"exit 3"}'; sleep 2) | serve "-attach $id"
+	sleep 2; say after it exits; there
+	say a session, its connection lost
+	(sleep 30) | over "$com server" > results/lost.txt & sleep 9
+	powershell -NoProfile -Command 'Get-Process sshd | Where-Object { $_.Id -ne (Get-CimInstance Win32_Service | Where-Object Name -eq sshd).ProcessId } | Stop-Process -Force'
+	sleep 5; say after; there; "$INSTALLED/console.com" sessions -wsl=false
 } > results/ssh.txt 2>&1
 cp results/ssh.txt results/tests.txt

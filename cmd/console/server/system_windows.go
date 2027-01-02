@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -34,7 +35,18 @@ func detach(cmd *exec.Cmd, ready *os.File) {
 	handle := syscall.Handle(ready.Fd())
 	windows.SetHandleInformation(windows.Handle(handle), windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT)
 	cmd.Env = append(cmd.Env, readyEnv+"="+strconv.FormatUint(uint64(handle), 10))
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, AdditionalInheritedHandles: []syscall.Handle{handle}}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | leaveJob(), AdditionalInheritedHandles: []syscall.Handle{handle}}
+}
+
+// leaveJob is the flag to start a program outside of the job that this one is in, if that
+// allows it. Windows' ssh server has one for each login, which ends with the connection.
+func leaveJob() uint32 {
+	var job windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	err := windows.QueryInformationJobObject(0, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&job)), uint32(unsafe.Sizeof(job)), nil)
+	if err != nil || job.BasicLimitInformation.LimitFlags&windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK == 0 {
+		return 0
+	}
+	return windows.CREATE_BREAKAWAY_FROM_JOB
 }
 
 func readyFile() *os.File {
