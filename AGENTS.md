@@ -37,7 +37,7 @@ Settled, and easy to undo by accident:
 - What's general goes in shared code; a shell's own ways, in its driver and
   `server.*` script; a system's, in a file for it (`_linux.go`, `wsl.go`); a
   platform's look, in its style sheet. The console element
-  (`web/src/console.js`) knows nothing of the app's windows or menus.
+  (`web/src/console/console.js`) knows nothing of the app's windows or menus.
 - Model a thing the same way in Go and in TypeScript's types.
 - The common case is a Linux server, over ssh.
 - The Go module's path is known to be wrong. Leave it.
@@ -45,7 +45,7 @@ Settled, and easy to undo by accident:
 ## Interface
 
 - Follow each platform's own conventions, in CSS where possible.
-- What someone can do is an action (`web/src/actions.js`), so that menus, the
+- What someone can do is an action (`web/src/app/actions.js`), so that menus, the
   palette and keys share it.
 - A dialog that only tells is `showInfo` (`web/src/ui/dialog.js`): give it a title
   and contents, and it's laid out and closed as the platform's are.

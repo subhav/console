@@ -1,4 +1,4 @@
-import type {Request, Update} from "../web/src/protocol.d.ts";
+import type {Request, Update} from "../web/src/console/protocol.d.ts";
 
 // What a console's page (webview/) and the extension say to each other, by
 // postMessage.

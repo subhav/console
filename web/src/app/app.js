@@ -1,0 +1,222 @@
+/**
+ * The app the page is from: what the page asks of it, but for the session itself
+ * (connection.js). What it's told is in launch.js and window.js. A client
+ * in something else, such as an editor, has its own in place of all that's
+ * here for the app's pages: it starts from client.js, which, with what that
+ * uses, knows nothing of the app.
+ *
+ * @typedef {import("./app-protocol").Place} Place
+ * @typedef {import("./app-protocol").Listed} Listed
+ * @typedef {import("./app-protocol").Port} Port
+ */
+
+import {WailsSocket} from "@vendor/wails";
+import {launchQuery, launched} from "./launch.js";
+
+/** In a Place, for every session there that's detached, each in a tab (see Page.attachAll). */
+export const ALL = "all";
+
+/**
+ * Another place on the same host as one.
+ * @param {Place} place
+ * @param {{dir?: string, shell?: string, session?: string}} at
+ * @returns {Place}
+ */
+export function beside({host, to}, at) {
+    return {host, to, ...at};
+}
+
+/** @param {Place} a @param {Place} b */
+export function sameHost(a, b) {
+    return (a.to ?? "") === (b.to ?? "");
+}
+
+/**
+ * The app's own machine; on Windows, its WSL distribution.
+ * @returns {Place}
+ */
+export function localPlace() {
+    return {host: ".", to: launched().local};
+}
+
+/** Whether a place is on a host that the app goes to over ssh, and not on this computer, as WSL is. @param {Place} place */
+export function isRemote({host, to}) {
+    if (host) return host !== "." && !host.includes(":"); // see hosts.go
+    return !sameHost({to}, localPlace());
+}
+
+/**
+ * This page's URL, for another like it, at place.
+ * @param {Place} place
+ */
+export function pageURL(place) {
+    const url = new URL(location.href);
+    url.hash = launchQuery({...launched(), place});
+    return url.href;
+}
+
+/**
+ * The app's URL for path, with the token if there is one, and a host it's about.
+ * @param {string} path
+ * @param {string} [host]
+ */
+export function appURL(path, host) {
+    const url = new URL(path, location.href); // with any query of its own
+    if (host) url.searchParams.set("host", host);
+    const {token} = launched();
+    if (token) url.searchParams.set("token", token);
+    return url;
+}
+
+/**
+ * A connection to the app, for a session: it's to say first at what Place. A
+ * window of the app's own, with no token, has it in-process.
+ * @returns {WebSocket | WailsSocket}
+ */
+export function connect() {
+    if (!launched().token) return new WailsSocket("session");
+    const url = appURL("/ws");
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return new WebSocket(url);
+}
+
+/**
+ * The sessions on a host, over ssh if need be; and the shells it has, and which
+ * of them is the usual.
+ * @param {string} [host]
+ * @returns {Promise<{sessions: Listed[], shells: string[], shell: string}>}
+ */
+export function listSessions(host) {
+    return get("/sessions", host);
+}
+
+/** The monospace fonts on this computer. @returns {Promise<string[]>} */
+export function listFonts() {
+    return get("/fonts");
+}
+
+/**
+ * The hosts the user can go to.
+ * @returns {Promise<import("./app-protocol").KnownHost[]>}
+ */
+export function listHosts() {
+    return get("/hosts");
+}
+
+/**
+ * The folders the user has run commands in, on any host, the last first.
+ * @returns {Promise<import("./app-protocol").UsedFolder[]>}
+ */
+export function listFolders() {
+    return get("/folders");
+}
+
+/** Has one be the last. @param {import("./app-protocol").UsedFolder} folder */
+export async function useFolder(folder) {
+    await post("/folders", undefined, JSON.stringify(folder));
+}
+
+/** Takes one out, as it's gone. @param {import("./app-protocol").UsedFolder} folder */
+export async function forgetFolder(folder) {
+    await post("/folders?forget", undefined, JSON.stringify(folder));
+}
+
+/**
+ * The ports forwarded from a host.
+ * @param {string} [host]
+ * @returns {Promise<Port[]>}
+ */
+export function listPorts(host) {
+    return get("/ports", host);
+}
+
+/**
+ * Forwards one, if it isn't yet.
+ * @param {string | undefined} host
+ * @param {number} port
+ * @returns {Promise<Port>}
+ */
+export async function forwardPort(host, port) {
+    return (await post("/forward", host, String(port))).json();
+}
+
+/** @param {string | undefined} host @param {number} port */
+export async function stopForwarding(host, port) {
+    await post("/forward?stop", host, String(port));
+}
+
+/**
+ * Which build the app is.
+ * @returns {Promise<import("./app-protocol").Build>}
+ */
+export function buildInfo() {
+    return get("/build");
+}
+
+/**
+ * What's in the file on a host that a file:// link names, or why it can't be shown.
+ * @param {string | undefined} host
+ * @param {string} uri
+ * @returns {Promise<import("../console/file-tab.js").File>}
+ */
+export async function readFile(host, uri) {
+    try {
+        const r = await fetch(appURL(`/file?${new URLSearchParams({uri})}`, host));
+        if (!r.ok) return {error: (await r.text()).trim()};
+        const picture = r.headers.get("Content-Type")?.startsWith("image/");
+        return picture ? {picture: URL.createObjectURL(await r.blob())} : {text: await r.text()};
+    } catch (e) {
+        return {error: e instanceof Error ? e.message : String(e)};
+    }
+}
+
+/**
+ * Opens one with the host's default application, or in the user's editor there.
+ * @param {string | undefined} host
+ * @param {{uri: string, editor?: boolean, program?: boolean}} link program is
+ *     set once the user has said to open it, though it's one
+ * @returns {Promise<string>} what program it is, if it wasn't opened as it's one
+ */
+export async function openFile(host, link) {
+    return (await (await post("/file", host, JSON.stringify(link))).json()).program ?? "";
+}
+
+/** @param {string} path @param {string} [host] */
+async function get(path, host) {
+    const r = await fetch(appURL(path, host));
+    if (!r.ok) throw new Error((await r.text()).trim());
+    return r.json();
+}
+
+/**
+ * The sessions the app's windows show, that raise can bring to the front.
+ * @returns {Promise<string[]>}
+ */
+export function shownSessions() {
+    return get("/shown");
+}
+
+/**
+ * Brings the window that shows a session to the front, if the app can.
+ * @param {string} id
+ * @returns {Promise<boolean>} whether it did
+ */
+export function raise(id) {
+    return fetch(appURL(`/raise?session=${id}`), {method: "POST"}).then((r) => r.json(), () => false);
+}
+
+/**
+ * Opens a file on another host in VS Code, on the user's computer.
+ * @param {string | undefined} host
+ * @param {string} file as path:line:column
+ */
+export async function openInVSCode(host, file) {
+    await post("/vscode", host, file);
+}
+
+/** @param {string} path @param {string | undefined} host @param {string} body */
+async function post(path, host, body) {
+    const r = await fetch(appURL(path, host), {method: "POST", body});
+    if (!r.ok) throw new Error((await r.text()).trim());
+    return r;
+}

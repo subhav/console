@@ -8,7 +8,7 @@ import (
 )
 
 // A shortcut is an address the user has saved with a name, in the settings: it's
-// Shortcut in web/src/settings.js. The page makes them, and opens them but for
+// Shortcut in web/src/app/settings.js. The page makes them, and opens them but for
 // those asked for by console -shortcut, as from the taskbar's menu.
 type shortcut struct {
 	Name   string

@@ -303,7 +303,7 @@ it's for a current one.
 MDN's tables say which Safari has something, and `CSS.supports` in a web view says for the others:
 WebKitGTK may be built without a thing.
 
-What's the web view's, not the platform's, is in `src/window.js`: how the window
+What's the web view's, not the platform's, is in `src/app/window.js`: how the window
 is moved and sized, where its buttons are if the user has moved them, and
 whether the system's menus can be shown.
 
@@ -436,8 +436,8 @@ of the system's instead, as with menus (`MenuElement.system`); the page's is the
 
 What makes these is in `src/ui/`, with the tab strip and the matching of keys. It's of no app in
 particular: it knows nothing of hosts, sessions or settings, is told what to say, and imports only
-its like (`test/layers.test.js`). `controls.css` is its sheet. What's ours is in `src/`, such as
-`shell-icons.js` and the keymaps.
+its like (`test/layers.test.js`). `controls.css` is its sheet. What's ours is in the folders beside it, such as
+`shell-icons.js` and the keymaps ([what each has](windows-and-sessions.md#in-webs-folders)).
 
 What a browser opens for a control is the system's in some, and a page of its own in others.
 As seen with `cmd/console/app/testdata/controls.html`, plain, on macOS 15 and 26 and on Linux:
@@ -481,7 +481,7 @@ Actions
 -------
 
 What the UI can be told to do is an action (a command is a shell's), all of
-them in one table, `web/src/actions.js`: what each is called, and which
+them in one table, `web/src/app/actions.js`: what each is called, and which
 menus have it. Its key is in `app-keymap.js`, or a console's in `keymap.js`, by the same name. How it's done is
 the page's: `page.js` gives each that a browser's tab has too a function, and
 `app-window.js` the rest, and says if it can be done now. An action is done to a

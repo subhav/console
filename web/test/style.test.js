@@ -1,7 +1,7 @@
 // Run with: node --test   (no build step here either)
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {styleToCSS, linkTarget} from "../src/style.js";
+import {styleToCSS, linkTarget} from "../src/console/style.js";
 
 test("styles as CSS", () => {
     assert.equal(styleToCSS(undefined), "");

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
+import {posix} from "node:path";
 import {VERSION, keeps, shellEnv} from "../server.js";
 
 const read = (/** @type {string} */ path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -31,14 +32,14 @@ test("the page uses the client, and none of its app", () => {
         seen.add(path);
         for (const [, to] of read(path).matchAll(/^(?:import|export) [^;]*?from "([^"]+)";/gm)) {
             if (to.startsWith("@console/")) visit(`../../web/src/${to.slice(9)}`);
-            else if (to.startsWith("./")) visit(path.replace(/[^/]*$/, to.slice(2)));
+            else if (to.startsWith(".")) visit(posix.join(posix.dirname(path), to));
         }
     };
     visit("../webview/main.js");
-    assert.ok(seen.has("../../web/src/session.js"));
-    for (const app of ["app.js", "connection.js", "window.js", "main.js", "places.js"]) {
-        assert.ok(!seen.has(`../../web/src/${app}`), app);
-    }
+    assert.ok(seen.has("../../web/src/console/session.js"));
+    // Those that are packaged with it.
+    const others = [...seen].filter((path) => !/^\.\.\/(webview|\.\.\/web\/src\/(console|ui))\//.test(path));
+    assert.deepEqual(others, []);
 });
 
 test("the client knows nothing of VS Code", () => {

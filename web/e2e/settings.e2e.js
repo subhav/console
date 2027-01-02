@@ -29,7 +29,7 @@ test("settings", {skip}, async (t) => {
         writeFileSync(file, json);
         await page.evaluate(() => dispatchEvent(new Event("focus")));
     };
-    const change = (/** @type {object} */ changes) => page.evaluate(async (changes) => (await import(/** @type {any} */ ("/src/settings-file.js"))).changeSettings(changes), changes);
+    const change = (/** @type {object} */ changes) => page.evaluate(async (changes) => (await import(/** @type {any} */ ("/src/app/settings-file.js"))).changeSettings(changes), changes);
     const looks = (/** @type {string} */ want, on = page) => on.waitForFunction((want) => {
         const {fontFamily, fontSize} = getComputedStyle(/** @type {Element} */ (document.querySelector(".current .cm-editor")));
         return `${fontSize} ${fontFamily.split(",")[0]}` === want;

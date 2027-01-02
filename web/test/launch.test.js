@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseLaunch, launchQuery, parsePlace, placeQuery} from "../src/launch.js";
+import {parseLaunch, launchQuery, parsePlace, placeQuery} from "../src/app/launch.js";
 
 // The app's own test (launch_test.go) has the same examples.
 test("a page is launched with what the app says", () => {

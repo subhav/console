@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {CHEAT_SHEET, KEYMAP, firstKey} from "../src/app-keymap.js";
+import {CHEAT_SHEET, KEYMAP, firstKey} from "../src/app/app-keymap.js";
 import {bindings, keysFor, menuKey, nativeKey, show} from "../src/ui/keys.js";
-import {ACTIONS, Actions, MENUS} from "../src/actions.js";
+import {ACTIONS, Actions, MENUS} from "../src/app/actions.js";
 import {BAR, DOC, menuBar, replaceTables} from "../scripts/keymap.js";
 
 test("keyboard.md shows the keymap as it is (npm run keymap)", () => {

@@ -17,7 +17,7 @@ import (
 )
 
 // settingsFile is the user's settings: a JSON object, which they may edit. What's
-// in it is the page's to know (web/src/settings.js), but for appSettings.
+// in it is the page's to know (web/src/app/settings.js), but for appSettings.
 type settingsFile struct {
 	path string // "" for nowhere
 	mu   sync.Mutex
@@ -64,7 +64,7 @@ func (f *settingsFile) app() appSettings {
 }
 
 // parseAppSettings picks out the settings that the app uses, and checks them.
-// The page checks them too (settingsOf, in web/src/settings.js), and must agree:
+// The page checks them too (settingsOf, in web/src/app/settings.js), and must agree:
 // both are tested with the examples in web/test/shared/settings.json.
 func parseAppSettings(set map[string]json.RawMessage) appSettings {
 	return appSettings{

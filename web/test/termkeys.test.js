@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {encodeKey} from "../src/termkeys.js";
+import {encodeKey} from "../src/console/termkeys.js";
 
 /**
  * @param {string} key

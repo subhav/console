@@ -5,7 +5,7 @@ The app's settings are in `settings.json`, in the folder it keeps for itself:
 on a Mac, and `%AppData%\raggedy-console` on Windows. They're of the computer the
 window is on, not of the hosts it goes to. They're changed in a window of their own, or by editing it.
 
-- **`web/src/settings.js` is the table of them**: what each is as usual, and what it
+- **`web/src/app/settings.js` is the table of them**: what each is as usual, and what it
   may be. The app reads and writes the file, and goes by a few itself (`appSettings`, in
   `app/settings.go`): those needed when there's no page yet, or none any more. A page asks
   for the settings when they may have changed, and the app looks at them then too. What one
