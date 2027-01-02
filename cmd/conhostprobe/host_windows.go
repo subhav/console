@@ -79,6 +79,7 @@ const (
 	success      = 0
 	alerted      = 0x101
 	unsuccessful = 0xC0000001
+	badHandle    = 0xC0000008
 	notSupported = 0xC00000BB
 )
 
@@ -163,6 +164,7 @@ type host struct {
 	log                      io.Writer
 	start                    time.Time
 	waiting                  chan string // told of each read that waits
+	quiet                    bool        // not to tell Windows of each program
 
 	mu       sync.Mutex
 	programs map[uintptr]*program
@@ -357,6 +359,12 @@ func (h *host) handle(m *message) {
 		h.last++
 		id := h.last
 		h.programs[id] = p
+		if len(h.title) == 0 {
+			h.title = about[36 : 36+min(int(le.Uint16(about[34:])), 520)]
+		}
+		if about[32] != 0 && !h.quiet {
+			h.announce(p.pid)
+		}
 		in, out := h.add("own in"), h.add("own out")
 		h.printf("%s connects, thread %d, group %d, console program %v", h.whoID(id), m.object, p.group, about[32] != 0)
 		reply := make([]byte, 24)
@@ -438,6 +446,21 @@ func (h *host) serveCall(m *message, name string) {
 	input := strings.Contains(h.what(m), "in") || strings.Contains(h.what(m), "IN")
 	note := func(format string, a ...any) {
 		h.printf("%s %s %s %s", h.who(m), name, h.what(m), fmt.Sprintf(format, a...))
+	}
+	switch m.call() {
+	case getNumberOfInputEvents, getConsoleInput, readConsole, flushInput, writeInput:
+		if !input {
+			note("isn't input")
+			h.answer(m, badHandle, nil)
+			return
+		}
+	case writeConsole, getScreenBufferInfo, setScreenBufferInfo, setScreenBufferSize, getCursorInfo, setCursorInfo, setCursorPosition, getCurrentFont,
+		getLargestWindowSize, scrollScreenBuffer, setTextAttribute, setWindowInfo, readOutput, readOutputString, writeOutput, writeOutputString, fillOutput, setActiveScreenBuffer:
+		if input {
+			note("isn't output")
+			h.answer(m, badHandle, nil)
+			return
+		}
 	}
 	switch m.call() {
 	case writeConsole:
@@ -692,6 +715,15 @@ func (h *host) giveKeys(m *message) {
 		}
 	}
 	h.answer(m, success, out)
+}
+
+// announce tells Windows of a program that's in our console, as conhost does.
+func (h *host) announce(pid uint32) {
+	about := &struct{ pid, flags uint32 }{pid, 1}
+	status, _, _ := procConsoleControl.Call(1, uintptr(unsafe.Pointer(about)), unsafe.Sizeof(*about))
+	if status != 0 {
+		h.printf("== announcing %d: %#x", pid, uint32(status))
+	}
 }
 
 // signal has Windows tell the programs of a group of an event (^C is 0), or all of
