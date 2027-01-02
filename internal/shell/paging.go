@@ -124,11 +124,15 @@ func (s *Shell) closePager(id int) {
 		p.Close()
 	}
 	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
-		// Anything can write a marker, so only signal a process that's part
-		// of what's running.
-		if s.terminal.Runs(p.pid) {
-			syscall.Kill(p.pid, syscall.SIGTERM)
-		}
+		go s.quitPager(p.pid) // as s.mu is held
+	}
+}
+
+// quitPager asks a pager to quit. Anything can write a marker, so that's only for a
+// process that's part of what's running.
+func (s *Shell) quitPager(pid int) {
+	if s.terminal.Runs(pid) {
+		syscall.Kill(pid, syscall.SIGTERM)
 	}
 }
 
