@@ -24,7 +24,7 @@ back; nothing ConPTY draws has to be left out again; and no second program of ou
 on, Microsoft doesn't document. That's all in `condrv.go` and `consolecontrol_windows.go`.
 
 **Where it is:** all in `internal/terminal`, which opens one: a pty, or on Windows a console. What's
-under it there is `conhost`, the host, and `posix`, the installation that Git's bash is on.
+under it there is `conhost`, the host, and `msys`, the installation that Git's bash is on.
 Taking ConPTY out took 1,800 lines with it, on balance, with `conpty.dll` and `OpenConsole.exe` (1.2 MB).
 
 **The shell package** has one interface, of 15 methods, and `Shell` doesn't ask which kind it has.
