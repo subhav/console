@@ -126,6 +126,24 @@ JetBrains' client.
 ![Open elsewhere](images/agent-elsewhere.png)
 ![The list](images/agent-list.png)
 
+## Where the adapters come from
+
+Now the user installs each with npm, on every host they'd have an agent on. Not bundled, and
+it needn't be:
+
+- Claude's (0.120.1) is small itself, 4 MB, but brings a Claude Code of its own, 326 MB, under
+  Anthropic's license and not a free one. Codex's (2.18.0) is 2.5 MB, and brings a Codex.
+- Both can use the one the user has instead: `CLAUDE_CODE_EXECUTABLE`, `CODEX_PATH`, and
+  `npm install --omit=optional`. Each says the oldest it takes. That's also the one they've
+  signed in to, and keep up to date.
+- They change often. One that came with the console would be as old as the console.
+- They run on the host, so a bundle would have to be sent to each.
+
+What might do: when there's none on the host, the new agent tab says so, and has a button that
+installs it, in the console's own folder there (not with `-g`), at a version we've tried, for
+the user's own Claude or Codex. It needs Node 22 there for Claude's. There are builds that
+need no Node, but those have a whole Claude in them.
+
 ## What an agent sends
 
 What the page was designed around: what comes, and what one does with it. It's from
