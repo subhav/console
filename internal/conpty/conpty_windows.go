@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Dir is the folder with conpty.dll and OpenConsole.exe, which command fetch
+// Dir is the folder with conpty.dll and OpenConsole.exe, which go generate
 // gets: by default, the program's own.
 var Dir = func() string {
 	exe, _ := os.Executable()

@@ -3,6 +3,8 @@
 // notes/windows-shells.md).
 package conpty
 
+//go:generate go run ./fetch
+
 import (
 	"bytes"
 	"fmt"

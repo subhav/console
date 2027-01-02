@@ -90,10 +90,11 @@ CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
 GOOS=windows go build -tags nowails -o console.com ./cmd/console
 ```
 
-The last needs Microsoft's console beside it:
+The last needs Microsoft's console beside it, `conpty.dll` and `OpenConsole.exe`. This downloads
+them, into `internal/conpty/amd64` and `arm64`:
 
 ```bash
-go run ./internal/conpty/fetch .
+go generate ./internal/conpty
 ```
 
 Then open `console.exe`. Its window is native, using WebView2.

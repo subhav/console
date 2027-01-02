@@ -81,7 +81,8 @@ What's known, and from where:
   [new one](https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-22-release/),
   of 2024, translates what they do as they do it.
 - The new one can be [shipped with an app](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY):
-  a DLL, and `OpenConsole.exe`, 1.2 MB. Its license is MIT's.
+  a DLL, and `OpenConsole.exe`, 1.2 MB. Its license is MIT's. `go generate` downloads it,
+  as binaries aren't for the repo.
 - Others who did say that it
   [sends nothing on a resize](https://github.com/openwong2kim/wmux/issues/1965),
   where the old one draws the screen again; and that it asks the terminal what it
@@ -131,9 +132,8 @@ What's different there:
   tells is the last system call of the program's threads
   ([`NtQueryInformationThread`](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationthread),
   which Windows may change): one that's asking the console for something, and hasn't
-  been answered. That call is for anything asked of
-  the console, so printing is too: a thread that waits for a line hasn't run at all, by its
-  cycles, 10 ms later.
+  been answered. Printing is asking too, so it must not have run at all, by its cycles,
+  10 ms later.
 - **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
 - **Requests** come by a named pipe, as a process there is only given three files. A shell
   on MSYS2's runtime can't open one, and has its own way (below).

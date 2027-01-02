@@ -1,8 +1,7 @@
-// Command fetch puts Microsoft's ConPTY, which the console on Windows needs beside
-// it, in a folder: conpty.dll and OpenConsole.exe, of the package that's published
-// for apps to come with. It does nothing if they're there.
-//
-//	go run ./internal/conpty/fetch [-arch arm64] folder
+// Command fetch gets Microsoft's ConPTY, which the console on Windows needs beside it,
+// of the package that's published for apps to come with: conpty.dll and
+// OpenConsole.exe, in a folder for each architecture, here. go generate runs it, in
+// internal/conpty. It does nothing if they're there.
 package main
 
 import (
@@ -11,9 +10,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -28,66 +27,53 @@ const (
 
 func main() {
 	log.SetFlags(0)
-	arch := flag.String("arch", "amd64", "of the Windows it's for: amd64 or arm64")
-	flag.Parse()
-	theirs := map[string]string{"amd64": "x64", "arm64": "arm64"}[*arch]
-	if flag.NArg() != 1 || theirs == "" {
-		flag.Usage()
-		os.Exit(2)
+	// Which version is there.
+	const note = "amd64/version.txt"
+	if have, _ := os.ReadFile(note); string(have) == version {
+		return
 	}
-	if err := fetch(flag.Arg(0), theirs); err != nil {
+	z, err := download()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for file, in := range map[string]string{
+		"amd64/conpty.dll":      "runtimes/win-x64/native/conpty.dll",
+		"amd64/OpenConsole.exe": "build/native/runtimes/x64/OpenConsole.exe",
+		"arm64/conpty.dll":      "runtimes/win-arm64/native/conpty.dll",
+		"arm64/OpenConsole.exe": "build/native/runtimes/arm64/OpenConsole.exe",
+	} {
+		b, err := fs.ReadFile(z, in)
+		if err == nil {
+			err = write(file, b)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	if err := write(note, []byte(version)); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func fetch(dir, arch string) error {
-	// Which version is there.
-	note := filepath.Join(dir, "conpty-version.txt")
-	want := version + " " + arch + "\n"
-	if have, _ := os.ReadFile(note); string(have) == want {
-		return nil
-	}
+func write(file string, b []byte) error {
+	return errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, b, 0o755))
+}
+
+func download() (fs.FS, error) {
 	res, err := http.Get(address)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", address, res.Status)
+		return nil, fmt.Errorf("%s: %s", address, res.Status)
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if got := sha256.Sum256(b); hex.EncodeToString(got[:]) != sum {
-		return errors.New("the package isn't the one expected")
+		return nil, errors.New("the package isn't the one expected")
 	}
-	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	if err != nil {
-		return err
-	}
-	for name, in := range map[string]string{
-		"conpty.dll":      "runtimes/win-" + arch + "/native/conpty.dll",
-		"OpenConsole.exe": "build/native/runtimes/" + arch + "/OpenConsole.exe",
-	} {
-		f, err := z.Open(in)
-		if err != nil {
-			return err
-		}
-		b, err := io.ReadAll(f)
-		if err != nil {
-			return err
-		}
-		// One that's in use can't be written over, but it can be renamed.
-		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); err == nil {
-			if err := os.Rename(path, filepath.Join(dir, fmt.Sprintf("old-%d-%s", os.Getpid(), name))); err != nil {
-				return err
-			}
-		}
-		if err := os.WriteFile(path, b, 0o755); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(note, []byte(want), 0o644)
+	return zip.NewReader(bytes.NewReader(b), int64(len(b)))
 }
