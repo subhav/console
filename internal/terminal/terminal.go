@@ -13,7 +13,8 @@ import (
 
 // A Terminal is one that we have the far end of: what's read from it is what
 // programs write, and what's written to it reaches them as it is, as keys do.
-// What a user types goes by Input and Type. Its methods may be called at once.
+// What a user types goes by Input and Type. Its methods may be called at once. Any may
+// wait for output to be read, so hold no lock that whoever reads needs.
 type Terminal interface {
 	io.ReadWriteCloser
 	// Resize sets its size, which its programs are told of.
