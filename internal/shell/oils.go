@@ -563,7 +563,7 @@ func (o *oilsDriver) reply() error {
 
 // send writes a request: a count, and its fields.
 func (o *oilsDriver) send(fields ...string) error {
-	return writeFields(o.s.req, append([]string{strconv.Itoa(len(fields))}, fields...)...)
+	return writeFields(o.s.requests, append([]string{strconv.Itoa(len(fields))}, fields...)...)
 }
 
 // run asks for a command to run. s.mu is held.

@@ -3,13 +3,9 @@ package shell
 import (
 	"errors"
 	"io"
-	"strings"
-	"syscall"
 	"time"
 
-	"github.com/creack/pty"
-	"github.com/raggedy/console/internal/termios"
-	"golang.org/x/sys/unix"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // Input writes to command id's terminal as if typed. "\x04" at the start of
@@ -25,49 +21,51 @@ func (s *Shell) Input(id int, data string) error {
 	if s.toLineEditor(id, data) {
 		return s.typeQueued(id)
 	}
-	if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
-		if sig := signalOf(data, tio); sig != 0 {
-			return s.signalKey(sig)
-		}
-		// The terminal doesn't echo: we do, as stdin, where it's typed.
-		if e := echoOf(data, tio); e != "" {
-			s.emit(Output{ID: id, Stream: "stdin", Data: e})
-			s.mu.Lock()
-			s.typed += data
-			s.mu.Unlock()
-		}
-		// Lines read by a program, as its history; not what's typed
-		// unseen, like passwords.
-		if end := strings.LastIndexByte(data, '\n'); end >= 0 && tio.Lflag&unix.ICANON != 0 && tio.Lflag&unix.ECHO != 0 {
-			if pgid, _ := s.foreground(); pgid != 0 {
-				for _, line := range strings.Split(data[:end], "\n") {
-					remember(pgid, line)
-				}
-			}
-		}
-		data = mapInput(data, tio)
+	in := s.terminal.Input(data)
+	if in.Signal != 0 {
+		return s.signalKey(in.Signal)
 	}
-	_, err := io.WriteString(s.ptmx, data)
-	return err
+	// The terminal doesn't echo: we do, as stdin, where it's typed.
+	if in.Shown != "" {
+		s.emit(Output{ID: id, Stream: "stdin", Data: in.Shown})
+		s.mu.Lock()
+		s.typed += in.Text
+		s.mu.Unlock()
+	}
+	s.remember(in.Lines...)
+	return s.terminal.Type(in)
+}
+
+// remember records lines as the history of the program in front, which reads
+// them. Not what's typed unseen, like passwords.
+func (s *Shell) remember(lines ...string) {
+	if len(lines) == 0 {
+		return
+	}
+	if at, err := s.terminal.Look(); err == nil && at.Front != 0 {
+		for _, line := range lines {
+			remember(at.Front, line)
+		}
+	}
 }
 
 // typeText writes text of our own to the terminal, as if typed there.
 func (s *Shell) typeText(text string) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	s.ptmx.WriteString(text)
+	io.WriteString(s.terminal, text)
 }
 
 // signalKey sends the running command's program the signal of a key typed to
 // it, as the terminal would. Called with ptyMu held.
-func (s *Shell) signalKey(sig unix.Signal) error {
-	if sig == unix.SIGINT {
+func (s *Shell) signalKey(sig terminal.Signal) error {
+	if sig == terminal.Interrupt {
 		return s.driver.interrupt()
 	}
-	if pgid, _ := s.foreground(); pgid == 0 {
-		return nil // the shell's own, which would stop or end it
+	if at, err := s.terminal.Look(); err != nil || at.Front == 0 {
+		return err // the shell's own, which would stop or end it
 	}
-	return signalForeground(s.ptyFd, sig)
+	return s.terminal.Signal(sig)
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
@@ -98,11 +96,10 @@ func (s *Shell) interrupt(id int) error {
 	s.mu.Lock()
 	s.editor.queue = nil // as a terminal drops what's typed ahead
 	s.mu.Unlock()
-	tio, err := termios.Get(s.ptyFd)
-	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
+	if at, err := s.terminal.Look(); err == nil && at.Signals {
 		return s.driver.interrupt()
 	}
-	_, err = io.WriteString(s.ptmx, "\x03")
+	_, err := io.WriteString(s.terminal, "\x03")
 	return err
 }
 
@@ -113,10 +110,10 @@ func (s *Shell) Suspend(id int) error {
 	if s.checkStarted(id) != nil {
 		return nil
 	}
-	if pgid, _ := s.foreground(); pgid == 0 {
+	if at, err := s.terminal.Look(); err != nil || at.Front == 0 {
 		return nil
 	}
-	return signalForeground(s.ptyFd, unix.SIGTSTP)
+	return s.terminal.Signal(terminal.Suspend)
 }
 
 // Stop ends command id, if it's running, escalating until it has finished: the
@@ -159,11 +156,11 @@ func (s *Shell) halt(id int) {
 			return
 		}
 		if s.checkStarted(id) == nil && time.Now().After(next) {
-			if pgid, ok := s.foreground(); ok {
-				if pgid != target {
-					target, rung = pgid, 0
+			if at, err := s.terminal.Look(); err == nil {
+				if at.Front != target {
+					target, rung = at.Front, 0
 				}
-				s.haltGroup(id, pgid, rung)
+				s.haltGroup(id, target, rung)
 				rung++
 				next = time.Now().Add(step)
 			}
@@ -177,7 +174,7 @@ func (s *Shell) halt(id int) {
 }
 
 // haltLadder are the signals that end a command, one after another.
-var haltLadder = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
+var haltLadder = []terminal.Signal{terminal.Interrupt, terminal.Terminate, terminal.Kill}
 
 // haltGroup sends process group pgid of command id, 0 if it's the shell's, the
 // signal at rung of haltLadder, if there is one.
@@ -185,38 +182,21 @@ func (s *Shell) haltGroup(id, pgid, rung int) {
 	switch {
 	case pgid == 0 && (rung == 0 || s.driver.jobControl()):
 		s.interrupt(id)
-	case rung >= len(haltLadder):
-	case pgid == 0:
-		// The command shares the shell's group.
-		for _, pid := range sessionPIDs(s.cmd.Process.Pid) {
-			if pid != s.cmd.Process.Pid {
-				syscall.Kill(pid, haltLadder[rung])
-			}
-		}
-	default:
-		syscall.Kill(-pgid, haltLadder[rung])
+	case rung < len(haltLadder):
+		s.terminal.Kill(pgid, haltLadder[rung]) // for 0, all that share the shell's group
 	}
 }
 
-// foreground returns the pty's foreground process group, or 0 if it's the shell's.
-func (s *Shell) foreground() (int, bool) {
-	pgid, err := unix.IoctlGetInt(s.ptyFd, unix.TIOCGPGRP)
-	if err != nil || pgid <= 0 {
-		return 0, false
-	}
-	if pgid == s.cmd.Process.Pid {
-		return 0, true
-	}
-	return pgid, true
-}
-
-// Resize sets the pty size, which signals SIGWINCH to the foreground job.
+// Resize sets the terminal's size, which its programs are told of.
 func (s *Shell) Resize(cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
 		return errors.New("invalid size")
 	}
+	if s.terminal == nil { // one that was never started, as in others' tests
+		return errClosed
+	}
 	s.mu.Lock()
 	s.rows = int(rows)
 	s.mu.Unlock()
-	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
+	return s.terminal.Resize(cols, rows)
 }

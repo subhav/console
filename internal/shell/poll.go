@@ -4,9 +4,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/raggedy/console/internal/process"
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
-	"golang.org/x/sys/unix"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // poll watches the running command's terminal: its modes, and its
@@ -84,32 +84,37 @@ type watcher struct {
 func (w *watcher) look(id int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	pgid, ok := w.s.foreground()
-	if tio, err := termios.Get(w.s.ptyFd); err == nil {
-		e := Mode{
-			ID:         id,
-			Echo:       tio.Lflag&unix.ECHO != 0,
-			Canonical:  tio.Lflag&unix.ICANON != 0,
-			LineEditor: readline.Modes(tio) && ok && pgid != 0 && w.usesReadline(pgid),
-		}
-		// Readline has its modes set only while it reads a line.
-		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
-		w.lookAtMode(e)
-	}
-	if !ok {
+	at, err := w.s.terminal.Look()
+	if err != nil {
 		return
 	}
+	w.lookAtMode(w.modeOf(id, at))
+	pgid := at.Front
 	job := Job{ID: id, Pgid: pgid}
 	if pgid != 0 {
 		// Looked up each time: until it's started its program, a process
 		// has the shell's name.
-		job.Name = processName(pgid)
+		job.Name = process.Name(pgid)
 	}
 	ended := job.Name == "" && pgid == w.job.Pgid && id == w.job.ID
 	if job != w.job && !ended {
 		w.job = job
 		w.s.emit(job)
 	}
+}
+
+// modeOf is how command id's program reads its input, by what's seen of its
+// terminal.
+func (w *watcher) modeOf(id int, at terminal.State) Mode {
+	e := Mode{
+		ID:         id,
+		Echo:       at.Echo,
+		Canonical:  at.Lines,
+		LineEditor: at.Readline && at.Front != 0 && w.usesReadline(at.Front),
+	}
+	// Readline has its modes set only while it reads a line.
+	e.Waiting = e.LineEditor || e.Canonical && at.Reading
+	return e
 }
 
 func (w *watcher) lookAtMode(e Mode) {

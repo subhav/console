@@ -125,11 +125,9 @@ func (s *Shell) closePager(id int) {
 	}
 	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
 		// Anything can write a marker, so only signal a process that's part
-		// of what's running: in the terminal's foreground process group.
-		if pgid, err := syscall.Getpgid(p.pid); err == nil {
-			if fg, ok := s.foreground(); ok && fg != 0 && fg == pgid {
-				syscall.Kill(p.pid, syscall.SIGTERM)
-			}
+		// of what's running.
+		if s.terminal.Runs(p.pid) {
+			syscall.Kill(p.pid, syscall.SIGTERM)
 		}
 	}
 }

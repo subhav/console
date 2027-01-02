@@ -9,16 +9,14 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
+	"github.com/raggedy/console/internal/pty"
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
 )
 
 // Options say how to start a shell.
@@ -99,7 +97,7 @@ func Start(opts Options) (*Shell, error) {
 	return s, nil
 }
 
-// startShell starts the shell's process, on a pty and pipes of its own.
+// startShell starts the shell's process, on a terminal and pipes of its own.
 func (s *Shell) startShell(opts Options, nonce string) error {
 	var err error
 	if s.tmp, err = tempDir(); err != nil {
@@ -131,12 +129,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 		return err
 	}
 	cmd.Dir = opts.Dir
-	// A new session with the pty (fd 1) as its controlling terminal, so the
-	// shell does job control on it.
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
-	}
-	err = cmd.Start()
+	s.process, err = s.terminal.Start(cmd)
 	// The shell has its ends now.
 	ch.close()
 	if stdin, ok := cmd.Stdin.(*os.File); ok {
@@ -145,7 +138,6 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	for _, f := range cmd.ExtraFiles {
 		f.Close()
 	}
-	s.cmd = cmd
 	return err
 }
 
@@ -175,23 +167,20 @@ func tempDir() (string, error) {
 	return os.MkdirTemp("", "console-") // with a pager that can't be run
 }
 
-// openChannel opens the pty and pipes, and returns the shell's
+// openChannel opens the terminal and pipes, and returns the shell's
 // ends. For why stderr is a pipe, see notes/stderr.md.
 func (s *Shell) openChannel(opts Options) (channel, error) {
-	var ch channel
-	var errs [4]error
-	s.ptmx, ch.tty, errs[0] = pty.Open()
-	ch.requests, s.req, errs[1] = os.Pipe()
-	s.respR, ch.responses, errs[2] = os.Pipe()
-	s.errR, ch.stderr, errs[3] = os.Pipe()
-	err := errors.Join(errs[:]...)
-	if err == nil {
-		s.ptyFd, s.ttyName = int(s.ptmx.Fd()), ch.tty.Name()
-		err = errors.Join(
-			pty.Setsize(s.ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}),
-			termios.External(s.ptyFd),
-		)
+	t, tty, err := pty.Open(opts.Cols, opts.Rows)
+	if err != nil {
+		return channel{}, err
 	}
+	s.terminal = t
+	ch := channel{tty: tty}
+	var errs [3]error
+	ch.requests, s.requests, errs[0] = os.Pipe()
+	s.responses, ch.responses, errs[1] = os.Pipe()
+	s.stderr, ch.stderr, errs[2] = os.Pipe()
+	err = errors.Join(errs[:]...)
 	if err != nil {
 		ch.close()
 	}

@@ -13,6 +13,10 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Shell**: bash, zsh, fish, osh, ysh or a plain sh, which runs the commands.
   How each is made to is its **driver** (`internal/shell`); the part of that in
   the shell's own language is its **command server** (`server.bash`).
+- **Terminal**: what the shell and its commands run in (`internal/terminal`), of
+  which we have the far end. `internal/pty` is Unix's, and knows nothing of
+  shells. What's **in front** there is the job that has the terminal: a command's
+  program, or the shell itself.
 - **Session**: a shell and what it has run, in a process of its own, which can
   outlive the window. In code it's `session.Session`, which has the commands,
   their output and the clients, around a `shell.Shell`: the shell's process and

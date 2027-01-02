@@ -1,4 +1,6 @@
-package shell
+//go:build unix
+
+package pty
 
 import (
 	"testing"

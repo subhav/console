@@ -6,16 +6,15 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // ErrBusy is for what the shell does only between commands.
@@ -32,22 +31,20 @@ var (
 	errNUL    = errors.New("command contains a NUL byte")
 )
 
-// A Shell is one shell process and its pty.
+// A Shell is one shell process and its terminal.
 type Shell struct {
-	cmd      *exec.Cmd
-	driver   driver
-	ptmx     *os.File
-	ptyFd    int        // ptmx's descriptor, read once so polling never races Close
-	ttyName  string     // the terminal's path
-	req      *os.File   // requests to the shell
-	respR    *os.File   // its responses
-	kept     []*os.File // the shell's ends of them, if kept here (see givePipes)
-	errR     *os.File   // commands' stderr
-	tmp      string     // the folder of its files (see environment)
-	pagerOn  bool       // whether Options.Pager was given
-	vars     []string   // Options.Vars
-	lastVars Vars       // as last sent; readControl's
-	openKey  string     // the browser's key, in its markers
+	process   *os.Process
+	driver    driver
+	terminal  terminal.Terminal
+	requests  io.WriteCloser // to the shell
+	responses io.ReadCloser
+	stderr    io.ReadCloser // commands'
+	kept      []io.Closer   // what closes once the shell has exited (see givePipes)
+	tmp       string        // the folder of its files (see environment)
+	pagerOn   bool          // whether Options.Pager was given
+	vars      []string      // Options.Vars
+	lastVars  Vars          // as last sent; readControl's
+	openKey   string        // the browser's key, in its markers
 
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries
@@ -57,7 +54,7 @@ type Shell struct {
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal
 
-	// ptyMu is held while writing to the pty, and through a capture. It's
+	// ptyMu is held while writing to the terminal, and through a capture. It's
 	// locked before mu, never after.
 	ptyMu sync.Mutex
 
@@ -74,9 +71,6 @@ type Shell struct {
 	// History was asked for while a command ran, to answer once it's done.
 	historyLater bool
 
-	// The terminal's modes once the shell's startup files have run, which
-	// each command starts with, whatever the last one left behind.
-	modes  *unix.Termios
 	rows   int
 	colors Colors // the client's
 	editor lineEditor
@@ -180,26 +174,26 @@ func (s *Shell) EOF() error {
 	if s.running != 0 {
 		return ErrBusy
 	}
-	return s.req.Close()
+	return s.requests.Close()
 }
 
 // Close ends the shell as closing a terminal would: every process in its session
-// gets SIGHUP (see hangup), the shell and its jobs alike, even after the
+// gets SIGHUP (see pty.Terminal), the shell and its jobs alike, even after the
 // shell has exited by itself. The shell is killed if it hasn't exited
 // shortly after.
 func (s *Shell) Close() error {
-	hangup(s.cmd.Process.Pid)
+	s.terminal.Hangup()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return nil
 	}
 	s.mu.Unlock()
-	s.req.Close()
+	s.requests.Close()
 	select {
 	case <-s.stop:
 	case <-time.After(2 * time.Second):
-		s.cmd.Process.Kill()
+		s.process.Kill()
 		// Its files go once it has: before a server's exit, too.
 		select {
 		case <-s.stop:
@@ -212,13 +206,13 @@ func (s *Shell) Close() error {
 // wait waits for the shell to exit, then for what it wrote, and sends
 // Closed.
 func (s *Shell) wait() {
-	err := s.cmd.Wait()
+	state, err := s.process.Wait()
 	for _, f := range s.kept {
 		f.Close() // the last writer, so the reader sees the end
 	}
 	code := 0
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		code = exitErr.ExitCode()
+	if err == nil {
+		code = state.ExitCode()
 	}
 	s.mu.Lock()
 	s.closed = true
@@ -245,9 +239,11 @@ func (s *Shell) wait() {
 	s.closeFiles()
 }
 
-// closeFiles closes our ends of the pty and pipes, those opened.
+// closeFiles closes our ends of the terminal and pipes, those opened.
 func (s *Shell) closeFiles() {
-	for _, f := range append([]*os.File{s.ptmx, s.req, s.errR, s.respR}, s.kept...) {
-		f.Close()
+	for _, f := range append([]io.Closer{s.terminal, s.requests, s.stderr, s.responses}, s.kept...) {
+		if f != nil { // as it started
+			f.Close()
+		}
 	}
 }

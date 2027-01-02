@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
 )
 
 // History asks for the shell's history, answered by a History event. The
@@ -35,8 +34,8 @@ func (s *Shell) ProgramHistory(in int) error {
 		return err
 	}
 	var entries []string
-	if pgid, _ := s.foreground(); pgid != 0 {
-		entries = programHistory(pgid)
+	if at, err := s.terminal.Look(); err == nil && at.Front != 0 {
+		entries = programHistory(at.Front)
 	}
 	s.emit(History{ID: in, Entries: entries})
 	return nil
@@ -102,9 +101,8 @@ var ErrNoPrompt = errors.New("the running program isn't waiting for a line in re
 // completeInProgram asks readline in the foreground program for completions,
 // through the terminal (see package readline), without showing the exchange.
 func (s *Shell) completeInProgram(req int, before string) error {
-	pgid, ok := s.foreground()
-	tio, err := termios.Get(s.ptyFd)
-	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
+	at, err := s.terminal.Look()
+	if err != nil || at.Front == 0 || !at.Readline || !readline.InUse(at.Front) {
 		return ErrNoPrompt
 	}
 	c := readline.NewCompletion("__rc_" + rand.Text())
@@ -119,7 +117,7 @@ func (s *Shell) completeInProgram(req int, before string) error {
 
 	go func() {
 		s.ptyMu.Lock()
-		if _, err := io.WriteString(s.ptmx, c.Request(before)); err == nil {
+		if _, err := io.WriteString(s.terminal, c.Request(before)); err == nil {
 			select {
 			case <-c.Done():
 			case <-time.After(2 * time.Second):

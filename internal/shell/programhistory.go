@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/raggedy/console/internal/process"
 )
 
 // A program's history: what a command that reads lines (a REPL: python,
@@ -43,7 +45,7 @@ func programKey(name string) string {
 
 // remember records line as given to the program in process group pgid.
 func remember(pgid int, line string) {
-	key := programKey(processName(pgid))
+	key := programKey(process.Name(pgid))
 	if key == "" || line == "" {
 		return
 	}
@@ -60,7 +62,7 @@ func remember(pgid int, line string) {
 // programHistory is the history of the program leading process group pgid,
 // oldest first, without repeats: the later of two stays.
 func programHistory(pgid int) []string {
-	key := programKey(processName(pgid))
+	key := programKey(process.Name(pgid))
 	if key == "" {
 		return nil
 	}
@@ -77,7 +79,7 @@ func programHistory(pgid int) []string {
 // historyPath is where a process keeps the history file named by variable
 // env, or file in its home, by its own environment where that's readable.
 func historyPath(pid int, env, file string) string {
-	environ, err := processEnv(pid)
+	environ, err := process.Env(pid)
 	if err != nil {
 		environ = os.Environ()
 	}
