@@ -36,8 +36,8 @@ type Console struct {
 	unread   []byte // of its output, what follow gave
 }
 
-// Open makes a console, with nothing in it.
-func Open(cols, rows uint16) (*Console, error) {
+// OpenConsole makes a console, with nothing in it.
+func OpenConsole(cols, rows uint16) (*Console, error) {
 	library, err := windows.LoadDLL(filepath.Join(Dir, "conpty.dll"))
 	if err != nil {
 		return nil, fmt.Errorf("no conpty.dll beside the console: %w", err)

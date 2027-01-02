@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+
+	"github.com/raggedy/console/internal/posix"
 )
 
 // Kinds are the shells there's a driver for: PowerShell; Windows PowerShell, 5.1,
@@ -31,7 +33,7 @@ func Find(shell string) (string, error) {
 	if !slices.Contains([]string{"bash", "zsh", "fish"}, shell) {
 		return exec.LookPath(shell)
 	}
-	for _, folder := range posixFolders() {
+	for _, folder := range posix.Folders() {
 		path := filepath.Join(folder, shell+".exe")
 		if _, err := os.Stat(path); err == nil {
 			return path, nil

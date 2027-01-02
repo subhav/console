@@ -16,8 +16,8 @@ import (
 // (cmd/conptyprobe/test.sh).
 
 func runKeeper() {
-	if KeeperInvoked() {
-		os.Exit(KeeperMain())
+	if conpty.KeeperInvoked() {
+		os.Exit(conpty.KeeperMain())
 	}
 	conpty.Dir = os.Getenv("CONPTY_DIR")
 }

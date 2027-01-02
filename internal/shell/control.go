@@ -41,7 +41,7 @@ func (s *Shell) control(kind string, in *responses) Event {
 		// The shell doesn't read the terminal, so it's ours to reset
 		// between commands.
 		unread := s.takeUnread()
-		s.resetModes()
+		s.terminal.Reset()
 		s.signal(id, &pending{code: code, dir: dir, unread: unread})
 		return nil
 	case "dir":
@@ -72,6 +72,19 @@ func sorted(vars []Variable) []Variable {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return vars
+}
+
+// takeUnread takes lines typed to a command that it ended without reading,
+// so that the next doesn't get them. They're returned if they were shown as
+// they were typed: not a password.
+func (s *Shell) takeUnread() string {
+	unread := s.terminal.Unread()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.HasSuffix(s.typed, unread) {
+		return ""
+	}
+	return unread
 }
 
 // signal records one of the three "done" signals for a command, with the

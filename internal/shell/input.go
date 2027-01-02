@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // Input writes to command id's terminal as if typed. "\x04" at the start of
@@ -19,14 +21,51 @@ func (s *Shell) Input(id int, data string) error {
 	if s.toLineEditor(id, data) {
 		return s.typeQueued(id)
 	}
-	return s.typeKeys(id, data)
+	in := s.terminal.Input(data)
+	if in.Signal != 0 {
+		return s.signalKey(in.Signal)
+	}
+	// The terminal doesn't echo: we do, as stdin, where it's typed.
+	if in.Shown != "" {
+		s.emit(Output{ID: id, Stream: "stdin", Data: in.Shown})
+		s.mu.Lock()
+		s.typed += in.Text
+		s.mu.Unlock()
+	}
+	s.remember(in.Lines...)
+	return s.terminal.Type(in)
+}
+
+// remember records lines as the history of the program in front, which reads
+// them. Not what's typed unseen, like passwords.
+func (s *Shell) remember(lines ...string) {
+	if len(lines) == 0 {
+		return
+	}
+	if at, err := s.terminal.Look(); err == nil && at.Front != 0 {
+		for _, line := range lines {
+			remember(at.Front, line)
+		}
+	}
 }
 
 // typeText writes text of our own to the terminal, as if typed there.
 func (s *Shell) typeText(text string) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	io.WriteString(&s.terminal, text)
+	io.WriteString(s.terminal, text)
+}
+
+// signalKey sends the running command's program the signal of a key typed to
+// it, as the terminal would. Called with ptyMu held.
+func (s *Shell) signalKey(sig terminal.Signal) error {
+	if sig == terminal.Interrupt {
+		return s.driver.interrupt()
+	}
+	if at, err := s.terminal.Look(); err != nil || at.Front == 0 {
+		return err // the shell's own, which would stop or end it
+	}
+	return s.terminal.Signal(sig)
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
@@ -57,7 +96,11 @@ func (s *Shell) interrupt(id int) error {
 	s.mu.Lock()
 	s.editor.queue = nil // as a terminal drops what's typed ahead
 	s.mu.Unlock()
-	return s.typeInterrupt()
+	if at, err := s.terminal.Look(); err == nil && at.Signals {
+		return s.driver.interrupt()
+	}
+	_, err := io.WriteString(s.terminal, "\x03")
+	return err
 }
 
 // Suspend stops command id's program, as ^Z typed at its terminal does: the
@@ -67,10 +110,10 @@ func (s *Shell) Suspend(id int) error {
 	if s.checkStarted(id) != nil {
 		return nil
 	}
-	if pgid, _ := s.foreground(); pgid == 0 {
+	if at, err := s.terminal.Look(); err != nil || at.Front == 0 {
 		return nil
 	}
-	return s.terminal.suspend()
+	return s.terminal.Signal(terminal.Suspend)
 }
 
 // Stop ends command id, if it's running, escalating until it has finished: the
@@ -113,11 +156,11 @@ func (s *Shell) halt(id int) {
 			return
 		}
 		if s.checkStarted(id) == nil && time.Now().After(next) {
-			if pgid, ok := s.foreground(); ok {
-				if pgid != target {
-					target, rung = pgid, 0
+			if at, err := s.terminal.Look(); err == nil {
+				if at.Front != target {
+					target, rung = at.Front, 0
 				}
-				s.haltGroup(id, pgid, rung)
+				s.haltGroup(id, target, rung)
 				rung++
 				next = time.Now().Add(step)
 			}
@@ -130,13 +173,30 @@ func (s *Shell) halt(id int) {
 	}
 }
 
-// Resize sets the pty size, which signals SIGWINCH to the foreground job.
+// haltLadder are the signals that end a command, one after another.
+var haltLadder = []terminal.Signal{terminal.Interrupt, terminal.Terminate, terminal.Kill}
+
+// haltGroup sends process group pgid of command id, 0 if it's the shell's, the
+// signal at rung of haltLadder, if there is one.
+func (s *Shell) haltGroup(id, pgid, rung int) {
+	switch {
+	case pgid == 0 && (rung == 0 || s.driver.jobControl()):
+		s.interrupt(id)
+	case rung < len(haltLadder):
+		s.terminal.Kill(pgid, haltLadder[rung]) // for 0, all that share the shell's group
+	}
+}
+
+// Resize sets the terminal's size, which its programs are told of.
 func (s *Shell) Resize(cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
 		return errors.New("invalid size")
 	}
+	if s.terminal == nil { // one that was never started, as in others' tests
+		return errClosed
+	}
 	s.mu.Lock()
 	s.rows = int(rows)
 	s.mu.Unlock()
-	return s.terminal.setSize(cols, rows)
+	return s.terminal.Resize(cols, rows)
 }

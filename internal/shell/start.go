@@ -76,6 +76,8 @@ func Start(opts Options) (*Shell, error) {
 		wake:    make(chan struct{}, 1),
 		stirred: make(chan struct{}, 1),
 	}
+	s.folder = func(name string) string { return name }
+	s.path = s.folder
 	s.watcher.s = s
 	s.driver = newDriver(Kind(opts.Shell), s)
 	if path, err := Find(opts.Shell); err == nil {
@@ -129,7 +131,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 		return err
 	}
 	cmd.Dir = opts.Dir
-	s.process, err = s.start(cmd)
+	s.process, err = s.terminal.Start(command(cmd, ch))
 	// The shell has its ends now.
 	ch.close()
 	if stdin, ok := cmd.Stdin.(*os.File); ok {

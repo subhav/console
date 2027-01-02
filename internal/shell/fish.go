@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/raggedy/console/internal/terminal"
 )
 
 //go:embed server.fish
@@ -126,7 +128,7 @@ func fishQuote(s string) string {
 // ready: fish's startup files have run. Fish 3 serves from its line
 // editor, which has changed the modes (see server.fish): they go back to
 // those saved as its server loaded.
-func (f *fishDriver) ready() { f.s.resetModes() }
+func (f *fishDriver) ready() { f.s.terminal.Reset() }
 
 // quiet: its line editor's drawing, as it serves from there.
 func (*fishDriver) quiet() bool { return true }
@@ -164,7 +166,8 @@ const askTimeout = 2 * time.Second
 // long. f.s.mu is held.
 func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
-	f.interruptFish()
+	// Between commands, fish is in front itself, with what it runs for itself.
+	f.s.terminal.Signal(terminal.Interrupt)
 	// If it had just answered, and was about to wait for a request, it sees
 	// the interrupt only once it has read one, which it then drops: this one,
 	// which asks nothing, not the command.
@@ -276,15 +279,12 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 	s := f.s
 	switch kind {
 	case "modes", "latemodes": // as its server loads: answered once saved
-		s.saveModes()
+		s.terminal.Save(kind == "latemodes")
 		s.mu.Lock()
-		if kind == "latemodes" {
-			f.externalModes()
-		}
 		f.send("")
 		s.mu.Unlock()
 	case "interrupted": // serving again after SIGINT
-		s.resetModes()
+		s.terminal.Reset()
 		// What it was asked before now it skips; Go answers it.
 		s.mu.Lock()
 		if !s.closed {

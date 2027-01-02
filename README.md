@@ -262,7 +262,11 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
-| `internal/conpty` | The terminal on Windows, and Microsoft's console for it |
+| `internal/terminal` | What a shell needs of its terminal |
+| `internal/pty` | That terminal, on Linux and macOS |
+| `internal/conpty` | On Windows, and Microsoft's console for it |
+| `internal/posix` | The Unix that Git's bash is on, there |
+| `internal/process` | What the system knows of a process |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |
 | `internal/conformance` | Runs other terminals' tests on those two |

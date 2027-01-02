@@ -31,7 +31,7 @@ func (s *Shell) readOutput(nonce string) {
 			}
 		}
 	}
-	inOrder([2]<-chan []byte{chunks(&s.terminal), chunks(s.stderr)}, [2]*splitter{stdout, stderr})
+	inOrder([2]<-chan []byte{chunks(s.terminal), chunks(s.stderr)}, [2]*splitter{stdout, stderr})
 }
 
 // chunks reads f to its end, which closes the channel.

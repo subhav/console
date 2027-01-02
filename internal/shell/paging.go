@@ -120,7 +120,11 @@ func (s *Shell) closePager(id int) {
 		p.Close()
 	}
 	if p := s.paging; p != nil && p.id == id && p.pid > 0 {
-		s.quitPager(p.pid)
+		// Anything can write a marker, so only ask a process that's part of
+		// what's running.
+		if s.terminal.Runs(p.pid) {
+			pager.Quit(p.pid)
+		}
 	}
 }
 

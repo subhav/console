@@ -3,6 +3,10 @@ package shell
 import (
 	"sync"
 	"time"
+
+	"github.com/raggedy/console/internal/process"
+	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // poll watches the running command's terminal: its modes, and its
@@ -80,25 +84,37 @@ type watcher struct {
 func (w *watcher) look(id int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	pgid, ok := w.s.foreground()
-	if e, ok := w.modeNow(pgid); ok {
-		e.ID = id
-		w.lookAtMode(w.s.driver.modeOf(e))
-	}
-	if !ok {
+	at, err := w.s.terminal.Look()
+	if err != nil {
 		return
 	}
+	w.lookAtMode(w.s.driver.modeOf(w.modeOf(id, at), at))
+	pgid := at.Front
 	job := Job{ID: id, Pgid: pgid}
 	if pgid != 0 {
 		// Looked up each time: until it's started its program, a process
 		// has the shell's name.
-		job.Name = processName(pgid)
+		job.Name = process.Name(pgid)
 	}
 	ended := job.Name == "" && pgid == w.job.Pgid && id == w.job.ID
 	if job != w.job && !ended {
 		w.job = job
 		w.s.emit(job)
 	}
+}
+
+// modeOf is how command id's program reads its input, by what's seen of its
+// terminal.
+func (w *watcher) modeOf(id int, at terminal.State) Mode {
+	e := Mode{
+		ID:         id,
+		Echo:       at.Echo,
+		Canonical:  at.Lines,
+		LineEditor: at.Readline && at.Front != 0 && w.usesReadline(at.Front),
+	}
+	// Readline has its modes set only while it reads a line.
+	e.Waiting = e.LineEditor || e.Canonical && at.Reading
+	return e
 }
 
 func (w *watcher) lookAtMode(e Mode) {
@@ -111,4 +127,17 @@ func (w *watcher) lookAtMode(e Mode) {
 	if e != last {
 		w.s.emit(e)
 	}
+}
+
+// usesReadline reports whether the program leading process group pgid, whose
+// terminal has readline's modes, has it loaded too. Mistaking a program that
+// reads keys for one in readline would break it, where the other way round
+// it only gets keys as typed, so both must hold. It looks again at most
+// every second, as that takes reading /proc: but it does, as Python's own
+// line editor loads its curses, which tells it apart, late.
+func (w *watcher) usesReadline(pgid int) bool {
+	if pgid != w.pgid || time.Since(w.lookedAt) > time.Second {
+		w.pgid, w.lookedAt, w.readline = pgid, time.Now(), readline.InUse(pgid)
+	}
+	return w.readline
 }

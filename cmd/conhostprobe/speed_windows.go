@@ -62,7 +62,7 @@ func timeOurs(args []string) (time.Duration, int) {
 }
 
 func timeConPTY(self string, args []string) (time.Duration, int) {
-	c, err := conpty.Open(cols, rows)
+	c, err := conpty.OpenConsole(cols, rows)
 	if err != nil {
 		fmt.Println(err)
 		return 0, 0

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
@@ -52,7 +54,7 @@ type driver interface {
 	quiet() bool
 	// modeOf is how the running command reads its input, by what was seen of
 	// its terminal.
-	modeOf(Mode) Mode
+	modeOf(m Mode, at terminal.State) Mode
 	// jobControl: commands run in process groups of their own.
 	jobControl() bool
 }
@@ -118,11 +120,11 @@ func Kind(shell string) string {
 // baseDriver is what a driver does, unless its shell differs.
 type baseDriver struct{ s *Shell }
 
-func (d baseDriver) ready() { d.s.saveModes() }
+func (d baseDriver) ready() { d.s.terminal.Save(false) }
 
 func (baseDriver) started() {}
 
-func (d baseDriver) interrupt() error { return d.s.terminal.interrupt() }
+func (d baseDriver) interrupt() error { return d.s.terminal.Signal(terminal.Interrupt) }
 
 // suggest answers none: only fish and PowerShell suggest.
 func (d baseDriver) suggest(req int, _ string) error {
@@ -136,7 +138,7 @@ func (baseDriver) exitCode() (int, bool) { return 0, false }
 
 func (baseDriver) quiet() bool { return false }
 
-func (baseDriver) modeOf(m Mode) Mode { return m }
+func (baseDriver) modeOf(m Mode, _ terminal.State) Mode { return m }
 
 func (baseDriver) jobControl() bool { return true }
 

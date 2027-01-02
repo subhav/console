@@ -14,6 +14,7 @@ import (
 
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // ErrBusy is for what the shell does only between commands.
@@ -34,16 +35,19 @@ var (
 type Shell struct {
 	process   *os.Process
 	driver    driver
-	terminal  terminal
+	terminal  terminal.Terminal
 	requests  io.WriteCloser // to the shell
 	responses io.ReadCloser
 	stderr    io.ReadCloser // commands'
 	kept      []io.Closer   // what closes once the shell has exited (see givePipes)
 	tmp       string        // the folder of its files (see environment)
 	pagerOn   bool          // whether Options.Pager was given
-	vars      []string      // Options.Vars
-	lastVars  Vars          // as last sent; readControl's
-	openKey   string        // the browser's key, in its markers
+	// The client's name for a folder, by the shell's, and the shell's for a file,
+	// by ours: where it has names of its own.
+	folder, path func(string) string
+	vars         []string // Options.Vars
+	lastVars     Vars     // as last sent; readControl's
+	openKey      string   // the browser's key, in its markers
 
 	events  chan Event
 	answers chan string   // to programs' queries: see answerQueries
@@ -53,7 +57,7 @@ type Shell struct {
 	readers sync.WaitGroup
 	watcher watcher // of the running command's terminal
 
-	// ptyMu is held while writing to the pty, and through a capture. It's
+	// ptyMu is held while writing to the terminal, and through a capture. It's
 	// locked before mu, never after.
 	ptyMu sync.Mutex
 
@@ -177,11 +181,11 @@ func (s *Shell) EOF() error {
 }
 
 // Close ends the shell as closing a terminal would: every process in its session
-// gets SIGHUP (see hangup), the shell and its jobs alike, even after the
+// gets SIGHUP (see pty.Terminal), the shell and its jobs alike, even after the
 // shell has exited by itself. The shell is killed if it hasn't exited
 // shortly after.
 func (s *Shell) Close() error {
-	s.hangup()
+	s.terminal.Hangup()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -238,10 +242,9 @@ func (s *Shell) wait() {
 	s.closeFiles()
 }
 
-// closeFiles closes our ends of the pty and pipes, those opened.
+// closeFiles closes our ends of the terminal and pipes, those opened.
 func (s *Shell) closeFiles() {
-	s.terminal.Close()
-	for _, f := range append([]io.Closer{s.requests, s.stderr, s.responses}, s.kept...) {
+	for _, f := range append([]io.Closer{s.terminal, s.requests, s.stderr, s.responses}, s.kept...) {
 		if f != nil { // as it started
 			f.Close()
 		}

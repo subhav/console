@@ -1,4 +1,4 @@
-package shell
+package conpty
 
 import (
 	"bufio"
@@ -7,14 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/raggedy/console/internal/posix"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // keeperName is the name the keeper is run by, which is all that tells it from the
@@ -27,18 +28,9 @@ func KeeperInvoked() bool { return len(os.Args) > 0 && os.Args[0] == keeperName 
 
 // sight is what the keeper sees in its console.
 type sight struct {
-	Modes    uint32    // of input
-	Posix    bool      // whether they're those of a program on a posix
-	Programs []program // running in it, but for the shell and the keeper, first to last
-	Reading  bool      // whether one, or the shell, waits to read from it
-}
-
-// signals reports whether ^C is a signal, and not a key.
-func (s sight) signals() bool { return s.Modes&windows.ENABLE_PROCESSED_INPUT != 0 }
-
-type program struct {
-	PID  int
-	Name string
+	terminal.State
+	Programs []int // running in it, but for the shell and the keeper, first to last
+	Posix    bool  // whether the modes are those of a program on a posix
 }
 
 // KeeperMain is the keeper: the first program in a shell's console, and in it until
@@ -76,7 +68,7 @@ func KeeperMain() int {
 	if err != nil {
 		return fail(err)
 	}
-	k := &keeping{in: windows.Handle(in.Fd()), out: windows.Handle(out.Fd())}
+	k := &keeping{in: windows.Handle(in.Fd()), out: windows.Handle(out.Fd()), screen: out}
 	k.prepare()
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, pipes[2]
@@ -90,26 +82,27 @@ func KeeperMain() int {
 		p.Close()
 	}
 	k.shell = uint32(cmd.Process.Pid)
+	k.posix = posix.Of(command[0])
 	go func() {
 		tell := json.NewEncoder(pipes[1])
 		for asked := bufio.NewScanner(pipes[0]); asked.Scan(); {
-			what, file, _ := strings.Cut(asked.Text(), " ")
+			what := asked.Text()
 			switch what {
 			case "save":
-				k.save(file)
+				k.save()
 			case "reset":
 				k.reset()
 			case "type": // lines may be a password now; keys go as they are
-				if k.posix != nil && k.posix.last&windows.ENABLE_LINE_INPUT != 0 {
-					k.posix.look()
+				if k.modes != nil && k.modes.Last().Lines {
+					k.modes.Look()
 				}
 			case "interrupt":
-				if k.posix != nil {
-					k.posix.look()
+				if k.modes != nil {
+					k.modes.Look()
 				}
 			}
 			seen := k.look()
-			if what == "interrupt" && k.posix != nil && seen.signals() {
+			if what == "interrupt" && k.modes != nil && seen.Signals {
 				k.interrupt()
 			}
 			tell.Encode(seen)
@@ -122,12 +115,13 @@ func KeeperMain() int {
 // keeping is a keeper's console.
 type keeping struct {
 	in, out         windows.Handle
-	inMode, outMode uint32 // at first
+	screen          *os.File // out
+	inMode, outMode uint32   // at first
 	shell           uint32
-	ours            []uint32    // other processes of the shell's, and ours
-	posix           *posixModes // if it's on one
-	posixPID        uint32
-	before          []uint32 // what ran in the console as the command began
+	ours            []uint32     // other processes of the shell's, and ours
+	posix           *posix.Posix // that the shell is on, or nil
+	modes           *posix.Modes // for a shell that is
+	before          []uint32     // what ran in the console as the command began
 }
 
 var (
@@ -162,36 +156,44 @@ func (k *keeping) reset() {
 	windows.SetConsoleMode(k.out, k.outMode)
 	windows.FlushConsoleInputBuffer(k.in)
 	k.before = processes()
-	if k.posix != nil {
-		k.posix.reset()
+	if k.modes != nil {
+		k.modes.Reset()
 	}
 }
 
 // interrupt has the posix signal the command: the last job it started, or if there's
 // none, the shell itself.
 func (k *keeping) interrupt() {
-	ask := "INT"
+	var programs []int
 	for _, pid := range processes() {
-		if pid != k.posixPID && !slices.Contains(k.before, pid) {
-			ask += fmt.Sprintf(" %d", pid)
+		if !slices.Contains(k.ours, pid) && !slices.Contains(k.before, pid) {
+			programs = append(programs, int(pid))
 		}
 	}
-	k.posix.ask(ask)
+	k.modes.Interrupt(programs)
 }
 
-// save is once the shell is ready: what runs in the console is of the shell then. If it's
-// on a posix, sh is its sh.
-func (k *keeping) save(sh string) {
+// save is once the shell is ready: what runs in the console is of the shell then.
+func (k *keeping) save() {
+	if k.modes != nil {
+		k.modes.Save()
+	}
 	k.ours = processes()
-	if sh == "" {
+	if k.posix == nil || k.modes != nil {
 		return
 	}
-	if k.posix != nil {
-		k.posix.saved = k.posix.look()
-	} else if m, pid, err := startPosixModes(sh); err == nil {
-		k.posix, k.posixPID = m, uint32(pid)
+	modes, pid, err := k.posix.StartModes(func(program string, args []string, stdin, stdout *os.File) (int, error) {
+		cmd := exec.Command(program, args...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, k.screen
+		err := cmd.Start()
+		if err != nil {
+			return 0, err
+		}
+		return cmd.Process.Pid, nil
+	})
+	if err == nil {
+		k.modes, k.ours = modes, append(k.ours, uint32(pid))
 	}
-	k.ours = append(k.ours, k.posixPID)
 }
 
 // processes are those in the console, first to last.
@@ -207,31 +209,28 @@ func processes() []uint32 {
 }
 
 func (k *keeping) look() sight {
-	var s sight
-	windows.GetConsoleMode(k.in, &s.Modes)
-	pids := processes()
+	var mode uint32
+	windows.GetConsoleMode(k.in, &mode)
+	s := sight{State: terminal.State{
+		Echo:    mode&windows.ENABLE_ECHO_INPUT != 0,
+		Lines:   mode&windows.ENABLE_LINE_INPUT != 0,
+		Signals: mode&windows.ENABLE_PROCESSED_INPUT != 0,
+	}}
 	// A posix has the console send it all as keys, but while Windows' programs run.
-	if k.posix != nil && s.Modes&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0 && s.Modes&windows.ENABLE_LINE_INPUT == 0 {
-		s.Modes, s.Posix = k.posix.now(), true
+	if k.modes != nil && mode&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0 && !s.Lines {
+		s.State, s.Posix = k.modes.Lately(), true
 	}
+	pids := processes()
 	for _, pid := range pids {
 		if pid != k.shell && pid != uint32(os.Getpid()) && !slices.Contains(k.ours, pid) {
-			s.Programs = append(s.Programs, program{int(pid), processName(int(pid))})
+			s.Programs = append(s.Programs, int(pid))
 		}
 	}
-	if s.Modes&windows.ENABLE_LINE_INPUT != 0 {
-		s.Reading = reading(pids)
+	if len(s.Programs) > 0 {
+		s.Front = s.Programs[0]
 	}
+	s.Reading = s.Lines && reading(pids)
 	return s
-}
-
-// programName is the name of a program, by its path.
-func programName(path string) string {
-	name := filepath.Base(path)
-	if ext := filepath.Ext(name); strings.EqualFold(ext, ".exe") {
-		name = name[:len(name)-len(ext)]
-	}
-	return name
 }
 
 // reading reports whether any of the processes waits to read a console: whether one

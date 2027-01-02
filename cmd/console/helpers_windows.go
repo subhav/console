@@ -4,8 +4,8 @@ import (
 	"os"
 
 	"github.com/raggedy/console/internal/browse"
+	"github.com/raggedy/console/internal/conpty"
 	"github.com/raggedy/console/internal/pager"
-	"github.com/raggedy/console/internal/shell"
 )
 
 // helperMain runs the pager, the browser or the keeper of a shell's console, if
@@ -16,8 +16,8 @@ func helperMain() (int, bool) {
 		return pager.Main(), true
 	case browse.Invoked():
 		return browse.Main(os.Args), true
-	case shell.KeeperInvoked():
-		return shell.KeeperMain(), true
+	case conpty.KeeperInvoked():
+		return conpty.KeeperMain(), true
 	}
 	return 0, false
 }
