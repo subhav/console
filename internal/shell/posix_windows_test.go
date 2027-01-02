@@ -60,7 +60,7 @@ func TestPosixInterrupt(t *testing.T) {
 			"sleep 5 | cat; echo after",
 			"read x; echo after",
 			"ping -n 9 127.0.0.1; echo after",
-			"powershell -NoProfile -Command 'Start-Sleep 9'; echo after",
+			"powershell -NoProfile -Command '\"up\"; Start-Sleep 9'; echo after",
 			map[bool]string{false: "while :; do :; done; echo after", true: "while true; end; echo after"}[strings.Contains(shell, "fish")],
 		} {
 			if strings.HasPrefix(cmd, "read") && strings.Contains(shell, "fish") {
@@ -70,10 +70,10 @@ func TestPosixInterrupt(t *testing.T) {
 				continue // ^C ends this shell, when it has no program running
 			}
 			id := h.begin(cmd)
-			time.Sleep(700 * time.Millisecond)
-			if strings.HasPrefix(cmd, "powershell") {
-				time.Sleep(2 * time.Second) // it loses one that comes as it starts
+			if strings.HasPrefix(cmd, "powershell") { // it loses one that comes as it starts
+				until(h, func(Output) bool { return strings.Contains(h.stdout(id), "up") })
 			}
+			time.Sleep(700 * time.Millisecond)
 			began := time.Now()
 			h.s.Interrupt(id)
 			e := h.exit(id)

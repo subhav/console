@@ -288,6 +288,10 @@ func until[E Event](h *harness, match func(E) bool) E {
 				return e
 			}
 		case <-timeout:
+			if os.Getenv("CONHOST_TRACE") != "" {
+				all := make([]byte, 1<<20)
+				h.t.Logf("GOROUTINES\n%s", all[:runtime.Stack(all, true)])
+			}
 			h.t.Fatalf("timed out; events: %+v", h.log)
 		}
 	}

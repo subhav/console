@@ -29,11 +29,12 @@ type Modes struct {
 
 // askScript puts the modes it reads in place, or for "", says which there are. And INT has
 // it interrupt the last job with one of some programs, by their numbers for Windows, or
-// if there's none, the shell, whose process group this is in. Its stty has to be the installation's own.
+// if there's none, the shell, whose process group this is in. It answers once its stty has
+// gone, which is in the console too, and has to be the installation's own.
 const askScript = `PATH=/usr/bin; trap '' INT QUIT TSTP TTIN TTOU; exec 3<>/dev/tty 2>/dev/null
 while read -r ask programs; do
 	case $ask in
-	"") stty -g <&3 || echo ;;
+	"") echo $(exec stty -g <&3) ;;
 	INT)
 		job=0
 		for at in /proc/[0-9]*; do
@@ -41,7 +42,7 @@ while read -r ask programs; do
 			*" $pid "*) read -r job <$at/pgid && job=-$job ;;
 			esac
 		done
-		kill -INT -- $job; stty -g <&3 || echo ;;
+		kill -INT -- $job; echo $(exec stty -g <&3) ;;
 	*) stty "$ask" <&3; echo "$ask" ;;
 	esac
 done`
@@ -76,6 +77,9 @@ func (m *Modes) ask(modes string) string {
 	began := time.Now()
 	fmt.Fprintln(m.in, modes)
 	said, _ := m.out.ReadString('\n')
+	if os.Getenv("CONHOST_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "TRACE %p asked %q: %q, %v\n", m, modes, said, time.Since(began))
+	}
 	said = strings.TrimSpace(said)
 	m.at, m.took = time.Now(), time.Since(began)
 	// Its flags are for input, output, control, and local ones; then the keys.

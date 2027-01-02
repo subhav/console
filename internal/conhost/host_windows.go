@@ -118,7 +118,7 @@ func (h *host) Read(p []byte) (int, error) {
 		h.more.Wait()
 	}
 	n := copy(p, h.screen.out)
-	trace("out %q", p[:n])
+	h.trace("out %q", p[:n])
 	h.screen.out = append(h.screen.out[:0], h.screen.out[n:]...)
 	if len(h.screen.out) < maxUnread {
 		h.release()
@@ -137,7 +137,7 @@ func (h *host) resize(cols, rows uint16) {
 
 // Write types, as a terminal sends keys.
 func (h *host) Write(p []byte) (int, error) {
-	trace("typed %q, mode %#x", p, h.Mode())
+	h.trace("typed %q, mode %#x", p, h.Mode())
 	for rest := p; len(rest) > 0; {
 		n := slices.Index(rest, 3) // ^C
 		if n < 0 {
@@ -165,7 +165,7 @@ func (h *host) Write(p []byte) (int, error) {
 func (h *host) TypeLines(text string) error {
 	h.mu.Lock()
 	h.screen.Expect(text)
-	trace("lines %q", text)
+	h.trace("lines %q", text)
 	h.mu.Unlock()
 	_, err := h.Write([]byte(text))
 	return err
