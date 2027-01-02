@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/raggedy/console/internal/process"
 	"github.com/raggedy/console/internal/terminal/conhost"
 	"github.com/raggedy/console/internal/terminal/msys"
 )
@@ -141,6 +143,13 @@ func (t *consoleTerminal) Signal(sig Signal) error {
 func (t *consoleTerminal) signalJob() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.stty != nil {
+		names := ""
+		for _, pid := range t.see().programs {
+			names += " " + process.Name(pid)
+		}
+		fmt.Printf("MODE %s %#x reading=%v%s\n", t.msys.Program("x"), t.Mode(), t.Reading(), names)
+	}
 	if t.stty == nil || t.Mode()&windows.ENABLE_PROCESSED_INPUT != 0 {
 		return false
 	}
