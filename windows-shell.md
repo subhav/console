@@ -3,7 +3,25 @@
 Whether the console could run commands on Windows itself, not only in WSL or over ssh.
 It can: this is built, on the branch `claude/windows`, with PowerShell 7 and 5.1 and Git's
 bash. Its `notes/windows-shells.md` has what came of it. What follows is from before, when
-it was to be found out.
+it was to be found out, but for the next part.
+
+## A Windows host, over ssh
+
+Not built. Sessions run there, and after the login all of it goes over ssh's stdin and
+stdout, as with any host. What's left is getting there:
+
+- **On the host**: Windows' OpenSSH Server, which is an optional feature, and a key. An
+  administrator's goes in a file apart, `administrators_authorized_keys`.
+- **The first command** (`runCopy`) is a line of sh, and ssh there runs `cmd`, unless it's
+  set to run another. It would take one for PowerShell, and it isn't known to be Windows
+  until the first has failed: so two logins, or hosts that are remembered.
+- **What's copied** is three files: `console.com`, `conpty.dll` and `OpenConsole.exe`. An app
+  on Linux or a Mac would have to come with them.
+- **Sessions that outlast the connection**: Windows' sshd may end all that a login started,
+  once it's gone. Not known, and the one to try first, as reattaching depends on it.
+
+With the console installed there, `-ssh_console` may do already, but for its quoting, which is
+sh's. GitHub's Windows can have an ssh server, and connect to itself, to try it on.
 
 ## PowerShell as a shell
 
