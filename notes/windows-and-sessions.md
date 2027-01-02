@@ -94,7 +94,8 @@ How a window reaches its shell
 | `console web` | any browser | the app | a child, here |
 | `console` | browser `--app`, or WebKit's (in-process) | the app | a child, here |
 | `console -ssh host` | the same | the app | `ssh host console server -mux` |
-| `console.exe` | WebView2 | `console.exe` (in-process) | `wsl.exe ... console server -mux` |
+| `console.exe` | WebView2 | `console.exe` (in-process) | `console.com`, a child there |
+| `console.exe -wsl` | the same | the same | `wsl.exe ... console server -mux` |
 | `console.exe -ssh host` | WebView2 | `console.exe` | `ssh host console server -mux` |
 
 Ctrl-N opens another window of the same app: a new shell on this machine, in

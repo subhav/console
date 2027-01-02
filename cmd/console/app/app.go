@@ -55,10 +55,9 @@ type Config struct {
 	SSH string
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
-	// WSL is for sessions in WSL, from Windows: which is the default for
-	// the app on Windows, if there's any.
+	// WSL is for sessions in WSL, from Windows.
 	WSL bool
-	// Windows is for sessions on Windows itself, from there.
+	// Windows is for sessions on Windows itself, which is the default there.
 	Windows bool
 	// Distro is the WSL distribution, or "" for the default, which Run finds
 	// the name of.
@@ -86,16 +85,7 @@ func Run(c Config) int {
 	if c.onWindows() {
 		distros = wslDistros()
 	}
-	c = c.openOn(srv.settings.app().Host, distros)
-	if c.onWindows() {
-		switch {
-		case c.Windows || c.Distro != "":
-		case len(distros) > 0:
-			c.Distro = distros[0]
-		default:
-			c.Windows = !c.WSL
-		}
-	}
+	c = c.openOn(srv.settings.app().Host, distros).onThisComputer(distros)
 	if c.Shortcut != "" {
 		if c.start = shortcutPlace(srv.settings.app().Shortcuts, c, distros); c.start == (place{}) {
 			log.Printf("there's no shortcut %q", c.Shortcut)
@@ -229,6 +219,19 @@ func (c Config) openOn(host string, distros []string) Config {
 		c.Windows = true
 	case c.Attach == "" && len(c.Args) == 0:
 		c.SSH = host
+	}
+	return c
+}
+
+// onThisComputer is c with where shells on this computer run, if it's one with Windows:
+// there, or if c says so, in WSL, on its default distribution, the first.
+func (c Config) onThisComputer(distros []string) Config {
+	switch {
+	case !c.onWindows() || c.Distro != "":
+	case !c.WSL:
+		c.Windows = true
+	case len(distros) > 0:
+		c.Distro = distros[0]
 	}
 	return c
 }

@@ -189,6 +189,30 @@ func TestOpenOn(t *testing.T) {
 	}
 }
 
+func TestOnThisComputer(t *testing.T) {
+	distros := []string{"Debian", "Ubuntu"}
+	unsaid := ""
+	if runtime.GOOS == "windows" {
+		unsaid = "Windows"
+	}
+	for _, c := range []struct {
+		with    Config
+		distros []string
+		want    string
+	}{
+		{Config{}, distros, unsaid},
+		{Config{Windows: true}, distros, "Windows"},
+		{Config{WSL: true}, distros, "Debian"},
+		{Config{WSL: true, Distro: "Ubuntu"}, distros, "Ubuntu"},
+		{Config{WSL: true}, nil, "WSL"},
+		{Config{}.openOn("Ubuntu", distros), distros, "Ubuntu"},
+	} {
+		if got := c.with.onThisComputer(c.distros); target(got) != c.want {
+			t.Errorf("%+v, with %q: %q, want %q", c.with, c.distros, target(got), c.want)
+		}
+	}
+}
+
 func TestOpenAddress(t *testing.T) {
 	t.Setenv("PATH", "") // it would find nothing to open one
 	for link, want := range map[string]bool{

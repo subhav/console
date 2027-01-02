@@ -98,8 +98,9 @@ the shell gets its requests, and which shells there are, in files of its own for
 - **Folders** have slashes wherever the client sees them, `C:/Windows`. Windows and
   PowerShell take those, and the client needn't know which system it is.
 
-In the app, `Windows` is a host, beside WSL's distributions; or where shells run, if
-there are none, or with `-wsl=false`. A session is a process with a socket, as on Linux,
+In the app, `Windows` is where shells run, and WSL's distributions are hosts beside it. With
+`-wsl`, or one of them as the `host` in the settings, it's the other way around
+(`Config.onThisComputer`). A session is a process with a socket, as on Linux,
 in `%LocalAppData%\raggedy-console\sessions`.
 
 Its program is `console.com`, which is the console again, but built as a console program.

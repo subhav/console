@@ -58,7 +58,7 @@ var (
 )
 
 func init() {
-	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows, which is the default there if it's installed; -wsl=name for a distribution other than the default, and -wsl=false for Windows' own shells")
+	flag.Var(&wsl, "wsl", "Run shells in WSL, from Windows; -wsl=name for a distribution other than its default. With -wsl=false, they're Windows' own, whatever the settings say")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), `Usage:
   console [flags]      open a window: the console, as an app

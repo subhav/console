@@ -74,8 +74,8 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 ### For Windows
 
-Shells run in WSL, or on Windows itself: PowerShell, Git's bash, or bash, zsh or fish on MSYS2
-or Cygwin. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
+Shells run on Windows itself (PowerShell, Git's bash, or bash, zsh or fish on MSYS2 or Cygwin),
+or in WSL: to have windows open there, choose it in Settings, as the host. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
 each, into the same Windows folder:
 
 ```bash
@@ -116,7 +116,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash (on a Mac, zsh), or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
-| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default. `-wsl=false` for Windows itself |
+| `-wsl` | On Windows, run shells in WSL: in its default distribution, or with `-wsl=NAME`, in that one. `-wsl=false` for Windows itself, whatever the settings say |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
 | `-phone` | [The https address phones may use](#from-a-phone). Without it, none can |
 | `-phone_addr` | Address to listen on for them. Default: `127.0.0.1:14502` |
@@ -215,7 +215,7 @@ They're in the window's menu, or by Ctrl-, (Cmd-, on a Mac). They're kept in
 
 `shell` is for new sessions on every host that has it; with several, as in
 `["fish", "bash"]`, it's the first that the host has. `host` is where windows open: a
-host from your `~/.ssh/config`, or on Windows, a WSL distribution. `status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
+host from your `~/.ssh/config`, or on Windows, a WSL distribution, in place of Windows itself. `status` is what's shown of the shell's status: `git`, `jj`, `venv`, `conda`, `nix` and
 `container`, or fewer. `statusIn` is where: `bar`, the address bar, or `prompt`. Windows that are open follow when you go back to them.
 
 Two are only in the file: `keepOutput`, how many megabytes of output a session keeps
