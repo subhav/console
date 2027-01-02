@@ -2,8 +2,8 @@
   {"query": "token=t", "launch": {"token": "t"}},
   {"query": "token=", "launch": {}},
   {
-    "query": "accent=%230078d4&contrast=&local=WSL&material=mica&text=15&to=WSL&token=&vscode=",
-    "launch": {"accent": "#0078d4", "contrast": true, "local": "WSL", "material": "mica", "text": 15, "vscode": true, "place": {"to": "WSL"}}
+    "query": "accent=%230078d4&contrast=&host=wsl%3A&material=mica&text=15&to=WSL&token=&vscode=",
+    "launch": {"accent": "#0078d4", "contrast": true, "material": "mica", "text": 15, "vscode": true, "place": {"host": "wsl:", "to": "WSL"}}
   },
   {
     "query": "app=window&dir=~%2Fa+b%26c&gtk3=&host=me%40devbox&shell=%2Fbin%2Ffish&to=devbox&token=t",

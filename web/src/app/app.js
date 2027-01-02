@@ -33,18 +33,14 @@ export function sameHost(a, b) {
     return (a.to ?? "") === (b.to ?? "");
 }
 
-/**
- * The app's own machine; on Windows, that or a WSL distribution, by the settings.
- * @returns {Place}
- */
+/** This computer, which has no name here. @returns {Place} */
 export function localPlace() {
-    return {host: ".", to: launched().local};
+    return {host: "."};
 }
 
 /** Whether a place is on a host that the app goes to over ssh, and not on this computer, as WSL is. @param {Place} place */
-export function isRemote({host, to}) {
-    if (host) return host !== "." && !host.includes(":"); // see hosts.go
-    return !sameHost({to}, localPlace());
+export function isRemote({host = "."}) {
+    return host !== "." && !host.includes(":"); // see hosts.go
 }
 
 /**

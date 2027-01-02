@@ -8,12 +8,6 @@ import (
 	"slices"
 )
 
-// onWindows is whether this machine is Windows, or said to be, by a test.
-func (c Config) onWindows() bool { return c.WSL || c.Windows || runtime.GOOS == "windows" }
-
-// inWSL is whether sessions on this machine run in WSL.
-func (c Config) inWSL() bool { return c.onWindows() && !c.Windows }
-
 // wslCommand runs sessions in WSL, from Windows: the Linux build beside
 // this one (console-linux-amd64 beside console.exe), so the two are the same
 // version, from a copy in WSL (see runInWSL); or else the console on the PATH of a login shell,

@@ -195,7 +195,7 @@ func TestApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn.Write(ctx, websocket.MessageText, []byte(`{"host":"windows:"}`))
+	conn.Write(ctx, websocket.MessageText, []byte(`{"host":"."}`))
 	read := func(u *update) error { return wsjson.Read(ctx, conn, u) }
 	t.Logf("%+v", next(t, "host", read))
 	t.Logf("%+v", next(t, "hello", read))

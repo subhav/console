@@ -148,7 +148,6 @@ func TestPlace(t *testing.T) {
 		"dir=" + filepath.Join(cwd, "sub") + "&host=.":  {Args: []string{"-dir=sub"}},
 		"dir=sub&host=me@devbox&to=me@devbox":           {SSH: "me@devbox", Args: []string{"-dir=sub"}},
 		"dir=~&host=wsl:Debian&to=Debian":               {WSL: true, Distro: "Debian"},
-		"dir=~&host=windows:&to=Windows":                {Windows: true},
 		"dir=~&host=me@devbox&session=all&to=me@devbox": {SSH: "me@devbox", Attach: "all"},
 	} {
 		if runtime.GOOS != "linux" {
@@ -175,40 +174,16 @@ func TestOpenOn(t *testing.T) {
 	}{
 		{"", Config{}, ""},
 		{"devbox", Config{}, "devbox"},
-		{"Ubuntu", Config{Distro: "Debian"}, "Ubuntu"},
-		{"Ubuntu", Config{Distro: "Debian", Args: []string{"-dir=/srv"}}, "Ubuntu"},
+		{"Ubuntu", Config{}, "Ubuntu"},
+		{"Ubuntu", Config{Args: []string{"-dir=/srv"}}, "Ubuntu"},
 		{"devbox", Config{SSH: "other"}, "other"},
 		{"Ubuntu", Config{WSL: true, Distro: "Debian"}, "Debian"},
-		{"Ubuntu", Config{Windows: true}, "Windows"},
+		{"Ubuntu", Config{Here: true}, ""},
 		{"devbox", Config{Args: []string{"-dir=/srv"}}, ""},
 		{"devbox", Config{Attach: "all"}, ""},
 	} {
-		if got := c.with.openOn(c.host, distros); target(got) != c.want {
-			t.Errorf("on %q, with %+v: %q, want %q", c.host, c.with, target(got), c.want)
-		}
-	}
-}
-
-func TestOnThisComputer(t *testing.T) {
-	distros := []string{"Debian", "Ubuntu"}
-	unsaid := ""
-	if runtime.GOOS == "windows" {
-		unsaid = "Windows"
-	}
-	for _, c := range []struct {
-		with    Config
-		distros []string
-		want    string
-	}{
-		{Config{}, distros, unsaid},
-		{Config{Windows: true}, distros, "Windows"},
-		{Config{WSL: true}, distros, "Debian"},
-		{Config{WSL: true, Distro: "Ubuntu"}, distros, "Ubuntu"},
-		{Config{WSL: true}, nil, "WSL"},
-		{Config{}.openOn("Ubuntu", distros), distros, "Ubuntu"},
-	} {
-		if got := c.with.onThisComputer(c.distros); target(got) != c.want {
-			t.Errorf("%+v, with %q: %q, want %q", c.with, c.distros, target(got), c.want)
+		if got := c.with.openOn(c.host, distros).host(); got.To != c.want {
+			t.Errorf("on %q, with %+v: %q, want %q", c.host, c.with, got.To, c.want)
 		}
 	}
 }

@@ -14,7 +14,6 @@ export function parseLaunch(query) {
     return {
         token: said("token"),
         app: /** @type {Launch["app"]} */ (said("app")),
-        local: said("local"),
         accent: said("accent"),
         material: /** @type {Launch["material"]} */ (said("material")),
         gtk3: params.has("gtk3"),

@@ -172,7 +172,7 @@ func appConfig(serve bool) app.Config {
 	default:
 		where = "127.0.0.1:0"
 	}
-	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, PhoneAddr: *phoneAddr, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, Shortcut: *shortcut, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Windows: wsl.no, Distro: wsl.distro}
+	return app.Config{Serve: serve, AppWindow: *asApp, Addr: where, PhoneAddr: *phoneAddr, Alone: standsAlone(), Client: client(), Args: serverArgs(), Attach: *attach, Shortcut: *shortcut, SSH: *sshHost, SSHConsole: *sshCmd, WSL: wsl.set, Distro: wsl.distro, Here: wsl.no}
 }
 
 func home() string {

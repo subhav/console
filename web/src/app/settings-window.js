@@ -43,12 +43,12 @@ const choice = (label, name, options) => html`
 
 /**
  * A drop-down of names, or none of them. If the one that's set isn't among them, or it's several, it's added.
- * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "host" | "shell"} name @param {string[]} names
+ * @param {string} label @param {"font" | "lightTheme" | "darkTheme" | "host" | "shell"} name @param {string[]} names @param {string} [none] what none of them is called
  */
-const namedChoice = (label, name, names) => {
+const namedChoice = (label, name, names, none = "Default") => {
     const chosen = String(settings[name]);
     const all = chosen && !names.includes(chosen) ? [...names, chosen] : names;
-    return choice(label, name, [["", "Default"], ...all.map((name) => /** @type {Option} */ ([name, name.replaceAll(",", ", ")]))]);
+    return choice(label, name, [["", none], ...all.map((name) => /** @type {Option} */ ([name, name.replaceAll(",", ", ")]))]);
 };
 
 /** A switch. @param {string} label @param {"alwaysShowTabBar" | "accentTitleBar"} name */
@@ -90,7 +90,7 @@ class SettingsElement extends LitElement {
         this.inApp = inApp;
         /** The group that's shown, by its place in the list. */
         this.group = 0;
-        /** What this computer has to choose from. The shells are its WSL's, if that's where consoles run. */
+        /** What this computer has to choose from. */
         this.fonts = /** @type {string[]} */ ([]);
         this.themes = /** @type {{light: string[], dark: string[]}} */ ({light: [], dark: []});
         this.hosts = /** @type {string[]} */ ([]);
@@ -138,7 +138,7 @@ class SettingsElement extends LitElement {
                 conventions.accentTitleBar && launched().accent ? toggle("Tint title bar when transparency is off", "accentTitleBar") : nothing,
             ]},
             {name: "Shell", rows: [
-                namedChoice("Host", "host", hosts),
+                namedChoice("Host", "host", hosts, "This computer"),
                 namedChoice("Shell", "shell", shells),
                 textField("Starting folder", "folder", "Home"),
             ]},

@@ -200,20 +200,12 @@ type knownHost struct {
 
 const viaWSL = "WSL"
 
-// serveHosts serves the hosts to run sessions on that are known: this machine (on
-// Windows, each WSL distribution and itself), and the hosts ~/.ssh/config names.
+// serveHosts serves the hosts to run sessions on that are known: this machine, on
+// Windows each WSL distribution, and the hosts ~/.ssh/config names.
 func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
-	known := []knownHost{{Host: thisHost, Name: localName(h.config)}}
-	if h.config.inWSL() {
-		known[0].Via = viaWSL
-	}
+	known := []knownHost{{Host: thisHost}}
 	for _, name := range h.distros {
-		if name != h.config.Distro || h.config.Windows {
-			known = append(known, knownHost{Host: inDistro + name, Name: name, Via: viaWSL})
-		}
-	}
-	if h.config.inWSL() {
-		known = append(known, knownHost{Host: windowsHost, Name: windowsName})
+		known = append(known, knownHost{Host: inDistro + name, Name: name, Via: viaWSL})
 	}
 	home, _ := os.UserHomeDir()
 	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {

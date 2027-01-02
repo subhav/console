@@ -18,8 +18,6 @@ export interface Launch {
    * work on it, a browser's tab (console web -app). A window of the app's own is one anyway.
    */
   app: "" | "window" | "tab";
-  /** What the app calls its own machine, if it has a name for it: on Windows, the WSL distribution. */
-  local: string;
   /**
    * The user's accent color, in the app's windows; "" for the console's own. After it, if the
    * system has them, its shades for controls and text in the light, and in the dark: "red maroon pink".

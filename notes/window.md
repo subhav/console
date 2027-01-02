@@ -83,7 +83,7 @@ tab needs no asking:
   settings, such as a WSL distribution. It's in the same folder if the window it's
   asked in is there too.
 - Only an ssh host is remote. A WSL distribution's name is in the address, to tell
-  it from Windows, but there's no ring while its shell starts.
+  it from this computer, but there's no ring while its shell starts.
 - Going to another host opens a window, always. A tab dropped on a window of
   another host's opens one too.
 - Attaching to a session opens a tab, or goes to the one that has it. The tab

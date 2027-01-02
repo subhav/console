@@ -10,7 +10,6 @@ import (
 type launch struct {
 	Token    string
 	App      string // "window" or "tab", for a browser's
-	Local    string
 	Accent   string
 	Material string
 	GTK3     bool
@@ -37,7 +36,7 @@ type place struct {
 func (l launch) query() url.Values {
 	q := l.Place.query()
 	q.Set("token", l.Token)
-	for name, value := range map[string]string{"app": l.App, "local": l.Local, "accent": l.Accent, "material": l.Material} {
+	for name, value := range map[string]string{"app": l.App, "accent": l.Accent, "material": l.Material} {
 		if value != "" {
 			q.Set(name, value)
 		}

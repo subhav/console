@@ -234,7 +234,7 @@ test("a WSL distribution and an ssh host of one name are each there", {skip}, as
     const bin = tempDir("bin");
     writeFileSync(join(bin, "wsl.exe"), `#!/bin/sh\nexec '${build()}' server -mux\n`, {mode: 0o755});
     const w = await openWindow((await startApp({bin, env: {HOME}, args: ["-wsl=Debian"]})).url);
-    for (const [by, host] of [["WSL", "."], ["SSH", "Debian"]]) {
+    for (const [by, host] of [["WSL", "wsl:Debian"], ["SSH", "Debian"]]) {
         await w.page.keyboard.press("Alt+d");
         await w.page.keyboard.press("Alt+d");
         await w.page.keyboard.type("Debian");
@@ -260,8 +260,7 @@ test("a new window is on the host that's set, and WSL isn't remote", {skip}, asy
         places.front().place = place;
         return [places.elsewhere, places.remote];
     }, place);
-    assert.deepEqual(await looks({host: "", to: "Debian"}), [false, false]);
+    assert.deepEqual(await looks({host: "."}), [false, false]);
     assert.deepEqual(await looks({host: "wsl:Ubuntu", to: "Ubuntu"}), [true, false]);
     assert.deepEqual(await looks({host: "devbox", to: "devbox"}), [true, true]);
-    assert.deepEqual(await looks({host: "", to: "devbox"}), [true, true]); // as with -ssh
 });

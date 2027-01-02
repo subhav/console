@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 )
 
@@ -35,10 +36,10 @@ func remoteConsole(c Config) (*remote, error) {
 	switch {
 	case c.SSH != "":
 		return sshCommand(c), nil
-	case c.inWSL():
+	case c.WSL:
 		run, advice := wslCommand(c.Distro, exe)
 		return &remote{run: run, advice: advice}, nil
-	case c.Windows:
+	case runtime.GOOS == "windows":
 		exe = consoleProgram(exe)
 	}
 	return &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}, nil

@@ -30,18 +30,11 @@ func shortcutPlace(all []shortcut, c Config, distros []string) place {
 		return place{}
 	}
 	s := all[i]
-	here := localName(c)
-	to := cmp.Or(s.Host, here)
-	host := to
-	switch {
-	case to == here:
-		host = thisHost
-	case slices.Contains(distros, to):
-		host = inDistro + to
-	case to == windowsName && c.onWindows():
-		host = windowsHost
+	host := cmp.Or(s.Host, thisHost)
+	if slices.Contains(distros, host) {
+		host = inDistro + host
 	}
-	return place{Host: host, To: to, Dir: s.Folder, Shell: s.Shell, Run: s.Run}
+	return place{Host: host, To: s.Host, Dir: s.Folder, Shell: s.Shell, Run: s.Run}
 }
 
 // watchShortcuts has the taskbar's menu for the app offer the shortcuts, if it has

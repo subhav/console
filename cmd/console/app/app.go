@@ -57,11 +57,11 @@ type Config struct {
 	SSHConsole string
 	// WSL is for sessions in WSL, from Windows.
 	WSL bool
-	// Windows is for sessions on Windows itself, which is the default there.
-	Windows bool
 	// Distro is the WSL distribution, or "" for the default, which Run finds
 	// the name of.
 	Distro string
+	// Here is for sessions on this computer, even if the settings have another host.
+	Here bool
 
 	// start is the shortcut's place, which Run finds.
 	start place
@@ -81,11 +81,14 @@ func Run(c Config) int {
 	srv.folders.path = configFile("folders.json")
 	srv.conversations.path = configFile("conversations.json")
 	srv.phones = &phones{file: configFile("phones.json"), addr: c.PhoneAddr}
-	var distros []string
-	if c.onWindows() {
-		distros = wslDistros()
+	distros := wslDistros()
+	c = c.openOn(srv.settings.app().Host, distros)
+	switch {
+	case c.WSL && c.Distro == "" && len(distros) > 0:
+		c.Distro = distros[0]
+	case c.Distro != "" && !slices.Contains(distros, c.Distro):
+		distros = append(distros, c.Distro) // it may yet be there
 	}
-	c = c.openOn(srv.settings.app().Host, distros).onThisComputer(distros)
 	if c.Shortcut != "" {
 		if c.start = shortcutPlace(srv.settings.app().Shortcuts, c, distros); c.start == (place{}) {
 			log.Printf("there's no shortcut %q", c.Shortcut)
@@ -111,7 +114,7 @@ func Run(c Config) int {
 		}
 	}
 
-	page := launch{Local: localName(c), Place: place{To: target(c)}}
+	page := launch{Place: c.host()}
 	watchShortcuts(srv, window)
 	if window {
 		// The app's windows have the user's accent color; a tab, the console's.
@@ -178,7 +181,9 @@ func (c Config) first() place {
 	if c.Attach == "" {
 		return c.start
 	}
-	return place{To: target(c), Session: c.Attach}
+	at := c.host()
+	at.Session = c.Attach
+	return at
 }
 
 // place is where c's first shell starts, or the session it attaches to: for
@@ -187,16 +192,8 @@ func (c Config) place(folder string) place {
 	if c.start != (place{}) {
 		return c.start
 	}
-	host := thisHost
-	switch {
-	case c.SSH != "":
-		host = c.SSH
-	case c.Windows:
-		host = windowsHost
-	case c.Distro != "":
-		host = inDistro + c.Distro // the app that's running may be for another
-	}
-	at := place{Host: host, To: target(c), Dir: cmp.Or(folder, "~"), Session: c.Attach}
+	at := c.host() // the app that's running may be for another
+	at.Dir, at.Session = cmp.Or(folder, "~"), c.Attach
 	for _, arg := range c.Args {
 		if dir, ok := strings.CutPrefix(arg, "-dir="); ok {
 			if c.SSH == "" && runtime.GOOS != "windows" && dir != "" && dir[0] != '~' {
@@ -212,50 +209,24 @@ func (c Config) place(folder string) place {
 // say where. Another computer isn't where a folder is that c names, or a session.
 func (c Config) openOn(host string, distros []string) Config {
 	switch {
-	case host == "" || c.SSH != "" || c.WSL || c.Windows:
+	case host == "" || c.SSH != "" || c.WSL || c.Here:
 	case slices.Contains(distros, host):
-		c.Distro = host
-	case host == windowsName && c.onWindows():
-		c.Windows = true
+		c.WSL, c.Distro = true, host
 	case c.Attach == "" && len(c.Args) == 0:
 		c.SSH = host
 	}
 	return c
 }
 
-// onThisComputer is c with where shells on this computer run, if it's one with Windows:
-// there, or if c says so, in WSL, on its default distribution, the first.
-func (c Config) onThisComputer(distros []string) Config {
-	switch {
-	case !c.onWindows() || c.Distro != "":
-	case !c.WSL:
-		c.Windows = true
-	case len(distros) > 0:
-		c.Distro = distros[0]
-	}
-	return c
-}
-
-// target is where sessions run, as the page names it: a host, a WSL
-// distribution, or "" for here.
-func target(c Config) string {
+// host is where sessions run: with no name, if that's this computer.
+func (c Config) host() place {
 	switch {
 	case c.SSH != "":
-		return c.SSH
-	case c.Windows:
-		return windowsName
-	case c.Distro != "":
-		return c.Distro
-	case c.inWSL():
-		return "WSL"
+		return place{Host: c.SSH, To: c.SSH}
+	case c.WSL:
+		return place{Host: inDistro + c.Distro, To: cmp.Or(c.Distro, viaWSL)}
 	}
-	return ""
-}
-
-// localName is target for this machine, wherever sessions run.
-func localName(c Config) string {
-	c.SSH = ""
-	return target(c)
+	return place{Host: thisHost}
 }
 
 // hasDisplay reports whether there's a display to open a window on: not on
