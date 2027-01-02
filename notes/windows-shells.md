@@ -199,6 +199,8 @@ Not done:
 
 - cmd.
 - The status commands a user adds need `sh`.
+- Agents start, by `cmd`, which finds them on the `%PATH%`. Their tests pass with one that's a
+  script; Claude's own hasn't been tried there, nor the phone's page, nor the sidebar.
 - Opening a path that a program printed with backslashes: they aren't links yet.
 
 The tests run on GitHub's Windows, when asked to (`cmd/conptyprobe/test.sh`), which also

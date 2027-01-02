@@ -58,7 +58,7 @@ func joins(t *testing.T, d *sessionServer) (l *lineConn, said []string) {
 	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	l = newLineConn(conn)
 	l.send([]byte(message("attach")))
-	if hello := reads(t, l); !strings.HasPrefix(hello, `{"type":"agent","session":"a","dir":"/`) {
+	if hello := reads(t, l); !strings.HasPrefix(hello, `{"type":"agent","session":"a","dir":"`) || strings.Contains(hello, `\`) {
 		t.Fatalf("it said %s first", hello)
 	}
 	for {
@@ -201,7 +201,7 @@ func TestAgentBranch(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("ref: refs/heads/"+branch+"\n"), 0o644)
 	}
 	on("main")
-	d := serveTestAgent(t, `while read line; do echo '{"id":1,"result":{"stopReason":"end_turn"}}'; done`, dir)
+	d := serveTestAgent(t, script(t, `while read line; do echo '{"id":1,"result":{"stopReason":"end_turn"}}'; done`), dir)
 	l, _ := joins(t, d)
 	want := func(branch string) {
 		for {

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +93,7 @@ func startAgent(id, command, dir string) (*agentSession, error) {
 	if a.dir == "" {
 		a.dir, _ = os.UserHomeDir()
 	}
+	a.dir = filepath.ToSlash(a.dir) // as clients have folders
 	a.cmd = inUsersShell(a.command)
 	a.cmd.Dir = a.dir
 	a.cmd.WaitDelay = time.Second
