@@ -184,7 +184,20 @@ func (in *input) take(n int, lines, wide bool, encode func([]uint16) []byte) ([]
 	return out, true
 }
 
-// drop drops it all, and returns what its text was.
+// clear is for us to drop it all, as the programs that could read it don't know of, and
+// returns what its text was. It leaves a key's going up, if there was anything: one who has
+// seen that there's input and is about to read it, as Cygwin's runtime does, would
+// wait for more, with its other programs waiting for that.
+func (in *input) clear() string {
+	some := len(in.events) > 0
+	text := in.drop()
+	if some {
+		in.events = []event{key(false, 0, 0, 0)}
+	}
+	return text
+}
+
+// drop drops it all, as a program asks, and returns what its text was.
 func (in *input) drop() string {
 	var text []uint16
 	if in.wide {

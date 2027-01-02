@@ -177,7 +177,7 @@ func (h *host) unread() string {
 	defer h.mu.Unlock()
 	h.screen.Forget()
 	defer h.add()
-	return h.input.drop()
+	return h.input.clear()
 }
 
 // add adds to the input, and has those read it who wait to.
@@ -318,7 +318,7 @@ func (h *host) Reset() {
 	h.inMode, h.outMode = firstInMode, firstOutMode
 	h.screen.attributes = plain
 	h.show(0)
-	h.input.drop()
+	h.input.clear()
 	h.add()
 }
 

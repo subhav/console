@@ -72,8 +72,8 @@ func TestTake(t *testing.T) {
 	}
 	in.events = layout(american).keys("bob\rann\r", false)
 	in.take(1, true, false, encode)
-	if got := in.drop(); got != "ob\nann\n" {
-		t.Errorf("dropped %q", got)
+	if got := in.clear(); got != "ob\nann\n" || len(in.events) != 1 {
+		t.Errorf("cleared %q, and left %d", got, len(in.events))
 	}
 	if got := in.drop(); got != "" {
 		t.Errorf("and then %q", got)
