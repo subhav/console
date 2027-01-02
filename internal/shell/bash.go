@@ -26,7 +26,7 @@ func (sh *bashDriver) launch(l launch) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(l.path, "--noediting", "--rcfile", script, "-i")
+	cmd := exec.Command(l.path, "--noediting", "--rcfile", sh.s.path(script), "-i")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.requests, l.tty, l.tty
 	cmd.ExtraFiles = []*os.File{l.responses, l.stderr}
 	cmd.Env = l.serverEnv()

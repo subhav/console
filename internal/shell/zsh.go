@@ -2,7 +2,9 @@ package shell
 
 import (
 	_ "embed"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,13 +25,29 @@ func (z *zshDriver) launch(l launch) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(script))
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
+	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(z.s.path(script)))
+	cmd.Stdout, cmd.Stderr = l.tty, l.stderr
+	if !newToZsh(l.env) { // who has the terminal once it has started: see server.zsh
+		cmd.Stdin = l.tty
+	}
 	cmd.Env = l.serverEnv()
 	if err := z.givePipes(cmd, l); err != nil {
 		return nil, err
 	}
 	return cmd, z.sendLine(l.nonce)
+}
+
+// newToZsh reports whether the user has none of zsh's startup files. It would ask them
+// what to have in some, before it's ready, if its stdin were a terminal.
+func newToZsh(env []string) bool {
+	dir, _ := lookupEnv(env, "ZDOTDIR")
+	if dir == "" {
+		dir, _ = lookupEnv(env, "HOME")
+	}
+	return !slices.ContainsFunc([]string{".zshenv", ".zprofile", ".zshrc", ".zlogin"}, func(name string) bool {
+		_, err := os.Stat(filepath.Join(dir, name))
+		return err == nil
+	})
 }
 
 // send leaves a request the terminal: zsh's line editor, which completes, needs

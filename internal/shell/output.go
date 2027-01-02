@@ -2,7 +2,7 @@ package shell
 
 import (
 	"bytes"
-	"os"
+	"io"
 	"time"
 
 	"github.com/raggedy/console/internal/vt"
@@ -31,11 +31,11 @@ func (s *Shell) readOutput(nonce string) {
 			}
 		}
 	}
-	inOrder([2]<-chan []byte{chunks(s.ptmx), chunks(s.errR)}, [2]*splitter{stdout, stderr})
+	inOrder([2]<-chan []byte{chunks(&s.terminal), chunks(s.stderr)}, [2]*splitter{stdout, stderr})
 }
 
 // chunks reads f to its end, which closes the channel.
-func chunks(f *os.File) <-chan []byte {
+func chunks(f io.Reader) <-chan []byte {
 	c := make(chan []byte)
 	go func() {
 		defer close(c)

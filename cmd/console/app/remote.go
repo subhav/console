@@ -38,8 +38,20 @@ func remoteConsole(c Config) (*remote, error) {
 	case c.inWSL():
 		run, advice := wslCommand(c.Distro, exe)
 		return &remote{run: run, advice: advice}, nil
+	case c.Windows:
+		exe = consoleProgram(exe)
 	}
 	return &remote{run: func(args ...string) *exec.Cmd { return exec.Command(exe, args...) }}, nil
+}
+
+// consoleProgram is the console to run sessions with on Windows: console.com beside
+// this one, as shells' consoles have programs of ours in them, and console.exe is a
+// windowed program, which Windows never gives a console. Or this one, as in a test.
+func consoleProgram(exe string) string {
+	if com := strings.TrimSuffix(exe, ".exe") + ".com"; fileExists(com) {
+		return com
+	}
+	return exe
 }
 
 // supply answers one that said it's absent, on its input. If it can't, that's

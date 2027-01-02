@@ -148,6 +148,7 @@ func TestPlace(t *testing.T) {
 		"dir=" + filepath.Join(cwd, "sub") + "&host=.":  {Args: []string{"-dir=sub"}},
 		"dir=sub&host=me@devbox&to=me@devbox":           {SSH: "me@devbox", Args: []string{"-dir=sub"}},
 		"dir=~&host=wsl:Debian&to=Debian":               {WSL: true, Distro: "Debian"},
+		"dir=~&host=windows:&to=Windows":                {Windows: true},
 		"dir=~&host=me@devbox&session=all&to=me@devbox": {SSH: "me@devbox", Attach: "all"},
 	} {
 		if runtime.GOOS != "linux" {
@@ -178,6 +179,7 @@ func TestOpenOn(t *testing.T) {
 		{"Ubuntu", Config{Distro: "Debian", Args: []string{"-dir=/srv"}}, "Ubuntu"},
 		{"devbox", Config{SSH: "other"}, "other"},
 		{"Ubuntu", Config{WSL: true, Distro: "Debian"}, "Debian"},
+		{"Ubuntu", Config{Windows: true}, "Windows"},
 		{"devbox", Config{Args: []string{"-dir=/srv"}}, ""},
 		{"devbox", Config{Attach: "all"}, ""},
 	} {

@@ -83,8 +83,8 @@ export interface KnownHost {
   /** As a Place has it. */
   host: string;
   name: string;
-  /** Whether it's a distribution of WSL's, on this computer. */
-  wsl?: boolean;
+  /** What it's reached by, if it isn't only this computer: WSL, or SSH. */
+  via?: string;
 }
 
 /** A folder a command was run in, for a page to offer. */

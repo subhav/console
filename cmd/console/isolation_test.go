@@ -37,7 +37,7 @@ func TestIsolation(t *testing.T) {
 			}
 		}
 	}
-	for _, goos := range []string{"linux", "darwin"} {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
 		for _, dep := range deps(t, goos, "./server") {
 			switch {
 			case dep == "net/http",

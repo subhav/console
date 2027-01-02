@@ -57,7 +57,7 @@ import (
 // In a cell, ... is anything in a line, or, alone, any lines, or no cell; \c at
 // the end is no newline; \n, alone, an empty line; and ~ the home.
 func TestTranscripts(t *testing.T) {
-	paths, _ := filepath.Glob("testdata/*.txt")
+	paths, _ := filepath.Glob(transcripts)
 	if len(paths) == 0 {
 		t.Fatal("no transcripts")
 	}
@@ -179,7 +179,7 @@ func (c *transcript) play(t *testing.T, shell string) {
 	for ; len(lines) > 0; lines = lines[1:] {
 		name := lines[0].rest
 		if lines[0].word == "rc" {
-			name = rcfile[shell]
+			name = rcfile[strings.TrimSuffix(filepath.Base(shell), ".exe")]
 		} else if lines[0].word != "write" {
 			break
 		}
@@ -409,10 +409,14 @@ var controls = regexp.MustCompile(`[\x00-\x09\x0b-\x1f]`)
 
 // shown is text as transcripts have it.
 func (p *player) shown(s string) string {
-	if p.fish {
+	if p.noisy {
 		s = escapes.ReplaceAllString(s, "")
 	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), p.home, "~")
+	if home := filepath.ToSlash(p.home); home != p.home { // on Windows, as folders are told
+		s = strings.ReplaceAll(s, home, "~")
+		s = strings.ReplaceAll(s, "/"+strings.ToLower(home[:1])+home[2:], "~") // and in MSYS2
+	}
 	return controls.ReplaceAllStringFunc(s, func(c string) string { return strings.Trim(strconv.Quote(c), `"`) })
 }
 

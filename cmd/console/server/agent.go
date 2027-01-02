@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session"
@@ -85,9 +84,7 @@ type agentSaid struct {
 	Message json.RawMessage `json:"message"`
 }
 
-// startAgent starts an agent in dir. command is a line of shell, for the user's
-// login shell, which has the $PATH that their startup files set: over ssh, this
-// process hasn't.
+// startAgent starts an agent in dir. command is a line of shell.
 func startAgent(id, command, dir string) (*agentSession, error) {
 	a := &agentSession{id: id, dir: dir, command: cmp.Or(command, defaultAgent), clients: map[*lineConn]bool{},
 		done: make(chan struct{}), exited: make(chan struct{}), told: make(chan struct{})}
@@ -95,9 +92,8 @@ func startAgent(id, command, dir string) (*agentSession, error) {
 	if a.dir == "" {
 		a.dir, _ = os.UserHomeDir()
 	}
-	a.cmd = exec.Command(cmp.Or(os.Getenv("SHELL"), "sh"), "-l", "-c", a.command)
+	a.cmd = inUsersShell(a.command)
 	a.cmd.Dir = a.dir
-	a.cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // to end with all it runs
 	a.cmd.WaitDelay = time.Second
 	var said lastSaid
 	a.cmd.Stdout, a.cmd.Stderr = &lineWriter{heard: a.heard}, io.MultiWriter(log.Writer(), &said)
@@ -123,7 +119,7 @@ func (a *agentSession) ended(err error, said string) {
 	if errors.As(err, &exit) {
 		program := strings.Fields(a.command)[0]
 		message := strings.TrimSpace(fmt.Sprintf("%s ended: %v\n%s", program, err, said))
-		if exit.ExitCode() == 127 { // a shell's, for what it can't find; or env's, for what runs a script
+		if notFound(exit, program) {
 			message = fmt.Sprintf("Couldn’t find %s on this host, or what runs it:\n%s", program, said)
 			if a.command == defaultAgent {
 				message += "\nIt connects Claude to the console, needs Node.js on your login shell’s $PATH, and comes from npm:\n" + installAgent
@@ -300,7 +296,7 @@ func (a *agentSession) Close() {
 		select {
 		case <-a.exited:
 		case <-time.After(agentGrace):
-			syscall.Kill(-a.cmd.Process.Pid, syscall.SIGKILL)
+			killAll(a.cmd)
 		}
 		a.release()
 	})

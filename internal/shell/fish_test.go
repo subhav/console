@@ -1,3 +1,5 @@
+//go:build unix
+
 package shell
 
 import (
@@ -6,23 +8,6 @@ import (
 	"testing"
 	"time"
 )
-
-// suggest asks for fish's suggestion for line.
-func (h *harness) suggest(line string) (req int) {
-	h.t.Helper()
-	req = h.next()
-	if err := h.s.Suggest(req, line); err != nil {
-		h.t.Fatal(err)
-	}
-	return req
-}
-
-// suggested is fish's suggestion for line.
-func (h *harness) suggested(line string) string {
-	h.t.Helper()
-	req := h.suggest(line)
-	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
-}
 
 // Typing runs nothing, though completing with Tab may: git's completions run
 // git, which runs what the repo's config says to.

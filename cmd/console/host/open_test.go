@@ -1,3 +1,5 @@
+//go:build unix
+
 package host
 
 import (
@@ -30,9 +32,9 @@ func TestOpen(t *testing.T) {
 	host, _ := os.Hostname()
 
 	var opened []string
-	opener = func(path string) *exec.Cmd {
+	opener = func(path string) error {
 		opened = append(opened, path)
-		return exec.Command("true")
+		return nil
 	}
 
 	for _, uri := range []string{
@@ -65,7 +67,7 @@ func TestOpen(t *testing.T) {
 		t.Errorf("opened %q", opened)
 	}
 
-	opener = func(string) *exec.Cmd { return exec.Command("sh", "-c", "echo no handler >&2; exit 3") }
+	opener = func(string) error { return run(exec.Command("sh", "-c", "echo no handler >&2; exit 3")) }
 	if err := Open(Link{URI: "file://" + text}); err == nil || !strings.Contains(err.Error(), "no handler") {
 		t.Errorf("a failing opener: %v", err)
 	}
@@ -93,11 +95,11 @@ func TestWindowsOpener(t *testing.T) {
 // user says to open it.
 func TestOpenWSL(t *testing.T) {
 	t.Setenv("WSL_DISTRO_NAME", "Debian")
-	defer func(o func(string) *exec.Cmd) { opener = o }(opener)
+	defer func(o func(string) error) { opener = o }(opener)
 	var opened string
-	opener = func(path string) *exec.Cmd {
+	opener = func(path string) error {
 		opened = filepath.Base(path)
-		return exec.Command("true")
+		return nil
 	}
 	dir := tree(t, map[string]string{"next.js/": "", "a.txt": "", "a.js": "", "A.HTA": "", "a.vbs.": "", "a.exe": "", "a.lnk": "", "a.desktop": ""})
 	os.Symlink("a.exe", filepath.Join(dir, "notes.txt"))

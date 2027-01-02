@@ -38,7 +38,7 @@ $ echo !$ 'a!b' wow!
 < two a!b wow!
 x echo two 'a!b' wow!
 $ !nope; echo no
-x bash: history: !nope; echo no: history expansion failed
+x ...bash: history: !nope; echo no: history expansion failed
 exit 1
 
 == A trace is of the command alone
@@ -48,7 +48,7 @@ $ echo traced
 x ++ echo traced
 $ { set +x; } 2>/dev/null
 $ set -u; echo $nope
-x bash: nope: unbound variable
+x ...bash: nope: unbound variable
 exit 1
 $ echo fine
 < fine

@@ -3,13 +3,7 @@ package shell
 import (
 	"errors"
 	"io"
-	"strings"
-	"syscall"
 	"time"
-
-	"github.com/creack/pty"
-	"github.com/raggedy/console/internal/termios"
-	"golang.org/x/sys/unix"
 )
 
 // Input writes to command id's terminal as if typed. "\x04" at the start of
@@ -25,49 +19,14 @@ func (s *Shell) Input(id int, data string) error {
 	if s.toLineEditor(id, data) {
 		return s.typeQueued(id)
 	}
-	if tio, err := termios.Get(s.ptyFd); err == nil && tio.Lflag&unix.EXTPROC != 0 {
-		if sig := signalOf(data, tio); sig != 0 {
-			return s.signalKey(sig)
-		}
-		// The terminal doesn't echo: we do, as stdin, where it's typed.
-		if e := echoOf(data, tio); e != "" {
-			s.emit(Output{ID: id, Stream: "stdin", Data: e})
-			s.mu.Lock()
-			s.typed += data
-			s.mu.Unlock()
-		}
-		// Lines read by a program, as its history; not what's typed
-		// unseen, like passwords.
-		if end := strings.LastIndexByte(data, '\n'); end >= 0 && tio.Lflag&unix.ICANON != 0 && tio.Lflag&unix.ECHO != 0 {
-			if pgid, _ := s.foreground(); pgid != 0 {
-				for _, line := range strings.Split(data[:end], "\n") {
-					remember(pgid, line)
-				}
-			}
-		}
-		data = mapInput(data, tio)
-	}
-	_, err := io.WriteString(s.ptmx, data)
-	return err
+	return s.typeKeys(id, data)
 }
 
 // typeText writes text of our own to the terminal, as if typed there.
 func (s *Shell) typeText(text string) {
 	s.ptyMu.Lock()
 	defer s.ptyMu.Unlock()
-	s.ptmx.WriteString(text)
-}
-
-// signalKey sends the running command's program the signal of a key typed to
-// it, as the terminal would. Called with ptyMu held.
-func (s *Shell) signalKey(sig unix.Signal) error {
-	if sig == unix.SIGINT {
-		return s.driver.interrupt()
-	}
-	if pgid, _ := s.foreground(); pgid == 0 {
-		return nil // the shell's own, which would stop or end it
-	}
-	return signalForeground(s.ptyFd, sig)
+	io.WriteString(&s.terminal, text)
 }
 
 // Interrupt sends ^C to command id, as if typed at its terminal. Like Input,
@@ -98,12 +57,7 @@ func (s *Shell) interrupt(id int) error {
 	s.mu.Lock()
 	s.editor.queue = nil // as a terminal drops what's typed ahead
 	s.mu.Unlock()
-	tio, err := termios.Get(s.ptyFd)
-	if err == nil && tio.Lflag&unix.ISIG != 0 && tio.Lflag&unix.EXTPROC != 0 {
-		return s.driver.interrupt()
-	}
-	_, err = io.WriteString(s.ptmx, "\x03")
-	return err
+	return s.typeInterrupt()
 }
 
 // Suspend stops command id's program, as ^Z typed at its terminal does: the
@@ -116,7 +70,7 @@ func (s *Shell) Suspend(id int) error {
 	if pgid, _ := s.foreground(); pgid == 0 {
 		return nil
 	}
-	return signalForeground(s.ptyFd, unix.SIGTSTP)
+	return s.terminal.suspend()
 }
 
 // Stop ends command id, if it's running, escalating until it has finished: the
@@ -176,40 +130,6 @@ func (s *Shell) halt(id int) {
 	}
 }
 
-// haltLadder are the signals that end a command, one after another.
-var haltLadder = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGKILL}
-
-// haltGroup sends process group pgid of command id, 0 if it's the shell's, the
-// signal at rung of haltLadder, if there is one.
-func (s *Shell) haltGroup(id, pgid, rung int) {
-	switch {
-	case pgid == 0 && (rung == 0 || s.driver.jobControl()):
-		s.interrupt(id)
-	case rung >= len(haltLadder):
-	case pgid == 0:
-		// The command shares the shell's group.
-		for _, pid := range sessionPIDs(s.cmd.Process.Pid) {
-			if pid != s.cmd.Process.Pid {
-				syscall.Kill(pid, haltLadder[rung])
-			}
-		}
-	default:
-		syscall.Kill(-pgid, haltLadder[rung])
-	}
-}
-
-// foreground returns the pty's foreground process group, or 0 if it's the shell's.
-func (s *Shell) foreground() (int, bool) {
-	pgid, err := unix.IoctlGetInt(s.ptyFd, unix.TIOCGPGRP)
-	if err != nil || pgid <= 0 {
-		return 0, false
-	}
-	if pgid == s.cmd.Process.Pid {
-		return 0, true
-	}
-	return pgid, true
-}
-
 // Resize sets the pty size, which signals SIGWINCH to the foreground job.
 func (s *Shell) Resize(cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
@@ -218,5 +138,5 @@ func (s *Shell) Resize(cols, rows uint16) error {
 	s.mu.Lock()
 	s.rows = int(rows)
 	s.mu.Unlock()
-	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
+	return s.terminal.setSize(cols, rows)
 }

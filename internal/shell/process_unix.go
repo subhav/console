@@ -1,3 +1,5 @@
+//go:build unix
+
 package shell
 
 import (
@@ -7,13 +9,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// hangup sends SIGHUP to every process in the session shell sid leads, as a
+// hangup sends SIGHUP to every process in the session the shell leads, as a
 // terminal closing would. Not every shell passes a hangup on to its jobs, and
 // none does if it's killed, so this doesn't leave it to them. Programs that mean
 // to outlive the terminal still can: nohup ignores SIGHUP, and setsid leaves
 // the session. Stopped jobs get SIGCONT too, to act on it.
-func hangup(sid int) {
-	for _, pid := range sessionPIDs(sid) {
+func (s *Shell) hangup() {
+	for _, pid := range sessionPIDs(s.process.Pid) {
 		syscall.Kill(pid, syscall.SIGHUP)
 		syscall.Kill(pid, syscall.SIGCONT)
 	}

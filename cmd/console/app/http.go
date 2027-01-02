@@ -195,23 +195,31 @@ func (h *hosts) serveSessions(w http.ResponseWriter, req *http.Request) {
 type knownHost struct {
 	Host string `json:"host"` // as pages name it
 	Name string `json:"name"`
-	WSL  bool   `json:"wsl,omitempty"` // it's a distribution of WSL's
+	Via  string `json:"via,omitempty"` // what it's reached by, if it isn't only this machine
 }
 
+const viaWSL = "WSL"
+
 // serveHosts serves the hosts to run sessions on that are known: this machine (on
-// Windows, each WSL distribution), and the hosts ~/.ssh/config names.
+// Windows, each WSL distribution and itself), and the hosts ~/.ssh/config names.
 func (h *hosts) serveHosts(w http.ResponseWriter, req *http.Request) {
-	known := []knownHost{{Host: thisHost, Name: localName(h.config), WSL: h.config.inWSL()}}
+	known := []knownHost{{Host: thisHost, Name: localName(h.config)}}
+	if h.config.inWSL() {
+		known[0].Via = viaWSL
+	}
 	for _, name := range h.distros {
-		if name != h.config.Distro {
-			known = append(known, knownHost{Host: inDistro + name, Name: name, WSL: true})
+		if name != h.config.Distro || h.config.Windows {
+			known = append(known, knownHost{Host: inDistro + name, Name: name, Via: viaWSL})
 		}
+	}
+	if h.config.inWSL() {
+		known = append(known, knownHost{Host: windowsHost, Name: windowsName})
 	}
 	home, _ := os.UserHomeDir()
 	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
 		defer f.Close()
 		for _, name := range sshHosts(bufio.NewScanner(f)) {
-			known = append(known, knownHost{Host: name, Name: name})
+			known = append(known, knownHost{Host: name, Name: name, Via: "SSH"})
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

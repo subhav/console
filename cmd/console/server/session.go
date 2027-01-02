@@ -32,7 +32,7 @@ const (
 )
 
 // runSession runs session id, started by startSession: its shell, or agent, and a
-// socket that clients attach to. It says "ready" on file 3 once they can, or
+// socket that clients attach to. It says "ready" on readyFile once they can, or
 // why it can't. It exits once the shell does.
 func runSession(id string, c Config) {
 	// Most of its memory is output it keeps, which has no pointers for the
@@ -41,8 +41,7 @@ func runSession(id string, c Config) {
 	if c.Shell == "" {
 		c.Shell = defaultShell()
 	}
-	ready := os.NewFile(3, "ready")
-	syscall.CloseOnExec(3) // what it runs isn't to hold on to it, as whoever started this reads it to its end
+	ready := readyFile()
 	fail := func(msg string, err error) {
 		log.Printf("%s: %v", msg, err)
 		fmt.Fprintf(ready, "%s: %v\n", msg, err)
@@ -130,7 +129,7 @@ func (s shellSession) Heard(c *lineConn, line []byte) {
 
 // absolute is dir, with the home folder for the ~ of one as it's typed.
 func absolute(dir string) string {
-	if dir == "~" || strings.HasPrefix(dir, "~/") {
+	if dir == "~" || strings.HasPrefix(filepath.ToSlash(dir), "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, dir[1:])
 		}

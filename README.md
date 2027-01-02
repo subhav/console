@@ -14,7 +14,7 @@ text. It runs your own shell, with your own setup, here or over ssh.
   <img src="notes/images/console-light.png" alt="A console on a remote host. A build's output is folded. A test has failed, with its error marked as stderr, and the file it names is open beside it, at the line.">
 </picture>
 
-- Runs bash, zsh, fish, osh and ysh, or a plain sh where there's nothing else.
+- Runs bash, zsh, fish, osh, ysh and PowerShell, or a plain sh where there's nothing else.
 - Keeps stdout and stderr apart.
 - Opens links in output, including file locations such as `main.go:12`.
 - Shows paged output (`git log`, `man`) in place, loading more as you scroll.
@@ -55,7 +55,7 @@ in your default browser if you have none of them.
 ### Install it
 
 On Linux, this builds the console with a native window (below) into
-`~/.local/bin` and adds it to your desktop's apps. In WSL, it builds the
+`~/.local/bin` and adds it to your desktop's apps. In WSL or Git Bash, it builds the
 Windows app into `%LocalAppData%\raggedy-console`. Run it again to update.
 
 ```bash
@@ -74,8 +74,9 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 ### For Windows
 
-Shells run in WSL. Build the Windows app and the Linux console it runs there
-into the same Windows folder:
+Shells run in WSL, or on Windows itself: PowerShell, Git's bash, or bash, zsh or fish on MSYS2
+or Cygwin. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
+each, into the same Windows folder:
 
 ```bash
 GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
@@ -83,6 +84,17 @@ GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console
 
 ```bash
 CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
+```
+
+```bash
+GOOS=windows go build -tags nowails -o console.com ./cmd/console
+```
+
+The last needs Microsoft's console beside it, `conpty.dll` and `OpenConsole.exe`. This downloads
+them, into `internal/conpty/amd64` and `arm64`:
+
+```bash
+go generate ./internal/conpty
 ```
 
 Then open `console.exe`. Its window is native, using WebView2.
@@ -111,7 +123,7 @@ GOOS=linux GOARCH=arm64 go build -o console-linux-arm64 ./cmd/console
 | `-shell` | Shell to run. Default: `$SHELL` if it's supported, otherwise bash (on a Mac, zsh), or `sh` if there's none. To open one tab with another, right-click the new tab button |
 | `-ssh` | [Host to run shells on](#over-ssh) |
 | `-attach` | A session to open, by its ID, or `all` for every detached one, each in a tab |
-| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default |
+| `-wsl=NAME` | On Windows, the WSL distribution to use, if not the default. `-wsl=false` for Windows itself |
 | `-addr` | Address to listen on. Default for `web`: `127.0.0.1:14501` |
 | `-phone` | [The https address phones may use](#from-a-phone). Without it, none can |
 | `-phone_addr` | Address to listen on for them. Default: `127.0.0.1:14502` |
@@ -250,6 +262,7 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
+| `internal/conpty` | The terminal on Windows, and Microsoft's console for it |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |
 | `internal/conformance` | Runs other terminals' tests on those two |

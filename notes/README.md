@@ -21,5 +21,6 @@ the code.
 - [Recognizers](recognizers.md)
 - [Headless shells](headless-shells.md)
 - [The phone's page](phone.md)
+- [PowerShell, and shells on Windows](windows-shells.md)
 - [The VS Code extension](vscode.md)
 - [System versions](system-versions.md)

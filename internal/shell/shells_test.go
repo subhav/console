@@ -1,6 +1,9 @@
+//go:build unix
+
 package shell
 
 import (
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -18,13 +21,23 @@ var rcfile = map[string]string{
 	"ysh":  ".config/oils/yshrc",
 	"ash":  ".profile",
 	"dash": ".profile",
+	"pwsh": ".config/powershell/profile.ps1",
 }
 
-// each runs a test with each of the shells, or with none given, all there are.
+func runKeeper() {} // which is Windows'
+
+func testEnv(home string) []string { return []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")} }
+
+const transcripts = "testdata/*.txt"
+
+// each runs a test with each of the shells, or with none given, all there are,
+// but for PowerShell, whose commands are its own (see powershell_test.go).
 func each(t *testing.T, test func(t *testing.T, shell string), shells ...string) {
 	if len(shells) == 0 {
 		for shell := range rcfile {
-			shells = append(shells, shell)
+			if shell != "pwsh" {
+				shells = append(shells, shell)
+			}
 		}
 	}
 	for _, shell := range shells {

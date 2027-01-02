@@ -2,23 +2,18 @@ package shell
 
 import (
 	"crypto/rand"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
-
-	"github.com/creack/pty"
-	"golang.org/x/sys/unix"
 
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
 )
 
 // Options say how to start a shell.
@@ -83,6 +78,9 @@ func Start(opts Options) (*Shell, error) {
 	}
 	s.watcher.s = s
 	s.driver = newDriver(Kind(opts.Shell), s)
+	if path, err := Find(opts.Shell); err == nil {
+		opts.Shell = path
+	}
 	if err := s.startShell(opts, nonce); err != nil {
 		s.closeFiles()
 		os.RemoveAll(s.tmp)
@@ -99,7 +97,7 @@ func Start(opts Options) (*Shell, error) {
 	return s, nil
 }
 
-// startShell starts the shell's process, on a pty and pipes of its own.
+// startShell starts the shell's process, on a terminal and pipes of its own.
 func (s *Shell) startShell(opts Options, nonce string) error {
 	var err error
 	if s.tmp, err = tempDir(); err != nil {
@@ -131,12 +129,7 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 		return err
 	}
 	cmd.Dir = opts.Dir
-	// A new session with the pty (fd 1) as its controlling terminal, so the
-	// shell does job control on it.
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
-	}
-	err = cmd.Start()
+	s.process, err = s.start(cmd)
 	// The shell has its ends now.
 	ch.close()
 	if stdin, ok := cmd.Stdin.(*os.File); ok {
@@ -145,7 +138,6 @@ func (s *Shell) startShell(opts Options, nonce string) error {
 	for _, f := range cmd.ExtraFiles {
 		f.Close()
 	}
-	s.cmd = cmd
 	return err
 }
 
@@ -165,37 +157,14 @@ func tempDir() (string, error) {
 		}
 		probe := filepath.Join(dir, "probe")
 		os.WriteFile(probe, nil, 0o700)
-		runs := unix.Access(probe, unix.X_OK) == nil
+		ok := runs(probe)
 		os.Remove(probe)
-		if runs {
+		if ok {
 			return dir, nil
 		}
 		os.Remove(dir)
 	}
 	return os.MkdirTemp("", "console-") // with a pager that can't be run
-}
-
-// openChannel opens the pty and pipes, and returns the shell's
-// ends. For why stderr is a pipe, see notes/stderr.md.
-func (s *Shell) openChannel(opts Options) (channel, error) {
-	var ch channel
-	var errs [4]error
-	s.ptmx, ch.tty, errs[0] = pty.Open()
-	ch.requests, s.req, errs[1] = os.Pipe()
-	s.respR, ch.responses, errs[2] = os.Pipe()
-	s.errR, ch.stderr, errs[3] = os.Pipe()
-	err := errors.Join(errs[:]...)
-	if err == nil {
-		s.ptyFd, s.ttyName = int(s.ptmx.Fd()), ch.tty.Name()
-		err = errors.Join(
-			pty.Setsize(s.ptmx, &pty.Winsize{Cols: opts.Cols, Rows: opts.Rows}),
-			termios.External(s.ptyFd),
-		)
-	}
-	if err != nil {
-		ch.close()
-	}
-	return ch, err
 }
 
 // environment is the shell's environment. It writes the files it names into
@@ -221,7 +190,7 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 
 	pagerCommand := "cat" // others would take over the screen
 	if opts.Pager != "" {
-		link := filepath.Join(s.tmp, pager.Name)
+		link := s.ownProgram(pager.Name)
 		if err := linkOrCopy(opts.Pager, link); err != nil {
 			return nil, err
 		}
@@ -230,13 +199,22 @@ func (s *Shell) environment(opts Options) ([]string, error) {
 	env = append(env, "PAGER="+pagerCommand, "GIT_PAGER="+pagerCommand, "JJ_PAGER="+pagerCommand)
 
 	if opts.Browser != "" {
-		link := filepath.Join(s.tmp, browse.Name)
+		link := s.ownProgram(browse.Name)
 		if err := linkOrCopy(opts.Browser, link); err != nil {
 			return nil, err
 		}
 		env = append(withoutVars(env, "BROWSER"), "BROWSER="+link, browse.KeyVar+"="+s.openKey)
 	}
 	return env, nil
+}
+
+// ownProgram is the path for a link to a program of ours, by its name. With
+// slashes, on Windows too: git's own sh takes backslashes for escapes.
+func (s *Shell) ownProgram(name string) string {
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.ToSlash(filepath.Join(s.tmp, name))
 }
 
 // watchStart says the shell is Stuck if it isn't ready in time.
@@ -283,7 +261,7 @@ func shellWord(path string) string {
 }
 
 // plainWord matches a word sh reads as itself, needing no quotes.
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-][A-Za-z0-9_@%+=:,./~-]*$`)
 
 // linkOrCopy makes a hard link to a program, or else (on another file
 // system) a copy. Not a symbolic link: man, under Ubuntu's AppArmor profile,

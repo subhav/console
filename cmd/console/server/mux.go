@@ -11,7 +11,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"os/exec"
 	"os/signal"
 	"slices"
 	"strconv"
@@ -214,7 +213,7 @@ func (o sessionOptions) applyTo(c Config) Config {
 
 // canRun reports whether this host has a shell, and sessions know how to run it.
 func canRun(sh string) bool {
-	_, err := exec.LookPath(sh)
+	_, err := shell.Find(sh)
 	return err == nil && shell.Kind(sh) != ""
 }
 
@@ -266,8 +265,7 @@ func listening(port int) bool {
 		if err == nil {
 			ln.Close()
 		}
-		// One that's only root's to have can't be tried.
-		return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EACCES)
+		return taken(err)
 	})
 }
 

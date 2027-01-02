@@ -2,13 +2,12 @@ package shell
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"golang.org/x/sys/unix"
 )
 
 // driver is how a kind of shell is made to serve: how it starts, and how it's
@@ -51,6 +50,9 @@ type driver interface {
 	// quiet: what the shell writes to the terminal between commands is no
 	// output, and isn't shown.
 	quiet() bool
+	// modeOf is how the running command reads its input, by what was seen of
+	// its terminal.
+	modeOf(Mode) Mode
 	// jobControl: commands run in process groups of their own.
 	jobControl() bool
 }
@@ -98,10 +100,6 @@ func (l launch) writeFile(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
-// Kinds are the shells there's a driver for, but for sh, which every system has
-// and is only for those with none of these.
-var Kinds = []string{"bash", "zsh", "fish", "osh", "ysh"}
-
 // Kind is which of Kinds a shell's path or name (Options.Shell) is, or sh, or
 // "" for one that isn't known. Its name may go on, as fish-3.7's.
 func Kind(shell string) string {
@@ -117,25 +115,6 @@ func Kind(shell string) string {
 	return ""
 }
 
-// newDriver is the driver for a shell, by its Kind: bash's, for one that
-// isn't known.
-func newDriver(kind string, s *Shell) driver {
-	base := baseDriver{s}
-	lines := lineDriver{base, ansiCQuote, map[int]word{}}
-	switch kind {
-	case "zsh":
-		return &zshDriver{lines}
-	case "fish":
-		return &fishDriver{baseDriver: base}
-	case "osh", "ysh":
-		return &oilsDriver{baseDriver: base, kind: kind}
-	case "sh":
-		lines.quote = shellWord
-		return &shDriver{lineDriver: lines}
-	}
-	return &bashDriver{lines}
-}
-
 // baseDriver is what a driver does, unless its shell differs.
 type baseDriver struct{ s *Shell }
 
@@ -143,9 +122,9 @@ func (d baseDriver) ready() { d.s.saveModes() }
 
 func (baseDriver) started() {}
 
-func (d baseDriver) interrupt() error { return signalForeground(d.s.ptyFd, unix.SIGINT) }
+func (d baseDriver) interrupt() error { return d.s.terminal.interrupt() }
 
-// suggest answers none: only fish suggests.
+// suggest answers none: only fish and PowerShell suggest.
 func (d baseDriver) suggest(req int, _ string) error {
 	go d.s.emit(Suggestion{Req: req})
 	return nil
@@ -157,12 +136,14 @@ func (baseDriver) exitCode() (int, bool) { return 0, false }
 
 func (baseDriver) quiet() bool { return false }
 
+func (baseDriver) modeOf(m Mode) Mode { return m }
+
 func (baseDriver) jobControl() bool { return true }
 
 // writeFields writes fields to a pipe, each ended by a NUL, as responses reads
 // them.
-func writeFields(pipe *os.File, fields ...string) error {
-	_, err := pipe.WriteString(strings.Join(fields, "\x00") + "\x00")
+func writeFields(pipe io.Writer, fields ...string) error {
+	_, err := io.WriteString(pipe, strings.Join(fields, "\x00")+"\x00")
 	return err
 }
 
@@ -173,8 +154,9 @@ const maxItems = 1000
 // responses reads what the shell answers: NUL-terminated fields. After an
 // error, err, they're empty.
 type responses struct {
-	r   *bufio.Reader
-	err error
+	path func(string) string // for a folder, by the shell's name for it: the client's
+	r    *bufio.Reader
+	err  error
 }
 
 func (in *responses) field() string {
@@ -185,6 +167,8 @@ func (in *responses) field() string {
 	f, in.err = in.r.ReadString(0)
 	return strings.TrimSuffix(f, "\x00")
 }
+
+func (in *responses) folder() string { return in.path(in.field()) }
 
 func (in *responses) number() int {
 	n, _ := strconv.Atoi(in.field())

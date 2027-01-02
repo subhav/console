@@ -56,8 +56,10 @@ type Config struct {
 	// SSHConsole is the console command there, if it's not to be copied.
 	SSHConsole string
 	// WSL is for sessions in WSL, from Windows: which is the default for
-	// the app on Windows, which can't run them itself.
+	// the app on Windows, if there's any.
 	WSL bool
+	// Windows is for sessions on Windows itself, from there.
+	Windows bool
 	// Distro is the WSL distribution, or "" for the default, which Run finds
 	// the name of.
 	Distro string
@@ -81,13 +83,19 @@ func Run(c Config) int {
 	srv.conversations.path = configFile("conversations.json")
 	srv.phones = &phones{file: configFile("phones.json"), addr: c.PhoneAddr}
 	var distros []string
-	if c.inWSL() {
+	if c.onWindows() {
 		distros = wslDistros()
-		if c.Distro == "" && len(distros) > 0 {
-			c.Distro = distros[0]
-		}
 	}
 	c = c.openOn(srv.settings.app().Host, distros)
+	if c.onWindows() {
+		switch {
+		case c.Windows || c.Distro != "":
+		case len(distros) > 0:
+			c.Distro = distros[0]
+		default:
+			c.Windows = !c.WSL
+		}
+	}
 	if c.Shortcut != "" {
 		if c.start = shortcutPlace(srv.settings.app().Shortcuts, c, distros); c.start == (place{}) {
 			log.Printf("there's no shortcut %q", c.Shortcut)
@@ -193,6 +201,8 @@ func (c Config) place(folder string) place {
 	switch {
 	case c.SSH != "":
 		host = c.SSH
+	case c.Windows:
+		host = windowsHost
 	case c.Distro != "":
 		host = inDistro + c.Distro // the app that's running may be for another
 	}
@@ -212,9 +222,11 @@ func (c Config) place(folder string) place {
 // say where. Another computer isn't where a folder is that c names, or a session.
 func (c Config) openOn(host string, distros []string) Config {
 	switch {
-	case host == "" || c.SSH != "" || c.WSL:
+	case host == "" || c.SSH != "" || c.WSL || c.Windows:
 	case slices.Contains(distros, host):
 		c.Distro = host
+	case host == windowsName && c.onWindows():
+		c.Windows = true
 	case c.Attach == "" && len(c.Args) == 0:
 		c.SSH = host
 	}
@@ -227,6 +239,8 @@ func target(c Config) string {
 	switch {
 	case c.SSH != "":
 		return c.SSH
+	case c.Windows:
+		return windowsName
 	case c.Distro != "":
 		return c.Distro
 	case c.inWSL():

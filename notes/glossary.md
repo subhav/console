@@ -10,7 +10,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 
 ## What runs
 
-- **Shell**: bash, zsh, fish, osh, ysh or a plain sh, which runs the commands.
+- **Shell**: bash, zsh, fish, osh, ysh, PowerShell or a plain sh, which runs the commands.
   How each is made to is its **driver** (`internal/shell`); the part of that in
   the shell's own language is its **command server** (`server.bash`).
 - **Session**: a shell and what it has run, in a process of its own, which can
@@ -22,6 +22,8 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   other end: the session, mostly.
 - **Mux**: `console server -mux`, the same for all the app's sessions on a host,
   over one connection.
+- **Keeper**: on Windows, a program of ours in a shell's console, which starts the shell
+  and says what goes on there, as only a program in it can know.
 - **App**: `console` itself: it opens the windows, serves the page, and relays
   each session to it. VS Code's extension is in its place there.
 - **Host**: the machine the shells are on; often this one. Not a process. (In

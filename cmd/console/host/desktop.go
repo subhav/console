@@ -12,17 +12,9 @@ import (
 // What differs between the desktops files are opened on: Linux's, a Mac's, and
 // in WSL, Windows'.
 
-// opener is the command that opens a path with the desktop's default
-// application, as double-clicking it in a file manager would.
-var opener = func(path string) *exec.Cmd {
-	switch {
-	case runtime.GOOS == "darwin":
-		return exec.Command("open", "--", path)
-	case isWSL():
-		return windowsOpener(path)
-	}
-	return exec.Command("xdg-open", path)
-}
+// opener opens a path with the desktop's default application, as
+// double-clicking it in a file manager would.
+var opener = openDefault
 
 // windowsOpener opens a path with Windows' default application, from WSL,
 // given its Windows path (\\wsl.localhost\... for a file in Linux).
@@ -57,7 +49,7 @@ func isProgram(path string, info os.FileInfo) bool {
 	if !info.Mode().IsRegular() {
 		return false
 	}
-	if ext := windowsExt(path); isWSL() && (slices.Contains(windowsPrograms, ext) || slices.Contains(windowsScripts, ext)) {
+	if ext := windowsExt(path); onWindows() && (slices.Contains(windowsPrograms, ext) || slices.Contains(windowsScripts, ext)) {
 		return true
 	}
 	return info.Mode()&0o111 != 0
@@ -66,7 +58,7 @@ func isProgram(path string, info os.FileInfo) bool {
 // scripts are the extensions of text files that opening here could run, for
 // a click to open them as text.
 func scripts() []string {
-	if isWSL() {
+	if onWindows() {
 		return windowsScripts
 	}
 	return nil
@@ -77,13 +69,16 @@ func scripts() []string {
 // a display, which openFile then opens files on.
 func hasDesktop() bool {
 	switch {
-	case isWSL():
-		return true // Windows'
+	case onWindows():
+		return true
 	case runtime.GOOS == "darwin":
 		return os.Getenv("SSH_CONNECTION") == ""
 	}
 	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
+
+// onWindows reports whether the desktop is Windows'.
+func onWindows() bool { return runtime.GOOS == "windows" || isWSL() }
 
 // isWSL reports whether this is Linux under Windows (WSL), where the
 // desktop, its browsers and its default applications are Windows'.

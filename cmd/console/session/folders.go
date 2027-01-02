@@ -41,10 +41,13 @@ func (s *Session) folder(typed string) (string, error) {
 
 // fullPath is a path typed in dir.
 func fullPath(dir, typed string) string {
-	if typed == "~" || strings.HasPrefix(typed, "~/") {
+	if typed == "~" || strings.HasPrefix(filepath.ToSlash(typed), "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, typed[1:])
 		}
+	}
+	if v := filepath.VolumeName(typed); v != "" && v == typed {
+		typed += "/" // C: is the folder last gone to there
 	}
 	if filepath.IsAbs(typed) {
 		return filepath.Clean(typed)
@@ -62,6 +65,7 @@ func Folders(dir, typed string) []string {
 	if typed == "~" {
 		return []string{"~"}
 	}
+	typed = filepath.ToSlash(typed)
 	parent, start := typed[:strings.LastIndexByte(typed, '/')+1], filepath.Base("/"+typed)
 	if strings.HasSuffix(typed, "/") || typed == "" {
 		start = ""

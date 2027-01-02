@@ -177,7 +177,7 @@ func (s *Session) in(dir string) {
 
 // status sends what's shown of the shell's state, if it changed.
 func (s *Session) status() {
-	u := protocol.Status{Status: shown(s.vars, s.repo, s.ran), Root: s.repo.root, Back: s.canBack, Forward: s.canForward}
+	u := protocol.Status{Status: shown(s.vars, s.repo, s.ran), Root: filepath.ToSlash(s.repo.root), Back: s.canBack, Forward: s.canForward}
 	if s.statusSent != nil && reflect.DeepEqual(u, *s.statusSent) {
 		return
 	}

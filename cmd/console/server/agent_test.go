@@ -6,12 +6,26 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/raggedy/console/cmd/console/session/protocol"
 )
+
+// script is the line of shell that runs a script of sh's: itself, or on Windows, where
+// the line is cmd's, one that has sh run it from a file.
+func script(t *testing.T, text string) string {
+	if runtime.GOOS != "windows" {
+		return text
+	}
+	path := filepath.Join(t.TempDir(), "agent")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return `sh "` + path + `"`
+}
 
 // serveTestAgent serves a session with an agent that's a line of shell.
 func serveTestAgent(t *testing.T, command, dir string) *sessionServer {
@@ -73,7 +87,7 @@ func reads(t *testing.T, l *lineConn) string {
 // All that's said is told to each client, and to those that come later, while
 // the agent goes on.
 func TestAgentGoesOn(t *testing.T) {
-	d := serveTestAgent(t, `echo hello; while read line; do echo "$line"; done`, "/")
+	d := serveTestAgent(t, script(t, `echo hello; while read line; do echo "$line"; done`), "/")
 	one, _ := joins(t, d)
 	one.send([]byte("{\"id\":1}\n"))
 	want := []string{`1 client {"id":1}`, `2 agent {"id":1}`}
@@ -113,9 +127,12 @@ func TestAgentFails(t *testing.T) {
 	for _, test := range []struct{ name, command, want string }{
 		{"not there", "no-such-agent --acp", "Couldn’t find no-such-agent on this host"},
 		{"no interpreter", "/usr/bin/env no-such-node", "no-such-node"},
-		{"fails", "echo why >&2; exit 3", `exit status 3\nwhy"`},
+		{"fails", script(t, "echo why >&2; exit 3"), `exit status 3\nwhy"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && test.name == "no interpreter" {
+				t.Skip("there's no env")
+			}
 			d := serveTestAgent(t, test.command, "/")
 			<-d.s.(*agentSession).exited
 			l, said := joins(t, d)
@@ -135,7 +152,7 @@ func TestAgentFails(t *testing.T) {
 // It ends once its client has gone for good, and all it runs with it, even if
 // it won't by itself.
 func TestAgentEnds(t *testing.T) {
-	d := serveTestAgent(t, "sleep 60 & sleep 60; wait", "/")
+	d := serveTestAgent(t, script(t, "sleep 60 & sleep 60; wait"), "/")
 	l, _ := joins(t, d)
 	l.send([]byte(message("bye")))
 	l.conn.Close()

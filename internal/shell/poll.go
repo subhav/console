@@ -3,10 +3,6 @@ package shell
 import (
 	"sync"
 	"time"
-
-	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
-	"golang.org/x/sys/unix"
 )
 
 // poll watches the running command's terminal: its modes, and its
@@ -85,16 +81,9 @@ func (w *watcher) look(id int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	pgid, ok := w.s.foreground()
-	if tio, err := termios.Get(w.s.ptyFd); err == nil {
-		e := Mode{
-			ID:         id,
-			Echo:       tio.Lflag&unix.ECHO != 0,
-			Canonical:  tio.Lflag&unix.ICANON != 0,
-			LineEditor: readline.Modes(tio) && ok && pgid != 0 && w.usesReadline(pgid),
-		}
-		// Readline has its modes set only while it reads a line.
-		e.Waiting = e.LineEditor || e.Canonical && w.s.beingRead()
-		w.lookAtMode(e)
+	if e, ok := w.modeNow(pgid); ok {
+		e.ID = id
+		w.lookAtMode(w.s.driver.modeOf(e))
 	}
 	if !ok {
 		return
@@ -122,17 +111,4 @@ func (w *watcher) lookAtMode(e Mode) {
 	if e != last {
 		w.s.emit(e)
 	}
-}
-
-// usesReadline reports whether the program leading process group pgid, whose
-// terminal has readline's modes, has it loaded too. Mistaking a program that
-// reads keys for one in readline would break it, where the other way round
-// it only gets keys as typed, so both must hold. It looks again at most
-// every second, as that takes reading /proc: but it does, as Python's own
-// line editor loads its curses, which tells it apart, late.
-func (w *watcher) usesReadline(pgid int) bool {
-	if pgid != w.pgid || time.Since(w.lookedAt) > time.Second {
-		w.pgid, w.lookedAt, w.readline = pgid, time.Now(), readline.InUse(pgid)
-	}
-	return w.readline
 }

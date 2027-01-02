@@ -3,9 +3,9 @@ package shell
 import (
 	"cmp"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 	if browse.Invoked() {
 		os.Exit(browse.Main(os.Args))
 	}
+	runKeeper()
 	os.Exit(m.Run())
 }
 
@@ -32,10 +33,11 @@ type harness struct {
 	t    *testing.T
 	s    *Shell
 	home string
-	fish bool
-	last int                       // the last number given
-	out  map[int]map[string]string // by command and stream
-	log  []Event
+	// The shell writes escape sequences around commands, which are left out.
+	noisy bool
+	last  int                       // the last number given
+	out   map[int]map[string]string // by command and stream
+	log   []Event
 }
 
 // files are what's in a home at first, by name: a folder's ends with a slash.
@@ -87,7 +89,7 @@ func startWith(t *testing.T, opts Options) *harness {
 // there's no such shell.
 func open(t *testing.T, opts Options) *harness {
 	t.Helper()
-	fish := opts.Shell == "fish"
+	noisy := opts.Shell == "fish" || opts.Shell == "pwsh" || runtime.GOOS == "windows"
 	if opts.Shell != "" {
 		opts.Shell = shellPath(t, opts.Shell)
 	}
@@ -95,14 +97,14 @@ func open(t *testing.T, opts Options) *harness {
 		opts.Dir = newHome(t, nil)
 	}
 	if opts.Env == nil {
-		opts.Env = []string{"HOME=" + opts.Dir, "PATH=" + os.Getenv("PATH")}
+		opts.Env = testEnv(opts.Dir)
 	}
 	s, err := Start(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return &harness{t: t, s: s, home: opts.Dir, fish: fish, out: map[int]map[string]string{}}
+	return &harness{t: t, s: s, home: opts.Dir, noisy: noisy, out: map[int]map[string]string{}}
 }
 
 // shellPath is a shell's path, or its name on $PATH: fish may be $FISH, and ash
@@ -116,7 +118,7 @@ func shellPath(t *testing.T, shell string) string {
 	case "ash":
 		program = "busybox"
 	}
-	path, err := exec.LookPath(program)
+	path, err := Find(program)
 	if err != nil {
 		t.Skip("no " + program)
 	}
@@ -196,15 +198,15 @@ func (h *harness) alive() {
 // stdout is a command's so far: 0's is what was written outside commands.
 func (h *harness) stdout(id int) string {
 	out := h.out[id]["stdout"]
-	if h.fish {
+	if h.noisy {
 		out = escapes.ReplaceAllString(out, "")
 	}
 	return out
 }
 
-// escapes matches terminal escape sequences, which fish writes around
-// commands: color resets, character sets, OSC 133 marks.
-var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~])`)
+// escapes matches terminal escape sequences, as fish writes around commands
+// (color resets, character sets, OSC 133 marks), and .NET (modes, queries).
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[ -/][0-~]|[=>])`)
 
 // input types to a command.
 func (h *harness) input(id int, data string) {
@@ -240,6 +242,23 @@ func (h *harness) complete(before string) Completions {
 	return until(h, func(e Completions) bool { return e.Req == req })
 }
 
+// suggested is fish's suggestion for line.
+func (h *harness) suggested(line string) string {
+	h.t.Helper()
+	req := h.suggest(line)
+	return until(h, func(e Suggestion) bool { return e.Req == req }).Line
+}
+
+// suggest asks for fish's suggestion for line.
+func (h *harness) suggest(line string) (req int) {
+	h.t.Helper()
+	req = h.next()
+	if err := h.s.Suggest(req, line); err != nil {
+		h.t.Fatal(err)
+	}
+	return req
+}
+
 // history checks the shell's history.
 func (h *harness) history(want ...string) {
 	h.t.Helper()
@@ -271,6 +290,15 @@ func until[E Event](h *harness, match func(E) bool) E {
 		case <-timeout:
 			h.t.Fatalf("timed out; events: %+v", h.log)
 		}
+	}
+}
+
+// told waits for an event of type E that matches, unless there has been one: those of
+// a command's end come in any order.
+func told[E Event](h *harness, match func(E) bool) {
+	h.t.Helper()
+	if !seen(h, match) {
+		until(h, match)
 	}
 }
 

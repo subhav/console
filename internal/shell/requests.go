@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/termios"
 )
 
 // History asks for the shell's history, answered by a History event. The
@@ -61,7 +60,7 @@ func (s *Shell) GoTo(dir string) error {
 	if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
 		return errors.New("not a folder's full path: " + strconv.Quote(dir))
 	}
-	return s.request("dir", dir)
+	return s.request("dir", s.path(dir))
 }
 
 // Variables asks for the shell's variables: those exported, and those set
@@ -89,7 +88,7 @@ func (s *Shell) Complete(req, in int, before string) error {
 
 // Suggest asks what to suggest for a command line being typed, with the
 // cursor at its end, as fish's autosuggestions do: answered by a Suggestion
-// event with the same req. Only fish suggests; other shells' answer is always none.
+// event with the same req. Only fish and PowerShell suggest; other shells' answer is always none.
 func (s *Shell) Suggest(req int, line string) error {
 	if strings.ContainsRune(line, 0) {
 		return errNUL
@@ -102,9 +101,7 @@ var ErrNoPrompt = errors.New("the running program isn't waiting for a line in re
 // completeInProgram asks readline in the foreground program for completions,
 // through the terminal (see package readline), without showing the exchange.
 func (s *Shell) completeInProgram(req int, before string) error {
-	pgid, ok := s.foreground()
-	tio, err := termios.Get(s.ptyFd)
-	if !ok || pgid == 0 || err != nil || !readline.Modes(tio) || !readline.InUse(pgid) {
+	if !s.inReadline() {
 		return ErrNoPrompt
 	}
 	c := readline.NewCompletion("__rc_" + rand.Text())
@@ -119,7 +116,7 @@ func (s *Shell) completeInProgram(req int, before string) error {
 
 	go func() {
 		s.ptyMu.Lock()
-		if _, err := io.WriteString(s.ptmx, c.Request(before)); err == nil {
+		if _, err := io.WriteString(&s.terminal, c.Request(before)); err == nil {
 			select {
 			case <-c.Done():
 			case <-time.After(2 * time.Second):

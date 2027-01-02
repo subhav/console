@@ -5,39 +5,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"regexp"
-	"syscall"
 )
-
-// Each session has a socket, which clients attach to, and a log, in a
-// folder of the user's on this machine's own disk (not a home folder that
-// other machines share): $XDG_RUNTIME_DIR/raggedy-console, or else
-// raggedy-console-<uid> in the temporary folder.
-
-// socketDir is the folder of sessions' sockets, made if need be.
-func socketDir() (string, error) {
-	dir := filepath.Join(os.TempDir(), fmt.Sprintf("raggedy-console-%d", os.Getuid()))
-	if d := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(d) {
-		dir = filepath.Join(d, "raggedy-console")
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	// Only the user may reach their sessions: in a temporary folder that
-	// others share, the folder must be theirs alone, not another's ahead of
-	// them.
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return "", err
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !info.IsDir() || !ok || int(st.Uid) != os.Getuid() || info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s isn't a folder of this user's alone", dir)
-	}
-	return dir, nil
-}
 
 func socketPath(dir, id string) string { return filepath.Join(dir, id+".sock") }
 func logPath(dir, id string) string    { return filepath.Join(dir, id+".log") }

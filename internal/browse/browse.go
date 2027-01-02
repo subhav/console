@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Name is the name it's run by: that of a link to the program that runs
@@ -25,7 +26,7 @@ const KeyVar = "RAGGEDY_OPEN_KEY"
 
 // Invoked reports whether this program was run as the browser, by Name.
 func Invoked() bool {
-	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == Name
+	return len(os.Args) > 0 && strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == Name
 }
 
 // Marker is the sequence that asks the console to open url: an OSC, like
@@ -53,7 +54,7 @@ func Main(args []string) int {
 	}
 	key := os.Getenv(KeyVar)
 	// The terminal, not stdout, which the program may be reading.
-	tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
+	tty, err := openTerminal()
 	if key == "" || err != nil {
 		fmt.Fprintln(os.Stderr, "console-browser: not in the console, so there's no browser to ask")
 		return 1

@@ -15,12 +15,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
-	"syscall"
-
-	"github.com/raggedy/console/internal/termios"
 )
 
 // Name is the name the pager is run by: that of a link to the program
@@ -29,32 +26,30 @@ const Name = "console-pager"
 
 // Invoked reports whether this program was run as the pager, by Name.
 func Invoked() bool {
-	return len(os.Args) > 0 && filepath.Base(os.Args[0]) == Name
+	return len(os.Args) > 0 && strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == Name
 }
 
 // Marker is the sequence that starts (kind "page") or ends ("page-end") paged
 // output: an OSC, like the markers around commands. Any program can write
-// one. pid, if not 0, is the process to send SIGTERM to when the user is done
-// reading, as when quitting less; the console only signals it while it's in
+// one. pid, if not 0, is the process to ask to Quit when the user is done
+// reading, as when quitting less; the console only asks it while it's in
 // the terminal's foreground process group.
 func Marker(kind string, pid int) string {
 	return fmt.Sprintf("\x1b]6973;%s;%d\a", kind, pid)
 }
 
 // Main is the pager program. Writing to a terminal, it marks its input as
-// paged output and copies it until the input ends or SIGTERM asks it to
-// quit. (A terminal other than the console ignores the markers.) Into a file,
+// paged output and copies it until the input ends or it's asked to Quit. (A terminal other than the console ignores the markers.) Into a file,
 // it just copies, like cat.
 func Main() int {
-	if _, err := termios.Get(1); err != nil {
+	if !terminal(os.Stdout) {
 		if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
 			return 1
 		}
 		return 0
 	}
 	pid := os.Getpid()
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGTERM)
+	quit := asked()
 	os.Stdout.WriteString(Marker("page", pid))
 
 	// Writes are whole: once told to quit, it waits for one under way (the
