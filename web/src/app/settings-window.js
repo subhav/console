@@ -138,8 +138,8 @@ class SettingsElement extends LitElement {
                 conventions.accentTitleBar && launched().accent ? toggle("Tint title bar when transparency is off", "accentTitleBar") : nothing,
             ]},
             {name: "Shell", rows: [
-                namedChoice("Host", "host", hosts, "This computer"),
-                namedChoice("Shell", "shell", shells),
+                namedChoice("New windows open on", "host", hosts, "This computer"),
+                namedChoice("Preferred shell", "shell", shells),
                 textField("Starting folder", "folder", "Home"),
             ]},
             {name: "Shell status", rows: [

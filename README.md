@@ -75,7 +75,7 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 ### For Windows
 
 Shells run on Windows itself (PowerShell, Git's bash, or bash, zsh or fish on MSYS2 or Cygwin),
-or in WSL: to have windows open there, choose it in Settings, as the host. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
+or in WSL: to have new windows open there, choose it in Settings, under Shell. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
 each, into the same Windows folder:
 
 ```bash
