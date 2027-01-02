@@ -96,11 +96,11 @@ func (s *Shell) interrupt(id int) error {
 	s.mu.Lock()
 	s.editor.queue = nil // as a terminal drops what's typed ahead
 	s.mu.Unlock()
-	if at, err := s.terminal.Look(); err == nil && at.Signals {
+	in := s.terminal.Input("\x03")
+	if in.Signal != 0 {
 		return s.driver.interrupt()
 	}
-	_, err := io.WriteString(s.terminal, "\x03")
-	return err
+	return s.terminal.Type(in)
 }
 
 // Suspend stops command id's program, as ^Z typed at its terminal does: the
