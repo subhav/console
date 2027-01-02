@@ -1,6 +1,10 @@
 package conpty
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/raggedy/console/internal/wincon"
+)
 
 func TestFollower(t *testing.T) {
 	for _, tt := range []struct{ name, typed, in, out, answer string }{
@@ -21,11 +25,11 @@ func TestFollower(t *testing.T) {
 	} {
 		// Whole, and a byte at a time.
 		for _, size := range []int{len(tt.in), 1} {
-			f := follower{cols: 10, rows: 5, row: 1, col: 1}
+			f := follower{Cursor: wincon.NewCursor(10, 5)}
 			if tt.name == "asked partway along a line" {
-				f.cols = 40
+				f.Cols = 40
 			}
-			f.expect(string(echoOf([]byte(tt.typed))))
+			f.Expect(tt.typed)
 			var out, answer string
 			for i := 0; i < len(tt.in); i += size {
 				o, a := f.follow([]byte(tt.in[i : i+size]))

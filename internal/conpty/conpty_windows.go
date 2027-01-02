@@ -4,14 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
-	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/raggedy/console/internal/wincon"
 )
 
 // Dir is the folder with conpty.dll and OpenConsole.exe, which go generate
@@ -56,7 +56,7 @@ func OpenConsole(cols, rows uint16) (*Console, error) {
 	defer inR.Close()
 	defer outW.Close()
 	c := &Console{library: library, in: in, out: out, buf: make([]byte, 32*1024),
-		follower: follower{cols: int(cols), rows: int(rows), row: 1, col: 1}}
+		follower: follower{Cursor: wincon.NewCursor(cols, rows)}}
 	err = c.call("ConptyCreatePseudoConsole", size(cols, rows), inR.Fd(), outW.Fd(), 0, uintptr(unsafe.Pointer(&c.handle)))
 	if err != nil {
 		c.Close()
@@ -83,9 +83,7 @@ func size(cols, rows uint16) uintptr { return uintptr(uint32(cols) | uint32(rows
 // Resize sets its size.
 func (c *Console) Resize(cols, rows uint16) error {
 	c.mu.Lock()
-	f := &c.follower
-	f.cols, f.rows = int(cols), int(rows)
-	f.row, f.col = min(f.row, f.rows), min(f.col, f.cols)
+	c.follower.Resize(cols, rows)
 	c.mu.Unlock()
 	return c.call("ConptyResizePseudoConsole", uintptr(c.handle), size(cols, rows))
 }
@@ -123,7 +121,7 @@ func (c *Console) Write(p []byte) (int, error) {
 // and leaves out of the output what the console then shows of them.
 func (c *Console) TypeLines(text string) error {
 	c.mu.Lock()
-	c.follower.expect(string(echoOf([]byte(text))))
+	c.follower.Expect(text)
 	c.mu.Unlock()
 	_, err := c.Write([]byte(text))
 	return err
@@ -133,7 +131,7 @@ func (c *Console) TypeLines(text string) error {
 func (c *Console) Forget() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.follower.forget()
+	c.follower.Forget()
 }
 
 // End ends what runs in it, as closing a console's window does, and then its
@@ -156,76 +154,11 @@ func (c *Console) Close() error {
 // its name among them. Its standard handles are none: it may open the console
 // (CONIN$ and CONOUT$). It inherits the files given, by the same handles.
 func (c *Console) Start(path string, args, env []string, dir string, files ...*os.File) (*os.Process, error) {
-	attrs, err := windows.NewProcThreadAttributeList(2)
-	if err != nil {
-		return nil, err
-	}
-	defer attrs.Delete()
-	// This attribute's value is the handle itself, not where it is.
-	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, *(*unsafe.Pointer)(unsafe.Pointer(&c.handle)), unsafe.Sizeof(c.handle)); err != nil {
-		return nil, err
-	}
 	handles := make([]windows.Handle, len(files))
 	for i, f := range files {
 		handles[i] = windows.Handle(f.Fd())
-		if err := windows.SetHandleInformation(handles[i], windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
-			return nil, err
-		}
 	}
-	if len(handles) > 0 {
-		if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil {
-			return nil, err
-		}
-	}
-	si := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
-	si.Cb = uint32(unsafe.Sizeof(si))
-	si.Flags = windows.STARTF_USESTDHANDLES // or it would have ours
-	name, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return nil, err
-	}
-	line, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(args))
-	if err != nil {
-		return nil, err
-	}
-	var in *uint16
-	if dir != "" {
-		if in, err = windows.UTF16PtrFromString(dir); err != nil {
-			return nil, err
-		}
-	}
-	block, err := environment(env)
-	if err != nil {
-		return nil, err
-	}
-	var pi windows.ProcessInformation
-	err = windows.CreateProcess(name, line, nil, nil, len(handles) > 0, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, &block[0], in, &si.StartupInfo, &pi)
-	if err != nil {
-		return nil, &os.PathError{Op: "start", Path: path, Err: err}
-	}
-	windows.CloseHandle(pi.Thread)
-	defer windows.CloseHandle(pi.Process) // which keeps the id its own, until it's found
-	return os.FindProcess(int(pi.ProcessId))
-}
-
-// environment is env as a process is given it: each variable ended by a zero, and
-// another at the end, the last of a name that's there twice, whatever its case.
-func environment(env []string) ([]uint16, error) {
-	var block []uint16
-	seen := map[string]bool{}
-	for _, kv := range slices.Backward(env) {
-		name, _, ok := strings.Cut(kv[min(1, len(kv)):], "=") // as =C:=C:\folder may be one
-		if name = strings.ToUpper(kv[:min(1, len(kv))] + name); !ok || seen[name] {
-			continue
-		}
-		if strings.ContainsRune(kv, 0) {
-			return nil, fmt.Errorf("a variable with a NUL: %q", name)
-		}
-		seen[name] = true
-		block = append(append(block, utf16.Encode([]rune(kv))...), 0)
-	}
-	if len(block) == 0 {
-		block = append(block, 0)
-	}
-	return append(block, 0), nil
+	// This attribute's value is the handle itself, not where it is.
+	in := wincon.Attribute{Name: windows.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, Value: *(*unsafe.Pointer)(unsafe.Pointer(&c.handle)), Size: unsafe.Sizeof(c.handle)}
+	return wincon.Start(&exec.Cmd{Path: path, Args: args, Env: env, Dir: dir}, in, [3]windows.Handle{}, handles...)
 }

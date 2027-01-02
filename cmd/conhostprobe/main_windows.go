@@ -1,253 +1,121 @@
-// Conhostprobe is an experiment: a console of Windows' that we're the host of, in
-// place of Windows' own (conhost.exe) or the one that ConPTY starts. It runs some
-// programs in it, and logs each thing that they ask of their console.
+// Conhostprobe times programs that write a lot, in a console that we're the host of
+// (internal/conhost), and in ConPTY's.
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 
+	"github.com/raggedy/console/internal/conhost"
 	"github.com/raggedy/console/internal/conpty"
 )
 
-// A try is a program to run, and what to type to it, each time that it reads.
-type try struct {
-	name string
-	args []string
-	keys []string // "^C" is an event, not a key
-}
-
-const (
-	gitBash    = `C:\Program Files\Git\bin\bash.exe`
-	powershell = `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
-	pwsh       = `C:\Program Files\PowerShell\7\pwsh.exe`
-)
-
-var tries = []try{
-	{"cmd-echo", []string{"cmd", "/c", "echo hi"}, nil},
-	{"cmd-stderr", []string{"cmd", "/c", "echo out& echo err>&2"}, nil},
-	{"cmd-child", []string{"cmd", "/c", "python -c \"import sys; print('out', flush=True); print('err', file=sys.stderr)\""}, nil},
-	{"cmd-prompt", []string{"cmd", "/q", "/k", "echo ready"}, []string{"echo typed\r", "set /p x=ask:\r", "answer\r", "pause\r", " ", "exit\r"}},
-	{"python-input", []string{"python", "-c", "print('got', input('name: '))"}, []string{"me\r"}},
-	{"python-getpass", []string{"python", "-c", "import getpass; print('got', getpass.getpass())"}, []string{"secret\r"}},
-	{"python-keyboard", []string{"python", "-c", "import msvcrt; print('got', msvcrt.getwch())"}, []string{"k"}},
-	{"choice", []string{"choice", "/m", "sure"}, []string{"y"}},
-	{"timeout", []string{"timeout", "/t", "20"}, []string{" "}},
-	{"powershell-echo", []string{powershell, "-NoProfile", "-Command", "Write-Output out; Write-Error err; cmd /c 'echo child& echo childerr>&2'"}, nil},
-	{"powershell-read", []string{powershell, "-NoProfile", "-Command", "$a = Read-Host name; $b = Read-Host -AsSecureString pass; $c = [Console]::ReadKey($true); \"$a $($b.Length) $($c.Key)\""}, []string{"me\r", "secret\r", "k"}},
-	{"powershell-prompt", []string{powershell, "-NoProfile", "-NoLogo"}, []string{"echo typed\r", "cmd /c pause\r", " ", "exit\r"}},
-	{"pwsh-read", []string{pwsh, "-NoProfile", "-Command", "$a = Read-Host name; $b = Read-Host -AsSecureString pass; cmd /c 'echo childerr>&2'; \"$a $($b.Length)\""}, []string{"me\r", "secret\r"}},
-	{"pwsh-prompt", []string{pwsh, "-NoProfile", "-NoLogo"}, []string{"echo typed\r", "exit\r"}},
-	{"bash-echo", []string{gitBash, "-c", "echo out; echo err >&2; ls /nowhere; cmd //c 'echo child& echo childerr>&2'"}, nil},
-	{"bash-read", []string{gitBash, "-c", "read x; echo got $x; read -s y; echo got ${#y}; read -n1 z; echo got $z"}, []string{"me\r", "secret\r", "k"}},
-	{"bash-prompt", []string{gitBash, "--norc", "-i"}, []string{"echo typed\r", "cat\r", "line\r", "^C", "exit\r"}},
-	{"ctrl-c-ping", []string{"cmd", "/c", "ping -n 30 127.0.0.1 & echo after"}, []string{"^C"}},
-	{"ctrl-c-python", []string{"python", "-c", "\ntry: input('name: ')\nexcept KeyboardInterrupt: print('interrupted')"}, []string{"^C"}},
-	{"ctrl-c-powershell", []string{powershell, "-NoProfile", "-NoLogo"}, []string{"Start-Sleep 30\r", "^C", "echo after\r", "exit\r"}},
-	{"ctrl-c-unannounced", []string{"cmd", "/c", "ping -n 30 127.0.0.1 & echo after"}, []string{"^C"}},
-	{"ctrl-c-bash", []string{gitBash, "-c", "trap 'echo trapped' INT; sleep 20; echo after"}, []string{"^C"}},
-	{"stderr-own", []string{"cmd", "/c", "(echo out& echo err>&2& python -c \"import sys; print('out2', flush=True); print('err2', file=sys.stderr)\") 2>CONOUT$"}, nil},
-	{"git-log", []string{"git", "log", "-3", "--oneline"}, []string{"q"}},
-}
-
 func main() {
-	// ^C may be ignored where we're run, and what we start would ignore it too.
-	windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(0, 0)
-	switch os.Args[1] {
-	case "-speed":
-		conpty.Dir = os.Args[3]
-		speed(os.Args[2])
-		return
-	case "-in":
-		inside(os.Args[2:])
-		return
-	case "-write":
-		times, _ := strconv.Atoi(os.Args[2])
-		lines, _ := strconv.Atoi(os.Args[3])
-		write(times, lines)
+	if args := os.Args[1:]; len(args) > 1 {
+		switch args[0] {
+		case "-in":
+			inside(args[1:])
+		case "-write":
+			times, _ := strconv.Atoi(args[1])
+			lines, _ := strconv.Atoi(args[2])
+			write(times, lines)
+		}
 		return
 	}
-	dir := os.Args[1]
-	failed := false
-	var all sync.WaitGroup
-	some := make(chan bool, 4) // that run at once
-	for _, t := range tries {
-		if len(os.Args) > 2 && !slices.Contains(os.Args[2:], t.name) {
-			continue
-		}
-		some <- true
-		all.Go(func() {
-			defer func() { <-some }()
-			file, err := os.Create(filepath.Join(dir, t.name+".txt"))
-			if err != nil {
-				panic(err)
-			}
-			defer file.Close()
-			fmt.Fprintf(file, "%q\n", t.args)
-			how := run(t, file)
-			fmt.Printf("%-20s %s\n", t.name, how)
-			if !strings.HasPrefix(how, "exit") {
-				failed = true
-			}
-		})
-	}
-	all.Wait()
-	if failed {
-		os.Exit(1)
+	line := strings.Repeat("0123456789", 7) + "\r\n"
+	big := filepath.Join(os.TempDir(), "conhostprobe.tmp")
+	os.WriteFile(big, bytes.Repeat([]byte(line), 200_000), 0o600)
+	defer os.Remove(big)
+	self, _ := os.Executable()
+	for _, t := range []struct {
+		name string
+		args []string
+	}{
+		{"cmd type, 14 MB", []string{"cmd", "/c", "type", big}},
+		{"200,000 writes of a line", []string{self, "-write", "200000", "1"}},
+		{"2,000 writes of 100 lines", []string{self, "-write", "2000", "100"}},
+		{"cmd, 5,000 echoes", []string{"cmd", "/c", "for /l %i in (1,1,5000) do @echo a line %i"}},
+		{"powershell, 20,000 lines", []string{"powershell", "-NoProfile", "-Command", "1..20000 | % { \"a line $_\" }"}},
+		{"bash's cat, 14 MB", []string{`C:\Program Files\Git\usr\bin\cat.exe`, big}},
+		{"bash's seq, 200,000", []string{`C:\Program Files\Git\usr\bin\seq.exe`, "200000"}},
+	} {
+		args := append([]string{self, "-in"}, t.args...)
+		ours, n1 := timeOurs(args)
+		theirs, n2 := timeConPTY(args)
+		fmt.Printf("speed: %-28s ours %6.2fs, %9d bytes; conpty %6.2fs, %9d bytes\n", t.name, ours.Seconds(), n1, theirs.Seconds(), n2)
 	}
 }
 
-// run tries one.
-func run(t try, log *os.File) string {
-	h, err := newHost(log)
+const cols, rows = 100, 30
+
+func timeOurs(args []string) (time.Duration, int) {
+	t, err := conhost.Open(cols, rows, nil)
 	if err != nil {
-		return err.Error()
+		fmt.Println(err)
+		return 0, 0
 	}
-	h.quiet = strings.HasSuffix(t.name, "unannounced")
-	process, err := h.run(t.args)
+	return timed(t, t.Hangup, func() (*os.Process, error) { return t.Start(exec.Command(args[0], args[1:]...)) })
+}
+
+func timeConPTY(args []string) (time.Duration, int) {
+	c, err := conpty.OpenConsole(cols, rows)
 	if err != nil {
-		return "starting it: " + err.Error()
+		fmt.Println(err)
+		return 0, 0
 	}
-	h.mu.Lock()
-	h.printf("== started %d", process.Pid)
-	h.mu.Unlock()
-	windows.CloseHandle(h.reference)
-	ended := make(chan string)
-	go func() {
-		state, err := process.Wait()
-		ended <- fmt.Sprintf("%v %v", state, err)
-	}()
-	limit := time.After(15 * time.Second)
-	how := ""
-	for how == "" {
-		// A program may wait for a key with no read for us to see.
-		quiet := time.After(2 * time.Second)
-		select {
-		case how = <-ended:
-		case <-limit:
-			how = "it didn't end"
-			process.Kill()
-		case said, ok := <-h.waiting:
-			if !ok {
-				h.waiting = nil
-			} else if len(t.keys) > 0 && said != "" {
-				time.Sleep(150 * time.Millisecond)
-				t.keys = h.press(t.keys)
-			}
-		case <-quiet:
-			if len(t.keys) > 0 {
-				h.mu.Lock()
-				h.printf("== nothing reads")
-				h.mu.Unlock()
-				t.keys = h.press(t.keys)
-			}
+	return timed(c, c.End, func() (*os.Process, error) { return c.Start(args[0], args, os.Environ(), "") })
+}
+
+// timed is how long a program takes, until all it has written is read, and how much
+// that is.
+func timed(console io.ReadCloser, end func(), start func() (*os.Process, error)) (time.Duration, int) {
+	defer console.Close()
+	began := time.Now()
+	p, err := start()
+	if err != nil {
+		fmt.Println(err)
+		return 0, 0
+	}
+	stop := time.AfterFunc(60*time.Second, func() { p.Kill() })
+	go func() { p.Wait(); stop.Stop(); end() }()
+	n, buf := 0, make([]byte, 32*1024)
+	for {
+		m, err := console.Read(buf)
+		n += m
+		if err != nil {
+			return time.Since(began), n
 		}
 	}
-	h.mu.Lock()
-	h.printf("== %s", how)
-	fmt.Fprintf(log, "\ncalls: %v\n", h.counts)
-	h.mu.Unlock()
-	if h.waiting != nil {
-		time.Sleep(200 * time.Millisecond)
-	}
-	return how
 }
 
-func (h *host) press(keys []string) []string {
-	h.mu.Lock()
-	event := h.inMode&processedInput != 0
-	h.mu.Unlock()
-	switch {
-	case keys[0] != "^C":
-		h.typeKeys(keys[0])
-	case event:
-		h.signal(windows.CTRL_C_EVENT, 0)
-	default:
-		h.typeKeys("\x03")
+// inside runs a program with the console it's in, as the keeper does a shell.
+func inside(args []string) {
+	out, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
+	if err != nil {
+		os.Exit(3)
 	}
-	return keys[1:]
+	in, _ := os.OpenFile("CONIN$", os.O_RDWR, 0)
+	windows.SetConsoleOutputCP(65001)
+	windows.SetConsoleMode(windows.Handle(out.Fd()), windows.ENABLE_PROCESSED_OUTPUT|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, out
+	cmd.Run()
 }
 
-// run starts a program in the console. Its stdout and stderr are each opened, though
-// the driver gives both as one object, the program's own output.
-func (h *host) run(args []string) (*os.Process, error) {
-	path, err := exec.LookPath(args[0])
-	if err != nil {
-		return nil, err
+// write writes lines, some at once.
+func write(times, lines int) {
+	text := []byte(strings.Repeat(strings.Repeat("0123456789", 7)+"\r\n", lines))
+	for range times {
+		var n uint32
+		windows.WriteFile(windows.Stdout, text, &n, nil)
 	}
-	var ends [3]windows.Handle
-	for i, name := range []string{"stdin", "stdout", "stderr"} {
-		h.mu.Lock()
-		h.opening = name
-		h.mu.Unlock()
-		if ends[i], err = h.client([]string{`\Input`, `\Output`, `\Output`}[i], true); err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		defer windows.CloseHandle(ends[i])
-	}
-	h.mu.Lock()
-	h.opening = ""
-	h.mu.Unlock()
-	attrs, err := windows.NewProcThreadAttributeList(2)
-	if err != nil {
-		return nil, err
-	}
-	defer attrs.Delete()
-	const consoleReference = 10 | 0x20000 // PROC_THREAD_ATTRIBUTE_CONSOLE_REFERENCE
-	if err := attrs.Update(consoleReference, unsafe.Pointer(&h.reference), unsafe.Sizeof(h.reference)); err != nil {
-		return nil, err
-	}
-	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&ends[0]), unsafe.Sizeof(ends)); err != nil {
-		return nil, err
-	}
-	si := &windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
-	si.Cb = uint32(unsafe.Sizeof(*si))
-	si.Flags = windows.STARTF_USESTDHANDLES
-	si.StdInput, si.StdOutput, si.StdErr = ends[0], ends[1], ends[2]
-	// cmd has rules of its own for quotes.
-	line := windows.ComposeCommandLine(args)
-	if args[0] == "cmd" {
-		line = strings.Join(args, " ")
-	}
-	name, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return nil, err
-	}
-	command, err := windows.UTF16PtrFromString(line)
-	if err != nil {
-		return nil, err
-	}
-	var info windows.ProcessInformation
-	err = windows.CreateProcess(name, command, nil, nil, true, windows.EXTENDED_STARTUPINFO_PRESENT, nil, nil, &si.StartupInfo, &info)
-	if err != nil {
-		return nil, err
-	}
-	defer windows.CloseHandle(info.Process)
-	defer windows.CloseHandle(info.Thread)
-	return os.FindProcess(int(info.ProcessId))
-}
-
-// exeOf is the name of a process's program.
-func exeOf(pid uint32) string {
-	p, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return "?"
-	}
-	defer windows.CloseHandle(p)
-	buf := make([]uint16, 1000)
-	n := uint32(len(buf))
-	if windows.QueryFullProcessImageName(p, 0, &buf[0], &n) != nil {
-		return "?"
-	}
-	return filepath.Base(windows.UTF16ToString(buf[:n]))
 }

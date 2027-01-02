@@ -19,11 +19,19 @@ POSIX_SHELLS=$(for dir in /c/msys64/usr/bin /c/cygwin64/bin; do
 done)
 export POSIX_SHELLS
 go vet ./... || exit
-go test -timeout 9m -v ./internal/conpty ./internal/pager ./internal/lines ./internal/vt ./internal/conformance ./internal/shell ./cmd/console ./cmd/console/host > results/tests.txt 2>&1
+go test -v ./internal/conpty ./internal/conhost ./internal/wincon ./internal/pager ./internal/lines ./internal/vt ./internal/conformance > results/tests.txt 2>&1
 status=$?
-# The rest of the server's tests are for Unix's shells, and the app's for its programs.
-go test -v -run TestAgent ./cmd/console/server >> results/tests.txt 2>&1 || status=1
+# In each console: ConPTY's, and ours.
+for conhost in "" 1; do
+	export RAGGEDY_CONHOST=$conhost
+	out=results/tests${conhost:+-conhost}.txt
+	go test -timeout 5m -v ./internal/shell ./cmd/console ./cmd/console/host >> $out 2>&1 || status=1
+	# The rest of the server's tests are for Unix's shells, and the app's for its programs.
+	go test -v -run TestAgent ./cmd/console/server >> $out 2>&1 || status=1
+done
+export RAGGEDY_CONHOST=
+go run ./cmd/conhostprobe > results/speed.txt 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -File cmd/conptyprobe/window.ps1 "$CONPTY_DIR\\console.exe" "$(cygpath -w "$PWD/results")" > results/window.txt 2>&1
-grep -E '^ *(--- FAIL|ok|FAIL|panic)' results/tests.txt
+grep -E '^ *(--- FAIL|ok|FAIL|panic)' results/tests*.txt
 printf "%s\n" "$POSIX_SHELLS" > results/shells.txt
 exit $status
