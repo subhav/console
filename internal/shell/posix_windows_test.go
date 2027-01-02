@@ -71,6 +71,9 @@ func TestPosixInterrupt(t *testing.T) {
 			}
 			id := h.begin(cmd)
 			time.Sleep(700 * time.Millisecond)
+			if strings.HasPrefix(cmd, "powershell") {
+				time.Sleep(2 * time.Second) // it loses one that comes as it starts
+			}
 			began := time.Now()
 			h.s.Interrupt(id)
 			e := h.exit(id)
