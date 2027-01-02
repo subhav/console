@@ -129,8 +129,8 @@ are driven as on Linux, by the same scripts. What it took:
 - **Which one.** The bash on the PATH may be WSL's. Git and Cygwin say in the registry where
   they are. MSYS2 is looked for in `C:\msys64`. By name, a shell is the first of those
   that's there, in that order; another goes by its path.
-- **^C.** While a program of Windows' runs, the console is as those have it, and makes an event of
-  the key for all in it. Otherwise nothing may see to it until a program reads the terminal, so that
+- **^C.** For a program of Windows', the runtime has the console make an event of the key, for all
+  in it. Otherwise nothing may see to it until a program reads the terminal, so that
   `sh` sends the signal: to the last job the command started, or if there's none, to the shell. It
   can't always: Cygwin's `kill` ends a program of Windows' that would have seen to ^C itself, as Python does.
 - **After ^C** a shell drops the rest of the line if its program ended by it. For Windows' programs

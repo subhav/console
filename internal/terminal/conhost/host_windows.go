@@ -47,9 +47,9 @@ type object struct {
 	other bool // a screen that a program made
 }
 
-// The modes that a console has at first, but for a terminal's sequences in its output.
+// The modes that a console has at first (FirstMode is its input's), but for a terminal's sequences in its output.
 const (
-	firstInMode  = 0x1f7
+	FirstMode    = 0x1f7
 	firstOutMode = windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_WRAP_AT_EOL_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
 )
 
@@ -64,7 +64,7 @@ func Open(cols, rows uint16) (*Host, error) {
 		return nil, err
 	}
 	h := &Host{driver: d, window: newWindow(), screen: newScreen(cols, rows), objects: map[uintptr]object{},
-		inMode: firstInMode, outMode: firstOutMode, cp: [2]codePage{utf8Page, utf8Page}}
+		inMode: FirstMode, outMode: firstOutMode, cp: [2]codePage{utf8Page, utf8Page}}
 	h.more = sync.NewCond(&h.mu)
 	h.hangup = sync.OnceFunc(func() { go h.endAll() })
 	go h.serve()
@@ -314,7 +314,7 @@ func (h *Host) Reading() bool {
 func (h *Host) Reset() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.inMode, h.outMode = firstInMode, firstOutMode
+	h.inMode, h.outMode = FirstMode, firstOutMode
 	h.screen.attributes = plain
 	h.show(0)
 	h.input.clear()

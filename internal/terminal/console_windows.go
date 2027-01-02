@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -10,7 +9,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/raggedy/console/internal/process"
 	"github.com/raggedy/console/internal/terminal/conhost"
 	"github.com/raggedy/console/internal/terminal/msys"
 )
@@ -137,20 +135,16 @@ func (t *consoleTerminal) Signal(sig Signal) error {
 }
 
 // signalJob has MSYS2 signal ^C, where that's for it to do, and reports whether it was.
-// Its runtime may not see to a key until one of its programs reads the console. But while
-// one of Windows' runs, the console is as those have it, and makes an event of the key:
-// that they can see to, where a signal of the runtime's may end them.
+// Its runtime may not see to a key until one of its programs reads the console. But for one
+// of Windows' it has the console make an event of the key: that they can see to, where a
+// signal of the runtime's may end them. The first mode is no one's, and says nothing.
 func (t *consoleTerminal) signalJob() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.stty != nil {
-		names := ""
-		for _, pid := range t.see().programs {
-			names += " " + process.Name(pid)
-		}
-		fmt.Printf("MODE %s %#x reading=%v%s\n", t.msys.Program("x"), t.Mode(), t.Reading(), names)
+	if t.stty == nil {
+		return false
 	}
-	if t.stty == nil || t.Mode()&windows.ENABLE_PROCESSED_INPUT != 0 {
+	if mode := t.Mode(); mode != conhost.FirstMode && mode&windows.ENABLE_PROCESSED_INPUT != 0 {
 		return false
 	}
 	t.stty.look()
