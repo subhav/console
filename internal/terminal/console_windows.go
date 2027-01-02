@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"strings"
 	"sync"
 
 	"golang.org/x/sys/windows"
@@ -126,8 +125,6 @@ func (t *consoleTerminal) Type(in Input) error {
 }
 
 // Signal is for ^C, which the console makes an event for all that runs in it, or a key.
-// MSYS2's runtime, and Cygwin's, may not see to a key until a program reads the console:
-// there it's had signaled. Git's does, unless its stty has just run, so that isn't asked.
 // Windows has no stopped programs.
 func (t *consoleTerminal) Signal(sig Signal) error {
 	if sig != Interrupt || t.signalJob() {
@@ -138,13 +135,13 @@ func (t *consoleTerminal) Signal(sig Signal) error {
 }
 
 // signalJob has MSYS2 signal ^C, where that's for it to do, and reports whether it was.
+// Its runtime may not see to a key until one of its programs reads the console. But while
+// one of Windows' runs, the console is as those have it, and makes an event of the key:
+// that they can see to, where a signal of the runtime's may end them.
 func (t *consoleTerminal) signalJob() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.stty == nil || t.msys.Git && !strings.Contains(os.Getenv("TRY"), "signal") {
-		return false
-	}
-	if strings.Contains(os.Getenv("TRY"), "mode") && t.Mode()&windows.ENABLE_PROCESSED_INPUT != 0 {
+	if t.stty == nil || t.Mode()&windows.ENABLE_PROCESSED_INPUT != 0 {
 		return false
 	}
 	t.stty.look()

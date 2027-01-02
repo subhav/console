@@ -2,6 +2,7 @@ package shell
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,6 +54,10 @@ func TestMsys(t *testing.T) {
 }
 
 func TestMsysInterrupt(t *testing.T) {
+	python, err := exec.LookPath("python")
+	if err != nil {
+		t.Skip(err)
+	}
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
 		for _, cmd := range []string{
@@ -60,7 +65,8 @@ func TestMsysInterrupt(t *testing.T) {
 			"sleep 5 | cat; echo after",
 			"read x; echo after",
 			"ping -n 9 127.0.0.1; echo after",
-			"powershell -NoProfile -Command '\"up\"; Start-Sleep 9'; echo after",
+			"powershell -NoProfile -Command '1111; Start-Sleep 9'",
+			"'" + filepath.ToSlash(python) + `' -c 'import time; exec("try:\n  print(1111, flush=True); time.sleep(9)\nexcept KeyboardInterrupt: print(2222, flush=True)")'; echo after`,
 			map[bool]string{false: "while :; do :; done; echo after", true: "while true; end; echo after"}[strings.Contains(shell, "fish")],
 		} {
 			if strings.HasPrefix(cmd, "read") && strings.Contains(shell, "fish") {
@@ -70,15 +76,18 @@ func TestMsysInterrupt(t *testing.T) {
 				continue // ^C ends this shell, when it has no program running
 			}
 			id := h.begin(cmd)
-			if strings.HasPrefix(cmd, "powershell") { // it loses one that comes as it starts
-				until(h, func(Output) bool { return strings.Contains(h.stdout(id), "up") })
+			if strings.Contains(cmd, "1111") { // it loses one that comes as it starts
+				until(h, func(Output) bool { return strings.Contains(h.stdout(id), "1111") })
 			}
 			time.Sleep(700 * time.Millisecond)
 			began := time.Now()
 			h.s.Interrupt(id)
 			e := h.exit(id)
 			t.Logf("%q: %v, %d %q", cmd, time.Since(began), e.Code, e.stdout)
-			if e.Code == 0 || strings.Contains(e.stdout, "after") || time.Since(began) > 2*time.Second {
+			took := time.Since(began)
+			ended := e.Code != 0 || strings.HasPrefix(cmd, "powershell") // which may end with 0
+			caught := strings.Contains(e.stdout, "2222") == strings.Contains(cmd, "2222")
+			if !ended || !caught || strings.Contains(e.stdout, "after") || took > 2*time.Second {
 				t.Errorf("%q: %+v", cmd, e)
 			}
 		}

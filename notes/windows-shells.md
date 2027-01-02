@@ -129,10 +129,13 @@ are driven as on Linux, by the same scripts. What it took:
 - **Which one.** The bash on the PATH may be WSL's. Git and Cygwin say in the registry where
   they are. MSYS2 is looked for in `C:\msys64`. By name, a shell is the first of those
   that's there, in that order; another goes by its path.
-- **^C.** With Git's runtime, a ^C typed is enough, if the modes are set again before each
-  command; why, we don't know. With the others, nothing may see to it until a program reads
-  the terminal, so that `sh` sends the signal: to the last job the command started,
-  or if there's none, to the shell.
+- **^C.** While a program of Windows' runs, the console is as those have it, and makes an event of
+  the key for all in it. Otherwise nothing may see to it until a program reads the terminal, so that
+  `sh` sends the signal: to the last job the command started, or if there's none, to the shell. It
+  can't always: Cygwin's `kill` ends a program of Windows' that would have seen to ^C itself, as Python does.
+- **After ^C** a shell drops the rest of the line if its program ended by it. For Windows' programs
+  the runtime goes by the time: one that ends with 0, and takes more than 0.1 or 0.2 s to, as PowerShell may,
+  counts as having ended by itself, and the line goes on. That's so in any terminal.
 
 A session is ready in about a second. Not as on Linux:
 

@@ -18,8 +18,13 @@ MSYS_SHELLS=$(for dir in /c/msys64/usr/bin /c/cygwin64/bin; do
 	done
 done)
 export MSYS_SHELLS
-for try in none mode; do
-	TRY=$try go test -count=1 -timeout 4m -v -run 'TestTry$' ./internal/shell > results/try-$try.txt 2>&1
-done
-grep -h "^TRY" results/try-none.txt | sort | uniq -c | head -50
-cp results/try-none.txt results/tests.txt
+go vet ./... || exit
+go test -v ./internal/terminal/... ./internal/pager ./internal/lines ./internal/vt ./internal/conformance > results/tests.txt 2>&1
+status=$?
+go test -timeout 5m -v ./internal/shell ./cmd/console ./cmd/console/host >> results/tests.txt 2>&1 || status=1
+# The rest of the server's tests are for Unix's shells, and the app's for its programs.
+go test -v -run TestAgent ./cmd/console/server >> results/tests.txt 2>&1 || status=1
+powershell -NoProfile -ExecutionPolicy Bypass -File cmd/conptyprobe/window.ps1 "$INSTALLED\\console.exe" "$(cygpath -w "$PWD/results")" > results/window.txt 2>&1
+grep -E '^ *(--- FAIL|ok|FAIL|panic)' results/tests.txt
+printf "%s\n" "$MSYS_SHELLS" > results/shells.txt
+exit $status
