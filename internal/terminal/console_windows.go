@@ -144,6 +144,9 @@ func (t *consoleTerminal) signalJob() bool {
 	if t.stty == nil || t.msys.Git && !strings.Contains(os.Getenv("TRY"), "signal") {
 		return false
 	}
+	if strings.Contains(os.Getenv("TRY"), "mode") && t.Mode()&windows.ENABLE_PROCESSED_INPUT != 0 {
+		return false
+	}
 	t.stty.look()
 	if !t.see().Signals {
 		return false
