@@ -58,6 +58,8 @@ builtin unsetopt aliases
 typeset -ga __rc_vars=(${=RAGGEDY_VARS})
 unset RAGGEDY_VARS
 
+[[ -t 0 ]] || exec <&1 # Go gives a new user's no terminal: see newToZsh
+
 zmodload zsh/system zsh/parameter
 # Go's pipes are no business of the commands'.
 sysopen -w -o cloexec -u __rc_resp $RAGGEDY_RESPONSES
