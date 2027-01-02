@@ -10,7 +10,7 @@ import (
 // readControl handles the shell's responses, until it closes its end.
 func (s *Shell) readControl() {
 	defer s.readers.Done()
-	in := &responses{r: bufio.NewReader(s.responses)}
+	in := &responses{path: s.folder, r: bufio.NewReader(s.responses)}
 	for {
 		kind := in.field()
 		if in.err != nil {

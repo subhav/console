@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the console and installs it for you alone: on Linux, as
-# ~/.local/bin/console and among the desktop's apps; in WSL, as the Windows app.
+# ~/.local/bin/console and among the desktop's apps; in WSL or Git Bash, as the
+# Windows app.
 # Run it again to update it, even while it's open: open windows stay as they are.
 set -e
 cd "$(dirname "$0")"
@@ -26,17 +27,16 @@ install_linux() {
 	echo "Installed $bin"
 }
 
-# The app, and the consoles it runs in WSL and on Windows.
+# The app, and the consoles it runs in WSL and on Windows, in a folder.
 install_windows() {
-	local=$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n 1)
-	dir=$(wslpath "$local")/raggedy-console
+	dir=$1/raggedy-console
 	linux=console-linux-$(go env GOARCH)
 	mkdir -p "$dir"
 	GOOS=windows go build -ldflags=-H=windowsgui -o "$dir/new-console.exe" ./cmd/console
 	# The same, as a program that may have a console: for sessions on Windows itself.
 	GOOS=windows go build -tags nowails -o "$dir/new-console.com" ./cmd/console
 	go run ./internal/conpty/fetch -arch "$(go env GOARCH)" "$dir"
-	go build -o "$dir/new-$linux" ./cmd/console
+	GOOS=linux go build -o "$dir/new-$linux" ./cmd/console
 
 	# Windows won't have a running program overwritten or deleted, but it may be
 	# renamed. The old ones go the next time, once they aren't running.
@@ -48,7 +48,8 @@ install_windows() {
 	echo "Installed $dir/console.exe"
 }
 
-case $(uname -r) in
-*[Mm]icrosoft*) install_windows ;;
+case $(uname -sr) in
+*[Mm]icrosoft*) install_windows "$(wslpath "$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n 1)")" ;;
+MINGW* | MSYS* | CYGWIN*) install_windows "$(cygpath -m "$LOCALAPPDATA")" ;; # for go too, which is Windows'
 *) install_linux ;;
 esac

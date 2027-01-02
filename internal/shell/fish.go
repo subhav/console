@@ -1,5 +1,3 @@
-//go:build unix
-
 package shell
 
 import (
@@ -11,10 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 //go:embed server.fish
@@ -80,12 +75,13 @@ end
 // command, run after the user's config files; its hook, a file in dir, has
 // fish load it again should a config exec fish.
 func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
-	if err := writeFishHook(l); err != nil {
+	script, err := writeFishHook(l, f.s.path)
+	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(l.path, "--login", "--init-command", fishScript)
+	cmd := exec.Command(l.path, "--login", "--init-command", fishLoad(script))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = l.tty, l.tty, l.stderr
-	cmd.Env = fishEnv(l.serverEnv(), l.dir)
+	cmd.Env = fishEnv(l.serverEnv(), f.s.path(l.dir))
 	if err := f.givePipes(cmd, l); err != nil {
 		return nil, err
 	}
@@ -93,18 +89,18 @@ func (f *fishDriver) launch(l launch) (*exec.Cmd, error) {
 }
 
 // writeFishHook writes the hook, and server.fish for it to load, where fishEnv
-// has fish look.
-func writeFishHook(l launch) error {
-	script, err := l.writeFile("server.fish", fishScript)
-	if err != nil {
-		return err
+// has fish look. It returns server.fish's path, quoted.
+func writeFishHook(l launch, path func(string) string) (script string, err error) {
+	if script, err = l.writeFile("server.fish", fishScript); err != nil {
+		return "", err
 	}
+	script = fishQuote(path(script))
 	const confd = "fish/vendor_conf.d"
 	if err := os.MkdirAll(filepath.Join(l.dir, confd), 0o700); err != nil {
-		return err
+		return "", err
 	}
-	_, err = l.writeFile(confd+"/raggedy-console.fish", fmt.Sprintf(fishHook, fishQuote(script)))
-	return err
+	_, err = l.writeFile(confd+"/raggedy-console.fish", fmt.Sprintf(fishHook, script))
+	return script, err
 }
 
 // fishEnv has fish find the hook in dir: dir comes first in XDG_DATA_DIRS,
@@ -131,22 +127,6 @@ func fishQuote(s string) string {
 // editor, which has changed the modes (see server.fish): they go back to
 // those saved as its server loaded.
 func (f *fishDriver) ready() { f.s.resetModes() }
-
-// externalModes undoes what fish's line editor does to the terminal's
-// modes, as fish does for the commands it runs (term_fix_shell_modes and
-// term_fix_external_modes): for those commands start with when server.fish
-// loads late, with the line editor's modes in place.
-func externalModes(tio *unix.Termios) *unix.Termios {
-	if tio == nil {
-		return nil
-	}
-	t := *tio
-	t.Lflag = (t.Lflag | unix.ECHO | unix.ICANON | unix.IEXTEN) &^ unix.FLUSHO
-	t.Iflag = (t.Iflag | unix.ICRNL) &^ unix.INLCR
-	t.Cc[unix.VSUSP] = 'Z' & 0x1f
-	t.Cc[unix.VQUIT] = '\\' & 0x1f
-	return &t
-}
 
 // quiet: its line editor's drawing, as it serves from there.
 func (*fishDriver) quiet() bool { return true }
@@ -184,9 +164,7 @@ const askTimeout = 2 * time.Second
 // long. f.s.mu is held.
 func (f *fishDriver) interruptAsked(id int, command string) {
 	f.runLater = &runLater{id, command}
-	// Fish leads its process group, which holds what it runs for itself,
-	// but not the commands it runs, each of which has its own.
-	syscall.Kill(-f.s.process.Pid, syscall.SIGINT)
+	f.interruptFish()
 	// If it had just answered, and was about to wait for a request, it sees
 	// the interrupt only once it has read one, which it then drops: this one,
 	// which asks nothing, not the command.
@@ -301,7 +279,7 @@ func (f *fishDriver) control(kind string, in *responses) Event {
 		s.saveModes()
 		s.mu.Lock()
 		if kind == "latemodes" {
-			s.terminal.modes = externalModes(s.terminal.modes)
+			f.externalModes()
 		}
 		f.send("")
 		s.mu.Unlock()

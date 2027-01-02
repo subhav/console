@@ -4,38 +4,36 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-
-	"golang.org/x/sys/windows/registry"
+	"slices"
 )
 
 // Kinds are the shells there's a driver for: PowerShell; Windows PowerShell, 5.1,
-// which Windows comes with; and Git's bash.
-var Kinds = []string{"pwsh", "powershell", "bash"}
+// which Windows comes with; and those on a posix.
+var Kinds = []string{"pwsh", "powershell", "bash", "zsh", "fish"}
 
 func newDriver(kind string, s *Shell) driver {
 	base := baseDriver{s}
-	if kind == "bash" {
-		return &gitBashDriver{bashDriver{lineDriver{base, ansiCQuote, map[int]word{}}}}
+	lines := lineDriver{base, ansiCQuote, map[int]word{}}
+	switch kind {
+	case "bash":
+		return &bashDriver{lines}
+	case "zsh":
+		return &zshDriver{lines}
+	case "fish":
+		return &fishDriver{baseDriver: base}
 	}
 	return &powershellDriver{base}
 }
 
-// Find finds a shell by its name or path. The bash on the PATH may be WSL's, which
-// runs there, so by that name it's Git's, as its perl is.
+// Find finds a shell by its name or path. By name, one on a posix isn't the one on the
+// PATH, which for bash may be WSL's.
 func Find(shell string) (string, error) {
-	if shell != "bash" && shell != "perl" {
+	if !slices.Contains([]string{"bash", "zsh", "fish"}, shell) {
 		return exec.LookPath(shell)
 	}
-	for _, root := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
-		key, err := registry.OpenKey(root, `Software\GitForWindows`, registry.QUERY_VALUE)
-		if err != nil {
-			continue
-		}
-		dir, _, err := key.GetStringValue("InstallPath")
-		key.Close()
-		// Not bin\bash.exe, which only starts this.
-		path := filepath.Join(dir, "usr", "bin", shell+".exe")
-		if _, serr := os.Stat(path); err == nil && serr == nil {
+	for _, folder := range posixFolders() {
+		path := filepath.Join(folder, shell+".exe")
+		if _, err := os.Stat(path); err == nil {
 			return path, nil
 		}
 	}

@@ -25,7 +25,7 @@ func (z *zshDriver) launch(l launch) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(script))
+	cmd := exec.Command(l.path, "--login", "--interactive", "-c", "builtin source "+shellWord(z.s.path(script)))
 	cmd.Stdout, cmd.Stderr = l.tty, l.stderr
 	if !newToZsh(l.env) { // who has the terminal once it has started: see server.zsh
 		cmd.Stdin = l.tty

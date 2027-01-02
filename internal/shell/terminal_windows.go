@@ -23,6 +23,8 @@ import (
 type terminal struct {
 	*conpty.Console
 	keeper *keeper
+	posix  *posix  // what the shell is on, or nil
+	theirs channel // for one on a posix
 }
 
 func (t *terminal) Close() error {
@@ -35,8 +37,14 @@ func (t *terminal) Close() error {
 func (t *terminal) setSize(cols, rows uint16) error { return t.Resize(cols, rows) }
 
 // interrupt is ^C, which the console makes an event for all that runs in it, or
-// a key.
+// a key. MSYS2's runtime, and Cygwin's, may not see to a key until a program reads the
+// console: there the keeper has it signaled, but not with Git's, which does.
 func (t *terminal) interrupt() error {
+	if t.posix != nil && !t.posix.git {
+		if seen, err := t.keeper.tell("interrupt"); err == nil && seen.signals() {
+			return nil
+		}
+	}
 	_, err := io.WriteString(t, "\x03")
 	return err
 }
@@ -75,19 +83,26 @@ func (k *keeper) tell(what string) (sight, error) {
 }
 
 // openChannel opens the console and the pipe for stderr. Those for requests and
-// responses are as the shell can have them (see pipePaths and onePipe).
+// responses are as the shell can have them: one pipe, if it's on a posix, whose files
+// here only stand for others (see command), or by name (pipePaths).
 func (s *Shell) openChannel(opts Options) (channel, error) {
 	var ch channel
 	var err error
 	if s.terminal.Console, err = conpty.Open(opts.Cols, opts.Rows); err != nil {
 		return ch, err
 	}
-	var errs [2]error
+	var errs [5]error
 	s.terminal.keeper = &keeper{}
 	errs[0] = s.terminal.keeper.open()
 	s.stderr, ch.stderr, errs[1] = os.Pipe()
 	// As its end isn't ours, nothing else ends its output.
 	s.kept = append(s.kept, closer(s.terminal.End))
+	if s.terminal.posix = posixOf(opts.Shell); s.terminal.posix != nil {
+		ch.requests, errs[2] = s.onePipe()
+		ch.responses, errs[3] = os.Open(os.DevNull)
+		ch.tty, errs[4] = os.Open(os.DevNull)
+		s.terminal.theirs = ch
+	}
 	return ch, errors.Join(errs[:]...)
 }
 
@@ -96,7 +111,12 @@ type closer func()
 
 func (c closer) Close() error { c(); return nil }
 
-func (s *Shell) pipePaths(*exec.Cmd, launch) (requests, responses string, err error) {
+// pipePaths are the names of the shell's pipes, or on a posix, its fds.
+func (s *Shell) pipePaths(cmd *exec.Cmd, l launch) (requests, responses string, err error) {
+	if s.terminal.posix != nil {
+		cmd.ExtraFiles = []*os.File{l.responses, l.requests}
+		return "/dev/fd/4", "/dev/fd/3", nil
+	}
 	var err1, err2 error
 	requests, s.requests, err1 = newRequests()
 	responses, s.responses, err2 = newResponses()
@@ -114,9 +134,11 @@ func (s *Shell) start(cmd *exec.Cmd) (*os.Process, error) {
 		return nil, err
 	}
 	k := s.terminal.keeper
+	if p := s.terminal.posix; p != nil {
+		cmd = p.command(cmd, s.terminal.theirs)
+	}
 	files := append(k.theirs, cmd.Stderr.(*os.File))
 	if in := cmd.Stdin.(*os.File); in != nil {
-		defer in.Close()
 		files = append(files, in)
 	}
 	defer func() {
@@ -139,8 +161,14 @@ func (s *Shell) hangup() { s.terminal.End() }
 func runs(string) bool { return true }
 
 // saveModes has the keeper save what the shell's startup files have done to the
-// console, and is for Git's bash: PowerShell puts back its modes by itself.
-func (s *Shell) saveModes() { s.terminal.keeper.tell("save " + filepath.Join(s.tmp, "termios.pl")) }
+// console. PowerShell puts back its modes by itself.
+func (s *Shell) saveModes() {
+	sh := ""
+	if p := s.terminal.posix; p != nil {
+		sh = filepath.Join(p.bin, "sh.exe")
+	}
+	s.terminal.keeper.tell("save " + sh)
+}
 
 // resetModes has each command start with the console's modes as they were, and
 // with nothing typed.
@@ -157,18 +185,25 @@ func (s *Shell) takeUnread() string {
 // the console edit and show them, where here the UI does both (see linemode_unix.go):
 // so what it shows is left out. Called with ptyMu held.
 func (s *Shell) typeKeys(id int, data string) error {
-	seen, err := s.terminal.keeper.tell("look")
-	if err != nil || seen.Modes&windows.ENABLE_LINE_INPUT == 0 || data == "\x03" {
+	seen, err := s.terminal.keeper.tell("type")
+	if data == "\x03" {
+		return s.terminal.interrupt()
+	}
+	if err != nil || seen.Modes&windows.ENABLE_LINE_INPUT == 0 {
 		_, err := io.WriteString(&s.terminal, data)
 		return err
 	}
 	// ^D, at the start of a line, is the end of input, which is ^Z here.
-	data = strings.NewReplacer("\r\n", "\r", "\n", "\r", "\x04", "\x1a\r").Replace(data)
+	end := "\x1a\r"
+	if seen.Posix {
+		end = "\x04"
+	}
+	data = strings.NewReplacer("\r\n", "\r", "\n", "\r", "\x04", end).Replace(data)
 	if seen.Modes&windows.ENABLE_ECHO_INPUT == 0 {
 		_, err := io.WriteString(&s.terminal, data)
 		return err
 	}
-	s.emit(Output{ID: id, Stream: "stdin", Data: strings.NewReplacer("\r", "\r\n", "\x1a", "").Replace(data)})
+	s.emit(Output{ID: id, Stream: "stdin", Data: strings.NewReplacer("\r", "\r\n", "\x1a\r", "", "\x04", "").Replace(data)})
 	pid, _ := s.foreground()
 	for line := range strings.Lines(strings.ReplaceAll(data, "\r", "\n")) {
 		if text, ok := strings.CutSuffix(line, "\n"); ok && pid != 0 {

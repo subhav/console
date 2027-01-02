@@ -1,9 +1,9 @@
-# Git's bash, on Windows, apart from what's as anywhere (see TestGitBash).
+# Git's bash, on Windows, apart from what's as anywhere (see TestPosix).
 shells bash
 
 == Programs are MSYS2's, or Windows' own
 $ tty; cd /; pwd -W
-< /dev/cons...
+< /dev/tty
   C:/...
 $ cmd //c 'echo out& echo err>&2& exit 3'
 < out

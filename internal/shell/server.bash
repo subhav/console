@@ -77,16 +77,6 @@ __rc_send() {
 	printf '%s\0' "$@" >&"$__rc_resp"
 }
 
-# __rc_where sets __rc_folder to the folder the shell is in, by the system's name for it:
-# on Windows, Git's bash has /c for C:.
-__rc_where() {
-	if [[ $OSTYPE != @(msys|cygwin) ]]; then
-		__rc_folder=$PWD
-	elif [[ $PWD != "${__rc_seen-}" ]]; then
-		__rc_folder=$(builtin pwd -W) __rc_seen=$PWD
-	fi
-}
-
 __rc_send_vars() {
 	local __rc_name __rc_values=()
 	for __rc_name in "${__rc_vars[@]}"; do __rc_values+=("${!__rc_name-}"); done
@@ -185,8 +175,7 @@ __rc_finish() {
 	__rc_moved_by "$__rc_pwd"
 	__rc_mark done "$__rc_id"
 	[[ -n $HISTFILE ]] && history -a
-	__rc_where
-	__rc_send done "$__rc_id" "$__rc_status" "$__rc_folder"
+	__rc_send done "$__rc_id" "$__rc_status" "$PWD"
 	__rc_send_vars
 	unset __rc_id __rc_cmd
 	return 0
@@ -240,8 +229,7 @@ __rc_dir() {
 	*) if builtin cd -- "$1" 2>/dev/null; then __rc_moved_by "$from"; __rc_moved=1; fi ;;
 	esac
 	__rc_pwd=$PWD
-	__rc_where
-	__rc_send dir "$__rc_folder"
+	__rc_send dir "$PWD"
 	__rc_send_vars
 	return "$__rc_status"
 }
@@ -422,6 +410,5 @@ PS1= PS2= PS0=
 __rc_adopt_hooks # the startup files' PROMPT_COMMAND becomes __rc_hooks
 __rc_known=$(builtin compgen -v)
 
-__rc_where
-__rc_send ready "$__rc_folder"
+__rc_send ready "$PWD"
 __rc_send_vars

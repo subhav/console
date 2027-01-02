@@ -26,7 +26,11 @@ func testEnv(home string) []string { return append(os.Environ(), "HOME="+home) }
 
 const transcripts = "testdata/windows/*.txt"
 
-var rcfile = map[string]string{"bash": ".profile"}
+var rcfile = map[string]string{
+	"bash": ".profile",
+	"zsh":  ".zshrc",
+	"fish": ".config/fish/config.fish",
+}
 
 func each(t *testing.T, test func(t *testing.T, shell string), shells ...string) {
 	if conpty.Dir == "" {

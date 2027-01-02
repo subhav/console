@@ -78,6 +78,10 @@ func (s *Shell) start(cmd *exec.Cmd) (*os.Process, error) {
 // runs reports whether a program may be run.
 func runs(path string) bool { return unix.Access(path, unix.X_OK) == nil }
 
+// folder and path are for where a shell has names of its own for them.
+func (s *Shell) folder(dir string) string { return dir }
+func (s *Shell) path(name string) string  { return name }
+
 // saveModes records the terminal's modes for resetModes: those startup files
 // left it with, but for EXTPROC, which stty sane clears (openSUSE's
 // /etc/profile runs it).

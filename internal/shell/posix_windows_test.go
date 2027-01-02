@@ -9,9 +9,14 @@ import (
 	"time"
 )
 
-// What bash does elsewhere, Git's does too.
-func TestGitBash(t *testing.T) {
-	differ := []string{ // see testdata/windows/gitbash.txt
+// posixShells are Git's bash, and those whose paths are in $POSIX_SHELLS, a line each.
+func posixShells() []string {
+	return append([]string{"bash"}, strings.Fields(os.Getenv("POSIX_SHELLS"))...)
+}
+
+// What shells do elsewhere, they do on a posix too.
+func TestPosix(t *testing.T) {
+	differ := []string{ // see testdata/windows/posix.txt
 		"The terminal is a command's stdin and stdout, not its stderr",        // by another name
 		"Asking for history or completions neither changes $? nor runs hooks", // echo.exe too
 		"Completion",                                    // $HOMEPATH too
@@ -19,12 +24,23 @@ func TestGitBash(t *testing.T) {
 		"Each command starts with the terminal's modes", // sorted another way
 		"Lines typed but not read come back, and the next command doesn't get them", // and are lost
 		"A key", // is shown by bash
-		"The next command has the terminal as it was", // and a line typed early, by the terminal
+		"The next command has the terminal as it was",       // and a line typed early, by the terminal
+		"Commands get the terminal, after an interrupt too", // its ps has no -o
+	}
+	others := []string{ // but with Git's: see notes/windows-shells.md
+		"A password", // zsh's read -s leaves the terminal echoing there
+		"The startup files run, and the user's hooks, as at a prompt", // completion may not come, in zsh
+		"With no startup files, it completes all the same",
+		"A config that has bash load ~/.profile and exec fish again", // doesn't start
+		"The user's prompt hooks run after a move",                   // the home folder goes by two names
+		"^C to a program reading keys, with signals off, is the key",
+		"^C to a program reading keys that leaves signals on is SIGINT",
 	}
 	each(t, func(t *testing.T, shell string) {
-		for _, name := range []string{"bash", "shells", "input"} {
+		kind := strings.TrimSuffix(filepath.Base(shell), ".exe")
+		for _, name := range []string{kind, "shells", "input"} {
 			for _, c := range readTranscripts(t, filepath.Join("testdata", name+".txt")) {
-				if slices.Contains(differ, c.name) {
+				if slices.Contains(differ, c.name) || shell != "bash" && slices.Contains(others, c.name) || len(c.shells) > 0 && !slices.Contains(c.shells, kind) {
 					continue
 				}
 				t.Run(name+"/"+c.name, func(t *testing.T) {
@@ -33,20 +49,26 @@ func TestGitBash(t *testing.T) {
 				})
 			}
 		}
-	}, "bash")
+	}, posixShells()...)
 }
 
-func TestGitBashInterrupt(t *testing.T) {
+func TestPosixInterrupt(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		h := start(t, shell)
 		for _, cmd := range []string{
-			"while :; do :; done; echo after",
 			"sleep 5; echo after",
 			"sleep 5 | cat; echo after",
 			"read x; echo after",
 			"ping -n 9 127.0.0.1; echo after",
 			"powershell -NoProfile -Command 'Start-Sleep 9'; echo after",
+			map[bool]string{false: "while :; do :; done; echo after", true: "while true; end; echo after"}[strings.Contains(shell, "fish")],
 		} {
+			if strings.HasPrefix(cmd, "read") && strings.Contains(shell, "fish") {
+				continue // which goes on
+			}
+			if (strings.HasPrefix(cmd, "read") || strings.HasPrefix(cmd, "while")) && strings.Contains(shell, `cygwin64\bin\zsh`) {
+				continue // ^C ends this shell, when it has no program running
+			}
 			id := h.begin(cmd)
 			time.Sleep(700 * time.Millisecond)
 			began := time.Now()
@@ -73,10 +95,10 @@ func TestGitBashInterrupt(t *testing.T) {
 		if d := time.Since(began); d > 1500*time.Millisecond {
 			t.Errorf("closing took %v", d)
 		}
-	}, "bash")
+	}, posixShells()...)
 }
 
-func TestGitBashPager(t *testing.T) {
+func TestPosixPager(t *testing.T) {
 	each(t, func(t *testing.T, shell string) {
 		exe, err := os.Executable()
 		if err != nil {
@@ -84,6 +106,9 @@ func TestGitBashPager(t *testing.T) {
 		}
 		h := startWith(t, Options{Shell: shell, Rows: 10, Pager: exe, Browser: exe})
 		for _, cmd := range []string{"seq 100000 | $PAGER; echo after", "git -p help -a; echo after"} {
+			if strings.HasPrefix(cmd, "git") && shell != "bash" {
+				continue // only Git's has it
+			}
 			id := h.begin(cmd)
 			until(h, func(e Pager) bool { return e.ID == id && e.State == "open" })
 			h.s.PagerClose(id)
@@ -95,5 +120,5 @@ func TestGitBashPager(t *testing.T) {
 		if !seen(h, func(e Browse) bool { return e.ID == h.last && e.URL == "https://example.com/a?b=c" }) {
 			t.Errorf("no Browse event: %+v", h.out[h.last])
 		}
-	}, "bash")
+	}, posixShells()...)
 }

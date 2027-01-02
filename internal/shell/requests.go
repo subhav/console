@@ -60,7 +60,7 @@ func (s *Shell) GoTo(dir string) error {
 	if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
 		return errors.New("not a folder's full path: " + strconv.Quote(dir))
 	}
-	return s.request("dir", dir)
+	return s.request("dir", s.path(dir))
 }
 
 // Variables asks for the shell's variables: those exported, and those set

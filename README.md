@@ -55,7 +55,7 @@ in your default browser if you have none of them.
 ### Install it
 
 On Linux, this builds the console with a native window (below) into
-`~/.local/bin` and adds it to your desktop's apps. In WSL, it builds the
+`~/.local/bin` and adds it to your desktop's apps. In WSL or Git Bash, it builds the
 Windows app into `%LocalAppData%\raggedy-console`. Run it again to update.
 
 ```bash
@@ -74,8 +74,9 @@ CGO_ENABLED=0 go build -tags purego ./cmd/console
 
 ### For Windows
 
-Shells run in WSL, or on Windows itself: PowerShell, or Git's bash. Build the app, and the consoles
-that it runs in each, into the same Windows folder:
+Shells run in WSL, or on Windows itself: PowerShell, Git's bash, or bash, zsh or fish on MSYS2
+or Cygwin. `install.sh` does all of this. By hand, build the app, and the consoles that it runs in
+each, into the same Windows folder:
 
 ```bash
 GOOS=windows go build -ldflags=-H=windowsgui -o console.exe ./cmd/console

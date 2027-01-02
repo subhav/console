@@ -154,8 +154,9 @@ const maxItems = 1000
 // responses reads what the shell answers: NUL-terminated fields. After an
 // error, err, they're empty.
 type responses struct {
-	r   *bufio.Reader
-	err error
+	path func(string) string // for a folder, by the shell's name for it: the client's
+	r    *bufio.Reader
+	err  error
 }
 
 func (in *responses) field() string {
@@ -167,8 +168,7 @@ func (in *responses) field() string {
 	return strings.TrimSuffix(f, "\x00")
 }
 
-// folder reads a path, which has slashes on Windows too.
-func (in *responses) folder() string { return filepath.ToSlash(in.field()) }
+func (in *responses) folder() string { return in.path(in.field()) }
 
 func (in *responses) number() int {
 	n, _ := strconv.Atoi(in.field())

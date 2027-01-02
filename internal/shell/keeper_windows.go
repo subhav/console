@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -29,9 +28,13 @@ func KeeperInvoked() bool { return len(os.Args) > 0 && os.Args[0] == keeperName 
 // sight is what the keeper sees in its console.
 type sight struct {
 	Modes    uint32    // of input
+	Posix    bool      // whether they're those of a program on a posix
 	Programs []program // running in it, but for the shell and the keeper, first to last
 	Reading  bool      // whether one, or the shell, waits to read from it
 }
+
+// signals reports whether ^C is a signal, and not a key.
+func (s sight) signals() bool { return s.Modes&windows.ENABLE_PROCESSED_INPUT != 0 }
 
 type program struct {
 	PID  int
@@ -96,8 +99,20 @@ func KeeperMain() int {
 				k.save(file)
 			case "reset":
 				k.reset()
+			case "type": // lines may be a password now; keys go as they are
+				if k.posix != nil && k.posix.last&windows.ENABLE_LINE_INPUT != 0 {
+					k.posix.look()
+				}
+			case "interrupt":
+				if k.posix != nil {
+					k.posix.look()
+				}
 			}
-			tell.Encode(k.look())
+			seen := k.look()
+			if what == "interrupt" && k.posix != nil && seen.signals() {
+				k.interrupt()
+			}
+			tell.Encode(seen)
 		}
 	}()
 	cmd.Wait()
@@ -109,8 +124,10 @@ type keeping struct {
 	in, out         windows.Handle
 	inMode, outMode uint32 // at first
 	shell           uint32
-	ours            []uint32 // other processes of the shell's, and ours
-	msys            *msys    // or nil
+	ours            []uint32    // other processes of the shell's, and ours
+	posix           *posixModes // if it's on one
+	posixPID        uint32
+	before          []uint32 // what ran in the console as the command began
 }
 
 var (
@@ -143,25 +160,37 @@ func (k *keeping) reset() {
 	windows.SetConsoleMode(k.in, k.inMode)
 	windows.SetConsoleMode(k.out, k.outMode)
 	windows.FlushConsoleInputBuffer(k.in)
-	if k.msys != nil {
-		k.msys.tell("reset")
+	k.before = processes()
+	if k.posix != nil {
+		k.posix.reset()
 	}
 }
 
-// save is once the shell is ready: what runs in the console is of the shell then. One
-// on the MSYS2 runtime has modes of its own, for a script to tell us of: termios.pl.
-func (k *keeping) save(script string) {
+// interrupt has the posix signal the command: the last job it started, or if there's
+// none, the shell itself.
+func (k *keeping) interrupt() {
+	ask := "INT"
+	for _, pid := range processes() {
+		if pid != k.posixPID && !slices.Contains(k.before, pid) {
+			ask += fmt.Sprintf(" %d", pid)
+		}
+	}
+	k.posix.ask(ask)
+}
+
+// save is once the shell is ready: what runs in the console is of the shell then. If it's
+// on a posix, sh is its sh.
+func (k *keeping) save(sh string) {
 	k.ours = processes()
-	if script == "" {
+	if sh == "" {
 		return
 	}
-	m, err := startMSYS(script)
-	if err != nil {
-		return // without perl: programs then seem to read keys
+	if k.posix != nil {
+		k.posix.saved = k.posix.look()
+	} else if m, pid, err := startPosixModes(sh); err == nil {
+		k.posix, k.posixPID = m, uint32(pid)
 	}
-	k.msys = m
-	k.ours = append(k.ours, uint32(m.cmd.Process.Pid))
-	m.tell("save")
+	k.ours = append(k.ours, k.posixPID)
 }
 
 // processes are those in the console, first to last.
@@ -179,11 +208,11 @@ func processes() []uint32 {
 func (k *keeping) look() sight {
 	var s sight
 	windows.GetConsoleMode(k.in, &s.Modes)
-	// The runtime has the console send it all as keys, but while Windows' programs run.
-	if k.msys != nil && s.Modes&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0 && s.Modes&windows.ENABLE_LINE_INPUT == 0 {
-		s.Modes = k.msys.tell("look")
-	}
 	pids := processes()
+	// A posix has the console send it all as keys, but while Windows' programs run.
+	if k.posix != nil && s.Modes&windows.ENABLE_VIRTUAL_TERMINAL_INPUT != 0 && s.Modes&windows.ENABLE_LINE_INPUT == 0 {
+		s.Modes, s.Posix = k.posix.now(), true
+	}
 	for _, pid := range pids {
 		if pid != k.shell && pid != uint32(os.Getpid()) && !slices.Contains(k.ours, pid) {
 			s.Programs = append(s.Programs, program{int(pid), processName(int(pid))})
@@ -193,46 +222,6 @@ func (k *keeping) look() sight {
 		s.Reading = reading(pids)
 	}
 	return s
-}
-
-// msys is termios.pl, as it runs.
-type msys struct {
-	cmd     *exec.Cmd
-	ask     io.Writer
-	answers *bufio.Reader
-}
-
-func startMSYS(script string) (*msys, error) {
-	perl, err := Find("perl")
-	if err != nil {
-		return nil, err
-	}
-	m := &msys{cmd: exec.Command(perl, script)}
-	// It has the console as its stderr, without which it has no terminal.
-	console, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer console.Close()
-	m.cmd.Stderr = console
-	if m.ask, err = m.cmd.StdinPipe(); err != nil {
-		return nil, err
-	}
-	out, err := m.cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	m.answers = bufio.NewReader(out)
-	return m, m.cmd.Start()
-}
-
-// tell has it do something, and returns the modes there are then, as a console's.
-func (m *msys) tell(what string) uint32 {
-	fmt.Fprintln(m.ask, what)
-	var signals, lines, echo int
-	line, _ := m.answers.ReadString('\n')
-	fmt.Sscan(line, &signals, &lines, &echo)
-	return uint32(signals*windows.ENABLE_PROCESSED_INPUT | lines*windows.ENABLE_LINE_INPUT | echo*windows.ENABLE_ECHO_INPUT)
 }
 
 // programName is the name of a program, by its path.

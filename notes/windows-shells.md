@@ -3,8 +3,8 @@ PowerShell, and shells on Windows
 
 An experiment, on a branch of its own: whether the console can run PowerShell,
 and then, whether it can run on Windows itself, with no WSL or ssh. Both work, by
-tests on Windows Server 2022 and 2025, with PowerShell 7 and 5.1, and Git's bash. cmd
-could, and isn't built.
+tests on Windows Server 2022 and 2025, with PowerShell 7 and 5.1, and Git's bash, and
+mostly with the shells of MSYS2 and Cygwin. cmd could, and isn't built.
 
 PowerShell
 ----------
@@ -133,8 +133,8 @@ What's different there:
   which Windows may change): one that's asking the console for something, and hasn't
   been answered.
 - **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
-- **Requests** come by a named pipe, as a process there is only given three files. Git's
-  bash can't open one, and has its own way (below).
+- **Requests** come by a named pipe, as a process there is only given three files. A shell
+  on MSYS2's runtime can't open one, and has its own way (below).
 - **Folders** have slashes wherever the client sees them, `C:/Windows`. Windows and
   PowerShell take those, and the client needn't know which system it is.
 
@@ -147,31 +147,51 @@ Windows never gives a console to one that's built as a windowed program, as `con
 is, and the keeper, the pager and the browser have to be in the shell's. (Visual Studio
 has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without Wails.
 
-### Git's bash
+### Git's bash, and the shells of MSYS2 and Cygwin
 
-The bash that comes with Git for Windows is a whole Unix's, on the MSYS2 runtime, and so
-`server.bash` runs there nearly as it is. It passes the tests that bash does on Linux, but
-for eight that Windows makes different (`/dev/cons0` for `/dev/pts/0`, `echo.exe` beside
-`echo`). ^C, Stop, the pager, and programs of Windows' own work too. What it took:
+Git for Windows comes with a bash, on the runtime of MSYS2, which is Cygwin's with changes:
+a library that gives programs a Unix's files, terminals, jobs and signals on top of
+Windows'. The code calls each installation of it a posix (`posix_windows.go`). Its shells
+are driven as on Linux, by the same scripts. What it took:
 
 - **Its files.** The runtime takes three from a program of Windows', and has no `/dev/tty`
   unless one of them is the console. So stdin is one pipe, for requests and responses
   both, and stdout the console; then a first bash puts each in its place, and runs the
-  one that serves.
+  one that serves. That's all bash needs. zsh and fish open theirs again, as `/dev/fd/3`,
+  which the runtime can't do with a pipe of Windows', so there's a `cat` between for each.
 - **The terminal's modes.** The runtime edits lines and echoes by itself, and has Windows
-  send it keys. Only its own programs can ask it about that, so the keeper runs one:
-  `termios.pl`, as Git comes with perl, and with no `stty` but by starting one each time.
-- **Folders** are `/c/Users` there, and `C:/Users` to the client (`pwd -W`).
-- **Which bash.** The one on the PATH may be WSL's. Git says in the registry where it is.
+  send it keys. Only its own programs can ask it about that, so the keeper has a `sh` of the
+  same installation, which waits, and runs `stty`. That takes 4 to 30 ms; started by a
+  program of Windows', `stty` takes 95. While a command runs it's asked a tenth of the time
+  at most. (It was perl, which takes none, but only Git comes with that.)
+- **Folders** are `/c/Users` there, `/cygdrive/c/Users` in Cygwin, and `C:/Users` to the
+  client. Those of the installation itself, such as `/home`, are for its `cygpath` to say.
+- **Which one.** The bash on the PATH may be WSL's. Git and Cygwin say in the registry where
+  they are. MSYS2 is looked for in `C:\msys64`. By name, a shell is the first of those
+  that's there, in that order; another goes by its path.
+- **^C.** With Git's runtime, a ^C typed is enough, if the modes are set again before each
+  command; why, we don't know. With the others, nothing may see to it until a program reads
+  the terminal, so the keeper's `sh` sends the signal: to the last job the command started,
+  or if there's none, to the shell.
 
 A session is ready in about a second. Not as on Linux:
 
 - Lines typed that no program read are lost, and don't come back to the prompt.
 - A key that `read -n1` takes is shown as output.
-- It isn't known whether a program of MSYS2's waits for a line.
+- It isn't known whether a program of the runtime's waits for a line.
 
-MSYS2 itself and Cygwin, with zsh and fish, have the same runtime, so the same way should do
-for them. That hasn't been tried.
+Git's bash passes the tests that bash does on Linux, but for eight that Windows makes
+different (`/dev/tty` for `/dev/pts/0`, `echo.exe` beside `echo`). The others are less sure:
+
+- bash, on either: ^C to a program that reads keys isn't always what it asked for, the key or
+  the signal.
+- zsh: `read -s` leaves the terminal echoing on MSYS2, so the console doesn't know it's a
+  password, and shows it. Completion sometimes doesn't come. On Cygwin, ^C
+  stops a program, but while zsh itself is at work, as in a loop or a `read`, it ends the
+  shell.
+- fish, on MSYS2: ^C at a `read` doesn't end it, and a config that runs fish again doesn't
+  start. Cygwin's fish isn't tested: the config it comes with ends every other fish of the
+  user's as it starts.
 
 Not done:
 

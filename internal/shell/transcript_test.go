@@ -179,7 +179,7 @@ func (c *transcript) play(t *testing.T, shell string) {
 	for ; len(lines) > 0; lines = lines[1:] {
 		name := lines[0].rest
 		if lines[0].word == "rc" {
-			name = rcfile[shell]
+			name = rcfile[strings.TrimSuffix(filepath.Base(shell), ".exe")]
 		} else if lines[0].word != "write" {
 			break
 		}
