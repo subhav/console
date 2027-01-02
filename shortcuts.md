@@ -42,6 +42,23 @@ It follows from what's in it, so it's always the same:
 
 From the new tab button it's always a new tab.
 
+## The default, as a shortcut
+
+Mocked up, not decided. Where new windows open is a host, and perhaps a shell, a folder and a
+command: a shortcut without a name. So it's one choice, from the shells here, the other hosts,
+and the shortcuts:
+
+![Where new windows open, in Settings and in a shortcut's box](images/default.png)
+
+- **It's a copy** of the shortcut, as PowerShell or Debian in that list isn't one. Changing the
+  shortcut that's the default changes both.
+- **The preferred shell stays apart**, as it's for every host that has it: fish on all that do,
+  whatever the default is. A default that names no shell, such as Debian, gets it.
+- **The new tab button's menu** opens the others once. What's on another host says that it's a
+  window, as a window has one host.
+
+![The new tab button's menu](images/default-menu.png)
+
 ## Pinned in the sidebar
 
 A shortcut could have its place at the top of the [sidebar](sidebar.md), there whether or not

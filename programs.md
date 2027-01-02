@@ -55,11 +55,10 @@ which needs it, so it may come before the rest of this page.
 
 The first two have nothing to do with Windows, and could go on `prototype`.
 
-- **Windows looks like a remote host**, as anything but the default host does. Remote should
-  be what's over ssh, and WSL's distributions and Windows be known by name.
-- **The default host and shell.** A setting, `host`, for where windows open: a distribution,
-  `Windows`, or an ssh host. And `shell` may be a list, `["fish", "bash"]`, for the first that
-  the host has.
+- **Windows looked like a remote host**, and WSL was the default. Only ssh hosts are remote now, and
+  on `claude/console-host`, Windows is the default.
+- **The default host and shell** are settings, `host` and `shell`, which may be a list. They may become
+  [one choice](shortcuts.md#the-default-as-a-shortcut).
 - **Spaces in the address** (`claude/experiments`). A space goes in a folder's conversations
   only if no folder begins with what's typed, so `Program Files` can be typed. With an arrow on a
   folder, Space always does. It hasn't been tried with Windows' paths.
