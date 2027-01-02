@@ -1,7 +1,6 @@
 //go:build unix
 
-// Package pty is a terminal of Unix's: a pty, whose master we have.
-package pty
+package terminal
 
 import (
 	"errors"
@@ -18,12 +17,11 @@ import (
 
 	"github.com/raggedy/console/internal/process"
 	"github.com/raggedy/console/internal/readline"
-	"github.com/raggedy/console/internal/terminal"
 	"github.com/raggedy/console/internal/termios"
 )
 
-// A Terminal is a pty, as package terminal has them.
-type Terminal struct {
+// A ptyTerminal is a pty, whose master we have.
+type ptyTerminal struct {
 	*os.File        // its master
 	fd       int    // the master's, read once so looking never races Close
 	name     string // the terminal's path
@@ -35,13 +33,12 @@ type Terminal struct {
 	saved *unix.Termios // by Save
 }
 
-// Open makes a terminal, and returns the end of it that's for its programs.
-func Open(cols, rows uint16) (t *Terminal, tty *os.File, err error) {
+func open(cols, rows uint16) (Terminal, *os.File, error) {
 	master, tty, err := pty.Open()
 	if err != nil {
 		return nil, nil, err
 	}
-	t = &Terminal{File: master, fd: int(master.Fd()), name: tty.Name()}
+	t := &ptyTerminal{File: master, fd: int(master.Fd()), name: tty.Name()}
 	if err := errors.Join(t.Resize(cols, rows), termios.External(t.fd)); err != nil {
 		t.Close()
 		tty.Close()
@@ -51,7 +48,7 @@ func Open(cols, rows uint16) (t *Terminal, tty *os.File, err error) {
 }
 
 // Read reads what programs write.
-func (t *Terminal) Read(p []byte) (int, error) {
+func (t *ptyTerminal) Read(p []byte) (int, error) {
 	n, err := t.File.Read(p)
 	if n > 0 {
 		t.outputAt.Store(time.Now().UnixNano())
@@ -60,13 +57,13 @@ func (t *Terminal) Read(p []byte) (int, error) {
 }
 
 // Resize sets its size, which signals SIGWINCH to the foreground job.
-func (t *Terminal) Resize(cols, rows uint16) error {
+func (t *ptyTerminal) Resize(cols, rows uint16) error {
 	return pty.Setsize(t.File, &pty.Winsize{Cols: cols, Rows: rows})
 }
 
 // Start starts the shell, in a new session with the terminal (fd 1, unless it
 // says otherwise) as its controlling one, so that it does job control on it.
-func (t *Terminal) Start(shell *exec.Cmd) (*os.Process, error) {
+func (t *ptyTerminal) Start(shell *exec.Cmd) (*os.Process, error) {
 	if shell.SysProcAttr == nil {
 		shell.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 1}
 	}
@@ -78,16 +75,16 @@ func (t *Terminal) Start(shell *exec.Cmd) (*os.Process, error) {
 }
 
 // Look is what's seen of it now: its modes, and its foreground process group.
-func (t *Terminal) Look() (terminal.State, error) {
+func (t *ptyTerminal) Look() (State, error) {
 	tio, err := termios.Get(t.fd)
 	if err != nil {
-		return terminal.State{}, err
+		return State{}, err
 	}
 	front, err := t.foreground()
 	if err != nil {
-		return terminal.State{}, err
+		return State{}, err
 	}
-	return terminal.State{
+	return State{
 		Front:    front,
 		Echo:     tio.Lflag&unix.ECHO != 0,
 		Lines:    tio.Lflag&unix.ICANON != 0,
@@ -98,7 +95,7 @@ func (t *Terminal) Look() (terminal.State, error) {
 }
 
 // foreground is the foreground process group, or 0 if it's the shell's.
-func (t *Terminal) foreground() (int, error) {
+func (t *ptyTerminal) foreground() (int, error) {
 	pgid, err := unix.IoctlGetInt(t.fd, unix.TIOCGPGRP)
 	switch {
 	case err != nil:
@@ -112,7 +109,7 @@ func (t *Terminal) foreground() (int, error) {
 }
 
 // Runs reports whether process pid is in the foreground process group.
-func (t *Terminal) Runs(pid int) bool {
+func (t *ptyTerminal) Runs(pid int) bool {
 	front, err := t.foreground()
 	if err != nil || front == 0 {
 		return false
@@ -122,7 +119,7 @@ func (t *Terminal) Runs(pid int) bool {
 }
 
 // Unread takes the input there is, and doesn't wait for more.
-func (t *Terminal) Unread() string {
+func (t *ptyTerminal) Unread() string {
 	fd, err := unix.Open(t.name, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return ""
@@ -138,20 +135,20 @@ func (t *Terminal) Unread() string {
 	}
 }
 
-var signals = map[terminal.Signal]syscall.Signal{
-	terminal.Interrupt: syscall.SIGINT,
-	terminal.Quit:      syscall.SIGQUIT,
-	terminal.Suspend:   syscall.SIGTSTP,
-	terminal.Terminate: syscall.SIGTERM,
-	terminal.Kill:      syscall.SIGKILL,
+var signals = map[Signal]syscall.Signal{
+	Interrupt: syscall.SIGINT,
+	Quit:      syscall.SIGQUIT,
+	Suspend:   syscall.SIGTSTP,
+	Terminate: syscall.SIGTERM,
+	Kill:      syscall.SIGKILL,
 }
 
 // Signal sends sig to the foreground process group.
-func (t *Terminal) Signal(sig terminal.Signal) error { return signalForeground(t.fd, signals[sig]) }
+func (t *ptyTerminal) Signal(sig Signal) error { return signalForeground(t.fd, signals[sig]) }
 
 // Kill sends sig to process group front, or if that's 0, to all in the
 // session but the shell, whose group they're in if it has no job control.
-func (t *Terminal) Kill(front int, sig terminal.Signal) {
+func (t *ptyTerminal) Kill(front int, sig Signal) {
 	if front != 0 {
 		syscall.Kill(-front, signals[sig])
 		return
@@ -168,7 +165,7 @@ func (t *Terminal) Kill(front int, sig terminal.Signal) {
 // none does if it's killed, so this doesn't leave it to them. Programs that mean
 // to outlive the terminal still can: nohup ignores SIGHUP, and setsid leaves
 // the session. Stopped jobs get SIGCONT too, to act on it.
-func (t *Terminal) Hangup() {
+func (t *ptyTerminal) Hangup() {
 	for _, pid := range process.InSession(t.shell) {
 		syscall.Kill(pid, syscall.SIGHUP)
 		syscall.Kill(pid, syscall.SIGCONT)
@@ -177,7 +174,7 @@ func (t *Terminal) Hangup() {
 
 // Save has the modes there are be those that Reset puts back, but for EXTPROC,
 // which stty sane clears (openSUSE's /etc/profile runs it).
-func (t *Terminal) Save(editing bool) {
+func (t *ptyTerminal) Save(editing bool) {
 	termios.External(t.fd)
 	tio, err := termios.Get(t.fd)
 	if err != nil {
@@ -202,7 +199,7 @@ func forPrograms(tio *unix.Termios) {
 
 // Reset puts back the modes saved, undoing whatever a command changed (stty
 // raw, or a program that crashed in raw mode).
-func (t *Terminal) Reset() {
+func (t *ptyTerminal) Reset() {
 	t.mu.Lock()
 	tio := t.saved
 	t.mu.Unlock()

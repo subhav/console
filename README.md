@@ -212,8 +212,7 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
-| `internal/terminal` | What a shell needs of its terminal |
-| `internal/pty` | That terminal, on Linux and macOS |
+| `internal/terminal` | The terminal that a shell and its commands run in: a pty |
 | `internal/process` | What the system knows of a process |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |

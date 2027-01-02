@@ -1,8 +1,8 @@
-// Package terminal says what a shell needs of the terminal that it and its
-// commands run in, whichever kind that is. Package pty has Unix's.
+// Package terminal is what a shell and its commands run in: a Terminal, which
+// Open opens, and on Unix is a pty.
 //
-// A kind knows nothing of shells, and what shells do about what goes on in
-// their terminal, they do the same for each.
+// It knows nothing of shells, and what those do about what goes on in their
+// terminal, they do the same on each system.
 package terminal
 
 import (
@@ -50,6 +50,10 @@ type Terminal interface {
 	// Reset puts back the modes saved, whatever a command did to them.
 	Reset()
 }
+
+// Open opens one. Its programs have it as tty, which the shell is to be started
+// with.
+func Open(cols, rows uint16) (t Terminal, tty *os.File, err error) { return open(cols, rows) }
 
 // State is what's seen of a terminal: what runs in front, and how that reads.
 type State struct {

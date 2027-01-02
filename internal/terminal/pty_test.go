@@ -1,6 +1,6 @@
 //go:build unix
 
-package pty
+package terminal
 
 import (
 	"os"
@@ -9,13 +9,11 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/raggedy/console/internal/terminal"
 )
 
 // run runs a script in a terminal of its own, as its shell, and returns what it
 // has written, as it does.
-func run(t *testing.T, script string) (*Terminal, func(want string)) {
+func run(t *testing.T, script string) (Terminal, func(want string)) {
 	t.Helper()
 	term, tty, err := Open(80, 24)
 	if err != nil {
@@ -62,9 +60,9 @@ func run(t *testing.T, script string) (*Terminal, func(want string)) {
 }
 
 // seen waits for a state of the terminal.
-func seen(t *testing.T, term *Terminal, what string, ok func(terminal.State) bool) terminal.State {
+func seen(t *testing.T, term Terminal, what string, ok func(State) bool) State {
 	t.Helper()
-	var at terminal.State
+	var at State
 	for range 100 {
 		var err error
 		if at, err = term.Look(); err == nil && ok(at) {
@@ -76,7 +74,7 @@ func seen(t *testing.T, term *Terminal, what string, ok func(terminal.State) boo
 	return at
 }
 
-func reads(at terminal.State) bool { return at.Reading }
+func reads(at State) bool { return at.Reading }
 
 // A line is the program's to read, and ours to show; a password, only the
 // first.
@@ -92,13 +90,13 @@ func TestInput(t *testing.T) {
 	}
 	term.Type(in)
 	wrote("[one]")
-	seen(t, term, "reading a password", func(at terminal.State) bool { return at.Reading && !at.Echo && at.Lines })
+	seen(t, term, "reading a password", func(at State) bool { return at.Reading && !at.Echo && at.Lines })
 	if in = term.Input("two\n"); in.Text != "two\n" || in.Shown != "" || in.Lines != nil {
 		t.Errorf("a password: %+v", in)
 	}
 	term.Type(in)
 	wrote("[two]")
-	if in := term.Input("\x03"); in.Signal != terminal.Interrupt || in.Text != "" {
+	if in := term.Input("\x03"); in.Signal != Interrupt || in.Text != "" {
 		t.Errorf("^C: %+v", in)
 	}
 }
@@ -107,17 +105,17 @@ func TestInput(t *testing.T) {
 func TestFront(t *testing.T) {
 	term, wrote := run(t, `set -m; bash -c 'trap "echo caught; exit" INT; echo ready; while :; do sleep 0.05; done'; sleep 99; echo "ended $?"; read`)
 	wrote("ready")
-	isFront := func(at terminal.State) bool { return at.Front != 0 }
+	isFront := func(at State) bool { return at.Front != 0 }
 	first := seen(t, term, "a command", isFront).Front
-	if !term.Runs(first) || term.Runs(os.Getpid()) || term.Runs(term.shell) {
+	if !term.Runs(first) || term.Runs(os.Getpid()) || term.Runs(term.(*ptyTerminal).shell) {
 		t.Error("what runs isn't the command")
 	}
-	term.Signal(terminal.Interrupt)
+	term.Signal(Interrupt)
 	wrote("caught")
-	second := seen(t, term, "the next", func(at terminal.State) bool { return isFront(at) && at.Front != first }).Front
-	term.Kill(second, terminal.Kill)
+	second := seen(t, term, "the next", func(at State) bool { return isFront(at) && at.Front != first }).Front
+	term.Kill(second, Kill)
 	wrote("ended 137")
-	seen(t, term, "the shell", func(at terminal.State) bool { return at.Front == 0 && at.Reading })
+	seen(t, term, "the shell", func(at State) bool { return at.Front == 0 && at.Reading })
 }
 
 // What the shell runs in its own group is killed without it.
@@ -125,7 +123,7 @@ func TestKillAll(t *testing.T) {
 	term, wrote := run(t, `echo ready; sleep 99; echo "ended $?"`)
 	wrote("ready")
 	time.Sleep(200 * time.Millisecond)
-	term.Kill(0, terminal.Terminate)
+	term.Kill(0, Terminate)
 	wrote("ended 143")
 }
 
@@ -136,7 +134,7 @@ func TestReset(t *testing.T) {
 	term.Save(false)
 	term.Type(term.Input("go\n"))
 	wrote("raw")
-	seen(t, term, "raw", func(at terminal.State) bool { return !at.Lines && !at.Signals })
+	seen(t, term, "raw", func(at State) bool { return !at.Lines && !at.Signals })
 	term.Reset()
 	if at, _ := term.Look(); !at.Lines || !at.Echo || !at.Signals {
 		t.Errorf("reset: %+v", at)

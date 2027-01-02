@@ -15,8 +15,8 @@ import (
 
 	"github.com/raggedy/console/internal/browse"
 	"github.com/raggedy/console/internal/pager"
-	"github.com/raggedy/console/internal/pty"
 	"github.com/raggedy/console/internal/readline"
+	"github.com/raggedy/console/internal/terminal"
 )
 
 // Options say how to start a shell.
@@ -170,7 +170,7 @@ func tempDir() (string, error) {
 // openChannel opens the terminal and pipes, and returns the shell's
 // ends. For why stderr is a pipe, see notes/stderr.md.
 func (s *Shell) openChannel(opts Options) (channel, error) {
-	t, tty, err := pty.Open(opts.Cols, opts.Rows)
+	t, tty, err := terminal.Open(opts.Cols, opts.Rows)
 	if err != nil {
 		return channel{}, err
 	}
