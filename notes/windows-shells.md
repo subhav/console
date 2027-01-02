@@ -205,6 +205,10 @@ Programs in a console ask things of it by a driver, `\Device\ConDrv`, which hand
 whoever made the console. That's for anyone to do, without being an administrator, though Microsoft
 documents none of it: what we know is from [its source](https://github.com/microsoft/terminal).
 
+All that we take to be so of Windows is in two files that do nothing by themselves:
+`condrv.go`, of the driver and what programs ask by it, and `consolecontrol_windows.go`, of ^C and
+windows. They have Microsoft's names, and where to look them up, and a test has the layouts.
+
 What's better for it:
 
 - Who waits to read is known, and whether for a line or a key, as they've asked and we haven't
@@ -225,6 +229,9 @@ What took finding out:
   answered.
 - **Halves.** A character that UTF-16 has in two halves is four keys: both go down, then both up. Cygwin's
   runtime has the second follow the first at once.
+- **Dropping what's typed.** Cygwin's runtime looks for input and then reads it, with its other
+  programs waiting meanwhile. If all of it's dropped in between, that waits for good. So a
+  key's going up is left.
 - **A posix's modes.** As a program of a posix's ends, `stty` too, the console has Windows' own modes
   for a moment. Unless a program waits for a line then, those aren't to be believed.
 

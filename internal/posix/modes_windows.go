@@ -77,9 +77,6 @@ func (m *Modes) ask(modes string) string {
 	began := time.Now()
 	fmt.Fprintln(m.in, modes)
 	said, _ := m.out.ReadString('\n')
-	if os.Getenv("CONHOST_TRACE") != "" {
-		fmt.Fprintf(os.Stderr, "TRACE %p asked %q: %q, %v\n", m, modes, said, time.Since(began))
-	}
 	said = strings.TrimSpace(said)
 	m.at, m.took = time.Now(), time.Since(began)
 	// Its flags are for input, output, control, and local ones; then the keys.
