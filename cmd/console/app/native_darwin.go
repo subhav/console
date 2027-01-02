@@ -109,7 +109,7 @@ func platformTheme() application.Theme { return application.SystemDefault }
 func platformFrame(application.Window, *frame) {}
 
 // menuBar is what the menu bar has of the console's, made of the page's
-// actions (web/src/actions.js) by npm run keymap.
+// actions (web/src/app/actions.js) by npm run keymap.
 //
 //go:embed menubar.json
 var menuBar []byte
@@ -201,7 +201,7 @@ func platformPopup(app *application.App, window application.Window, p popup) {
 	tell(window, "menu", nil)
 }
 
-// The page moves the window itself (web/src/title-bar.js), with Wails' own message.
+// The page moves the window itself (web/src/app/title-bar.js), with Wails' own message.
 func platformDrag(application.Window) {}
 
 // platformOverTabs isn't known: it's worked out from where the windows are.

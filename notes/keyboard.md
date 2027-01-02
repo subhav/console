@@ -1,7 +1,7 @@
 Keyboard
 ========
 
-Status: in use. The tables below are written from `web/src/keymap.js`,
+Status: in use. The tables below are written from `web/src/console/keymap.js`,
 a console's keys, and `app-keymap.js`, the app's, which the code binds from,
 so they're what the console does.
 
@@ -70,7 +70,7 @@ updates the tables here, and `npm test` fails until it's run.
 Keys
 ----
 
-<!-- keymap: written by `npm run keymap` from web/src/keymap.js and app-keymap.js -->
+<!-- keymap: written by `npm run keymap` from web/src/console/keymap.js and app-keymap.js -->
 
 ### Everywhere
 

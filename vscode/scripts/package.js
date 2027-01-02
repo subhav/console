@@ -10,7 +10,7 @@ if (!targets.length) targets.push(`${process.platform}-${process.arch}`);
 
 const out = `${root}out/`;
 const FILES = ["extension.js", "console.js", "page.js", "server.js", "webview", "icon.png", "README.md"];
-const CLIENT = ["src", "vendor", "static/app.css"];
+const CLIENT = ["src/console", "src/ui", "vendor", "static/app.css"];
 
 for (const target of targets) {
     const [os, arch] = target.split("-");

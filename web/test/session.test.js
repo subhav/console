@@ -1,7 +1,7 @@
 // The Session model, fed server updates by hand, with time ticked by hand (mock timers).
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Session, SLOW_MS, paging} from "../src/session.js";
+import {Session, SLOW_MS, paging} from "../src/console/session.js";
 
 /** An output that keeps what it's given. */
 function fakeOutput() {

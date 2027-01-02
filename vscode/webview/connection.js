@@ -24,7 +24,7 @@ export class Connection extends EventTarget {
     #open = false;
     #keep = true;
     #retries = 0;
-    /** @type {import("@console/protocol").Request[]} */
+    /** @type {import("@console/console/protocol").Request[]} */
     #queue = [];
 
     constructor() {
@@ -60,7 +60,7 @@ export class Connection extends EventTarget {
         this.#keep = false;
     }
 
-    /** @param {import("@console/protocol").Request} request */
+    /** @param {import("@console/console/protocol").Request} request */
     send(request) {
         if (this.#open) post({type: "request", request});
         else this.#queue.push(request);

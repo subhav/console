@@ -19,7 +19,7 @@ import (
 
 // floating is a dragged tab where no page of ours draws it: a picture that
 // follows the pointer, in a small window with nothing else. The page it's
-// from makes the picture (web/src/tab-picture.js).
+// from makes the picture (web/src/app/tab-picture.js).
 var floating struct {
 	sync.Mutex
 	window    w32.HWND

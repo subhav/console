@@ -4,8 +4,8 @@
  *
  * @license GPL-3.0
  */
-import {appearanceChanged} from "@console/appearance.js";
-import {Client} from "@console/client.js";
+import {appearanceChanged} from "@console/console/appearance.js";
+import {Client} from "@console/console/client.js";
 import {matches, MAC} from "@console/ui/keys.js";
 import {Connection, post, save} from "./connection.js";
 

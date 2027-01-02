@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {recognize, annotate} from "../src/recognize.js";
+import {recognize, annotate} from "../src/console/recognize.js";
 
 /**
  * The line with its marked parts bracketed, as part[text].
@@ -154,7 +154,7 @@ test("not a log record", () => {
 
 /**
  * A line, or plain text, with what's recognized in it.
- * @param {string | import("../src/style.js").Line} s
+ * @param {string | import("../src/console/style.js").Line} s
  * @param {string} [dir]
  */
 function annotated(s, dir = "") {
