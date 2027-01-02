@@ -410,14 +410,14 @@ func (r *Relay) connection() (c *connection, fresh bool, err error) {
 func readMessage(from *bufio.Reader) ([]byte, error) {
 	for {
 		line, err := from.ReadBytes('\n')
+		if err != nil {
+			return nil, err // and what there is of a line isn't one
+		}
 		if line = bytes.TrimSpace(line); len(line) > 0 {
 			if line[0] == '{' {
 				return line, nil
 			}
 			log.Printf("not a message: %s", line)
-		}
-		if err != nil {
-			return nil, err
 		}
 	}
 }
