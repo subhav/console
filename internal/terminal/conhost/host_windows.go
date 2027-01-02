@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -251,6 +252,9 @@ func (h *Host) signal(event, group uint32) {
 	}
 	programs := slices.Clone(h.programs)
 	h.mu.Unlock()
+	if strings.Contains(os.Getenv("TRY"), "oldest") {
+		slices.Reverse(programs)
+	}
 	for _, p := range slices.Backward(programs) {
 		if group == 0 || p.group == group {
 			h.window.tell(p.pid, event)
