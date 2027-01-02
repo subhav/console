@@ -7,21 +7,30 @@ it was to be found out, but for the next part.
 
 ## A Windows host, over ssh
 
-Not built. Sessions run there, and after the login all of it goes over ssh's stdin and
-stdout, as with any host. What's left is getting there:
+Not built, and not pressing. Tried on GitHub's Windows Server 2022 and 2025, with the OpenSSH
+server that comes with Windows, `console.com` already there, and sessions started by
+`ssh host console.com server`.
 
-- **On the host**: Windows' OpenSSH Server, which is an optional feature, and a key. An
+**What works as it is:** sessions, PowerShell and Git's bash in a console of ours, ^C too, though such a
+login has no desktop. The shell package's tests pass when run over ssh.
+
+**What needs a flag:** sessions ended with the connection. The server has each login in a job, which
+ends all in it, but lets a program be started outside (`0x2800`: `KILL_ON_JOB_CLOSE` and
+`BREAKAWAY_OK`). With `CREATE_BREAKAWAY_FROM_JOB` in `detach` (`cmd/console/server/system_windows.go`),
+a session was there after its connection was closed, or lost, and could be attached to
+again. Where a job doesn't allow it, a program with the flag doesn't start, so
+`QueryInformationJobObject` has to be asked first.
+
+**What's left:**
+
+- **Which system it is.** `runCopy` is a line of sh, and ssh there runs `cmd`, unless it's set to run
+  another. `echo $env:OS %OS%` has `Windows_NT` in its answer from `cmd`, as tried, and should from
+  PowerShell. That's one more login the first time, and then remembered.
+- **Copying the console there.** It's one file, `console.com`, of some 13 MB. `cmd` can't take a file by stdin as it
+  is, so by PowerShell, or `sftp`. An app on Linux or a Mac would have to come with it.
+- **Opening things on the host.** A session there says it has a desktop, and it has none.
+- **On the host**, a user has to turn on the OpenSSH server, an optional feature, and add a key. An
   administrator's goes in a file apart, `administrators_authorized_keys`.
-- **The first command** (`runCopy`) is a line of sh, and ssh there runs `cmd`, unless it's
-  set to run another. It would take one for PowerShell, and it isn't known to be Windows
-  until the first has failed: so two logins, or hosts that are remembered.
-- **What's copied** is `console.com`, and with ConPTY, `conpty.dll` and `OpenConsole.exe`. An app
-  on Linux or a Mac would have to come with them.
-- **Sessions that outlast the connection**: Windows' sshd may end all that a login started,
-  once it's gone. Not known, and the one to try first, as reattaching depends on it.
-
-With the console installed there, `-ssh_console` may do already, but for its quoting, which is
-sh's. GitHub's Windows can have an ssh server, and connect to itself, to try it on.
 
 ## PowerShell as a shell
 
