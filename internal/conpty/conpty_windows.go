@@ -95,7 +95,7 @@ func (c *Console) Read(p []byte) (int, error) {
 		if n > 0 {
 			c.mu.Lock()
 			if os.Getenv("CONHOST_TRACE") != "" {
-				fmt.Fprintf(os.Stderr, "TRACE raw %q\n", c.buf[:n])
+				fmt.Fprintf(os.Stderr, "TRACE %p raw %q\n", c, c.buf[:n])
 			}
 			out, answer := c.follower.follow(c.buf[:n])
 			c.mu.Unlock()
@@ -125,7 +125,7 @@ func (c *Console) Write(p []byte) (int, error) {
 func (c *Console) TypeLines(text string) error {
 	c.mu.Lock()
 	if os.Getenv("CONHOST_TRACE") != "" {
-		fmt.Fprintf(os.Stderr, "TRACE lines %q\n", text)
+		fmt.Fprintf(os.Stderr, "TRACE %p lines %q\n", c, text)
 	}
 	c.follower.Expect(text)
 	c.mu.Unlock()

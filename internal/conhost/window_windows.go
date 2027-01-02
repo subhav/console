@@ -21,7 +21,6 @@ var (
 	dispatchMessage   = user32.NewProc("DispatchMessageW")
 	postThreadMessage = user32.NewProc("PostThreadMessageW")
 	vkKeyScan         = user32.NewProc("VkKeyScanW")
-	consoleControl    = user32.NewProc("ConsoleControl") // which isn't documented
 )
 
 // keyFor is the user's layout.
@@ -58,22 +57,13 @@ func (w *window) close() {
 // announce tells Windows of a program that's in the console, as conhost does. The first
 // has the window count as its own.
 func (w *window) announce(pid, thread uint32, first bool) {
-	about := &struct{ pid, flags uint32 }{pid, 1}
-	consoleControl.Call(1, uintptr(unsafe.Pointer(about)), unsafe.Sizeof(*about))
+	control(notifyConsoleApplication, &consoleProcess{pid, 1})
 	if first {
-		owner := &struct {
-			window      uintptr
-			pid, thread uint32
-		}{w.handle, pid, thread}
-		consoleControl.Call(6, uintptr(unsafe.Pointer(owner)), unsafe.Sizeof(*owner))
+		control(setWindowOwner, &windowOwner{w.handle, pid, thread})
 	}
 }
 
 // tell has Windows tell a program of an event, as ^C is.
 func (w *window) tell(pid, event uint32) {
-	task := &struct {
-		pid, window  uintptr
-		event, flags uint32
-	}{uintptr(pid), w.handle, event, 1 << event}
-	consoleControl.Call(7, uintptr(unsafe.Pointer(task)), unsafe.Sizeof(*task))
+	control(endTask, &consoleTask{uintptr(pid), w.handle, event, 1 << event})
 }

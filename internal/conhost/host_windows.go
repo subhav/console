@@ -1,7 +1,6 @@
 package conhost
 
 import (
-	"encoding/binary"
 	"os"
 	"os/exec"
 	"slices"
@@ -201,7 +200,7 @@ func (h *host) give(m *message) bool {
 		h.giveEvents(m)
 		return true
 	}
-	isWide := m.call() == readConsole && m.args()[0] != 0
+	isWide := m.call() == readConsole && argsAs[readConsoleArgs](m).wide != 0
 	encode := h.cp[0].encode
 	if isWide {
 		encode = wide
@@ -211,7 +210,7 @@ func (h *host) give(m *message) bool {
 		return false
 	}
 	// ^Z at the start of a line is the end, to ReadFile.
-	if (m.function == rawRead || m.args()[1] != 0) && h.inMode&windows.ENABLE_PROCESSED_INPUT != 0 && len(out) > 0 && out[0] == 0x1a {
+	if (m.function == rawRead || argsAs[readConsoleArgs](m).endsByZ != 0) && h.inMode&windows.ENABLE_PROCESSED_INPUT != 0 && len(out) > 0 && out[0] == 0x1a {
 		out, h.input.rest = nil, nil
 	}
 	h.hasRead(m, success, out)
@@ -220,22 +219,21 @@ func (h *host) give(m *message) bool {
 
 func (h *host) hasRead(m *message, status uintptr, out []byte) {
 	if m.call() == readConsole {
-		binary.LittleEndian.PutUint32(m.args()[16:], uint32(len(out)))
+		argsAs[readConsoleArgs](m).n = uint32(len(out))
 	}
 	h.answer(m, status, out)
 }
 
 // giveEvents gives those there are.
 func (h *host) giveEvents(m *message) {
-	const peek = 1
-	args, events := m.args(), h.input.events
+	args, events := argsAs[getConsoleInputArgs](m), h.input.events
 	events = events[:min(len(events), m.room()/len(event{}))]
 	var out []byte
 	for _, e := range events {
 		out = append(out, e[:]...)
 	}
-	binary.LittleEndian.PutUint32(args, uint32(len(events)))
-	if args[4]&peek == 0 {
+	args.n = uint32(len(events))
+	if args.flags&peek == 0 {
 		h.input.events = slices.Delete(h.input.events, 0, len(events))
 	}
 	h.answer(m, success, out)
@@ -287,7 +285,7 @@ func (h *host) Mode() uint32 {
 // Programs are those that the driver knows of: some may have gone, and h not have been
 // told yet, which it is once it has answered what's asked after that.
 func (h *host) Programs() []int {
-	if end, err := h.open(`\Output`); err == nil {
+	if end, err := h.open(outputName); err == nil {
 		windows.CloseHandle(end)
 	}
 	h.mu.Lock()
@@ -332,7 +330,7 @@ func (h *host) start(cmd *exec.Cmd, files ...*os.File) (*os.Process, error) {
 			std[i] = windows.Handle(f.Fd())
 			continue
 		}
-		end, err := h.open([]string{`\Input`, `\Output`, `\Output`}[i])
+		end, err := h.open([]string{inputName, outputName, outputName}[i])
 		if err != nil {
 			return nil, err
 		}
@@ -341,7 +339,6 @@ func (h *host) start(cmd *exec.Cmd, files ...*os.File) (*os.Process, error) {
 	}
 	// It inherits whether ^C is ignored, as it may be here.
 	setConsoleCtrlHandler.Call(0, 0)
-	const consoleReference = 10 | 0x20000 // PROC_THREAD_ATTRIBUTE_CONSOLE_REFERENCE
 	in := wincon.Attribute{Name: consoleReference, Value: unsafe.Pointer(&h.reference), Size: unsafe.Sizeof(h.reference)}
 	return wincon.Start(cmd, in, std)
 }

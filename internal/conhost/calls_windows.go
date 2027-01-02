@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"slices"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -20,15 +21,9 @@ func (h *host) handle(m *message) {
 		h.answer(m, success, nil)
 		h.more.Broadcast()
 	case createObject:
-		const ( // kinds
-			currentInput = 1 + iota
-			currentOutput
-			newOutput
-			generic // CON, by what it's for
-		)
-		kind, access := binary.LittleEndian.Uint32(m.body[0:]), binary.LittleEndian.Uint32(m.body[8:])
-		reads := access&(windows.GENERIC_READ|windows.GENERIC_WRITE) == windows.GENERIC_READ
-		h.complete(m, success, h.name(object{input: kind == currentInput || kind == generic && reads, other: kind == newOutput}), nil)
+		asked := (*createInfo)(unsafe.Pointer(&m.body))
+		reads := asked.access&(windows.GENERIC_READ|windows.GENERIC_WRITE) == windows.GENERIC_READ
+		h.complete(m, success, h.name(object{input: asked.kind == currentInput || asked.kind == generic && reads, other: asked.kind == newOutput}), nil)
 	case closeObject:
 		if m.object == h.other {
 			h.show(0)
@@ -59,23 +54,18 @@ func (h *host) name(o object) uintptr {
 
 // connect is for a process that has come to be in the console.
 func (h *host) connect(m *message) {
-	le := binary.LittleEndian
-	about := h.readAt(m, 0, 1340) // CONSOLE_SERVER_MSG
-	if about == nil {
+	about := new(connectInfo)
+	if !h.readAt(m, 0, bytesOf(about)) {
 		h.answer(m, unsuccessful, nil)
 		return
 	}
 	h.last++
-	p := &program{name: h.last, pid: uint32(m.process), group: le.Uint32(about[28:])}
+	p := &program{name: h.last, pid: uint32(m.process), group: about.group}
 	h.programs = append(h.programs, p)
-	if consoleApp := about[32] != 0; consoleApp {
+	if about.consoleApp != 0 {
 		h.window.announce(p.pid, uint32(m.object), len(h.programs) == 1)
 	}
-	var names []byte
-	for _, name := range []uintptr{p.name, h.name(object{input: true}), h.name(object{})} {
-		names = le.AppendUint64(names, uint64(name))
-	}
-	h.answer(m, success, names)
+	h.answer(m, success, bytesOf(&connection{process: p.name, input: h.name(object{input: true}), output: h.name(object{})}))
 }
 
 // write writes a program's output.
@@ -98,7 +88,7 @@ func (h *host) wrote(m *message) {
 	n := m.input
 	if m.function == userDefined {
 		n -= 8 + uint32(len(m.args()))
-		binary.LittleEndian.PutUint32(m.args(), n)
+		argsAs[writeConsoleArgs](m).n = n
 	}
 	h.complete(m, success, uintptr(n), nil)
 }
@@ -116,15 +106,15 @@ func (h *host) show(other uintptr) {
 	h.more.Broadcast()
 }
 
+func at(x, y int) point { return point{int16(x), int16(y)} }
+
+// bytesOf is what v is made of.
+func bytesOf[T any](v *T) []byte { return unsafe.Slice((*byte)(unsafe.Pointer(v)), unsafe.Sizeof(*v)) }
+
 // handleCall answers a call of the console's own. Of those that are for what's on the
 // screen, it does what output that's a list of lines can have, and says it did the rest.
 func (h *host) handleCall(m *message) {
-	le, args, s := binary.LittleEndian, m.args(), &h.screen
-	at := func(i int) int { return int(int16(le.Uint16(args[i:]))) }
-	put := func(i, x, y int) {
-		le.PutUint16(args[i:], uint16(x))
-		le.PutUint16(args[i+2:], uint16(y))
-	}
+	s := &h.screen
 	in := h.objects[m.object].input
 	switch m.call() {
 	case getNumberOfInputEvents, getConsoleInput, readConsole, flushInput, writeInput:
@@ -134,7 +124,7 @@ func (h *host) handleCall(m *message) {
 		}
 	case writeConsole, fillOutput, setActiveScreenBuffer, getCursorInfo, setCursorInfo, getScreenBufferInfo, setScreenBufferInfo,
 		setScreenBufferSize, setCursorPosition, getLargestWindowSize, scrollScreenBuffer, setTextAttribute, setWindowInfo,
-		readOutputString, writeOutput, writeOutputString, readOutput, getCurrentFont:
+		readOutputString, writeConsoleOutput, writeOutputString, readOutput, getCurrentFont:
 		if in {
 			h.answer(m, badHandle, nil)
 			return
@@ -144,7 +134,7 @@ func (h *host) handleCall(m *message) {
 	switch m.call() {
 	case writeConsole:
 		text := h.read(m)
-		if args[4] != 0 {
+		if argsAs[writeConsoleArgs](m).wide != 0 {
 			text = narrow(text, &h.half)
 		} else {
 			text = h.cp[1].decode(text)
@@ -155,7 +145,7 @@ func (h *host) handleCall(m *message) {
 		h.wait(m)
 		return
 	case getConsoleInput:
-		if noWait := le.Uint16(args[4:])&2 != 0; !noWait {
+		if argsAs[getConsoleInputArgs](m).flags&noWait == 0 {
 			h.wait(m)
 			return
 		}
@@ -163,14 +153,15 @@ func (h *host) handleCall(m *message) {
 		h.add()
 		return
 	case getNumberOfInputEvents:
-		le.PutUint32(args, uint32(len(h.input.events)))
+		argsAs[countArgs](m).n = uint32(len(h.input.events))
 	case writeInput:
+		args := argsAs[writeInputArgs](m)
 		var events []event
 		for data := h.read(m); len(data) >= len(event{}); data = data[len(event{}):] {
 			events = append(events, event(data))
 		}
-		le.PutUint32(args, uint32(len(events)))
-		if after := args[5] != 0; !after {
+		args.n = uint32(len(events))
+		if args.append == 0 {
 			events = append(events, h.input.events...)
 			h.input.events = nil
 		}
@@ -180,42 +171,45 @@ func (h *host) handleCall(m *message) {
 		h.add()
 
 	case getMode:
-		le.PutUint32(args, h.outMode)
+		argsAs[modeArgs](m).mode = h.outMode
 		if in {
-			le.PutUint32(args, h.inMode)
+			argsAs[modeArgs](m).mode = h.inMode
 		}
 	case setMode:
 		if in {
-			h.inMode = le.Uint32(args)
+			h.inMode = argsAs[modeArgs](m).mode
 		} else {
-			h.outMode = le.Uint32(args)
+			h.outMode = argsAs[modeArgs](m).mode
 		}
 	case getCP:
-		le.PutUint32(args, uint32(h.cp[min(args[4], 1)]))
+		args := argsAs[cpArgs](m)
+		args.page = uint32(h.cp[min(args.output, 1)])
 	case setCP:
-		h.cp[min(args[4], 1)] = codePage(le.Uint32(args))
+		args := argsAs[cpArgs](m)
+		h.cp[min(args.output, 1)] = codePage(args.page)
 	case generateCtrlEvent:
-		go h.signal(le.Uint32(args), le.Uint32(args[4:]))
+		args := argsAs[ctrlEventArgs](m)
+		go h.signal(args.event, args.group)
 	case getProcessList:
 		if 4*len(h.programs) <= m.room() {
 			for _, p := range slices.Backward(h.programs) {
-				out = le.AppendUint32(out, p.pid)
+				out = binary.LittleEndian.AppendUint32(out, p.pid)
 			}
 		}
-		le.PutUint32(args, uint32(len(h.programs)))
+		argsAs[countArgs](m).n = uint32(len(h.programs))
 
 	case getTitle:
-		title := wide(h.title)
+		args, title := argsAs[getTitleArgs](m), wide(h.title)
 		n := len(h.title)
-		if args[4] == 0 {
+		if args.wide == 0 {
 			title = h.cp[1].encode(h.title)
 			n = len(title)
 		}
-		le.PutUint32(args, uint32(n))
+		args.n = uint32(n)
 		out = title[:max(0, min(len(title), m.room()))]
 	case setTitle:
 		var title []byte
-		if args[0] != 0 {
+		if argsAs[setTitleArgs](m).wide != 0 {
 			title = narrow(h.read(m), new(rune))
 		} else {
 			title = h.cp[1].decode(h.read(m))
@@ -226,23 +220,23 @@ func (h *host) handleCall(m *message) {
 			h.more.Broadcast()
 		}
 	case getWindow:
-		le.PutUint64(args, uint64(h.window.handle))
+		argsAs[windowArgs](m).window = uint64(h.window.handle)
 	case getDisplayMode, getMouseInfo:
-		clear(args)
+		clear(m.args())
 
 	case getCursorInfo:
-		le.PutUint32(args, 25) // percent of a cell
-		args[4] = 1            // it's seen
-	case getScreenBufferInfo: // CONSOLE_SCREENBUFFERINFO_MSG
-		clear(args)
-		put(0, s.Cols, s.Rows)
-		put(4, s.Shown()-1, s.Row-1)
-		le.PutUint16(args[12:], s.attributes)
-		put(14, s.Cols-1, s.Rows-1)
-		put(18, s.Cols, s.Rows)
-		le.PutUint16(args[22:], 0xf5) // a popup's colors
+		*argsAs[cursorInfoArgs](m) = cursorInfoArgs{size: 25, visible: 1}
+	case getScreenBufferInfo:
+		*argsAs[screenInfoArgs](m) = screenInfoArgs{
+			size:       at(s.Cols, s.Rows),
+			cursor:     at(s.Shown()-1, s.Row-1),
+			attributes: s.attributes,
+			window:     at(s.Cols-1, s.Rows-1),
+			maxWindow:  at(s.Cols, s.Rows),
+			popup:      0xf5, // magenta on white
+		}
 	case getLargestWindowSize:
-		put(0, s.Cols, s.Rows)
+		argsAs[pointArgs](m).at = at(s.Cols, s.Rows)
 	case setActiveScreenBuffer:
 		if h.objects[m.object].other {
 			h.show(m.object)
@@ -250,36 +244,39 @@ func (h *host) handleCall(m *message) {
 			h.show(0)
 		}
 	case setTextAttribute:
-		s.attributes = le.Uint16(args)
+		s.attributes = argsAs[attributeArgs](m).attributes
 	case setCursorPosition:
-		s.place(at(0), at(2))
-	case fillOutput: // FILLCONSOLEOUTPUT: where, what kind, which, how many
-		if kind := le.Uint32(args[4:]); kind == 1 || kind == 2 || kind == 4 { // a character
-			s.fill(at(0), at(2), int(le.Uint32(args[12:])), rune(le.Uint16(args[8:])))
+		to := argsAs[pointArgs](m).at
+		s.place(int(to.x), int(to.y))
+	case fillOutput:
+		if args := argsAs[fillOutputArgs](m); args.kind != attributes {
+			s.fill(int(args.at.x), int(args.at.y), int(args.n), rune(args.element))
 		}
 	case scrollScreenBuffer:
 		// cmd's cls scrolls all of it away.
-		if all := at(0) <= 0 && at(2) <= 0 && at(4) >= s.Cols-1 && at(6) >= s.Rows-1; all && at(20) <= -s.Rows {
+		args := argsAs[scrollArgs](m)
+		all := args.area.left <= 0 && args.area.top <= 0 && int(args.area.right) >= s.Cols-1 && int(args.area.bottom) >= s.Rows-1
+		if all && int(args.to.y) <= -s.Rows {
 			s.clear()
 		}
 	case writeOutputString:
-		kind, text := le.Uint32(args[4:]), h.read(m)
+		args, text := argsAs[outputStringArgs](m), h.read(m)
 		n := len(text)
-		switch kind {
-		case 1:
+		switch args.kind {
+		case ansiText:
 			text = h.cp[1].decode(text)
-		case 2, 4:
+		case wideText, wideTextRaw:
 			n /= 2
 			text = narrow(text, new(rune))
 		default: // attributes
 			n /= 2
 			text = nil
 		}
-		le.PutUint32(args[8:], uint32(n))
-		s.draw(at(0), at(2), string(text))
+		args.n = uint32(n)
+		s.draw(int(args.at.x), int(args.at.y), string(text))
 	case readOutput, readOutputString: // it isn't known
 		out = make([]byte, max(0, m.room()))
-	case setCursorInfo, setWindowInfo, setScreenBufferInfo, setScreenBufferSize, writeOutput:
+	case setCursorInfo, setWindowInfo, setScreenBufferInfo, setScreenBufferSize, writeConsoleOutput:
 	default:
 		h.answer(m, notSupported, nil)
 		return
