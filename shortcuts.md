@@ -44,20 +44,15 @@ From the new tab button it's always a new tab.
 
 ## The default, as a shortcut
 
-Mocked up, not decided. Where new windows open is a host, and perhaps a shell, a folder and a
-command: a shortcut without a name. So it's one choice, from the shells here, the other hosts,
-and the shortcuts:
+Mocked up, and dropped. Where new windows open and the preferred shell, which are settings, do
+all that was wanted. One list for it mixed shells with hosts.
 
-![Where new windows open, in Settings and in a shortcut's box](images/default.png)
+## A new tab button with a list
 
-- **It's a copy** of the shortcut, as PowerShell or Debian in that list isn't one. Changing the
-  shortcut that's the default changes both.
-- **The preferred shell stays apart**, as it's for every host that has it: fish on all that do,
-  whatever the default is. A default that names no shell, such as Debian, gets it.
-- **The new tab button's menu** opens the others once. What's on another host says that it's a
-  window, as a window has one host.
-
-![The new tab button's menu](images/default-menu.png)
+Later. Windows Terminal and GNOME's have an arrow beside the button, where ours has a menu on a right
+click, which few will find. Once there's a list that shows, whether it has other hosts too is worth
+another look ([as it might be](images/default-menu.png)): it would open windows from a button for
+tabs, as a window has one host. Till then, WSL is under the host's button, in the address.
 
 ## Pinned in the sidebar
 
