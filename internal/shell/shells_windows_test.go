@@ -101,10 +101,12 @@ func TestReads(t *testing.T) {
 		if e := h.exit(id); !strings.HasSuffix(e.stdout, "\r\nafter\r\n") {
 			t.Errorf("%+v", e)
 		}
-		id = h.begin("Start-Sleep 1")
-		h.exit(id)
-		if m := logged[Mode](h); len(m) > 0 && m[len(m)-1].ID == id {
-			t.Errorf("sleeps, and reads: %+v", m)
+		for _, cmd := range []string{"Start-Sleep 1", "1..3000"} { // or asks the console for much else
+			id = h.begin(cmd)
+			h.exit(id)
+			if m := logged[Mode](h); len(m) > 0 && m[len(m)-1].ID == id {
+				t.Errorf("%s, and reads: %+v", cmd, m)
+			}
 		}
 	})
 }

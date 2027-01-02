@@ -131,7 +131,9 @@ What's different there:
   tells is the last system call of the program's threads
   ([`NtQueryInformationThread`](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationthread),
   which Windows may change): one that's asking the console for something, and hasn't
-  been answered.
+  been answered. That call is for anything asked of
+  the console, so printing is too: a thread that waits for a line hasn't run at all, by its
+  cycles, 10 ms later.
 - **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
 - **Requests** come by a named pipe, as a process there is only given three files. A shell
   on MSYS2's runtime can't open one, and has its own way (below).

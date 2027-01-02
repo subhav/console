@@ -135,6 +135,7 @@ var (
 	getConsoleProcessList    = kernel32.NewProc("GetConsoleProcessList")
 	setConsoleTitle          = kernel32.NewProc("SetConsoleTitleW")
 	setConsoleCtrlHandler    = kernel32.NewProc("SetConsoleCtrlHandler")
+	queryThreadCycleTime     = kernel32.NewProc("QueryThreadCycleTime")
 	ntQueryInformationThread = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationThread")
 )
 
@@ -234,8 +235,9 @@ func programName(path string) string {
 }
 
 // reading reports whether any of the processes waits to read a console: whether one
-// of its threads is in the system call for that, and stays there: others made by it
-// are short.
+// of its threads is in the system call for that, and hasn't run at all a moment later.
+// Others made by it are short, though there may be one after another, as by a shell
+// that prints.
 func reading(pids []uint32) bool {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {
@@ -244,9 +246,12 @@ func reading(pids []uint32) bool {
 	defer windows.CloseHandle(snap)
 	t := windows.ThreadEntry32{Size: uint32(unsafe.Sizeof(windows.ThreadEntry32{}))}
 	for err := windows.Thread32First(snap, &t); err == nil; err = windows.Thread32Next(snap, &t) {
-		if t.OwnerProcessID != uint32(os.Getpid()) && slices.Contains(pids, t.OwnerProcessID) && threadReads(t.ThreadID) {
-			time.Sleep(2 * time.Millisecond)
-			if threadReads(t.ThreadID) {
+		if t.OwnerProcessID == uint32(os.Getpid()) || !slices.Contains(pids, t.OwnerProcessID) {
+			continue
+		}
+		if ran, ok := threadAsks(t.ThreadID); ok {
+			time.Sleep(10 * time.Millisecond)
+			if since, ok := threadAsks(t.ThreadID); ok && since == ran {
 				return true
 			}
 		}
@@ -254,10 +259,12 @@ func reading(pids []uint32) bool {
 	return false
 }
 
-func threadReads(id uint32) bool {
+// threadAsks reports whether a thread is in the system call by which a console is asked
+// for anything, and how long it has run, in cycles.
+func threadAsks(id uint32) (cycles uint64, ok bool) {
 	thread, err := windows.OpenThread(windows.THREAD_QUERY_INFORMATION|windows.THREAD_GET_CONTEXT, false, id)
 	if err != nil {
-		return false
+		return 0, false
 	}
 	defer windows.CloseHandle(thread)
 	var last struct { // THREAD_LAST_SYSCALL_INFORMATION
@@ -267,6 +274,7 @@ func threadReads(id uint32) bool {
 	}
 	const threadLastSystemCall = 21
 	status, _, _ := ntQueryInformationThread.Call(uintptr(thread), threadLastSystemCall, uintptr(unsafe.Pointer(&last)), unsafe.Sizeof(last), 0)
-	const ntDeviceIoControlFile = 7 // by which a console is asked for anything
-	return status == 0 && last.number == ntDeviceIoControlFile
+	got, _, _ := queryThreadCycleTime.Call(uintptr(thread), uintptr(unsafe.Pointer(&cycles)))
+	const ntDeviceIoControlFile = 7
+	return cycles, status == 0 && got != 0 && last.number == ntDeviceIoControlFile
 }
