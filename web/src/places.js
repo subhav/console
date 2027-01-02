@@ -4,7 +4,7 @@
  * the user has run commands in, shortcuts, and other hosts. The app is asked for them as a list that has them opens; and for
  * what the buttons say, as that may have changed (refresh).
  *
- * @typedef {import("./ui/choices.js").Choice} Choice
+ * @typedef {import("./ui/choices.js").Choice & {folder?: string}} Choice with the folder it goes to, if that's on this host
  * @typedef {import("./app-protocol").Place} Place
  */
 import {beside, forgetFolder, isRemote, listFolders, listHosts, listPorts, listSessions, localPlace, sameHost, shownSessions, stopForwarding, useFolder} from "./app.js";
@@ -136,10 +136,10 @@ export class Places {
         useFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
     }
 
-    /** Offers a folder on the host no more. @param {string} dir */
-    forgetFolder(dir) {
+    /** Offers a folder no more, till it's used again. @param {string} dir @param {string} [host] if not this one */
+    forgetFolder(dir, host = this.at) {
         this.used = "";
-        forgetFolder({host: this.at, dir}).then(() => this.listFolders(), console.warn);
+        forgetFolder({host, dir}).then(() => this.listFolders(), console.warn);
     }
 
     async listPorts() {
@@ -252,7 +252,7 @@ export class Places {
             const {host = "", folder, shell, run} = s;
             const address = here ? folder : `${host || "This computer"}:${folder}`;
             return {
-                group: "Shortcuts", id: JSON.stringify(s), text: s.name, named: true, hue: this.colored(host),
+                group: "Shortcuts", id: JSON.stringify(s), text: s.name, named: true, hue: this.colored(host), folder: here ? folder : undefined,
                 detail: [address, shell && baseName(shell), run?.split("\n")[0]].filter(Boolean).join(" · "),
                 opens: stays ? "" : here ? "new tab" : this.on.opens,
                 run: () => stays ? this.front().goTo(folder) : here ? this.on.tab(this.shortcutPlace(s)) : this.on.open(this.shortcutPlace(s)),

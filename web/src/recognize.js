@@ -600,7 +600,7 @@ function ourTrace(text) {
  * @param {string} path
  * @param {string} [dir]
  */
-function absolute(path, dir) {
+export function absolute(path, dir) {
     if (!path.startsWith("/")) {
         if (!dir) return null;
         path = `${dir}/${path}`;

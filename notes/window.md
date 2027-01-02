@@ -151,7 +151,8 @@ on to another, as `cd` does. The app keeps them (`folders.json`, beside the
 settings, which are the user's to edit; `folders.go`), the last first and 50 for a host, so any window
 offers them, and before a host is connected to. In a repo, its top folder is
 before them. One that's a shortcut isn't there twice, and the row that's selected has a
-star, to make it one. One that's gone is dropped once it's chosen.
+star, to make it one, and an × that takes it out of the list (so does Shift-Delete, as in a browser's), till it's used
+again. One that's gone is dropped once it's chosen.
 
 Once something's typed, the list is of what it may be: folders it may go on
 to, under "Go to folder", shortcuts and recent ones whose name begins like it, then hosts,
@@ -164,6 +165,12 @@ another window there. The first row is
 selected, and is what Enter does, which waits for the shell to say what
 folders there are: how fast one types changes nothing. Until something's
 typed, no row is selected, and Enter goes nowhere.
+
+Tab completes a folder as a shell does, and goes on in it: if what's typed can't be
+completed further, in the one that's highlighted, as `web` is though there's a `web-old`;
+or from one it's in already, on to the next row. Before anything's typed, it goes in the folder
+that's shown, or the row that's selected. Shift-Tab goes out of one, to the folder it's
+in; Escape is how to leave the address.
 
 Going to a folder, back and forward are requests to the shell between
 commands (`dir`, in the protocol), not commands: they aren't in its history.

@@ -32,6 +32,58 @@ test("the bar", {skip}, async (t) => {
         assert.match(await w.output(), /\/project\/src\/web$/);
     });
 
+    await t.test("Tab goes in folders, and Shift-Tab out", async () => {
+        const has = (/** @type {string} */ value) => page.waitForFunction((value) => /** @type {HTMLInputElement} */ (document.querySelector("rag-navbar input")).value === value, value);
+        const press = async (/** @type {string} */ key, /** @type {string} */ value) => {
+            await page.keyboard.press(key);
+            await has(value);
+        };
+        await page.keyboard.press("Alt+d");
+        await press("Tab", "~/project/src/web/"); // from where it is
+        await press("Shift+Tab", "~/project/src/");
+        await press("Shift+Tab", "~/project/");
+        await page.keyboard.type("src/we");
+        await press("Tab", "~/project/src/web");
+        await press("Tab", "~/project/src/web/"); // though there's a webber
+        await press("Shift+Tab", "~/project/src/");
+        await offered.getByText("~/project/src/webber").waitFor();
+        await page.keyboard.press("Tab"); // they have "web" in common
+        await has("~/project/src/web");
+        await press("Shift+Tab", "~/project/src/");
+        await press("Shift+Tab", "~/project/");
+        await press("Shift+Tab", "~/");
+        await page.keyboard.type("proj");
+        await press("Tab", "~/project/");
+        await page.keyboard.press("Tab"); // with none in common, on to the next
+        await page.locator("rag-navbar .offered [aria-selected=true]", {hasText: "~/project/other"}).waitFor();
+        await press("Tab", "~/project/other/");
+        // A recent one that's selected.
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Alt+d");
+        await page.keyboard.press("ArrowDown");
+        const recent = await page.locator("rag-navbar .offered [aria-selected=true] .text").innerText();
+        await press("Tab", `${recent}/`);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        assert.ok(await w.focused());
+        // Escape closes the list for good, though the folders are still to come.
+        await page.keyboard.press("Alt+d");
+        await page.evaluate(() => {
+            const {session} = /** @type {any} */ (document.querySelector("rag-navbar"));
+            session.folders = async (/** @type {string} */ typed) => {
+                await new Promise((done) => setTimeout(done, 200));
+                delete session.folders;
+                return session.folders(typed);
+            };
+        });
+        await page.keyboard.type("s");
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => /** @type {any} */ (document.querySelector("rag-navbar")).known);
+        await page.keyboard.press("Escape");
+        assert.ok(await w.focused());
+    });
+
     await t.test("the menu goes back through folders, and forward", async () => {
         await menu.click();
         await previous.click();
@@ -106,6 +158,22 @@ test("the bar", {skip}, async (t) => {
         await page.locator("rag-toast.shown", {hasText: "no folder ~/gone"}).waitFor();
         await page.keyboard.press("Alt+d");
         await typed("gon", ["gon"]);
+        // Nor is one the user takes out, though it's there.
+        for (const c of ["cd ~/box", "pwd", "cd ~/box/in", "pwd", "cd ~/project"]) await w.run(c);
+        await page.getByRole("button", {name: "Recent folders"}).click();
+        const listed = async (/** @type {string[]} */ want) => {
+            for (let i = 0; i < 50 && String((await rows()).slice(0, want.length)) !== String(want); i++) await page.waitForTimeout(50);
+            assert.deepEqual((await rows()).slice(0, want.length), want);
+        };
+        await listed(["~/box/in", "~/box", "~/project/src/web"]);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Shift+Delete");
+        await listed(["~/box", "~/project/src/web"]);
+        assert.equal(await chosen.locator(".text").innerText(), "~/box", "the next is chosen");
+        await chosen.getByRole("button", {name: "Remove"}).click();
+        await listed(["~/project/src/web"]);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
         // From the host's button, those on any host, before the hosts.
         await page.evaluate(async () => {
             const {useFolder} = await import("/src/app.js");
