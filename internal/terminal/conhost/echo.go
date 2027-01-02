@@ -1,24 +1,24 @@
-package wincon
+package conhost
 
 import "strings"
 
-// Echo leaves out of a console's output what was typed, which it shows as a program
+// echo leaves out of a console's output what was typed, which it shows as a program
 // reads it.
-type Echo struct {
+type echo struct {
 	want []byte
 	seen int // how much of it has come, perhaps
 }
 
 // Expect has a typed text left out: lines, each ended by a carriage return.
-func (e *Echo) Expect(text string) {
+func (e *echo) Expect(text string) {
 	e.want = append(e.want, strings.NewReplacer("\r", "\r\n", "\x1a", "^Z").Replace(text)...)
 }
 
 // Forget is for what was typed to a program that has gone.
-func (e *Echo) Forget() { e.want, e.seen = nil, 0 }
+func (e *echo) Forget() { e.want, e.seen = nil, 0 }
 
 // Show adds text to out, but for what's an echo.
-func (e *Echo) Show(out, text []byte) []byte {
+func (e *echo) Show(out, text []byte) []byte {
 	if len(e.want) == 0 {
 		return append(out, text...)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 // handle answers a program's request, or leaves it to wait.
-func (h *host) handle(m *message) {
+func (h *Host) handle(m *message) {
 	switch m.function {
 	case connect:
 		h.connect(m)
@@ -46,14 +46,14 @@ func (h *host) handle(m *message) {
 }
 
 // name names an object.
-func (h *host) name(o object) uintptr {
+func (h *Host) name(o object) uintptr {
 	h.last++
 	h.objects[h.last] = o
 	return h.last
 }
 
 // connect is for a process that has come to be in the console.
-func (h *host) connect(m *message) {
+func (h *Host) connect(m *message) {
 	about := new(connectInfo)
 	if !h.readAt(m, 0, bytesOf(about)) {
 		h.answer(m, unsuccessful, nil)
@@ -69,7 +69,7 @@ func (h *host) connect(m *message) {
 }
 
 // write writes a program's output.
-func (h *host) write(m *message, text []byte) {
+func (h *Host) write(m *message, text []byte) {
 	if o := h.objects[m.object]; !o.other || h.other == m.object {
 		const keepsColumn = windows.DISABLE_NEWLINE_AUTO_RETURN
 		h.screen.write(text, h.outMode&keepsColumn == 0)
@@ -83,7 +83,7 @@ func (h *host) write(m *message, text []byte) {
 }
 
 // wrote answers one who wrote.
-func (h *host) wrote(m *message) {
+func (h *Host) wrote(m *message) {
 	n := m.input
 	if m.function == userDefined {
 		n -= 8 + uint32(len(m.args()))
@@ -93,13 +93,13 @@ func (h *host) wrote(m *message) {
 }
 
 // wait has a read wait for what's typed, if that isn't there.
-func (h *host) wait(m *message) {
+func (h *Host) wait(m *message) {
 	h.reads = append(h.reads, m)
 	h.add()
 }
 
 // show shows a screen that a program made, or for 0, the first.
-func (h *host) show(other uintptr) {
+func (h *Host) show(other uintptr) {
 	h.other = other
 	h.screen.another(other != 0)
 	h.more.Broadcast()
@@ -112,7 +112,7 @@ func bytesOf[T any](v *T) []byte { return unsafe.Slice((*byte)(unsafe.Pointer(v)
 
 // handleCall answers a call of the console's own. Of those that are for what's on the
 // screen, it does what output that's a list of lines can have, and says it did the rest.
-func (h *host) handleCall(m *message) {
+func (h *Host) handleCall(m *message) {
 	s := &h.screen
 	in := h.objects[m.object].input
 	switch m.call() {

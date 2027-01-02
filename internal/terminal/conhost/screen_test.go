@@ -25,6 +25,8 @@ func TestScreen(t *testing.T) {
 		{"drawn elsewhere", []func(*screen){write("a\nb"), func(s *screen) { s.draw(2, 0, "xy") }}, "a\r\nb\x1b[1A\x1b[3Gxy\x1b[1B\x1b[2G", 2, 2},
 		{"drawn past a row", []func(*screen){func(s *screen) { s.draw(5, 0, "0123456789") }}, "", 1, 1},
 		{"what's typed", []func(*screen){func(s *screen) { s.Expect("Ann\r") }, write("Name: Ann\r\nhi Ann\n")}, "Name: hi Ann\r\n", 3, 1},
+		{"typed ahead", []func(*screen){func(s *screen) { s.Expect("a\rb\r") }, write("1: a\n2: b\nab")}, "1: 2: ab", 3, 3},
+		{"what only begins as what's typed", []func(*screen){func(s *screen) { s.Expect("An\r") }, write("An apple\nAn\n!")}, "An apple\r\n!", 3, 2},
 		{"another screen", []func(*screen){func(s *screen) { s.another(true); s.place(2, 1); s.another(false); s.another(false) }},
 			"\x1b[?1049h\x1b[2;3H\x1b[?1049l", 1, 1},
 	} {

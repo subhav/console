@@ -36,6 +36,9 @@ func Of(program string) *Posix {
 	return nil
 }
 
+// Program is the path of one of its own.
+func (p *Posix) Program(name string) string { return filepath.Join(p.bin, name+".exe") }
+
 // Folders are where there may be programs of each: Git's, MSYS2's, and Cygwin's.
 func Folders() []string {
 	var folders []string
@@ -96,7 +99,7 @@ func (p *Posix) Command(cmd *exec.Cmd, files Files) *exec.Cmd {
 	}
 	// In its own folder of programs, which it has by this name too.
 	args := append([]string{"-c", script + " 5<&- 7>&-", "/usr/bin/" + process.Program(cmd.Path)}, cmd.Args[1:]...)
-	sh := exec.Command(filepath.Join(p.bin, "bash.exe"), args...)
+	sh := exec.Command(p.Program("bash"), args...)
 	sh.Stdin, sh.Stderr, sh.Dir = files.In, files.Stderr, cmd.Dir
 	sh.Env = append(cmd.Env, "CHERE_INVOKING=1") // or the system's profile goes home
 	if set := slices.ContainsFunc(sh.Env, func(kv string) bool { return strings.HasPrefix(kv, "MSYSTEM=") }); !set && p.Git {
@@ -120,7 +123,7 @@ func (p *Posix) Windows(dir string) string {
 	if name, known := p.names[dir]; known {
 		return name
 	}
-	out, err := exec.Command(filepath.Join(p.bin, "cygpath.exe"), "-m", "--", dir).Output()
+	out, err := exec.Command(p.Program("cygpath"), "-m", "--", dir).Output()
 	if err != nil {
 		return dir
 	}

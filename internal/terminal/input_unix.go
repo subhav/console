@@ -1,13 +1,12 @@
 //go:build unix
 
-package pty
+package terminal
 
 import (
 	"strings"
 
 	"golang.org/x/sys/unix"
 
-	"github.com/raggedy/console/internal/terminal"
 	"github.com/raggedy/console/internal/termios"
 )
 
@@ -26,26 +25,26 @@ import (
 
 // Input is what typing text comes to. In modes that leave it to the kernel, it's
 // the text.
-func (t *Terminal) Input(text string) terminal.Input {
+func (t *ptyTerminal) Input(text string) Input {
 	tio, err := termios.Get(t.fd)
 	if err != nil || tio.Lflag&unix.EXTPROC == 0 {
-		return terminal.Input{Text: text}
+		return Input{Text: text}
 	}
 	return inputOf(text, tio)
 }
 
 // Type has programs read it. It isn't echoed.
-func (t *Terminal) Type(in terminal.Input) error {
+func (t *ptyTerminal) Type(in Input) error {
 	_, err := t.WriteString(in.Text)
 	return err
 }
 
 // inputOf is what typing text comes to, in a terminal with modes tio.
-func inputOf(text string, tio *unix.Termios) terminal.Input {
+func inputOf(text string, tio *unix.Termios) Input {
 	if sig := signalOf(text, tio); sig != 0 {
-		return terminal.Input{Signal: sig}
+		return Input{Signal: sig}
 	}
-	in := terminal.Input{Text: mapInput(text, tio), Shown: echoOf(text, tio)}
+	in := Input{Text: mapInput(text, tio), Shown: echoOf(text, tio)}
 	if end := strings.LastIndexByte(in.Text, '\n'); end >= 0 && tio.Lflag&unix.ICANON != 0 && tio.Lflag&unix.ECHO != 0 {
 		in.Lines = strings.Split(in.Text[:end], "\n")
 	}
@@ -104,17 +103,17 @@ func mapInput(data string, tio *unix.Termios) string {
 // signalOf is the signal a key typed to a terminal with modes tio sends (^C,
 // ^\ or ^Z, unless changed), or 0. Programs that read keys may leave the
 // terminal its signals: readline does, as in a shell run in ours, and irb.
-func signalOf(key string, tio *unix.Termios) terminal.Signal {
+func signalOf(key string, tio *unix.Termios) Signal {
 	if tio.Lflag&unix.ISIG == 0 || len(key) != 1 || key[0] == 0 { // 0 is for none
 		return 0
 	}
 	switch key[0] {
 	case tio.Cc[unix.VINTR]:
-		return terminal.Interrupt
+		return Interrupt
 	case tio.Cc[unix.VQUIT]:
-		return terminal.Quit
+		return Quit
 	case tio.Cc[unix.VSUSP]:
-		return terminal.Suspend
+		return Suspend
 	}
 	return 0
 }

@@ -90,13 +90,6 @@ CGO_ENABLED=0 GOOS=linux go build -o console-linux-amd64 ./cmd/console
 GOOS=windows go build -tags nowails -o console.com ./cmd/console
 ```
 
-The last needs Microsoft's console beside it, `conpty.dll` and `OpenConsole.exe`. This downloads
-them, into `internal/conpty/amd64` and `arm64`:
-
-```bash
-go generate ./internal/conpty
-```
-
 Then open `console.exe`. Its window is native, using WebView2.
 
 ### For other hosts
@@ -262,12 +255,9 @@ The app and the server are one binary. The app shows the window and runs
 | `cmd/console/session` | A session: its shell and its output |
 | `cmd/console/session/protocol` | What a session and its clients say to each other |
 | `internal/shell` | Runs a shell and tells its commands and their output apart |
-| `internal/terminal` | What a shell needs of its terminal |
-| `internal/pty` | That terminal, on Linux and macOS |
-| `internal/conpty` | On Windows, and Microsoft's console for it |
-| `internal/conhost` | There too, in a console that's our own, to try |
-| `internal/wincon` | What those two have in common |
-| `internal/posix` | The Unix that Git's bash is on, there |
+| `internal/terminal` | The terminal that a shell and its commands run in |
+| `internal/terminal/conhost` | On Windows, the console that it is there |
+| `internal/terminal/posix` | The Unix that Git's bash is on, there |
 | `internal/process` | What the system knows of a process |
 | `internal/vt` | Parses terminal escape sequences |
 | `internal/lines` | Renders output into styled lines |

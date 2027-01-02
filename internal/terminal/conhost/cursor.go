@@ -1,6 +1,4 @@
-// Package wincon has what each kind of terminal on Windows needs of its console:
-// ConPTY's (package conpty) and ours (package conhost).
-package wincon
+package conhost
 
 import (
 	"bytes"
@@ -12,9 +10,9 @@ import (
 	"github.com/raggedy/console/internal/vt"
 )
 
-// Cursor is where a console's cursor is, on a screen that begins at the top as its output
+// cursor is where a console's cursor is, on a screen that begins at the top as its output
 // does, and of which nothing else is kept.
-type Cursor struct {
+type cursor struct {
 	Cols, Rows int
 	Row, Col   int    // from 1; Col is one more than Cols after a full line
 	Full       bool   // on the alternate screen
@@ -23,19 +21,19 @@ type Cursor struct {
 	char []byte // the start of a character
 }
 
-// NewCursor is one at the top.
-func NewCursor(cols, rows uint16) Cursor {
-	return Cursor{Cols: int(cols), Rows: int(rows), Row: 1, Col: 1}
+// newCursor is one at the top.
+func newCursor(cols, rows uint16) cursor {
+	return cursor{Cols: int(cols), Rows: int(rows), Row: 1, Col: 1}
 }
 
 // Resize is for the screen's size.
-func (c *Cursor) Resize(cols, rows uint16) {
+func (c *cursor) Resize(cols, rows uint16) {
 	c.Cols, c.Rows = int(cols), int(rows)
 	c.Row, c.Col = min(c.Row, c.Rows), min(c.Col, c.Cols)
 }
 
 // Text moves it past text.
-func (c *Cursor) Text(p []byte) {
+func (c *cursor) Text(p []byte) {
 	if len(c.char) > 0 {
 		p = append(c.char, p...)
 		c.char = nil
@@ -71,13 +69,13 @@ func width(ch rune) int {
 	return 1
 }
 
-func (c *Cursor) down(n int) { c.Row = min(c.Rows, c.Row+n) }
+func (c *cursor) down(n int) { c.Row = min(c.Rows, c.Row+n) }
 
 // Shown is its column, where it's said to be: after a full line, that's the last.
-func (c *Cursor) Shown() int { return min(c.Col, c.Cols) }
+func (c *cursor) Shown() int { return min(c.Col, c.Cols) }
 
 // Control moves it as a control character does.
-func (c *Cursor) Control(b byte) {
+func (c *cursor) Control(b byte) {
 	switch b {
 	case '\r':
 		c.Col = 1
@@ -91,31 +89,26 @@ func (c *Cursor) Control(b byte) {
 	}
 }
 
-// Sequence moves it as a sequence does. It reports whether that was to a place on the
-// screen, which output that's a list of lines has none of, or to save one.
-func (c *Cursor) Sequence(seq *vt.Sequence) (place bool) {
+// Sequence moves it as a sequence does.
+func (c *cursor) Sequence(seq *vt.Sequence) {
 	if on, is := seq.AltScreen(); is {
 		if c.Full = on; on {
 			c.Saved = [2]int{c.Row, c.Col}
 		} else {
 			c.Row, c.Col = c.Saved[0], c.Saved[1]
 		}
-		return false
+		return
 	}
 	n, col := seq.Param(0, 1), c.Shown()
 	switch {
 	case seq.IsCSI('H'), seq.IsCSI('f'):
 		c.Place(n, seq.Param(1, 1))
-		return true
 	case seq.IsCSI('d'):
 		c.Place(n, col)
-		return true
 	case seq.SavesCursor():
 		c.Saved = [2]int{c.Row, c.Col}
-		return true
 	case seq.RestoresCursor():
 		c.Place(c.Saved[0], c.Saved[1])
-		return true
 	case seq.IsCSI('A'):
 		c.Row, c.Col = max(1, c.Row-n), col
 	case seq.IsCSI('B'):
@@ -133,12 +126,11 @@ func (c *Cursor) Sequence(seq *vt.Sequence) (place bool) {
 	case seq.IsCSI('G'):
 		c.Col = min(c.Cols, n)
 	}
-	return false
 }
 
 // Place moves it to a place on the screen. After a full line, to go to the last column
 // is to stay.
-func (c *Cursor) Place(row, col int) {
+func (c *cursor) Place(row, col int) {
 	row = max(1, min(c.Rows, row))
 	if !(row == c.Row && col == c.Cols && c.Col > c.Cols) {
 		c.Col = max(1, col)
@@ -147,7 +139,7 @@ func (c *Cursor) Place(row, col int) {
 }
 
 // To is how to get from where it is to where another is, by lines and columns.
-func (c *Cursor) To(there *Cursor) string {
+func (c *cursor) To(there *cursor) string {
 	var b strings.Builder
 	switch {
 	case there.Row < c.Row:

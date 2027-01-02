@@ -1,6 +1,3 @@
 web/node_modules/
-conpty.txt
 results/
-/conpty/
-/internal/conpty/amd64/
-/internal/conpty/arm64/
+/installed/

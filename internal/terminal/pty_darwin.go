@@ -1,4 +1,4 @@
-package pty
+package terminal
 
 import (
 	"time"
@@ -22,6 +22,6 @@ func signalForeground(fd int, sig unix.Signal) error {
 
 // reading guesses whether a program is waiting to read the terminal, in
 // canonical mode, which macOS doesn't say: it is if it's been quiet a while.
-func (t *Terminal) reading() bool {
+func (t *ptyTerminal) reading() bool {
 	return time.Since(time.Unix(0, t.outputAt.Load())) >= 200*time.Millisecond
 }

@@ -12,9 +12,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/raggedy/console/internal/conhost"
-	"github.com/raggedy/console/internal/conpty"
-	"github.com/raggedy/console/internal/posix"
+	"github.com/raggedy/console/internal/terminal"
+	"github.com/raggedy/console/internal/terminal/posix"
 )
 
 // openChannel opens the console and the pipe for stderr. Those for requests and
@@ -22,39 +21,24 @@ import (
 // here only stand for others (see command), or by name (pipePaths). Without one, it has
 // no tty: its stdin and stdout are the console if they aren't files.
 func (s *Shell) openChannel(opts Options) (channel, error) {
-	on := posix.Of(opts.Shell)
-	if err := s.openConsole(opts, on); err != nil {
+	t, _, err := terminal.Open(opts.Cols, opts.Rows)
+	if err != nil {
 		return channel{}, err
 	}
+	s.terminal = t
 	// As the console's end isn't ours, nothing else ends its output.
 	s.kept = append(s.kept, closer(s.terminal.Hangup))
 	s.folder = filepath.ToSlash // as the client has them
 	var ch channel
 	var errs [4]error
 	s.stderr, ch.stderr, errs[0] = os.Pipe()
-	if on != nil {
+	if on := posix.Of(opts.Shell); on != nil {
 		s.folder, s.path = on.Windows, on.Path
 		ch.requests, errs[1] = s.onePipe()
 		ch.responses, errs[2] = os.Open(os.DevNull)
 		ch.tty, errs[3] = os.Open(os.DevNull)
 	}
 	return ch, errors.Join(errs[:]...)
-}
-
-// openConsole opens ConPTY's, or to try it, ours.
-func (s *Shell) openConsole(opts Options, on *posix.Posix) error {
-	if os.Getenv("CONHOST") != "" {
-		t, err := conhost.Open(opts.Cols, opts.Rows, on)
-		if err == nil {
-			s.terminal = t
-		}
-		return err
-	}
-	t, err := conpty.Open(opts.Cols, opts.Rows, on)
-	if err == nil {
-		s.terminal = t
-	}
-	return err
 }
 
 // closer is what's done as something closes.

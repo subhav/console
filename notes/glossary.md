@@ -14,8 +14,8 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
   How each is made to is its **driver** (`internal/shell`); the part of that in
   the shell's own language is its **command server** (`server.bash`).
 - **Terminal**: what the shell and its commands run in (`internal/terminal`), of
-  which we have the far end. `internal/pty` is Unix's, `internal/conpty` and
-  `internal/conhost` Windows', and they know nothing of shells. What's **in front** there is the job that has the terminal: a command's
+  which we have the far end: a pty, or on Windows a console. It knows nothing of
+  shells. What's **in front** there is the job that has the terminal: a command's
   program, or the shell itself.
 - **Session**: a shell and what it has run, in a process of its own, which can
   outlive the window. In code it's `session.Session`, which has the commands,
@@ -27,9 +27,7 @@ page ──messages──▶ app ──stdio──▶ mux ──socket──▶ 
 - **Mux**: `console server -mux`, the same for all the app's sessions on a host,
   over one connection.
 - **Console host**: what serves a console of Windows' to the programs in it: conhost.exe,
-  OpenConsole.exe for ConPTY, or us (`internal/conhost`).
-- **Keeper**: on Windows, with ConPTY, a program of ours in a shell's console, which starts the shell
-  and says what goes on there, as only a program in it can know.
+  or for our shells, us (`internal/terminal/conhost`).
 - **App**: `console` itself: it opens the windows, serves the page, and relays
   each session to it. VS Code's extension is in its place there.
 - **Host**: the machine the shells are on; often this one. Not a process. (In

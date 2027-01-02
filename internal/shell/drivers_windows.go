@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/raggedy/console/internal/posix"
+	"github.com/raggedy/console/internal/terminal/posix"
 )
 
 // Kinds are the shells there's a driver for: PowerShell; Windows PowerShell, 5.1,

@@ -6,17 +6,16 @@ import (
 	"slices"
 	"sync"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/raggedy/console/internal/wincon"
 )
 
-// host serves a console.
-type host struct {
+// A Host serves a console, which is a terminal: what's read from it is what programs
+// write, and what's written to it they have as a terminal sends keys.
+type Host struct {
 	*driver
 	window *window
+	hangup func() // once
 
 	mu       sync.Mutex // guards the rest
 	more     *sync.Cond // there's output, or a program has gone
@@ -58,14 +57,16 @@ const (
 // wait.
 const maxUnread = 64 * 1024
 
-func newHost(cols, rows uint16) (*host, error) {
+// Open makes one.
+func Open(cols, rows uint16) (*Host, error) {
 	d, err := newDriver()
 	if err != nil {
 		return nil, err
 	}
-	h := &host{driver: d, window: newWindow(), screen: newScreen(cols, rows), objects: map[uintptr]object{},
+	h := &Host{driver: d, window: newWindow(), screen: newScreen(cols, rows), objects: map[uintptr]object{},
 		inMode: firstInMode, outMode: firstOutMode, cp: [2]codePage{utf8Page, utf8Page}}
 	h.more = sync.NewCond(&h.mu)
+	h.hangup = sync.OnceFunc(func() { go h.endAll() })
 	go h.serve()
 	return h, nil
 }
@@ -73,7 +74,7 @@ func newHost(cols, rows uint16) (*host, error) {
 var setConsoleCtrlHandler = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler")
 
 // serve answers programs until there can be none.
-func (h *host) serve() {
+func (h *Host) serve() {
 	for {
 		m, err := h.next()
 		if err != nil {
@@ -91,7 +92,7 @@ func (h *host) serve() {
 }
 
 // end ends the output.
-func (h *host) end() {
+func (h *Host) end() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.ended = true
@@ -100,7 +101,7 @@ func (h *host) end() {
 }
 
 // release has those go on who wait to write.
-func (h *host) release() {
+func (h *Host) release() {
 	for _, m := range h.held {
 		h.wrote(m)
 	}
@@ -108,7 +109,7 @@ func (h *host) release() {
 }
 
 // Read reads what programs write.
-func (h *host) Read(p []byte) (int, error) {
+func (h *Host) Read(p []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for len(h.screen.out) == 0 {
@@ -125,17 +126,19 @@ func (h *host) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func (h *host) resize(cols, rows uint16) {
+// Resize sets its size, which programs that ask to are told of.
+func (h *Host) Resize(cols, rows uint16) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.screen.Resize(cols, rows)
 	if h.inMode&windows.ENABLE_WINDOW_INPUT != 0 {
 		h.add(resized(cols, rows))
 	}
+	return nil
 }
 
 // Write types, as a terminal sends keys.
-func (h *host) Write(p []byte) (int, error) {
+func (h *Host) Write(p []byte) (int, error) {
 	for rest := p; len(rest) > 0; {
 		n := slices.Index(rest, 3) // ^C
 		if n < 0 {
@@ -158,18 +161,16 @@ func (h *host) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TypeLines types lines to a program of a posix's, which shows them itself: that's left
-// out of the output.
-func (h *host) TypeLines(text string) error {
+// Expect has a program's own echo of lines that are about to be typed left out of the
+// output.
+func (h *Host) Expect(text string) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.screen.Expect(text)
-	h.mu.Unlock()
-	_, err := h.Write([]byte(text))
-	return err
 }
 
-// unread takes what's typed, and not read.
-func (h *host) unread() string {
+// Unread takes what's typed, and not read.
+func (h *Host) Unread() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.screen.Forget()
@@ -178,7 +179,7 @@ func (h *host) unread() string {
 }
 
 // add adds to the input, and has those read it who wait to.
-func (h *host) add(events ...event) {
+func (h *Host) add(events ...event) {
 	h.input.events = append(h.input.events, events...)
 	h.reads = slices.DeleteFunc(h.reads, h.give)
 	if len(h.input.events) > 0 {
@@ -189,7 +190,7 @@ func (h *host) add(events ...event) {
 }
 
 // give answers a read, if it can.
-func (h *host) give(m *message) bool {
+func (h *Host) give(m *message) bool {
 	if m.call() == getConsoleInput {
 		if len(h.input.events) == 0 {
 			return false
@@ -214,7 +215,7 @@ func (h *host) give(m *message) bool {
 	return true
 }
 
-func (h *host) hasRead(m *message, status uintptr, out []byte) {
+func (h *Host) hasRead(m *message, status uintptr, out []byte) {
 	if m.call() == readConsole {
 		argsAs[readConsoleArgs](m).n = uint32(len(out))
 	}
@@ -222,7 +223,7 @@ func (h *host) hasRead(m *message, status uintptr, out []byte) {
 }
 
 // giveEvents gives those there are.
-func (h *host) giveEvents(m *message) {
+func (h *Host) giveEvents(m *message) {
 	args, events := argsAs[getConsoleInputArgs](m), h.input.events
 	events = events[:min(len(events), m.room()/len(event{}))]
 	var out []byte
@@ -237,7 +238,7 @@ func (h *host) giveEvents(m *message) {
 }
 
 // signal has Windows tell the programs of a group of an event, or for 0, all of them.
-func (h *host) signal(event, group uint32) {
+func (h *Host) signal(event, group uint32) {
 	h.mu.Lock()
 	if event == windows.CTRL_C_EVENT || event == windows.CTRL_BREAK_EVENT {
 		h.reads = slices.DeleteFunc(h.reads, func(m *message) bool {
@@ -257,8 +258,17 @@ func (h *host) signal(event, group uint32) {
 	}
 }
 
-// hangup has all the programs end, and then the output, soon, whether they have or not.
-func (h *host) hangup() {
+// Hangup ends all that runs in it, as closing a console's window does, and then its
+// output: soon, whether they have or not.
+func (h *Host) Hangup() { h.hangup() }
+
+func (h *Host) Close() error {
+	h.Hangup()
+	h.end()
+	return nil
+}
+
+func (h *Host) endAll() {
 	windows.CloseHandle(h.reference)
 	h.signal(windows.CTRL_CLOSE_EVENT, 0)
 	late := time.AfterFunc(time.Second, h.end)
@@ -271,17 +281,16 @@ func (h *host) hangup() {
 	h.end()
 }
 
-// What follows is what a wincon.Watch asks.
-
-func (h *host) Mode() uint32 {
+// Mode is for its input, as its programs have it: windows.ENABLE_ECHO_INPUT, and others.
+func (h *Host) Mode() uint32 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.inMode
 }
 
-// Programs are those that the driver knows of: some may have gone, and h not have been
+// Programs are those in it, first to last, that the driver knows of: some may have gone, and h not have been
 // told yet, which it is once it has answered what's asked after that.
-func (h *host) Programs() []int {
+func (h *Host) Programs() []int {
 	if end, err := h.open(outputName); err == nil {
 		windows.CloseHandle(end)
 	}
@@ -294,22 +303,15 @@ func (h *host) Programs() []int {
 	return pids
 }
 
-func (h *host) Reading() bool {
+// Reading reports whether any of them waits for a line, or for text.
+func (h *Host) Reading() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.ContainsFunc(h.reads, func(m *message) bool { return m.call() != getConsoleInput })
 }
 
-func (h *host) Run(program string, args []string, stdin, stdout *os.File) (int, error) {
-	p, err := h.start(exec.Command(program, args...), stdin, stdout, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer p.Release()
-	return p.Pid, nil
-}
-
-func (h *host) Reset() {
+// Reset puts back its first modes, and drops what was typed.
+func (h *Host) Reset() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.inMode, h.outMode = firstInMode, firstOutMode
@@ -319,11 +321,15 @@ func (h *host) Reset() {
 	h.add()
 }
 
-// start starts a program in the console, which is each of its files that's nil.
-func (h *host) start(cmd *exec.Cmd, files ...*os.File) (*os.Process, error) {
+// Start starts a program in it. The console is its stdin, stdout and stderr, but for any
+// that cmd has as a file.
+func (h *Host) Start(cmd *exec.Cmd) (*os.Process, error) {
+	if cmd.Err != nil {
+		return nil, cmd.Err
+	}
 	var std [3]windows.Handle
-	for i, f := range files {
-		if f != nil {
+	for i, in := range []any{cmd.Stdin, cmd.Stdout, cmd.Stderr} {
+		if f, _ := in.(*os.File); f != nil {
 			std[i] = windows.Handle(f.Fd())
 			continue
 		}
@@ -336,6 +342,5 @@ func (h *host) start(cmd *exec.Cmd, files ...*os.File) (*os.Process, error) {
 	}
 	// It inherits whether ^C is ignored, as it may be here.
 	setConsoleCtrlHandler.Call(0, 0)
-	in := wincon.Attribute{Name: consoleReference, Value: unsafe.Pointer(&h.reference), Size: unsafe.Sizeof(h.reference)}
-	return wincon.Start(cmd, in, std)
+	return startIn(h.reference, cmd, std)
 }

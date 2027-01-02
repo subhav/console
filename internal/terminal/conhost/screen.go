@@ -1,5 +1,5 @@
 // Package conhost runs programs in a console of Windows', which it serves itself: it has
-// the part that conhost.exe has for a window, and for ConPTY. What they ask of the
+// the part of conhost.exe, or of the OpenConsole.exe that a ConPTY is. What they ask of the
 // console's driver comes here, so who writes, and who waits to read, is known. See
 // notes/windows-shells.md.
 //
@@ -12,14 +12,13 @@ import (
 	"strings"
 
 	"github.com/raggedy/console/internal/vt"
-	"github.com/raggedy/console/internal/wincon"
 )
 
 // screen makes what programs do to a screen into output as a terminal has it. The
 // console's calls have a place on that by row and column, from 0.
 type screen struct {
-	wincon.Cursor
-	wincon.Echo
+	cursor
+	echo
 	out []byte // that's not been read
 
 	sc         vt.Scanner
@@ -32,7 +31,7 @@ type screen struct {
 const plain = 7
 
 func newScreen(cols, rows uint16) screen {
-	return screen{Cursor: wincon.NewCursor(cols, rows), attributes: plain, shown: plain}
+	return screen{cursor: newCursor(cols, rows), attributes: plain, shown: plain}
 }
 
 // write writes text. With lines, a line feed begins a line, as it does unless a program
@@ -92,19 +91,19 @@ func style(attributes uint16) string {
 
 // place moves the cursor.
 func (s *screen) place(x, y int) {
-	before := s.Cursor
+	before := s.cursor
 	s.Place(min(y, s.Rows-1)+1, min(x, s.Cols-1)+1)
 	if s.Full { // it has places
 		s.out = fmt.Appendf(s.out, "\x1b[%d;%dH", s.Row, s.Col)
 		return
 	}
-	s.out = append(s.out, before.To(&s.Cursor)...)
+	s.out = append(s.out, before.To(&s.cursor)...)
 }
 
 // draw puts text somewhere, and the cursor back. Only within a row: a program that draws
 // more than that has output that's no list of lines.
 func (s *screen) draw(x, y int, text string) {
-	back := s.Cursor
+	back := s.cursor
 	if y < 0 || y >= s.Rows || x < 0 || x+len([]rune(text)) > s.Cols {
 		return
 	}
@@ -119,7 +118,7 @@ func (s *screen) fill(x, y, n int, c rune) {
 	case c == ' ' && x == 0 && y == 0 && n >= s.Cols*s.Rows:
 		s.clear()
 	case c == ' ' && x+n >= s.Cols: // what's left of a line, or of them all
-		back := s.Cursor
+		back := s.cursor
 		erase := "\x1b[K"
 		if x+n > s.Cols {
 			erase = "\x1b[J"

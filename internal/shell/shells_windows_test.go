@@ -7,20 +7,11 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/raggedy/console/internal/conpty"
 )
 
 // Windows' shells. Their startup files and history aren't moved by a variable, so
 // these tests, which would use the user's, are for GitHub's machines
 // (cmd/conptyprobe/test.sh).
-
-func runKeeper() {
-	if conpty.KeeperInvoked() {
-		os.Exit(conpty.KeeperMain())
-	}
-	conpty.Dir = os.Getenv("CONPTY_DIR")
-}
 
 func testEnv(home string) []string { return append(os.Environ(), "HOME="+home) }
 
@@ -33,8 +24,8 @@ var rcfile = map[string]string{
 }
 
 func each(t *testing.T, test func(t *testing.T, shell string), shells ...string) {
-	if conpty.Dir == "" {
-		t.Skip("no $CONPTY_DIR")
+	if os.Getenv("INSTALLED") == "" {
+		t.Skip("no $INSTALLED")
 	}
 	if len(shells) == 0 {
 		shells = []string{"pwsh", "powershell"}

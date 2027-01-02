@@ -35,17 +35,14 @@ install_windows() {
 	GOOS=windows go build -ldflags=-H=windowsgui -o "$dir/new-console.exe" ./cmd/console
 	# The same, as a program that may have a console: for sessions on Windows itself.
 	GOOS=windows go build -tags nowails -o "$dir/new-console.com" ./cmd/console
-	# Which needs Microsoft's console beside it.
-	go generate ./internal/conpty
-	for name in conpty.dll OpenConsole.exe; do cp "internal/conpty/$(go env GOARCH)/$name" "$dir/new-$name"; done
 	GOOS=linux go build -o "$dir/new-$linux" ./cmd/console
 
 	# Windows won't have a running program overwritten or deleted, but it may be
 	# renamed. The old ones go the next time, once they aren't running.
 	rm -f "$dir"/old-* 2>/dev/null || true
-	for name in console.exe console.com conpty.dll OpenConsole.exe "$linux"; do
+	for name in console.exe console.com "$linux" conpty.dll OpenConsole.exe; do # the last two it used to need
 		if [ -e "$dir/$name" ]; then mv "$dir/$name" "$dir/old-$$-$name"; fi
-		mv "$dir/new-$name" "$dir/$name"
+		if [ -e "$dir/new-$name" ]; then mv "$dir/new-$name" "$dir/$name"; fi
 	done
 	echo "Installed $dir/console.exe"
 }

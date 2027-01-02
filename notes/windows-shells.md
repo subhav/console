@@ -74,67 +74,24 @@ commands, completion, history and folders.
 ConPTY
 ------
 
-What's known, and from where:
+Windows' answer to a pty. We had it, and don't now: a shell's console is our own.
 
-- There are two. Windows' own is as old as Windows, and draws a screen of what
-  programs write, then sends that. The
-  [new one](https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-22-release/),
-  of 2024, translates what they do as they do it.
-- The new one can be [shipped with an app](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY):
-  a DLL, and `OpenConsole.exe`, 1.2 MB. Its license is MIT's. `go generate` downloads it,
-  as binaries aren't for the repo.
-- Others who did say that it
-  [sends nothing on a resize](https://github.com/openwong2kim/wmux/issues/1965),
-  where the old one draws the screen again; and that it asks the terminal what it
-  is as it starts, and waits 3 s for an answer.
-- A program can't be started in one with a pipe as stderr. So a helper of ours is
-  (`inside` in the probe), which opens the console by name, and starts the shell
-  with that and the pipe. It's in the console, so it can ask its modes, and what
-  runs there, which nobody outside can.
-
-What the probe found, on Windows 11 (build 26300), with 5.1 and cmd; that PC had no
-PowerShell 7:
-
-| | Windows' own | The new one (1.25) |
-|---|---|---|
-| Our markers | overtake the output before them | in order |
-| A line of 200 columns | broken at the screen's edge | whole |
-| 120 lines, on a screen of 30 | all there | all there |
-| A resize | the whole screen again, with earlier commands' output | nothing |
-| `cls` | 30 lines erased one by one | the usual three sequences |
-
-So Windows' own won't do: output that comes after its command's end can't be told
-from the next one's. The new one will, and has to be shipped.
-
-With either, stderr comes apart, from PowerShell, cmd and the programs they run;
-^C, typed, ends a command and leaves the shell; and a program that reads keys
-(`pause`, `choice`) can be told by the console's modes.
+- There are two. Windows' own draws a screen of what programs write, and sends that: our markers
+  overtake the output before them, long lines are broken at the screen's edge, and a resize sends
+  the whole screen again. So it won't do.
+- The [new one](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY), of 2024, keeps
+  what programs write in order. But it has to be shipped: a DLL, and an `OpenConsole.exe` that runs
+  for each shell. It asks where the cursor is before much of what it writes, draws what it has on a
+  screen of its own again, and echoes what's typed, all to be left out. And it doesn't say what modes
+  the console has, or what runs there, so a program of ours had to be in there too.
 
 On Windows itself
 -----------------
 
-`internal/conpty` is the console's terminal, in place of a pty (`internal/terminal` says what
-a shell needs of either), and `internal/shell` has how the shell gets its requests, and which
-shells there are, in files of its own for each system: `channel_windows.go`. What's different
-there:
+`internal/terminal` opens a console there, where on Unix it's a pty, and `internal/shell` has how
+the shell gets its requests, and which shells there are, in files of its own for each system:
+`channel_windows.go`. What's different there:
 
-- **The cursor.** The new ConPTY asks where it is before much of what it writes,
-  waits for the answer, and then moves it there. So `internal/conpty` follows the
-  cursor on the console's own screen (`follower.go`), to answer, and leaves out moves
-  to where it is already.
-- **What's left on its screen.** It keeps one of its own, and a program that uses the
-  console's old calls has it draw from that, so earlier commands' output would come
-  again. It's cleared before each command. Anything else it draws by itself is left out:
-5.1's progress bar, and `color`.
-- **The keeper** is a program of ours in the shell's console, as nobody outside can see
-  in. It starts the shell, and says what modes the console has, which programs run, and
-  whether one waits for a line.
-- **Waiting for a line.** `set /p` and `Read-Host` have the modes there are anyway. What
-  tells is the last system call of the program's threads
-  ([`NtQueryInformationThread`](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationthread),
-  which Windows may change): one that's asking the console for something, and hasn't
-  been answered. Printing is asking too, so it must not have run at all, by its cycles,
-  10 ms later.
 - **Stop**, for what takes no notice of ^C, ends the command's programs. There's no ^Z.
 - **Requests** come by a named pipe, as a process there is only given three files. A shell
   on MSYS2's runtime can't open one, and has its own way (below).
@@ -147,14 +104,14 @@ in `%LocalAppData%\raggedy-console\sessions`.
 
 Its program is `console.com`, which is the console again, but built as a console program.
 Windows never gives a console to one that's built as a windowed program, as `console.exe`
-is, and the keeper, the pager and the browser have to be in the shell's. (Visual Studio
+is, and the pager and the browser have to be in the shell's. (Visual Studio
 has a `devenv.com` beside `devenv.exe` for the same reason.) It's 13 MB, without Wails.
 
 ### Git's bash, and the shells of MSYS2 and Cygwin
 
 Git for Windows comes with a bash, on the runtime of MSYS2, which is Cygwin's with changes:
 a library that gives programs a Unix's files, terminals, jobs and signals on top of
-Windows'. The code calls each installation of it a posix (`internal/posix`). Its shells
+Windows'. The code calls each installation of it a posix (`internal/terminal/posix`). Its shells
 are driven as on Linux, by the same scripts. What it took:
 
 - **Its files.** The runtime takes three from a program of Windows', and has no `/dev/tty`
@@ -163,8 +120,8 @@ are driven as on Linux, by the same scripts. What it took:
   one that serves. That's all bash needs. zsh and fish open theirs again, as `/dev/fd/3`,
   which the runtime can't do with a pipe of Windows', so there's a `cat` between for each.
 - **The terminal's modes.** The runtime edits lines and echoes by itself, and has Windows
-  send it keys. Only its own programs can ask it about that, so the keeper has a `sh` of the
-  same installation, which waits, and runs `stty`. That takes 4 to 30 ms; started by a
+  send it keys. Only its own programs can ask it about that, so we start a `sh` of the
+  same installation there, which waits, and runs `stty`. That takes 4 to 30 ms; started by a
   program of Windows', `stty` takes 95. While a command runs it's asked a tenth of the time
   at most. (It was perl, which takes none, but only Git comes with that.)
 - **Folders** are `/c/Users` there, `/cygdrive/c/Users` in Cygwin, and `C:/Users` to the
@@ -174,7 +131,7 @@ are driven as on Linux, by the same scripts. What it took:
   that's there, in that order; another goes by its path.
 - **^C.** With Git's runtime, a ^C typed is enough, if the modes are set again before each
   command; why, we don't know. With the others, nothing may see to it until a program reads
-  the terminal, so the keeper's `sh` sends the signal: to the last job the command started,
+  the terminal, so that `sh` sends the signal: to the last job the command started,
   or if there's none, to the shell.
 
 A session is ready in about a second. Not as on Linux:
@@ -199,24 +156,24 @@ different (`/dev/tty` for `/dev/pts/0`, `echo.exe` beside `echo`). The others ar
 A console of our own
 --------------------
 
-`internal/conhost` is another terminal for Windows, to try: `CONHOST=1` has sessions use it. What
-ConPTY does by `OpenConsole.exe`, and we by a keeper in there, it does in the session itself.
-Programs in a console ask things of it by a driver, `\Device\ConDrv`, which hands each request to
-whoever made the console. That's for anyone to do, without being an administrator, though Microsoft
-documents none of it: what we know is from [its source](https://github.com/microsoft/terminal).
+`internal/terminal/conhost` is the console that shells run in. A console's programs ask things of it by
+a driver that's part of Windows, `\Device\ConDrv`, which hands each request to whoever made the
+console: conhost.exe as a rule, and here the session itself. That's for anyone to do, without being an
+administrator, though Microsoft documents none of it: what we know is from
+[its source](https://github.com/microsoft/terminal).
 
 All that we take to be so of Windows is in two files that do nothing by themselves:
 `condrv.go`, of the driver and what programs ask by it, and `consolecontrol_windows.go`, of ^C and
 windows. They have Microsoft's names, and where to look them up, and a test has the layouts.
 
-What's better for it:
+What we have by it:
 
 - Who waits to read is known, and whether for a line or a key, as they've asked and we haven't
-  answered. With ConPTY it's guessed, by their threads.
-- Nothing is typed back at us, drawn again, or asked of the cursor, so there's none of that to leave
-  out again. But a posix's programs still echo by themselves.
+  answered.
+- Its modes and its programs are ours to look at.
+- What programs write comes as they wrote it. But a posix's programs echo by themselves, and that's
+  left out.
 - What's typed and not read is ours to take back.
-- No DLL, no `OpenConsole.exe` and no keeper for each shell.
 
 What took finding out:
 
@@ -256,8 +213,8 @@ history, so they're not for a PC that's someone's.
 cmd
 ---
 
-Not hopeless, by the probe. `echo`, `cd`, `set`, `for`, pipes, `%ERRORLEVEL%`, ^C and
-stderr all work, with the new ConPTY, sending it commands either way:
+Not hopeless, by what was tried. `echo`, `cd`, `set`, `for`, pipes, `%ERRORLEVEL%`, ^C and
+stderr all work, sending it commands either way:
 
 - **From a pipe**, with each command in parentheses, its stdin set back to the
   console. Commands run, but one with a parenthesis of its own (`echo a)`,

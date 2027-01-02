@@ -1,4 +1,4 @@
-package wincon
+package conhost
 
 import (
 	"fmt"
@@ -12,28 +12,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// An Attribute is what has a program start in a console of ours.
-type Attribute struct {
-	Name  uintptr
-	Value unsafe.Pointer
-	Size  uintptr
-}
-
-// Start starts cmd in a console, which package os/exec has no way to. Its stdin, stdout
-// and stderr are std, whatever cmd says, or none where that's 0. It inherits those, and
-// more, by the same handles.
-func Start(cmd *exec.Cmd, console Attribute, std [3]windows.Handle, more ...windows.Handle) (*os.Process, error) {
+// startIn starts cmd in the console that reference is to, which package os/exec has no way
+// to. Its stdin, stdout and stderr are std, whatever cmd says.
+func startIn(reference windows.Handle, cmd *exec.Cmd, std [3]windows.Handle) (*os.Process, error) {
 	attrs, err := windows.NewProcThreadAttributeList(2)
 	if err != nil {
 		return nil, err
 	}
 	defer attrs.Delete()
-	if err := attrs.Update(console.Name, console.Value, console.Size); err != nil {
+	if err := attrs.Update(consoleReference, unsafe.Pointer(&reference), unsafe.Sizeof(reference)); err != nil {
 		return nil, err
 	}
 	var handles []windows.Handle
-	for _, h := range append(std[:], more...) {
-		if h == 0 || slices.Contains(handles, h) {
+	for _, h := range std {
+		if slices.Contains(handles, h) {
 			continue
 		}
 		if err := windows.SetHandleInformation(h, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
@@ -41,10 +33,8 @@ func Start(cmd *exec.Cmd, console Attribute, std [3]windows.Handle, more ...wind
 		}
 		handles = append(handles, h)
 	}
-	if len(handles) > 0 {
-		if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil {
-			return nil, err
-		}
+	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil {
+		return nil, err
 	}
 	si := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
 	si.Cb = uint32(unsafe.Sizeof(si))
@@ -69,7 +59,7 @@ func Start(cmd *exec.Cmd, console Attribute, std [3]windows.Handle, more ...wind
 		return nil, err
 	}
 	var pi windows.ProcessInformation
-	err = windows.CreateProcess(name, line, nil, nil, len(handles) > 0, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, &block[0], in, &si.StartupInfo, &pi)
+	err = windows.CreateProcess(name, line, nil, nil, true, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, &block[0], in, &si.StartupInfo, &pi)
 	if err != nil {
 		return nil, &os.PathError{Op: "start", Path: cmd.Path, Err: err}
 	}

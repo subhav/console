@@ -1,4 +1,4 @@
-package pty
+package terminal
 
 import "golang.org/x/sys/unix"
 
@@ -16,7 +16,7 @@ func signalForeground(fd int, sig unix.Signal) error {
 // Unlike looking the program up in /proc, it works for anyone's program
 // (sudo's, su's). It misses those that wait in poll or select before they
 // read (read -t, expect), as far as anyone can tell without looking into them.
-func (t *Terminal) reading() bool {
+func (t *ptyTerminal) reading() bool {
 	fd, err := unix.Open(t.name, unix.O_RDONLY|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false

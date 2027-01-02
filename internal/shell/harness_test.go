@@ -23,7 +23,6 @@ func TestMain(m *testing.M) {
 	if browse.Invoked() {
 		os.Exit(browse.Main(os.Args))
 	}
-	runKeeper()
 	os.Exit(m.Run())
 }
 

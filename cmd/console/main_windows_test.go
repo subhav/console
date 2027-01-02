@@ -20,13 +20,13 @@ import (
 	"github.com/raggedy/console/internal/lines"
 )
 
-// The console as it's installed, in $CONPTY_DIR: console.exe, and console.com,
+// The console as it's installed, in $INSTALLED: console.exe, and console.com,
 // which runs sessions (cmd/conptyprobe/test.sh builds them).
 func installed(t *testing.T, name string, args ...string) *exec.Cmd {
 	t.Helper()
-	dir := os.Getenv("CONPTY_DIR")
+	dir := os.Getenv("INSTALLED")
 	if dir == "" {
-		t.Skip("no $CONPTY_DIR")
+		t.Skip("no $INSTALLED")
 	}
 	return exec.Command(filepath.Join(dir, name), args...)
 }

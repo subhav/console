@@ -24,8 +24,6 @@ var rcfile = map[string]string{
 	"pwsh": ".config/powershell/profile.ps1",
 }
 
-func runKeeper() {} // which is Windows'
-
 func testEnv(home string) []string { return []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")} }
 
 const transcripts = "testdata/*.txt"
